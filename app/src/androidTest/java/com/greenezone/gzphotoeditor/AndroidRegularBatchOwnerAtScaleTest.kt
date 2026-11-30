@@ -695,6 +695,15 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     @Test fun nativeCatalogBatchPng16RefusesOriginalAliasAndColdRetriesFrozenRgba16() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = false)
+    }
+
+    @Test fun nativeCatalogBatchDisplayP3Png16KeepsProfileAndRgba16ThroughColdRetry() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = true)
+    }
+
+    private suspend fun nativeCatalogBatchRefusalAndColdRetry(displayP3: Boolean) {
+        val profileLabel = if (displayP3) "16-bit Display P3 PNG" else "16-bit sRGB PNG"
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -715,7 +724,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     override fun persistScope(tree: Uri) = requireScope(tree)
                     override fun requireScope(tree: Uri) { check(tree == firstFolder || tree == secondFolder) }
                     override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
-                        check(plan.nativePng16 && plan.mime == "image/png")
+                        check(plan.nativePng16 && plan.displayP3Png == displayP3 && plan.mime == "image/png")
                         val tree = Uri.parse(plan.scopeUri)
                         requireScope(tree)
                         beforeCreate()
@@ -756,7 +765,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     openBatch(collectionId)
                     tap("Select all shown")
                     compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
-                    val precision = await("16-bit sRGB PNG")
+                    val precision = await(profileLabel)
                     if (!precision.isDisplayed()) precision.performScrollTo()
                     precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
@@ -773,6 +782,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertEquals(recipe, frozen.document())
                 assertEquals(source, frozen.source)
                 assertTrue(attempted.plan.nativePng16)
+                assertEquals(displayP3, attempted.plan.displayP3Png)
                 assertEquals(Phase.UNCERTAIN, attempted.phase)
                 assertEquals(alias.toString(), requireNotNull(attempted.currentAttempt).destination.uri)
                 val stage = requireNotNull(attempted.stage)
@@ -782,7 +792,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
                 DataInputStream(journal.inputStream()).use { wire ->
                     assertEquals(0x475a424a, wire.readInt())
-                    assertEquals(6, wire.readUnsignedShort())
+                    assertEquals(if (displayP3) 7 else 6, wire.readUnsignedShort())
                 }
                 assertEquals(paused.snapshot, journal.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
                 val latest = snapshot(fixture.catalogStore)
@@ -794,7 +804,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     val picker = FolderPicker()
                     mount(host, fixture, picker, runner)
                     openBatch(collectionId)
-                    await("16-bit sRGB PNG").assertIsDisplayed()
+                    await(profileLabel).assertIsDisplayed()
                     assertEquals(paused.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
                     tap("Retry in a different folder…")
                     deliver(picker, secondFolder)
@@ -814,7 +824,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val publication = requireNotNull(final.publication)
                 assertEquals(outputUri.toString(), publication.destination.uri)
                 assertEquals(RegularBatchExport.Bytes(sha256(output), output.size.toLong()), publication.independentlyRead)
-                assertBatchRgba16Delivery(output)
+                assertBatchRgba16Delivery(output, displayP3)
                 assertArrayEquals(originalBytes, fixture.read(sourceUri))
             }
         } finally {
@@ -847,7 +857,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }.toByteArray()
 
-    private fun assertBatchRgba16Delivery(bytes: ByteArray) {
+    private fun assertBatchRgba16Delivery(bytes: ByteArray, displayP3: Boolean) {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -866,6 +876,14 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     )
                     "sRGB" -> assertArrayEquals(byteArrayOf(0), data)
                     "gAMA" -> assertArrayEquals(ByteBuffer.allocate(4).putInt(45455).array(), data)
+                    "iCCP" -> {
+                        val signature = "Display P3".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0)
+                        assertArrayEquals(signature, data.copyOfRange(0, signature.size))
+                        val icc = InflaterInputStream(data.inputStream(signature.size, data.size - signature.size))
+                            .use { it.readBytes() }
+                        assertEquals(588, icc.size)
+                        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(icc))
+                    }
                     "IDAT" -> compressed.write(data)
                     "IEND" -> {
                         assertEquals(0, size)
@@ -876,14 +894,24 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 }
             }
         }
-        assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks)
+        val expectedChunks = if (displayP3) listOf("IHDR", "iCCP", "IDAT", "IEND")
+            else listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND")
+        assertEquals(expectedChunks, chunks)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
             repeat(2) {
                 assertEquals(0, rows.readUnsignedByte())
                 val rgba = IntArray(12) { rows.readUnsignedShort() }
-                // Independent sRGB transfer of the first two red codes at 0.5 linear exposure.
-                assertEquals(23644, rgba[0])
-                assertEquals(23650, rgba[4])
+                if (displayP3) {
+                    // W3C CSS Color 4 D65 matrices, with independently computed IEC transfer and 0.5 linear exposure.
+                    val rgb = intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+                    for (i in rgb.indices) {
+                        assertEquals("Display P3 RGB16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
+                    }
+                } else {
+                    // Independent sRGB transfer of the first two red codes at 0.5 linear exposure.
+                    assertEquals(23644, rgba[0])
+                    assertEquals(23650, rgba[4])
+                }
                 assertArrayEquals(intArrayOf(0x8123, 0xffff, 0x1234), intArrayOf(rgba[3], rgba[7], rgba[11]))
             }
             assertEquals(-1, rows.read())

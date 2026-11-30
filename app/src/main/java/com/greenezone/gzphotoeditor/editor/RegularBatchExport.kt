@@ -319,6 +319,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
             val nativePng16 = snapshot.items.first().source.png16Srgb != null
+            val nativeDisplayP3 = nativePng16 &&
+                snapshot.items.first().outputs.firstOrNull()?.plan?.displayP3Png == true
             val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
             val itemIndex = HashMap<UUID, FrozenItem>()
             val idSet = hashSetOf(snapshot.jobId)
@@ -377,8 +379,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     }
                     require(plan.nativePng16 == nativePng16 && (!nativePng16 ||
                         (plan.settings == ExportSettings(format = ImageExportFormat.PNG) &&
-                            !plan.displayP3Png && credit == null))) {
-                        "Choose 16-bit sRGB PNG at original size for typed Catalog photos only."
+                            plan.displayP3Png == nativeDisplayP3 && credit == null))) {
+                        "Choose one original-size 16-bit PNG profile for typed Catalog photos only."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {
