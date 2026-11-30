@@ -11,6 +11,7 @@ import java.util.TreeMap
  * Classic TIFF/DNG 1.x RGB Bayer strips and tiles. Uncompressed samples are
  * packed unsigned 12- or 14-bit values or word-aligned 16-bit values.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
+ * 16-bit uncompressed tiles can contain rectangular DNG sub-tile blocks.
  * Output is camera-linear sensor data in ActiveArea coordinates, with optional DNG lookup linearization
  * and signed horizontal and vertical black-level corrections. Supported stage-two gain maps
  * take effect in ActiveArea coordinates before demosaic. DNG row/column interleave fields
@@ -32,6 +33,8 @@ internal object DngSensor {
     private const val MAX_LINEARIZATION_ENTRIES = 65_536
     private const val BLACK_LEVEL_DELTA_H = 50_715
     private const val BLACK_LEVEL_DELTA_V = 50_716
+    private const val SUB_TILE_BLOCK_SIZE = 50_974
+    private const val MIN_SUB_TILE_BACKWARD = 0x01020000
     private const val ROW_INTERLEAVE_FACTOR = 50_975
     private const val COLUMN_INTERLEAVE_FACTOR = 52_547
     private const val MIN_ROW_INTERLEAVE_BACKWARD = 0x01020000
@@ -250,6 +253,7 @@ internal object DngSensor {
                 valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
                     "DNG black-level deltas belong in the raw IFD.")
                 valid(raw === ifd0 || !ifd0.has(OPCODE_LIST_2), "DNG OpcodeList2 belongs in the raw IFD.")
+                valid(raw === ifd0 || !ifd0.has(SUB_TILE_BLOCK_SIZE), "DNG SubTileBlockSize belongs in the raw IFD.")
                 valid(raw === ifd0 || (
                     ifd0.integer(ROW_INTERLEAVE_FACTOR, shortOrLong, default = 1) == 1L &&
                     ifd0.integer(COLUMN_INTERLEAVE_FACTOR, shortOrLong, default = 1) == 1L
@@ -305,8 +309,16 @@ internal object DngSensor {
     private data class Geometry(
         val width: Int, val height: Int, val active: ActiveArea, val crop: DefaultCrop,
         val compression: Long, val bitsPerSample: Int,
-        val rowInterleave: Int, val columnInterleave: Int
+        val rowInterleave: Int, val columnInterleave: Int, val subTileBlocks: SubTileBlocks?
     )
+
+    private data class SubTileBlocks(val rows: Int, val columns: Int) {
+        fun sampleIndex(x: Int, y: Int, tileWidth: Int): Int {
+            val block = (y / rows) * (tileWidth / columns) + x / columns
+            return block * rows * columns + (y % rows) * columns + x % columns
+        }
+    }
+
     private data class Calibration(
         val neutral: DoubleArray?, val whiteXy: DoubleArray?, val matrix: DoubleArray, val illuminant: Int
     )
@@ -393,8 +405,8 @@ internal object DngSensor {
             raw.integer(266, SHORT, default = 1) == 1L &&
             raw.integer(317, SHORT, default = 1) == 1L,
             "The DNG sample order or orientation is unsupported.")
-        val deferred = intArrayOf(338, 50_974, 51_008, 51_022, 51_125)
-        supported(deferred.none(raw::has), "DNG extra samples, subtile blocks and these opcodes are unsupported.")
+        val deferred = intArrayOf(338, 51_008, 51_022, 51_125)
+        supported(deferred.none(raw::has), "DNG extra samples and these opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
         val height = raw.integer(257, shortOrLong)
         supported(width in 2L..MAX_EDGE.toLong() && height in 2L..MAX_EDGE.toLong() &&
@@ -408,6 +420,19 @@ internal object DngSensor {
         supported(columnInterleave == 1L || backward >= MIN_COLUMN_INTERLEAVE_BACKWARD,
             "DNG column interleaving requires backward version 1.7.1.0.")
 
+        val subTileBlocks = if (raw.has(SUB_TILE_BLOCK_SIZE)) {
+            val (rows, columns) = raw.integers(SUB_TILE_BLOCK_SIZE, 2, shortOrLong)
+            valid(rows > 0 && columns > 0, "DNG sub-tile block dimensions must be positive.")
+            if (rows == 1L && columns == 1L) null else {
+                supported(backward >= MIN_SUB_TILE_BACKWARD, "DNG sub-tile blocks require backward version 1.2.0.0.")
+                supported(compression == UNCOMPRESSED && bitsPerSample == 16L &&
+                    rowInterleave == 1L && columnInterleave == 1L,
+                    "DNG sub-tile blocks require uncompressed 16-bit samples without interleaved sensor fields.")
+                supported(rows <= MAX_EDGE && columns <= MAX_EDGE, "DNG sub-tile blocks exceed the supported size.")
+                SubTileBlocks(rows.toInt(), columns.toInt())
+            }
+        } else null
+
         val bounds = if (raw.has(50_829)) raw.integers(50_829, 4, shortOrLong)
             else longArrayOf(0, 0, height, width)
         valid(bounds[0] in 0..height && bounds[1] in 0..width &&
@@ -418,7 +443,7 @@ internal object DngSensor {
             "Non-square DNG default scaling is unsupported.")
         val crop = readDefaultCrop(raw, active)
         return Geometry(width.toInt(), height.toInt(), active, crop, compression, bitsPerSample.toInt(),
-            rowInterleave.toInt(), columnInterleave.toInt())
+            rowInterleave.toInt(), columnInterleave.toInt(), subTileBlocks)
     }
 
     private fun readDefaultCrop(raw: Directory, active: ActiveArea): DefaultCrop {
@@ -608,6 +633,7 @@ internal object DngSensor {
             valid(!raw.has(273) && !raw.has(278) && !raw.has(279), "DNG mixes tile and strip tags.")
             readTiles(tiff, raw, geometry, checkActive)
         } else {
+            supported(geometry.subTileBlocks == null, "DNG sub-tile blocks require tiled storage.")
             readStrips(tiff, raw, geometry, checkActive)
         }
         val xOrder = interleaveOrder(geometry.width, geometry.columnInterleave, checkActive)
@@ -650,6 +676,11 @@ internal object DngSensor {
         supported(tileWidth <= MAX_EDGE && tileHeight <= MAX_EDGE, "DNG tile dimensions exceed the supported range.")
         val width = tileWidth.toInt()
         val height = tileHeight.toInt()
+        val blocks = geometry.subTileBlocks
+        if (blocks != null) {
+            valid(width % blocks.columns == 0 && height % blocks.rows == 0,
+                "DNG sub-tile blocks must divide the padded tile dimensions.")
+        }
         val across = (geometry.width + width - 1) / width
         val down = (geometry.height + height - 1) / height
         val count = across * down
@@ -657,6 +688,13 @@ internal object DngSensor {
         val offsets = raw.integers(324, count, longType)
         val lengths = raw.integers(325, count, shortOrLong)
         val samples = readBlocks(tiff, geometry, offsets, lengths, width, IntArray(count) { height }, "tile", checkActive)
+        if (blocks != null) {
+            // Adobe DNG 1.7.1, SubTileBlockSize: the blocks and the samples inside each use row-scan order.
+            return SensorSamples { x, y ->
+                val tile = (y / height) * across + x / width
+                samples.read(tile, blocks.sampleIndex(x % width, y % height, width))
+            }
+        }
         return SensorSamples { x, y ->
             val tile = (y / height) * across + x / width
             samples.read(tile, (y % height) * width + x % width)
