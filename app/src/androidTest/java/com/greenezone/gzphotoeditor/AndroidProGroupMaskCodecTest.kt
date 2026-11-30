@@ -227,6 +227,66 @@ class AndroidProGroupMaskCodecTest {
         assertEquals(reset, project.resetDocument)
     }
 
+    @Test fun orderedGroupWireKeepsLegacyGroupsAndRejectsForeignOrMalformedInstances() {
+        val size = ProPixelSize(64, 64)
+        val firstPhoto = ProLayer("content://test/first", name = "First",
+            layerId = "30000000-0000-0000-0000-000000000001")
+        val secondPhoto = ProLayer("content://test/second", name = "Second",
+            layerId = "30000000-0000-0000-0000-000000000002")
+        val invert = ProEffectInstance("40000000-0000-0000-0000-000000000001", ProPixelEffect.INVERT, enabled = false)
+        val legacyStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, GROUP_ID), listOf(invert))
+        val first = ProLayerNode.Group(GROUP_ID, "Legacy",
+            listOf(ProLayerNode.Layer(requireNotNull(firstPhoto.layerId))), effectStack = legacyStack)
+        val second = ProLayerNode.Group(OTHER_GROUP, "Ordered",
+            listOf(ProLayerNode.Layer(requireNotNull(secondPhoto.layerId))))
+        val legacy = ProDocument(listOf(firstPhoto, secondPhoto), canvasSize = size,
+            layerTree = ProLayerTree(listOf(first, second)))
+        val threshold = ProEffectInstance("40000000-0000-0000-0000-000000000002", ProPixelEffect.THRESHOLD,
+            amount = .75f, strength = 193)
+        val posterize = ProEffectInstance("40000000-0000-0000-0000-000000000003", ProPixelEffect.POSTERIZE,
+            amount = .25f, enabled = false)
+        val ordered = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, OTHER_GROUP), listOf(threshold, posterize))
+        val modified = legacy.copy(layerTree = ProLayerTree(listOf(first, second.copy(effectStack = ordered))))
+        val oldWire = ProStore.encode(legacy)
+        val newWire = ProStore.encode(modified)
+        fun group(root: JSONObject, index: Int) = root.getJSONArray("layerTree").getJSONObject(index)
+        fun record(root: JSONObject) = group(root, 1).getJSONObject("groupEffectStack")
+        fun instance(root: JSONObject, index: Int) = record(root).getJSONArray("instances").getJSONObject(index)
+
+        assertEquals(63, JSONObject(oldWire).getInt("version"))
+        assertEquals(64, JSONObject(newWire).getInt("version"))
+        assertEquals(group(JSONObject(oldWire), 0).toString(), group(JSONObject(newWire), 0).toString())
+        assertEquals(OTHER_GROUP, record(JSONObject(newWire)).getString("owner"))
+        assertEquals(threshold.id, instance(JSONObject(newWire), 0).getString("id"))
+        assertEquals(posterize.id, instance(JSONObject(newWire), 1).getString("id"))
+        assertEquals(modified, ProStore.decode(newWire))
+        assertEquals(newWire, ProStore.encode(requireNotNull(ProStore.decode(newWire))))
+        val project = requireNotNull(ProStore.decodeProject(ProStore.encodeProject(modified, legacy).toString(Charsets.UTF_8)))
+        assertEquals(modified, project.document)
+        assertEquals(oldWire, ProStore.encode(project.resetDocument))
+
+        assertNull(ProStore.decode(JSONObject(newWire).put("version", 63).toString()))
+        assertNull(ProStore.decode(JSONObject(oldWire).put("version", 64).toString()))
+        val foreign = JSONObject(newWire).also { record(it).put("owner", GROUP_ID) }
+        assertNull(ProStore.decode(foreign.toString()))
+        val duplicate = JSONObject(newWire).also { instance(it, 1).put("id", threshold.id) }
+        assertNull(ProStore.decode(duplicate.toString()))
+        val documentDuplicate = JSONObject(newWire).also { instance(it, 1).put("id", invert.id) }
+        assertNull(ProStore.decode(documentDuplicate.toString()))
+        val nonfinite = JSONObject(newWire).also { instance(it, 1).put("amountBits", Float.NaN.toRawBits()) }
+        assertNull(ProStore.decode(nonfinite.toString()))
+        val inappropriateMask = JSONObject(newWire).also { instance(it, 1).put("mask", MASK_ID) }
+        assertNull(ProStore.decode(inappropriateMask.toString()))
+        val empty = JSONObject(newWire).also { record(it).put("instances", JSONArray()) }
+        assertNull(ProStore.decode(empty.toString()))
+        val passThrough = JSONObject(newWire).also { group(it, 1).put("compositing", "PASS_THROUGH") }
+        assertNull(ProStore.decode(passThrough.toString()))
+        val mixedFields = JSONObject(newWire).also {
+            group(it, 1).put("groupEffect", group(it, 0).getJSONObject("groupEffect"))
+        }
+        assertNull(ProStore.decode(mixedFields.toString()))
+    }
+
     @Test fun nativeGroupPressureRequiresItsOwnWireAndPreservesLegacyPhotoAndReset() {
         val artboard = ProPixelSize(64, 64)
         val brush = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .125f, 0, pressureSamples = listOf(128))
