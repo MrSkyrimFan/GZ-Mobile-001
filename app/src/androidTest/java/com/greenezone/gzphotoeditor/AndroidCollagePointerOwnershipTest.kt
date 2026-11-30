@@ -1,11 +1,9 @@
 package com.greenezone.gzphotoeditor
 
-import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
@@ -15,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
@@ -23,6 +22,8 @@ import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
+import java.io.Closeable
+import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -148,26 +149,21 @@ class AndroidCollagePointerOwnershipTest {
 }
 
 internal fun withCollageTestImage(context: Context, check: (Uri) -> Unit) {
-    val resolver = context.contentResolver
-    val image = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-        ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-collage-gesture-" + System.nanoTime() + ".png")
-            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-            put(MediaStore.Images.Media.IS_PENDING, 1)
-        }))
-    try {
+    val root = File(context.filesDir, "collage-package-sources-v1")
+    kotlin.check(root.mkdirs() || root.isDirectory)
+    val file = File.createTempFile("gz-collage-gesture-", ".png", root)
+    val cleanup = Closeable {
+        kotlin.check(!file.exists() || file.delete()) { "Could not remove the owned Collage test image." }
+    }
+    cleanup.use {
+        val image = FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
         val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         try {
             bitmap.eraseColor(Color.rgb(36, 92, 143))
-            requireNotNull(resolver.openOutputStream(image, "wt")).use {
+            requireNotNull(context.contentResolver.openOutputStream(image, "wt")).use {
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
             }
         } finally { bitmap.recycle() }
-        resolver.update(image, ContentValues().apply {
-            put(MediaStore.Images.Media.IS_PENDING, 0)
-        }, null, null)
         check(image)
-    } finally {
-        resolver.delete(image, null, null)
     }
 }
