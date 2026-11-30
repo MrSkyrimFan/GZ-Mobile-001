@@ -49,13 +49,18 @@ import org.junit.runner.RunWith
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import java.util.UUID
 
@@ -162,6 +167,122 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(2, work.outputPickers)
     }
 
+    @Test fun isolatedGroupInvertUsesTheActualEffectsDeckAndSurvivesNamedReopen() = withWork(
+        sourcePixel = { index ->
+            when (index % EDGE) {
+                in 0..11 -> Color.RED
+                in 12..23 -> Color.BLUE
+                in 24..35 -> Color.argb(128, 255, 0, 0)
+                in 36..47 -> Color.TRANSPARENT
+                else -> Color.GREEN
+            }
+        }
+    ) { work, owned ->
+        val source = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Original stripes").withNewLayerId(), size
+        )
+        val groupId = UUID.randomUUID().toString()
+        val mask = ProGroupMask(UUID.randomUUID().toString(), groupId, size, ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0))
+        )))
+        val group = ProLayerNode.Group(groupId, "Masked stripes",
+            listOf(ProLayerNode.Layer(requireNotNull(child.layerId))), mask = mask)
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT, canvasSize = size,
+            layerTree = ProLayerTree(listOf(group)))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+        rule.waitUntil(15_000) { canvasPixel(.125f, .5f) == Color.RED }
+
+        fun openGroupEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("${group.name} · Effects")
+        }
+        openGroupEffects()
+        val before = snapshot(work)
+        waitText("Add Invert")
+        tag("pro-group-effect-add")
+        rule.waitUntil(15_000) {
+            (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)?.effectStack != null &&
+                canvasPixel(.125f, .5f) == Color.CYAN
+        }
+        val on = snapshot(work)
+        val appliedGroup = requireNotNull(on.group)
+        val invert = requireNotNull(appliedGroup.effectStack?.effects?.singleOrNull())
+        assertEquals(ProPixelEffect.INVERT, invert.kind)
+        assertEquals(.5f, invert.amount, 0f)
+        assertEquals(255, invert.strength)
+        assertTrue(invert.enabled)
+        assertEquals(group, appliedGroup.copy(effectStack = null))
+        assertEquals(before.document.layers, on.document.layers)
+        assertEquals(before.document, on.session.history.undo.last().document)
+        assertEquals(before.session.contentRevision + 1L, on.session.contentRevision)
+        assertEquals(before.session.sourceRevision, on.session.sourceRevision)
+
+        waitText("Disable Invert")
+        tag("pro-group-effect-toggle")
+        rule.waitUntil(15_000) {
+            (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+                ?.effectStack?.effects?.singleOrNull()?.enabled == false &&
+                canvasPixel(.125f, .5f) == Color.RED
+        }
+        val off = snapshot(work)
+        assertEquals(invert.copy(enabled = false), off.group?.effectStack?.effects?.singleOrNull())
+        assertEquals(on.document, off.session.history.undo.last().document)
+        waitText("Enable Invert")
+        tag("pro-group-effect-toggle")
+        rule.waitUntil(15_000) { work.document.value == on.document && canvasPixel(.125f, .5f) == Color.CYAN }
+
+        waitText("Remove Invert")
+        tag("pro-group-effect-remove")
+        rule.waitUntil(15_000) { work.document.value == baseline && canvasPixel(.125f, .5f) == Color.RED }
+        val removed = snapshot(work)
+        assertEquals(on.document, removed.session.history.undo.last().document)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == on.document && canvasPixel(.125f, .5f) == Color.CYAN }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == baseline && canvasPixel(.125f, .5f) == Color.RED }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == on.document && canvasPixel(.125f, .5f) == Color.CYAN }
+
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        fun at(x: Int) = pixels[EDGE / 2 * EDGE + x]
+        assertEquals("Red child output becomes cyan", Color.CYAN, at(6))
+        assertEquals("Blue child output becomes yellow", Color.YELLOW, at(18))
+        assertEquals("The effect preserves partially transparent input alpha", Color.argb(128, 0, 255, 255), at(30))
+        assertEquals("Source transparency stays transparent", Color.TRANSPARENT, at(42))
+        assertEquals("The mask still hides the formerly opaque green stripe", Color.TRANSPARENT, at(55))
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(on.document, named.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == named.content.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        assertEquals(invert, snapshot(work).group?.effectStack?.effects?.singleOrNull())
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        openGroupEffects()
+        waitText("Disable Invert")
+        assertArrayEquals(source, bytes(work.photo))
+        assertEquals(0, work.pickedPhotos)
+        assertEquals(2, work.outputPickers)
+    }
+
     private fun currentMode(work: Work, id: String): ProGroupCompositing? =
         (work.document.value.layerTree?.node(id) as? ProLayerNode.Group)?.compositing
 
@@ -235,7 +356,7 @@ class AndroidProPassThroughGroupGestureTest {
         }
     }
 
-    private fun withWork(test: (Work, MutableList<Uri>) -> Unit) {
+    private fun withWork(sourcePixel: (Int) -> Int = { BACKDROP }, test: (Work, MutableList<Uri>) -> Unit) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-pass-through-group-gesture-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -249,7 +370,7 @@ class AndroidProPassThroughGroupGestureTest {
             val photo = media("source") { out ->
                 val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
                 try {
-                    bitmap.eraseColor(BACKDROP)
+                    bitmap.setPixels(IntArray(EDGE * EDGE, sourcePixel), 0, EDGE, 0, 0, EDGE, EDGE)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {
                     bitmap.recycle()
