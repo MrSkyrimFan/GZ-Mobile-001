@@ -30,12 +30,14 @@ data class ProEffectInstance(
     val insetBevel: ProInsetBevel? = null,
     val brightnessRange: ProEffectBrightnessRange? = null,
     val displacement: ProDisplacement? = null,
-    val groupInsetBevel: Boolean = false
+    val groupInsetBevel: Boolean = false,
+    val groupBevelLight: ProGroupBevelLight = ProGroupBevelLight.UPPER_LEFT
 ) {
     init {
         require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == isSpatial))
         require(insetBevel == null || displacement == null)
         require(!groupInsetBevel || (spatialSource == null && maskId == null))
+        require(groupInsetBevel || groupBevelLight == ProGroupBevelLight.UPPER_LEFT)
         require(amount in 0f..1f && strength in 0..255)
         require(brightnessRange == null || !isSpatial)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
@@ -217,7 +219,9 @@ class ProEffectStackSampler internal constructor(private val stack: ProEffectSta
                         checkActive()
                         for (column in 0 until tile.width) {
                             val pixel = row * tile.width + column
-                            colors[pixel] = halo.shade(working[pixel], tile.left + column, tile.top + row, radius)
+                            colors[pixel] = halo.shade(
+                                working[pixel], tile.left + column, tile.top + row, radius, effect.groupBevelLight
+                            )
                         }
                     }
                 } else {
