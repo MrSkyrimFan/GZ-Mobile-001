@@ -93,8 +93,7 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
                             require(stack.owner == ProEffectOwner(ProEffectScope.GROUP_OUTPUT, node.id))
                             require(stack.effects.isNotEmpty() && stack.effects.all { effect ->
                                 effect.kind.supportsIsolatedGroupOutput() && effect.maskId == null &&
-                                    effect.spatialSource == null &&
-                                    effect.brightnessRange?.channel?.let { it == ProEffectRangeChannel.BRIGHTNESS } != false
+                                    effect.spatialSource == null
                             })
                             stacks += stack
                         }

@@ -65,6 +65,64 @@ class DngSensorTilesTest {
         }
     }
 
+    @Test fun sixteenBitSubTileBlocksRestoreTheLogicalMosaicAndNativeCrop() {
+        val layouts = listOf(
+            Triple(ByteOrder.LITTLE_ENDIAN, 2 to 4, 3),
+            Triple(ByteOrder.BIG_ENDIAN, 4 to 8, 4)
+        )
+        for ((order, blocks, tagType) in layouts) {
+            val tiled = fixture(order, subTileBlocks = blocks, subTileTagType = tagType, innerCrop = true)
+            val rowMajor = fixture(order, tiled = false, innerCrop = true)
+            assertTrue(tiled.sampleOffsets.zipWithNext().all { (a, b) -> a > b })
+            val frame = DngSensor.decode(tiled.bytes)
+            assertEquals(DngSensor.ActiveArea(1, 1, 20, 18), frame.metadata.activeArea)
+            assertEquals(DngSensor.DefaultCrop(2, 3, 15, 14), frame.metadata.defaultCrop)
+            // This independently defined lattice crosses both block and 16px tile edges.
+            // The padded right and bottom samples must not enter ActiveArea.
+            for (y in 0 until frame.height) for (x in 0 until frame.width) {
+                assertEquals("$blocks sample ($x, $y)", raw(x + 1, y + 1), frame.rawSample(x, y))
+            }
+            val native = RegularDngSource.open(tiled.bytes.inputStream())
+            val reference = RegularDngSource.open(rowMajor.bytes.inputStream())
+            assertEquals(15, native.identity.width)
+            assertEquals(14, native.identity.height)
+            val cropped = ByteArrayOutputStream()
+            val expected = ByteArrayOutputStream()
+            native.writePng(cropped, 0f)
+            reference.writePng(expected, 0f)
+            assertArrayEquals(expected.toByteArray(), cropped.toByteArray())
+        }
+
+        val order = ByteOrder.LITTLE_ENDIAN
+        val blocks = 2 to 4
+        val input = fixture(order, subTileBlocks = blocks)
+        val tag = input.data.getValue(50_974)
+        listOf(
+            input.edit { putShort(tag, 0) },
+            input.edit { putShort(tag, 1) },
+            input.edit { putShort(tag, 3) },
+            input.edit { putInt(input.entry.getValue(50_974) + 4, 1) }
+        ).forEach { bytes ->
+            assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(bytes) }
+        }
+        listOf(
+            fixture(order, subTileBlocks = blocks, backward = byteArrayOf(1, 1, 0, 0)),
+            fixture(order, subTileBlocks = blocks, tiled = false),
+            fixture(order, subTileBlocks = blocks, packedDepth = 12),
+            fixture(order, subTileBlocks = blocks, compressed = true),
+            fixture(order, subTileBlocks = blocks, rowFields = 3),
+            fixture(order, subTileBlocks = blocks, columnFields = 3)
+        ).forEach { unsupported ->
+            assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(unsupported.bytes) }
+        }
+        val defaultBlocks = fixture(order, tiled = false, subTileBlocks = 1 to 1,
+            backward = byteArrayOf(1, 1, 0, 0))
+        val defaultFrame = DngSensor.decode(defaultBlocks.bytes)
+        for (y in 0 until defaultFrame.height) for (x in 0 until defaultFrame.width) {
+            assertEquals(raw(x + 1, y + 1), defaultFrame.rawSample(x, y))
+        }
+    }
+
     @Test fun packedBlocksRejectWrongLengthsOverlapsAndFillOrder() {
         val tiles = fixture(ByteOrder.BIG_ENDIAN, packedDepth = 14)
         val strips = fixture(ByteOrder.LITTLE_ENDIAN, tiled = false, packedDepth = 12)
@@ -212,7 +270,10 @@ class DngSensorTilesTest {
         packedDepth: Int? = null,
         rowFields: Int = 1,
         columnFields: Int = 1,
-        backward: ByteArray = byteArrayOf(1, 7, 1, 0)
+        backward: ByteArray = byteArrayOf(1, 7, 1, 0),
+        subTileBlocks: Pair<Int, Int>? = null,
+        subTileTagType: Int = 3,
+        innerCrop: Boolean = false
     ): Wire {
         fun values(tag: Int, type: Int, vararg elements: Int): Field {
             val size = if (type == 3) 2 else 4
@@ -229,7 +290,23 @@ class DngSensorTilesTest {
         val xs = (0 until columnFields).flatMap { field -> (field until 19 step columnFields).toList() }
         fun stored(x: Int, y: Int) = raw(xs.getOrElse(x) { x }, ys.getOrElse(y) { y })
         val blocks = if (tiled) {
-            List(4) { tile -> IntArray(256) { i -> stored((tile % 2) * 16 + i % 16, (tile / 2) * 16 + i / 16) } }
+            List(4) { tile ->
+                val firstX = (tile % 2) * 16
+                val firstY = (tile / 2) * 16
+                if (subTileBlocks == null) {
+                    IntArray(256) { i -> stored(firstX + i % 16, firstY + i / 16) }
+                } else {
+                    // Emit complete blocks in row order, with rows inside each block.
+                    val (blockRows, blockColumns) = subTileBlocks
+                    buildList {
+                        for (top in 0 until 16 step blockRows) for (left in 0 until 16 step blockColumns) {
+                            for (y in top until top + blockRows) for (x in left until left + blockColumns) {
+                                add(stored(firstX + x, firstY + y))
+                            }
+                        }
+                    }.toIntArray()
+                }
+            }
         } else {
             List((21 + rowsPerStrip - 1) / rowsPerStrip) { strip ->
                 val start = strip * rowsPerStrip
@@ -254,7 +331,10 @@ class DngSensorTilesTest {
             shorts(259, if (compressed) 7 else 1), shorts(262, 32_803), shorts(274, 1),
             shorts(33_421, 2, 2), Field(33_422, 1, 4, byteArrayOf(0, 1, 1, 2)),
             Field(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)), Field(50_708, 2, model.size, model),
-            Field(50_707, 1, 4, backward).takeIf { rowFields != 1 || columnFields != 1 },
+            Field(50_707, 1, 4, backward).takeIf { rowFields != 1 || columnFields != 1 || subTileBlocks != null },
+            subTileBlocks?.let { (rows, columns) -> values(50_974, subTileTagType, rows, columns) },
+            shorts(50_719, 2, 3).takeIf { innerCrop },
+            shorts(50_720, 15, 14).takeIf { innerCrop },
             shorts(50_975, rowFields).takeIf { rowFields != 1 },
             values(52_547, 4, columnFields).takeIf { columnFields != 1 },
             values(50_721, 10, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1),

@@ -319,15 +319,15 @@ private fun EffectBrightnessEditor(
         return
     }
     Text("Input range", color = EditorWhite, fontSize = 13.sp)
-    if (groupDraft == null) {
-        FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (channel in ProEffectRangeChannel.entries) {
-                FilterChip(selected = channel == editing.channel, onClick = {
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (channel in ProEffectRangeChannel.entries) {
+            FilterChip(selected = channel == editing.channel, onClick = {
+                if (ownsOpenDraft()) {
                     draft?.takeIf { it.range === editing }?.let { it.range = editing.copy(channel = channel) }
-                }, label = { Text(channel.label) }, enabled = enabled,
-                    modifier = Modifier.heightIn(min = 48.dp)
-                        .testTag("pro-effects-range-channel-${channel.name.lowercase()}"))
-            }
+                }
+            }, label = { Text(channel.label) }, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("pro-effects-range-channel-${channel.name.lowercase()}"))
         }
     }
     fun changeRange(edit: (ProEffectBrightnessRange) -> ProEffectBrightnessRange) {

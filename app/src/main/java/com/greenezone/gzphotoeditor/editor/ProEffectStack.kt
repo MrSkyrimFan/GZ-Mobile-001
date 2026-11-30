@@ -103,9 +103,7 @@ class ProEffectStack(val owner: ProEffectOwner, effects: List<ProEffectInstance>
         if (expectedOwner == owner) ProEffectStackSampler(this) else null
 
     private fun supportsOwner(effect: ProEffectInstance): Boolean =
-        (effect.spatialSource == null || owner.scope == ProEffectScope.LAYER_CONTENT) &&
-            (owner.scope != ProEffectScope.GROUP_OUTPUT ||
-                effect.brightnessRange?.channel?.let { it == ProEffectRangeChannel.BRIGHTNESS } != false)
+        effect.spatialSource == null || owner.scope == ProEffectScope.LAYER_CONTENT
 
     private fun available(effect: ProEffectInstance, replacingId: String? = null): Boolean =
         effects.none { prior ->

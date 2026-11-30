@@ -34,6 +34,13 @@ class AndroidRegularDngRouteTest {
     @Test fun actualLosslessJpegDngOpensExportsExactPng16AndReopensWithItsCompressedIdentity() =
         verifyCalibratedDngRoute(RegularDngTestBytes.losslessJpeg(), RegularDngTestBytes.losslessJpegIdentity)
 
+    @Test fun actualSubTileBlockDngReopensByItsOriginalIdentityAndExportsExactPng16() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.subTileBlocks(),
+            RegularDngTestBytes.subTileIdentity,
+            reexportNamed = true
+        )
+
     @Test fun actualDngUsesCapturedAnalogBalanceAndMatchingIndividualCalibrationThroughNamedReopen() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.individualCalibration(),
