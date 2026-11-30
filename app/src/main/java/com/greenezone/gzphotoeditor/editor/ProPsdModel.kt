@@ -305,6 +305,7 @@ internal object ProPsdLimits {
     const val MAX_LAYER_RECORDS = MAX_LAYERS + ProLayerTree.MAX_GROUPS * 2
     const val SELECTION_RESOURCE = 1069
     const val ICC_RESOURCE = 1039
+    const val ICC_UNTAGGED_RESOURCE = 1041
 
     fun supports(size: ProPixelSize): Boolean = size.width in 1..MAX_EDGE &&
         size.height in 1..MAX_EDGE && size.pixelCount <= MAX_PIXELS

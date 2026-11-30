@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -880,6 +881,126 @@ class AndroidProPsdRouteTest {
             sourceFolders.forEach(::deleteOwnedSources)
         }
     }
+
+    @Test
+    fun mountedRecognizedSrgbPsdKeepsEditableSamplesAndTagsTheNewPsd() =
+        withOwnedPsdDocuments("profile-") { seed ->
+            val reference = InstrumentationRegistry.getInstrumentation().context.assets
+                .open("icc/sRGB2014.icc").use { it.readBytes() }
+            assertEquals("384b832de3412066743b52a75ee906b6fb9fb8d9e09e936fc2c43223815c6e0a",
+                NamedProjectIdentity.version(reference))
+            val paint = Color.rgb(37, 109, 173)
+            val upper = Color.argb(128, 255, 0, 0)
+            val entries = listOf(
+                AndroidProPsdGroupFixture.Entry(11, "Reference paint", 0, left = 2, color = paint),
+                AndroidProPsdGroupFixture.Entry(12, "Separate red", 0, left = 17, color = upper)
+            )
+            val original = AndroidProPsdGroupFixture.bytes(entries, resources = mapOf(1039 to reference))
+            val source = seed("reference.psd", original)
+            val sentinel = byteArrayOf(19, 28, 37)
+            val destination = seed("export.psd", sentinel)
+            fun refused(resources: Map<Int, ByteArray>, reason: String) {
+                val raw = AndroidProPsdGroupFixture.bytes(entries, resources = resources)
+                val parsed = ProPsdCodec.read(ByteArrayInputStream(raw))
+                val rejected = assertThrows(ProPsdRejected::class.java) {
+                    ProPsdNativeBridge.prepareImport(parsed, "Unsupported profile")
+                }
+                assertTrue(rejected.message.orEmpty(), reason in rejected.message.orEmpty())
+            }
+            refused(mapOf(1039 to reference.clone().apply { this[lastIndex] = (last().toInt() xor 1).toByte() }),
+                "outside the supported sRGB profiles")
+            refused(mapOf(1039 to PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)),
+                "outside the supported sRGB profiles")
+            refused(mapOf(1039 to reference, 1041 to byteArrayOf(1)), "incompatible untagged setting")
+
+            val work = Work(ProDocument(), ProDocument())
+            val journal = PendingExportJournal(context.filesDir)
+            val named = "Profiled PSD " + System.nanoTime().toString().takeLast(10)
+            val sourceFolders = mutableSetOf<String>()
+            var imported: ProDocument? = null
+            var mounted = false
+            try {
+                assertNull(journal.read(ExportWorkspace.PRO))
+                work.importUri = source
+                work.destinationUri = destination
+                mount(work)
+                mounted = true
+                option("Import PSD…")
+                waitText("PSD import details")
+                waitText("The embedded sRGB profile is recognized.", substring = true)
+                touch("Done")
+                rule.waitUntil(18_000) { work.document.value.layers.size == 2 }
+                val editable = rule.runOnIdle { work.document.value }.also { imported = it }
+                assertEquals(listOf("Reference paint", "Separate red"), editable.layers.map { it.name })
+                assertEquals(2, editable.layers.map { it.layerId }.toSet().size)
+                val layerUris = editable.layers.map { Uri.parse(it.uri) }
+                val adopted = layerUris.map { uri ->
+                    assertTrue(ProOraSourceStore.requireSource(context, uri))
+                    sourceFolders += uri.pathSegments[1]
+                    bytes(uri)
+                }
+                val rendered = ProRaster.renderOutput(context, editable, size, preview = false)
+                try {
+                    assertEquals(paint, rendered.getPixel(5, 16))
+                    assertEquals(upper, rendered.getPixel(27, 16))
+                    assertEquals(Color.TRANSPARENT, rendered.getPixel(0, 0))
+                } finally { rendered.recycle() }
+
+                option("Save project")
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(named)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                rule.waitUntil(18_000) { work.session.value.saveTarget.savedRef?.name == named }
+                val saved = requireNotNull(ProStore.loadNamed(context, named))
+                assertEquals(editable, saved.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                touch(named, scroll = true)
+                rule.waitUntil(18_000) {
+                    work.document.value == editable && work.session.value.saveTarget.savedRef == saved.project
+                }
+
+                option("Export PSD…")
+                waitText("Export PSD")
+                assertArrayEquals(sentinel, bytes(destination))
+                touch("Choose destination…")
+                waitText("PSD document exported.", substring = true)
+                val exported = ProPsdCodec.read(ByteArrayInputStream(bytes(destination)))
+                val profile = exported.resources.single { it.id == 1039 }
+                assertArrayEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB), profile.dataBytes())
+                assertTrue(ProPsdNativeBridge.prepareImport(exported, "New tagged PSD").notes.any {
+                    "The embedded sRGB profile is recognized." in it.detail
+                })
+                assertEquals(editable.layers.map { it.layerId }, exported.layers.map { it.nativeId })
+                assertEquals(listOf("Reference paint", "Separate red"), exported.layers.map { it.name })
+                val exportedLower = exported.layers[0]
+                val exportedUpper = exported.layers[1]
+                assertEquals(paint, psdPixel(exportedLower.pixels, 5 - exportedLower.x, 16 - exportedLower.y))
+                assertEquals(upper, psdPixel(exportedUpper.pixels, 27 - exportedUpper.x, 16 - exportedUpper.y))
+                assertEquals(saved, ProStore.loadNamed(context, named))
+                assertArrayEquals(original, bytes(source))
+                layerUris.forEachIndexed { index, uri -> assertArrayEquals(adopted[index], bytes(uri)) }
+                assertNull(journal.read(ExportWorkspace.PRO))
+            } finally {
+                if (mounted) {
+                    rule.runOnIdle { work.mounted.value = false }
+                    rule.waitForIdle()
+                }
+                val outstanding = journal.read(ExportWorkspace.PRO)
+                if (outstanding != null && imported != null &&
+                    PendingProExportRecipe.recoverProject(outstanding)?.document == imported) {
+                    journal.discard(outstanding)
+                    ProOraPreparedExport.decode(outstanding)?.stage?.let(ProOraExportTransfer(context)::discard)
+                }
+                ProStore.delete(context, named)
+                sourceFolders.forEach(::deleteOwnedSources)
+            }
+        }
 
     private fun withOwnedPsdDocuments(prefix: String, test: ((String, ByteArray) -> Uri) -> Unit) {
         val app = context.applicationContext
