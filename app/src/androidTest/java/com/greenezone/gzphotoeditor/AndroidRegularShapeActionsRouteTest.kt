@@ -391,11 +391,12 @@ class AndroidRegularShapeActionsRouteTest {
     private fun openAndDismissFocusedShapeMenuWithBack(assertMenu: () -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         var editorDecor: View? = null
+        var editorFocusedBeforeTap = false
         var popupId: Int? = null
         var lastWindows = ""
         try {
-            // Share the existing focus budget between the named dialog handing input back
-            // to this activity and the Shape popup acquiring it after the real tap.
+            // Keep the same total budget for dialog retirement and popup focus. The host can
+            // accept the real Shape tap while Android is still restoring its keyboard focus.
             compose.waitUntil(timeoutMillis = 8_000) {
                 val waitingForEditor = editorDecor == null
                 val namedDialogRetired = !waitingForEditor || compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
@@ -408,7 +409,8 @@ class AndroidRegularShapeActionsRouteTest {
                         "${view.javaClass.simpleName}:attached=${view.isAttachedToWindow},focused=${view.hasWindowFocus()}"
                     }
                     if (waitingForEditor) {
-                        editorDecor = decor?.takeIf { namedDialogRetired && it.isAttachedToWindow && it.hasWindowFocus() }
+                        editorDecor = decor?.takeIf { namedDialogRetired && it.isAttachedToWindow }
+                        editorFocusedBeforeTap = editorDecor?.hasWindowFocus() == true
                     } else if (decor === editorDecor && decor != null) {
                         popupId = windows.singleOrNull { view ->
                             // The subwindow's application token belongs to the exact reopened editor.
@@ -419,22 +421,29 @@ class AndroidRegularShapeActionsRouteTest {
                     }
                 }
                 if (waitingForEditor && editorDecor != null) {
-                    Log.i("GzExactShapeBack", "Reopened editor window=${System.identityHashCode(editorDecor)} regained input focus.")
+                    val editorWindowId = System.identityHashCode(editorDecor)
+                    Log.i("GzExactShapeBack", "Reopened editor window=$editorWindowId attached. Focus before Shape tap=$editorFocusedBeforeTap.")
                     openShapeActions()
+                    Log.i("GzExactShapeBack", "Shape tap sent to editor window=$editorWindowId. Awaiting popup focus.")
                     assertMenu()
                 }
                 popupId != null
             }
         } catch (timeout: ComposeTimeoutException) {
-            val phase = if (editorDecor == null) "reopened editor focus" else "Shape popup focus"
-            val systemFocus = runCatching {
-                val descriptor = instrumentation.uiAutomation.executeShellCommand("dumpsys -t 2 window windows")
-                ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { reader ->
-                    reader.lineSequence().map { it.trim() }.filter {
-                        it.startsWith("mCurrentFocus=") || it.startsWith("mFocusedApp=")
-                    }.take(6).joinToString()
-                }
-            }.getOrElse { it.javaClass.simpleName }
+            val phase = if (editorDecor == null) "reopened editor attachment and dialog retirement" else "Shape popup focus"
+            val systemFocus = listOf("dumpsys -t 2 window displays", "dumpsys -t 2 input").joinToString(" | ") { command ->
+                val matches = runCatching {
+                    val descriptor = instrumentation.uiAutomation.executeShellCommand(command)
+                    ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { reader ->
+                        reader.lineSequence().map { it.trim() }.filter { line ->
+                            line.startsWith("mCurrentFocus") || line.startsWith("mFocusedApp") ||
+                                line.contains("FocusedWindow") || line.contains("FocusedApplication") ||
+                                (line.startsWith("displayId=") && line.contains("name="))
+                        }.take(12).joinToString()
+                    }
+                }.getOrElse { it.javaClass.simpleName }
+                "$command => $matches"
+            }
             Log.e("GzExactShapeBack", "Timed out awaiting $phase. App roots: $lastWindows. System focus: $systemFocus")
             throw timeout
         }
