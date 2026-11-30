@@ -302,6 +302,17 @@ object GifVideoMath {
         return GifSchedule(times, delays)
     }
 
+    internal fun reverseStartFrame(clip: GifVideoClip, position: Int, playing: Boolean): Int {
+        if (!playing) return 0
+        val count = frameCount(clip)
+        if (count < 2) return 0
+        val frame = position.coerceIn(0, count - 1)
+        if (!clip.pingPong) return if (frame > 0) count - 1 - frame else 0
+
+        // Reflect the cycle around its turn, preserving the occurrence and segment at the playhead.
+        return (count / 2 - frame + count) % count
+    }
+
     fun frameCount(clip: GifVideoClip) = clip.schedule.times.size
     fun frameTimesMs(clip: GifVideoClip): List<Long> = clip.schedule.times
     fun frameDelaysMs(clip: GifVideoClip): List<Int> = clip.schedule.delays
