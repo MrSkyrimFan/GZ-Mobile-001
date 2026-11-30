@@ -62,7 +62,7 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         val buffer = ByteArray(BUFFER_BYTES)
         val distinctSources = resolved.distinctBy { (link, uri) ->
             val source = link.source
-            Triple(uri, source.sha256 to source.byteLength, source.bayerDng)
+            Triple(uri, source.sha256 to source.byteLength, source.bayerDng to source.png16DisplayP3)
         }
         for ((link, uri) in distinctSources) {
             if (!matches(link.source, uri, buffer, check)) throw MissingSource(link.source.id)
@@ -112,11 +112,18 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         if (uri.scheme != "content" || source.byteLength !in 1L..maxSourceBytes) return false
         return try {
             resolver.openInputStream(uri)?.use { input ->
-                if (source.bayerDng != null) {
-                    val decoded = RegularDngSource.open(input, requireNotNull(source.precisionIdentity()), checkActive)
-                    decoded.metadata.bayer != null
-                } else {
-                    RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
+                when {
+                    source.bayerDng != null -> {
+                        val decoded = RegularDngSource.open(input, requireNotNull(source.precisionIdentity()), checkActive)
+                        decoded.metadata.bayer != null
+                    }
+                    source.png16DisplayP3 != null -> {
+                        val decoded = RegularPrecisionSource.openCatalog(
+                            input, requireNotNull(source.precisionIdentity()), checkActive
+                        )
+                        decoded.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+                    }
+                    else -> RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
                 }
             } == true
         } catch (_: IOException) { false }
