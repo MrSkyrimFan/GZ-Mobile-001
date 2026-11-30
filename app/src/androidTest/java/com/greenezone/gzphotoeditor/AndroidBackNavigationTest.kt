@@ -31,6 +31,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
+import java.io.Closeable
+import java.io.File
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
@@ -158,27 +161,27 @@ class AndroidBackNavigationTest {
         }
     }
 
-    private fun createVideo(label: String): Uri {
-        val uri = requireNotNull(resolver.insert(
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
-            ContentValues().apply {
-                put(MediaStore.Video.Media.DISPLAY_NAME, "$label.mp4")
-                put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                put(MediaStore.Video.Media.IS_PENDING, 1)
-            }
-        ))
+    private class VideoFixture(val uri: Uri, private val file: File) : Closeable {
+        override fun close() {
+            check(!file.exists() || file.delete()) { "The owned GIF Back fixture could not be removed." }
+        }
+    }
+
+    private fun createVideoFixture(): VideoFixture {
+        val app = instrumentation.targetContext
+        val directory = File(app.cacheDir, "gif-source-snapshots-v1")
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory)
+        val file = File.createTempFile("back-gif-fixture-", ".mp4", directory)
         try {
-            resolver.openOutputStream(uri, "wt")!!.use { output ->
-                instrumentation.context.assets.open("gif_phone_60fps_bframes.mp4").use {
-                    it.copyTo(output)
-                }
+            file.outputStream().use { output ->
+                instrumentation.context.assets.open("gif_phone_60fps_bframes.mp4").use { it.copyTo(output) }
             }
-            resolver.update(uri, ContentValues().apply {
-                put(MediaStore.Video.Media.IS_PENDING, 0)
-            }, null, null)
-            return uri
+            val uri = FileProvider.getUriForFile(app, app.packageName + ".nativework", file)
+            val length = requireNotNull(resolver.openFileDescriptor(uri, "r")).use { it.statSize }
+            check(length == file.length() && length > 0L) { "The editor must be able to read its exact test video." }
+            return VideoFixture(uri, file)
         } catch (failure: Throwable) {
-            resolver.delete(uri, null, null)
+            if (!file.delete()) failure.addSuppressed(IllegalStateException("The owned test video was not removed."))
             throw failure
         }
     }
@@ -471,9 +474,8 @@ class AndroidBackNavigationTest {
         rule.onNodeWithContentDescription("Undo").assertIsEnabled()
     }
 
-    @Test fun videoGifBackRestoresTabPausedPlayheadAndHistoryOwner() {
-        val video = createVideo("gz-back-gif-" + System.nanoTime())
-        val picker = singlePhotoPicker(video)
+    @Test fun videoGifBackRestoresTabPausedPlayheadAndHistoryOwner(): Unit = createVideoFixture().use { video ->
+        val picker = singlePhotoPicker(video.uri)
         val mounted = mutableStateOf(true)
         try {
             rule.setContent {
@@ -544,7 +546,6 @@ class AndroidBackNavigationTest {
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
-            resolver.delete(video, null, null)
         }
     }
 
