@@ -36,6 +36,29 @@ class RegularCatalogXmpTest {
             RegularCatalogXmp.read(output.inputStream()))
     }
 
+    @Test fun defaultDescriptionIsLosslessAndAnExplicitEmptyDiffersFromAbsence() {
+        val before = RegularCatalog.Metadata("Old", 2, description = "Keep this")
+        val text = "  Café & <山>\n\tNight 🦊  "
+        val patch = read(packet("<c:description><r:Alt><r:li xml:lang=\"es\">Alternativa</r:li>" +
+            "<r:li xml:lang=\"x-default\">  Café &amp; &lt;山&gt;&#10;&#9;Night 🦊  </r:li></r:Alt></c:description>"))
+        assertEquals(before.copy(description = text), patch.applyTo(before))
+        val xml = RegularCatalogXmp.write(patch.applyTo(before)).toString(Charsets.UTF_8)
+        assertTrue(xml.contains("<dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">"))
+        assertTrue(xml.contains("  Café &amp; &lt;山&gt;\n\tNight 🦊  "))
+        assertFalse(xml.contains("Alternativa"))
+        assertEquals(text, read(xml).description)
+        assertFalse(RegularCatalogXmp.write(before.copy(description = "")).toString(Charsets.UTF_8)
+            .contains("<dc:description>"))
+
+        val localizedOnly = "<c:description><r:Alt><r:li xml:lang=\"en\">Localized</r:li></r:Alt></c:description>"
+        assertEquals(before.copy(rating = 3), read(packet("<x:Rating>3</x:Rating>" + localizedOnly)).applyTo(before))
+        assertEquals(before.copy(rating = 3), read(packet("<x:Rating>3</x:Rating>")).applyTo(before))
+        val clear = read(packet("<c:description><r:Alt><r:li xml:lang=\"x-default\"/></r:Alt></c:description>"))
+        assertEquals("", clear.description)
+        assertEquals(before.copy(description = ""), clear.applyTo(before))
+        assertThrows(RegularCatalogXmp.Malformed::class.java) { read(packet(localizedOnly)) }
+    }
+
     @Test fun malformedDuplicateOversizedAndDtdPacketsCannotReturnAPatch() {
         val duplicate = packet("<x:Rating>5</x:Rating>", "x:Rating=\"3\"")
         val properties = listOf(
@@ -45,6 +68,12 @@ class RegularCatalogXmpTest {
             "<x:Rating r:resource=\"urn:untrusted\"/>",
             "<c:title><r:Alt><r:li xml:lang=\"x-default\">One</r:li><r:li xml:lang=\"X-DEFAULT\">Two</r:li></r:Alt></c:title>",
             "<c:subject><r:Seq><r:li>A</r:li></r:Seq></c:subject>",
+            "<c:description><r:Seq><r:li xml:lang=\"x-default\">Text</r:li></r:Seq></c:description>",
+            "<c:description><r:Alt><r:li xml:lang=\"x-default\">One</r:li>" +
+                "<r:li xml:lang=\"X-DEFAULT\">Two</r:li></r:Alt></c:description>",
+            "<c:description><r:Alt><r:li xml:lang=\"x-default\"><r:Alt/></r:li></r:Alt></c:description>",
+            "<c:description><r:Alt><r:li xml:lang=\"x-default\">" +
+                "x".repeat(2_049) + "</r:li></r:Alt></c:description>",
             "<c:subject><r:Bag>" + "<r:li>A</r:li>".repeat(33) + "</r:Bag></c:subject>",
             "<x:Rating>&unknown;</x:Rating>",
             "<x:Label>Only unsupported data</x:Label>",

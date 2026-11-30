@@ -36,6 +36,7 @@ internal object RegularCatalogXmp {
     private val item = Name(RDF, "li")
     private val rating = Name(XMP, "Rating")
     private val title = Name(DC, "title")
+    private val caption = Name(DC, "description")
     private val keywords = Name(DC, "subject")
     private val colorLabel = Name(PHOTOSHOP, "LabelColor")
     private val credit = Name(PHOTOSHOP, "Credit")
@@ -44,11 +45,13 @@ internal object RegularCatalogXmp {
     private val integralDecimal = Regex("[+]?[0-9]{1,12}(?:\\.0{1,12})?")
 
     data class Patch(
-        val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null
+        val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null,
+        val description: String? = null
     ) {
         fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
             metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating,
-                tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel)
+                tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel,
+                description = description ?: metadata.description)
     }
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -99,6 +102,7 @@ internal object RegularCatalogXmp {
     fun write(metadata: RegularCatalog.Metadata): ByteArray {
         require(metadata.rating in 0..5)
         val label = safeName(metadata.name)
+        val description = safeDescription(metadata.description)
         val tags = requireNotNull(RegularCatalog.normalizeTags(metadata.tags)).sorted()
         val xml = buildString {
             appendLine("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
@@ -110,6 +114,10 @@ internal object RegularCatalogXmp {
                 appendLine("      <photoshop:LabelColor xmlns:photoshop=\"$PHOTOSHOP\">${color.name.lowercase(java.util.Locale.ROOT)}</photoshop:LabelColor>")
             }
             appendLine("      <dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">${xmlText(label)}</rdf:li></rdf:Alt></dc:title>")
+            if (description.isNotEmpty()) {
+                val text = xmlText(description, allowNewline = true, allowTab = true)
+                appendLine("      <dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">$text</rdf:li></rdf:Alt></dc:description>")
+            }
             appendLine("      <dc:subject><rdf:Bag>")
             for (tag in tags) appendLine("        <rdf:li>${xmlText(tag)}</rdf:li>")
             appendLine("      </rdf:Bag></dc:subject>")
@@ -198,7 +206,7 @@ internal object RegularCatalogXmp {
         var resource: String? = null
         var ratingAttribute: String? = null
         var colorAttribute: String? = null
-        val known = setOf(rating, title, keywords, colorLabel)
+        val known = setOf(rating, title, caption, keywords, colorLabel)
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
             val nodes = entry.children.filter { it.name in known }
@@ -231,15 +239,16 @@ internal object RegularCatalogXmp {
             number
         }
         val name = fields[title]?.let { readDefaultAlternative(it, "title", ::safeName) }
+        val description = fields[caption]?.let { readDefaultAlternative(it, "description", ::safeDescription) }
         val tags = fields[keywords]?.let(::readKeywords)
         val colorText = (colorAttribute ?: fields[colorLabel]?.plainText())?.trim()
         val color = colorText?.let { text ->
             RegularCatalog.ColorLabel.entries.firstOrNull { it.label.equals(text, ignoreCase = true) }
         }
-        if (name == null && stars == null && tags == null && color == null) {
+        if (name == null && stars == null && tags == null && color == null && description == null) {
             throw Malformed("No supported photo metadata was found.")
         }
-        return Patch(name, stars, tags, color)
+        return Patch(name, stars, tags, color, description)
     }
 
     private fun readDefaultAlternative(node: Element, property: String, validate: (String) -> String): String? {
@@ -274,11 +283,14 @@ internal object RegularCatalogXmp {
         return cleaned
     }
 
-    private fun xmlText(value: String, allowNewline: Boolean = false): String = buildString {
+    private fun safeDescription(value: String): String = RegularCatalog.normalizeDescription(value)
+        ?: throw Malformed("Invalid XMP description text.")
+
+    private fun xmlText(value: String, allowNewline: Boolean = false, allowTab: Boolean = false): String = buildString {
         var offset = 0
         while (offset < value.length) {
             val point = Character.codePointAt(value, offset)
-            if (!(allowNewline && point == 0xA) &&
+            if (!(allowNewline && point == 0xA) && !(allowTab && point == 0x9) &&
                 point !in 0x20..0xD7FF && point !in 0xE000..0xFFFD && point !in 0x10000..0x10FFFF)
                 throw Malformed("Metadata contains a character outside XML 1.0.")
             when (point) {
