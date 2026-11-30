@@ -654,12 +654,7 @@ class AndroidRegularHdrRouteTest {
                 "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACEAIAAACgWjZ3AAAABGNJQ1AJEgABTqf3kAAAABhJREFUeJxjYACDBjCcshzEPlAOggy4JAAGOQzBkxUioAAAAABJRU5ErkJggg=="
             )
             val original = document("source.png", originalBytes)
-            val originalFile = File(originals, "source.png")
-            val aliasFile = File(originals, "different-document.png")
-            Files.createLink(aliasFile.toPath(), originalFile.toPath())
-            assertTrue(Files.isSameFile(aliasFile.toPath(), originalFile.toPath()))
-            val alias = FileProvider.getUriForFile(context, context.packageName + ".focusstack", aliasFile)
-            assertNotEquals(original, alias)
+            val alias = escapedFileProviderAlias(context.contentResolver, original)
             val hlg = document("unsupported-hlg.png", hlgBytes)
             val sentinel = byteArrayOf(17, 33, 65, 97)
             val output = document("delivery.png", sentinel)

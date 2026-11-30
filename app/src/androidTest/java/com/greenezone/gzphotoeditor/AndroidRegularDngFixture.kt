@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
@@ -10,6 +11,8 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.system.Os
+import android.system.OsConstants
 import android.util.Base64
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -534,6 +537,25 @@ internal class RegularDngWorkspace(
         synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
         root.deleteRecursively()
     }
+}
+
+/** A textually distinct URI whose nontruncating writer resolves the same private file. */
+internal fun escapedFileProviderAlias(resolver: ContentResolver, original: Uri): Uri {
+    val path = requireNotNull(original.encodedPath)
+    val dot = path.lastIndexOf('.')
+    require(dot > path.lastIndexOf('/'))
+    val alias = original.buildUpon().encodedPath(path.replaceRange(dot, dot + 1, "%2E")).build()
+    assertNotEquals(original, alias)
+    assertEquals(original.path, alias.path)
+
+    fun fileIdentity(uri: Uri, mode: String): Pair<Long, Long> =
+        requireNotNull(resolver.openFileDescriptor(uri, mode)).use { descriptor ->
+            val stat = Os.fstat(descriptor.fileDescriptor)
+            assertTrue(OsConstants.S_ISREG(stat.st_mode))
+            stat.st_dev to stat.st_ino
+        }
+    assertEquals(fileIdentity(original, "r"), fileIdentity(alias, "rw"))
+    return alias
 }
 
 internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }

@@ -670,6 +670,7 @@ internal class PhotoExportController(
             val white = request.hdrWhitePoint
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
+            val eos30d = request.precisionFormat == RegularPrecisionFormat.CANON_30D_CR2
             var sourceStat: StructStat? = null
             val aliasMessage = if (managedHdr) "Choose a destination outside the native HDR source vault."
                 else "Export destination cannot overwrite the original."
@@ -713,6 +714,9 @@ internal class PhotoExportController(
                     ?: throw IOException("The precision photo source is unavailable.")
                 descriptor.use {
                     sourceStat = regularFileStat(it.parcelFileDescriptor)
+                    if (eos30d && sourceStat == null) {
+                        throw IOException("The original Canon EOS 30D CR2 must be a readable regular document for export.")
+                    }
                     it.createInputStream().use { input ->
                         RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                     }
@@ -726,8 +730,8 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    if (importedPq) {
-                        openImportedPqDestination(output, requireNotNull(sourceStat), aliasMessage, record)
+                    if (importedPq || eos30d) {
+                        openProtectedPrecisionDestination(output, requireNotNull(sourceStat), aliasMessage, record)
                     } else {
                         sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
                         journal.copying(record)
@@ -768,15 +772,15 @@ internal class PhotoExportController(
         try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
         catch (_: ErrnoException) { null }
 
-    private fun openImportedPqDestination(
+    private fun openProtectedPrecisionDestination(
         output: Uri, source: StructStat, aliasMessage: String, record: PendingExport
     ): OutputStream {
         // Open without truncation. The descriptor we verify must be the descriptor we write.
         val writer = resolver.openFileDescriptor(output, "rw")
-            ?: throw IOException("The HDR PQ destination could not be opened.")
+            ?: throw IOException("The export destination could not be opened.")
         try {
             val destination = regularFileStat(writer)
-                ?: throw IOException("Choose a regular destination document for HDR PQ export.")
+                ?: throw IOException("Choose a regular destination document so the original can be protected.")
             if (source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
                 throw IOException(aliasMessage)
             }

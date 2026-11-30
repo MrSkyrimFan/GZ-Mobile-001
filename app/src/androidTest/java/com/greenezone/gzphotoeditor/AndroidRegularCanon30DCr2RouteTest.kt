@@ -1,7 +1,10 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.Context
+import android.net.Uri
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
@@ -9,11 +12,15 @@ import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import java.io.Closeable
+import java.io.File
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Rule
@@ -42,8 +49,8 @@ class AndroidRegularCanon30DCr2RouteTest {
         assertTrue(anchors.any { !it.srgb.contentEquals(it.p3) })
         val witness = CanonCr2Rgb16Witness(WIDTH, HEIGHT)
         val sentinel = byteArrayOf(63, 71, 91, 107)
-        RegularDngWorkspace(context).use { fixture ->
-            val source = fixture.cr2("canon-30d-original", original)
+        withOwnedOriginal(context, original) { fixture, source ->
+            val alias = escapedFileProviderAlias(resolver, source)
             val differentCamera = assets.open("raw_samples/canon_400d_raw_pixls_1764.cr2").use {
                 fixture.cr2("canon-30d-wrong-camera", it.readBytes())
             }
@@ -86,7 +93,8 @@ class AndroidRegularCanon30DCr2RouteTest {
                 editor.exposureValue("+0.50")
 
                 openOption(editor, "Export image…")
-                editor.deliverPngExport(png) {
+                lateinit var recipe: String
+                editor.deliverPngExport(alias) {
                     val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                     val request = requireNotNull(PhotoExportRequest.decode(record))
                     assertEquals(reopened.ownerId, record.nativeOwnerId)
@@ -94,8 +102,24 @@ class AndroidRegularCanon30DCr2RouteTest {
                     assertEquals(identity, request.precision)
                     assertEquals(reopened.document, request.edits)
                     assertEquals(record.recipe, request.encode())
+                    recipe = record.recipe
                     assertArrayEquals(sentinel, fixture.read(png))
                 }
+                val aliasFailure = "Export failed: Export destination cannot overwrite the original."
+                waitForOutput(aliasFailure, journal)
+                val rejected = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(PendingExportPhase.RETRY, rejected.phase)
+                assertEquals(recipe, rejected.recipe)
+                assertArrayEquals(original, fixture.read(source))
+                compose.onNodeWithText("Retry export").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                editor.deliverPngExport(png) {
+                    val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(recipe, record.recipe)
+                    assertEquals(reopened.ownerId, record.nativeOwnerId)
+                    assertArrayEquals(sentinel, fixture.read(png))
+                }
+                compose.waitUntil(15_000) { compose.onAllNodesWithText(aliasFailure).fetchSemanticsNodes().isEmpty() }
                 waitForOutput("Saved 3504 × 2336 · 16-bit PNG", journal)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 witness.assertPng(resolver, png, fixture.storage.cacheDir, anchors)
@@ -110,14 +134,30 @@ class AndroidRegularCanon30DCr2RouteTest {
         }
     }
 
+    private fun withOwnedOriginal(
+        context: Context, bytes: ByteArray, run: (RegularDngWorkspace, Uri) -> Unit
+    ) {
+        val root = File(context.filesDir, "regular-hdr-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val file = Files.createTempFile(root.toPath(), "canon-30d-original-", ".cr2").toFile()
+        Closeable { check(file.delete()) }.use {
+            file.outputStream().use { it.write(bytes) }
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file)
+            RegularDngWorkspace(context).use { fixture -> run(fixture, uri) }
+        }
+    }
+
     private fun waitForOutput(label: String, journal: PendingExportJournal) {
         compose.waitUntil(75_000) {
+            if (compose.onAllNodesWithText(label, substring = true).fetchSemanticsNodes().isNotEmpty()) {
+                return@waitUntil true
+            }
             val failed = compose.onAllNodesWithText("Export failed:", substring = true).fetchSemanticsNodes()
             if (failed.isNotEmpty()) {
                 val phase = journal.read(ExportWorkspace.PHOTO)?.phase
                 throw AssertionError("Expected $label. Export phase is $phase. " + failed.joinToString())
             }
-            compose.onAllNodesWithText(label, substring = true).fetchSemanticsNodes().isNotEmpty()
+            false
         }
     }
 
