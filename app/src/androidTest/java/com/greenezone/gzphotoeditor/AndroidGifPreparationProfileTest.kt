@@ -70,6 +70,12 @@ class AndroidGifPreparationProfileTest {
         val originalHash = hash(source)
         val opened = VideoGifSource.document(context, source)
         val original = requireNotNull(opened.video)
+        val measureVerifiedSource = InstrumentationRegistry.getArguments().getString("gifVerifySourceTiming") == "true"
+        val mountedSource = if (measureVerifiedSource) {
+            val size = requireNotNull(resolver.openFileDescriptor(source, "r")).use { it.statSize }
+            assertTrue("The test source has a known positive byte count", size > 0L)
+            opened.copy(video = original.copy(fingerprint = GifVideoFingerprint(hex(originalHash), size)))
+        } else opened
         assertEquals(1080 to 1920, original.width to original.height)
         assertEquals(150, original.sourceTimesMs.size)
         val pickerAt = AtomicLong(0)
@@ -87,7 +93,7 @@ class AndroidGifPreparationProfileTest {
             }
         }
         try {
-            mount(folder, opened, picker)
+            mount(folder, mountedSource, picker)
             rule.onNodeWithContentDescription("Trim start and end").performScrollTo().performTouchInput {
                 swipe(Offset(width * .96f, center.y), Offset(width * .50f, center.y), 450)
             }

@@ -4,9 +4,8 @@ import kotlin.math.abs
 
 /**
  * Converts white-balanced camera rows to linear D65 RGB. The caller establishes the
- * single-ColorMatrix1 scene-referred DNG subset, with captured AnalogBalance and
- * matching CameraCalibration1 when present. The same frame supplies AsShotNeutral
- * and optional D50 ForwardMatrix1.
+ * scene-referred DNG calibration, including the resolved dual-illuminant matrices
+ * when present. The same frame supplies its captured neutral and optional D50 forward matrix.
  */
 internal class DngColorTransform private constructor(
     val space: Space,
@@ -16,6 +15,14 @@ internal class DngColorTransform private constructor(
     enum class Space { LINEAR_SRGB, LINEAR_DISPLAY_P3 }
 
     data class Chromaticity(val x: Double, val y: Double)
+
+    internal data class CalibrationSet(
+        val colorMatrix: List<Double>,
+        val cameraCalibration: List<Double>?,
+        val forwardMatrix: List<Double>?
+    )
+
+    internal data class DualCalibration(val neutral: DoubleArray, val matrices: CalibrationSet)
 
     /** A verified calibration can produce rows only from the sensor frame that supplied it. */
     class VerifiedFrame private constructor(
@@ -48,7 +55,7 @@ internal class DngColorTransform private constructor(
                     is DngSensor.CalibrationSupport.Malformed -> throw DngSensor.Malformed(support.reason)
                 }
                 val transform = try {
-                    val forward = metadata.forwardMatrix1
+                    val forward = metadata.effectiveForwardMatrix
                     if (forward == null) fromSingleCalibration(xyzToCamera(metadata), metadata.asShotNeutral, space)
                     else fromForwardCalibration(metadata, forward, space)
                 } catch (error: IllegalArgumentException) {
@@ -151,7 +158,82 @@ internal class DngColorTransform private constructor(
 
         /** Adobe DNG 1.7.1.0 Ch. 6: XYZtoCamera = AnalogBalance × CameraCalibration × ColorMatrix. */
         private fun xyzToCamera(metadata: DngSensor.Metadata): List<Double> =
-            applyIndividualCalibration(metadata.colorMatrix1, metadata.analogBalance, metadata.activeCameraCalibration)
+            applyIndividualCalibration(metadata.effectiveColorMatrix, metadata.analogBalance, metadata.effectiveCameraCalibration)
+
+        internal fun resolveDualCalibration(
+            first: CalibrationSet,
+            firstIlluminant: DngCalibrationIlluminant,
+            second: CalibrationSet,
+            secondIlluminant: DngCalibrationIlluminant,
+            analogBalance: List<Double>?,
+            neutral: DoubleArray?,
+            whiteXy: DoubleArray?
+        ): DualCalibration {
+            inverse(first.colorMatrix.toDoubleArray())
+            inverse(second.colorMatrix.toDoubleArray())
+            first.cameraCalibration?.let { inverse(it.toDoubleArray()) }
+            second.cameraCalibration?.let { inverse(it.toDoubleArray()) }
+            first.forwardMatrix?.let { normalizedForwardMatrix(it) }
+            second.forwardMatrix?.let { normalizedForwardMatrix(it, "ForwardMatrix2") }
+
+            fun at(white: Chromaticity): CalibrationSet {
+                val temperature = dngColorTemperature(white.x, white.y)
+                val weight = ((1.0 / temperature - firstIlluminant.reciprocalTemperature) /
+                    (secondIlluminant.reciprocalTemperature - firstIlluminant.reciprocalTemperature))
+                    .coerceIn(0.0, 1.0)
+                return CalibrationSet(
+                    interpolate(first.colorMatrix, second.colorMatrix, weight),
+                    first.cameraCalibration?.let { interpolate(it, requireNotNull(second.cameraCalibration), weight) },
+                    first.forwardMatrix?.let { interpolate(it, requireNotNull(second.forwardMatrix), weight) }
+                )
+            }
+
+            fun checkedInverse(matrices: CalibrationSet): DoubleArray {
+                inverse(matrices.colorMatrix.toDoubleArray())
+                matrices.cameraCalibration?.let { inverse(it.toDoubleArray()) }
+                return inverse(applyIndividualCalibration(matrices.colorMatrix, analogBalance,
+                    matrices.cameraCalibration).toDoubleArray())
+            }
+
+            if (whiteXy != null) {
+                val white = Chromaticity(whiteXy[0], whiteXy[1])
+                val matrices = at(white)
+                checkedInverse(matrices)
+                val resolvedNeutral = neutralFromWhiteXy(white.x, white.y, matrices.colorMatrix,
+                    analogBalance, matrices.cameraCalibration)
+                return DualCalibration(resolvedNeutral, matrices)
+            }
+
+            val cameraNeutral = requireNotNull(neutral)
+            fun inferredWhite(matrices: CalibrationSet): Chromaticity {
+                val xyz = apply(checkedInverse(matrices), cameraNeutral)
+                val sum = xyz.sum()
+                require(sum.isFinite() && xyz.all { it.isFinite() && it > 0.0 }) {
+                    "Invalid inferred dual DNG white chromaticity."
+                }
+                return Chromaticity(xyz[0] / sum, xyz[1] / sum)
+            }
+
+            // Solve xy = chromaticity(inverse(AB × CC(xy) × CM(xy)) × AsShotNeutral).
+            var white = Chromaticity((firstIlluminant.x + secondIlluminant.x) / 2.0,
+                (firstIlluminant.y + secondIlluminant.y) / 2.0)
+            repeat(64) {
+                val matrices = at(white)
+                val next = inferredWhite(matrices)
+                if (abs(next.x - white.x) <= 1e-8 && abs(next.y - white.y) <= 1e-8) {
+                    return DualCalibration(cameraNeutral, matrices)
+                }
+                white = next
+            }
+            throw IllegalArgumentException("The dual DNG AsShotNeutral did not converge to a white chromaticity.")
+        }
+
+        private fun interpolate(first: List<Double>, second: List<Double>, weight: Double): List<Double> =
+            when (weight) {
+                0.0 -> first
+                1.0 -> second
+                else -> List(9) { i -> first[i] * (1.0 - weight) + second[i] * weight }
+            }
 
         internal fun neutralFromWhiteXy(
             x: Double, y: Double, reference: List<Double>, analogBalance: List<Double>?, cameraCalibration: List<Double>?
@@ -187,7 +269,7 @@ internal class DngColorTransform private constructor(
 
             // Adobe DNG 1.7.1.0 Ch. 6: FM × D × inverse(AB × CC), for the effective CC.
             val toReference = inverse(applyIndividualCalibration(identity, metadata.analogBalance,
-                metadata.activeCameraCalibration).toDoubleArray())
+                metadata.effectiveCameraCalibration).toDoubleArray())
             val referenceNeutral = apply(toReference, neutral)
             require(referenceNeutral.all { it.isFinite() && it > 0.0 }) { "Invalid DNG reference camera white." }
             val referenceBalance = diagonal(DoubleArray(3) { 1.0 / referenceNeutral[it] })
@@ -203,12 +285,12 @@ internal class DngColorTransform private constructor(
             return DngColorTransform(space, Chromaticity(white[0] / sum, white[1] / sum), transform)
         }
 
-        private fun normalizedForwardMatrix(forward: List<Double>): DoubleArray {
+        private fun normalizedForwardMatrix(forward: List<Double>, field: String = "ForwardMatrix1"): DoubleArray {
             val matrix = forward.toDoubleArray()
             val mappedWhite = apply(matrix, doubleArrayOf(1.0, 1.0, 1.0))
             // Valid rows target D50. Normalize small rational rounding differences only.
             require(mappedWhite.indices.all { abs(mappedWhite[it] - d50[it]) <= .002 }) {
-                "DNG ForwardMatrix1 does not map camera white to D50."
+                "DNG $field does not map camera white to D50."
             }
             val normalized = DoubleArray(9) { matrix[it] * (d50[it / 3] / mappedWhite[it / 3]) }
             inverse(normalized) // Apply the same conditioning bound as other DNG transforms.
