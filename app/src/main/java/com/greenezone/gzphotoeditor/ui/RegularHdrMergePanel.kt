@@ -117,10 +117,10 @@ private suspend fun prepareHdr(
                     if (file.name.startsWith("stage-") && file.name.endsWith(".part") &&
                         Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) file.delete()
                 }
-                val retained = files.filter { it.name.endsWith(".gzhdr") &&
+                val retainedFiles = files.filter { it.name.endsWith(".gzhdr") &&
                     Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
                 val maxOutput = RegularHdrSource.MAX_PIXELS * 3 * Float.SIZE_BYTES + 64 * 1024
-                if (retained.size >= HDR_FILE_LIMIT || retained.sumOf { it.length() } > HDR_STORAGE_LIMIT - maxOutput ||
+                if (retainedFiles.size >= HDR_FILE_LIMIT || retainedFiles.sumOf { it.length() } > HDR_STORAGE_LIMIT - maxOutput ||
                     directory.usableSpace < HDR_DISK_RESERVE + maxOutput) {
                     throw IOException("There is not enough private space for another HDR merge.")
                 }
