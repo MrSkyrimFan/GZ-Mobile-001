@@ -787,15 +787,34 @@ internal class RegularDngEditor(
     }
 
     fun openMountedPhotoOption(label: String) {
-        // The saved owner can be read before the recreated editor has restored its canvas.
+        val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
         val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
-        compose.waitUntil(15_000) { canvas.isDisplayed() }
-        if (compose.onAllNodesWithTag("workspace-header").fetchSemanticsNodes().isEmpty()) {
-            canvas.assertIsDisplayed().performClick()
+        val header = compose.onAllNodesWithTag("workspace-header")
+        fun canReveal() = canvas.isDisplayed() && header.fetchSemanticsNodes().isEmpty()
+
+        try {
+            compose.waitUntil(15_000) { options.isDisplayed() || canReveal() }
+            if (!options.isDisplayed()) {
+                if (canReveal()) canvas.assertIsDisplayed().performClick()
+                compose.waitUntil(15_000) { options.isDisplayed() }
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            val state = runCatching {
+                val labels = listOf(
+                    "Restoring work…",
+                    "Choose Options → New Photo to begin.",
+                    "Opening photo…",
+                    "Project restored",
+                    "The previous editing session needs its source media before it can reopen.",
+                    "There is not enough memory to restore the previous editing session."
+                ).filter { compose.onNodeWithText(it, substring = false).isDisplayed() }
+                "Headers=${header.fetchSemanticsNodes().size}, enabled Options visible=${options.isDisplayed()}, " +
+                    "canvas visible=${canvas.isDisplayed()}, visible restore notices=$labels"
+            }.getOrElse { "Unable to inspect restored controls: ${it.message}" }
+            timeout.addSuppressed(AssertionError("Waiting for Options to open $label. $state"))
+            throw timeout
         }
 
-        val options = compose.onNodeWithTag("workspace-options")
-        compose.waitUntil(15_000) { options.isDisplayed() }
         option(label, scrollToCommand = true)
     }
 
