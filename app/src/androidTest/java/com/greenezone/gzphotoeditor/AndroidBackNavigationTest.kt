@@ -1,13 +1,11 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
-import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
-import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -47,6 +45,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.Looks
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
@@ -66,6 +65,7 @@ import com.greenezone.gzphotoeditor.ui.ProViewport
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -183,15 +183,19 @@ class AndroidBackNavigationTest {
         colorAt: ((Int, Int) -> Int)? = null,
         test: (Uri, ByteArray) -> Unit
     ) {
-        // Handoff persists an ordinary media source. Generic .nativework fixtures are not managed originals.
-        val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, "$label.png")
-            put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-            put(MediaStore.MediaColumns.IS_PENDING, 1)
-        }))
+        val app = instrumentation.targetContext
+        val root = File(app.filesDir, "regular-hdr-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), "back-handoff-").toFile()
         Closeable {
-            assertEquals("Could not remove owned handoff source $uri", 1, resolver.delete(uri, null, null))
+            check(folder.deleteRecursively()) { "Could not remove the owned Back-navigation handoff fixture." }
         }.use {
+            // A nested PNG stays ordinary on this resolver path. Managed HDR requires a top-level UUID .gzhdr.
+            val uri = FileProvider.getUriForFile(app, app.packageName + ".hdrmerge", File(folder, "$label.png"))
+            assertEquals("image/png", resolver.getType(uri))
+            val nativeFiles = NativeWorkFiles(app)
+            assertFalse(nativeFiles.ownsHdrSourceUri(uri))
+            assertEquals(null, nativeFiles.derivativeSha(uri))
             val expected = ByteArrayOutputStream().use { output ->
                 writePhotoPng(width, height, colorAt, output)
                 output.toByteArray()
