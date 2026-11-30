@@ -786,6 +786,29 @@ internal class RegularDngEditor(
         }
     }
 
+    fun awaitRecreatedPrecisionPhoto() {
+        val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+        val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+        val restoring = compose.onNodeWithText("Restoring work…", substring = false)
+        val failures = listOf(
+            "The previous editing session needs its source media before it can reopen.",
+            "There is not enough memory to restore the previous editing session."
+        )
+        // Full-source validation and two precision previews precede ordinary menu interactions.
+        // This bounds the mounted correctness witness; it is not a photo performance target.
+        try {
+            compose.waitUntil(45_000) {
+                val failure = failures.firstOrNull { compose.onNodeWithText(it, substring = false).isDisplayed() }
+                if (failure != null) throw AssertionError("Recreated precision editor failed to restore: $failure")
+                options.isDisplayed() || canvas.isDisplayed()
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            timeout.addSuppressed(AssertionError("Recreated precision editor: restoring=${restoring.isDisplayed()}, " +
+                "options=${options.isDisplayed()}, canvas=${canvas.isDisplayed()}"))
+            throw timeout
+        }
+    }
+
     fun openMountedPhotoOption(label: String) {
         val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
         val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")

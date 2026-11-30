@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -77,7 +79,13 @@ class AndroidRegularCanon30DCr2RouteTest {
                 saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef != null &&
                     it.clean == exposed.document }
             }, afterRecreate = { editor ->
+                val recreatedAt = SystemClock.elapsedRealtime()
                 assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                val durableAt = SystemClock.elapsedRealtime()
+                editor.awaitRecreatedPrecisionPhoto()
+                val readyAt = SystemClock.elapsedRealtime()
+                Log.i("GzCanon30dRestore", "Recreated Activity first mounted photo controls " +
+                    "after ${readyAt - recreatedAt} ms (durable owner read in ${durableAt - recreatedAt} ms).")
                 editor.openMountedPhotoOption("Open project…")
                 editor.waitText(PROJECT)
                 compose.onNodeWithText(PROJECT, substring = false).performScrollTo().assertIsDisplayed()
