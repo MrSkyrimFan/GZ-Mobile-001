@@ -2,11 +2,63 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.util.Collections
 
-data class GifVideoSegment(val id: String, val startMs: Long, val endMs: Long) {
+data class GifVideoFrameHold(val sourceTimeMs: Long, val extraTicks: Int) {
+    init {
+        require(sourceTimeMs in 0 until GifVideoMath.MAX_CLIP_MS && extraTicks in MIN_TICKS..MAX_TICKS)
+    }
+
+    companion object {
+        internal const val MIN_TICKS = 10
+        internal const val MAX_TICKS = 150
+    }
+}
+
+class GifVideoFrameHolds(items: List<GifVideoFrameHold>) {
+    val items: List<GifVideoFrameHold> = Collections.unmodifiableList(ArrayList(items))
+
+    init {
+        require(this.items.size in 1..LIMIT &&
+            this.items.zipWithNext().all { (before, after) -> before.sourceTimeMs < after.sourceTimeMs })
+    }
+
+    internal fun inRange(startMs: Long, endMs: Long): GifVideoFrameHolds? {
+        val selected = items.filter { it.sourceTimeMs in startMs until endMs }
+        return if (selected.size == items.size) this else from(selected)
+    }
+
+    override fun equals(other: Any?): Boolean = other is GifVideoFrameHolds && items == other.items
+    override fun hashCode(): Int = items.hashCode()
+
+    companion object {
+        internal const val LIMIT = 20
+        internal const val DEFAULT_TICKS = 25
+
+        internal fun from(items: List<GifVideoFrameHold>): GifVideoFrameHolds? =
+            items.takeIf { it.isNotEmpty() }?.let(::GifVideoFrameHolds)
+
+        internal fun edit(
+            existing: GifVideoFrameHolds?, atMs: Long, extraTicks: Int?
+        ): List<GifVideoFrameHold>? {
+            val updated = existing?.items.orEmpty().filterNot { it.sourceTimeMs == atMs }.toMutableList()
+            if (extraTicks != null) {
+                if (updated.size >= LIMIT ||
+                    extraTicks !in GifVideoFrameHold.MIN_TICKS..GifVideoFrameHold.MAX_TICKS) return null
+                updated.add(GifVideoFrameHold(atMs, extraTicks))
+                updated.sortBy { it.sourceTimeMs }
+            }
+            return updated
+        }
+    }
+}
+
+data class GifVideoSegment(
+    val id: String, val startMs: Long, val endMs: Long, val frameHolds: GifVideoFrameHolds? = null
+) {
     init {
         require(ProMath.validId(id))
         require(startMs >= 0 && endMs <= GifVideoMath.MAX_CLIP_MS &&
             endMs - startMs >= GifVideoSegments.MIN_SPAN_MS)
+        require(frameHolds == null || frameHolds.items.all { it.sourceTimeMs in startMs until endMs })
     }
 }
 
@@ -18,14 +70,28 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
         require(this.items.size in 1..LIMIT && this.items.map { it.id }.toSet().size == this.items.size)
     }
 
+    internal val hasFrameHolds: Boolean get() = items.any { it.frameHolds != null }
+
+    internal fun withFrameHold(id: String, atMs: Long, extraTicks: Int?): GifVideoSegments? {
+        val index = items.indexOfFirst { it.id == id }
+        val segment = items.getOrNull(index) ?: return null
+        if (atMs !in segment.startMs until segment.endMs) return null
+        val updated = GifVideoFrameHolds.edit(segment.frameHolds, atMs, extraTicks) ?: return null
+        if (updated == segment.frameHolds?.items.orEmpty()) return this
+        val holds = GifVideoFrameHolds.from(updated)
+        return GifVideoSegments(items.toMutableList().apply { this[index] = segment.copy(frameHolds = holds) })
+    }
+
     internal fun split(id: String, atMs: Long, secondId: String): GifVideoSegments? {
         val index = items.indexOfFirst { it.id == id }
         if (index < 0 || !canInsert(secondId)) return null
         val before = items[index]
         if (atMs !in (before.startMs + MIN_SPAN_MS)..(before.endMs - MIN_SPAN_MS)) return null
+        val (firstHolds, secondHolds) = before.frameHolds?.items.orEmpty().partition { it.sourceTimeMs < atMs }
         return GifVideoSegments(items.toMutableList().apply {
-            set(index, before.copy(endMs = atMs))
-            add(index + 1, before.copy(id = secondId, startMs = atMs))
+            set(index, before.copy(endMs = atMs, frameHolds = GifVideoFrameHolds.from(firstHolds)))
+            add(index + 1, before.copy(id = secondId, startMs = atMs,
+                frameHolds = GifVideoFrameHolds.from(secondHolds)))
         })
     }
 
