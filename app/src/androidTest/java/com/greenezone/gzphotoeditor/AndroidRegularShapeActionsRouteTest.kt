@@ -82,7 +82,7 @@ class AndroidRegularShapeActionsRouteTest {
             val source = workspace.png("shape-actions-original", original)
             val redOutput = workspace.png("shape-actions-front", sentinel)
             val blueOutput = workspace.png("shape-actions-back", sentinel)
-            workspace.withEditor(compose) { editor ->
+            workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
                 editor.openOrdinary(source)
                 val entry = editor.awaitRegular { it.uri == source }
                 selectShapes()
@@ -131,9 +131,7 @@ class AndroidRegularShapeActionsRouteTest {
                 assertEquals(front.document, named.content.document)
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.savedRef == named.project &&
                     it.clean == front.document }
-            }
-
-            workspace.withEditor(compose) { editor ->
+            }, afterRecreate = { editor ->
                 val cold = editor.awaitRegular { it.savedRef != null && it.document.creative.shapes == redInFront }
                 editor.openProject(projectName)
                 val reopened = editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef &&
@@ -149,7 +147,7 @@ class AndroidRegularShapeActionsRouteTest {
                 editor.waitText("Saved 96 × 72", substring = true)
                 assertPixels(workspace.read(redOutput), Red)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
-            }
+            })
             assertArrayEquals(original, workspace.read(source))
         }
     }
