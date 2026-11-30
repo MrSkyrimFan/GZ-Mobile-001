@@ -1,6 +1,9 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.Context
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -26,8 +30,10 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrMerge
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.security.MessageDigest
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
@@ -133,11 +139,16 @@ class AndroidRegularHdrMotionRouteTest {
         fun touch(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
             .performTouchInput { click(center) }
 
-        workspace.use {
+        workspace.useOwnedHdrSources(context) { bracketDirectory ->
+            fun bracketUri(name: String, bytes: ByteArray): Uri {
+                val file = File(bracketDirectory, "$name.png").apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
+            }
+
             val referenceBytes = bracket(false)
             val shortBytes = bracket(true, shortMotion = .54f)
-            val reference = workspace.pngInDownloads("revision-reference", referenceBytes)
-            val short = workspace.pngInDownloads("revision-short", shortBytes)
+            val reference = bracketUri("reference", referenceBytes)
+            val short = bracketUri("short", shortBytes)
             val initialFiles = stages()
             var original: NativeRegularState? = null
 
@@ -147,9 +158,18 @@ class AndroidRegularHdrMotionRouteTest {
                 compose.onNodeWithText("Off", substring = false).assertIsEnabled().performTouchInput { click(center) }
                 compose.onNodeWithText("Off", substring = false).assertIsSelected()
                 touch("regular-hdr-motion-preview-action")
-                compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("regular-hdr-motion-preview").fetchSemanticsNodes().isNotEmpty()
+                val previewNodes = compose.onAllNodesWithTag("regular-hdr-motion-preview")
+                val statusNodes = compose.onAllNodesWithTag("regular-hdr-motion-status")
+                try {
+                    compose.waitUntil(15_000) {
+                        previewNodes.fetchSemanticsNodes().isNotEmpty() || statusNodes.fetchSemanticsNodes().isNotEmpty()
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    throw AssertionError("The HDR motion preview did not load within 15 seconds.", timeout)
                 }
+                val status = statusNodes.fetchSemanticsNodes()
+                assertTrue(status.joinToString { it.config[SemanticsProperties.Text].joinToString { text -> text.text } },
+                    status.isEmpty())
                 compose.onNodeWithTag("regular-hdr-motion-preview").assertIsDisplayed()
                 return (stages() - kept).single().also { created += it }
             }
@@ -245,6 +265,13 @@ class AndroidRegularHdrMotionRouteTest {
                 created.forEach { it.delete() }
             }
         }
+    }
+
+    private fun RegularDngWorkspace.useOwnedHdrSources(context: Context, test: (File) -> Unit) = use {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val directory = Files.createTempDirectory(root.toPath(), "hdr-motion-").toFile()
+        Closeable { check(directory.deleteRecursively()) }.use { test(directory) }
     }
 
     private fun enterBracket(editor: RegularDngEditor, photos: List<Uri>) {
