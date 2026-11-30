@@ -1,8 +1,8 @@
-name: Android class-shard qualification pilot
+name: Android 15 class-shard qualification pilot
 
 on:
   push:
-    branches: ["diag/android-sharded-qualification"]
+    branches: ["diag/android-sharded-api35-qualification"]
 
 permissions:
   actions: read
@@ -102,7 +102,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        api: [29, 35]
+        api: [35]
         shard: [0, 1]
     env:
       GZ_SHARD_API: ${{ matrix.api }}
@@ -186,7 +186,7 @@ jobs:
         run: |
           mkdir -p pilot-verification
           status=0
-          for api in 29 35; do
+          for api in 35; do
             first="pilot-results/pilot-api-$api-shard-0"
             second="pilot-results/pilot-api-$api-shard-1"
             if [[ "$api" == "29" ]]; then expected_heap=256m; else expected_heap=192m; fi
