@@ -122,9 +122,17 @@ internal suspend fun preparePrecisionPhoto(
         require(recipe.supportsPrecisionRecipe())
         withContext(Dispatchers.Default) {
             val job = currentCoroutineContext()
-            original = precisionDisplay(source, 0f) { job.ensureActive() }
-            preview = if (recipe == EditDocument()) original
-                else precisionDisplay(source, recipe, context.cacheDir) { job.ensureActive() }
+            val neutral = recipe == EditDocument()
+            if (!neutral && source is RegularRawCameraSource && recipe.hasExposureOnlyPrecisionDevelop()) {
+                val (untouched, adjusted) = source.neutralAndEditedProxies(
+                    ImagePipeline.PREVIEW_MAX_EDGE, recipe.grade.exposure
+                ) { job.ensureActive() }
+                original = untouched.previewBitmap()
+                preview = adjusted.previewBitmap()
+            } else {
+                original = precisionDisplay(source, 0f) { job.ensureActive() }
+                preview = if (neutral) original else precisionDisplay(source, recipe, context.cacheDir) { job.ensureActive() }
+            }
         }
         currentCoroutineContext().ensureActive()
         val prepared = PreparedRegularPhoto(checkNotNull(original),
@@ -150,8 +158,11 @@ private fun precisionDisplay(
 ): Bitmap {
     val proxy = source.developedProxy(ImagePipeline.PREVIEW_MAX_EDGE, document, checkActive,
         scratchDirectory = scratchDirectory)
-    return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+    return proxy.previewBitmap()
 }
+
+private fun PrecisionPng16.DisplayProxy.previewBitmap(): Bitmap =
+    Bitmap.createBitmap(straightArgb, width, height, Bitmap.Config.ARGB_8888)
 
 /** Only stages immutable inputs. The host acknowledges the route after rechecking both owners. */
 internal suspend fun prepareBring(

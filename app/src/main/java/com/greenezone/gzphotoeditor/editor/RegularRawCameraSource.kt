@@ -56,31 +56,47 @@ internal class RegularRawCameraSource private constructor(
         )
     }
 
-    override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy {
-        require(maxEdge in 1..PrecisionPng16.MAX_EDGE && exposureEv in -2f..2f)
+    override fun displayProxy(maxEdge: Int, exposureEv: Float, cancelCheck: () -> Unit): PrecisionPng16.DisplayProxy =
+        displayProxies(maxEdge, floatArrayOf(exposureEv), cancelCheck).single()
+
+    fun neutralAndEditedProxies(
+        maxEdge: Int, exposureEv: Float, checkActive: () -> Unit
+    ): Pair<PrecisionPng16.DisplayProxy, PrecisionPng16.DisplayProxy> {
+        val proxies = displayProxies(maxEdge, floatArrayOf(0f, exposureEv), checkActive)
+        return proxies[0] to proxies[1]
+    }
+
+    private fun displayProxies(
+        maxEdge: Int, exposures: FloatArray, checkActive: () -> Unit
+    ): List<PrecisionPng16.DisplayProxy> {
+        require(maxEdge in 1..PrecisionPng16.MAX_EDGE && exposures.all { it in -2f..2f })
         val nativeWidth = identity.width
         val nativeHeight = identity.height
         val longer = maxOf(nativeWidth, nativeHeight)
         val width = precisionPreviewSide(nativeWidth, longer, maxEdge)
         val height = precisionPreviewSide(nativeHeight, longer, maxEdge)
         val row = FloatArray(nativeWidth * 3)
-        val pixels = IntArray(width * height)
-        val rows = linearRows(PrecisionTiff16.ColorSpace.SRGB, cancelCheck)
-        val scale = 2.0.pow(exposureEv.toDouble())
+        val outputs = List(exposures.size) { IntArray(width * height) }
+        val gains = DoubleArray(exposures.size) { 2.0.pow(exposures[it].toDouble()) }
+        val rows = linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive)
         for (y in 0 until height) {
-            cancelCheck()
+            checkActive()
             rows.read((2 * y + 1) * nativeHeight / (2 * height), row)
-            for (x in 0 until width) {
-                if (x and 127 == 0) cancelCheck()
-                val i = (2 * x + 1) * nativeWidth / (2 * width) * 3
-                val r = display(row[i], scale)
-                val g = display(row[i + 1], scale)
-                val b = display(row[i + 2], scale)
-                pixels[y * width + x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+            for (outputIndex in outputs.indices) {
+                val pixels = outputs[outputIndex]
+                val scale = gains[outputIndex]
+                for (x in 0 until width) {
+                    if (x and 127 == 0) checkActive()
+                    val i = (2 * x + 1) * nativeWidth / (2 * width) * 3
+                    val r = display(row[i], scale)
+                    val g = display(row[i + 1], scale)
+                    val b = display(row[i + 2], scale)
+                    pixels[y * width + x] = (255 shl 24) or (r shl 16) or (g shl 8) or b
+                }
             }
         }
-        cancelCheck()
-        return PrecisionPng16.DisplayProxy(width, height, pixels)
+        checkActive()
+        return outputs.map { PrecisionPng16.DisplayProxy(width, height, it) }
     }
 
     private fun display(sample: Float, scale: Double): Int {

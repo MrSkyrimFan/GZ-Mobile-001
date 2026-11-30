@@ -18,6 +18,8 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
+import com.greenezone.gzphotoeditor.editor.RegularRawCameraSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -142,6 +144,18 @@ class AndroidRegularCanon30DCr2RouteTest {
             })
             assertArrayEquals(original, fixture.read(source))
         }
+
+        val camera = original.inputStream().use {
+            RegularDevelopSource.open(it, RegularPrecisionFormat.CANON_30D_CR2, identity) {}
+        } as RegularRawCameraSource
+        val (neutral, adjusted) = camera.neutralAndEditedProxies(37, .5f) {}
+        val expectedNeutral = camera.displayProxy(37, 0f) {}
+        val expectedAdjusted = camera.displayProxy(37, .5f) {}
+        assertEquals(expectedNeutral.width to expectedNeutral.height, neutral.width to neutral.height)
+        assertEquals(expectedAdjusted.width to expectedAdjusted.height, adjusted.width to adjusted.height)
+        assertArrayEquals(expectedNeutral.straightArgb, neutral.straightArgb)
+        assertArrayEquals(expectedAdjusted.straightArgb, adjusted.straightArgb)
+        assertFalse(neutral.straightArgb.contentEquals(adjusted.straightArgb))
     }
 
     private fun withOwnedOriginal(
