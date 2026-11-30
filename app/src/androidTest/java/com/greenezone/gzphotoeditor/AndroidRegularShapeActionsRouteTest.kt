@@ -354,6 +354,14 @@ class AndroidRegularShapeActionsRouteTest {
         .performTouchInput { click(center) }
 
     private fun selectShapes() {
+        // A durable source record can be observed before the editor installs and draws its toolbar.
+        val tools = compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true)
+        val processing = compose.onAllNodes(hasText("Processing…", substring = false))
+        val initiallyMounted = tools.fetchSemanticsNodes().size == 1
+        compose.waitUntil(15_000) {
+            tools.fetchSemanticsNodes().size == 1 && processing.fetchSemanticsNodes().isEmpty()
+        }
+        Log.i("GzShapeDockReadiness", "Shapes toolbar ready. Initially mounted=$initiallyMounted")
         compose.onNodeWithTag("photo-tools", useUnmergedTree = true)
             .performScrollToNode(hasText("Shapes", substring = false))
         tap("Shapes")
