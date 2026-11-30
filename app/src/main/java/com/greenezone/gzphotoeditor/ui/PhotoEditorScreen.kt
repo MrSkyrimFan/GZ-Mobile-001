@@ -3802,6 +3802,17 @@ fun PhotoEditorScreen(
                             }
                         })
                     }
+                    if (hasPhoto && !child && precisionSource?.inputWorkingProfile() != null) {
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_DISPLAY_P3_PNG, "Export Display P3 16-bit PNG…") {
+                            val precision = precisionSource?.takeIf { it.inputWorkingProfile() != null }
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                gestureStart == null && precision != null && !cancelDraft()) {
+                                photoExport.requestDisplayP3Png(
+                                    sourceUri, precision.identity, document, photoOwnerId, precision.format
+                                )
+                            }
+                        })
+                    }
                     add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                         if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))
                     add(WorkspaceCommand(WorkspaceCommandId.DELETE, "Delete",
