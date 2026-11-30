@@ -9,7 +9,7 @@ internal const val HDR_PQ_REFERENCE_WHITE = 203
 internal const val HDR_PQ_PEAK = 1_000
 
 /** The HDR file is display-referred. The retained bracket and developed rows remain scene-linear. */
-internal fun RegularHdrSource.writeHdrPqPng(
+internal fun RegularHdrLinearSource.writeHdrPqPng(
     destination: OutputStream, document: EditDocument, scratchDirectory: File,
     checkActive: () -> Unit = {}
 ) {

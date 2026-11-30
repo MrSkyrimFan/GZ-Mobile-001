@@ -32,6 +32,7 @@ internal sealed interface RegularDevelopSource {
             RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
+            RegularPrecisionFormat.REC2020_PQ_PNG16 -> RegularHdrPqSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
             RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
@@ -124,7 +125,7 @@ internal class RegularPrecisionSource private constructor(
         }
     }
 
-    private class HashedSource(private val source: InputStream) : InputStream() {
+    internal class HashedSource(private val source: InputStream) : InputStream() {
         private val digest = MessageDigest.getInstance("SHA-256")
         private var length = 0
         private var atEnd = false

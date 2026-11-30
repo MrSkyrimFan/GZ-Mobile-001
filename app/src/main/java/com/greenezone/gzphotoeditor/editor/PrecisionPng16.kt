@@ -42,7 +42,8 @@ internal object PrecisionPng16 {
     private val signature = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     private val signatureValue = ByteBuffer.wrap(signature).getLong()
     private const val INVALID_COLOR_SIGNAL = "PNG color metadata is invalid."
-    private const val HDR_OPEN_GUIDE = "Open the saved HDR project or an SDR export."
+    private const val HDR_OPEN_GUIDE = "Use Open HDR PQ PNG for a supported Rec.2020 PQ file, or open an SDR export."
+    private val rec2020PqColorSignal = byteArrayOf(9, 16, 0, 1)
     private val srgbChromaticities = intArrayOf(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)
     private val displayP3Chromaticities = intArrayOf(31_270, 32_900, 68_000, 32_000, 26_500, 69_000, 15_000, 6_000)
 
@@ -244,6 +245,54 @@ internal object PrecisionPng16 {
         }
     }
 
+    /** Exact encoded Rec.2020 PQ samples, separate from the SDR PNG frame API. */
+    internal class Rec2020PqFrame private constructor(private val raster: Raster) {
+        val info: Info get() = raster.info
+
+        fun readLinearSrgbRow(y: Int, destination: FloatArray, checkActive: () -> Unit) {
+            val width = info.width
+            require(y in 0 until info.height && destination.size >= width * 3)
+            var input = y * width * 3
+            val transfer = pqLinearReference
+            for (x in 0 until width) {
+                if (x % 128 == 0) checkActive()
+                val red = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
+                val green = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
+                val blue = transfer[raster.samples[input++].toInt() and MAX_SAMPLE]
+                val offset = x * 3
+                // D65 linear Rec.2020 → linear sRGB/BT.709. Retain signed out-of-gamut values.
+                destination[offset] = (1.660491002108434 * red - 0.587641138788550 * green -
+                    0.072849863319885 * blue).toFloat()
+                destination[offset + 1] = (-0.124550474521591 * red + 1.132899897125960 * green -
+                    0.008349422604369 * blue).toFloat()
+                destination[offset + 2] = (-0.018150763354905 * red - 0.100578898008007 * green +
+                    1.118729661362913 * blue).toFloat()
+            }
+            checkActive()
+        }
+
+        internal companion object {
+            private val pqLinearReference: FloatArray by lazy {
+                FloatArray(MAX_SAMPLE + 1) { code ->
+                    val signal = (code.toDouble() / MAX_SAMPLE).pow(32.0 / 2523)
+                    val pq = (signal - 3424.0 / 4096).coerceAtLeast(0.0) /
+                        (2413.0 / 128 - 2392.0 / 128 * signal)
+                    // BT.2100 PQ EOTF gives absolute display light. Use the HDR authoring
+                    // reference white as one unit, preserving the full 10,000-nit range.
+                    (10_000.0 / HDR_PQ_REFERENCE_WHITE * pq.pow(16_384.0 / 2610)).toFloat()
+                }
+            }
+
+            fun read(source: InputStream, checkActive: () -> Unit): Rec2020PqFrame = try {
+                val raster = decode(source, checkActive, allowWorkingIcc = false, requireRec2020Pq = true)
+                checkActive()
+                Rec2020PqFrame(raster)
+            } catch (truncated: EOFException) {
+                throw IOException("Truncated HDR PQ PNG.", truncated)
+            }
+        }
+    }
+
     /** Reads the complete source without taking ownership of the stream. */
     fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame =
         Frame.read(source, cancelCheck, allowWorkingIcc = false)
@@ -347,7 +396,12 @@ internal object PrecisionPng16 {
 
     private fun displaySample(sample: Int): Int = (sample * 255 + MAX_SAMPLE / 2) / MAX_SAMPLE
 
-    private fun decode(source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean): Raster {
+    private fun decode(
+        source: InputStream,
+        cancelCheck: () -> Unit,
+        allowWorkingIcc: Boolean,
+        requireRec2020Pq: Boolean = false
+    ): Raster {
         cancelCheck()
         val input = PngInput(DataInputStream(source))
         input.readSignature()
@@ -360,8 +414,12 @@ internal object PrecisionPng16 {
         val colorType = header.get().toInt()
         checked(width in 1..MAX_EDGE && height in 1..MAX_EDGE &&
             width.toLong() * height <= MAX_PIXELS, "16-bit PNG dimensions exceed the supported limit.")
-        checked(depth == 16 && (colorType == RGB || colorType == RGBA),
-            "Only 16-bit RGB or RGBA PNG is supported.")
+        if (requireRec2020Pq) {
+            checked(depth == 16 && colorType == RGB, "HDR import requires an RGB 16-bit PNG.")
+        } else {
+            checked(depth == 16 && (colorType == RGB || colorType == RGBA),
+                "Only 16-bit RGB or RGBA PNG is supported.")
+        }
         checked(header.get().toInt() == 0 && header.get().toInt() == 0 && header.get().toInt() == 0,
             "Only standard noninterlaced PNG compression and filtering are supported.")
 
@@ -369,6 +427,7 @@ internal object PrecisionPng16 {
         var gamma: Int? = null
         var colorants: IntArray? = null
         var profile: EmbeddedProfile? = null
+        var rec2020Pq = false
         var image: ImageData? = null
         val scratch = ByteArray(BUFFER_BYTES)
         try {
@@ -377,18 +436,25 @@ internal object PrecisionPng16 {
                 val chunk = input.nextChunk()
                 when (chunk.type) {
                     SRGB -> {
+                        checked(!requireRec2020Pq, "This HDR import requires explicit Rec.2020 PQ color metadata.")
                         checked(intent == null && image == null && profile == null, "Duplicate or misplaced sRGB chunk.")
                         intent = input.readSmall(chunk, 1)[0].toInt()
                         checked(intent in 0..3, "Invalid sRGB rendering intent.")
                     }
                     CICP -> {
                         val signal = input.readSmall(chunk, 4)
-                        if (isHdrTransfer(signal[1].toInt())) {
-                            throw UnsupportedOpenColorSignal(
-                                "HDR PNG cannot be opened in 16-bit mode. " + HDR_OPEN_GUIDE
-                            )
+                        if (requireRec2020Pq) {
+                            checked(!rec2020Pq && image == null && signal.contentEquals(rec2020PqColorSignal),
+                                "Expected one full-range Rec.2020 PQ RGB color declaration before IDAT.")
+                            rec2020Pq = true
+                        } else {
+                            if (isHdrTransfer(signal[1].toInt())) {
+                                throw UnsupportedOpenColorSignal(
+                                    "HDR PNG cannot be opened in 16-bit mode. " + HDR_OPEN_GUIDE
+                                )
+                            }
+                            throw IOException("Unsupported PNG chunk: cICP.")
                         }
-                        throw IOException("Unsupported PNG chunk: cICP.")
                     }
                     ICCP -> {
                         checked(allowWorkingIcc, "Unsupported PNG chunk: iCCP.")
@@ -398,11 +464,13 @@ internal object PrecisionPng16 {
                         profile = readEmbeddedProfile(input.readSmall(chunk, chunk.length), cancelCheck)
                     }
                     GAMA -> {
+                        checked(!requireRec2020Pq, "HDR PQ import does not support PNG gamma fallback metadata.")
                         checked(gamma == null && image == null, "Duplicate or misplaced gAMA chunk.")
                         gamma = ByteBuffer.wrap(input.readSmall(chunk, 4)).getInt()
                         if (!allowWorkingIcc) checked(gamma == SRGB_GAMMA, "PNG gamma is incompatible with sRGB.")
                     }
                     CHRM -> {
+                        checked(!requireRec2020Pq, "HDR PQ import does not support PNG chromaticity fallback metadata.")
                         checked(colorants == null && image == null, "Duplicate or misplaced cHRM chunk.")
                         val values = ByteBuffer.wrap(input.readSmall(chunk, 32))
                         colorants = IntArray(8) { values.getInt() }
@@ -411,10 +479,12 @@ internal object PrecisionPng16 {
                     }
                     IDAT -> {
                         val data = image ?: run {
-                            val renderingIntent = intent ?: profile?.intent
-                                ?: throw IOException(if (allowWorkingIcc)
-                                    "An explicit sRGB or supported embedded ICC profile is required."
-                                else "An explicit sRGB chunk is required.")
+                            val renderingIntent = if (requireRec2020Pq) {
+                                checked(rec2020Pq, "An explicit full-range Rec.2020 PQ declaration is required.")
+                                0
+                            } else intent ?: profile?.intent ?: throw IOException(if (allowWorkingIcc)
+                                "An explicit sRGB or supported embedded ICC profile is required."
+                            else "An explicit sRGB chunk is required.")
                             val space = profile?.space ?: PrecisionTiff16.ColorSpace.SRGB
                             val expectedColors = if (space == PrecisionTiff16.ColorSpace.SRGB) srgbChromaticities
                                 else displayP3Chromaticities

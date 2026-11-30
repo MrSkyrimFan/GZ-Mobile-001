@@ -504,7 +504,7 @@ internal class RegularDngWorkspace(
     }
 }
 
-internal enum class RegularFixtureInput { ORDINARY, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
+internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -545,6 +545,9 @@ internal class RegularDngEditor(
 
     fun openPrecisionPng(uri: Uri, scrollToCommand: Boolean = false) =
         openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
+
+    fun openHdrPq(uri: Uri) =
+        openInput("Open HDR PQ PNG…", uri, RegularFixtureInput.HDR_PQ, scrollToCommand = true)
 
     fun chooseHdrBracket(photos: List<Uri>) {
         option("Merge HDR…")
@@ -788,6 +791,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     val kind = if (com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME in mimeTypes) {
                         assertEquals(listOf(com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile.MIME), mimeTypes.toList())
                         RegularFixtureInput.PHOTO_PACKAGE
+                    } else if (mimeTypes.toList() == listOf("image/png")) {
+                        RegularFixtureInput.HDR_PQ
                     } else if (mimeTypes.toList() == listOf("image/*", "application/octet-stream")) {
                         RegularFixtureInput.PACKAGE_ORIGINAL
                     } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {

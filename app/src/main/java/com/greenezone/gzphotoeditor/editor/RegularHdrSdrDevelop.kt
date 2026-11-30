@@ -5,7 +5,7 @@ import java.io.OutputStream
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-internal fun RegularHdrSource.writeToneMappedSdrPng(
+internal fun RegularHdrLinearSource.writeToneMappedSdrPng(
     destination: OutputStream, document: EditDocument, white: RegularHdrWhitePoint,
     scratchDirectory: File, checkActive: () -> Unit = {}
 ): PrecisionPng16.Info = withToneMappedSdrRows(document, white, scratchDirectory, checkActive) { rows, width, height ->
@@ -13,7 +13,7 @@ internal fun RegularHdrSource.writeToneMappedSdrPng(
         cancelCheck = checkActive) { y, row -> rows.read(y, row) }
 }
 
-internal fun RegularHdrSource.toneMappedSdrProxy(
+internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     maxEdge: Int, document: EditDocument, white: RegularHdrWhitePoint,
     scratchDirectory: File, checkActive: () -> Unit = {}
 ): PrecisionPng16.DisplayProxy {
@@ -43,7 +43,7 @@ internal fun RegularHdrSource.toneMappedSdrProxy(
     }
 }
 
-private fun <T> RegularHdrSource.withToneMappedSdrRows(
+private fun <T> RegularHdrLinearSource.withToneMappedSdrRows(
     document: EditDocument, white: RegularHdrWhitePoint, scratchDirectory: File,
     checkActive: () -> Unit,
     output: (RegularLinearRows, Int, Int) -> T

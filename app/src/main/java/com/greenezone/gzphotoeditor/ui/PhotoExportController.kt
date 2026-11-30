@@ -62,7 +62,8 @@ import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
 import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrPng
 import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
-import com.greenezone.gzphotoeditor.editor.RegularHdrSource
+import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
+import com.greenezone.gzphotoeditor.editor.isHdrLinear
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
@@ -104,6 +105,8 @@ private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
 private const val PANORAMA_TO_PNG_SCHEMA = "planar-panorama-to-srgb-rgba16-v1"
 private const val HDR_SDR_PNG_SCHEMA = "hdr-reinhard-sdr-srgb-png16-v1"
 private const val HDR_PQ_PNG_SCHEMA = "hdr-rec2020-pq-png16-v1"
+private const val PQ_IMPORT_SDR_PNG_SCHEMA = "pq-png16-to-reinhard-sdr-srgb-png16-v1"
+private const val PQ_IMPORT_PQ_PNG_SCHEMA = "pq-png16-to-rec2020-pq-png16-v1"
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
     background = ExportBackground.TRANSPARENT
@@ -128,7 +131,7 @@ internal data class PhotoExportRequest(
 
     init {
         val hdrConversion = hdrWhitePoint != null || hdrPqOutput
-        require((precisionFormat == RegularPrecisionFormat.HDR_FLOAT) == hdrConversion &&
+        require(precisionFormat.isHdrLinear() == hdrConversion &&
             (!hdrConversion || precision != null && tiffColorSpace == null) &&
             !(hdrWhitePoint != null && hdrPqOutput)) {
             "Native HDR export requires an explicit SDR tone map or HDR PQ conversion."
@@ -198,6 +201,9 @@ internal data class PhotoExportRequest(
             }
         } else JSONObject().apply {
             put("precisionSchema", when {
+                hdrWhitePoint != null && precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 ->
+                    PQ_IMPORT_SDR_PNG_SCHEMA
+                hdrPqOutput && precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 -> PQ_IMPORT_PQ_PNG_SCHEMA
                 hdrWhitePoint != null -> HDR_SDR_PNG_SCHEMA
                 hdrPqOutput -> HDR_PQ_PNG_SCHEMA
                 sharpenTiffOutput -> TIFF_SHARPENED_SCHEMA
@@ -304,8 +310,8 @@ internal data class PhotoExportRequest(
             val schema = photo.get("precisionSchema")
             val sharpenTiffOutput = schema == TIFF_SHARPENED_SCHEMA
             val isTiff = schema == TIFF_PRECISION_SCHEMA || sharpenTiffOutput
-            val hdrPqOutput = schema == HDR_PQ_PNG_SCHEMA
-            val hdrWhitePoint = if (schema == HDR_SDR_PNG_SCHEMA) {
+            val hdrPqOutput = schema == HDR_PQ_PNG_SCHEMA || schema == PQ_IMPORT_PQ_PNG_SCHEMA
+            val hdrWhitePoint = if (schema == HDR_SDR_PNG_SCHEMA || schema == PQ_IMPORT_SDR_PNG_SCHEMA) {
                 RegularHdrWhitePoint.fromWire(photo.get("hdrWhitePoint")) ?: return null
             } else null
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
@@ -369,6 +375,7 @@ internal data class PhotoExportRequest(
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
                 HDR_SDR_PNG_SCHEMA, HDR_PQ_PNG_SCHEMA -> RegularPrecisionFormat.HDR_FLOAT
+                PQ_IMPORT_SDR_PNG_SCHEMA, PQ_IMPORT_PQ_PNG_SCHEMA -> RegularPrecisionFormat.REC2020_PQ_PNG16
                 TIFF_PRECISION_SCHEMA, TIFF_SHARPENED_SCHEMA ->
                     RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
@@ -506,17 +513,17 @@ internal class PhotoExportController(
 
     fun requestHdrSdrPng(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
-        nativeOwnerId: String, whitePoint: RegularHdrWhitePoint
+        nativeOwnerId: String, whitePoint: RegularHdrWhitePoint,
+        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, RegularPrecisionFormat.HDR_FLOAT,
-            hdrWhitePoint = whitePoint)
+        PhotoExportRequest(it, precisionExportSettings, document, identity, format, hdrWhitePoint = whitePoint)
     }
 
     fun requestHdrPqPng(
-        source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument, nativeOwnerId: String
+        source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument, nativeOwnerId: String,
+        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, RegularPrecisionFormat.HDR_FLOAT,
-            hdrPqOutput = true)
+        PhotoExportRequest(it, precisionExportSettings, document, identity, format, hdrPqOutput = true)
     }
 
     private fun requestExport(
@@ -657,11 +664,12 @@ internal class PhotoExportController(
         withContext(Dispatchers.IO) {
             val identity = requireNotNull(request.precision)
             val white = request.hdrWhitePoint
-            val fromHdr = white != null || request.hdrPqOutput
+            val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
+            val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
             var sourceStat: StructStat? = null
-            val aliasMessage = if (fromHdr) "Choose a destination outside the native HDR source vault."
+            val aliasMessage = if (managedHdr) "Choose a destination outside the native HDR source vault."
                 else "Export destination cannot overwrite the original."
-            val source = if (fromHdr) {
+            val source = if (managedHdr) {
                 val nativeAuthority = context.packageName + ".hdrmerge"
                 val packageAuthority = context.packageName + ".nativework"
                 require(NativeWorkFiles(context).ownsRegularManagedSource(
@@ -679,6 +687,14 @@ internal class PhotoExportController(
                     val stat = Os.fstat(descriptor.fileDescriptor)
                     require(OsConstants.S_ISREG(stat.st_mode)) { "The native HDR source is not a regular file." }
                     sourceStat = stat
+                    RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
+                }
+            } else if (importedPq) {
+                val descriptor = resolver.openFileDescriptor(request.source, "r")
+                    ?: throw IOException("The original HDR PQ PNG is unavailable.")
+                ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
+                    sourceStat = regularFileStat(descriptor)
+                        ?: throw IOException("The HDR PQ source must be a readable regular document for export.")
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
             } else if (request.sharpenTiffOutput || request.sharpenPngOutput ||
@@ -706,17 +722,17 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
+                    sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage, requireReadable = importedPq) }
                     journal.copying(record)
                     resolver.openOutputStream(output, "wt")
                 },
                 checkActive = { ensureActive() }) { stream ->
                 val space = request.tiffColorSpace
                 when {
-                    white != null -> (source as RegularHdrSource).writeToneMappedSdrPng(
+                    white != null -> (source as RegularHdrLinearSource).writeToneMappedSdrPng(
                         stream, request.edits, white, context.cacheDir
                     ) { ensureActive() }
-                    request.hdrPqOutput -> (source as RegularHdrSource).writeHdrPqPng(
+                    request.hdrPqOutput -> (source as RegularHdrLinearSource).writeHdrPqPng(
                         stream, request.edits, context.cacheDir
                     ) { ensureActive() }
                     space != null -> source.writeDevelopedTiff(
@@ -744,7 +760,9 @@ internal class PhotoExportController(
         try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
         catch (_: ErrnoException) { null }
 
-    private fun verifyDistinctDestination(output: Uri, source: StructStat, message: String) {
+    private fun verifyDistinctDestination(
+        output: Uri, source: StructStat, message: String, requireReadable: Boolean = false
+    ) {
         val destination = try {
             resolver.openFileDescriptor(output, "r")?.use(::regularFileStat)
         } catch (_: FileNotFoundException) {
@@ -753,6 +771,9 @@ internal class PhotoExportController(
             null
         } catch (_: ErrnoException) {
             null
+        }
+        if (requireReadable && destination == null) {
+            throw IOException("Choose a readable destination so the original HDR PQ file can be protected.")
         }
         if (destination != null && source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
             throw IOException(message)
