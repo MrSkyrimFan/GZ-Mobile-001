@@ -82,7 +82,9 @@ jobs:
           app_id="$("$aapt" dump badging pilot-input/app.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
           test_id="$("$aapt" dump badging pilot-input/test.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
           [[ "$app_id" == com.greenezone.gzphotoeditor.phonetest.v* && "$test_id" == "$app_id.test" ]]
-          "$signer" verify --verbose --print-certs pilot-input/app.apk > pilot-input/app-signature.txt
+          unzip -Z1 pilot-input/app.apk | grep -Fx 'classes.dex'
+          "$signer" verify --verbose --print-certs --min-sdk-version 29 pilot-input/app.apk > pilot-input/app-signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt
           "$signer" verify --verbose --print-certs pilot-input/test.apk > pilot-input/test-signature.txt
           (cd pilot-input && sha256sum app.apk test.apk > apks.sha256)
           git rev-parse HEAD > pilot-input/pilot-checkout.txt
@@ -200,13 +202,27 @@ jobs:
               --manifest "pilot-input/plan-$api/manifest.json" \
               --shard0 "$first/ordinary" --shard1 "$second/ordinary" \
               --output "pilot-verification/api-$api.json" || status=1
+            recovery_reports=()
             for phase in u1-native-process-seed u1-native-process-reopen \
                 r12-regular-process-standalone-seed r12-regular-process-standalone-reopen \
                 pro01-native-process-pro01-seed pro01-native-process-pro01-reopen; do
-              grep -Fx 'OK (1 test)' "$first/recovery/$phase.txt" || status=1
-              grep -Fx 'INSTRUMENTATION_CODE: -1' "$first/recovery/$phase.txt" || status=1
+              report="pilot-verification/api-$api-$phase.xml"
+              python3 .github/scripts/android-instrumentation-receipt.py \
+                --raw "$first/recovery/$phase.txt" --output "$report" || status=1
+              recovery_reports+=("$report")
               [[ ! -e "$second/recovery/$phase.txt" ]] || status=1
             done
+            python3 - "${recovery_reports[@]}" <<'PY' || status=1
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected = ("com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest", "verifyNativeRecovery")
+          for path in sys.argv[1:]:
+              suite = ET.parse(path).getroot()
+              cases = [(case.get("classname"), case.get("name")) for case in suite.iter("testcase")]
+              if cases != [expected] or any(suite.get(key) != "0" for key in ("errors", "failures", "skipped")):
+                  raise SystemExit(f"{path}: expected the exact successful external recovery method")
+          PY
             grep -E '^external force-stop package=.+ before=[0-9]+ after=absent$' \
               "$first/recovery/pro01-native-process-force-stop.txt" || status=1
           done
