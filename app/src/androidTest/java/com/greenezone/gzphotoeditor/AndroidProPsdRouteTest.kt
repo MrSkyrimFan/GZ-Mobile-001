@@ -699,6 +699,35 @@ class AndroidProPsdRouteTest {
     }
 
     @Test
+    fun psdClippingAdmitsTwoCanvasPlanesAndRejectsTheThirdInsideAnIsolatedFolder() {
+        val canvasEdge = 2048
+        val leafWidth = 256
+        val leafHeight = 32
+        val canvasPlane = canvasEdge.toLong() * canvasEdge * 4
+        assertEquals(32L * 1024 * 1024, 2 * canvasPlane)
+        assertEquals(48L * 1024 * 1024, 3 * canvasPlane)
+        assertTrue(canvasPlane + 2L * leafWidth * leafHeight * 4 < 32L * 1024 * 1024)
+
+        val folder = clippedFolderEntries().map { entry ->
+            if (entry.type == 0) entry.copy(width = leafWidth, height = leafHeight) else entry
+        }
+        val direct = folder.filter { it.type == 0 }
+        val directWire = AndroidProPsdGroupFixture.bytes(direct, canvasEdge, canvasEdge, zipComposite = true)
+        val folderWire = AndroidProPsdGroupFixture.bytes(folder, canvasEdge, canvasEdge, zipComposite = true)
+        assertTrue(directWire.size < 128 * 1024 && folderWire.size < 128 * 1024)
+        val accepted = ProPsdCodec.read(ByteArrayInputStream(directWire))
+        assertEquals(ProPixelSize(canvasEdge, canvasEdge), accepted.size)
+        assertEquals(listOf(null, 12), accepted.layers.map { it.clippingBase })
+        assertEquals(2, ProPsdNativeBridge.prepareImport(accepted, "Direct clipping at budget").assets.size)
+
+        val rejected = assertThrows(ProPsdRejected::class.java) {
+            ProPsdCodec.read(ByteArrayInputStream(folderWire))
+        }
+        assertEquals(13, rejected.layerId)
+        assertTrue(rejected.message.orEmpty().contains("Blue clip exceeds the native clipping scratch budget"))
+    }
+
+    @Test
     fun actualPsdClippingRetainsEditableBaseAndIndependentPixelsThroughNamedReopen() {
         val work = Work(ProDocument(), ProDocument())
         val named = "PSD clipping " + System.nanoTime().toString().takeLast(10)

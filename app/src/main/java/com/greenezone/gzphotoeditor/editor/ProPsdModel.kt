@@ -245,6 +245,7 @@ internal class ProPsdDocument(
         val participants = layers.flatMap { layer ->
             layer.clippingBase?.let { listOf(layer.id, it) }.orEmpty()
         }.toSet()
+        if (participants.isEmpty()) return
         for (layer in layers) if (layer.id in participants) {
             checkActive()
             requirePsd(layer.visible && layer.blend == ProBlend.NORMAL && layer.opacity == 255 &&
@@ -256,12 +257,37 @@ internal class ProPsdDocument(
             requirePsd(layer.pixels.hasBinaryAlpha(checkActive),
                 "Layer ${layer.name} has partial alpha in a clipping run.", layer.id)
         }
+
+        val canvasBytes = size.pixelCount * 4L
+        // A native clipping run uses one full canvas for its base and one for
+        // the current member. Every enclosing isolated folder adds a canvas.
+        // Reserve the same capacity for hidden or zero-opacity folders so the
+        // imported hierarchy remains editable if the owner enables them.
+        fun validateScratch(nodes: List<ProPsdNode>, enclosingFolders: Int) {
+            for (node in nodes) {
+                checkActive()
+                when (node) {
+                    is ProPsdLayer -> if (node.clippingBase != null) {
+                        requirePsd((enclosingFolders + 2) * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
+                            "Layer ${node.name} exceeds the native clipping scratch budget at this canvas size.", node.id)
+                    }
+                    is ProPsdFolder -> {
+                        val depth = enclosingFolders + 1
+                        requirePsd(depth * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
+                            "PSD folder ${node.name} exceeds the native group scratch budget at this canvas size.", node.id)
+                        validateScratch(node.children, depth)
+                    }
+                }
+            }
+        }
+        validateScratch(roots, 0)
     }
 }
 
 internal object ProPsdLimits {
     const val MAX_FILE_BYTES = 32 * 1024 * 1024
     const val MAX_DECODED_BYTES = 32L * 1024 * 1024
+    const val MAX_NATIVE_GROUP_SCRATCH_BYTES = 32L * 1024 * 1024
     const val MAX_RESOURCE_BYTES = 1024 * 1024
     const val MAX_RESOURCES = 80
     const val MAX_RECORD_EXTRA_BYTES = 64 * 1024

@@ -4,6 +4,7 @@ import android.graphics.Color
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.nio.ByteBuffer
+import java.util.zip.DeflaterOutputStream
 import kotlin.math.abs
 
 /** Photoshop section placement built independently of the production PSD writer. */
@@ -20,7 +21,9 @@ internal object AndroidProPsdGroupFixture {
         val neutralDualTags: Boolean = false,
         val clipping: Int = 0,
         val blendClipsAsGroup: Int? = null,
-        val transparentLeftColumns: Int = 0
+        val transparentLeftColumns: Int = 0,
+        val width: Int = 16,
+        val height: Int = 16
     )
 
     fun entries(): List<Entry> = listOf(
@@ -41,19 +44,22 @@ internal object AndroidProPsdGroupFixture {
         }
     }
 
-    fun bytes(entries: List<Entry> = entries()): ByteArray {
+    fun bytes(
+        entries: List<Entry> = entries(), canvasWidth: Int = 32, canvasHeight: Int = 32,
+        zipComposite: Boolean = false
+    ): ByteArray {
         val info = build {
             writeShort(-entries.size)
             for (entry in entries) {
                 val leaf = entry.type == 0
                 writeInt(if (leaf) 8 else 0)
                 writeInt(entry.left)
-                writeInt(if (leaf) 24 else 0)
-                writeInt(if (leaf) entry.left + 16 else 0)
+                writeInt(if (leaf) 8 + entry.height else 0)
+                writeInt(if (leaf) entry.left + entry.width else 0)
                 writeShort(4)
                 for (id in listOf(-1, 0, 1, 2)) {
                     writeShort(id)
-                    writeInt(if (leaf) 258 else 2)
+                    writeInt(if (leaf) entry.width * entry.height + 2 else 2)
                 }
                 writeBytes("8BIMnorm")
                 writeByte(entry.opacity)
@@ -96,8 +102,8 @@ internal object AndroidProPsdGroupFixture {
             for (entry in entries) for (shift in listOf(24, 16, 8, 0)) {
                 writeShort(0)
                 if (entry.type == 0) {
-                    write(ByteArray(16 * 16) { index ->
-                        if (index % 16 < entry.transparentLeftColumns) 0.toByte()
+                    write(ByteArray(entry.width * entry.height) { index ->
+                        if (index % entry.width < entry.transparentLeftColumns) 0.toByte()
                         else (entry.color ushr shift).toByte()
                     })
                 }
@@ -109,8 +115,8 @@ internal object AndroidProPsdGroupFixture {
             writeShort(1)
             write(ByteArray(6))
             writeShort(4)
-            writeInt(32)
-            writeInt(32)
+            writeInt(canvasHeight)
+            writeInt(canvasWidth)
             writeShort(8)
             writeShort(3)
             writeInt(0)
@@ -119,8 +125,22 @@ internal object AndroidProPsdGroupFixture {
             writeInt(layerInfo.size)
             write(layerInfo)
             writeInt(0)
-            writeShort(0)
-            write(ByteArray(4 * 32 * 32))
+            writeShort(if (zipComposite) 2 else 0)
+            val samples = 4 * canvasWidth * canvasHeight
+            if (!zipComposite) write(ByteArray(samples))
+            else {
+                val packed = ByteArrayOutputStream()
+                DeflaterOutputStream(packed).use { deflate ->
+                    val zeros = ByteArray(4096)
+                    var remaining = samples
+                    while (remaining > 0) {
+                        val count = minOf(remaining, zeros.size)
+                        deflate.write(zeros, 0, count)
+                        remaining -= count
+                    }
+                }
+                packed.writeTo(this)
+            }
         }
     }
 
