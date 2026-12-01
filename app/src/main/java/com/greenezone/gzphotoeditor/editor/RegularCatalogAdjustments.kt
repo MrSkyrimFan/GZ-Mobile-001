@@ -97,7 +97,9 @@ internal object RegularCatalogAdjustments {
         return RegularCatalog.Update.Accepted(updated)
     }
 
-    private fun projectDevelop(source: EditDocument, target: EditDocument, scopes: Set<Scope>): EditDocument {
+    fun projectDevelop(
+        source: EditDocument, target: EditDocument, scopes: Set<Scope> = Scope.entries.toSet()
+    ): EditDocument {
         var next = target
         if (Scope.LIGHT in scopes) {
             next = next.copy(grade = next.grade.copy(exposure = source.grade.exposure),
