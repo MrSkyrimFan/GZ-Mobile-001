@@ -1,0 +1,209 @@
+package com.greenezone.gzphotoeditor.editor
+
+import android.content.Context
+import android.system.ErrnoException
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+internal data class RegularDevelopLook(
+    val name: String,
+    val inputProfile: RegularWorkingProfile,
+    val profileEdits: RegularProfileEdits,
+    private val adjustments: EditDocument
+) {
+    fun matches(input: RegularWorkingProfile, target: EditDocument): Boolean =
+        inputProfile == input && profileEdits == target.precisionProfile
+
+    fun applyTo(target: EditDocument): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target)
+
+    internal fun recipe(): String {
+        require(adjustments == applyTo(EditDocument()))
+        return EditDocumentCodec.encode(adjustments)
+    }
+
+    companion object {
+        fun capture(name: String, input: RegularWorkingProfile, document: EditDocument): RegularDevelopLook =
+            RegularDevelopLook(name, input, document.precisionProfile,
+                RegularCatalogAdjustments.projectDevelop(document, EditDocument()))
+    }
+}
+
+/** One bounded app-private PNG16 library. The legacy Grade library and portable looks use separate formats. */
+internal object RegularDevelopLooks {
+    private const val FILE = "regular-develop-looks.v1"
+    private const val MAGIC = 0x475a444c
+    private const val VERSION = 1
+    private const val DIGEST_BYTES = 32
+    private const val MAX_RECORDS = 20
+    private const val MAX_RECIPE_BYTES = 2048
+    private const val MAX_FILE_BYTES = 48 * 1024
+    private val lock = Mutex()
+
+    sealed interface Result {
+        data class Ready(val looks: List<RegularDevelopLook>) : Result
+        data class Refused(val reason: String) : Result
+    }
+
+    suspend fun load(context: Context): Result = access(context) { _, current -> Result.Ready(current) }
+
+    suspend fun save(
+        context: Context, name: String, input: RegularWorkingProfile, document: EditDocument,
+        stillOwned: suspend () -> Boolean
+    ): Result = access(context) { file, current ->
+            val normalized = RegularLookFile.normalizedName(name)
+                ?: return@access Result.Refused("Enter a look name up to 28 characters.")
+            if (current.any { RegularLookFile.nameKey(it.name) == RegularLookFile.nameKey(normalized) }) {
+                return@access Result.Refused("A Develop look already uses that name.")
+            }
+            if (current.size >= MAX_RECORDS) {
+                return@access Result.Refused("Remove a Develop look before saving another.")
+            }
+            publish(file, current + RegularDevelopLook.capture(normalized, input, document), stillOwned)
+        }
+
+    suspend fun remove(context: Context, look: RegularDevelopLook): Result = access(context) { file, current ->
+        if (look !in current) return@access Result.Refused("The saved look changed. Reopen Develop looks.")
+        publish(file, current - look)
+    }
+
+    private suspend fun access(
+        context: Context, action: suspend (File, List<RegularDevelopLook>) -> Result
+    ): Result = withContext(Dispatchers.IO) {
+        lock.withLock {
+            try {
+                val file = File(context.filesDir, FILE)
+                action(file, read(file))
+            } catch (_: IOException) {
+                Result.Refused("Develop looks could not be read or saved.")
+            } catch (_: SecurityException) {
+                Result.Refused("Develop looks storage is unavailable.")
+            } catch (_: ErrnoException) {
+                Result.Refused("Develop looks storage could not be verified.")
+            } catch (_: IllegalArgumentException) {
+                Result.Refused("The Develop look library could not be verified.")
+            }
+        }
+    }
+
+    private fun read(file: File): List<RegularDevelopLook> {
+        val path = file.toPath()
+        if (Files.notExists(path, NOFOLLOW_LINKS)) return emptyList()
+        require(Files.isRegularFile(path, NOFOLLOW_LINKS))
+        return file.inputStream().use { stream ->
+            val size = stream.channel.size()
+            require(size in (8 + DIGEST_BYTES).toLong()..MAX_FILE_BYTES.toLong())
+            val bytes = ByteArray(size.toInt())
+            val input = DataInputStream(stream)
+            input.readFully(bytes)
+            require(input.read() == -1)
+            decode(bytes)
+        }
+    }
+
+    private suspend fun publish(
+        file: File, looks: List<RegularDevelopLook>, stillOwned: suspend () -> Boolean = { true }
+    ): Result {
+        val canonical = looks.sortedBy { RegularLookFile.nameKey(it.name) }
+        val bytes = encode(canonical)
+        val parent = requireNotNull(file.parentFile)
+        val stage = File(parent, FILE + ".stage")
+        val stagePath = stage.toPath()
+        if (Files.isRegularFile(stagePath, NOFOLLOW_LINKS)) Files.delete(stagePath)
+        Files.createFile(stagePath)
+        try {
+            FileOutputStream(stage).use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
+            require(read(stage) == canonical)
+            if (!stillOwned()) return Result.Refused("The current photo changed. Open Develop looks again.")
+            val worker = currentCoroutineContext()
+            withContext(NonCancellable) {
+                worker.ensureActive()
+                Files.move(stagePath, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+                NativeWorkFiles.syncDirectory(parent)
+                val published = read(file)
+                if (published != canonical) throw IOException("Develop looks read-back mismatch.")
+                Result.Ready(published)
+            }
+        } finally {
+            stage.delete()
+        }
+    }
+
+    private fun encode(looks: List<RegularDevelopLook>): ByteArray {
+        require(looks.size <= MAX_RECORDS)
+        require(looks.map { RegularLookFile.nameKey(it.name) }.distinct().size == looks.size)
+        val payload = ByteArrayOutputStream()
+        DataOutputStream(payload).use { out ->
+            out.writeInt(MAGIC)
+            out.writeShort(VERSION)
+            out.writeShort(looks.size)
+            for (look in looks) {
+                require(RegularLookFile.normalizedName(look.name) == look.name)
+                val recipe = look.recipe()
+                require(recipe.length in 1..MAX_RECIPE_BYTES)
+                out.writeUTF(look.name)
+                out.writeByte(profileCode(look.inputProfile))
+                out.writeByte(profileCode(look.profileEdits.assignedSource))
+                out.writeByte(profileCode(look.profileEdits.convertedTo))
+                out.writeUTF(recipe)
+            }
+        }
+        val body = payload.toByteArray()
+        require(body.size + DIGEST_BYTES <= MAX_FILE_BYTES)
+        return body + RegularLookFile.digest(body)
+    }
+
+    private fun decode(bytes: ByteArray): List<RegularDevelopLook> {
+        val body = bytes.copyOf(bytes.size - DIGEST_BYTES)
+        require(MessageDigest.isEqual(RegularLookFile.digest(body), bytes.copyOfRange(body.size, bytes.size)))
+        val looks = DataInputStream(ByteArrayInputStream(body)).use { input ->
+            require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION)
+            val count = input.readUnsignedShort()
+            require(count <= MAX_RECORDS)
+            List(count) {
+                val name = input.readUTF()
+                require(RegularLookFile.normalizedName(name) == name)
+                val original = requireNotNull(readProfile(input))
+                val working = RegularProfileEdits(readProfile(input), readProfile(input))
+                val recipe = input.readUTF()
+                require(recipe.length in 1..MAX_RECIPE_BYTES)
+                val adjustments = requireNotNull(EditDocumentCodec.decode(recipe))
+                RegularDevelopLook(name, original, working, adjustments)
+            }.also { require(input.read() == -1) }
+        }
+        require(encode(looks).contentEquals(bytes))
+        return looks
+    }
+
+    private fun profileCode(profile: RegularWorkingProfile?): Int = when (profile) {
+        null -> 0
+        RegularWorkingProfile.SRGB -> 1
+        RegularWorkingProfile.DISPLAY_P3 -> 2
+    }
+
+    private fun readProfile(input: DataInputStream): RegularWorkingProfile? = when (input.readUnsignedByte()) {
+        0 -> null
+        1 -> RegularWorkingProfile.SRGB
+        2 -> RegularWorkingProfile.DISPLAY_P3
+        else -> throw IOException("Unsupported Develop look profile.")
+    }
+}

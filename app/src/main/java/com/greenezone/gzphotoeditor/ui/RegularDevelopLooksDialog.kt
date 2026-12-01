@@ -1,0 +1,179 @@
+package com.greenezone.gzphotoeditor.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.RegularDevelopLook
+import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
+import com.greenezone.gzphotoeditor.editor.RegularLookFile
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal class RegularDevelopLookAccess(
+    val inputProfile: RegularWorkingProfile,
+    val document: EditDocument,
+    val isCurrent: () -> Boolean,
+    val apply: (RegularDevelopLook) -> Boolean
+)
+
+internal object RegularDevelopLookTags {
+    const val LIST = "regular-develop-look-list"
+    const val NAME = "regular-develop-look-name"
+    const val SAVE = "regular-develop-look-save"
+    const val APPLY = "regular-develop-look-apply"
+    fun look(name: String) = "regular-develop-look-$name"
+}
+
+@Composable
+internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var looks by remember(session) { mutableStateOf<List<RegularDevelopLook>?>(null) }
+    var selected by remember(session) { mutableStateOf<RegularDevelopLook?>(null) }
+    var remove by remember(session) { mutableStateOf<RegularDevelopLook?>(null) }
+    var draftName by remember(session) { mutableStateOf<String?>(null) }
+    var status by remember(session) { mutableStateOf("Loading looks…") }
+    var busy by remember(session) { mutableStateOf(true) }
+    LaunchedEffect(session, context) {
+        when (val result = RegularDevelopLooks.load(context)) {
+            is RegularDevelopLooks.Result.Ready -> {
+                looks = result.looks
+                status = ""
+            }
+            is RegularDevelopLooks.Result.Refused -> status = result.reason
+        }
+        busy = false
+    }
+    val deletion = remove
+    if (deletion != null) {
+        AlertDialog(
+            onDismissRequest = { if (!busy) remove = null },
+            title = { Text("Remove Develop look?") },
+            text = { Text(deletion.name) },
+            confirmButton = {
+                TextButton(onClick = {
+                    busy = true
+                    scope.launch {
+                        when (val result = RegularDevelopLooks.remove(context, deletion)) {
+                            is RegularDevelopLooks.Result.Ready -> {
+                                looks = result.looks
+                                selected = null
+                                status = "Develop look removed."
+                            }
+                            is RegularDevelopLooks.Result.Refused -> status = result.reason
+                        }
+                        remove = null
+                        busy = false
+                    }
+                }, enabled = !busy) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { remove = null }, enabled = !busy) { Text("Cancel") } }
+        )
+        return
+    }
+    val name = draftName
+    val choice = selected
+    val matches = choice?.matches(session.inputProfile, session.document) == true
+    AlertDialog(
+        onDismissRequest = { if (!busy) onClose() },
+        title = { Text("Develop looks") },
+        text = {
+            LazyColumn(
+                Modifier.fillMaxWidth().heightIn(max = 380.dp).testTag(RegularDevelopLookTags.LIST),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                item {
+                    TextButton(onClick = {
+                        draftName = ""
+                        status = ""
+                    }, enabled = !busy && looks != null && name == null) { Text("Save my look") }
+                }
+                if (name != null) {
+                    item {
+                        OutlinedTextField(name, { draftName = it.take(RegularLookFile.MAX_NAME_LENGTH) },
+                            modifier = Modifier.fillMaxWidth().testTag(RegularDevelopLookTags.NAME),
+                            label = { Text("Look name") }, enabled = !busy, singleLine = true)
+                    }
+                    item {
+                        Row {
+                            TextButton(onClick = {
+                                if (!session.isCurrent()) return@TextButton
+                                busy = true
+                                scope.launch {
+                                    val result = RegularDevelopLooks.save(context, name, session.inputProfile, session.document) {
+                                        withContext(Dispatchers.Main.immediate) { session.isCurrent() }
+                                    }
+                                    when (result) {
+                                        is RegularDevelopLooks.Result.Ready -> {
+                                            looks = result.looks
+                                            draftName = null
+                                            status = "Develop look saved."
+                                        }
+                                        is RegularDevelopLooks.Result.Refused -> status = result.reason
+                                    }
+                                    busy = false
+                                }
+                            }, enabled = !busy && RegularLookFile.normalizedName(name) != null,
+                                modifier = Modifier.testTag(RegularDevelopLookTags.SAVE)) { Text("Save") }
+                            TextButton(onClick = {
+                                draftName = null
+                                status = ""
+                            }, enabled = !busy) { Text("Cancel") }
+                        }
+                    }
+                }
+                if (status.isNotEmpty()) item { Text(status, style = MaterialTheme.typography.bodyMedium) }
+                items(looks.orEmpty(), key = { it.name }) { look ->
+                    val compatible = look.matches(session.inputProfile, session.document)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = choice == look, onClick = { selected = look },
+                            enabled = !busy && name == null, modifier = Modifier.testTag(RegularDevelopLookTags.look(look.name)))
+                        TextButton(onClick = { selected = look }, enabled = !busy && name == null,
+                            modifier = Modifier.weight(1f)) {
+                            Text(if (compatible) look.name else "${look.name} · Different profile")
+                        }
+                    }
+                }
+                if (choice != null) {
+                    item {
+                        TextButton(onClick = { remove = choice }, enabled = !busy && name == null) {
+                            Text("Remove selected look")
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (choice != null && session.isCurrent() && session.apply(choice)) onClose()
+                else status = "The current photo changed. Open Develop looks again."
+            }, enabled = !busy && name == null && matches,
+                modifier = Modifier.testTag(RegularDevelopLookTags.APPLY)) { Text("Apply look") }
+        },
+        dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Close") } }
+    )
+}

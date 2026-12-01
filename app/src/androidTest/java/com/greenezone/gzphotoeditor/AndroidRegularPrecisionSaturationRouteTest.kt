@@ -5,13 +5,17 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -22,9 +26,13 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
+import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
@@ -142,12 +150,106 @@ class AndroidRegularPrecisionSaturationRouteTest {
         }
     }
 
+    @Test fun savedNativePng16LookAppliesAcrossColdMountWithoutChangingEitherOriginal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val sourceBytes = photoRgba16(STOCK_ROW.copyOf().apply { this[16] = 63_999 })
+        val targetBytes = photoRgba16()
+        val incompatibleBytes = photoRgba16(displayP3 = true)
+        val look = "Precision color study"
+        val saturation = RegularPrecisionSaturationEdits(1f)
+        val journalOutput = byteArrayOf(48, 74, 91)
+
+        fun tap(label: String) {
+            val action = compose.onNodeWithText(label, substring = false)
+            if (!action.isDisplayed()) action.performScrollTo()
+            action.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun openLooks() = tap("Looks")
+        fun chooseLook() {
+            val tag = RegularDevelopLookTags.look(look)
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("develop-look-source", sourceBytes)
+            val target = fixture.png("develop-look-target", targetBytes)
+            val incompatible = fixture.png("develop-look-p3", incompatibleBytes)
+            val output = fixture.png("develop-look-output", journalOutput)
+
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(source)
+                val original = editor.awaitRegular { it.uri == source && it.precision != null }
+                chooseSaturation()
+                compose.onNodeWithContentDescription("Adjust Saturation")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { change -> assertTrue(change(1f)) }
+                editor.awaitRegular { it.ownerId == original.ownerId && it.document.precisionSaturation == saturation }
+                tap("Warmth")
+                val warmth = RegularWhiteBalanceEdits(warmth = .25f)
+                compose.onNodeWithContentDescription("Adjust Warmth")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { change -> assertTrue(change(.25f)) }
+                val donor = editor.awaitRegular { it.ownerId == original.ownerId &&
+                    it.document.precisionWhiteBalance == warmth }
+                openLooks()
+                editor.waitText("Save my look")
+                tap("Save my look")
+                compose.onNodeWithTag(RegularDevelopLookTags.NAME).performTextReplacement(look)
+                compose.onNodeWithTag(RegularDevelopLookTags.SAVE).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                editor.waitText("Develop look saved.")
+                tap("Close")
+                assertEquals(donor, editor.awaitRegular { it.ownerId == donor.ownerId && it.document == donor.document })
+                editor.saveProject("Develop look donor")
+            }
+
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(target, scrollToCommand = true)
+                val baseline = editor.awaitRegular { it.uri == target && it.precision != null }
+                openLooks()
+                chooseLook()
+                compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled()
+                    .performTouchInput { click(center) }
+                val applied = editor.awaitRegular { it.ownerId == baseline.ownerId &&
+                    it.document.precisionSaturation == saturation }
+                assertEquals(baseline.document.copy(precisionSaturation = saturation), applied.document)
+                assertEquals(baseline.history.undo + baseline.document, applied.history.undo)
+                assertEquals(baseline.precision, applied.precision)
+                assertEquals(baseline.sourceId, applied.sourceId)
+                assertEquals(baseline.savedRef, applied.savedRef)
+
+                editor.sendExport(output) { assertArrayEquals(journalOutput, fixture.read(output)) }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                // Independent D65 luminance, linear saturation and sRGB transfer for the target samples.
+                assertRows(fixture.read(output), intArrayOf(
+                    64318, 26193, 0, 20001, 0, 39321, 65078, 65535,
+                    30999, 31001, 31003, 45000, 0, 2971, 9545, 65535,
+                    64000, 59000, 45000, 0, 65535, 65535, 65535, 22222
+                ))
+                editor.undo()
+                editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == baseline.document }
+
+                editor.openPrecisionPng(incompatible, scrollToCommand = true)
+                val different = editor.awaitRegular { it.uri == incompatible && it.precision != null }
+                openLooks()
+                chooseLook()
+                editor.waitText("$look · Different profile")
+                compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsNotEnabled()
+                tap("Close")
+                assertEquals(different, editor.awaitRegular { it.ownerId == different.ownerId })
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                assertArrayEquals(targetBytes, fixture.read(target))
+                assertArrayEquals(incompatibleBytes, fixture.read(incompatible))
+            }
+        }
+    }
+
     private fun chooseSaturation() {
         compose.onNodeWithText("Saturation", substring = false).performScrollTo()
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
     }
 
-    private fun photoRgba16(): ByteArray {
+    private fun photoRgba16(row: IntArray = STOCK_ROW, displayP3: Boolean = false): ByteArray {
         val bytes = ByteArrayOutputStream()
         val output = DataOutputStream(bytes)
         output.writeLong(PNG_MAGIC)
@@ -158,12 +260,20 @@ class AndroidRegularPrecisionSaturationRouteTest {
             write(byteArrayOf(16, 6, 0, 0, 0))
         }
         chunk(output, "IHDR", header.toByteArray())
-        chunk(output, "sRGB", byteArrayOf(0))
+        if (displayP3) {
+            val profile = ByteArrayOutputStream()
+            DeflaterOutputStream(profile).use {
+                it.write(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3))
+            }
+            chunk(output, "iCCP", "Display P3".encodeToByteArray() + byteArrayOf(0, 0) + profile.toByteArray())
+        } else {
+            chunk(output, "sRGB", byteArrayOf(0))
+        }
         val compressed = ByteArrayOutputStream()
         DataOutputStream(DeflaterOutputStream(compressed)).use { data ->
             repeat(HEIGHT) {
                 data.writeByte(0)
-                STOCK_ROW.forEach(data::writeShort)
+                row.forEach(data::writeShort)
             }
         }
         chunk(output, "IDAT", compressed.toByteArray())
