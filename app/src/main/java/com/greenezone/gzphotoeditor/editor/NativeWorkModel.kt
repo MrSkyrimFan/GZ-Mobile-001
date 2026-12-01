@@ -16,7 +16,7 @@ data class ProLinkedFinishRef(
 
 internal enum class NativeWorkMode { REGULAR, PRO }
 
-internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT, NIKON_D1H_NEF, NIKON_D2H_NEF, CANON_350D_CR2, CANON_450D_CR2, CANON_400D_CR2, CANON_40D_CR2, REC2020_PQ_PNG16, CANON_30D_CR2 }
+internal enum class RegularPrecisionFormat { PNG16, DNG, TIFF16, HDR_FLOAT, FOCUS_FLOAT, PANORAMA_FLOAT, NIKON_D1H_NEF, NIKON_D2H_NEF, CANON_350D_CR2, CANON_450D_CR2, CANON_400D_CR2, CANON_40D_CR2, REC2020_PQ_PNG16, CANON_30D_CR2, CANON_1000D_CR2 }
 
 internal data class NativeWorkRef(val id: String, val revision: Long)
 

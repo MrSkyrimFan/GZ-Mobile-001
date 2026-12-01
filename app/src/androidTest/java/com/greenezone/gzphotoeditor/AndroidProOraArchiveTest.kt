@@ -105,30 +105,8 @@ class AndroidProOraArchiveTest {
 
     private fun image(children: String) = """<image version="0.0.6" w="64" h="64"><stack>$children</stack></image>"""
 
-    /** Build an independent ZIP fixture without calling the product writer. */
-    private fun raw(xml: String, vararg assets: Pair<String, ByteArray>): ByteArray = ByteArrayOutputStream().use { bytes ->
-        ZipOutputStream(bytes).use { zip ->
-            val mime = "image/openraster".toByteArray()
-            zip.putNextEntry(ZipEntry("mimetype").apply {
-                method = ZipEntry.STORED
-                size = mime.size.toLong()
-                compressedSize = size
-                crc = CRC32().apply { update(mime) }.value
-            })
-            zip.write(mime)
-            zip.closeEntry()
-            fun entry(name: String, payload: ByteArray) {
-                zip.putNextEntry(ZipEntry(name))
-                zip.write(payload)
-                zip.closeEntry()
-            }
-            entry("stack.xml", xml.toByteArray(Charsets.UTF_8))
-            assets.forEach { (name, data) -> entry(name, data) }
-            entry("mergedimage.png", png(64, 64, Color.RED))
-            entry("Thumbnails/thumbnail.png", png(32, 32, Color.RED))
-        }
-        bytes.toByteArray()
-    }
+    private fun raw(xml: String, vararg assets: Pair<String, ByteArray>) =
+        independentOraArchive(xml, assets.toList(), png(64, 64, Color.RED), png(32, 32, Color.RED))
 
     private fun png(width: Int, height: Int, color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -140,4 +118,31 @@ class AndroidProOraArchiveTest {
             }
         } finally { bitmap.recycle() }
     }
+}
+
+/** Build an independent ZIP fixture without calling the product writer. */
+internal fun independentOraArchive(
+    xml: String, assets: List<Pair<String, ByteArray>>, merged: ByteArray, thumbnail: ByteArray
+): ByteArray = ByteArrayOutputStream().use { bytes ->
+    ZipOutputStream(bytes).use { zip ->
+        val mime = "image/openraster".toByteArray()
+        zip.putNextEntry(ZipEntry("mimetype").apply {
+            method = ZipEntry.STORED
+            size = mime.size.toLong()
+            compressedSize = size
+            crc = CRC32().apply { update(mime) }.value
+        })
+        zip.write(mime)
+        zip.closeEntry()
+        fun entry(name: String, payload: ByteArray) {
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(payload)
+            zip.closeEntry()
+        }
+        entry("stack.xml", xml.toByteArray(Charsets.UTF_8))
+        assets.forEach { (name, data) -> entry(name, data) }
+        entry("mergedimage.png", merged)
+        entry("Thumbnails/thumbnail.png", thumbnail)
+    }
+    bytes.toByteArray()
 }

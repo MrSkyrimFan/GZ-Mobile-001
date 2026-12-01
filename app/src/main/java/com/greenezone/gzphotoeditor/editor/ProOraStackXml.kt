@@ -5,6 +5,7 @@ import java.io.StringReader
 import java.io.StringWriter
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import java.math.BigDecimal
 import java.util.UUID
 import org.xmlpull.v1.XmlPullParser
 import org.xmlpull.v1.XmlSerializer
@@ -15,7 +16,7 @@ internal object ProOraStackXml {
     private val numeric = Regex("[+-]?[0-9]{1,10}")
 
     data class Parsed(
-        val name: String, val size: ProPixelSize, val roots: List<ProOraNode>,
+        val version: String, val name: String, val size: ProPixelSize, val roots: List<ProOraNode>,
         val xResolution: Int?, val yResolution: Int?, val metadata: List<ProOraAttribute>,
         val notes: List<ProOraRecordNote>
     )
@@ -32,8 +33,8 @@ internal object ProOraStackXml {
         val reader = Reader(parser, checkActive)
         reader.expect(XmlPullParser.START_TAG, "image")
         val attrs = reader.attributes()
-        val version = attrs.standard("version")
-        rejectUnless(version != null && supportVersion.matches(version), "This OpenRaster version is outside the declared subset.")
+        val version = attrs.standard("version")?.takeIf(supportVersion::matches)
+            ?: throw ProOraRejected("This OpenRaster version is outside the declared subset.")
         val name = attrs.standard("name") ?: ""
         val width = number(attrs.standard("w"), 1..ProOraLimits.MAX_EDGE, "artboard width")
         val height = number(attrs.standard("h"), 1..ProOraLimits.MAX_EDGE, "artboard height")
@@ -48,7 +49,7 @@ internal object ProOraStackXml {
         val roots = reader.children(depth = 0, ancestry = "stack")
         reader.expect(XmlPullParser.END_TAG, "image")
         reader.expect(XmlPullParser.END_DOCUMENT)
-        return Parsed(name, size, roots, x, y, metadata, reader.notes.toList())
+        return Parsed(version, name, size, roots, x, y, metadata, reader.notes.toList())
     }
 
     private class Reader(private val parser: XmlPullParser, private val checkActive: () -> Unit) {
@@ -130,7 +131,12 @@ internal object ProOraStackXml {
                     ("openraster:" + path + ":" + (attrs.standard("src") ?: name)).toByteArray(Charsets.UTF_8)
                 ).toString()
                 if (!ProMath.validId(id) || !usedIds.add(id)) throw ProOraRejected("A layer or group identity is invalid or duplicated.", id)
-                val opacity = attrs.standard("opacity")?.let {
+                val declaredOpacity = attrs.standard("opacity")
+                val groupOpacity = if (tag == "stack" && declaredOpacity != null) {
+                    declaredOpacity.trim().toBigDecimalOrNull()?.takeIf { it in BigDecimal.ZERO..BigDecimal.ONE }
+                        ?: throw ProOraRejected("An OpenRaster group opacity is invalid.", id)
+                } else null
+                val opacity = groupOpacity?.toFloat() ?: declaredOpacity?.let {
                     it.toFloatOrNull()?.takeIf { value -> value in 0f..1f }
                         ?: throw ProOraRejected("An OpenRaster layer opacity is invalid.", id)
                 } ?: 1f
@@ -178,7 +184,11 @@ internal object ProOraStackXml {
                     }
                     if (ignored.isNotEmpty()) notes += ProOraRecordNote(id, name,
                         "Legacy group offsets were retained as metadata. They do not affect baseline placement.")
-                    ProOraNode.Group(id, name, children(depth + 1, path), opacity, visible, blend, locked, isolated, fields)
+                    val fractionalRoundedToOne = declaredOpacity?.takeIf {
+                        !isolated && opacity == 1f && groupOpacity != null && groupOpacity < BigDecimal.ONE
+                    }
+                    ProOraNode.Group(id, name, children(depth + 1, path), opacity, visible, blend, locked, isolated,
+                        fields, fractionalRoundedToOne)
                 }
                 topFirst += node
             }
@@ -204,7 +214,8 @@ internal object ProOraStackXml {
             out.setPrefix("extra$index", uri)
         }
         out.startTag("", "image")
-        out.attribute("", "version", ProOraLimits.VERSION)
+        rejectUnless(supportVersion.matches(project.version), "This OpenRaster version is outside the declared subset.")
+        out.attribute("", "version", project.version)
         out.attribute("", "w", project.size.width.toString())
         out.attribute("", "h", project.size.height.toString())
         if (project.name.isNotEmpty()) out.attribute("", "name", project.name)
@@ -218,7 +229,8 @@ internal object ProOraStackXml {
                 val tag = if (node is ProOraNode.Layer) "layer" else "stack"
                 out.startTag("", tag)
                 out.attribute("", "name", node.name)
-                out.attribute("", "opacity", node.opacity.toString())
+                val fractionalRoundedToOne = (node as? ProOraNode.Group)?.fractionalOpacityRoundedToOne
+                out.attribute("", "opacity", fractionalRoundedToOne ?: node.opacity.toString())
                 out.attribute("", "visibility", if (node.visible) "visible" else "hidden")
                 out.attribute("", "composite-op", ProOraLimits.blend(node.blend, node.id))
                 out.attribute(ProOraLimits.EXTENSION, "id", node.id)
