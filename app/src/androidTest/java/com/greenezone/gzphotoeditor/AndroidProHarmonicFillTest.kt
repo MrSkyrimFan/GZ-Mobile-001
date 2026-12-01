@@ -21,6 +21,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -174,6 +175,181 @@ class AndroidProHarmonicFillTest {
             tapText(name, scroll = true)
             rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == saved.project }
             assertArrayEquals(repaired, render(context, live.value))
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            ProStore.delete(context, name)
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-review-earlier-fill-").toFile()
+        val files = File(folder, "files").apply { check(mkdir()) }
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = files
+            override fun getCacheDir() = folder
+        }
+        val name = "Two owned fills"
+        val mounted = mutableStateOf(true)
+        val generation = mutableIntStateOf(0)
+        val owned = mutableListOf<Uri>()
+        var composed = false
+        try {
+            val field = Color.rgb(24, 144, 64)
+            val firstX = 40
+            val laterX = 88
+            val row = 64
+            val first = row * size.width + firstX
+            val later = row * size.width + laterX
+            val source = media("two-marks") { output ->
+                val picture = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+                try {
+                    val input = IntArray(size.pixelCount.toInt()) { index ->
+                        val x = index % size.width
+                        val y = index / size.width
+                        when {
+                            y !in 62..65 -> field
+                            x in 38..41 -> Color.RED
+                            x in 86..89 -> Color.BLUE
+                            else -> field
+                        }
+                    }
+                    picture.setPixels(input, 0, size.width, 0, 0, size.width, size.height)
+                    check(picture.compress(Bitmap.CompressFormat.PNG, 100, output))
+                } finally { picture.recycle() }
+            }.also(owned::add)
+            val destination = media("fill-review-output") { it.write(byteArrayOf(1, 12, 23, 34)) }.also(owned::add)
+            val sourceBytes = bytes(source)
+            val checked = ProMaskSource.open(context, source, size.edge, size.pixelCount)
+            checked.bitmap.recycle()
+            assertEquals(size, checked.source.size)
+            assertEquals(sourceBytes.size.toLong(), checked.source.bytes)
+            val initial = document(source.toString(), checked.source)
+            val live = mutableStateOf(initial)
+            val session = mutableStateOf(ProWorkspaceSession())
+            val picker = exportTo(destination)
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
+                        MaterialTheme {
+                            ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                                onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                        }
+                    }
+                }
+            }
+            composed = true
+
+            fun editableCanvas() = rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+            fun tag(value: String) = rule.onNodeWithTag(value).performScrollTo().assertIsDisplayed()
+                .assertIsEnabled().performTouchInput { click(center) }
+            fun awaitReady(value: String) = rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag(value) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            fun marks() = live.value.layers.single().authoredClone?.recipe?.operations.orEmpty()
+            fun fill(x: Int, count: Int) {
+                rule.waitUntil(15_000) { editableCanvas().fetchSemanticsNodes().isNotEmpty() }
+                rule.onNodeWithTag("pro-canvas").performTouchInput {
+                    val scale = minOf(width, height).toFloat() / size.width
+                    click(center + Offset((x + .5f - size.width / 2f) * scale, .5f * scale))
+                }
+                rule.waitUntil(15_000) { marks().size == count && session.value.history.undo.size == count }
+            }
+
+            rule.openProTool("Repair")
+            tag("pro-fill-from-edges")
+            fill(firstX, 1)
+            fill(laterX, 2)
+            val both = rule.runOnIdle { live.value }
+            val operations = rule.runOnIdle { marks() }
+            assertEquals(listOf(ProCloneOperationKind.HARMONIC_FILL, ProCloneOperationKind.HARMONIC_FILL),
+                operations.map { it.kind })
+            assertNotEquals(operations.first().id, operations.last().id)
+            val bothPixels = render(context, both)
+            assertEquals(field, bothPixels[first])
+            assertEquals(field, bothPixels[later])
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == name }
+            val saved = requireNotNull(ProStore.loadNamed(context, name))
+            assertEquals(both, saved.content.document)
+            rule.runOnIdle {
+                live.value = ProDocument()
+                session.value = ProWorkspaceSession()
+                generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) { live.value == both && session.value.saveTarget.savedRef == saved.project }
+
+            rule.openProTool("Repair")
+            tag("pro-fill-from-edges")
+            tag("pro-fill-review-open")
+            rule.onNodeWithTag("pro-fill-review-row-1").assertExists()
+            val history = rule.runOnIdle { session.value.history }
+            tag("pro-fill-review-row-0")
+            tag("pro-fill-review-before")
+            rule.onNodeWithTag("pro-fill-review-before").assertIsSelected()
+            rule.onNodeWithTag("pro-fill-review-apply").assertIsNotEnabled()
+            tag("pro-fill-review-after")
+            awaitReady("pro-fill-review-apply")
+            assertEquals(both, rule.runOnIdle { live.value })
+            assertEquals(history, rule.runOnIdle { session.value.history })
+            tag("pro-fill-review-cancel")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithTag("pro-fill-review-row-0").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(both, rule.runOnIdle { live.value })
+            assertEquals(history, rule.runOnIdle { session.value.history })
+
+            tag("pro-fill-review-row-0")
+            tag("pro-fill-review-after")
+            awaitReady("pro-fill-review-apply")
+            tag("pro-fill-review-apply")
+            rule.waitUntil(15_000) {
+                marks() == listOf(operations.last()) && session.value.history.undo.size == history.undo.size + 1
+            }
+            val removed = rule.runOnIdle { live.value }
+            val retained = requireNotNull(removed.layers.single().authoredClone)
+            assertEquals(checked.source, retained.source)
+            assertEquals(both, rule.runOnIdle { session.value.history.undo.last().document })
+            assertEquals(both.layers.single().paintedMask, removed.layers.single().paintedMask)
+            if (rule.onAllNodesWithTag("pro-fill-review-close").fetchSemanticsNodes().isNotEmpty()) {
+                tag("pro-fill-review-close")
+            }
+
+            option("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            waitText("Exported 128 × 128.", substring = true)
+            rule.waitUntil(15_000) { PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null }
+            val exported = requireNotNull(resolver.openInputStream(destination)?.use(BitmapFactory::decodeStream))
+            try {
+                val result = pixels(exported)
+                assertEquals(Color.RED, result[first])
+                assertEquals(field, result[later])
+                for (i in result.indices) {
+                    val x = i % size.width
+                    val y = i / size.width
+                    if (x !in 38..41 || y !in 62..65) assertEquals("unchanged $x,$y", bothPixels[i], result[i])
+                }
+            } finally { exported.recycle() }
+
+            tapHistory("Undo")
+            rule.waitUntil(15_000) { live.value == both && session.value.history.undo.size == history.undo.size }
+            assertArrayEquals(bothPixels, render(context, rule.runOnIdle { live.value }))
+            assertEquals(saved, ProStore.loadNamed(context, name))
             assertArrayEquals(sourceBytes, bytes(source))
         } finally {
             if (composed) {
