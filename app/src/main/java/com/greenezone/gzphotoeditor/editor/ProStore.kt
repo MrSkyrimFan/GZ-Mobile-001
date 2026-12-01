@@ -100,6 +100,7 @@ object ProStore {
     private const val NATIVE_SUBJECT_COVERAGE_VERSION = 81
     private const val CUBIC_BOOLEAN_GRADIENT_VERSION = 82
     private const val LARGE_COLOR_RANGE_VERSION = 83
+    private const val LARGE_COLOR_RANGE_REFINEMENT_VERSION = 84
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -224,6 +225,7 @@ object ProStore {
         var sampledPixels = 0L
         var hasColorRangeSetOperations = false
         var hasColorRangeRefinement = false
+        var hasLargeColorRangeRefinement = false
         var importedSamples = 0L
 
         fun countPaint(
@@ -306,10 +308,14 @@ object ProStore {
                     require(sampledPixels <= maxSampledPixels)
                 }
                 if (mask.has(COLOR_RANGE_REFINEMENT)) {
+                    val size = mask.readPaintedSource().size
                     require(version >= COLOR_RANGE_REFINEMENT_VERSION && mask.has(ProColorRangeCodec.FIELD) &&
-                        ProColorRangeRefinement.supports(mask.readPaintedSource().size))
+                        ProColorRangeRefinement.supports(size,
+                            allowLargeSource = version >= LARGE_COLOR_RANGE_REFINEMENT_VERSION))
                     mask.getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
                     hasColorRangeRefinement = true
+                    hasLargeColorRangeRefinement = hasLargeColorRangeRefinement ||
+                        size.pixelCount > ProColorRangeRefinement.LEGACY_MAX_SOURCE_PIXELS
                 }
                 if (mask.has(ProImportedPixelMaskCodec.FIELD)) {
                     require(version >= IMPORTED_PIXEL_MASK_VERSION && !mask.has(ProSubjectMatteCodec.FIELD) &&
@@ -354,6 +360,7 @@ object ProStore {
         if (version == COLOR_RANGE_VERSION) require(sampledPixels > 0L)
         if (version == COLOR_RANGE_SET_VERSION) require(hasColorRangeSetOperations)
         if (version == COLOR_RANGE_REFINEMENT_VERSION) require(hasColorRangeRefinement)
+        if (version == LARGE_COLOR_RANGE_REFINEMENT_VERSION) require(hasLargeColorRangeRefinement)
         if (version == IMPORTED_PIXEL_MASK_VERSION) require(importedSamples > 0L)
         var importedGroupSamples = 0L
         fun countGroupMasks(nodes: JSONArray, depth: Int) {
@@ -1077,6 +1084,10 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer -> layer.paintedMask?.let { mask ->
+                    mask.colorRangeRefinement != null &&
+                        mask.source.size.pixelCount > ProColorRangeRefinement.LEGACY_MAX_SOURCE_PIXELS
+                } == true } -> LARGE_COLOR_RANGE_REFINEMENT_VERSION
                 usesLargeColorRange(colorRangePixels, document.savedColorRanges) -> LARGE_COLOR_RANGE_VERSION
                 document.layers.any { it.cubicPath?.hasBooleanGradient == true } -> CUBIC_BOOLEAN_GRADIENT_VERSION
                 document.layers.any { it.paintedMask?.subject?.usesExtendedCoverage == true } ->
@@ -1299,7 +1310,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LARGE_COLOR_RANGE_VERSION) return null
+            if (version !in 1..LARGE_COLOR_RANGE_REFINEMENT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1940,7 +1951,8 @@ object ProStore {
 
     private fun JSONObject.usesColorRangeWire(): Boolean {
         if (optInt("version", -1) in setOf(COLOR_RANGE_VERSION, COLOR_RANGE_SET_VERSION,
-                COLOR_RANGE_REFINEMENT_VERSION, LARGE_COLOR_RANGE_VERSION)) return true
+                COLOR_RANGE_REFINEMENT_VERSION, LARGE_COLOR_RANGE_VERSION,
+                LARGE_COLOR_RANGE_REFINEMENT_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val mask = layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)

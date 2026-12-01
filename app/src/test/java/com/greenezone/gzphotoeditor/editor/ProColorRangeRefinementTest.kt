@@ -98,12 +98,12 @@ class ProColorRangeRefinementTest {
     }
 
     @Test fun rejectsUnsupportedSourceBudgetAndCancellationDoesNotAlterTheMaster() {
-        val large = mask(ProPixelSize(512, 513)) { _, _ -> false }
+        val startOfNewTier = ProPixelSize(512, 513)
+        assertFalse(ProColorRangeRefinement.supports(startOfNewTier, allowLargeSource = false))
+        assertTrue(ProColorRangeRefinement.supports(startOfNewTier))
+        assertTrue(ProColorRangeRefinement.supports(ProPixelSize(2_000, 1_500)))
+        assertFalse(ProColorRangeRefinement.supports(ProPixelSize(2_000, 1_501)))
         val operation = ProColorRangeRefinementOperation.GROW
-        assertFalse(ProColorRangeRefinement.supports(large.size))
-        assertThrows(IllegalArgumentException::class.java) {
-            ProColorRangeRefinedCoverage.build(large, ProColorRangeRefinement(operation, 1)) {}
-        }
         assertThrows(IllegalArgumentException::class.java) { ProColorRangeRefinement(operation, 0) }
         assertThrows(IllegalArgumentException::class.java) { ProColorRangeRefinement(operation, 9) }
         val original = mask(ProPixelSize(133, 131)) { x, y -> x in 58..66 && y in 62..70 }

@@ -15,10 +15,10 @@ data class ProColorRangeRefinement(val operation: ProColorRangeRefinementOperati
 
     companion object {
         const val MAX_RADIUS = 8
-        const val MAX_SOURCE_PIXELS = 262_144L
+        internal const val LEGACY_MAX_SOURCE_PIXELS = 262_144L
 
-        internal fun supports(size: ProPixelSize): Boolean =
-            ProColorRangeMask.supports(size) && size.pixelCount <= MAX_SOURCE_PIXELS
+        internal fun supports(size: ProPixelSize, allowLargeSource: Boolean = true): Boolean =
+            ProColorRangeMask.supports(size) && (allowLargeSource || size.pixelCount <= LEGACY_MAX_SOURCE_PIXELS)
     }
 }
 
@@ -65,6 +65,7 @@ internal class ProColorRangeRefinedCoverage private constructor(
             val size = mask.size
             require(ProColorRangeRefinement.supports(size))
             checkActive()
+            // One byte per original pixel, bounded by the Color Range source limit. The kernel uses 128px tiles.
             val bits = mask.copyCoverage()
             val output = ByteArray(size.pixelCount.toInt())
             val edge = 128

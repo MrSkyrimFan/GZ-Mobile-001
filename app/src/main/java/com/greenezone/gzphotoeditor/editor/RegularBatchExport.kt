@@ -26,14 +26,16 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
     data class Request(
         val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
         val embedCatalogCredit: Boolean = false, val displayP3Png: Boolean = false,
-        val nativePng16: Boolean = false
+        val nativePng16: Boolean = false, val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null
     )
 
     data class OutputPlan internal constructor(
         val id: UUID, val stem: String, val scopeUri: String, val settings: ExportSettings,
         val numbered: Boolean = false, val jpegCreditLine: String? = null,
-        val displayP3Png: Boolean = false, val nativePng16: Boolean = false
+        val displayP3Png: Boolean = false, val nativePng16: Boolean = false,
+        val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null
     ) {
+        val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
         val fileName: String get() {
             val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
             return name + "." + settings.format.extension
@@ -58,10 +60,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 width.toLong() * height <= ExportPixelSize.MAX_PIXELS) { "Invalid batch output dimensions." }
         }
 
-        internal fun matches(settings: ExportSettings): Boolean =
-            (settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.JPEG) &&
-                (settings.preset == SocialPreset.ORIGINAL ||
-                    (width == settings.preset.width && height == settings.preset.height))
+        internal fun matches(plan: OutputPlan): Boolean =
+            (plan.settings.format == ImageExportFormat.PNG || plan.settings.format == ImageExportFormat.JPEG ||
+                plan.nativeTiff16Profile != null) &&
+                (plan.settings.preset == SocialPreset.ORIGINAL ||
+                    (width == plan.settings.preset.width && height == plan.settings.preset.height))
     }
 
     data class Stage(val id: UUID, val bytes: Bytes, val pixelSize: StagePixelSize? = null) {
@@ -133,7 +136,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         editOutput(expected, outputId) { output ->
             need(status == JobStatus.ACTIVE && output.phase == Phase.PLANNED, Rejection.WRONG_PHASE)
             need(newId(stage.id), Rejection.ID_COLLISION)
-            need(stage.pixelSize?.matches(output.plan.settings) != false, Rejection.EVIDENCE_MISMATCH)
+            need(stage.pixelSize?.matches(output.plan) != false, Rejection.EVIDENCE_MISMATCH)
+            need(!output.plan.nativePrecision || stage.pixelSize != null, Rejection.EVIDENCE_MISMATCH)
             output.copy(phase = Phase.STAGED, stage = stage)
         }
 
@@ -307,7 +311,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     } else null
                     Output(OutputPlan(
                         it.id, stem, scope, it.settings, numbered = numberedNames != null, jpegCreditLine = credit,
-                        displayP3Png = it.displayP3Png, nativePng16 = it.nativePng16
+                        displayP3Png = it.displayP3Png, nativePng16 = it.nativePng16,
+                        nativeTiff16Profile = it.nativeTiff16Profile
                     ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
@@ -319,9 +324,14 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
             val precisionFormat = snapshot.items.first().source.precisionFormat
-            val nativePng16 = precisionFormat != null
-            val nativeDisplayP3 = nativePng16 &&
-                snapshot.items.first().outputs.firstOrNull()?.plan?.displayP3Png == true
+            val nativePrecision = precisionFormat != null
+            val firstPlan = snapshot.items.first().outputs.firstOrNull()?.plan
+            val nativeTiff16Profile = firstPlan?.nativeTiff16Profile
+            require(nativeTiff16Profile == null || precisionFormat == RegularPrecisionFormat.PNG16) {
+                "Choose native PNG16 Catalog originals for 16-bit TIFF."
+            }
+            val nativeFormat = if (nativeTiff16Profile == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
+            val nativeDisplayP3 = nativePrecision && firstPlan?.displayP3Png == true
             val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
             val itemIndex = HashMap<UUID, FrozenItem>()
             val idSet = hashSetOf(snapshot.jobId)
@@ -347,9 +357,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     "Invalid or noncanonical frozen edit recipe."
                 }
                 require(item.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
-                if (nativePng16) {
+                if (nativePrecision) {
                     require(source.precisionIdentity() != null && doc.supportsPrecisionRecipe() && item.outputs.size == 1) {
-                        "Choose compatible native PNG16 recipes and one original-size output per photo."
+                        "Choose compatible native recipes and one original-size output per photo."
                     }
                 }
             }
@@ -378,11 +388,12 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(!plan.displayP3Png || plan.settings.format == ImageExportFormat.PNG) {
                         "Display P3 batch output requires PNG."
                     }
-                    require(plan.nativePng16 == nativePng16 && (!nativePng16 ||
-                        (plan.settings == ExportSettings(format = ImageExportFormat.PNG) &&
+                    require(plan.nativePng16 == (nativePrecision && nativeTiff16Profile == null) &&
+                        plan.nativeTiff16Profile == nativeTiff16Profile && (!nativePrecision ||
+                        (plan.settings == ExportSettings(format = nativeFormat) &&
                             plan.displayP3Png == nativeDisplayP3 && credit == null &&
                             (precisionFormat != RegularPrecisionFormat.DNG || !plan.displayP3Png)))) {
-                        "Choose one compatible, original-size 16-bit PNG profile for typed Catalog photos."
+                        "Choose one compatible, original-size 16-bit output for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {
@@ -434,10 +445,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         private fun validateOutput(output: Output) {
             val stage = output.stage
-            require(!output.plan.nativePng16 || stage == null || stage.pixelSize != null) {
-                "The native PNG16 stage must retain its independently checked dimensions."
+            require(!output.plan.nativePrecision || stage == null || stage.pixelSize != null) {
+                "The native 16-bit stage must retain its independently checked dimensions."
             }
-            require(stage?.pixelSize?.matches(output.plan.settings) != false) {
+            require(stage?.pixelSize?.matches(output.plan) != false) {
                 "The staged output dimensions differ from the frozen delivery preset."
             }
             val attempt = output.currentAttempt

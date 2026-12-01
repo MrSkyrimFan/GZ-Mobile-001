@@ -549,6 +549,46 @@ class RegularBatchExportTest {
         }
     }
 
+    @Test fun nativeBatchTiff16JournalRetainsIndependentInputAndOutputProfiles() {
+        val srgb = asset(10, "tiff-srgb").copy(png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+        val p3 = asset(20, "tiff-p3").copy(sha256 = "d".repeat(64), byteLength = 590,
+            png16DisplayP3 = RegularCatalog.Png16DisplayP3(4, 5))
+        val dng = asset(30, "tiff-dng").copy(bayerDng = RegularCatalog.BayerDng(3, 2))
+        val catalog = imported(imported(imported(RegularCatalog.empty(), srgb, 11, 12, EditDocument()),
+            p3, 21, 22, EditDocument(grade = Grade(exposure = -1f))), dng, 31, 32, EditDocument())
+        fun select(base: Int, profile: PrecisionTiff16.ColorSpace): Selection {
+            val output = request(200 + base, format = ImageExportFormat.TIFF).copy(nativeTiff16Profile = profile)
+            return Selection(id(base + 1), 1, id(base + 2), listOf(output))
+        }
+        for (profile in PrecisionTiff16.ColorSpace.entries) {
+            val planned = RegularBatchExport.freeze(id(100), catalog, listOf(select(20, profile), select(10, profile)))
+            assertEquals(listOf(p3, srgb), planned.items.map { it.source })
+            assertTrue(planned.items.all { item ->
+                val plan = item.outputs.single().plan
+                plan.nativePrecision && !plan.nativePng16 && !plan.displayP3Png &&
+                    plan.nativeTiff16Profile == profile && plan.mime == "image/tiff"
+            })
+            reject(Rejection.EVIDENCE_MISMATCH, planned.stage(planned.revision, id(220), stage(300)))
+            val staged = accepted(planned.stage(planned.revision, id(220),
+                stage(300).copy(pixelSize = RegularBatchExport.StagePixelSize(4, 5))))
+            for (snapshot in listOf(planned, staged)) {
+                val encoded = wire(snapshot)
+                val decoded = RegularBatchExportCodec.read(encoded.bytes.inputStream(), encoded.identity).job
+                assertEquals(11, encoded.bytes[5].toInt())
+                assertEquals(snapshot.snapshot, decoded.snapshot)
+                assertArrayEquals(encoded.bytes, wire(decoded).bytes)
+            }
+        }
+        val srgbTarget = PrecisionTiff16.ColorSpace.SRGB
+        val p3Target = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(select(10, srgbTarget), select(20, p3Target)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(select(30, srgbTarget)))
+        }
+    }
+
     @Test fun boundedEncodedHeaderUsesPngCrcAndJpegMarkerFrame() {
         val dimensions = com.greenezone.gzphotoeditor.ui.RegularBatchImageHeader
         val ihdr = ByteBuffer.allocate(17).put("IHDR".encodeToByteArray()).putInt(14).putInt(5)
