@@ -39,6 +39,9 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -58,7 +61,8 @@ class AndroidCollageRootRecoveryTest {
         } else File(activity.filesDir, "collage-root-process-proof").also {
             if (phase == "seed") check(it.mkdir()) else check(it.isDirectory)
         }
-        val storage = isolated(activity, folder)
+        val heldPublish = if (phase == "full") HeldRootPublish() else null
+        val storage = isolated(activity, folder, heldPublish)
         val marker = File(folder, "test-seed-pid")
         val resolver = activity.contentResolver
         val mounted = mutableStateOf(true)
@@ -191,13 +195,24 @@ class AndroidCollageRootRecoveryTest {
             rule.onNodeWithText("Photo 2").assertIsSelected()
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(CollageAspect.PORTRAIT, displayed.value.layout.aspect) }
+            val redoRevision = expected.session.contentRevision + 1L
+            rule.waitUntil(20_000) { recovery.read(storage).draft?.session?.contentRevision == redoRevision }
+            rule.runOnIdle { heldPublish?.arm() }
+
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(expected.document, displayed.value) }
+            if (heldPublish == null) {
+                rule.waitUntil(20_000) { recovery.read(storage).draft?.session?.contentRevision == redoRevision + 1L }
+            } else {
+                assertTrue("Undo did not begin publishing its Collage checkpoint", heldPublish.awaitEntered())
+            }
 
-            rule.waitUntil(20_000) { (recovery.read(storage).draft?.session?.contentRevision ?: 0L) > expected.session.contentRevision }
-            rule.waitForIdle()
-            command("Delete")
-            dialogAction("Delete")
+            try {
+                command("Delete")
+                dialogAction("Delete")
+            } finally {
+                heldPublish?.release()
+            }
             waitText("Collage deleted.")
             assertNull(recovery.read(storage).draft)
             assertEquals(named, CollageStore.loadNamed(storage, "Root proof original"))
@@ -206,6 +221,7 @@ class AndroidCollageRootRecoveryTest {
             failure = error
             throw error
         } finally {
+            heldPublish?.release()
             val bodyFailed = failure != null
             fun cleanup(step: () -> Unit) {
                 try {
@@ -287,9 +303,34 @@ class AndroidCollageRootRecoveryTest {
         }
     }
 
-    private fun isolated(host: Context, folder: File): Context = object : ContextWrapper(host) {
-        override fun getFilesDir() = folder
+    private class HeldRootPublish {
+        private val armed = AtomicBoolean()
+        private val entered = CountDownLatch(1)
+        private val released = CountDownLatch(1)
+
+        fun arm() { armed.set(true) }
+
+        fun awaitEntered(): Boolean = entered.await(20, TimeUnit.SECONDS)
+
+        fun release() { released.countDown() }
+
+        fun beforeFilesDir() {
+            if (!armed.get() || !Thread.currentThread().stackTrace.any {
+                    it.className == CollageRootRecoveryStore::class.java.name && it.methodName == "publish"
+                } || !armed.compareAndSet(true, false)) return
+            // Block after publish holds the store monitor and before it writes the new revision.
+            entered.countDown()
+            check(released.await(30, TimeUnit.SECONDS)) { "Timed out holding the Collage checkpoint publisher" }
+        }
     }
+
+    private fun isolated(host: Context, folder: File, heldPublish: HeldRootPublish? = null): Context =
+        object : ContextWrapper(host) {
+            override fun getFilesDir(): File {
+                heldPublish?.beforeFilesDir()
+                return folder
+            }
+        }
 
     private fun raster(color: Int): ByteArray {
         val image = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
