@@ -115,6 +115,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 
@@ -313,6 +315,7 @@ internal fun CollageWorkspaceScreenContent(
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
+    val rootRecoveryMutation = remember(context) { Mutex() }
     val latestDocument by rememberUpdatedState(document)
     var documentId by remember { mutableStateOf(session.documentId) }
     var contentRevision by remember { mutableStateOf(session.contentRevision) }
@@ -873,69 +876,76 @@ internal fun CollageWorkspaceScreenContent(
         val ownerId = request.token.ownerId
         val visibleRequest = pendingExport
         val editRecoveryVersion = recoveredTileVersion
-        val rootVersion = acknowledgedRootVersion
         val slot = recoverySlot
         scope.launch {
-            var retired: CollageRootRecoveryStore.Retirement? = null
-            var retiredChild: CollageChildRecoveryStore.Retirement? = null
-            var committed = false
             try {
-                val retained = withContext(Dispatchers.IO) {
-                    retired = CollageRootRecoveryStore.discardOwned(context, ownerId, rootVersion, slot)
-                    val child = CollageChildRecoveryStore.read(context)
-                    val anchor = child.draft?.anchor
-                    if (anchor != null && anchor.parentId == ownerId) {
-                        retiredChild = CollageChildRecoveryStore.retire(context, anchor, child.version)
+                rootRecoveryMutation.withLock {
+                    if (!validDelete(request) || slot != recoverySlot) {
+                        deleteWorkError = "The collage changed. Cancel and choose Delete again."
+                        return@withLock
                     }
-                    val current = exportJournal.read(ExportWorkspace.COLLAGE)
-                    check(current != null || visibleRequest == null) { "The export request is unavailable." }
-                    val result = if (current == null || (current.nativeOwnerId ?: current.id) != ownerId) current
-                    else {
-                        val settled = if (current.phase == PendingExportPhase.PICKING) {
-                            checkNotNull(exportJournal.failed(current))
-                        } else current
-                        checkNotNull(exportJournal.suppressNativeRestore(settled, ownerId))
-                    }
-                    CollageTileRecoveryStore.discardOwned(context, ownerId, editRecoveryVersion)
-                    result
-                }
-                pendingExport = retained
-                if (!validDelete(request)) {
-                    deleteWorkError = "The collage changed. Cancel and choose Delete again."
-                    return@launch
-                }
-                mediaToken = null
-                tileSourceChoice = null
-                replaceConfirmation = null
-                preparedRelink = null
-                exportLaunchId = null
-                showExport = false
-                showExportRecovery = false
-                clearDeparture()
-                deleteWorkRequest = null
-                adoptProject(CollageDocument())
-                retired?.takeIf { it.slot == recoverySlot }?.let {
-                    attachedRootVersion = it.version
-                    acknowledgedRootVersion = it.version
-                }
-                committed = true
-                notice = "Collage deleted."
-            } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) {
-                deleteWorkError = "Could not update local recovery. Try Delete again."
-            } finally {
-                try {
-                    if (!committed && (retired != null || retiredChild != null)) {
-                        val rolledBack = withContext(NonCancellable + Dispatchers.IO) {
-                            val root = runCatching { retired?.let { CollageRootRecoveryStore.undoRetirement(context, it) } }
-                            val tile = runCatching { retiredChild?.let { CollageChildRecoveryStore.undoRetirement(context, it) } }
-                            root.isSuccess && tile.isSuccess
+                    // A checkpoint already writing on IO may acknowledge a newer owned version.
+                    val rootVersion = acknowledgedRootVersion
+                    var retired: CollageRootRecoveryStore.Retirement? = null
+                    var retiredChild: CollageChildRecoveryStore.Retirement? = null
+                    var committed = false
+                    try {
+                        val retained = withContext(Dispatchers.IO) {
+                            retired = CollageRootRecoveryStore.discardOwned(context, ownerId, rootVersion, slot)
+                            val child = CollageChildRecoveryStore.read(context)
+                            val anchor = child.draft?.anchor
+                            if (anchor != null && anchor.parentId == ownerId) {
+                                retiredChild = CollageChildRecoveryStore.retire(context, anchor, child.version)
+                            }
+                            val current = exportJournal.read(ExportWorkspace.COLLAGE)
+                            check(current != null || visibleRequest == null) { "The export request is unavailable." }
+                            val result = if (current == null || (current.nativeOwnerId ?: current.id) != ownerId) current
+                            else {
+                                val settled = if (current.phase == PendingExportPhase.PICKING) {
+                                    checkNotNull(exportJournal.failed(current))
+                                } else current
+                                checkNotNull(exportJournal.suppressNativeRestore(settled, ownerId))
+                            }
+                            CollageTileRecoveryStore.discardOwned(context, ownerId, editRecoveryVersion)
+                            result
                         }
-                        if (!rolledBack) deleteWorkError = "Local recovery could not be restored. Your collage is still open."
+                        pendingExport = retained
+                        if (!validDelete(request)) {
+                            deleteWorkError = "The collage changed. Cancel and choose Delete again."
+                            return@withLock
+                        }
+                        mediaToken = null
+                        tileSourceChoice = null
+                        replaceConfirmation = null
+                        preparedRelink = null
+                        exportLaunchId = null
+                        showExport = false
+                        showExportRecovery = false
+                        clearDeparture()
+                        deleteWorkRequest = null
+                        adoptProject(CollageDocument())
+                        retired?.takeIf { it.slot == recoverySlot }?.let {
+                            attachedRootVersion = it.version
+                            acknowledgedRootVersion = it.version
+                        }
+                        committed = true
+                        notice = "Collage deleted."
+                    } catch (canceled: CancellationException) { throw canceled }
+                    catch (_: Exception) {
+                        deleteWorkError = "Could not update local recovery. Try Delete again."
+                    } finally {
+                        if (!committed && (retired != null || retiredChild != null)) {
+                            val rolledBack = withContext(NonCancellable + Dispatchers.IO) {
+                                val root = runCatching { retired?.let { CollageRootRecoveryStore.undoRetirement(context, it) } }
+                                val tile = runCatching { retiredChild?.let { CollageChildRecoveryStore.undoRetirement(context, it) } }
+                                root.isSuccess && tile.isSuccess
+                            }
+                            if (!rolledBack) deleteWorkError = "Local recovery could not be restored. Your collage is still open."
+                        }
                     }
-                } finally {
-                    deletingWork = false
                 }
+            } finally {
+                deletingWork = false
             }
         }
     }
@@ -1669,34 +1679,49 @@ internal fun CollageWorkspaceScreenContent(
     val keepOtherRoot by rememberUpdatedState(preserveOtherRoot)
     val slot = recoverySlot
     LaunchedEffect(context, slot) {
-        var expected = try {
-            withContext(Dispatchers.IO) { CollageRootRecoveryStore.read(context, slot) }
-        } catch (canceled: CancellationException) { throw canceled }
-        catch (_: Exception) {
-            rootRecoveryFailed = true
-            return@LaunchedEffect
+        var expected = rootRecoveryMutation.withLock {
+            val owner = documentId
+            val snapshot = try {
+                withContext(Dispatchers.IO) { CollageRootRecoveryStore.read(context, slot) }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                rootRecoveryFailed = true
+                return@LaunchedEffect
+            }
+            if (slot != recoverySlot) return@LaunchedEffect
+            if (owner == documentId && attachedRootVersion == null) {
+                acknowledgedRootVersion = snapshot.version
+                acknowledgedRoot = snapshot
+            }
+            snapshot
         }
-        acknowledgedRootVersion = expected.version
-        acknowledgedRoot = expected
         var observedAttachment: String? = null
         snapshotFlow { attachedRootVersion to currentCheckpoint }.collect { (attachment, draft) ->
-            if (attachment != null && attachment != observedAttachment) {
-                expected = CollageRootRecoveryStore.Snapshot(null, attachment)
-                observedAttachment = attachment
-            }
-            if (draft == null) return@collect
-            try {
-                expected = withContext(Dispatchers.IO) {
-                    val coroutine = currentCoroutineContext()
-                    CollageRootRecoveryStore.publish(context, expected, draft, slot, keepOtherRoot) {
-                        coroutine.ensureActive()
-                    }
+            rootRecoveryMutation.withLock {
+                if (slot != recoverySlot || attachment != attachedRootVersion) return@withLock
+                if (attachment != null && attachment != observedAttachment) {
+                    expected = CollageRootRecoveryStore.Snapshot(null, attachment)
+                    observedAttachment = attachment
                 }
-                acknowledgedRootVersion = expected.version
-                acknowledgedRoot = expected
-                rootRecoveryFailed = false
-            } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) { rootRecoveryFailed = true }
+                if (draft == null || draft != currentCheckpoint || deletingWork ||
+                    draft.session.documentId != documentId) return@withLock
+                try {
+                    val preserveOther = keepOtherRoot
+                    expected = withContext(Dispatchers.IO) {
+                        val coroutine = currentCoroutineContext()
+                        CollageRootRecoveryStore.publish(context, expected, draft, slot, preserveOther) {
+                            coroutine.ensureActive()
+                        }
+                    }
+                    if (slot == recoverySlot && attachment == attachedRootVersion &&
+                        draft.session.documentId == documentId) {
+                        acknowledgedRootVersion = expected.version
+                        acknowledgedRoot = expected
+                        rootRecoveryFailed = false
+                    }
+                } catch (canceled: CancellationException) { throw canceled }
+                catch (_: Exception) { rootRecoveryFailed = true }
+            }
         }
     }
 
