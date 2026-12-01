@@ -14,7 +14,7 @@ internal object ProSubjectDefringeRaster {
         require(mask.enabled && subject == mask.subject && subject.atNativeResolution &&
             size.width == bitmap.width && size.height == bitmap.height)
         checkActive()
-        return if (subject.usesExtendedCoverage) renderBanded(bitmap, mask, subject.mask, settings, checkActive)
+        return if (subject.usesExtendedCoverage) renderBanded(bitmap, mask, subject, settings, checkActive)
         else renderSmall(bitmap, mask, subject.mask, settings, checkActive)
     }
 
@@ -42,21 +42,31 @@ internal object ProSubjectDefringeRaster {
     }
 
     private fun renderBanded(
-        bitmap: Bitmap, mask: ProPaintedMask, subject: ProSubjectMask,
+        bitmap: Bitmap, mask: ProPaintedMask, subject: ProSubjectMatte,
         settings: ProSubjectDefringe, checkActive: () -> Unit
     ): Bitmap {
-        val size = subject.sampleSize
+        val master = subject.mask
+        val size = master.sampleSize
         val width = size.width
+        val refiner = subject.refinement?.let { ProSubjectRefinementTiles(size, it) }
+        val opacity = subject.opacity?.lookup()
         val brushes = BrushCoverage(mask, size, checkActive)
         var result: Bitmap? = null
         try {
             ProSubjectDefringeKernel.cleanBanded(size, settings,
                 readBand = { top, rows, original, matte ->
                     bitmap.getPixels(original, 0, width, 0, top, width, rows)
-                    for (row in 0 until rows) {
-                        checkActive()
-                        val start = row * width
-                        for (x in 0 until width) matte[start + x] = subject.coverageAt(x, top + row).toByte()
+                    if (refiner == null) readCoverage(master, 0, top, width, rows, matte, checkActive)
+                    else refiner.fillBand(top, rows, matte, checkActive) { part, scratch ->
+                        readCoverage(master, part.columnOffset, part.rowOffset, part.width, part.height,
+                            scratch, checkActive)
+                    }
+                    if (opacity != null) {
+                        for (row in 0 until rows) {
+                            checkActive()
+                            val start = row * width
+                            for (i in start until start + width) matte[i] = opacity[matte[i].toInt() and 255].toByte()
+                        }
                     }
                     brushes.apply(matte, top, rows, checkActive)
                 },
@@ -70,6 +80,17 @@ internal object ProSubjectDefringeRaster {
         } catch (failure: Throwable) {
             result?.recycle()
             throw failure
+        }
+    }
+
+    private fun readCoverage(
+        master: ProSubjectMask, left: Int, top: Int, width: Int, rows: Int, output: ByteArray,
+        checkActive: () -> Unit
+    ) {
+        for (row in 0 until rows) {
+            checkActive()
+            val start = row * width
+            for (x in 0 until width) output[start + x] = master.coverageAt(left + x, top + row).toByte()
         }
     }
 

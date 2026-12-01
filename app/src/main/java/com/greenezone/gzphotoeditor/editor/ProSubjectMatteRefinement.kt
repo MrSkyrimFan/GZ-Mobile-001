@@ -37,34 +37,55 @@ internal fun refineSubjectCoverage(
         else size.edge <= ProSubjectExtraction.MAX_EDGE && size.pixelCount <= ProSubjectExtraction.MAX_PIXELS)
     require(original.size.toLong() == size.pixelCount)
     checkActive()
-    val kind = when (refinement.operation) {
+    val refined = ByteArray(original.size)
+    ProSubjectRefinementTiles(size, refinement).fillBand(0, size.height, refined, checkActive) { part, scratch ->
+        for (row in 0 until part.height) {
+            checkActive()
+            val source = (part.rowOffset + row) * size.width + part.columnOffset
+            original.copyInto(scratch, row * part.width, source, source + part.width)
+        }
+    }
+    return refined
+}
+
+/** Writes original-grid refinement in bounded tiles, including kernel reads beyond the requested band. */
+internal class ProSubjectRefinementTiles(
+    private val size: ProPixelSize,
+    private val refinement: ProSubjectMatteRefinement
+) {
+    private val kind = when (refinement.operation) {
         ProSubjectMatteOperation.GROW -> ProSelectionRefinementKind.GROW
         ProSubjectMatteOperation.CHOKE -> ProSelectionRefinementKind.SHRINK
         ProSubjectMatteOperation.FEATHER -> ProSelectionRefinementKind.FEATHER
     }
-    val tileEdge = 128
-    val bounds = ProSelectionBounds(size.width, size.height)
-    val refined = ByteArray(original.size)
-    val tileBytes = ByteArray(tileEdge * tileEdge)
-    for (top in 0 until size.height step tileEdge) {
-        val height = minOf(tileEdge, size.height - top)
-        for (left in 0 until size.width step tileEdge) {
-            val width = minOf(tileEdge, size.width - left)
-            val tile = ProSelectionTile(width, height, columnOffset = left, rowOffset = top)
-            ProSelectionRefinement.fill(kind, refinement.radiusPx, tile, bounds, tileBytes, checkActive) { part, scratch ->
-                for (row in 0 until part.height) {
+    private val bounds = ProSelectionBounds(size.width, size.height)
+    private val tileBytes = ByteArray(TILE_EDGE * TILE_EDGE)
+
+    fun fillBand(
+        top: Int,
+        rows: Int,
+        output: ByteArray,
+        checkActive: () -> Unit,
+        read: (ProSelectionTile, ByteArray) -> Unit
+    ) {
+        require(top >= 0 && rows in 1..(size.height - top) && output.size >= size.width.toLong() * rows)
+        for (localTop in 0 until rows step TILE_EDGE) {
+            val height = minOf(TILE_EDGE, rows - localTop)
+            for (left in 0 until size.width step TILE_EDGE) {
+                val width = minOf(TILE_EDGE, size.width - left)
+                val tile = ProSelectionTile(width, height, columnOffset = left, rowOffset = top + localTop)
+                ProSelectionRefinement.fill(kind, refinement.radiusPx, tile, bounds, tileBytes, checkActive, read)
+                for (row in 0 until height) {
                     checkActive()
-                    val source = (part.rowOffset + row) * size.width + part.columnOffset
-                    original.copyInto(scratch, row * part.width, source, source + part.width)
+                    val offset = row * width
+                    tileBytes.copyInto(output, (localTop + row) * size.width + left, offset, offset + width)
                 }
             }
-            for (row in 0 until height) {
-                checkActive()
-                val offset = row * width
-                tileBytes.copyInto(refined, (top + row) * size.width + left, offset, offset + width)
-            }
         }
+        checkActive()
     }
-    checkActive()
-    return refined
+
+    private companion object {
+        const val TILE_EDGE = 128
+    }
 }

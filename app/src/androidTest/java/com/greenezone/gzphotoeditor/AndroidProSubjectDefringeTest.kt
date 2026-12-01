@@ -817,6 +817,71 @@ class AndroidProSubjectDefringeTest {
         }
     }
 
+    @Test
+    fun extendedDefringeUsesFeatherOpacityAndManualCoverageAtTheBandSeam() {
+        val native = ProPixelSize(1200, 300)
+        val sourceRef = ProMaskSourceRef("c".repeat(64), 761L, native)
+        val basis = ProSubjectBasis(id(21), "extended-defringe", sourceRef)
+        val hint = ProSubjectHint(id(22), ProSubjectHintKind.KEEP, listOf(ProMaskPoint(.4f, .1f)), .03f)
+        val raw = ByteArray(native.pixelCount.toInt()) { index ->
+            when {
+                index == 32 * native.width + 120 -> 128.toByte()
+                index / native.width < 64 -> (-1).toByte()
+                else -> 0
+            }
+        }
+        val master = ProSubjectMask.restoreExtended(basis, native, raw)
+        val subject = ProSubjectMatte(master, ProSubjectGuidance(basis, listOf(hint)),
+            defringe = ProSubjectDefringe(2, 100), opacity = ProSubjectOpacity(100),
+            refinement = ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 1))
+        val correction = ProMaskStroke(
+            listOf(ProMaskPoint(900.5f / native.width, 64.5f / native.height)), .003f, 160)
+        val painted = ProPaintedMask(id(23), basis.layerId, basis.placementId, sourceRef,
+            coverage = ProMaskCoverage(listOf(correction)), subject = subject)
+        val layer = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/extended-defringe", name = "Extended subject", layerId = basis.layerId),
+            native, placementId = basis.placementId
+        ).copy(paintedMask = painted)
+        val document = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = native)
+
+        Bitmap.createBitmap(native.width, native.height, Bitmap.Config.ARGB_8888).useBitmap { source ->
+            source.eraseColor(Color.MAGENTA)
+            val green = IntArray(native.width) { Color.GREEN }
+            for (row in 0 until 64) source.setPixels(green, 0, native.width, 0, row, native.width, 1)
+            assertEquals(0, master.coverageAt(700, 64))
+            assertEquals(Color.MAGENTA, source.getPixel(700, 64))
+
+            // The target is row 64. Its nearest fully covered donor is row 62 in the prior band.
+            // A radius-one tent admits 64 coverage, then opacity +100 raises it to 112.
+            val cleaned = ProSubjectDefringeRaster.render(source, painted, subject) {}
+            assertNotSame(source, cleaned)
+            cleaned.useBitmap {
+                assertEquals(Color.GREEN, it.getPixel(700, 64))
+                assertEquals(Color.rgb(65, 190, 65), it.getPixel(900, 64))
+                assertEquals(Color.GREEN, it.getPixel(700, 62))
+                assertEquals(Color.MAGENTA, it.getPixel(700, 68))
+            }
+
+            // The manual 160 coverage overrides opacity and borrows 190/255 of the donor RGB.
+            ProRaster.renderWithLoader(document, native.width, native.height, preview = false) { _, _, _ ->
+                requireNotNull(source.copy(Bitmap.Config.ARGB_8888, false))
+            }.useBitmap { output ->
+                assertEquals(Color.argb(112, 0, 255, 0), output.getPixel(700, 64))
+                val corrected = output.getPixel(900, 64)
+                assertEquals(160, Color.alpha(corrected))
+                assertEquals(65.0, Color.red(corrected).toDouble(), 1.0)
+                assertEquals(190.0, Color.green(corrected).toDouble(), 1.0)
+                assertEquals(65.0, Color.blue(corrected).toDouble(), 1.0)
+                assertEquals(Color.GREEN, output.getPixel(700, 62))
+                assertEquals(0, Color.alpha(output.getPixel(700, 68)))
+            }
+            assertEquals(Color.MAGENTA, source.getPixel(700, 64))
+            assertEquals(Color.MAGENTA, source.getPixel(900, 64))
+            assertEquals(Color.GREEN, source.getPixel(700, 62))
+            assertArrayEquals(raw, master.copySamples())
+        }
+    }
+
     private fun detailDocument(uri: String, source: ProMaskSourceRef): ProDocument {
         val basis = ProSubjectBasis(id(4), "detail-placement", source)
         val guide = ProSubjectHint(id(5), ProSubjectHintKind.KEEP, listOf(ProMaskPoint(.3f, .5f)), .02f)
