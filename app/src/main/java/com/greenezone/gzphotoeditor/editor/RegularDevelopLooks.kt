@@ -7,12 +7,9 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardCopyOption.ATOMIC_MOVE
-import java.nio.file.StandardCopyOption.REPLACE_EXISTING
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -21,6 +18,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 
 internal data class RegularDevelopLook(
     val name: String,
@@ -98,23 +96,31 @@ internal object RegularDevelopLooks {
                 Result.Refused("Develop looks storage could not be verified.")
             } catch (_: IllegalArgumentException) {
                 Result.Refused("The Develop look library could not be verified.")
+            } catch (_: JSONException) {
+                Result.Refused("The Develop look library could not be verified.")
             }
         }
     }
 
     private fun read(file: File): List<RegularDevelopLook> {
         val path = file.toPath()
-        if (Files.notExists(path, NOFOLLOW_LINKS)) return emptyList()
-        require(Files.isRegularFile(path, NOFOLLOW_LINKS))
-        return file.inputStream().use { stream ->
-            val size = stream.channel.size()
-            require(size in (8 + DIGEST_BYTES).toLong()..MAX_FILE_BYTES.toLong())
+        val backup = File(file.path + ".bak").toPath()
+        for (candidate in listOf(path, backup)) {
+            if (!Files.notExists(candidate, NOFOLLOW_LINKS) && !Files.isRegularFile(candidate, NOFOLLOW_LINKS)) {
+                throw IOException("Develop look storage is not a regular file.")
+            }
+        }
+        val published = NamedProjectIdentity.readPayload(file, MAX_FILE_BYTES.toLong()) { stream, size ->
+            require(size >= 8 + DIGEST_BYTES)
             val bytes = ByteArray(size.toInt())
             val input = DataInputStream(stream)
             input.readFully(bytes)
             require(input.read() == -1)
             decode(bytes)
         }
+        if (published != null) return published.content
+        if (Files.notExists(path, NOFOLLOW_LINKS) && Files.notExists(backup, NOFOLLOW_LINKS)) return emptyList()
+        throw IOException("The published Develop look library is invalid.")
     }
 
     private suspend fun publish(
@@ -122,29 +128,17 @@ internal object RegularDevelopLooks {
     ): Result {
         val canonical = looks.sortedBy { RegularLookFile.nameKey(it.name) }
         val bytes = encode(canonical)
+        require(decode(bytes) == canonical)
         val parent = requireNotNull(file.parentFile)
-        val stage = File(parent, FILE + ".stage")
-        val stagePath = stage.toPath()
-        if (Files.isRegularFile(stagePath, NOFOLLOW_LINKS)) Files.delete(stagePath)
-        Files.createFile(stagePath)
-        try {
-            FileOutputStream(stage).use { output ->
-                output.write(bytes)
-                output.fd.sync()
-            }
-            require(read(stage) == canonical)
-            if (!stillOwned()) return Result.Refused("The current photo changed. Open Develop looks again.")
-            val worker = currentCoroutineContext()
-            withContext(NonCancellable) {
-                worker.ensureActive()
-                Files.move(stagePath, file.toPath(), ATOMIC_MOVE, REPLACE_EXISTING)
+        val worker = currentCoroutineContext()
+        if (!stillOwned()) return Result.Refused("The current photo changed. Open Develop looks again.")
+        return withContext(NonCancellable) {
+            worker.ensureActive()
+            NamedProjectIdentity.publish(file, bytes, MAX_FILE_BYTES.toLong()) { target, expected, bound ->
+                NamedProjectIdentity.verify(target, expected, bound)
                 NativeWorkFiles.syncDirectory(parent)
-                val published = read(file)
-                if (published != canonical) throw IOException("Develop looks read-back mismatch.")
-                Result.Ready(published)
             }
-        } finally {
-            stage.delete()
+            Result.Ready(canonical)
         }
     }
 
