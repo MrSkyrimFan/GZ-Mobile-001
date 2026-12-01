@@ -161,12 +161,12 @@ object ProStore {
         ProPixelSize(it.getInt("width"), it.getInt("height"))
     }
 
-    private fun ProPaintedMask.toJson(): JSONObject = JSONObject()
+    private fun ProPaintedMask.toJson(checkActive: () -> Unit): JSONObject = JSONObject()
         .put("id", id).put("layer", layerId).put("placement", placementId).put("enabled", enabled)
         .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
         .put("strokes", ProMaskStrokeCodec.encode(coverage, allowOpacity = true, allowPressure = true, allowFlow = true))
         .apply {
-            subject?.let { put(ProSubjectMatteCodec.FIELD, ProSubjectMatteCodec.encode(it)) }
+            subject?.let { put(ProSubjectMatteCodec.FIELD, ProSubjectMatteCodec.encode(it, checkActive)) }
             colorRange?.let { put(ProColorRangeCodec.FIELD, ProColorRangeCodec.encode(it)) }
             importedPixelMask?.let { put(ProImportedPixelMaskCodec.FIELD, ProImportedPixelMaskCodec.encode(it)) }
             attachment?.let { put(ProPaintedMaskAttachmentCodec.FIELD, ProPaintedMaskAttachmentCodec.encode(it)) }
@@ -964,11 +964,15 @@ object ProStore {
         return ProLayerTree(nodes)
     }
 
-    fun encode(document: ProDocument): String {
+    fun encode(document: ProDocument): String = encode(document) {}
+
+    internal fun encode(document: ProDocument, checkActive: () -> Unit): String {
+        checkActive()
         require(ProMath.valid(document))
         val layers = JSONArray()
         var recipeChars = 0
         document.layers.forEach { layer ->
+            checkActive()
             layers.put(JSONObject().apply {
                 put("uri", layer.uri); put("name", layer.name)
                 layer.originalIdentity?.let { original ->
@@ -1026,7 +1030,7 @@ object ProStore {
                     }
                     put("mask", obj)
                 }
-                layer.paintedMask?.let { put(PAINTED_MASK, it.toJson()) }
+                layer.paintedMask?.let { put(PAINTED_MASK, it.toJson(checkActive)) }
                 layer.compoundMask?.let { put(COMPOUND_MASK, ProCompoundMaskCodec.encode(it)) }
                 put("retouches", JSONArray().apply {
                     layer.retouches.forEach { mark ->
@@ -1179,6 +1183,7 @@ object ProStore {
                 put(ProSavedColorRangesCodec.FIELD, ProSavedColorRangesCodec.encode(document.savedColorRanges))
             }
         }.toString().also {
+            checkActive()
             if (it.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw ProjectTooLarge()
         }
     }

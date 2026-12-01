@@ -5756,7 +5756,10 @@ internal fun ProWorkspaceScreenContent(
                 val next = withEditedLayer(frame.owner, subjectLayer(frame, matte.copy(defringe = previousCleanup)))
                 if (matte.usesExtendedCoverage && next != frame.owner.document) {
                     try {
-                        withContext(Dispatchers.Default) { ProStore.encode(next) }
+                        withContext(Dispatchers.Default) {
+                            val worker = currentCoroutineContext()
+                            ProStore.encode(next) { worker.ensureActive() }
+                        }
                     } catch (_: IllegalArgumentException) {
                         if (ownsSubjectTask(frame, token)) {
                             subjectMessage = "This cutout exceeds the editable project limit. Your current layer is unchanged."

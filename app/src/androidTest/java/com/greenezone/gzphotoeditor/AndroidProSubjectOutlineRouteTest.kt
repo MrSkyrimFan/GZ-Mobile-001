@@ -240,6 +240,13 @@ class AndroidProSubjectOutlineRouteTest {
             assertEquals(255, matte.mask.coverageAt(290, 520))
             assertEquals(255, matte.mask.coverageAt(390, 520))
 
+            val encoded = org.json.JSONObject(ProStore.encode(applied))
+            assertEquals(81, encoded.getInt("version"))
+            assertEquals(applied, ProStore.decode(encoded.toString()))
+            assertEquals(null, ProStore.decode(encoded.put("version", 80).toString()))
+            val ordinary = org.json.JSONObject(ProStore.encode(initial))
+            assertEquals(null, ProStore.decode(ordinary.put("version", 81).toString()))
+
             val name = "Native guided strand"
             option("Save project")
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)

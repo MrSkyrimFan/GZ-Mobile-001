@@ -39,6 +39,13 @@ class ProSubjectNativeCoverageTest {
     @Test
     fun nativeRunWireRejectsPlanesBeyondTheSampleOrPackedByteLimit() {
         val highEntropy = ProPixelSize(1_600, 1_200)
+        var rows = 0
+        assertThrows(CancellationException::class.java) {
+            ProSubjectNativeWire.encode(highEntropy, ByteArray(highEntropy.pixelCount.toInt())) {
+                if (++rows == 32) throw CancellationException("Stop packing the cutout")
+            }
+        }
+        assertEquals(32, rows)
         assertThrows(IllegalArgumentException::class.java) {
             ProSubjectNativeWire.encode(highEntropy, ByteArray(highEntropy.pixelCount.toInt()) { it.toByte() })
         }

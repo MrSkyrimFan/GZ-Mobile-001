@@ -52,7 +52,7 @@ internal object ProSubjectMatteCodec {
     fun hasRefinement(json: JSONObject): Boolean = json.has(REFINEMENT)
     fun hasExtendedCoverage(json: JSONObject): Boolean = json.has(ALPHA_RUNS)
 
-    fun encode(subject: ProSubjectMatte): JSONObject {
+    fun encode(subject: ProSubjectMatte, checkActive: () -> Unit = {}): JSONObject {
         require(subject.atNativeResolution) { "A reduced preview cannot be saved as a native subject mask." }
         val basis = subject.mask.basis
         val size = subject.mask.sampleSize
@@ -82,7 +82,7 @@ internal object ProSubjectMatteCodec {
             .also { json ->
                 val samples = subject.mask.copySamples()
                 if (subject.usesExtendedCoverage) {
-                    json.put(ALPHA_RUNS, ProSubjectNativeWire.encode(size, samples))
+                    json.put(ALPHA_RUNS, ProSubjectNativeWire.encode(size, samples, checkActive))
                 } else {
                     json.put("alpha", Base64.getEncoder().encodeToString(samples))
                 }
