@@ -271,6 +271,13 @@ class AndroidProSubjectOutlineRouteTest {
             tag("pro-mask-target-mask")
             waitEnabled("pro-mask-brush-mode-conceal")
             tag("pro-mask-brush-mode-conceal")
+            // The reopened document and Mask controls can publish before the image canvas is ready for input.
+            rule.waitUntil(20_000) {
+                rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithTag("pro-mask-target-mask").assertIsSelected()
+            rule.onNodeWithTag("pro-mask-brush-mode-conceal").assertIsSelected()
             val priorUndoSize = rule.runOnIdle { work.session.value.history.undo.size }
             stroke(390, 520)
             rule.waitUntil(20_000) {
