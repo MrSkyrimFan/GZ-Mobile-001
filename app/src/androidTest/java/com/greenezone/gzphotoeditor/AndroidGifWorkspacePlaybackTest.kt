@@ -199,6 +199,9 @@ class AndroidGifWorkspacePlaybackTest {
             var latest = original
             show(original, destination) { latest = it }
             waitFrame(1)
+            val playbackTab = hasText("Playback") and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(playbackTab).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(playbackTab).performClick()
 
             fun openRepeat() = rule.onNodeWithText("Repeat…").performScrollTo().assertIsEnabled().performClick()
             openRepeat()
