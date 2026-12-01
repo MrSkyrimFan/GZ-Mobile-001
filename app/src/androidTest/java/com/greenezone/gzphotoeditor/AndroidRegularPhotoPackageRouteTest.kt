@@ -9,6 +9,8 @@ import android.graphics.Color
 import android.net.Uri
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -388,12 +390,20 @@ class AndroidRegularPhotoPackageRouteTest {
                         editor.saveProject("Linked camera original")
                     }
                     receiving.withEditor(compose) { editor ->
-                        editor.openProject("Linked camera original")
+                        editor.awaitRecreatedPrecisionPhoto()
+                        editor.openProject("Linked camera original", restoredPhoto = true)
                         val reopened = editor.awaitRegular { it.savedRef?.name == "Linked camera original" }
                         assertEquals(mounted.uri, reopened.uri)
                         assertEquals(captured.document, reopened.document)
                         assertArrayEquals(sensor, receiving.read(reopened.uri))
-                        editor.sendExport(destination) {}
+                        // The named publication is durable before the editor releases its open lease.
+                        val readyHeader = hasContentDescription("Choose editing workspace", substring = false) and isEnabled()
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithText("Open project", substring = false).fetchSemanticsNodes().isEmpty() &&
+                                compose.onAllNodes(readyHeader).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        editor.openMountedPhotoOption("Export image…")
+                        editor.deliverPngExport(destination) {}
                         editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
                         RegularDngTestBytes.assertNativePngAtMinusOneEv(receiving.read(destination))
                         assertArrayEquals(archiveBytes, sending.read(archive))
