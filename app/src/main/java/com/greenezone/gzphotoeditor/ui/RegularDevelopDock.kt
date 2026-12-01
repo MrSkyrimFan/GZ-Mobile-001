@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,7 +67,8 @@ internal fun RegularDevelopDock(
     lensCalibrationAccess: RegularLensProfileAccess? = null,
     onAutoWhiteBalance: (() -> Unit)? = null,
     onAutoTone: (() -> Unit)? = null,
-    onHdrMotion: (() -> Unit)? = null
+    onHdrMotion: (() -> Unit)? = null,
+    lookAccess: RegularDevelopLookAccess? = null
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
@@ -75,6 +77,14 @@ internal fun RegularDevelopDock(
     var curveOpen by remember { mutableStateOf(false) }
     var componentCurvesOpen by remember { mutableStateOf(false) }
     var mixerOpen by remember { mutableStateOf(false) }
+    var lookSession by remember { mutableStateOf<RegularDevelopLookAccess?>(null) }
+    lookSession?.let { session ->
+        if (session.isCurrent()) {
+            RegularDevelopLooksDialog(session) { lookSession = null }
+        } else {
+            LaunchedEffect(session) { lookSession = null }
+        }
+    }
     val lens = document.precisionLens
     val detail = document.precisionDetail
     val perspective = document.precisionPerspective
@@ -90,6 +100,11 @@ internal fun RegularDevelopDock(
                 onClick = onHdrMotion, enabled = enabled,
                 modifier = Modifier.testTag("regular-hdr-motion-open")
             ) { Text("Motion protection") }
+        }
+        if (lookAccess != null) {
+            DockChip("Looks", lookSession != null, enabled = enabled) {
+                if (lookAccess.isCurrent()) lookSession = lookAccess
+            }
         }
         DevelopControl.entries.forEach { item ->
             DockChip(item.label,

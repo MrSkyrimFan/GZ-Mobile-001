@@ -82,6 +82,13 @@ class ProLiquifyRecord internal constructor(
     internal val usesRegions: Boolean get() = strokes.any { it.region != null }
     internal val hasProtection: Boolean get() = strokes.any { it.mode.paintsProtection }
 
+    internal fun withStrokeStrength(stroke: ProLiquifyStroke, strength: Int): ProLiquifyRecord {
+        require(!stroke.mode.paintsProtection && strokes.any { it === stroke })
+        if (stroke.strength == strength) return this
+        val revised = ProLiquifyStroke(stroke.id, stroke.radius, strength, stroke.points, stroke.mode, stroke.region)
+        return ProLiquifyRecord(layerId, placementId, source, strokes.map { if (it === stroke) revised else it }, material)
+    }
+
     internal fun withoutStroke(stroke: ProLiquifyStroke): ProLiquifyRecord? {
         require(strokes.any { it === stroke })
         val retained = strokes.filterNot { it === stroke }

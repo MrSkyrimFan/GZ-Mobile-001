@@ -602,6 +602,9 @@ internal class RegularDngEditor(
     fun openPrecisionPng(uri: Uri, scrollToCommand: Boolean = false) =
         openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
 
+    fun openMountedPrecisionPng(uri: Uri) =
+        openInput("Open 16-bit PNG…", uri, RegularFixtureInput.ORDINARY, restoredPhoto = true)
+
     fun openHdrPq(uri: Uri) =
         openInput("Open HDR PQ PNG…", uri, RegularFixtureInput.HDR_PQ, scrollToCommand = true)
 
@@ -631,9 +634,10 @@ internal class RegularDngEditor(
         command: String,
         uri: Uri?,
         kind: RegularFixtureInput,
-        scrollToCommand: Boolean = false
+        scrollToCommand: Boolean = false,
+        restoredPhoto: Boolean = false
     ) {
-        option(command, scrollToCommand)
+        if (restoredPhoto) openMountedPhotoOption(command) else option(command, scrollToCommand)
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, kind) }
     }
