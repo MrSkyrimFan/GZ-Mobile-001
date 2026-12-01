@@ -2925,9 +2925,20 @@ internal fun ProWorkspaceScreenContent(
         if (commit(latestDocument.withLayerTree(next))) finishedOutput = false
     }
 
+    fun ownsMaskPlacement(owner: ProLayerEditOwner, mask: ProPaintedMask): Boolean =
+        ownsDocumentDeck() && section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK &&
+            ownsLayerEdit(owner) && owner.layer.paintedMask === mask && maskStroke == null
+
+    fun moveFixedMask(owner: ProLayerEditOwner, mask: ProPaintedMask, x: Float, y: Float) {
+        if (!ownsMaskPlacement(owner, mask)) return
+        val changed = mask.withFixedPosition(owner.layer, owner.document.canvasAspectRatio, x, y) ?: return
+        if (changed != mask && commit(withEditedLayer(owner, owner.layer.copy(paintedMask = changed)))) {
+            notice = "Mask position applied."
+        }
+    }
+
     fun changeMaskAttachment(owner: ProLayerEditOwner, mask: ProPaintedMask, linked: Boolean?) {
-        if (!ownsDocumentDeck() || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK ||
-            !ownsLayerEdit(owner) || owner.layer.paintedMask !== mask || maskStroke != null) return
+        if (!ownsMaskPlacement(owner, mask)) return
         val changed = if (linked == null) mask.copy(attachment = null)
             else mask.withPhotoLink(owner.layer, owner.document.canvasAspectRatio, linked)
         if (changed == null) {
@@ -8103,6 +8114,10 @@ internal fun ProWorkspaceScreenContent(
                                     } else null,
                                     onResetPlacement = if (placementOwner != null && placementMask != null && placementMask.attachment != null) {
                                         { changeMaskAttachment(placementOwner, placementMask, null) }
+                                    } else null,
+                                    onSetFixedPosition = if (canPlace && placementOwner != null &&
+                                        placementMask != null && placementMask.attachment?.linked == false) {
+                                        { x, y -> moveFixedMask(placementOwner, placementMask, x, y) }
                                     } else null,
                                     onEditCorrections = if (placementMask?.coverage?.strokes?.isNotEmpty() == true) {
                                         { openMaskCorrectionReview(active) }

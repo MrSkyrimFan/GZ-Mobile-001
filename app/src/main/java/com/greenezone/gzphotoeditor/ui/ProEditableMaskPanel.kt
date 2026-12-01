@@ -101,6 +101,7 @@ internal fun ProEditableMaskPanel(
     paintingUnavailable: String? = null,
     onSetLinked: ((Boolean) -> Unit)? = null,
     onResetPlacement: (() -> Unit)? = null,
+    onSetFixedPosition: ((Float, Float) -> Unit)? = null,
     onEditCorrections: (() -> Unit)? = null,
     onRefineColorRange: (() -> Unit)? = null
 ) {
@@ -239,6 +240,11 @@ internal fun ProEditableMaskPanel(
             TextButton(onClick = { onSetLinked(!linked) }, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-link-toggle")) {
                 Text(if (linked) "Unlink mask" else "Link mask")
+            }
+            if (!linked && onSetFixedPosition != null) {
+                mask.attachment?.mask?.let { pose ->
+                    ProFixedMaskPositionControl(mask.id, pose, enabled, onSetFixedPosition)
+                }
             }
             if (onResetPlacement != null) {
                 TextButton(onClick = onResetPlacement, enabled = enabled,

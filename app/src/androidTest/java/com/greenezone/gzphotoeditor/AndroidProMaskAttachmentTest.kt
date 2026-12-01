@@ -215,6 +215,71 @@ class AndroidProMaskAttachmentTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+    @Test fun fixedMaskPositionChangesOnlyItsCoveragePoseThroughRealNamedReopen() = withWork { work, owned ->
+        val original = bytes(work.photo)
+        waitForEditableCanvas()
+        rule.openProTool("Mask")
+        tag("pro-mask-target-mask")
+        rule.onNodeWithTag("pro-mask-position-open").assertDoesNotExist()
+        tag("pro-mask-link-toggle")
+        waitText("Mask fixed on canvas")
+        val fixed = snapshot(work)
+        val mask = requireNotNull(fixed.layer.paintedMask)
+        val attachment = requireNotNull(mask.attachment)
+
+        tag("pro-mask-position-open")
+        rule.onNodeWithTag("pro-mask-position-apply").assertIsNotEnabled()
+        rule.onNodeWithTag("pro-mask-position-x").performTextReplacement("999")
+        rule.onNodeWithTag("pro-mask-position-apply").assertIsNotEnabled()
+        rule.onNodeWithTag("pro-mask-position-x").performTextReplacement("75")
+        rule.onNodeWithTag("pro-mask-position-apply").assertIsEnabled()
+        tapText("Cancel")
+        assertEquals(fixed, snapshot(work))
+
+        tag("pro-mask-position-open")
+        rule.onNodeWithTag("pro-mask-position-x").performTextReplacement("75")
+        rule.onNodeWithTag("pro-mask-position-apply").assertIsDisplayed().assertIsEnabled().performClick()
+        val changed = mask.copy(attachment = attachment.copy(mask = attachment.mask.copy(x = .75f)))
+        rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask == changed }
+        val moved = snapshot(work)
+        assertEquals(fixed.layer.copy(paintedMask = changed), moved.layer)
+        assertEquals(fixed.session.history.undo.size + 1, moved.session.history.undo.size)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == fixed.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == moved.document }
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.TRANSPARENT, pixels[32 * EDGE + 4])
+        assertEquals(Color.GREEN, pixels[32 * EDGE + 24])
+        assertEquals(Color.GREEN, pixels[32 * EDGE + 40])
+        assertEquals(Color.TRANSPARENT, pixels[32 * EDGE + 54])
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val stored = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(moved.document, stored.content.document)
+        assertEquals(39, JSONObject(ProStore.encode(moved.document)).getInt("version"))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == stored.content.document && work.session.value.saveTarget.savedRef == stored.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     @Test fun nonSquareRelinkUsesOnePhysicalPoseAndKeepsEachMaskOutsideRule() {
         val artboard = ProPixelSize(96, 64)
         val size = ProPixelSize(48, 24)

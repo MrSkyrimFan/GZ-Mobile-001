@@ -92,3 +92,11 @@ internal fun ProPaintedMask.withPhotoLink(layer: ProLayer, aspect: Float, linked
     else ProPaintedMaskAttachment(aspect, anchor, linkedPhoto = current.takeIf { linked })
     return copy(attachment = next)
 }
+
+internal fun ProPaintedMask.withFixedPosition(layer: ProLayer, aspect: Float, x: Float, y: Float): ProPaintedMask? {
+    val fixed = attachment ?: return null
+    if (fixed.linked || !fixed.belongsIn(layer, aspect)) return null
+    val position = fixed.mask.copy(x = x, y = y)
+    if (!position.isSerializable()) return null
+    return copy(attachment = fixed.copy(mask = position))
+}
