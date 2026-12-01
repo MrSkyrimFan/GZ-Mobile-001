@@ -37,19 +37,19 @@ internal object ProSavedColorRangesCodec {
         return JSONObject().put("version", 1).put("ranges", entries)
     }
 
-    fun decode(json: JSONObject): ProSavedColorRanges {
+    fun decode(json: JSONObject, allowLargeSource: Boolean = false): ProSavedColorRanges {
         require(json.keys().asSequence().toSet() == containerKeys && integral(json.get("version"), 1L..1L) == 1L)
         val entries = json.getJSONArray("ranges")
         require(entries.length() in 1..ProSavedColorRanges.MAX_RANGES)
-        return ProSavedColorRanges(List(entries.length()) { read(entries.getJSONObject(it)) })
+        return ProSavedColorRanges(List(entries.length()) { read(entries.getJSONObject(it), allowLargeSource) })
     }
 
-    private fun read(record: JSONObject): ProSavedColorRange {
+    private fun read(record: JSONObject, allowLargeSource: Boolean): ProSavedColorRange {
         require(record.keys().asSequence().toSet() == rangeKeys)
         val dimension = 1L..ProSelectionTile.MAX_WIDTH.toLong()
         val size = ProPixelSize(integral(record.get("width"), dimension).toInt(),
             integral(record.get("height"), dimension).toInt())
-        require(ProColorRangeMask.supports(size))
+        require(ProColorRangeMask.supports(size, allowLargeSource))
         val source = ProMaskSourceRef(record.get("sha256") as String,
             integral(record.get("bytes"), 1L..ProMaskSource.MAX_BYTES), size)
         val settings = ProColorRangeSettings(integral(record.get("tolerance"), 0L..100L).toInt(),

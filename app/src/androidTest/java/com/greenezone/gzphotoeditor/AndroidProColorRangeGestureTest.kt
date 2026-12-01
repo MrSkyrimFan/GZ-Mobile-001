@@ -561,6 +561,134 @@ class AndroidProColorRangeGestureTest {
             assertArrayEquals(originalBytes, bytes(work.photo))
         }
 
+    @Test fun threeMegapixelLuminanceKeepsExactIslandsThroughSavedRecallReopenAndPng() =
+        withWork(sourceEdge = LARGE_EDGE, sourcePixel = { index ->
+            when {
+                index % LARGE_EDGE == LARGE_EDGE / 2 -> Color.TRANSPARENT
+                index / LARGE_EDGE == LARGE_EDGE / 2 -> Color.argb(128, 102, 102, 102)
+                else -> Color.rgb(102, 102, 102)
+            }
+        }) { work, owned ->
+            val originalBytes = bytes(work.photo)
+            val opaque = Color.rgb(102, 102, 102)
+            val translucent = Color.argb(128, 102, 102, 102)
+            val split = LARGE_EDGE / 2
+
+            fun openRange() {
+                rule.openProTool("Select")
+                tag("pro-color-range-open")
+                waitText("Tap the photo to sample an area.")
+            }
+
+            fun reopen(saved: ProDocument) {
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == saved && work.session.value.saveTarget.savedRef?.name == work.name
+                }
+                waitForEditableCanvas()
+            }
+
+            option("New Photo")
+            rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+            waitForEditableCanvas()
+            val imported = snapshot(work)
+            assertEquals(ProPixelSize(LARGE_EDGE, LARGE_EDGE), imported.layer.sourceSize)
+
+            openRange()
+            tapText("Luminance", scroll = true)
+            tapText("All matching", scroll = true)
+            tolerance(0f)
+            sample(.12f, .45f)
+            waitText("${(LARGE_EDGE - 1) * LARGE_EDGE} pixels selected · 1/8 samples")
+            tag("pro-color-range-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.colorRange != null }
+            assertEquals(ProSampledSelectionMode.GLOBAL, snapshot(work).range.settings.mode)
+            withExportedPng(work, owned, chooseFormat = true, edge = LARGE_EDGE) { image ->
+                assertEquals(opaque, image.getPixel(100, 100))
+                assertEquals(opaque, image.getPixel(LARGE_EDGE - 100, 100))
+                assertEquals(Color.TRANSPARENT, image.getPixel(split, 100))
+                assertEquals(translucent, image.getPixel(LARGE_EDGE - 100, split))
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == imported.document }
+
+            openRange()
+            tapText("Luminance", scroll = true)
+            tapText("Connected", scroll = true)
+            tolerance(0f)
+            sample(.12f, .45f)
+            waitText("${split * LARGE_EDGE} pixels selected · 1/8 samples")
+            tag("pro-color-range-saved-ranges")
+            tag("pro-saved-color-ranges-save")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Near full left island")
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.savedColorRanges.ranges.size == 1 }
+            val savedRange = snapshot(work).document.savedColorRanges.ranges.single()
+            assertEquals(imported.layer.layerId, savedRange.layerId)
+            assertEquals(imported.layer.nativePlacementId, savedRange.placementId)
+            assertEquals(ProPixelSize(LARGE_EDGE, LARGE_EDGE), savedRange.source.size)
+            assertEquals(ProSampledSelectionMetric.LUMINANCE, savedRange.settings.metric)
+            assertEquals(ProSampledSelectionMode.CONTIGUOUS, savedRange.settings.mode)
+
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val savedRecipe = requireNotNull(ProStore.loadNamed(work.context, work.name)).content.document
+            assertNull(savedRecipe.layers.single().paintedMask)
+            val recipeWire = JSONObject(ProStore.encode(savedRecipe))
+            assertEquals(83, recipeWire.getInt("version"))
+            assertNull(ProStore.decode(recipeWire.put("version", 55).toString()))
+            reopen(savedRecipe)
+
+            openRange()
+            tag("pro-color-range-saved-ranges")
+            tag("pro-color-range-recall-${savedRange.id}")
+            waitText("${split * LARGE_EDGE} pixels selected · 1/8 samples")
+            assertEquals(savedRecipe, snapshot(work).document)
+            tag("pro-color-range-apply")
+            rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.colorRange != null }
+            val applied = snapshot(work)
+            assertEquals(savedRange.source, applied.mask.source)
+            assertEquals(savedRange.picks, applied.range.picks)
+            assertEquals(savedRange.settings, applied.range.settings)
+            assertEquals(savedRecipe, applied.session.history.undo.last().document)
+            val maskOnlyWire = JSONObject(ProStore.encode(applied.document.copy(
+                savedColorRanges = imported.document.savedColorRanges
+            )))
+            assertEquals(83, maskOnlyWire.getInt("version"))
+            assertNull(ProStore.decode(maskOnlyWire.put("version", 21).toString()))
+            val ordinaryWire = JSONObject(ProStore.encode(imported.document))
+            assertNull(ProStore.decode(ordinaryWire.put("version", 83).toString()))
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val savedMask = requireNotNull(ProStore.loadNamed(work.context, work.name)).content.document
+            assertEquals(applied.document, savedMask)
+            reopen(savedMask)
+            assertEquals(applied.mask.id, snapshot(work).mask.id)
+            withExportedPng(work, owned, chooseFormat = true, edge = LARGE_EDGE) { image ->
+                assertEquals(opaque, image.getPixel(100, 100))
+                assertEquals(translucent, image.getPixel(100, split))
+                assertEquals(opaque, image.getPixel(split - 1, LARGE_EDGE - 1))
+                assertEquals(Color.TRANSPARENT, image.getPixel(split, 100))
+                assertEquals(Color.TRANSPARENT, image.getPixel(split + 1, 100))
+                assertEquals(Color.TRANSPARENT, image.getPixel(LARGE_EDGE - 100, split))
+            }
+            assertArrayEquals(originalBytes, bytes(work.photo))
+            assertEquals(1, work.pickedPhotos)
+            assertEquals(2, work.outputPickers)
+        }
+
     private fun luminanceStripe(column: Int): Int = when (column) {
         in 0..15 -> Color.rgb(32, 32, 32)
         in 16..31, in 48..55 -> Color.rgb(102, 102, 102)
@@ -624,7 +752,14 @@ class AndroidProColorRangeGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray {
+    private fun exportPng(work: Work, owned: MutableList<Uri>, chooseFormat: Boolean): IntArray =
+        withExportedPng(work, owned, chooseFormat, EDGE) { image ->
+            IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+        }
+
+    private fun <T> withExportedPng(
+        work: Work, owned: MutableList<Uri>, chooseFormat: Boolean, edge: Int, verify: (Bitmap) -> T
+    ): T {
         val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
         rule.runOnIdle { work.output = output }
         option("Export image…")
@@ -633,17 +768,17 @@ class AndroidProColorRangeGestureTest {
             tapText("PNG · Lossless")
         }
         tapText("Save PNG")
-        rule.waitUntil(15_000) {
+        rule.waitUntil(if (edge == EDGE) 15_000 else 30_000) {
             val png = bytes(output)
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported $edge × $edge.", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(EDGE, image.width)
-            assertEquals(EDGE, image.height)
-            return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+            assertEquals(edge, image.width)
+            assertEquals(edge, image.height)
+            return verify(image)
         } finally {
             image.recycle()
         }
@@ -657,6 +792,7 @@ class AndroidProColorRangeGestureTest {
                 else -> Color.BLUE
             }
         },
+        sourceEdge: Int = EDGE,
         test: (Work, MutableList<Uri>) -> Unit
     ) {
         val activity = rule.activity
@@ -670,10 +806,10 @@ class AndroidProColorRangeGestureTest {
         var fixture: Work? = null
         try {
             val photo = media("source") { out ->
-                val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(sourceEdge, sourceEdge, Bitmap.Config.ARGB_8888)
                 try {
-                    val pixels = IntArray(EDGE * EDGE, sourcePixel)
-                    bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
+                    val pixels = IntArray(sourceEdge * sourceEdge, sourcePixel)
+                    bitmap.setPixels(pixels, 0, sourceEdge, 0, 0, sourceEdge, sourceEdge)
                     check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
                 } finally {
                     bitmap.recycle()
@@ -758,6 +894,7 @@ class AndroidProColorRangeGestureTest {
 
     private companion object {
         const val EDGE = 64
+        const val LARGE_EDGE = 1_728
         val PNG_END = byteArrayOf(0, 0, 0, 0, 73, 69, 78, 68, -82, 66, 96, -126).toList()
     }
 }

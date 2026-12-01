@@ -2062,7 +2062,7 @@ internal fun ProWorkspaceScreenContent(
         val size = layer.sourceSize
         if (size == null || layer.layerId == null || layer.nativePlacementId == null ||
             !ProColorRangeMask.supports(size)) {
-            notice = "Color range currently needs an imported photo with up to 1,048,576 original pixels."
+            notice = "Color range needs an imported photo of up to 3 megapixels and 4,096 pixels per side."
             return
         }
         val usedPixels = owner.document.layers.withIndex().sumOf {

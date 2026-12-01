@@ -10,15 +10,18 @@ internal data class ProSampledSelectionDomain(
     val width: Int,
     val height: Int,
     val columnOffset: Int = 0,
-    val rowOffset: Int = 0
+    val rowOffset: Int = 0,
+    private val allowLargeColorRange: Boolean = false
 ) {
     val right: Long get() = columnOffset.toLong() + width
     val bottom: Long get() = rowOffset.toLong() + height
     val size: Int get() = width * height
 
     init {
+        val maxPixels = if (allowLargeColorRange) ProSampledSelection.MAX_COLOR_RANGE_PIXELS
+            else ProSampledSelection.MAX_SOURCE_PIXELS
         require(width in 1..ProSelectionTile.MAX_WIDTH && height in 1..ProSelectionTile.MAX_WIDTH &&
-            size <= ProSampledSelection.MAX_SOURCE_PIXELS)
+            size <= maxPixels)
         require(right <= Int.MAX_VALUE.toLong() + 1 && bottom <= Int.MAX_VALUE.toLong() + 1)
     }
 
@@ -59,9 +62,10 @@ internal data class ProSampledSelectionSeed(
  * source alpha stays independent of selection coverage.
  *
  * Global classification retains one bit per source cell. Contiguous mode visits four
- * in-domain neighbors and retains only the seed's connected component. At most 1,048,576
- * pixels are read once per build. The packed input, bitsets, and index queue together allocate
- * at most 4,587,520 primitive bytes, excluding the caller's buffers.
+ * in-domain neighbors and retains only the seed's connected component. The source is read
+ * once per build. The packed input, bitsets, and index queue use at most 4,587,520 primitive
+ * bytes for the standard domain or 12,881,072 bytes for a 3 MP Color Range domain, excluding
+ * the caller's buffers.
  */
 internal class ProSampledSelection private constructor(
     val domain: ProSampledSelectionDomain,
@@ -94,6 +98,7 @@ internal class ProSampledSelection private constructor(
 
     companion object {
         const val MAX_SOURCE_PIXELS = 1_048_576
+        const val MAX_COLOR_RANGE_PIXELS = 3_000_000
 
         /**
          * [read] fills the requested tile prefix with straight linear RGBA lanes. All values

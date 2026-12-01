@@ -488,6 +488,67 @@ class RegularBatchExportTest {
         }
     }
 
+    @Test fun mixedNativePng16FreezesBothInputProfilesAndOneIndependentOutputProfile() {
+        val srgb = asset(10, "mixed-srgb").copy(png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+        val p3 = asset(20, "mixed-p3").copy(sha256 = "c".repeat(64), byteLength = 550,
+            png16DisplayP3 = RegularCatalog.Png16DisplayP3(4, 5))
+        val sources = listOf(srgb, p3)
+        val bases = listOf(10, 20)
+        val native = imported(imported(RegularCatalog.empty(), srgb, 11, 12, EditDocument()),
+            p3, 21, 22, EditDocument(grade = Grade(exposure = -1f)))
+        val catalog = imported(native, asset(30, "ordinary"), 31, 32, EditDocument())
+        fun freeze(order: List<Int>, displayP3: Boolean): RegularBatchExport =
+            RegularBatchExport.freeze(id(100), catalog, order.map { base ->
+                val output = request(200 + base).copy(nativePng16 = true, displayP3Png = displayP3)
+                Selection(id(base + 1), 1, id(base + 2), listOf(output))
+            })
+
+        for (displayP3 in listOf(false, true)) {
+            for (order in listOf(bases, bases.reversed())) {
+                val job = freeze(order, displayP3)
+                assertEquals(order.map { sources[bases.indexOf(it)] }, job.items.map { it.source })
+                assertTrue(job.items.all { item ->
+                    item.outputs.single().plan.let { it.nativePng16 && it.displayP3Png == displayP3 }
+                })
+                val payload = wire(job)
+                assertEquals(10, payload.bytes[5].toInt())
+                val reopened = RegularBatchExportCodec.read(payload.bytes.inputStream(), payload.identity).job
+                assertEquals(job.snapshot, reopened.snapshot)
+                assertArrayEquals(payload.bytes, wire(reopened).bytes)
+            }
+            val srgbOnly = freeze(listOf(10), displayP3)
+            val p3Only = freeze(listOf(20), displayP3)
+            assertEquals(if (displayP3) 7 else 6, wire(srgbOnly).bytes[5].toInt())
+            assertEquals(9, wire(p3Only).bytes[5].toInt())
+            for (legacy in listOf(srgbOnly, p3Only)) {
+                assertArrayEquals(wire(legacy).bytes, wire(roundTrip(legacy)).bytes)
+            }
+        }
+
+        assertThrows(IllegalArgumentException::class.java) { freeze(listOf(10, 30), false) }
+        val planned = freeze(bases, true)
+        val staged = accepted(planned.stage(planned.revision, id(210),
+            stage(301).copy(pixelSize = RegularBatchExport.StagePixelSize(3, 2))))
+        val otherOriginal = Attempt(id(302), Destination(scope, p3.uri, "dest:other-original"))
+        reject(Rejection.UNSAFE_DESTINATION, staged.beginCopy(staged.revision, id(210), otherOriginal))
+
+        val encoded = wire(planned).bytes
+        val body = encoded.copyOf(encoded.size - 32)
+        val uri = p3.uri.toByteArray(Charsets.UTF_8)
+        val uriStart = body.indices.single { offset -> offset <= body.size - uri.size &&
+            uri.indices.all { body[offset + it] == uri[it] } }
+        val profileOffset = uriStart + uri.size + 32 + Long.SIZE_BYTES
+        assertEquals(1, body[profileOffset].toInt())
+        for (invalid in byteArrayOf(0, 2)) {
+            // Recompute the checksum so the reader rejects the profile declaration itself.
+            body[profileOffset] = invalid
+            val sealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+            assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+                RegularBatchExportCodec.read(sealed.inputStream())
+            }
+        }
+    }
+
     @Test fun boundedEncodedHeaderUsesPngCrcAndJpegMarkerFrame() {
         val dimensions = com.greenezone.gzphotoeditor.ui.RegularBatchImageHeader
         val ihdr = ByteBuffer.allocate(17).put("IHDR".encodeToByteArray()).putInt(14).putInt(5)
