@@ -727,7 +727,10 @@ internal class RegularDngEditor(
     }
 
     fun setExposure(exposure: Float, label: String) {
-        compose.onNodeWithContentDescription("Adjust Exposure", substring = false).assertIsEnabled()
+        val control = compose.onNode(hasContentDescription("Adjust Exposure", substring = false) and isEnabled())
+        // Native work can be acknowledged while the mounted Develop controls are still busy.
+        compose.waitUntil(15_000) { control.isDisplayed() }
+        control.assertIsDisplayed().assertIsEnabled()
             .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(exposure)) }
         exposureValue(label)
     }
