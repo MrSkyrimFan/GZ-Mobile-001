@@ -159,17 +159,17 @@ class AndroidCollagePickerOwnershipTest {
         awaitLaunches(picker, 1)
         deliver(picker, picker.codes[0], different)
         rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("This file differs from the original.", substring = true)
+            rule.onAllNodesWithText("This file differs from the tile's source.", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        rule.onNodeWithText("Confirm original source", substring = false).assertDoesNotExist()
+        rule.onNodeWithText("Confirm tile source", substring = false).assertDoesNotExist()
         assertEquals(initial, current)
 
         relink()
         awaitLaunches(picker, 2)
         deliver(picker, picker.codes[1], exact)
         rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("The file matches the original exactly.", substring = true)
+            rule.onAllNodesWithText("The file matches the tile's source bytes exactly.", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         assertEquals(initial, current)

@@ -211,7 +211,7 @@ private fun CollageTileSourcePicker(choice: TileSourceChoice?,
 private data class PreparedTileSource(
     val choice: TileSourceChoice,
     val photo: CollagePhoto,
-    val verifiedOriginal: Boolean
+    val matchesPreviousSource: Boolean
 )
 
 private fun prepareCollageSource(
@@ -345,6 +345,7 @@ internal fun CollageWorkspaceScreenContent(
     var tileSourceChoice by remember { mutableStateOf<TileSourceChoice?>(null) }
     var replaceConfirmation by remember { mutableStateOf<TileSourceChoice?>(null) }
     var preparedRelink by remember { mutableStateOf<PreparedTileSource?>(null) }
+    var validatingRelink by remember { mutableStateOf<PreparedTileSource?>(null) }
     var notice by remember { mutableStateOf("") }
     var conflictNotice by remember { mutableStateOf<String?>(null) }
     var rendering by remember { mutableStateOf(false) }
@@ -401,8 +402,8 @@ internal fun CollageWorkspaceScreenContent(
     var showExportRecovery by remember { mutableStateOf(recoveredExport != null) }
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
-    fun busy() = exporting || loadingProject || preparingSources || writingProject || deletingWork ||
-        recoveringTileEdit || publishingTileEdit || linkedTransfer != null
+    fun busy() = exporting || loadingProject || preparingSources || validatingRelink != null ||
+        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null
     fun hasCurrentWork() = latestDocument.photos.isNotEmpty() || savedProject != null ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
     fun baseline() = if (savedProject != null) savedDocument else entryDocument
@@ -918,6 +919,7 @@ internal fun CollageWorkspaceScreenContent(
                         tileSourceChoice = null
                         replaceConfirmation = null
                         preparedRelink = null
+                        validatingRelink = null
                         exportLaunchId = null
                         showExport = false
                         showExportRecovery = false
@@ -1309,10 +1311,11 @@ internal fun CollageWorkspaceScreenContent(
                             } catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { null } else null
                             val identity = prepareCollageSource(context, uri, expected, checkActive)
+                            // Confirmation may establish a working source without verifying its historical predecessor.
                             PreparedTileSource(choice, old.copy(uri = uri.toString(),
                                 edits = if (choice.keepEdits) old.edits else EditDocument(),
-                                sourceIdentity = if (choice.keepEdits && expected == null) null else identity),
-                                verifiedOriginal = expected != null)
+                                sourceIdentity = identity),
+                                matchesPreviousSource = expected != null)
                         }
                         preparingSources = false
                         if (resolveTile(choice.entry, null) == null) {
@@ -1326,7 +1329,7 @@ internal fun CollageWorkspaceScreenContent(
                         }
                     } catch (canceled: CancellationException) { throw canceled }
                     catch (_: ProMaskSource.Changed) {
-                        notice = "This file differs from the original. Use Replace for a different photo."
+                        notice = "This file differs from the tile's source. Use Replace for a different photo."
                     }
                     catch (_: OutOfMemoryError) { notice = "Not enough memory to open that photo. The tile is unchanged." }
                     catch (_: Exception) { notice = "That photo could not be opened. The original tile and edits are unchanged." }
@@ -1335,6 +1338,43 @@ internal fun CollageWorkspaceScreenContent(
             }
         }
     }
+    fun dismissRelink(prepared: PreparedTileSource) {
+        if (preparedRelink !== prepared) return
+        preparedRelink = null
+        if (validatingRelink === prepared) validatingRelink = null
+    }
+
+    val relinkRequest = validatingRelink
+    LaunchedEffect(relinkRequest) {
+        val prepared = relinkRequest ?: return@LaunchedEffect
+        if (validatingRelink !== prepared || preparedRelink !== prepared) return@LaunchedEffect
+        val failure = try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                prepareCollageSource(context, Uri.parse(prepared.photo.uri), prepared.photo.sourceIdentity) {
+                    job.ensureActive()
+                }
+            }
+            null
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: ProMaskSource.Changed) { "The file changed while confirming. Choose the tile source again." }
+        catch (_: OutOfMemoryError) { "Not enough memory to verify that photo. The tile is unchanged." }
+        catch (_: Exception) { "That photo could not be verified. The tile and its edits are unchanged." }
+
+        currentCoroutineContext().ensureActive()
+        if (validatingRelink !== prepared || preparedRelink !== prepared) return@LaunchedEffect
+        val next = resolveTile(prepared.choice.entry, prepared.photo.takeIf { failure == null })
+        dismissRelink(prepared)
+        if (next == null || busy()) {
+            conflictNotice = "The tile changed. Its existing source and edits were preserved."
+        } else if (failure != null) notice = failure
+        else {
+            commit(next, forceSourceId = prepared.photo.id)
+            notice = if (prepared.matchesPreviousSource) "Source relinked. Tile edits are kept."
+                else "Source relinked with its adjustments. Check that the photo and edit alignment match."
+        }
+    }
+
     fun launchTileSource(choice: TileSourceChoice) {
         if (busy() || tileSourceChoice != null || resolveTile(choice.entry, null) == null) return
         tileSourceChoice = choice
@@ -2172,22 +2212,19 @@ internal fun CollageWorkspaceScreenContent(
             dismissButton = { TextButton(onClick = { replaceConfirmation = null }) { Text("Cancel") } })
     }
     preparedRelink?.let { prepared ->
-        AlertDialog(onDismissRequest = { preparedRelink = null },
-            title = { Text("Confirm original source") },
-            text = { Text(if (prepared.verifiedOriginal)
-                "The file matches the original exactly. The selected tile keeps its edits."
-            else "We could not compare the original bytes. Confirm the same photo and framing to keep the tile edits.") },
-            confirmButton = { TextButton(onClick = {
-                val next = resolveTile(prepared.choice.entry, prepared.photo)
-                if (next == null) conflictNotice = "The tile changed. Its existing source and edits were preserved."
-                else {
-                    commit(next, forceSourceId = prepared.photo.id)
-                    notice = if (prepared.verifiedOriginal) "Original source relinked. Tile edits are kept."
-                        else "Source relinked with its adjustments. Check that the photo and edit alignment match."
-                }
-                preparedRelink = null
+        val checking = validatingRelink === prepared
+        AlertDialog(onDismissRequest = { dismissRelink(prepared) },
+            title = { Text("Confirm tile source") },
+            text = { Text(when {
+                checking -> "Checking the selected source…"
+                prepared.matchesPreviousSource ->
+                    "The file matches the tile's source bytes exactly. The selected tile keeps its edits."
+                else -> "We could not compare the previous source bytes. Confirm the same photo and framing to keep the tile edits."
+            }) },
+            confirmButton = { TextButton(enabled = !busy(), onClick = {
+                if (!busy() && preparedRelink === prepared) validatingRelink = prepared
             }) { Text("Use this source") } },
-            dismissButton = { TextButton(onClick = { preparedRelink = null }) { Text("Cancel") } })
+            dismissButton = { TextButton(onClick = { dismissRelink(prepared) }) { Text("Cancel") } })
     }
     if (rootChoices.isNotEmpty()) {
         AlertDialog(onDismissRequest = { rootChoices = emptyList() },

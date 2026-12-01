@@ -153,10 +153,23 @@ internal class RegularBatchRunner(
         }
     }
 
-    suspend fun run(jobId: UUID, onUpdate: suspend (State) -> Unit): State = serialized {
+    suspend fun run(jobId: UUID, onUpdate: suspend (State) -> Unit): State =
+        runOutputs(jobId, null, onUpdate)
+
+    suspend fun runOutput(jobId: UUID, outputId: UUID, onUpdate: suspend (State) -> Unit): State =
+        runOutputs(jobId, outputId, onUpdate)
+
+    private suspend fun runOutputs(jobId: UUID, outputId: UUID?, onUpdate: suspend (State) -> Unit): State = serialized {
         val store = store(jobId)
         val opened = read(store)
         val head = requireNotNull(opened.job)
+        if (outputId != null) {
+            val output = head.output(outputId)
+            if (head.status != JobStatus.ACTIVE ||
+                (output?.phase != Phase.PLANNED && output?.phase != Phase.STAGED)) {
+                throw IOException("This output is no longer waiting to resume.")
+            }
+        }
         if (head.items.any { item -> item.outputs.any { it.phase == Phase.COPYING } }) {
             val recovered = store.recoverInterrupted(requireNotNull(opened.identity))
             val unambiguous = when (recovered) {
@@ -173,6 +186,7 @@ internal class RegularBatchRunner(
         if (settled.awaitingStorage) return@serialized state(settled)
         var warning: String? = null
         for (item in head.items) for (planned in item.outputs) {
+            if (outputId != null && outputId != planned.plan.id) continue
             currentCoroutineContext().ensureActive()
             val current = requireNotNull(read(store).job)
             if (current.status != JobStatus.ACTIVE) return@serialized state(current)

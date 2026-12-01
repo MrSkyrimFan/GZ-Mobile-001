@@ -226,6 +226,90 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun resumeOneFrozenOutputThenColdResumeRestWithoutDuplicateWrites() = runBlocking {
+        Fixture().use { fixture ->
+            val inputs = fixture.catalog(2)
+            val originalCatalog = snapshot(fixture.catalogStore)
+            val documents = MediaDocuments(fixture)
+            val makeRunner: (Context) -> RegularBatchRunner = { context -> RegularBatchRunner(context, documents) }
+            val tree = Uri.parse("content://media/tree/batch")
+            val runner = makeRunner(fixture.storage)
+            // The app can close after enqueue publishes the exact job and before any output begins.
+            val frozen = runner.start(fixture.catalogStore, inputs.targets, tree,
+                listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)).job
+            val plans = frozen.items.flatMap { it.outputs }
+            assertEquals(4, plans.size)
+            val target = frozen.items[1].outputs.single { it.plan.settings.format == ImageExportFormat.PNG }
+            assertEquals(0, documents.createCalls)
+            assertEquals(0, documents.writeCalls)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                await("0 of 4 verified").assertIsDisplayed()
+                val resumeTag = "regular-batch-resume-output-${target.plan.id}"
+                compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(target.plan.id)
+                touchTag(resumeTag)
+                await("1 of 4 verified").assertIsDisplayed()
+                assertNull(picker.pending)
+            }
+
+            val partial = requireNotNull(runner.active()).job
+            val selected = requireNotNull(partial.output(target.plan.id))
+            assertEquals(frozen.jobId, partial.jobId)
+            assertEquals(Phase.VERIFIED, selected.phase)
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+            assertEquals(setOf(target.plan.id), documents.created.keys)
+            assertEquals(1, selected.attempts.size)
+            for (other in plans.filterNot { it.plan.id == target.plan.id }) {
+                assertEquals(other, partial.output(other.plan.id))
+            }
+
+            val receipt = requireNotNull(selected.publication)
+            val destination = Uri.parse(receipt.destination.uri)
+            val exported = fixture.read(destination)
+            assertEquals(RegularBatchExport.Bytes(sha256(exported), exported.size.toLong()), receipt.independentlyRead)
+            val pixels = requireNotNull(BitmapFactory.decodeByteArray(exported, 0, exported.size))
+            try {
+                assertEquals(3, pixels.width)
+                assertEquals(2, pixels.height)
+                val actual = IntArray(6)
+                pixels.getPixels(actual, 0, 3, 0, 0, 3, 2)
+                // The independent PNG fixture for the second photo uses a red seed of 21.
+                val expected = IntArray(6) { index ->
+                    val red = 21 + 3 * index
+                    Color.rgb(red, red + 24, red + 53)
+                }
+                assertArrayEquals(expected, actual)
+            } finally {
+                pixels.recycle()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 4 verified").assertIsDisplayed()
+                assertEquals(partial.snapshot, requireNotNull(runner.active()).job.snapshot)
+                tap("Resume batch")
+                await("4 of 4 verified", 60_000).assertIsDisplayed()
+            }
+            val complete = requireNotNull(runner.active()).job
+            assertTrue(RegularBatchRunner.complete(complete))
+            assertEquals(selected, complete.output(target.plan.id))
+            assertEquals(4, documents.createCalls)
+            assertEquals(4, documents.writeCalls)
+            assertEquals(4, documents.created.values.toSet().size)
+            assertEquals(1, documents.scopeClaims)
+            assertArrayEquals(exported, fixture.read(destination))
+            assertEquals(originalCatalog.identity, snapshot(fixture.catalogStore).identity)
+            for ((index, uri) in inputs.uris.withIndex()) {
+                assertArrayEquals(inputs.sourceBytes[index], fixture.read(uri))
+            }
+        }
+    }
+
     @Test fun numberedNamesStayFrozenThroughACaseCollisionAndColdResume() = runBlocking {
         Fixture().use { fixture ->
             val inputs = fixture.catalog(3)
@@ -1152,15 +1236,17 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
-    private fun openBatch(collectionId: UUID) {
+    private fun openBatch(collectionId: UUID? = null) {
         tap("Options")
         val catalogCommand = "workspace-command-open_catalog"
         compose.waitUntil(15_000) { compose.onAllNodesWithTag(catalogCommand).fetchSemanticsNodes().isNotEmpty() }
         touchTag(catalogCommand)
         compose.waitUntil(15_000) { compose.onNodeWithTag(Tags.PANEL).isDisplayed() }
-        touchTag(Tags.FILTER)
-        compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(collectionId))
-        touchTag(Tags.collection(collectionId))
+        if (collectionId != null) {
+            touchTag(Tags.FILTER)
+            compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(collectionId))
+            touchTag(Tags.collection(collectionId))
+        }
         tap("Batch export…")
         compose.waitUntil(15_000) { compose.onNodeWithTag("regular-batch-panel").isDisplayed() }
     }

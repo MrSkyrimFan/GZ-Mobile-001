@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -402,7 +403,7 @@ internal fun RegularBatchCatalogPanel(
                         }
                     }
                 }
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f).testTag("regular-batch-outputs")) {
                     items(outputs, key = { it.plan.id }) { output ->
                         val creationUnresolved = output.plan.id in displayed.unresolvedCreations
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
@@ -422,14 +423,24 @@ internal fun RegularBatchCatalogPanel(
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.testTag("regular-batch-verified-size-${output.plan.id}"))
                             }
-                            if (!busy && !job.awaitingStorage && output.phase == Phase.FAILED &&
-                                job.status == JobStatus.ACTIVE) {
-                                TextButton(onClick = {
-                                    launchWork {
-                                        report(runner.retryPreparation(job.jobId, output.plan.id))
-                                        runner.run(job.jobId, ::reportProgress)
+                            if (!busy && !job.awaitingStorage && job.status == JobStatus.ACTIVE) {
+                                when (output.phase) {
+                                    Phase.PLANNED, Phase.STAGED -> if (!creationUnresolved) {
+                                        TextButton(onClick = {
+                                            launchWork { runner.runOutput(job.jobId, output.plan.id, ::reportProgress) }
+                                        }, modifier = Modifier.testTag("regular-batch-resume-output-${output.plan.id}")
+                                            .semantics { contentDescription = "Resume ${output.plan.fileName}" }) {
+                                            Text("Resume this output")
+                                        }
                                     }
-                                }) { Text("Retry preparation") }
+                                    Phase.FAILED -> TextButton(onClick = {
+                                        launchWork {
+                                            report(runner.retryPreparation(job.jobId, output.plan.id))
+                                            runner.runOutput(job.jobId, output.plan.id, ::reportProgress)
+                                        }
+                                    }) { Text("Retry preparation") }
+                                    else -> Unit
+                                }
                             }
                             val attempt = output.currentAttempt
                             if (!busy && output.phase == Phase.UNCERTAIN && attempt != null) {

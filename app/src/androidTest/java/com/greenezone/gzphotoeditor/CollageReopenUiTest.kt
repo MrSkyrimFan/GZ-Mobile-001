@@ -16,6 +16,8 @@ import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,8 +28,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -84,87 +88,184 @@ class CollageReopenUiTest {
         val folder = Files.createTempDirectory(target.cacheDir.toPath(), "collage-relink-").toFile()
         val storage = object : ContextWrapper(target) { override fun getFilesDir(): File = folder }
         val resolver = target.contentResolver
-        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-            ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-collage-relink.png")
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }))
+        val owned = mutableListOf<Uri>()
         val bitmap = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
         try {
-            bitmap.eraseColor(Color.RED)
-            requireNotNull(resolver.openOutputStream(uri, "wt")).use {
-                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            fun png(color: Int): ByteArray {
+                bitmap.eraseColor(color)
+                return ByteArrayOutputStream().also {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+                }.toByteArray()
             }
+            fun publish(bytes: ByteArray): Uri {
+                val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-collage-relink-${System.nanoTime()}.png")
+                        put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+                        put(MediaStore.MediaColumns.IS_PENDING, 1)
+                    })).also { owned += it }
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                assertEquals(1, resolver.update(uri,
+                    ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null))
+                return uri
+            }
+            fun read(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            fun overwrite(uri: Uri, bytes: ByteArray) =
+                requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+            val selectedBytes = png(Color.RED)
+            val siblingBytes = png(Color.GREEN)
+            val wrongBytes = png(Color.BLUE)
+            val changedDuringConfirmation = publish(selectedBytes)
+            val adopted = publish(selectedBytes)
+            val exactCopy = publish(selectedBytes)
+            val different = publish(wrongBytes)
+            val sibling = publish(siblingBytes)
+            val hash = MessageDigest.getInstance("SHA-256").digest(selectedBytes)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }
+            val identity = ProMaskSourceRef(hash, selectedBytes.size.toLong(), ProPixelSize(24, 24))
             val keptEdits = EditDocument(grade = Grade(exposure = -.3f))
-            val valid = CollagePhoto(uri.toString())
+            val valid = CollagePhoto(sibling.toString(), EditDocument(mirrored = true))
             val missing = CollagePhoto("content://gz.test.unavailable/missing", keptEdits)
-            assertTrue(CollageStore.save(storage, "Intact A", CollageDocument(listOf(valid, valid.copy(
-                id = "second-A"
-            )))))
-            assertTrue(CollageStore.save(storage, "Missing B", CollageDocument(listOf(missing, valid))))
+            val original = CollageDocument(listOf(missing, valid))
+            assertTrue(CollageStore.save(storage, "Intact A", CollageDocument(listOf(valid, valid.copy(id = "second-A")))))
+            assertTrue(CollageStore.save(storage, "Missing B", original))
+            val originalRecord = requireNotNull(CollageStore.loadNamed(storage, "Missing B"))
+            val originalFiles = File(folder, "gz_collages").listFiles()!!.filter { it.extension == "gzc" }
+                .associateWith { it.readBytes() }
+            assertEquals(2, originalFiles.size)
+
+            var picked = changedDuringConfirmation
             val picker = object : ActivityResultRegistryOwner {
                 override val activityResultRegistry = object : ActivityResultRegistry() {
                     override fun <I, O> onLaunch(
                         requestCode: Int, contract: ActivityResultContract<I, O>, input: I,
                         options: ActivityOptionsCompat?
                     ) {
-                        dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(uri))
+                        dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(picked))
                     }
                 }
             }
+            val epoch = mutableIntStateOf(0)
             var observed = CollageDocument()
             rule.setContent {
                 val host = LocalContext.current
                 val context = remember(host) {
                     object : ContextWrapper(host) { override fun getFilesDir(): File = folder }
                 }
-                var current by remember { mutableStateOf(CollageDocument()) }
                 CompositionLocalProvider(
                     LocalContext provides context, LocalActivityResultRegistryOwner provides picker
                 ) {
-                    CollageWorkspaceScreen(current, { current = it; observed = it }, {})
+                    key(epoch.intValue) {
+                        var current by remember { mutableStateOf(CollageDocument()) }
+                        CollageWorkspaceScreen(current, { current = it; observed = it }, {})
+                    }
                 }
             }
-            rule.onNodeWithText("Options").performClick()
-            rule.onNodeWithText("Open project…").performClick()
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Intact A").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithText("Intact A").performClick()
-            rule.onNodeWithText("Open").performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
+            fun waitText(message: String) {
+                rule.waitUntil(15_000) {
+                    rule.onAllNodesWithText(message, substring = true).fetchSemanticsNodes().isNotEmpty()
+                }
             }
+            fun tap(label: String) {
+                val node = rule.onNodeWithText(label, substring = false)
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performClick()
+            }
+            fun openNamed(name: String) {
+                tap("Options")
+                tap("Open project…")
+                waitText(name)
+                tap(name)
+                tap("Open")
+            }
+            fun visiblePreview() {
+                rule.waitUntil(15_000) {
+                    rule.onNodeWithContentDescription("Photo collage preview").isDisplayed()
+                }
+            }
+            fun relink() {
+                rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Relink source"))
+                rule.onNodeWithText("Relink source", substring = false).assertIsEnabled().performClick()
+            }
+            fun confirmSource() {
+                rule.onNode(hasText("Use this source", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            }
+
+            openNamed("Intact A")
+            visiblePreview()
             rule.onNodeWithText("Photos", substring = false).performClick()
-            val actions = rule.onNodeWithTag("collage-tile-actions")
-            rule.onNodeWithText("Options").performClick()
-            rule.onNodeWithText("Open project…").performClick()
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Missing B").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithText("Missing B").performClick()
-            rule.onNodeWithText("Open").performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Photo 1 is inaccessible.", substring = true).fetchSemanticsNodes().isNotEmpty()
-            }
+            openNamed("Missing B")
+            waitText("Photo 1 is inaccessible.")
             rule.onNodeWithContentDescription("Photo collage preview").assertDoesNotExist()
-            actions.performScrollToNode(hasText("Relink source"))
-            rule.onNodeWithText("Relink source").performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithText("Confirm original source").fetchSemanticsNodes().isNotEmpty()
-            }
+            relink()
+            waitText("We could not compare the previous source bytes.")
+            rule.onNodeWithText("Confirm tile source", substring = false).assertIsDisplayed()
             rule.runOnIdle {
-                assertEquals("Relink must remain provisional until confirmation", missing, observed.photos.first())
-                assertEquals(valid, observed.photos.last())
+                assertEquals("Relink must remain provisional until confirmation", original, observed)
             }
-            rule.onNode(hasText("Use this source", substring = false) and hasAnyAncestor(isDialog())).performClick()
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
-            }
+            overwrite(changedDuringConfirmation, wrongBytes)
+            assertArrayEquals(wrongBytes, read(changedDuringConfirmation))
+            confirmSource()
+            waitText("The file changed while confirming.")
+            rule.onNodeWithText("Confirm tile source", substring = false).assertDoesNotExist()
+            rule.onNodeWithContentDescription("Photo collage preview").assertDoesNotExist()
             rule.runOnIdle {
-                assertEquals(missing.copy(uri = uri.toString()), observed.photos.first())
-                assertEquals(valid, observed.photos.last())
+                assertEquals(original, observed)
+                picked = adopted
             }
+            relink()
+            waitText("We could not compare the previous source bytes.")
+            rule.runOnIdle { assertEquals(original, observed) }
+            confirmSource()
+            val working = original.copy(photos = listOf(missing.copy(uri = adopted.toString(), sourceIdentity = identity), valid))
+            rule.waitUntil(15_000) { observed == working }
+            visiblePreview()
+            assertArrayEquals(selectedBytes, read(adopted))
+
+            tap("Options")
+            tap("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("Working relink")
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).assertIsEnabled().performClick()
+            waitText("Collage project saved")
+            assertEquals(working, CollageStore.loadNamed(storage, "Working relink")?.content)
+            assertEquals(1, resolver.delete(adopted, null, null))
+            owned.remove(adopted)
+            rule.runOnIdle {
+                observed = CollageDocument()
+                epoch.intValue++
+            }
+            openNamed("Working relink")
+            waitText("Photo 1 is inaccessible.")
+            rule.onNodeWithContentDescription("Photo collage preview").assertDoesNotExist()
+            rule.runOnIdle {
+                assertEquals(working, observed)
+                picked = different
+            }
+            relink()
+            waitText("This file differs from the tile's source.")
+            rule.onNodeWithText("Confirm tile source", substring = false).assertDoesNotExist()
+            rule.runOnIdle {
+                assertEquals(working, observed)
+                picked = exactCopy
+            }
+            relink()
+            waitText("The file matches the tile's source bytes exactly.")
+            rule.runOnIdle { assertEquals(working, observed) }
+            confirmSource()
+            val restored = working.copy(photos = listOf(working.photos.first().copy(uri = exactCopy.toString()), valid))
+            rule.waitUntil(15_000) { observed == restored }
+            visiblePreview()
+
+            assertEquals(originalRecord, CollageStore.loadNamed(storage, "Missing B"))
+            assertEquals(working, CollageStore.loadNamed(storage, "Working relink")?.content)
+            originalFiles.forEach { (file, bytes) -> assertArrayEquals(bytes, file.readBytes()) }
+            assertArrayEquals(wrongBytes, read(changedDuringConfirmation))
+            assertArrayEquals(wrongBytes, read(different))
+            assertArrayEquals(selectedBytes, read(exactCopy))
+            assertArrayEquals(siblingBytes, read(sibling))
         } finally {
             bitmap.recycle()
-            resolver.delete(uri, null, null)
+            owned.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
         }
     }
