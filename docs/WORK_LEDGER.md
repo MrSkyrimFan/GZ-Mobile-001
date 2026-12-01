@@ -1,12 +1,22 @@
 # GZ Editor Pro — single active work ledger
 
-> **Current direction.** PR #96 at `5f5a9fc90dd7` is the current fully engineering-qualified application. The complete candidate and fresh exact merge passed 892 ordinary methods and six external recovery invocations on each Android API. Remaining implementation, physical evidence and the four formal workspace approvals are active. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion).
+> **Current direction.** PR #98 at `542462d809ee` is the current fully engineering-qualified application. The candidate and fresh exact merge passed 894 ordinary methods and six external recovery invocations per Android API. Remaining implementation, physical evidence and four formal workspace approvals are active. [Current qualification](#current-engineering-qualification) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current execution](#next-engineering-action--pre-video-completion).
 
 <a id="current-engineering-qualification"></a>
 
 ## Current integrated application and qualification
 
-### PR #96 exact qualification
+### PR #98 exact qualification
+
+PR #98 merged at `542462d809eef14bb6642b3c2a7c904df44cfea6`. Its candidate `b7660334296c65fa0c9bb2b7033409dd0ff7fd6a` and merge have identical full tree `a0ffae70625a7dff89dd112546e9ed3599080b6a` and app with instrumentation subtree `a07c17ab30e331fc0f1f5ec382959450ed699eed`. Focused qualification passed JVM, app and instrumentation assembly and v2 signing, and both new mounted owner workflows on Android 10 and Android 15. The full candidate reused that signed pair. The exact merge independently rebuilt and signed a fresh pair. Both full runs passed **894/894 ordinary methods with zero skips on each of API 29 and API 35**, preserving all 892 inherited identities. Each API also passed six external seed and reopen invocations across three process-recovery workflows. Sorted ordinary identity SHA-256 is `c29d6848540a867d6ce6b95742412ae0a6410770d63c2364904d8166d26fd3af`. [PR #98](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/98) · [Focused](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46750486886) · [Candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46752486103) · [Exact merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46758268120).
+
+Candidate aggregate `15545951338` SHA-256 `edc86ae8990872961214b815ddd8dcfe61970511183a06c02f4c1c97f80a52f2`. Exact aggregate `15548437984` SHA-256 `3dfc24c7770abfcf46847ff5e50c6082b343db1ccf9ab2b215c235063b790b6f`. The exact signed-input archive `15546677971` has GitHub-recorded digest `sha256:32bcce29e609e32d6f7f496e43ff7af68154317e021548833e2534ea119c6663`. Its manifest and both Android lane receipts agree on app APK SHA-256 `aa55c090b3949f034ad3d6d337cf35eae899ac8ad4a49bcdb9ce3d6025ebbad4` and instrumentation APK SHA-256 `de5f2384a9db98f833dfcb5ade1d15423e2e993a7d65280e45ed0cde7b603d41`, with v2 signer certificate SHA-256 `246746523a1ac8464d18a3270c0ed5a30208f3e1ef055f7cbbe03a37f370e33c`. [Exact aggregate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46758268120/artifacts/15548437984) · [Exact signed inputs](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46758268120/artifacts/15546677971).
+
+Pro Color Range and Luminance now support All matching and Connected on authenticated source photos up to 3,000,000 pixels. The owner workflow retains saved recall, native reopen and exact PNG coverage. Its Grow, Shrink and Feather budget remains bounded at 262,144 pixels. Regular Batch accepts mixed native sRGB and Display P3 PNG16 originals under one explicit output profile. Each input retains its own source identity and profile through a cold retry. [Scoped child evidence](PRE_VIDEO_CHILD_EVIDENCE.md).
+
+Earlier PR #68 handset evidence remains scoped to its recorded package. Physical GIF B2/F03, the earlier measured 15,026 ms GIF Save miss, peak and sustained compositor capacity and four owner workspace approvals remain open. Video follows those approvals. Website readiness precedes Play Console. The integrated handset APK and final GPT-6 Pro handoff remain pending.
+
+### PR #96 historical exact qualification
 
 PR #96 merged at `5f5a9fc90dd7b185b1f668462e9a908bcb07f519` with application and instrumentation subtree `3109623c29eb78c92f77307df7b4e57832d10d3f`. Its candidate `abaae979a47bd3a483ed941b5c6ff530e8bc100c` and the merge have identical application, test and build files. The candidate used its verified focused signed pair. The corrected exact merge passed fresh JVM tests, app and test assembly, and APK v2 signing. Both full runs passed **892/892 ordinary methods with zero skips on each of API 29 and API 35**, plus six external seed and reopen invocations per API across three recovery flows. The sorted method identity SHA-256 is `445e2b58d0eaa1d63b02184483e120045245c86790020c948d1c9947956a77d3`. [Candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46636041655) · [Exact merged qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46640671322).
 
@@ -1515,7 +1525,7 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Advance the next unproved owner-facing Pro Select/Mask child under the completion blueprint. Use targeted checks for changes and reserve the complete suites for the next integrated candidate and exact merge. Preserve all 77 families, source custody and the separate physical and owner gates.
+Advance the next unproved owner-facing Pro Select/Mask child under the completion blueprint, starting with the existing refinement ceiling on larger sampled selections. Use targeted checks for changes and reserve the complete suites for the next integrated candidate and exact merge. Preserve all 77 families, source custody and the separate physical and owner gates.
 
 **Earlier continuation.** Complete the two staged readiness checks in the latest 890-method application wave. Use its exact focused signed pair for the full candidate suite, retain the red receipts, then freshly build and qualify the exact merged application. Preserve the remaining scope and owner gates. [Corrected mounted checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46629394867).
 
