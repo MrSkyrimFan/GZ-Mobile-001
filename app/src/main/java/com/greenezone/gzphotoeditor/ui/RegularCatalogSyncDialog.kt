@@ -37,13 +37,20 @@ internal object CatalogSyncTags {
 @Composable
 internal fun RegularCatalogSyncDialog(
     source: RegularCatalog.Item,
-    candidates: List<RegularCatalog.Item>,
+    catalog: RegularCatalog,
     enabled: Boolean,
     onCancel: () -> Unit,
     onApply: (List<RegularCatalogAdjustments.Anchor>, Set<RegularCatalogAdjustments.Scope>) -> Unit
 ) {
     var scopes by remember(source) { mutableStateOf<Set<RegularCatalogAdjustments.Scope>>(emptySet()) }
     var selected by remember(source) { mutableStateOf<Set<UUID>>(emptySet()) }
+    val sourceAsset = requireNotNull(catalog.sourceAsset(source.sourceAssetId))
+    val candidates = remember(source, catalog) {
+        catalog.query().filter { it.id != source.id }.map { target ->
+            target to RegularCatalogAdjustments.canSync(catalog, source, target)
+        }
+    }
+    val hasCompatible = candidates.any { it.second }
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Sync adjustments") },
@@ -54,16 +61,32 @@ internal fun RegularCatalogSyncDialog(
                     Text("From “${source.metadata.name}” · Select adjustments and catalog photos.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
+                if (sourceAsset.precisionFormat != null) {
+                    item(key = "sync-develop-support") {
+                        Text(if (sourceAsset.png16Profile != null) {
+                            "Choose PNG16 photos with matching source and working profile settings. " +
+                                "White balance and lens edits stay with each photo."
+                        } else {
+                            "Native Sync is available for PNG16 photos."
+                        }, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
                 items(RegularCatalogAdjustments.Scope.entries, key = { CatalogSyncTags.scope(it) }) { scope ->
-                    SyncChoice(scope.label, scope in scopes, enabled, CatalogSyncTags.scope(scope)) { checked ->
+                    val label = if (sourceAsset.png16Profile == null) scope.label else when (scope) {
+                        RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
+                        RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
+                        RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
+                    }
+                    SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->
                         scopes = if (checked) scopes + scope else scopes - scope
                     }
                 }
                 item(key = "sync-photos") {
                     Text("Photos", style = MaterialTheme.typography.titleSmall)
                 }
-                items(candidates, key = { CatalogSyncTags.item(it.id) }) { target ->
-                    SyncChoice(target.metadata.name, target.id in selected, enabled, CatalogSyncTags.item(target.id)) { checked ->
+                items(candidates, key = { CatalogSyncTags.item(it.first.id) }) { (target, compatible) ->
+                    val label = if (compatible) target.metadata.name else "${target.metadata.name} · Incompatible"
+                    SyncChoice(label, target.id in selected, enabled && compatible, CatalogSyncTags.item(target.id)) { checked ->
                         selected = if (checked) selected + target.id else selected - target.id
                     }
                 }
@@ -72,7 +95,8 @@ internal fun RegularCatalogSyncDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val targets = candidates.filter { it.id in selected }.map { RegularCatalogAdjustments.Anchor.of(it) }
+                    val targets = candidates.filter { (target, compatible) -> compatible && target.id in selected }
+                        .map { RegularCatalogAdjustments.Anchor.of(it.first) }
                     onApply(targets, scopes)
                 },
                 enabled = enabled && scopes.isNotEmpty() && selected.isNotEmpty(),
