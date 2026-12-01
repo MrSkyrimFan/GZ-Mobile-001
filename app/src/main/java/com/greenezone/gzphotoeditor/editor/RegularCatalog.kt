@@ -95,11 +95,13 @@ internal class RegularCatalog private constructor(private val state: State) {
         val flag: Flag? = null,
         val requiredTags: Set<String> = emptySet(),
         val favoritesOnly: Boolean = false,
-        val colorLabel: ColorLabel? = null
+        val colorLabel: ColorLabel? = null,
+        val searchText: String = ""
     ) {
         internal fun matches(metadata: Metadata): Boolean = metadata.rating >= minimumRating &&
             (flag == null || metadata.flag == flag) && metadata.tags.containsAll(requiredTags) &&
-            (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel)
+            (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel) &&
+            metadata.matchesSearch(searchText)
     }
 
     data class Collection internal constructor(
@@ -174,8 +176,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         return state.items.values.filter { item ->
             val metadata = item.metadata
             if (!currentFilter.matches(metadata)) return@filter false
-            if (search.isNotEmpty() && !metadata.name.contains(search, ignoreCase = true) &&
-                metadata.tags.none { it.contains(search, ignoreCase = true) }) return@filter false
+            if (!metadata.matchesSearch(search)) return@filter false
             selected?.rule?.matches(metadata) ?: (selected == null || item.id in selected.itemIds)
         }
     }
@@ -571,7 +572,10 @@ internal class RegularCatalog private constructor(private val state: State) {
         private fun normalizedRule(rule: SmartRule): SmartRule? {
             if (rule.minimumRating !in 0..5) return null
             val tags = normalizeTags(rule.requiredTags) ?: return null
-            return rule.copy(requiredTags = tags)
+            val search = rule.searchText
+            if (search.isNotEmpty() && (search.length > MAX_NAME_CHARS || search.any(Char::isISOControl) ||
+                    !Charsets.UTF_8.newEncoder().canEncode(search))) return null
+            return rule.copy(requiredTags = tags, searchText = search.trim())
         }
 
         internal fun normalizeDescription(raw: String): String? {
@@ -610,3 +614,6 @@ internal class RegularCatalog private constructor(private val state: State) {
         private fun <T> freeze(values: Set<T>): Set<T> = Collections.unmodifiableSet(LinkedHashSet(values))
     }
 }
+
+private fun RegularCatalog.Metadata.matchesSearch(text: String): Boolean =
+    text.isEmpty() || name.contains(text, ignoreCase = true) || tags.any { it.contains(text, ignoreCase = true) }

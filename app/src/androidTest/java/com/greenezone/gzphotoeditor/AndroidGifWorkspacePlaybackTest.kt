@@ -180,6 +180,62 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun customRepeatReachesTheActualGifDestinationWithItsOriginalFrameSchedule() {
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-repeat-source-${UUID.randomUUID()}.gif", "image/gif") { out ->
+            val recipe = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false, repeatCount = 2)
+            GifEncoder.write(out, recipe) { i ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[i]) }
+            }
+        }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-repeat-output-${UUID.randomUUID()}.gif", "image/gif") {}
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val original = VideoGifSource.document(context, source)
+            assertEquals(2, original.loopCount)
+            var latest = original
+            show(original, destination) { latest = it }
+            waitFrame(1)
+
+            fun openRepeat() = rule.onNodeWithText("Repeat…").performScrollTo().assertIsEnabled().performClick()
+            openRepeat()
+            rule.onNode(hasSetTextAction()).performTextReplacement("65536")
+            rule.onNodeWithText("Apply repeats").assertIsNotEnabled()
+            rule.onNodeWithText("Cancel").performClick()
+            rule.runOnIdle { assertEquals(original, latest) }
+
+            openRepeat()
+            rule.onNode(hasSetTextAction()).performTextReplacement("4")
+            rule.onNodeWithText("Apply repeats").assertIsEnabled().performClick()
+            val revised = original.copy(repeatCount = 4)
+            rule.runOnIdle { assertEquals(revised, latest) }
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(original, latest) }
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.runOnIdle { assertEquals(revised, latest) }
+            assertEquals(revised, GifStore.decode(GifStore.encode(revised)))
+
+            exportGif()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            val stored = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val repeatBlock = byteArrayOf(0x21, 0xff.toByte(), 0x0b) +
+                "NETSCAPE2.0".toByteArray(Charsets.US_ASCII) + byteArrayOf(3, 1, 4, 0, 0)
+            assertTrue(stored.toString(Charsets.ISO_8859_1).contains(repeatBlock.toString(Charsets.ISO_8859_1)))
+            val reopened = VideoGifSource.document(context, destination)
+            assertEquals(4, reopened.loopCount)
+            assertEquals(listOf(200, 200, 200), GifVideoMath.frameDelaysMs(requireNotNull(reopened.video)))
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)

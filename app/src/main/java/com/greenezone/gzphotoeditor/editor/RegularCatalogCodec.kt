@@ -30,6 +30,7 @@ internal object RegularCatalogCodec {
     private const val PNG16_SOURCE_VERSION = 9
     private const val BAYER_DNG_SOURCE_VERSION = 10
     private const val DISPLAY_P3_PNG16_SOURCE_VERSION = 11
+    private const val SMART_SEARCH_VERSION = 12
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -56,6 +57,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.collections.any { it.rule?.searchText?.isNotEmpty() == true } -> SMART_SEARCH_VERSION
             snapshot.sources.any { it.png16DisplayP3 != null } -> DISPLAY_P3_PNG16_SOURCE_VERSION
             snapshot.sources.any { it.bayerDng != null } -> BAYER_DNG_SOURCE_VERSION
             snapshot.sources.any { it.png16Srgb != null } -> PNG16_SOURCE_VERSION
@@ -171,6 +173,10 @@ internal object RegularCatalogCodec {
                 if (version >= FAVORITES_VERSION) output.writeByte(if (rule.favoritesOnly) 1 else 0)
                 if (version >= COLOR_LABELS_VERSION) output.writeByte(rule.colorLabel?.code ?: 0)
                 output.tags(rule.requiredTags)
+                if (version >= SMART_SEARCH_VERSION) {
+                    output.writeByte(if (rule.searchText.isEmpty()) 0 else 1)
+                    if (rule.searchText.isNotEmpty()) output.text(rule.searchText)
+                }
             }
         }
         if (version >= PHOTO_STACK_VERSION) {
@@ -211,7 +217,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..DISPLAY_P3_PNG16_SOURCE_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..SMART_SEARCH_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -263,7 +269,7 @@ internal object RegularCatalogCodec {
                             bayerDng = RegularCatalog.BayerDng(input.readInt(), input.readInt()))
                     }
                     3 -> {
-                        require(version == DISPLAY_P3_PNG16_SOURCE_VERSION) { "Invalid Catalog source type." }
+                        require(version >= DISPLAY_P3_PNG16_SOURCE_VERSION) { "Invalid Catalog source type." }
                         RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
                             png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                     }
@@ -283,6 +289,9 @@ internal object RegularCatalogCodec {
             val collections = List(count(RegularCatalog.MAX_COLLECTIONS)) { collection() }
             require(version != SMART_COLLECTION_VERSION || collections.any { it.rule != null }) {
                 "Catalog smart collection version has no saved rule."
+            }
+            require(version != SMART_SEARCH_VERSION || collections.any { it.rule?.searchText?.isNotEmpty() == true }) {
+                "Catalog smart search version has no saved text rule."
             }
             if (version == FAVORITES_VERSION) {
                 require(items.any { it.metadata.favorite } || collections.any { it.rule?.favoritesOnly == true }) {
@@ -385,8 +394,16 @@ internal object RegularCatalogCodec {
                     val flag = if (flagCode == 0) null else readFlag(flagCode - 1)
                     val favoritesOnly = version >= FAVORITES_VERSION && readFavorite()
                     val colorLabel = if (version >= COLOR_LABELS_VERSION) readColorLabel() else null
+                    val tags = tags()
+                    val searchText = if (version >= SMART_SEARCH_VERSION) {
+                        when (input.readUnsignedByte()) {
+                            0 -> ""
+                            1 -> text(RegularCatalog.MAX_NAME_CHARS)
+                            else -> throw Malformed("Invalid Catalog smart search presence.")
+                        }
+                    } else ""
                     RegularCatalog.Collection(id, recordVersion, name,
-                        rule = RegularCatalog.SmartRule(rating, flag, tags(), favoritesOnly, colorLabel))
+                        rule = RegularCatalog.SmartRule(rating, flag, tags, favoritesOnly, colorLabel, searchText))
                 }
                 else -> throw Malformed("Unknown catalog collection kind.")
             }

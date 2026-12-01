@@ -274,7 +274,7 @@ object GifStore {
                 aspect = find(GifAspect.entries.toTypedArray(), "aspect", GifAspect.SQUARE),
                 forever = obj.optBoolean("forever", true),
                 repeatCount = if (obj.has("repeatCount")) obj.getInt("repeatCount").also {
-                    if (it !in 1..65535) return null
+                    if (it !in 1..GifMath.MAX_REPEAT_COUNT) return null
                 } else null,
                 edits = if (obj.has("edits")) EditDocumentCodec.decode(obj.getString("edits")) ?: return null
                     else EditDocument(),

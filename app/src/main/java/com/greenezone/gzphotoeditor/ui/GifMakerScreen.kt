@@ -1015,10 +1015,14 @@ private fun GifMakerRouteContent(
         }
         val plan = document.photoPlayback()
         if (plan == null) {
+            var remainingLoops = document.repeatCount ?: 0
             while (playing) {
                 delay(document.delayMs.toLong())
                 if (index >= document.frames.lastIndex) {
-                    if (document.forever) index = 0 else playing = false
+                    if (document.forever || remainingLoops > 0) {
+                        index = 0
+                        if (!document.forever) remainingLoops--
+                    } else playing = false
                 } else index++
             }
         } else {
@@ -1290,12 +1294,13 @@ private fun GifMakerRouteContent(
                                     }
                                 }
                             }
-                            Row(Modifier.padding(start = 10.dp)) {
-                                DockChip("Loop forever", document.forever, enabled = enabled) {
-                                    commit(document.copy(forever = true))
-                                }
-                                DockChip("Play once", !document.forever, enabled = enabled) {
-                                    commit(document.copy(forever = false))
+                            GifOptions {
+                                GifLoopControls(document, enabled) { next ->
+                                    if (custody.current === document && next != document) {
+                                        playing = false
+                                        finishPhotoTiming()
+                                        if (custody.current === document) commit(next)
+                                    }
                                 }
                             }
                         }

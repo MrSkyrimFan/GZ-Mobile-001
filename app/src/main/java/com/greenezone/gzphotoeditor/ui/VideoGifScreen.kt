@@ -928,15 +928,8 @@ internal fun VideoGifScreenContent(
                                                 enabled && GifVideoMath.fitsFrameBudget(ping)) {
                                                 if (custody.current === document) commit(document.copy(video = ping), 0)
                                             }
-                                            DockChip("Play once", document.loopCount == -1, enabled) {
-                                                commit(document.copy(forever = false, repeatCount = null))
-                                            }
-                                            DockChip("Loop forever", document.loopCount == 0, enabled) {
-                                                commit(document.copy(forever = true, repeatCount = null))
-                                            }
-                                            if (clip.loopCount > 0) DockChip("Repeat ${clip.loopCount}×",
-                                                document.loopCount == clip.loopCount, enabled) {
-                                                commit(document.copy(forever = false, repeatCount = clip.loopCount))
+                                            GifLoopControls(document, enabled, clip.loopCount.takeIf { it > 0 }) { next ->
+                                                if (custody.current === document && next != document) commit(next)
                                             }
                                         }
                                     }

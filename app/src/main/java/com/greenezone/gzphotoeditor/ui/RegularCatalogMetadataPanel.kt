@@ -146,10 +146,12 @@ internal fun RegularCatalogSmartCollectionForm(
 ) {
     val rule = initial?.rule ?: RegularCatalog.SmartRule()
     RegularCatalogRuleForm(
-        RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags, rule.favoritesOnly, rule.colorLabel),
+        RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags, rule.favoritesOnly, rule.colorLabel,
+            rule.searchText),
         initial?.name.orEmpty(), onDelete, enabled, onCancel) { name, saved ->
         onSave(checkNotNull(name),
-            RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags, saved.favoritesOnly, saved.colorLabel))
+            RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags, saved.favoritesOnly, saved.colorLabel,
+                saved.searchText))
     }
 }
 
@@ -194,18 +196,18 @@ private fun RegularCatalogRuleForm(
                     OutlinedTextField(name, { if (it.length <= RegularCatalog.MAX_NAME_CHARS) name = it },
                         modifier = Modifier.fillMaxWidth().testTag("regular-catalog-smart-name"),
                         enabled = enabled, label = { Text("Collection name") }, singleLine = true)
-                } else {
-                    OutlinedTextField(
-                        value = searchText,
-                        onValueChange = { value ->
-                            if (value.length <= RegularCatalog.MAX_NAME_CHARS && value.none(Char::isISOControl)) {
-                                searchText = value
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("regular-catalog-search"),
-                        enabled = enabled, label = { Text("Search names or tags") }, singleLine = true
-                    )
                 }
+                val searchTag = if (smart) "regular-catalog-smart-search" else "regular-catalog-search"
+                OutlinedTextField(
+                    value = searchText,
+                    onValueChange = { value ->
+                        if (value.length <= RegularCatalog.MAX_NAME_CHARS && value.none(Char::isISOControl)) {
+                            searchText = value
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().testTag(searchTag),
+                    enabled = enabled, label = { Text("Search names or tags") }, singleLine = true
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     CatalogChoice("Minimum", minimum, (0..5).toList(),
                         { if (it == 0) "Any rating" else ratingLabel(it) },

@@ -227,6 +227,51 @@ class AndroidU1CollageGifCommandTest {
             }
         }
 
+    @Test fun photoSequenceCanSetFiniteRepeatsAndPlayOnceClearsTheCount() =
+        withCollageTestImage(rule.activity) { source ->
+            isolated { storage, mounted ->
+                val original = GifDocument(frames = List(2) { source.toString() }, delayMs = 800)
+                val current = mutableStateOf(original)
+                val session = mutableStateOf(GifWorkspaceSession())
+                val originalBytes = bytes(source)
+                rule.setContent {
+                    if (mounted.value) Workspace(storage) {
+                        GifMakerScreenContent(current.value, { current.value = it }, {}, {},
+                            session.value, { session.value = it })
+                    }
+                }
+                tapText("Timing")
+                rule.onNodeWithText("Repeat…").performScrollTo().assertIsEnabled().performClick()
+                rule.onNode(hasSetTextAction()).performTextReplacement("3")
+                tapText("Apply repeats")
+                val repeated = original.copy(forever = false, repeatCount = 3)
+                awaitDocument(current, repeated)
+                assertEquals(repeated, GifStore.decode(GifStore.encode(current.value)))
+
+                tapText("Photos")
+                rule.onNodeWithText("Photo 1").performScrollTo().performClick()
+                tapText("▶ Play")
+                val second = hasText("Photo 2") and isSelected()
+                val first = hasText("Photo 1") and isSelected()
+                rule.waitUntil(15_000) { rule.onAllNodes(second).fetchSemanticsNodes().isNotEmpty() }
+                rule.waitUntil(15_000) { rule.onAllNodes(first).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNodeWithText("Pause").assertIsDisplayed()
+                waitText("▶ Play")
+                rule.onNodeWithText("Photo 2").assertIsSelected()
+
+                tapText("Timing")
+                tapText("Play once")
+                val once = original.copy(forever = false)
+                awaitDocument(current, once)
+                assertEquals(-1, current.value.loopCount)
+                tapHistory("Undo")
+                awaitDocument(current, repeated)
+                tapHistory("Redo")
+                awaitDocument(current, once)
+                assertArrayEquals(originalBytes, bytes(source))
+            }
+        }
+
     @Test fun importedGifResetUsesSourceTimingAndDeleteKeepsStagedExportAndRejectsLateDestination() =
         withCollageTestImage(rule.activity) { destination ->
             val source = animatedGif()

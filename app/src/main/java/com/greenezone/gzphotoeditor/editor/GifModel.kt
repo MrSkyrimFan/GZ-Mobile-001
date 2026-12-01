@@ -58,6 +58,7 @@ typealias GifHistory = GifUndoStack<GifDocument>
 
 object GifMath {
     const val MAX_FRAMES = 20
+    const val MAX_REPEAT_COUNT = 65_535
     fun valid(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 2)
 
     internal fun validForRecovery(doc: GifDocument): Boolean = valid(doc, minimumPhotos = 0)
