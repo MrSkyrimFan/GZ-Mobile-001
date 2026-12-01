@@ -164,6 +164,17 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
     internal fun groupEffectStack(id: String, stack: ProEffectStack?): ProLayerTree? =
         editGroup(id) { it.copy(effectStack = stack) }
 
+    internal fun replaceGroupEffectStacks(stacks: Map<String, ProEffectStack>): ProLayerTree? {
+        if (stacks.isEmpty() || !stacks.keys.all(::canEdit)) return null
+        return change(stacks.keys) { siblings ->
+            siblings.map { node ->
+                val stack = stacks[node.id] ?: return@map node
+                val group = node as? ProLayerNode.Group ?: return@change null
+                group.copy(effectStack = stack)
+            }
+        }
+    }
+
     fun canPassThrough(id: String): Boolean {
         val (siblings, index) = findInSiblings(id) ?: return false
         val group = siblings[index] as? ProLayerNode.Group ?: return false

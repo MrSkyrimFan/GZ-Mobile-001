@@ -3580,7 +3580,8 @@ internal fun ProWorkspaceScreenContent(
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
-        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names, groupTarget = group != null)
+        val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
+        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names, groupTarget = groupTargets)
         val state = ProEffectActionState(target, initial)
         effectActionState = state
         actionLibraryOperation(state) { initial.copy(entries = actionLibrary.read()) }
@@ -3667,8 +3668,10 @@ internal fun ProWorkspaceScreenContent(
                         if (hierarchy != null) grouping = hierarchy.copy(
                             original = result.document, editable = editableHierarchy(result.document)
                         )
+                        val targetType = if (plan.action.pattern.scope == ProEffectScope.GROUP_OUTPUT) "group" else "layer"
+                        val targetLabel = if (plan.changedCount == 1) targetType else "${targetType}s"
                         notice = target.group?.let { "Action applied to ${it.name}." }
-                            ?: "Action applied to ${plan.changedCount} ${if (plan.changedCount == 1) "layer" else "layers"}."
+                            ?: "Action applied to ${plan.changedCount} $targetLabel."
                     }
                 }
             }

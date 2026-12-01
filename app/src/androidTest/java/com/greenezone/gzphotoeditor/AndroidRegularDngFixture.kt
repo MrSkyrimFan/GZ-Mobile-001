@@ -497,6 +497,9 @@ internal class RegularDngWorkspace(
     fun nef(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "nef", "image/x-nikon-nef", bytes)
 
+    fun lensCalibration(role: String, bytes: ByteArray): Uri =
+        create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "json", "application/json", bytes)
+
     fun cr2(role: String, bytes: ByteArray): Uri =
         create(MediaStore.Downloads.EXTERNAL_CONTENT_URI, role, "cr2", "image/x-canon-cr2", bytes)
 
@@ -558,7 +561,7 @@ internal fun escapedFileProviderAlias(resolver: ContentResolver, original: Uri):
     return alias
 }
 
-internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL }
+internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL, LENS_CALIBRATION }
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -574,6 +577,14 @@ internal class RegularDngEditor(
         compose.onNodeWithText(command, substring = false).performScrollTo().assertIsDisplayed().performClick()
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.NEF) }
+    }
+
+    fun chooseLensCalibration(uri: Uri) {
+        val openCalibration = compose.onNodeWithText("Open calibration…", substring = false)
+        compose.waitUntil(15_000) { openCalibration.isDisplayed() }
+        openCalibration.assertIsEnabled().performTouchInput { click(center) }
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.LENS_CALIBRATION) }
     }
 
     fun openCanonCr2(uri: Uri?, eos450d: Boolean = false) =
@@ -916,6 +927,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                         RegularFixtureInput.HDR_PQ
                     } else if (mimeTypes.toList() == listOf("image/*", "application/octet-stream")) {
                         RegularFixtureInput.PACKAGE_ORIGINAL
+                    } else if ("application/json" in mimeTypes) {
+                        assertEquals(listOf("application/json", "text/plain", "application/octet-stream"), mimeTypes.toList())
+                        RegularFixtureInput.LENS_CALIBRATION
                     } else if ("image/x-adobe-dng" in mimeTypes || "image/dng" in mimeTypes) {
                         dngLaunches++
                         RegularFixtureInput.DNG

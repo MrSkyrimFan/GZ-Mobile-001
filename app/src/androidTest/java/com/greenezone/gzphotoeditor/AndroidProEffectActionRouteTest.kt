@@ -580,6 +580,110 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun savedGroupActionAppliesAtomicallyToSelectedSiblingGroups() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-sibling-group-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val redUri = source(owned, Color.RED)
+            val greenUri = source(owned, Color.GREEN)
+            val originalSources = owned.associateWith(::bytes)
+            val red = image(301, "Red child", redUri, .25f, .375f)
+            val green = image(302, "Green child", greenUri, .75f, .375f)
+            val marker = ProLayer("", kind = ProLayerKind.SHAPE, name = "Blue child", layerId = id(303),
+                x = .5f, y = .15f, scale = .5f, edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(width = .25f, height = .25f, color = Color.BLUE, filled = true)))))
+            val originalInvert = ProEffectInstance(id(321), ProPixelEffect.INVERT)
+            val left = ProLayerNode.Group(id(311), "Left group", listOf(ProLayerNode.Layer(id(301))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(311)), listOf(originalInvert)))
+            val right = ProLayerNode.Group(id(312), "Right group", listOf(ProLayerNode.Layer(id(302))))
+            val readout = ProLayerNode.Group(id(313), "Readout group", listOf(ProLayerNode.Layer(id(303))),
+                compositing = ProGroupCompositing.PASS_THROUGH)
+            val starting = ProDocument(listOf(red, green, marker), background = ProBackground.TRANSPARENT,
+                canvasSize = ProPixelSize(64, 64), layerTree = ProLayerTree(listOf(left, right, readout)))
+            val sourceName = "Sibling effects source"
+            assertTrue(ProStore.save(storage, sourceName, starting))
+            val namedOriginal = requireNotNull(ProStore.loadNamed(storage, sourceName))
+            val action = ProActionLibrary(folder).save("Invert groups",
+                ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT, listOf(ProPortableEffect.from(originalInvert))))
+            val work = Work(starting)
+            route = work
+            mount(work, storage)
+            option("Open project…")
+            touch(sourceName, scroll = true)
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef == namedOriginal.project }
+            val before = rule.runOnIdle { work.document.value to work.session.value.history }
+            assertEquals(starting, before.first)
+            assertEquals(listOf(Color.CYAN, Color.GREEN, Color.BLUE), samples(storage, before.first))
+
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            listOf(left, right, readout).forEach { tag("pro-group-${it.id}") }
+            fun review() {
+                tag("pro-effect-actions-multi")
+                waitText("Saved actions")
+                tag("pro-effect-action-${action.id}")
+            }
+            review()
+            waitText("Readout group must use Isolated compositing for saved actions.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            assertEquals(before, rule.runOnIdle { work.document.value to work.session.value.history })
+            touch("Close")
+            tag("pro-group-${readout.id}")
+            review()
+            waitText("Replace ordered effects on 1 of 2 selected groups.")
+            tag("pro-effect-action-mode-append")
+            waitText("Append ordered effects to 2 of 2 selected groups.")
+            waitText("Left group · 1 → 2 effects")
+            waitText("Right group · 0 → 1 effects")
+            assertEquals(before, rule.runOnIdle { work.document.value to work.session.value.history })
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 groups.")
+
+            val (applied, appliedHistory) = rule.runOnIdle { work.document.value to work.session.value.history }
+            assertEquals(before.second.undo.size + 1, appliedHistory.undo.size)
+            assertEquals(before.first, appliedHistory.undo.last().document)
+            assertTrue(appliedHistory.redo.isEmpty())
+            assertEquals(starting.layers, applied.layers)
+            val result = requireNotNull(applied.layerTree)
+            val newLeft = result.node(left.id) as ProLayerNode.Group
+            val newRight = result.node(right.id) as ProLayerNode.Group
+            assertEquals(left, newLeft.copy(effectStack = left.effectStack))
+            assertEquals(right, newRight.copy(effectStack = null))
+            assertEquals(readout, result.node(readout.id))
+            val leftEffects = requireNotNull(newLeft.effectStack).effects
+            val rightEffect = requireNotNull(newRight.effectStack).effects.single()
+            assertEquals(originalInvert, leftEffects.first())
+            assertEquals(action.pattern.effects.single(), ProPortableEffect.from(leftEffects.last()))
+            assertEquals(action.pattern.effects.single(), ProPortableEffect.from(rightEffect))
+            assertEquals(3, listOf(originalInvert.id, leftEffects.last().id, rightEffect.id).distinct().size)
+            assertEquals(listOf(Color.RED, Color.MAGENTA, Color.BLUE), samples(storage, applied))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == starting }
+            assertEquals(listOf(Color.CYAN, Color.GREEN, Color.BLUE), samples(storage, work.document.value))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+            assertEquals(listOf(Color.RED, Color.MAGENTA, Color.BLUE), samples(storage, work.document.value))
+            val reopened = requireNotNull(ProStore.decode(ProStore.encode(applied)))
+            assertEquals(applied, reopened)
+            assertEquals(listOf(Color.RED, Color.MAGENTA, Color.BLUE), samples(storage, reopened))
+            assertEquals(namedOriginal, ProStore.loadNamed(storage, sourceName))
+            originalSources.forEach { (uri, content) -> assertArrayEquals(content, bytes(uri)) }
+        } finally {
+            route?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun appendSamples(storage: Context, document: ProDocument): List<Int> {
         val image = ProRaster.renderBoundSources(storage, document, 64, 64, preview = false)
         try {
