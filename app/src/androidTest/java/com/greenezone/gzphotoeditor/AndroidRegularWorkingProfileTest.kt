@@ -1,12 +1,15 @@
 package com.greenezone.gzphotoeditor
 
 import android.graphics.Color
+import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -218,8 +221,15 @@ class AndroidRegularWorkingProfileTest {
     }
 
     private fun selectTool(label: String) {
-        compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText(label))
-        compose.onNodeWithText(label, substring = false).assertIsEnabled().performClick()
+        val tools = compose.onNodeWithTag("regular-develop-tools")
+        val deadline = SystemClock.elapsedRealtime() + 15_000L
+        // The durable TIFF owner can appear before the visible Develop controls finish mounting.
+        compose.waitUntil(15_000) { tools.isDisplayed() }
+        val match = hasText(label, substring = false)
+        tools.performScrollToNode(match)
+        val tool = compose.onNode(match and isEnabled())
+        compose.waitUntil((deadline - SystemClock.elapsedRealtime()).coerceAtLeast(1L)) { tool.isDisplayed() }
+        tool.assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun chooseProfile(label: String) {

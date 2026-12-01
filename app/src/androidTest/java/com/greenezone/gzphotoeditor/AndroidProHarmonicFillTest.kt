@@ -95,9 +95,10 @@ class AndroidProHarmonicFillTest {
             }
             composed = true
             rule.openProTool("Repair")
-            rule.onNodeWithTag("pro-fill-from-edges").performScrollTo().assertIsEnabled()
+            rule.onNodeWithTag("pro-fill-from-edges").performScrollTo().assertIsDisplayed().assertIsEnabled()
                 .performTouchInput { click(center) }
-            rule.onNodeWithTag("pro-canvas").performTouchInput { click(center) }
+            rule.onNodeWithText("Fill from edges · ${initial.layers.single().name}", substring = false).assertExists()
+            awaitEditableCanvas().performTouchInput { click(center) }
             waitText("Filled from nearby edges.")
             val edited = rule.runOnIdle {
                 assertEquals(1, session.value.history.undo.size)
@@ -247,7 +248,6 @@ class AndroidProHarmonicFillTest {
             }
             composed = true
 
-            fun editableCanvas() = rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
             fun tag(value: String) = rule.onNodeWithTag(value).performScrollTo().assertIsDisplayed()
                 .assertIsEnabled().performTouchInput { click(center) }
             fun awaitReady(value: String) = rule.waitUntil(15_000) {
@@ -255,8 +255,7 @@ class AndroidProHarmonicFillTest {
             }
             fun marks() = live.value.layers.single().authoredClone?.recipe?.operations.orEmpty()
             fun fill(x: Int, count: Int) {
-                rule.waitUntil(15_000) { editableCanvas().fetchSemanticsNodes().isNotEmpty() }
-                rule.onNodeWithTag("pro-canvas").performTouchInput {
+                awaitEditableCanvas().performTouchInput {
                     val scale = minOf(width, height).toFloat() / size.width
                     click(center + Offset((x + .5f - size.width / 2f) * scale, .5f * scale))
                 }
@@ -383,6 +382,12 @@ class AndroidProHarmonicFillTest {
         assertEquals(size.width, image.width)
         assertEquals(size.height, image.height)
         return IntArray(size.pixelCount.toInt()).also { image.getPixels(it, 0, size.width, 0, 0, size.width, size.height) }
+    }
+
+    private fun awaitEditableCanvas(): SemanticsNodeInteraction {
+        val editable = hasTestTag("pro-canvas") and hasContentDescription("Pro editable composition", substring = false)
+        rule.waitUntil(15_000) { rule.onAllNodes(editable).fetchSemanticsNodes().isNotEmpty() }
+        return rule.onNode(editable).assertIsDisplayed()
     }
 
     private fun tapHistory(label: String) {
