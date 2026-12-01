@@ -359,6 +359,66 @@ class AndroidProCubicPathCodecTest {
     }
 
     @Test
+    fun booleanGradientWireRequiresBothRecordsAndTheVersion82Envelope() {
+        fun literal(kind: ProCubicBooleanKind) = golden().put("version", 6).apply {
+            contour(this, 1).put("closed", true)
+            val undashed = stroke(this).apply { remove("dash") }
+            put("style", JSONObject().put("fillRule", "EVEN_ODD")
+                .put("gradient", JSONObject().put("startArgb", -65536).put("endArgb", -16776961).put("angle", 90))
+                .put("stroke", undashed))
+            put("boolean", JSONObject().put("kind", kind.name).put("first", id(3)).put("second", id(4)))
+        }
+        val gradient = ProBackdropGradient(0xffff0000.toInt(), 0xff0000ff.toInt(), 90)
+        val oldNativeVersions = listOf(67, 68, 70, 70)
+        for ((index, kind) in ProCubicBooleanKind.entries.withIndex()) {
+            val raw = literal(kind)
+            val path = ProCubicPathCodec.decode(raw, id(2), allowBooleanGradient = true)
+            assertEquals(ProCubicBoolean(kind, id(3), id(4)), path.booleanOperation)
+            assertEquals(gradient, path.style.gradientFill)
+            assertNull(path.style.fillArgb)
+            assertEquals(ProCubicPathWireBudget(id(1), 2, 4, hasBooleanGradient = true),
+                ProCubicPathCodec.validateBudget(raw, id(2), allowBooleanGradient = true))
+            assertEquals(raw.toString(), ProCubicPathCodec.encode(path).toString())
+            assertInvalid {
+                ProCubicPathCodec.decode(raw, id(2), allowGradientFill = true, allowDifference = true,
+                    allowUnion = true, allowOverlap = true)
+            }
+            val layer = ProLayer("", name = "Gradient Boolean", kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = path)
+            val document = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64))
+            val wire = ProStore.encode(document)
+            assertEquals(82, JSONObject(wire).getInt("version"))
+            assertEquals(document, ProStore.decode(wire))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 81).toString()))
+
+            val solid = requireNotNull(path.withStyle(path.style.copy(gradientFill = null, fillArgb = -65536)))
+            val legacy = ProStore.encode(document.copy(layers = listOf(layer.copy(cubicPath = solid))))
+            assertEquals(oldNativeVersions[index], JSONObject(legacy).getInt("version"))
+            assertEquals(legacy, ProStore.encode(requireNotNull(ProStore.decode(legacy))))
+            assertNull(ProStore.decode(JSONObject(legacy).put("version", 82).toString()))
+
+            val ordinary = requireNotNull(path.clearBoolean())
+            val ordinaryWire = ProStore.encode(document.copy(layers = listOf(layer.copy(cubicPath = ordinary))))
+            assertEquals(41, JSONObject(ordinaryWire).getInt("version"))
+            assertEquals(ordinaryWire, ProStore.encode(requireNotNull(ProStore.decode(ordinaryWire))))
+        }
+        fun reject(change: (JSONObject) -> Unit) {
+            val raw = literal(ProCubicBooleanKind.INTERSECT).also(change)
+            assertInvalid { ProCubicPathCodec.validateBudget(raw, id(2), allowBooleanGradient = true) }
+            assertInvalid { ProCubicPathCodec.decode(raw, id(2), allowBooleanGradient = true) }
+        }
+        reject { it.remove("boolean") }
+        reject { style(it).remove("gradient") }
+        reject { style(it).put("fill", -1) }
+        reject { stroke(it).put("dash", stroke(golden()).getJSONObject("dash")) }
+        reject { contour(it, 1).put("closed", false) }
+        reject { it.getJSONObject("boolean").put("kind", "MASK") }
+        reject { it.getJSONObject("boolean").put("second", id(3)) }
+        reject { it.getJSONObject("boolean").put("first", id(4)).put("second", id(3)) }
+        reject { it.getJSONObject("boolean").put("unknown", true) }
+    }
+
+    @Test
     fun overlapWireRequiresVersion70AndPreservesPreviousCubicAndGroupRecords() {
         fun literal(kind: String) = golden().put("version", 5).apply {
             contour(this, 1).put("closed", true)

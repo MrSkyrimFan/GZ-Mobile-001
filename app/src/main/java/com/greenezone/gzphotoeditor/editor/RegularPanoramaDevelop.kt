@@ -77,15 +77,15 @@ internal object RegularPanoramaDevelop {
 
     fun reblend(
         retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, checkActive: () -> Unit = {}
-    ): Prepared = reblend(retained, shots, featherPixels, null, checkActive)
+    ): Prepared = reblend(retained, shots, featherPixels, emptyList(), checkActive)
 
-    /** Verifies the same adopted inputs and renders only the selected manual translation. */
+    /** Applies manual translations together against the same verified adopted inputs. */
     fun reblend(
-        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placement: Placement?,
+        retained: RegularPanoramaSource, shots: List<Shot>, featherPixels: Int, placements: List<Placement>,
         checkActive: () -> Unit = {}
     ): Prepared {
         val previous = retained.recipe
-        val recipe = revisedRecipe(previous, featherPixels, placement)
+        val recipe = revisedRecipe(previous, featherPixels, placements)
         require(recipe.feather != previous.feather || recipe.inputs != previous.inputs) {
             "Change a shot position or the seam feather before previewing."
         }
@@ -98,19 +98,24 @@ internal object RegularPanoramaDevelop {
     }
 
     fun revisedRecipe(
-        previous: RegularPanoramaSource.Recipe, featherPixels: Int, placement: Placement?
+        previous: RegularPanoramaSource.Recipe, featherPixels: Int, placements: List<Placement>
     ): RegularPanoramaSource.Recipe {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
-        if (placement == null) return RegularPanoramaSource.Recipe(
+        if (placements.isEmpty()) return RegularPanoramaSource.Recipe(
             previous.direction, previous.overlapGuide, previous.bounds, featherPixels, previous.inputs
         )
-        require(placement.shotIndex in 1 until previous.inputs.size) { "The reference shot stays fixed." }
-        val edge = RegularPanoramaSource.MAX_EDGE
-        require(placement.position.x in -edge..edge && placement.position.y in -edge..edge) {
-            "That shot position exceeds the panorama edge limit."
+        require(placements.size < previous.inputs.size && placements.map { it.shotIndex }.distinct().size == placements.size) {
+            "Use one position per panorama shot."
         }
+        val edge = RegularPanoramaSource.MAX_EDGE
         val inputs = previous.inputs.toMutableList()
-        inputs[placement.shotIndex] = inputs[placement.shotIndex].copy(position = placement.position)
+        for (placement in placements) {
+            require(placement.shotIndex in 1 until previous.inputs.size) { "The reference shot stays fixed." }
+            require(placement.position.x in -edge..edge && placement.position.y in -edge..edge) {
+                "That shot position exceeds the panorama edge limit."
+            }
+            inputs[placement.shotIndex] = inputs[placement.shotIndex].copy(position = placement.position)
+        }
         val first = inputs.first().identity
         require(inputs.zipWithNext().all { (a, b) ->
             val shift = RegularPanoramaSource.Position(b.position.x - a.position.x, b.position.y - a.position.y)
