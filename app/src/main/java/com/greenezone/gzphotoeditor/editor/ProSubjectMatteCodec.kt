@@ -21,7 +21,6 @@ data class ProSubjectMatte(
         require(defringe == null || atNativeResolution)
         require(opacity == null || atNativeResolution && mask.hasFractionalCoverage)
         require(refinement == null || atNativeResolution)
-        require(!usesExtendedCoverage || (defringe == null && refinement == null))
     }
 }
 
@@ -113,7 +112,7 @@ internal object ProSubjectMatteCodec {
         require(!defringe || allowDefringe)
         require(!opacity || allowOpacity)
         require(!refinement || allowRefinement)
-        require(!extended || (allowExtendedCoverage && !defringe && !refinement && !json.has("alpha")))
+        require(!extended || (allowExtendedCoverage && !json.has("alpha")))
         require(version == when {
             extended -> NATIVE_COVERAGE_VERSION
             refinement -> REFINEMENT_VERSION

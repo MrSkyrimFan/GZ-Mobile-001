@@ -14,9 +14,10 @@ data class ProSubjectMatteRefinement(val operation: ProSubjectMatteOperation, va
         val size = master.sampleSize
         require(size == master.basis.source.size)
         checkActive()
-        return ProSubjectMask.restore(master.basis, size, refineSubjectCoverage(
-            size, master.copySamples(), this, checkActive
-        ))
+        val extended = !validSubjectSampleSize(master.basis, size)
+        val coverage = refineSubjectCoverage(size, master.copySamples(), this, extended, checkActive)
+        return if (extended) ProSubjectMask.restoreExtended(master.basis, size, coverage)
+        else ProSubjectMask.restore(master.basis, size, coverage)
     }
 
     companion object {
@@ -29,9 +30,11 @@ internal fun refineSubjectCoverage(
     size: ProPixelSize,
     original: ByteArray,
     refinement: ProSubjectMatteRefinement,
+    allowExtended: Boolean = false,
     checkActive: () -> Unit = {}
 ): ByteArray {
-    require(size.edge <= ProSubjectExtraction.MAX_EDGE && size.pixelCount <= ProSubjectExtraction.MAX_PIXELS)
+    require(if (allowExtended) ProSubjectNativeWire.supports(size)
+        else size.edge <= ProSubjectExtraction.MAX_EDGE && size.pixelCount <= ProSubjectExtraction.MAX_PIXELS)
     require(original.size.toLong() == size.pixelCount)
     checkActive()
     val kind = when (refinement.operation) {

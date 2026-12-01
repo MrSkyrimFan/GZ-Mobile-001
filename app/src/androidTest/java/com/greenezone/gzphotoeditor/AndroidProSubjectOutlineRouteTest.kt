@@ -309,6 +309,28 @@ class AndroidProSubjectOutlineRouteTest {
                 assertEquals(0, Color.alpha(decoded.getPixel(390, 520)))
             } finally { decoded.recycle() }
 
+            rule.openProTool("Subject")
+            waitEnabled("pro-subject-matte-refine-open", 30_000)
+            tag("pro-subject-matte-refine-open")
+            tag("pro-subject-matte-refine-feather")
+            waitEnabled("pro-subject-matte-refine-apply", 30_000)
+            tag("pro-subject-matte-refine-apply")
+            val feather = ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 1)
+            rule.waitUntil(20_000) {
+                work.document.value.layers.single().paintedMask?.subject?.refinement == feather
+            }
+            waitEnabled("pro-subject-defringe-open", 30_000)
+            tag("pro-subject-defringe-open")
+            waitEnabled("pro-subject-defringe-apply", 30_000)
+            tag("pro-subject-defringe-apply")
+            val cleanup = ProSubjectDefringe()
+            rule.waitUntil(20_000) {
+                work.document.value.layers.single().paintedMask?.subject?.defringe == cleanup
+            }
+            val refined = rule.runOnIdle { work.document.value }
+            assertEquals(correctedMask.copy(subject = matte.copy(refinement = feather, defringe = cleanup)),
+                refined.layers.single().paintedMask)
+            assertEquals(refined, ProStore.decode(ProStore.encode(refined)))
             assertEquals(saved, ProStore.loadNamed(storage, name))
             assertArrayEquals(original, bytes(input))
         } finally {

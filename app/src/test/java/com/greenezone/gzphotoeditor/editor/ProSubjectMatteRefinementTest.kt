@@ -41,6 +41,27 @@ class ProSubjectMatteRefinementTest {
         assertArrayEquals(before, source)
     }
 
+    @Test fun extendedSourceRefinesOriginalCoverageAtTwoTileSeams() {
+        val size = ProPixelSize(1_024, 768)
+        val basis = ProSubjectBasis("80000000-0000-4000-8000-000000000001",
+            "80000000-0000-4000-8000-000000000002", ProMaskSourceRef("a".repeat(64), 1L, size))
+        val source = ByteArray(size.pixelCount.toInt())
+        source[127 + 128 * size.width] = 255.toByte()
+        val matte = ProSubjectMask.restoreExtended(basis, size, source)
+
+        val feathered = ProSubjectMatteRefinement(ProSubjectMatteOperation.FEATHER, 2).apply(matte) {}
+        assertEquals(28, feathered.coverageAt(127, 128))
+        assertEquals(19, feathered.coverageAt(128, 128))
+        assertEquals(13, feathered.coverageAt(128, 127))
+        assertEquals(0, feathered.coverageAt(130, 128))
+
+        val grown = ProSubjectMatteRefinement(ProSubjectMatteOperation.GROW, 2).apply(matte) {}
+        assertEquals(255, grown.coverageAt(129, 128))
+        assertEquals(0, grown.coverageAt(129, 127))
+        assertEquals(255, matte.coverageAt(127, 128))
+        assertEquals(0, matte.coverageAt(128, 128))
+    }
+
     @Test fun cancelledOrOversizedWorkDoesNotWriteOriginalCoverage() {
         val size = ProPixelSize(259, 129)
         val source = ByteArray(size.pixelCount.toInt()) { (it and 255).toByte() }

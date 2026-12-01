@@ -4929,8 +4929,7 @@ internal fun ProWorkspaceScreenContent(
             subjectBackgroundLayerId != null || hasUnappliedSubjectGuides()) return
         val painted = frame.owner.layer.paintedMask ?: return
         val subject = painted.subject?.takeIf {
-            painted.enabled && it.atNativeResolution &&
-                (if (refining) !it.usesExtendedCoverage else it.mask.hasFractionalCoverage)
+            painted.enabled && it.atNativeResolution && (refining || it.mask.hasFractionalCoverage)
         } ?: return
         subjectOpacityEdit = ProSubjectOpacityEdit(frame.owner, subject.opacity,
             refining = refining, refinement = subject.refinement)
@@ -5008,9 +5007,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         val painted = frame.owner.layer.paintedMask ?: return
-        val subject = painted.subject?.takeIf {
-            painted.enabled && it.atNativeResolution && !it.usesExtendedCoverage
-        } ?: return
+        val subject = painted.subject?.takeIf { painted.enabled && it.atNativeResolution } ?: return
         subjectDefringe = ProSubjectDefringeEdit(frame.owner, subject.defringe ?: ProSubjectDefringe())
     }
 
@@ -5751,8 +5748,7 @@ internal fun ProWorkspaceScreenContent(
                 if (!ownsSubjectTask(frame, token) || subjectResult !== matte || subjectGuidance != matte.guidance) {
                     return@launch
                 }
-                val previousCleanup = if (matte.usesExtendedCoverage) null
-                else frame.owner.layer.paintedMask?.subject?.defringe
+                val previousCleanup = frame.owner.layer.paintedMask?.subject?.defringe
                 val next = withEditedLayer(frame.owner, subjectLayer(frame, matte.copy(defringe = previousCleanup)))
                 if (matte.usesExtendedCoverage && next != frame.owner.document) {
                     try {
@@ -8050,15 +8046,11 @@ internal fun ProWorkspaceScreenContent(
                                     val frame = visibleSubjectFrame
                                     if (frame != null && active.paintedMask?.enabled == true &&
                                         active.paintedMask.subject?.atNativeResolution == true) {
-                                        if (active.paintedMask.subject?.usesExtendedCoverage == true) {
-                                            Text("Use Mask to refine the edges of this larger cutout.", color = EditorMuted)
-                                        } else {
-                                            ProOpenSubjectDefringe(available && subjectPreviewReady && subjectTask == null &&
-                                                subjectStroke == null) { openSubjectDefringe(frame) }
-                                            ProOpenSubjectMatteRefinement(
-                                                available && subjectPreviewReady && subjectTask == null && subjectStroke == null
-                                            ) { openSubjectOpacity(frame, refining = true) }
-                                        }
+                                        ProOpenSubjectDefringe(available && subjectPreviewReady && subjectTask == null &&
+                                            subjectStroke == null) { openSubjectDefringe(frame) }
+                                        ProOpenSubjectMatteRefinement(
+                                            available && subjectPreviewReady && subjectTask == null && subjectStroke == null
+                                        ) { openSubjectOpacity(frame, refining = true) }
                                         if (active.paintedMask.subject?.mask?.hasFractionalCoverage == true) {
                                             ProOpenSubjectOpacity(available && subjectPreviewReady && subjectTask == null &&
                                                 subjectStroke == null) { openSubjectOpacity(frame) }
