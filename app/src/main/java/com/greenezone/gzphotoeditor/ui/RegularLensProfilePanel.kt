@@ -104,7 +104,9 @@ internal fun RegularLensProfilePanel(access: RegularLensProfileAccess, enabled: 
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Pinhole OpenCV JSON · Original photo dimensions",
+        val grid = target?.source
+        Text(if (grid == null) "Pinhole OpenCV JSON"
+            else "Pinhole OpenCV JSON · ${grid.width} × ${grid.height} photo grid",
             style = MaterialTheme.typography.bodySmall)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             DockChip("Open calibration…", false, enabled && target != null && !loading && requested == null) {

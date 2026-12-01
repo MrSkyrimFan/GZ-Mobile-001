@@ -192,7 +192,7 @@ internal fun ProCubicPathPanel(
     val nodeLimit = if (path.booleanOperation == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_BOOLEAN_NODES
     val canBeginBoolean = path.contours.size in 1..2 && path.contours.all { it.closed } &&
         nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES &&
-        path.style.gradientFill == null && path.style.stroke?.dash == null
+        (path.booleanOperation != null || path.style.gradientFill == null) && path.style.stroke?.dash == null
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -299,7 +299,7 @@ internal fun ProCubicPathPanel(
                 .testTag("pro-cubic-fill-color"), onClick = {
                 if (onBeginStyle()) styleTool = ProCubicStyleTool.SOLID_FILL
             }) { Text("Solid fill color…") }
-            TextButton(enabled = enabled && possibleFill && path.booleanOperation == null,
+            TextButton(enabled = enabled && possibleFill,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-gradient-fill"), onClick = {
                     if (onBeginStyle()) styleTool = ProCubicStyleTool.GRADIENT
                 }) { Text(if (startColor == null) "Gradient fill…" else "Edit gradient fill…") }

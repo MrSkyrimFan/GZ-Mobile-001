@@ -2925,9 +2925,20 @@ internal fun ProWorkspaceScreenContent(
         if (commit(latestDocument.withLayerTree(next))) finishedOutput = false
     }
 
+    fun ownsMaskPlacement(owner: ProLayerEditOwner, mask: ProPaintedMask): Boolean =
+        ownsDocumentDeck() && section == ProSection.MASK && maskTarget == ProEditableMaskTarget.MASK &&
+            ownsLayerEdit(owner) && owner.layer.paintedMask === mask && maskStroke == null
+
+    fun moveFixedMask(owner: ProLayerEditOwner, mask: ProPaintedMask, x: Float, y: Float) {
+        if (!ownsMaskPlacement(owner, mask)) return
+        val changed = mask.withFixedPosition(owner.layer, owner.document.canvasAspectRatio, x, y) ?: return
+        if (changed != mask && commit(withEditedLayer(owner, owner.layer.copy(paintedMask = changed)))) {
+            notice = "Mask position applied."
+        }
+    }
+
     fun changeMaskAttachment(owner: ProLayerEditOwner, mask: ProPaintedMask, linked: Boolean?) {
-        if (!ownsDocumentDeck() || section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK ||
-            !ownsLayerEdit(owner) || owner.layer.paintedMask !== mask || maskStroke != null) return
+        if (!ownsMaskPlacement(owner, mask)) return
         val changed = if (linked == null) mask.copy(attachment = null)
             else mask.withPhotoLink(owner.layer, owner.document.canvasAspectRatio, linked)
         if (changed == null) {
@@ -3569,7 +3580,8 @@ internal fun ProWorkspaceScreenContent(
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
-        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names, groupTarget = group != null)
+        val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
+        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names, groupTarget = groupTargets)
         val state = ProEffectActionState(target, initial)
         effectActionState = state
         actionLibraryOperation(state) { initial.copy(entries = actionLibrary.read()) }
@@ -3656,8 +3668,10 @@ internal fun ProWorkspaceScreenContent(
                         if (hierarchy != null) grouping = hierarchy.copy(
                             original = result.document, editable = editableHierarchy(result.document)
                         )
+                        val targetType = if (plan.action.pattern.scope == ProEffectScope.GROUP_OUTPUT) "group" else "layer"
+                        val targetLabel = if (plan.changedCount == 1) targetType else "${targetType}s"
                         notice = target.group?.let { "Action applied to ${it.name}." }
-                            ?: "Action applied to ${plan.changedCount} ${if (plan.changedCount == 1) "layer" else "layers"}."
+                            ?: "Action applied to ${plan.changedCount} $targetLabel."
                     }
                 }
             }
@@ -8103,6 +8117,10 @@ internal fun ProWorkspaceScreenContent(
                                     } else null,
                                     onResetPlacement = if (placementOwner != null && placementMask != null && placementMask.attachment != null) {
                                         { changeMaskAttachment(placementOwner, placementMask, null) }
+                                    } else null,
+                                    onSetFixedPosition = if (canPlace && placementOwner != null &&
+                                        placementMask != null && placementMask.attachment?.linked == false) {
+                                        { x, y -> moveFixedMask(placementOwner, placementMask, x, y) }
                                     } else null,
                                     onEditCorrections = if (placementMask?.coverage?.strokes?.isNotEmpty() == true) {
                                         { openMaskCorrectionReview(active) }

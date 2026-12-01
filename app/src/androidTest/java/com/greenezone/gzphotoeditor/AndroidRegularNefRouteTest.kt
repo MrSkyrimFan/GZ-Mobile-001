@@ -4,8 +4,15 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -162,10 +169,127 @@ class AndroidRegularNefRouteTest {
         }
     }
 
+    @Test fun d1hNativeLensCalibrationSurvivesUndoNamedReopenAndExportsTheMappedRawPixels() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val original = instrumentation.context.assets.open("raw_samples/nikon_d1h_raw_pixls_5364.nef")
+            .use { it.readBytes() }
+        val digest = sha256(original)
+        assertEquals(RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12.sampleSha256, digest)
+        val identity = RegularPrecisionSource.Identity(digest, original.size.toLong(), WIDTH, HEIGHT)
+        val profileBytes = d1hCalibration(WIDTH, HEIGHT)
+        val wrongGrid = d1hCalibration(2012, 1324)
+        val sentinel = byteArrayOf(15, 35, 55, 75)
+        val project = "Nikon D1H optical grid"
+
+        RegularDngWorkspace(instrumentation.targetContext).use { fixture ->
+            val source = fixture.nef("optical-source-d1h", original)
+            val calibration = fixture.lensCalibration("d1h-calibration", profileBytes)
+            val wrongCalibration = fixture.lensCalibration("d1h-uncropped-sensor-calibration", wrongGrid)
+            val destination = fixture.png("d1h-calibrated-output", sentinel)
+            lateinit var saved: NativeRegularState
+
+            fixture.withEditor(compose) { editor ->
+                editor.openNef(source)
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                editor.setExposure(.5f, "+0.50")
+                val before = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == .5f }
+                val tools = compose.onNodeWithTag("regular-develop-tools")
+                compose.waitUntil(15_000) { tools.isDisplayed() }
+                val lens = hasText("Lens calibration", substring = false)
+                tools.performScrollToNode(lens)
+                val lensChip = compose.onNode(lens and isEnabled())
+                compose.waitUntil(15_000) { lensChip.isDisplayed() }
+                lensChip.performClick()
+                editor.waitText("Pinhole OpenCV JSON · 2000 × 1312 photo grid")
+
+                editor.chooseLensCalibration(wrongCalibration)
+                editor.waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                compose.onNodeWithText("Apply calibration", substring = false).assertDoesNotExist()
+                assertEquals(before, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                editor.chooseLensCalibration(calibration)
+                editor.waitText("Apply lens calibration?")
+                compose.onNodeWithText("Apply calibration", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val edited = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.precisionLens.calibrationProfile != null
+                }
+                val optics = requireNotNull(edited.document.precisionLens.calibrationProfile)
+                assertEquals(sha256(profileBytes), optics.sha256)
+                assertEquals(identity, edited.precision)
+                assertEquals(before.document, edited.document.copy(
+                    precisionLens = edited.document.precisionLens.copy(calibrationProfile = null)
+                ))
+                assertEquals(before.history.undo + before.document, edited.history.undo)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == before.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == edited.document }
+
+                editor.saveProject(project)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(source, named.content.image)
+                assertEquals(edited.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId &&
+                    it.savedRef == named.project && it.document == edited.document }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.awaitRecreatedPrecisionPhoto()
+                editor.openProject(project, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.document == saved.document && it.uri == source }
+                assertEquals(RegularPrecisionFormat.NIKON_D1H_NEF, reopened.precisionFormat)
+                assertEquals(identity, reopened.precision)
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(destination) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(reopened.precisionFormat, request.precisionFormat)
+                    assertEquals(identity, request.precision)
+                    assertEquals(reopened.document, request.edits)
+                    assertArrayEquals(sentinel, fixture.read(destination))
+                }
+                compose.waitUntil(60_000) {
+                    compose.onAllNodesWithText("Saved 2000 × 1312 · 16-bit PNG", substring = true)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                // The independent pinhole map fixes (999,653), pulls (1500,500) at (1492,503),
+                // and samples above the source at (0,0). RGB values come from the existing
+                // independent +0.50 EV witness for this exact original.
+                assertPixels(fixture.read(destination), listOf(
+                    Pixel(999, 653, intArrayOf(58240, 45336, 35021)),
+                    Pixel(1492, 503, intArrayOf(65535, 64042, 58767)),
+                    Pixel(0, 0, intArrayOf(0, 0, 0))
+                ))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+            }
+            assertArrayEquals(original, fixture.read(source))
+            assertArrayEquals(profileBytes, fixture.read(calibration))
+            assertArrayEquals(wrongGrid, fixture.read(wrongCalibration))
+        }
+    }
+
+    private fun d1hCalibration(width: Int, height: Int): ByteArray = """
+        {
+          "image_width": $width,
+          "image_height": $height,
+          "camera_model": "pinhole",
+          "camera_matrix": {"rows": 3, "cols": 3, "dt": "d",
+              "data": [1000, 0, 999, 0, 656, 653, 0, 0, 1]},
+          "distortion_coefficients": {"rows": 1, "cols": 5, "dt": "d",
+              "data": [0, 0, -0.006764203075152703, 0.008286022571356442, 0]}
+        }
+    """.trimIndent().toByteArray(Charsets.UTF_8)
+
+    private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
     private data class Pixel(val x: Int, val y: Int, val rgb: IntArray)
 
-    private fun assertPixels(bytes: ByteArray) {
-        val samples = listOf(
+    private fun assertPixels(bytes: ByteArray, probes: List<Pixel> = listOf(
             Pixel(0, 0, intArrayOf(11991, 12375, 10186)),
             Pixel(999, 653, intArrayOf(58240, 45336, 35021)),
             Pixel(1000, 654, intArrayOf(56889, 44457, 35693)),
@@ -173,7 +297,9 @@ class AndroidRegularNefRouteTest {
             Pixel(1999, 1311, intArrayOf(57329, 56733, 54311)),
             Pixel(1500, 500, intArrayOf(65535, 64042, 58767)),
             Pixel(1700, 550, intArrayOf(61916, 59522, 54832))
-        ).groupBy(Pixel::y)
+        )
+    ) {
+        val samples = probes.groupBy(Pixel::y)
         val compressed = ByteArrayOutputStream()
         DataInputStream(bytes.inputStream()).use { input ->
             val signature = ByteArray(8).also(input::readFully)

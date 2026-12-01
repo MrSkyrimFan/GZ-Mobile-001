@@ -286,22 +286,8 @@ class AndroidProCubicPathGestureTest {
     }
 
     @Test fun mixingASolidFillChangesOnlyTheEditableBooleanPathColor() = withWork { work, owned ->
-        val size = ProPixelSize(EDGE, EDGE)
-        fun id(n: Int) = "cf439100-0000-4000-8000-" + n.toString().padStart(12, '0')
-        fun rectangle(index: Int, near: Int, far: Int): ProCubicContour {
-            val corners = listOf(near to near, far to near, far to far, near to far)
-            return ProCubicContour(id(index), true, corners.mapIndexed { node, (x, y) ->
-                ProCubicNode(id(index * 10 + node), ProGeometryPoint(x.toDouble() / EDGE, y.toDouble() / EDGE))
-            })
-        }
-        val outer = rectangle(3, 16, 112)
-        val inner = rectangle(4, 48, 80)
-        val path = ProCubicPath(id(2), id(1), size, listOf(outer, inner),
-            ProVectorStyle(fillArgb = Color.RED, stroke = ProVectorStroke(Color.GREEN, 2.0)),
-            ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, outer.id, inner.id))
-        val layer = ProLayer("", name = "Solid path", scale = (1.0 / .65).toFloat(), kind = ProLayerKind.SHAPE,
-            layerId = id(1), cubicPath = path)
-        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val initial = solidCutoutFixture("Solid path")
+        val path = requireNotNull(initial.layers.single().cubicPath)
         val sourceName = "Original solid cutout"
         val sourceNative = ProStore.encode(initial)
         assertEquals(67, JSONObject(sourceNative).getInt("version"))
@@ -368,6 +354,93 @@ class AndroidProCubicPathGestureTest {
             work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
         }
         assertArrayEquals(png, export(work, owned, chooseFormat = true))
+    }
+
+    @Test fun gradientFillKeepsAnEditableBooleanCutoutThroughExportAndNamedReopen() = withWork { work, owned ->
+        val initial = solidCutoutFixture("Gradient cutout")
+        val path = requireNotNull(initial.layers.single().cubicPath)
+        val sourceName = "Original gradient cutout"
+        val sourceNative = ProStore.encode(initial)
+        assertEquals(67, JSONObject(sourceNative).getInt("version"))
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Shapes")
+        val before = snapshot(work)
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-vertical")
+        tag("pro-gradient-cancel")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-vertical")
+        tag("pro-gradient-end")
+        tag("pro-gradient-color")
+        text("Mix color", scroll = true)
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("0000FF")
+        text("Use color")
+        assertEquals(before.document, snapshot(work).document)
+        tag("pro-gradient-apply")
+        val gradient = ProBackdropGradient(Color.RED, Color.BLUE, 90)
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath?.style?.gradientFill == gradient }
+        val authored = snapshot(work)
+        assertCheckpoint(before, authored)
+        assertEquals(path.withStyle(path.style.copy(fillArgb = null, gradientFill = gradient)), authored.path)
+        tag("pro-cubic-difference-open")
+        tag("pro-cubic-difference-cancel")
+        assertEquals(authored.document, snapshot(work).document)
+        assertEquals(authored.session.history, snapshot(work).session.history)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+
+        // The cutout's retained outer bounds are y=16..112. These output pixel centers
+        // sample three points on the red-to-blue ramp well away from both outlines.
+        val png = export(work, owned, chooseFormat = true)
+        for ((y, red, blue) in listOf(Triple(24, 232, 23), Triple(64, 126, 129), Triple(104, 20, 235))) {
+            val actual = png[y * EDGE + 32]
+            assertEquals(255, Color.alpha(actual))
+            assertTrue("Red at y=$y", kotlin.math.abs(Color.red(actual) - red) <= 2)
+            assertEquals(0, Color.green(actual))
+            assertTrue("Blue at y=$y", kotlin.math.abs(Color.blue(actual) - blue) <= 2)
+        }
+        assertEquals(0, png[64 * EDGE + 64])
+        assertEquals(Color.GREEN, png[64 * EDGE + 16])
+        assertEquals(0, png[8 * EDGE + 8])
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        assertEquals(82, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        val original = requireNotNull(ProStore.loadNamed(work.context, sourceName))
+        assertEquals(sourceNative, ProStore.encode(original.content.document))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+        rule.openProTool("Shapes")
+        val reopened = snapshot(work)
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-horizontal")
+        tag("pro-gradient-cancel")
+        assertEquals(reopened.document, snapshot(work).document)
+        assertEquals(reopened.session.history, snapshot(work).session.history)
     }
 
     @Test fun subtractingTwoRectanglesMakesAnEditableHoleAndKeepsUnrelatedLayers() = withWork { work, owned ->
@@ -1198,6 +1271,25 @@ class AndroidProCubicPathGestureTest {
                 center + Offset((x1 - .5f) * .65f * edge, (y1 - .5f) * .65f * edge),
                 durationMillis = 420)
         }
+    }
+
+    private fun solidCutoutFixture(layerName: String): ProDocument {
+        val size = ProPixelSize(EDGE, EDGE)
+        fun id(n: Int) = "cf439100-0000-4000-8000-" + n.toString().padStart(12, '0')
+        fun rectangle(index: Int, near: Int, far: Int): ProCubicContour {
+            val corners = listOf(near to near, far to near, far to far, near to far)
+            return ProCubicContour(id(index), true, corners.mapIndexed { node, (x, y) ->
+                ProCubicNode(id(index * 10 + node), ProGeometryPoint(x.toDouble() / EDGE, y.toDouble() / EDGE))
+            })
+        }
+        val outer = rectangle(3, 16, 112)
+        val inner = rectangle(4, 48, 80)
+        val path = ProCubicPath(id(2), id(1), size, listOf(outer, inner),
+            ProVectorStyle(fillArgb = Color.RED, stroke = ProVectorStroke(Color.GREEN, 2.0)),
+            ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, outer.id, inner.id))
+        val layer = ProLayer("", name = layerName, scale = (1.0 / .65).toFloat(), kind = ProLayerKind.SHAPE,
+            layerId = id(1), cubicPath = path)
+        return ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
     }
 
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }

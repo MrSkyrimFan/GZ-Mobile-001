@@ -101,7 +101,12 @@ internal fun ProEffectActionDialog(
                         Text("Remove ${selection.name} from Saved actions?")
                     }
                     else -> {
-                        Text((if (model.groupTarget) "Group · " else "Targets · ") + model.targetNames.joinToString(", "))
+                        val targetLabel = when {
+                            !model.groupTarget -> "Targets"
+                            model.targetNames.size == 1 -> "Group"
+                            else -> "Groups"
+                        }
+                        Text("$targetLabel · ${model.targetNames.joinToString(", ")}")
                         if (model.capture != null) {
                             TextButton(
                                 onClick = { onEvent(ProEffectActionEvent.StartSave) },
@@ -198,13 +203,15 @@ private fun ProEffectActionReview(model: ProEffectActionDialogModel, onEvent: (P
         is ProActionPreflight.Declined -> Text(preflight.message)
         is ProActionPreflight.Ready -> {
             val plan = preflight.plan
-            if (plan.changedCount == 0) Text(if (model.groupTarget) "This group already uses these ordered effects."
-                else "These layers already use these ordered effects.")
+            val targetType = if (model.groupTarget) "groups" else "layers"
+            val oneGroup = model.groupTarget && plan.targets.size == 1
+            if (plan.changedCount == 0) Text(if (oneGroup) "This group already uses these ordered effects."
+                else "These $targetType already use these ordered effects.")
             else {
                 val verb = if (plan.mode == ProEffectActionMode.APPEND) "Append" else "Replace"
                 val link = if (plan.mode == ProEffectActionMode.APPEND) "to" else "on"
-                Text(if (model.groupTarget) "$verb ordered effects $link the selected group."
-                    else "$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected layers.")
+                Text(if (oneGroup) "$verb ordered effects $link the selected group."
+                    else "$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected $targetType.")
                 for (target in plan.targets.filter { it.changes }) {
                     Text("${target.name} · ${target.existingCount} → ${target.resultingCount} effects")
                 }

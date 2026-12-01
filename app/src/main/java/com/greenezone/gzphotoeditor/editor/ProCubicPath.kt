@@ -141,7 +141,7 @@ class ProCubicPath(
                 require(contours[0].id == booleanOperation.firstContourId &&
                     contours[1].id == booleanOperation.secondContourId)
             }
-            require(style.gradientFill == null && style.stroke?.dash == null)
+            require(style.stroke?.dash == null)
         }
         val seen = mutableSetOf(id, layerId)
         for (contour in contours) {
@@ -150,6 +150,7 @@ class ProCubicPath(
     }
 
     val contours: List<ProCubicContour> = immutableVectorList(contours)
+    internal val hasBooleanGradient: Boolean get() = booleanOperation != null && style.gradientFill != null
 
     internal val controlBounds: ProGeometryBounds
     internal val controlLengthPx: Double
