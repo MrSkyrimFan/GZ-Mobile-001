@@ -796,6 +796,165 @@ class AndroidRegularBatchOwnerAtScaleTest {
         nativeCatalogBatchRefusalAndColdRetry(displayP3 = true, p3Original = true)
     }
 
+    @Test fun mixedNativeCatalogPng16UsesOneOutputProfileAndColdRetriesWithoutTouchingEitherOriginal() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-batch-mixed-png16-").toFile()
+        try {
+            Fixture().use { fixture ->
+                val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(profile))
+                val originals = listOf(batchRgba16Fixture(), independentlyPackedDisplayP3Png16(profile))
+                val authority = context.packageName + ".hdrmerge"
+                val names = listOf("Mixed sRGB", "Mixed P3")
+                val sourceUris = originals.mapIndexed { index, bytes ->
+                    val file = File(folder, "source-$index.png").apply { writeBytes(bytes) }
+                    FileProvider.getUriForFile(context, authority, file)
+                }
+                val outputUris = names.indices.map { index ->
+                    val file = File(folder, "output-$index.png").apply { check(createNewFile()) }
+                    FileProvider.getUriForFile(context, authority, file)
+                }
+                val otherOriginalAlias = escapedFileProviderAlias(fixture.resolver, sourceUris[1])
+                val firstFolder = Uri.parse("content://$authority/tree/mixed-first")
+                val secondFolder = Uri.parse("content://$authority/tree/mixed-fresh")
+                val refusal = AtomicReference<String?>()
+                val documents = object : RegularBatchDocuments {
+                    override fun persistScope(tree: Uri) = requireScope(tree)
+                    override fun requireScope(tree: Uri) { check(tree == firstFolder || tree == secondFolder) }
+
+                    override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
+                        val tree = Uri.parse(plan.scopeUri)
+                        requireScope(tree)
+                        check(plan.nativePng16 && plan.displayP3Png && plan.mime == "image/png")
+                        val index = names.indexOf(plan.stem)
+                        check(index >= 0)
+                        beforeCreate()
+                        val target = if (index == 0 && tree == firstFolder) otherOriginalAlias else outputUris[index]
+                        return RegularBatchExport.Destination(plan.scopeUri, target.toString(), "$authority:${tree.lastPathSegment}:$index")
+                    }
+
+                    override fun write(target: RegularBatchExport.Destination): OutputStream =
+                        error("Native PNG16 must use the protected descriptor writer.")
+
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream =
+                        try {
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                        } catch (failure: IOException) {
+                            refusal.set(failure.message)
+                            throw failure
+                        }
+
+                    override fun read(target: RegularBatchExport.Destination) =
+                        requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                }
+                val sources = sourceUris.mapIndexed { index, uri ->
+                    val bytes = originals[index]
+                    RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong(),
+                        png16Srgb = if (index == 0) RegularCatalog.Png16Srgb(3, 2) else null,
+                        png16DisplayP3 = if (index == 1) RegularCatalog.Png16DisplayP3(3, 2) else null)
+                }
+                val itemIds = List(sources.size) { UUID.randomUUID() }
+                val recipe = EditDocument(grade = Grade(exposure = -1f))
+                val catalog = sources.foldIndexed(RegularCatalog.empty()) { index, current, source ->
+                    (current.importOriginal(source, itemIds[index], UUID.randomUUID(), names[index], recipe)
+                        as RegularCatalog.Update.Accepted).catalog
+                }
+                assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+                val runner: (Context) -> RegularBatchRunner = { storage -> RegularBatchRunner(storage, documents) }
+
+                val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch()
+                    tap("Select all shown")
+                    compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
+                    val precision = await("16-bit Display P3 PNG")
+                    if (!precision.isDisplayed()) precision.performScrollTo()
+                    precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
+                    tap("Choose output folder…")
+                    deliver(picker, firstFolder)
+                    await("1 of 2 verified", 60_000).assertIsDisplayed()
+                    await("Retry in a different folder…").assertIsEnabled()
+                    requireNotNull(runner(fixture.storage).active()).job
+                }
+
+                assertEquals("The batch destination is no longer empty. It was left untouched.", refusal.get())
+                for (index in sources.indices) assertArrayEquals(originals[index], fixture.read(sourceUris[index]))
+                assertEquals(0, fixture.read(outputUris[0]).size)
+                val frozen = itemIds.map { id -> paused.items.single { it.id == id } }
+                val attempted = frozen[0].outputs.single()
+                val priorPublication = frozen[1].outputs.single()
+                assertEquals(Phase.UNCERTAIN, attempted.phase)
+                assertEquals(otherOriginalAlias.toString(), attempted.currentAttempt?.destination?.uri)
+                assertEquals(Phase.VERIFIED, priorPublication.phase)
+                val alreadyWritten = fixture.read(outputUris[1])
+                for (index in frozen.indices) {
+                    assertEquals(sources[index], frozen[index].source)
+                    assertEquals(recipe, frozen[index].document())
+                    assertEquals(RegularBatchExport.StagePixelSize(3, 2), frozen[index].outputs.single().stage?.pixelSize)
+                }
+
+                val journal = File(fixture.storage.filesDir,
+                    "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+                DataInputStream(journal.inputStream()).use { wire ->
+                    assertEquals(0x475a424a, wire.readInt())
+                    assertEquals(10, wire.readUnsignedShort())
+                }
+                assertEquals(paused.snapshot, journal.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
+                val latest = snapshot(fixture.catalogStore)
+                val changedItem = requireNotNull(latest.catalog.item(itemIds[0]))
+                val changed = (latest.catalog.edit(changedItem.id, changedItem.version, UUID.randomUUID(), EditDocument())
+                    as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(latest.identity, changed) is RegularCatalogStore.Result.Ok)
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch()
+                    await("1 of 2 verified").assertIsDisplayed()
+                    assertEquals(paused.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                    tap("Retry in a different folder…")
+                    deliver(picker, secondFolder)
+                    await("2 of 2 verified", 60_000).assertIsDisplayed()
+                }
+
+                val completed = requireNotNull(runner(fixture.storage).active()).job
+                assertEquals(paused.jobId, completed.jobId)
+                val outputs = frozen.map { earlier ->
+                    val item = completed.items.single { it.id == earlier.id }
+                    assertEquals(earlier.source, item.source)
+                    assertEquals(earlier.revisionId, item.revisionId)
+                    assertEquals(earlier.recipe, item.recipe)
+                    val output = item.outputs.single()
+                    assertEquals(earlier.outputs.single().plan, output.plan)
+                    assertEquals(earlier.outputs.single().stage, output.stage)
+                    assertEquals(Phase.VERIFIED, output.phase)
+                    output
+                }
+                assertEquals(priorPublication, outputs[1])
+                assertEquals(attempted.currentAttempt, outputs[0].attempts.first())
+                assertEquals(2, outputs[0].attempts.size)
+                val delivered = outputUris.map(fixture::read)
+                for (index in outputs.indices) {
+                    val publication = requireNotNull(outputs[index].publication)
+                    assertEquals(outputUris[index].toString(), publication.destination.uri)
+                    assertEquals(RegularBatchExport.Bytes(sha256(delivered[index]), delivered[index].size.toLong()),
+                        publication.independentlyRead)
+                    assertArrayEquals(originals[index], fixture.read(sourceUris[index]))
+                }
+                assertArrayEquals(alreadyWritten, delivered[1])
+                assertNativeBatchPng16Delivery(delivered[0], displayP3 = true, bayerDng = false)
+                assertNativeP3InputFirstSample(independentlyReadProfilePng16(delivered[1], profile),
+                    intArrayOf(33557, 16326, 8086))
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     private suspend fun nativeCatalogBatchRefusalAndColdRetry(
         displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false
     ) {

@@ -68,7 +68,8 @@ class ProColorRangeMask internal constructor(
 
     companion object {
         internal const val MAX_PICKS = 8
-        internal const val MAX_DOCUMENT_PIXELS = 1_048_576L
+        internal const val LEGACY_MAX_DOCUMENT_PIXELS = 1_048_576L
+        internal const val MAX_DOCUMENT_PIXELS = 3_000_000L
         private const val LINEAR_SCALE = 65_535
         private val linearSrgb = IntArray(256) { code ->
             val srgb = code / 255.0
@@ -76,8 +77,9 @@ class ProColorRangeMask internal constructor(
             (linear * LINEAR_SCALE).roundToInt()
         }
 
-        internal fun supports(size: ProPixelSize): Boolean =
-            size.pixelCount <= ProSampledSelection.MAX_SOURCE_PIXELS &&
+        internal fun supports(size: ProPixelSize, allowLargeSource: Boolean = true): Boolean =
+            size.pixelCount <= (if (allowLargeSource) ProSampledSelection.MAX_COLOR_RANGE_PIXELS
+                else ProSampledSelection.MAX_SOURCE_PIXELS) &&
                 size.width <= ProSelectionTile.MAX_WIDTH && size.height <= ProSelectionTile.MAX_WIDTH
 
         internal fun byteCount(size: ProPixelSize): Int = ((size.pixelCount + 7L) / 8L).toInt()
@@ -89,7 +91,7 @@ class ProColorRangeMask internal constructor(
         ): ProColorRangeMask {
             require(supports(size) && argb.size.toLong() == size.pixelCount)
             require(picks.size in 1..MAX_PICKS && picks.first().operation == ProColorRangeOperation.ADD)
-            val domain = ProSampledSelectionDomain(size.width, size.height)
+            val domain = ProSampledSelectionDomain(size.width, size.height, allowLargeColorRange = true)
             val target = ByteArray(byteCount(size))
             val rowsPerTile = minOf(size.height, ProSelectionTile.MAX_HEIGHT, ProSelectionTile.MAX_PIXELS / size.width)
             val block = ByteArray(size.width * rowsPerTile)

@@ -27,10 +27,13 @@ internal object ProColorRangeCodec {
     fun hasSetOperations(json: JSONObject): Boolean =
         exactInteger(json.get("version"), LEGACY_VERSION..SET_OPERATIONS_VERSION) == SET_OPERATIONS_VERSION
 
-    fun validateBudget(json: JSONObject, size: ProPixelSize, allowSetOperations: Boolean = false): Long {
+    fun validateBudget(
+        json: JSONObject, size: ProPixelSize,
+        allowSetOperations: Boolean = false, allowLargeSource: Boolean = false
+    ): Long {
         val extended = hasSetOperations(json)
         val schema = if (extended) keys + "inverted" else keys
-        require(ProColorRangeMask.supports(size) && (!extended || allowSetOperations) &&
+        require(ProColorRangeMask.supports(size, allowLargeSource) && (!extended || allowSetOperations) &&
             json.keys().asSequence().toSet() == schema)
         val inverted = extended && (json.get("inverted") as Boolean)
         exactInteger(json.get("tolerance"), 0..100)

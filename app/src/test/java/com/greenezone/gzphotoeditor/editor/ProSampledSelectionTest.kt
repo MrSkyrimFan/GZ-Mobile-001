@@ -134,6 +134,38 @@ class ProSampledSelectionTest {
             selection, ProSelectionTile(5, 6, -2048, 10))
     }
 
+    @Test fun colorRangeDomainKeepsNearFullConnectedAndGlobalCoverageAtThreeMegapixels() {
+        val width = 2_000
+        val height = 1_500
+        val domain = ProSampledSelectionDomain(width, height, allowLargeColorRange = true)
+        assertEquals(ProSampledSelection.MAX_COLOR_RANGE_PIXELS, domain.size)
+        assertThrows(IllegalArgumentException::class.java) {
+            ProSampledSelectionDomain(width, height + 1, allowLargeColorRange = true)
+        }
+
+        val seed = rgba(40, 40, 40, 255)
+        val packed = seed.packed()
+        val barrier = width - 2
+        fun select(mode: ProSampledSelectionMode) = ProSampledSelection.build(
+            domain, 255, seedAt(domain, seed), 0, LUMINANCE, mode
+        ) { tile, pixels ->
+            for (row in 0 until tile.height) {
+                val start = row * tile.width
+                pixels.fill(packed, start, start + tile.width)
+                pixels[start + barrier] = 0L
+            }
+        }
+
+        val right = ProSelectionTile(3, 2, width - 3, height - 2)
+        val connected = select(CONTIGUOUS)
+        assertEquals(barrier * height, connected.selectedPixels)
+        assertCoverage(intArrayOf(255, 0, 0, 255, 0, 0), connected, right)
+
+        val global = select(GLOBAL)
+        assertEquals((width - 1) * height, global.selectedPixels)
+        assertCoverage(intArrayOf(255, 0, 255, 255, 0, 255), global, right)
+    }
+
     @Test fun unsignedScaleAndSignedCoordinateLimitsAreExact() {
         val max = ProSampledSelectionSample.MAX_SCALE
         val first = rgba(max, max, max, max)
