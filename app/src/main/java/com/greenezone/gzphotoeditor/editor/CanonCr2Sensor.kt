@@ -32,7 +32,9 @@ internal enum class CanonCr2Layout(
     EOS_40D("Canon EOS 40D", 16 * 1024 * 1024, 3944, 2622, 40, 23, 3888, 2592,
         14, 1, 1952, 1992, 692, 0x3f),
     EOS_30D("Canon EOS 30D", 16 * 1024 * 1024, 3596, 2360, 84, 19, 3504, 2336,
-        12, 1, 1798, 1798, 796, 0x3f, makerNoteLimit = 80 * 1024L);
+        12, 1, 1798, 1798, 796, 0x3f, makerNoteLimit = 80 * 1024L),
+    EOS_1000D("Canon EOS 1000D", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
+        12, 1, 1964, 1984, 1227, 0x3f);
 
     val exactScan = DngLosslessJpeg.ScanLayout(
         sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
@@ -75,6 +77,9 @@ internal class CanonCr2Sensor private constructor(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_450D -> RegularRawCameraCapability.CANON_EOS_450D_LOSSLESS_14.writeDemosaicedCameraRow(
+                y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
+            )
+            CanonCr2Layout.EOS_1000D -> RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12.writeDemosaicedCameraRow(
                 y, left, count, target, redGain, blueGain, ::calibratedSample, { it }, checkActive
             )
         }
@@ -157,7 +162,7 @@ internal class CanonCr2Sensor private constructor(
             val blue = color(layout.asShotWord + 3)
             if (green !in 1..8192 || red.toDouble() / green !in .125..8.0 || blue.toDouble() / green !in .125..8.0)
                 throw CanonCr2Unsupported("This CR2 white balance is outside the supported calibration.")
-            val (black, white) = when (layout) {
+            val (metadataBlack, white) = when (layout) {
                 CanonCr2Layout.EOS_350D -> listOf(255, 255, 255, 255) to 4095
                 CanonCr2Layout.EOS_400D, CanonCr2Layout.EOS_30D -> {
                     if (color(0) != 1) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
@@ -180,8 +185,15 @@ internal class CanonCr2Sensor private constructor(
                         throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
                     (0x2b4..0x2b7).map(::color) to color(0x2b8)
                 }
+                CanonCr2Layout.EOS_1000D -> {
+                    if (color(0) != 5) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
+                    // This 12-bit scan does not use the 14-bit-scale levels in ColorData4.
+                    null to RegularRawCameraCapability.CANON_EOS_1000D_LOSSLESS_12.whiteLevel
+                }
             }
-            if (white !in 1..((1 shl layout.bitsPerSample) - 1) || black.any { it !in 0 until white })
+            if (white !in 1..((1 shl layout.bitsPerSample) - 1) || metadataBlack?.any { it !in 0 until white } == true)
                 throw CanonCr2Malformed("The Canon CR2 black and white calibration is invalid.")
 
             val raw = tiff.directory(rawOffset.toLong(), length)
@@ -204,8 +216,35 @@ internal class CanonCr2Sensor private constructor(
             checkActive()
             val samples = DngLosslessJpeg.decodeStrip(bytes, start, count.toInt(),
                 layout.sensorWidth, layout.sensorHeight, layout.bitsPerSample, layout.exactScan, checkActive)
+            val black = metadataBlack ?: eos1000dMaskedBlack(samples, layout, checkActive)
+            if (black.any { it !in 0 until white })
+                throw CanonCr2Malformed("The Canon CR2 black and white calibration is invalid.")
             return CanonCr2Sensor(sha, length.toLong(), layout,
                 listOf(green.toDouble() / red, 1.0, green.toDouble() / blue), black, white, samples)
+        }
+
+        private fun eos1000dMaskedBlack(
+            samples: ShortArray, layout: CanonCr2Layout, checkActive: () -> Unit
+        ): List<Int> {
+            // RawSpeed identifies the first 41 sensor columns as masked. They are in the first verified slice.
+            val bins = Array(4) { IntArray(1 shl layout.bitsPerSample) }
+            val counts = IntArray(4)
+            for (y in layout.cropTop until layout.cropTop + layout.outputHeight) {
+                checkActive()
+                val row = y * layout.sliceWidth
+                for (x in 0 until 41) {
+                    val site = (y and 1) * 2 + (x and 1)
+                    bins[site][samples[row + x].toInt() and 0xffff]++
+                    counts[site]++
+                }
+            }
+            return bins.mapIndexed { site, histogram ->
+                var cumulative = 0
+                histogram.indexOfFirst { count ->
+                    cumulative += count
+                    cumulative > counts[site] / 2
+                }
+            }
         }
 
         private data class Field(val type: Int, val count: Long, val valueOffset: Int)

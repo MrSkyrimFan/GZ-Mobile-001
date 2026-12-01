@@ -38,8 +38,12 @@ internal sealed interface ProOraNode {
         override val blend: ProBlend = ProBlend.NORMAL,
         override val locked: Boolean = false,
         val isolated: Boolean = true,
-        override val metadata: List<ProOraAttribute> = emptyList()
-    ) : ProOraNode
+        override val metadata: List<ProOraAttribute> = emptyList(),
+        val fractionalOpacityRoundedToOne: String? = null
+    ) : ProOraNode {
+        val hasFractionalOpacity: Boolean
+            get() = opacity < 1f || fractionalOpacityRoundedToOne != null
+    }
 }
 
 internal data class ProOraAttribute(val namespace: String, val name: String, val value: String)
@@ -80,7 +84,8 @@ internal class ProOraPackage(
     val yResolution: Int? = null,
     metadata: List<ProOraAttribute> = emptyList(),
     opaqueFiles: Map<String, ProOraOpaqueFile> = emptyMap(),
-    notes: List<ProOraRecordNote> = emptyList()
+    notes: List<ProOraRecordNote> = emptyList(),
+    val version: String = ProOraLimits.VERSION
 ) {
     val roots: List<ProOraNode> = freezeNodes(roots)
     val images: Map<String, ProOraPng> = Collections.unmodifiableMap(LinkedHashMap(images))

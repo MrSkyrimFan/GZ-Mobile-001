@@ -20,10 +20,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -33,6 +36,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProBackdropGradient
@@ -46,6 +51,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProVectorFillRule
 import com.greenezone.gzphotoeditor.editor.ProVectorStroke
 import com.greenezone.gzphotoeditor.editor.cubicProjection
+import kotlin.math.roundToInt
 
 internal enum class ProCubicPointPart(val label: String) {
     ANCHOR("Anchor"), INCOMING("Incoming handle"), OUTGOING("Outgoing handle")
@@ -73,7 +79,9 @@ internal data class ProCubicBooleanDraft(
 
 internal val FIRST_CUBIC_STROKE = 0xff056d71.toInt()
 
-private enum class ProCubicStyleTool { STROKE, GRADIENT }
+private val DEFAULT_CUBIC_FILL = 0xff8ad5c0.toInt()
+
+private enum class ProCubicStyleTool { STROKE, SOLID_FILL, GRADIENT }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -88,7 +96,7 @@ internal fun ProCubicPathPanel(
     onGradient: (ProBackdropGradient) -> Unit,
     onEditing: (ProCubicEditing?) -> Unit,
     onClosed: (String, Boolean) -> Unit,
-    onFill: (Boolean) -> Unit,
+    onSolidFill: (Int?) -> Unit,
     onClearHandle: (ProCubicEditing) -> Unit,
     onSplit: (ProCubicEditing) -> Unit,
     onRemoveNode: (ProCubicEditing) -> Unit,
@@ -103,6 +111,8 @@ internal fun ProCubicPathPanel(
     onClearBoolean: () -> Unit
 ) {
     var styleTool by remember(styleOwner, path.id) { mutableStateOf<ProCubicStyleTool?>(null) }
+    val solidFill = path.style.fillArgb
+    val startColor = path.style.gradientFill?.startArgb
     if (styleTool != null) {
         BackHandler { styleTool = null }
         when (styleTool) {
@@ -110,6 +120,13 @@ internal fun ProCubicPathPanel(
                 onApply = {
                     styleTool = null
                     onStroke(it)
+                },
+                onCancel = { styleTool = null })
+            ProCubicStyleTool.SOLID_FILL -> ProCubicSolidFillPanel(
+                original = solidFill, initial = solidFill ?: startColor ?: DEFAULT_CUBIC_FILL, enabled = enabled,
+                onApply = {
+                    styleTool = null
+                    onSolidFill(it)
                 },
                 onCancel = { styleTool = null })
             ProCubicStyleTool.GRADIENT -> ProBackdropGradientEditor(
@@ -120,7 +137,7 @@ internal fun ProCubicPathPanel(
                 },
                 onCancel = { styleTool = null },
                 initial = path.style.gradientFill
-                    ?: ProBackdropGradient(startArgb = path.style.fillArgb ?: 0xff8ad5c0.toInt()))
+                    ?: ProBackdropGradient(startArgb = solidFill ?: DEFAULT_CUBIC_FILL))
             null -> Unit
         }
         return
@@ -269,7 +286,7 @@ internal fun ProCubicPathPanel(
             }
             TextButton(enabled = enabled && (possibleFill || path.style.hasFill),
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-fill"),
-                onClick = { onFill(!path.style.hasFill) }) {
+                onClick = { onSolidFill(if (path.style.hasFill) null else DEFAULT_CUBIC_FILL) }) {
                 Text(if (path.style.hasFill) "Remove fill" else "Fill path")
             }
         }
@@ -277,12 +294,18 @@ internal fun ProCubicPathPanel(
             .testTag("pro-cubic-stroke-style"), onClick = {
             if (onBeginStyle()) styleTool = ProCubicStyleTool.STROKE
         }) { Text("Stroke style…") }
-        TextButton(enabled = enabled && possibleFill && path.booleanOperation == null, modifier = Modifier.heightIn(min = 48.dp)
-            .testTag("pro-cubic-gradient-fill"), onClick = {
-            if (onBeginStyle()) styleTool = ProCubicStyleTool.GRADIENT
-        }) { Text(if (path.style.gradientFill == null) "Gradient fill…" else "Edit gradient fill…") }
-        if (path.style.gradientFill != null) {
-            TextButton(enabled = enabled, onClick = { onFill(true) },
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(enabled = enabled && possibleFill, modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                .testTag("pro-cubic-fill-color"), onClick = {
+                if (onBeginStyle()) styleTool = ProCubicStyleTool.SOLID_FILL
+            }) { Text("Solid fill color…") }
+            TextButton(enabled = enabled && possibleFill && path.booleanOperation == null,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pro-cubic-gradient-fill"), onClick = {
+                    if (onBeginStyle()) styleTool = ProCubicStyleTool.GRADIENT
+                }) { Text(if (startColor == null) "Gradient fill…" else "Edit gradient fill…") }
+        }
+        if (startColor != null) {
+            TextButton(enabled = enabled, onClick = { onSolidFill(startColor) },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-solid-fill")) {
                 Text("Use start color as solid")
             }
@@ -305,6 +328,39 @@ internal fun ProCubicPathPanel(
             }
             Text(if (path.booleanOperation == null) "Nonzero uses contour direction. Even–odd alternates the fill at each boundary."
                 else "The fill rule applies to each outline before combining them.", color = EditorMuted, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
+private fun ProCubicSolidFillPanel(
+    original: Int?,
+    initial: Int,
+    enabled: Boolean,
+    onApply: (Int) -> Unit,
+    onCancel: () -> Unit
+) {
+    var draft by remember(original, initial) { mutableIntStateOf(initial) }
+    val alpha = draft ushr 24
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 32.dp).background(Color(draft)))
+        if (enabled) {
+            ProColorPalette(draft or -0x1000000) { rgb ->
+                draft = (draft and -0x1000000) or (rgb and 0x00ffffff)
+            }
+        }
+        Text("Fill opacity · ${(alpha * 100f / 255).roundToInt()}%")
+        Slider(
+            value = alpha.toFloat(), enabled = enabled, valueRange = 0f..255f,
+            onValueChange = { draft = (draft and 0x00ffffff) or (it.roundToInt() shl 24) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-fill-opacity").semantics {
+                contentDescription = "Fill opacity"
+            }
+        )
+        Button(enabled = enabled && draft != original, onClick = { onApply(draft) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-fill-apply")) { Text("Apply solid fill") }
+        TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-fill-cancel")) {
+            Text("Cancel")
         }
     }
 }

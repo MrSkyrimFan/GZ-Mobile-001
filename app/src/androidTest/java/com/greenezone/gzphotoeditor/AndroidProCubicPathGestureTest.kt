@@ -285,6 +285,91 @@ class AndroidProCubicPathGestureTest {
         assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
     }
 
+    @Test fun mixingASolidFillChangesOnlyTheEditableBooleanPathColor() = withWork { work, owned ->
+        val size = ProPixelSize(EDGE, EDGE)
+        fun id(n: Int) = "cf439100-0000-4000-8000-" + n.toString().padStart(12, '0')
+        fun rectangle(index: Int, near: Int, far: Int): ProCubicContour {
+            val corners = listOf(near to near, far to near, far to far, near to far)
+            return ProCubicContour(id(index), true, corners.mapIndexed { node, (x, y) ->
+                ProCubicNode(id(index * 10 + node), ProGeometryPoint(x.toDouble() / EDGE, y.toDouble() / EDGE))
+            })
+        }
+        val outer = rectangle(3, 16, 112)
+        val inner = rectangle(4, 48, 80)
+        val path = ProCubicPath(id(2), id(1), size, listOf(outer, inner),
+            ProVectorStyle(fillArgb = Color.RED, stroke = ProVectorStroke(Color.GREEN, 2.0)),
+            ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, outer.id, inner.id))
+        val layer = ProLayer("", name = "Solid path", scale = (1.0 / .65).toFloat(), kind = ProLayerKind.SHAPE,
+            layerId = id(1), cubicPath = path)
+        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val sourceName = "Original solid cutout"
+        val sourceNative = ProStore.encode(initial)
+        assertEquals(67, JSONObject(sourceNative).getInt("version"))
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Shapes")
+        val before = snapshot(work)
+
+        fun setOpacity(alpha: Float) {
+            rule.onNodeWithTag("pro-cubic-fill-opacity").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(alpha)) }
+        }
+        tag("pro-cubic-fill-color")
+        rule.onNodeWithTag("pro-cubic-fill-apply").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        setOpacity(64f)
+        tag("pro-cubic-fill-cancel")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        tag("pro-cubic-fill-color")
+        text("Mix color", scroll = true)
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("FF00FF")
+        text("Use color")
+        setOpacity(128f)
+        val color = 0x80ff00ff.toInt()
+        assertEquals(before.document, snapshot(work).document)
+        tag("pro-cubic-fill-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.single().cubicPath?.style?.fillArgb == color }
+        val authored = snapshot(work)
+        assertCheckpoint(before, authored)
+        assertEquals(path.withStyle(path.style.copy(fillArgb = color)), authored.path)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+
+        val png = export(work, owned, chooseFormat = true)
+        assertEquals(color, png[64 * EDGE + 32])
+        assertEquals(0, png[64 * EDGE + 64])
+        assertEquals(Color.GREEN, png[64 * EDGE + 16])
+        assertEquals(0, png[8 * EDGE + 8])
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        assertEquals(67, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        val original = requireNotNull(ProStore.loadNamed(work.context, sourceName))
+        assertEquals(sourceNative, ProStore.encode(original.content.document))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+    }
+
     @Test fun subtractingTwoRectanglesMakesAnEditableHoleAndKeepsUnrelatedLayers() = withWork { work, owned ->
         fun id(index: Int) = "c77c9300-0000-4000-8000-" + index.toString().padStart(12, '0')
         fun rectangle(index: Int, name: String, x: Float, y: Float, edge: Float, color: Int) =

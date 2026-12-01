@@ -101,6 +101,7 @@ private const val CANON_450D_CR2_SCHEMA = "canon-450d-cr2-to-srgb-png16-v1"
 private const val CANON_400D_CR2_SCHEMA = "canon-400d-cr2-to-srgb-png16-v1"
 private const val CANON_40D_CR2_SCHEMA = "canon-40d-cr2-to-srgb-png16-v1"
 private const val CANON_30D_CR2_SCHEMA = "canon-30d-cr2-to-srgb-png16-v1"
+private const val CANON_1000D_CR2_SCHEMA = "canon-1000d-cr2-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val OUTPUT_SHARPENING_FIELD = "outputSharpening"
@@ -232,6 +233,7 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.CANON_400D_CR2 -> CANON_400D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -392,6 +394,7 @@ internal data class PhotoExportRequest(
                 CANON_400D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_400D_CR2
                 CANON_40D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_40D_CR2
                 CANON_30D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_30D_CR2
+                CANON_1000D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_1000D_CR2
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -698,7 +701,11 @@ internal class PhotoExportController(
             val white = request.hdrWhitePoint
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
-            val eos30d = request.precisionFormat == RegularPrecisionFormat.CANON_30D_CR2
+            val protectedCr2Model = when (request.precisionFormat) {
+                RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D"
+                RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D"
+                else -> null
+            }
             var sourceStat: StructStat? = null
             val aliasMessage = if (managedHdr) "Choose a destination outside the native HDR source vault."
                 else "Export destination cannot overwrite the original."
@@ -742,8 +749,8 @@ internal class PhotoExportController(
                     ?: throw IOException("The precision photo source is unavailable.")
                 descriptor.use {
                     sourceStat = regularFileStat(it.parcelFileDescriptor)
-                    if (eos30d && sourceStat == null) {
-                        throw IOException("The original Canon EOS 30D CR2 must be a readable regular document for export.")
+                    if (protectedCr2Model != null && sourceStat == null) {
+                        throw IOException("The original $protectedCr2Model CR2 must be a readable regular document for export.")
                     }
                     if (request.protectCatalogOriginal && sourceStat == null) {
                         throw IOException("The native Catalog original must be a readable regular document for protected export.")
@@ -764,7 +771,7 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    if (importedPq || eos30d || request.displayP3Png || request.protectCatalogOriginal) {
+                    if (importedPq || protectedCr2Model != null || request.displayP3Png || request.protectCatalogOriginal) {
                         openProtectedPrecisionDestination(output, requireNotNull(sourceStat), aliasMessage, record)
                     } else {
                         sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }

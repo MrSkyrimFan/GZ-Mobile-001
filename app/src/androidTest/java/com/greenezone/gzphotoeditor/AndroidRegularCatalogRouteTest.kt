@@ -888,6 +888,137 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun smartCollectionPersistsLiteralNameOrTagSearchAlongsideMetadataCriteria() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val ids = List(7) { UUID.randomUUID() }
+            val matches = RegularCatalog.Metadata("Night Market", rating = 4, flag = RegularCatalog.Flag.PICKED,
+                tags = setOf("city", "street"), favorite = true)
+            val metadata = listOf(
+                matches,
+                matches.copy(name = "Lantern Pier", rating = 5, tags = setOf("city", "night-shift")),
+                matches.copy(name = "Night Library", tags = setOf("rural")),
+                matches.copy(name = "Day Display"),
+                matches.copy(name = "Night Depot", rating = 3),
+                matches.copy(name = "Night Trail", flag = RegularCatalog.Flag.REJECTED),
+                matches.copy(name = "Night Shore", favorite = false)
+            )
+            val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+            val bytes = ids.indices.map { index ->
+                if (index == 3) independentlyPackedDisplayP3Png16(profile) else png(8, 24 + 12 * index)
+            }
+            val uris = bytes.map(fixture::createMedia)
+            val assets = bytes.zip(uris).mapIndexed { index, (original, uri) ->
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(original), original.size.toLong(),
+                    png16DisplayP3 = if (index == 3) RegularCatalog.Png16DisplayP3(3, 2) else null)
+            }
+            fun accept(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                var catalog = initial
+                for (index in ids.indices) {
+                    catalog = accept(catalog.importOriginal(assets[index], ids[index], UUID.randomUUID(), metadata[index].name))
+                    catalog = accept(catalog.updateItem(ids[index], 1, metadata[index]))
+                }
+                RegularCatalog.Update.Accepted(catalog)
+            }
+
+            fun wire(catalog: RegularCatalog): ByteArray = ByteArrayOutputStream().also {
+                RegularCatalogCodec.write(catalog, it)
+            }.toByteArray()
+            fun version(payload: ByteArray): Int = DataInputStream(payload.inputStream()).use {
+                it.readInt()
+                it.readUnsignedShort()
+            }
+            fun showPhoto(id: UUID) {
+                val tag = Tags.item(id)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(tag)
+                compose.onNodeWithTag(tag).assertIsDisplayed()
+            }
+
+            val before = fixture.catalog()
+            val beforeItems = before.query()
+            val initialWire = wire(before)
+            assertEquals(11, version(initialWire))
+            assertArrayEquals(initialWire, wire(RegularCatalogCodec.read(initialWire.inputStream()).catalog))
+            val searchTag = "regular-catalog-smart-search"
+            lateinit var saved: RegularCatalog.Collection
+            lateinit var dirty: NativeRegularState
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(ids[0])
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == uris[0] }
+                tap("Golden")
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CREATE_SMART)
+                panelAction(Tags.CREATE_SMART)
+                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("City nights")
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("  nIgHt  ")
+                panelAction("regular-catalog-smart-minimum")
+                compose.onNodeWithTag("regular-catalog-smart-minimum-4").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-smart-flag")
+                compose.onNodeWithTag("regular-catalog-smart-flag-2").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-smart-favorites")
+                compose.onNodeWithTag("regular-catalog-smart-tags").performScrollTo().performTextReplacement("CITY")
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                val catalog = fixture.catalog()
+                saved = catalog.collections().single()
+                assertEquals(RegularCatalog.SmartRule(4, RegularCatalog.Flag.PICKED, setOf("city"),
+                    favoritesOnly = true, searchText = "nIgHt"), saved.rule)
+                assertEquals(ids.take(2), catalog.query(RegularCatalog.Query(saved.id)).map { it.id })
+                assertEquals(listOf(ids[0]), catalog.query(RegularCatalog.Query(saved.id, searchText = "market")).map { it.id })
+                val bytesWithRule = wire(catalog)
+                assertEquals(12, version(bytesWithRule))
+                assertArrayEquals(bytesWithRule, wire(RegularCatalogCodec.read(bytesWithRule.inputStream()).catalog))
+                assertEquals(assets[3], catalog.sourceAsset(assets[3].id))
+                showPhoto(ids[0])
+                showPhoto(ids[1])
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                awaitText("Golden")
+                assertEquals(dirty, fixture.native())
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(saved.id))
+                panelAction(Tags.collection(saved.id))
+                showPhoto(ids[0])
+                showPhoto(ids[1])
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag(searchTag).performScrollTo().assertTextContains("nIgHt")
+                    .performTextReplacement("Missing")
+                tap("Cancel")
+                assertEquals(saved, fixture.catalog().collection(saved.id))
+                showPhoto(ids[0])
+                showPhoto(ids[1])
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("pIeR")
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                val final = fixture.catalog()
+                assertEquals(saved.version + 1, final.collection(saved.id)?.version)
+                assertEquals(requireNotNull(saved.rule).copy(searchText = "pIeR"), final.collection(saved.id)?.rule)
+                assertEquals(listOf(ids[1]), final.query(RegularCatalog.Query(saved.id)).map { it.id })
+                showPhoto(ids[1])
+                assertEquals(beforeItems, final.query())
+                assertEquals(dirty, fixture.native())
+                for ((index, uri) in uris.withIndex()) {
+                    assertArrayEquals(bytes[index], fixture.read(uri))
+                    assertEquals(assets[index], final.sourceAsset(assets[index].id))
+                }
+            }
+        }
+    }
+
     @Test fun favoriteSurvivesColdCatalogReopenWithoutChangingItsCopyFlagOrWorkingPhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

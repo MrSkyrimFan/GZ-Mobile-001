@@ -353,14 +353,23 @@ internal object ProOraInterop {
                     ProLayerNode.Layer(node.id, locked = node.locked)
                 }
                 is ProOraNode.Group -> {
-                    if (node.blend != ProBlend.NORMAL || !node.isolated && node.opacity != 1f) {
-                        throw ProOraRejected("This group's composite operation or inherited opacity has no exact native Pro representation.", node.id)
+                    if (node.blend != ProBlend.NORMAL) {
+                        throw ProOraRejected("This group's composite operation has no exact native Pro representation.", node.id)
                     }
+                    val isolated = if (!node.isolated && node.hasFractionalOpacity) {
+                        // In 0.0.4 and 0.0.5, fractional opacity implies isolation.
+                        // 0.0.6 applies that opacity to each child of an automatic stack instead.
+                        when (project.version) {
+                            "0.0.4", "0.0.5" -> true
+                            else -> throw ProOraRejected(
+                                "This automatic group's inherited opacity has no exact native Pro representation.", node.id)
+                        }
+                    } else node.isolated
                     needsTree = true
                     if (node.metadata.isNotEmpty()) notes += ProOraRecordNote(node.id, node.name,
                         "Group extension metadata remains in the original archive.")
                     ProLayerNode.Group(node.id, name(node), importNodes(node.children), node.locked, node.opacity,
-                        compositing = if (node.isolated) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH,
+                        compositing = if (isolated) ProGroupCompositing.ISOLATED else ProGroupCompositing.PASS_THROUGH,
                         visible = node.visible)
                 }
             }

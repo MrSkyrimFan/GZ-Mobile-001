@@ -7584,12 +7584,9 @@ internal fun ProWorkspaceScreenContent(
                                         onClosed = { id, closed ->
                                             updateCubicStyle(vector) { it.setClosed(id, closed) }
                                         },
-                                        onFill = { fill ->
+                                        onSolidFill = { argb ->
                                             updateCubicStyle(vector) {
-                                                it.withStyle(it.style.copy(
-                                                    fillArgb = if (fill) it.style.gradientFill?.startArgb
-                                                        ?: 0xFF8AD5C0.toInt() else null,
-                                                    gradientFill = null))
+                                                it.withStyle(it.style.copy(fillArgb = argb, gradientFill = null))
                                             }
                                         },
                                         onClearHandle = { editing ->

@@ -44,7 +44,8 @@ internal object ProOraArchive {
                 notes += ProOraRecordNote(null, path, "Unreferenced file retained without interpreting its contents.")
             }
             return ProOraPackage(parsed.name, parsed.size, parsed.roots, images, merged, thumbnail,
-                parsed.xResolution, parsed.yResolution, parsed.metadata, opaque, notes).also(::validate)
+                parsed.xResolution, parsed.yResolution, parsed.metadata, opaque, notes, version = parsed.version)
+                .also(::validate)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (declined: ProOraRejected) {
