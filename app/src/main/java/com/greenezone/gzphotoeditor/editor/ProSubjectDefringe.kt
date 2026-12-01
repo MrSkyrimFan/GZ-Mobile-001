@@ -16,6 +16,7 @@ internal object ProSubjectDefringeKernel {
     private const val INTERIOR = 248
     private const val DONOR_ALPHA = 128
     private const val NO_DONOR = Byte.MAX_VALUE
+    private const val NATIVE_BAND_ROWS = 64
 
     /**
      * Borrow straight sRGB from the nearest sufficiently opaque interior pixel. Leave source
@@ -32,9 +33,57 @@ internal object ProSubjectDefringeKernel {
         require(width in 1..ProSubjectExtraction.MAX_EDGE && height in 1..ProSubjectExtraction.MAX_EDGE)
         val count = width * height
         require(count <= ProSubjectExtraction.MAX_PIXELS && source.size == count && matte.size == count)
+        return cleanRows(width, height, 0, height, source, matte, ByteArray(count), null, settings, checkActive)
+    }
+
+    /**
+     * Each read includes the original rows needed by both sides of the output band.
+     * The writer gets only central rows and may skip unchanged pixels.
+     */
+    fun cleanBanded(
+        size: ProPixelSize,
+        settings: ProSubjectDefringe,
+        readBand: (top: Int, rows: Int, source: IntArray, matte: ByteArray) -> Unit,
+        writeBand: (top: Int, rows: Int, offset: Int, source: IntArray, cleaned: IntArray) -> Unit,
+        checkActive: () -> Unit = {}
+    ) {
+        require(size.edge <= ProSubjectNativeCoverage.MAX_EDGE && size.pixelCount <= ProSubjectNativeCoverage.MAX_PIXELS)
+        checkActive()
+        val radius = settings.radiusPx
+        val width = size.width
+        val capacity = width * minOf(size.height, NATIVE_BAND_ROWS + 2 * radius)
+        require(capacity <= ProSubjectExtraction.MAX_PIXELS)
+        val source = IntArray(capacity)
+        val matte = ByteArray(capacity)
+        val nearestInRow = ByteArray(capacity)
+        var reusable: IntArray? = null
+        for (top in 0 until size.height step NATIVE_BAND_ROWS) {
+            checkActive()
+            val rows = minOf(NATIVE_BAND_ROWS, size.height - top)
+            val readTop = maxOf(0, top - radius)
+            val readBottom = minOf(size.height, top + rows + radius)
+            val readRows = readBottom - readTop
+            val firstRow = top - readTop
+            readBand(readTop, readRows, source, matte)
+            val cleaned = cleanRows(width, readRows, firstRow, firstRow + rows, source, matte,
+                nearestInRow, reusable, settings, checkActive)
+            if (cleaned != null) {
+                reusable = cleaned
+                writeBand(top, rows, firstRow * width, source, cleaned)
+            }
+        }
+        checkActive()
+    }
+
+    private fun cleanRows(
+        width: Int, height: Int, firstRow: Int, endRow: Int,
+        source: IntArray, matte: ByteArray, nearestInRow: ByteArray, reusable: IntArray?,
+        settings: ProSubjectDefringe, checkActive: () -> Unit
+    ): IntArray? {
+        val count = width * height
         val radius = settings.radiusPx
         checkActive()
-        val nearestInRow = ByteArray(count) { NO_DONOR }
+        nearestInRow.fill(NO_DONOR, toIndex = count)
         for (row in 0 until height) {
             checkActive()
             val start = row * width
@@ -55,7 +104,7 @@ internal object ProSubjectDefringeKernel {
             }
         }
         var cleaned: IntArray? = null
-        for (row in 0 until height) {
+        for (row in firstRow until endRow) {
             checkActive()
             val start = row * width
             for (x in 0 until width) {
@@ -79,7 +128,10 @@ internal object ProSubjectDefringeKernel {
                 val weight = minOf(255, 2 * (255 - coverage)) * settings.strength
                 val color = mix(original, source[best], weight)
                 if (color != original) {
-                    val output = cleaned ?: source.copyOf().also { cleaned = it }
+                    val output = cleaned ?: (reusable ?: IntArray(source.size)).also {
+                        source.copyInto(it, endIndex = count)
+                        cleaned = it
+                    }
                     output[i] = color
                 }
             }

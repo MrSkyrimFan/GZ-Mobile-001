@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -18,6 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
+import com.greenezone.gzphotoeditor.editor.ProCloneOperation
 import com.greenezone.gzphotoeditor.editor.ProCloneSampling
 import kotlin.math.roundToInt
 
@@ -62,7 +64,8 @@ internal fun ProAuthoredClonePanel(
     sampling: ProCloneSampling = ProCloneSampling.ORIGINAL,
     availableSampling: List<ProCloneSampling> = listOf(ProCloneSampling.ORIGINAL),
     onSampling: (ProCloneSampling) -> Unit = {},
-    onEditDonors: (() -> Unit)? = null
+    onEditDonors: (() -> Unit)? = null,
+    onEditFills: (() -> Unit)? = null
 ) {
     Column(Modifier.padding(horizontal = 12.dp).testTag("pro-authored-clone-panel")) {
         TextButton(onClick = onBack, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)
@@ -139,10 +142,72 @@ internal fun ProAuthoredClonePanel(
             brush.strength.toFloat(), 1f..255f, enabled) {
             onBrush(brush.copy(strength = it.roundToInt()))
         }
+        if (onEditFills != null) {
+            TextButton(enabled = enabled && !capturing, onClick = onEditFills,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-open")) {
+                Text("Edit earlier fills")
+            }
+        }
         if (onEditDonors != null) {
             TextButton(enabled = enabled && !capturing, onClick = onEditDonors,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-open")) {
                 Text("Edit captured donors…")
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ProFillReviewPanel(
+    layerName: String,
+    fills: List<ProCloneOperation>,
+    selected: ProCloneOperation?,
+    after: Boolean,
+    ready: Boolean,
+    verifying: Boolean,
+    enabled: Boolean,
+    onSelect: (ProCloneOperation) -> Unit,
+    onCompare: (Boolean) -> Unit,
+    onRemove: () -> Unit,
+    onCancelSelection: () -> Unit,
+    onClose: () -> Unit
+) {
+    val selectedIndex = fills.indexOfFirst { it.id == selected?.id }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Earlier fills · $layerName", color = EditorWhite, fontSize = 15.sp)
+        TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)
+            .testTag("pro-fill-review-close")) { Text("Back to Fill from edges") }
+        if (selectedIndex < 0) {
+            Text("Choose a fill to preview its removal.", color = EditorMuted, fontSize = 13.sp)
+            fills.forEachIndexed { index, operation ->
+                TextButton(enabled = enabled && !verifying, onClick = { onSelect(operation) },
+                    modifier = Modifier.heightIn(min = 48.dp).fillMaxWidth().testTag("pro-fill-review-row-$index")) {
+                    Text("Fill ${index + 1}")
+                }
+            }
+        } else {
+            Text("Fill ${selectedIndex + 1}", color = EditorWhite, fontSize = 13.sp)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !after, enabled = enabled && !verifying, onClick = { onCompare(false) },
+                    label = { Text("Before removal") }, modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("pro-fill-review-before"))
+                FilterChip(selected = after, enabled = enabled && !verifying, onClick = { onCompare(true) },
+                    label = { Text("Preview removal") }, modifier = Modifier.heightIn(min = 48.dp)
+                        .testTag("pro-fill-review-after"))
+            }
+            if (verifying || after && !ready) {
+                Text(if (verifying) "Verifying the original photo…" else "Rendering the preview…",
+                    color = EditorMuted, fontSize = 13.sp)
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(enabled = enabled && after && ready && !verifying, onClick = onRemove,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-apply")) {
+                    Text("Remove fill")
+                }
+                TextButton(onClick = onCancelSelection, modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("pro-fill-review-cancel")) { Text("Keep fill") }
             }
         }
     }

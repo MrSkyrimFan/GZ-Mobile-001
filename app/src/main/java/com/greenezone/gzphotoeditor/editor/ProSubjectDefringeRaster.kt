@@ -14,28 +14,26 @@ internal object ProSubjectDefringeRaster {
         require(mask.enabled && subject == mask.subject && subject.atNativeResolution &&
             size.width == bitmap.width && size.height == bitmap.height)
         checkActive()
-        val count = size.pixelCount.toInt()
-        val original = IntArray(count)
-        bitmap.getPixels(original, 0, size.width, 0, 0, size.width, size.height)
-        val matte = effectiveMatte(mask, subject.mask, checkActive)
-        val cleaned = ProSubjectDefringeKernel.clean(size.width, size.height, original, matte, settings, checkActive)
+        return if (subject.usesExtendedCoverage) renderBanded(bitmap, mask, subject, settings, checkActive)
+        else renderSmall(bitmap, mask, subject.mask, settings, checkActive)
+    }
+
+    private fun renderSmall(
+        bitmap: Bitmap, mask: ProPaintedMask, subject: ProSubjectMask,
+        settings: ProSubjectDefringe, checkActive: () -> Unit
+    ): Bitmap {
+        val width = bitmap.width
+        val height = bitmap.height
+        val original = IntArray(width * height)
+        bitmap.getPixels(original, 0, width, 0, 0, width, height)
+        val matte = subject.copySamples()
+        val brushes = BrushCoverage(mask, subject.sampleSize, checkActive)
+        brushes.apply(matte, 0, height, checkActive)
+        val cleaned = ProSubjectDefringeKernel.clean(width, height, original, matte, settings, checkActive)
             ?: return bitmap
         val copy = checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, true))
         try {
-            for (row in 0 until size.height) {
-                checkActive()
-                val start = row * size.width
-                var x = 0
-                while (x < size.width) {
-                    if (cleaned[start + x] == original[start + x]) {
-                        x++
-                        continue
-                    }
-                    val left = x
-                    do { x++ } while (x < size.width && cleaned[start + x] != original[start + x])
-                    copy.setPixels(cleaned, start + left, size.width, left, row, x - left, 1)
-                }
-            }
+            writeChangedRows(copy, 0, height, 0, original, cleaned, checkActive)
             return copy
         } catch (failure: Throwable) {
             copy.recycle()
@@ -43,29 +41,100 @@ internal object ProSubjectDefringeRaster {
         }
     }
 
-    private fun effectiveMatte(
-        mask: ProPaintedMask,
-        subject: ProSubjectMask,
-        checkActive: () -> Unit
-    ): ByteArray {
-        val width = subject.sampleSize.width
-        val height = subject.sampleSize.height
-        val base = subject.copySamples()
-        if (mask.coverage.strokes.isEmpty()) return base
-        val sampler = mask.coverage.sampler(width, height, checkActive)
-        val rows = minOf(height, ProMaskRegion.MAX_PIXELS / width)
-        val tile = IntArray(width * rows)
-        val dx = 1.0 / width
-        val dy = 1.0 / height
-        for (top in 0 until height step rows) {
-            checkActive()
-            val region = ProMaskRegion(width, minOf(height - top, rows),
-                dx * .5, dy * .5, dx, 0.0, 0.0, dy, rowOffset = top)
-            val start = top * width
-            for (i in 0 until region.size) tile[i] = base[start + i].toInt() and 255
-            sampler.apply(region, tile, checkActive)
-            for (i in 0 until region.size) base[start + i] = tile[i].toByte()
+    private fun renderBanded(
+        bitmap: Bitmap, mask: ProPaintedMask, subject: ProSubjectMatte,
+        settings: ProSubjectDefringe, checkActive: () -> Unit
+    ): Bitmap {
+        val master = subject.mask
+        val size = master.sampleSize
+        val width = size.width
+        val refiner = subject.refinement?.let { ProSubjectRefinementTiles(size, it) }
+        val opacity = subject.opacity?.lookup()
+        val brushes = BrushCoverage(mask, size, checkActive)
+        var result: Bitmap? = null
+        try {
+            ProSubjectDefringeKernel.cleanBanded(size, settings,
+                readBand = { top, rows, original, matte ->
+                    bitmap.getPixels(original, 0, width, 0, top, width, rows)
+                    if (refiner == null) readCoverage(master, 0, top, width, rows, matte, checkActive)
+                    else refiner.fillBand(top, rows, matte, checkActive) { part, scratch ->
+                        readCoverage(master, part.columnOffset, part.rowOffset, part.width, part.height,
+                            scratch, checkActive)
+                    }
+                    if (opacity != null) {
+                        for (row in 0 until rows) {
+                            checkActive()
+                            val start = row * width
+                            for (i in start until start + width) matte[i] = opacity[matte[i].toInt() and 255].toByte()
+                        }
+                    }
+                    brushes.apply(matte, top, rows, checkActive)
+                },
+                writeBand = { top, rows, offset, original, cleaned ->
+                    val copy = result ?: checkNotNull(bitmap.copy(Bitmap.Config.ARGB_8888, true)).also { result = it }
+                    writeChangedRows(copy, top, rows, offset, original, cleaned, checkActive)
+                },
+                checkActive = checkActive
+            )
+            return result ?: bitmap
+        } catch (failure: Throwable) {
+            result?.recycle()
+            throw failure
         }
-        return base
+    }
+
+    private fun readCoverage(
+        master: ProSubjectMask, left: Int, top: Int, width: Int, rows: Int, output: ByteArray,
+        checkActive: () -> Unit
+    ) {
+        for (row in 0 until rows) {
+            checkActive()
+            val start = row * width
+            for (x in 0 until width) output[start + x] = master.coverageAt(left + x, top + row).toByte()
+        }
+    }
+
+    private fun writeChangedRows(
+        bitmap: Bitmap, top: Int, rows: Int, offset: Int, original: IntArray, cleaned: IntArray,
+        checkActive: () -> Unit
+    ) {
+        val width = bitmap.width
+        for (row in 0 until rows) {
+            checkActive()
+            val start = offset + row * width
+            var x = 0
+            while (x < width) {
+                if (cleaned[start + x] == original[start + x]) {
+                    x++
+                    continue
+                }
+                val left = x
+                do { x++ } while (x < width && cleaned[start + x] != original[start + x])
+                bitmap.setPixels(cleaned, start + left, width, left, top + row, x - left, 1)
+            }
+        }
+    }
+
+    /** Replays the existing brush sampler in the original photo's coordinates. */
+    private class BrushCoverage(mask: ProPaintedMask, size: ProPixelSize, checkActive: () -> Unit) {
+        private val width = size.width
+        private val rows = minOf(size.height, ProMaskRegion.MAX_PIXELS / width)
+        private val sampler = mask.coverage.takeIf { it.strokes.isNotEmpty() }?.sampler(width, size.height, checkActive)
+        private val tile = if (sampler == null) IntArray(0) else IntArray(width * rows)
+        private val dx = 1.0 / width
+        private val dy = 1.0 / size.height
+
+        fun apply(matte: ByteArray, top: Int, height: Int, checkActive: () -> Unit) {
+            val brush = sampler ?: return
+            for (localTop in 0 until height step rows) {
+                checkActive()
+                val region = ProMaskRegion(width, minOf(height - localTop, rows),
+                    dx * .5, dy * .5, dx, 0.0, 0.0, dy, rowOffset = top + localTop)
+                val start = localTop * width
+                for (i in 0 until region.size) tile[i] = matte[start + i].toInt() and 255
+                brush.apply(region, tile, checkActive)
+                for (i in 0 until region.size) matte[start + i] = tile[i].toByte()
+            }
+        }
     }
 }

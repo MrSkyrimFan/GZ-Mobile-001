@@ -376,8 +376,12 @@ object ProMath {
             return false
         }
         if (maskDabCount(document) > ProMaskPressureReplay.MAX_DOCUMENT_DABS) return false
-        val subjectSamples = document.layers.sumOf { it.paintedMask?.subject?.mask?.sampleSize?.pixelCount ?: 0L }
-        if (subjectSamples > MAX_SUBJECT_SAMPLES) return false
+        val subjects = document.layers.mapNotNull { it.paintedMask?.subject }
+        val legacySubjectSamples = subjects.sumOf {
+            if (it.usesExtendedCoverage) 0L else it.mask.sampleSize.pixelCount
+        }
+        if (legacySubjectSamples > MAX_SUBJECT_SAMPLES ||
+            subjects.sumOf { it.mask.sampleSize.pixelCount } > ProSubjectNativeWire.MAX_PIXELS) return false
         val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         if (sampledPixels > ProColorRangeMask.MAX_DOCUMENT_PIXELS) return false
         val importedSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L } +
