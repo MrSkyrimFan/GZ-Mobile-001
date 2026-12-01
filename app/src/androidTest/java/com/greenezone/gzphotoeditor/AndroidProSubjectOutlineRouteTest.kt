@@ -407,6 +407,8 @@ class AndroidProSubjectOutlineRouteTest {
             waitEnabled("pro-subject-apply")
             tag("pro-subject-before")
             rule.onNodeWithTag("pro-subject-before").assertIsSelected()
+            // Before renders asynchronously. Use the After button only once its preview is ready.
+            waitEnabled("pro-subject-after")
             tag("pro-subject-after")
             rule.onNodeWithTag("pro-subject-after").assertIsSelected()
             waitEnabled("pro-subject-apply")
