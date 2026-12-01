@@ -14,13 +14,33 @@ internal object RegularCatalogAdjustments {
 
     data class Destination(val anchor: Anchor, val newRevisionId: UUID)
 
-    fun canSync(catalog: RegularCatalog, source: RegularCatalog.Item, target: RegularCatalog.Item): Boolean {
-        val sourceAsset = catalog.sourceAsset(source.sourceAssetId) ?: return false
-        val targetAsset = catalog.sourceAsset(target.sourceAssetId) ?: return false
-        if (sourceAsset.precisionFormat == null) return targetAsset.precisionFormat == null
-        val inputProfile = sourceAsset.png16Profile ?: return false
-        return targetAsset.png16Profile == inputProfile &&
-            source.head.document().precisionProfile == target.head.document().precisionProfile
+    data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
+
+    fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> =
+        if (source.bayerDng != null) listOf(Scope.LIGHT) else Scope.entries
+
+    fun candidates(
+        catalog: RegularCatalog, source: RegularCatalog.Item, checkActive: () -> Unit = {}
+    ): List<Candidate> {
+        val sourceAsset = catalog.sourceAsset(source.sourceAssetId) ?: return emptyList()
+        val working = if (sourceAsset.png16Profile != null) source.head.document().precisionProfile
+            else RegularProfileEdits()
+        return catalog.query().filter { it.id != source.id }.map { target ->
+            checkActive()
+            val targetAsset = catalog.sourceAsset(target.sourceAssetId)
+            Candidate(target, targetAsset != null && canSync(sourceAsset, working, targetAsset) {
+                target.head.document().precisionProfile
+            })
+        }
+    }
+
+    private fun canSync(
+        source: RegularCatalog.SourceAsset, working: RegularProfileEdits, target: RegularCatalog.SourceAsset,
+        targetWorking: () -> RegularProfileEdits
+    ): Boolean = when {
+        source.precisionFormat == null -> target.precisionFormat == null
+        source.bayerDng != null -> target.bayerDng != null
+        else -> source.png16Profile != null && source.png16Profile == target.png16Profile && working == targetWorking()
     }
 
     /**
@@ -45,20 +65,29 @@ internal object RegularCatalogAdjustments {
         val original = catalog.item(source.itemId)
         if (original == null || Anchor.of(original) != source)
             return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+        val sourceAsset = catalog.sourceAsset(original.sourceAssetId)
+            ?: return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+        if (!availableScopes(sourceAsset).containsAll(scopes)) {
+            return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
+        }
         val sourceDocument = original.head.document()
-        val native = catalog.sourceAsset(original.sourceAssetId)?.png16Profile != null
         var updated = catalog
         for ((anchor, newRevision) in destinations) {
             checkActive()
             val item = catalog.item(anchor.itemId)
             if (item == null || Anchor.of(item) != anchor)
                 return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
-            if (!canSync(catalog, original, item)) {
+            val targetAsset = catalog.sourceAsset(item.sourceAssetId)
+                ?: return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+            val target = item.head.document()
+            if (!canSync(sourceAsset, sourceDocument.precisionProfile, targetAsset) { target.precisionProfile }) {
                 return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
             }
-            val target = item.head.document()
-            val next = if (native) projectDevelop(sourceDocument, target, scopes)
-                else target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
+            val next = when {
+                sourceAsset.png16Profile != null -> projectDevelop(sourceDocument, target, scopes)
+                sourceAsset.bayerDng != null -> target.copy(grade = target.grade.copy(exposure = sourceDocument.grade.exposure))
+                else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
+            }
             when (val result = updated.edit(item.id, item.version, newRevision, next)) {
                 is RegularCatalog.Update.Accepted -> updated = result.catalog
                 is RegularCatalog.Update.Rejected -> return result
