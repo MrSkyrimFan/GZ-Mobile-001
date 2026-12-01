@@ -20,6 +20,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Bytes
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Failure
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Output
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport.OutputPlan
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Publication
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Stage
@@ -35,6 +36,7 @@ import com.greenezone.gzphotoeditor.editor.RegularDngSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
+import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import java.io.File
@@ -98,15 +100,21 @@ internal class RegularBatchRunner(
         numberedNames: RegularBatchNumberedNames? = null,
         embedCatalogCredit: Boolean = false,
         displayP3Png: Boolean = false,
-        nativePng16: Boolean = false
+        nativePng16: Boolean = false,
+        nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
         val selectedSettings = settings.toList()
         val selectedFormats = selectedSettings.map { it.format }
-        require(selectedFormats.distinct().size == selectedFormats.size &&
-            selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
-            "Choose PNG, JPEG, or both formats."
+        if (nativeTiff16Profile != null) {
+            require(!nativePng16 && selectedSettings == listOf(ExportSettings(format = ImageExportFormat.TIFF)) &&
+                !embedCatalogCredit) { "Choose one original-size 16-bit TIFF profile for native PNG16 photos." }
+        } else {
+            require(selectedFormats.distinct().size == selectedFormats.size &&
+                selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
+                "Choose PNG, JPEG, or both formats."
+            }
         }
         require(!displayP3Png || ImageExportFormat.PNG in selectedFormats) { "Display P3 batch output requires PNG." }
         require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
@@ -136,7 +144,7 @@ internal class RegularBatchRunner(
                             UUID.randomUUID(), stem, tree.toString(), options,
                             embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG,
                             displayP3Png = displayP3Png && options.format == ImageExportFormat.PNG,
-                            nativePng16 = nativePng16
+                            nativePng16 = nativePng16, nativeTiff16Profile = nativeTiff16Profile
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -241,7 +249,7 @@ internal class RegularBatchRunner(
             else {
                 val checked = input.buffered(RegularBatchImageHeader.MAX_HEADER_BYTES)
                 checked.mark(RegularBatchImageHeader.MAX_HEADER_BYTES)
-                stage.verifyDimensions(checked, output.plan.settings.format, output.plan.nativePng16)
+                stage.verifyDimensions(checked, output.plan)
                 checked.reset()
                 digest(checked, stage.bytes.length) { job.ensureActive() }
             }
@@ -273,8 +281,8 @@ internal class RegularBatchRunner(
     private suspend fun prepare(
         store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
     ) {
-        if (output.plan.nativePng16) {
-            prepareNativePng16(store, files, item, output)
+        if (output.plan.nativePrecision) {
+            prepareNativePrecision(store, files, item, output)
             return
         }
         val coroutine = currentCoroutineContext()
@@ -309,9 +317,8 @@ internal class RegularBatchRunner(
             rendered = image
             val laidOut = ExportSizing.layout(image, output.plan.settings)
             sized = laidOut
-            val format = output.plan.settings.format
             val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
-            files.createStage(format, { expectedSize }, { coroutine.ensureActive() }) { stream ->
+            files.createStage(output.plan, { expectedSize }, { coroutine.ensureActive() }) { stream ->
                 val credit = output.plan.jpegCreditLine
                 if (output.plan.displayP3Png) {
                     PrecisionPng16.writeDisplayP3Sdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
@@ -354,7 +361,7 @@ internal class RegularBatchRunner(
         if (saved.output(output.plan.id)?.stage != stage) files.removeStage(stage)
     }
 
-    private suspend fun prepareNativePng16(
+    private suspend fun prepareNativePrecision(
         store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
     ) {
         val active = currentCoroutineContext()
@@ -379,15 +386,22 @@ internal class RegularBatchRunner(
                 }
             }
             var writtenSize: StagePixelSize? = null
-            files.createStage(ImageExportFormat.PNG, { requireNotNull(writtenSize) }, { active.ensureActive() },
-                nativePng16 = true) { destination ->
+            files.createStage(output.plan, { requireNotNull(writtenSize) }, { active.ensureActive() }) { destination ->
                 val recipe = item.document()
-                val info = if (output.plan.displayP3Png) {
-                    source.writeDevelopedDisplayP3Png(destination, recipe, context.cacheDir) { active.ensureActive() }
+                val tiffProfile = output.plan.nativeTiff16Profile
+                writtenSize = if (tiffProfile != null) {
+                    val info = source.writeDevelopedTiff(destination, tiffProfile, recipe, context.cacheDir) {
+                        active.ensureActive()
+                    }
+                    StagePixelSize(info.width, info.height)
                 } else {
-                    source.writeDevelopedPng(destination, recipe, context.cacheDir) { active.ensureActive() }
+                    val info = if (output.plan.displayP3Png) {
+                        source.writeDevelopedDisplayP3Png(destination, recipe, context.cacheDir) { active.ensureActive() }
+                    } else {
+                        source.writeDevelopedPng(destination, recipe, context.cacheDir) { active.ensureActive() }
+                    }
+                    StagePixelSize(info.width, info.height)
                 }
-                writtenSize = StagePixelSize(info.width, info.height)
                 true
             }
         } catch (cancelled: CancellationException) {
@@ -446,7 +460,7 @@ internal class RegularBatchRunner(
         val stage = requireNotNull(output.stage)
         val attemptId = UUID.randomUUID()
         val active = currentCoroutineContext()
-        files.openVerified(stage, plan.settings.format, plan.nativePng16) { active.ensureActive() }.use { input ->
+        files.openVerified(stage, plan) { active.ensureActive() }.use { input ->
             active.ensureActive()
             withContext(NonCancellable) {
                 val current = requireNotNull(read(store).job)
@@ -464,8 +478,8 @@ internal class RegularBatchRunner(
                 if (copying.output(plan.id)?.currentAttempt != attempt) return@withContext
                 files.releaseReservation(plan.id)
                 val measured = try {
-                    if (plan.nativePng16) {
-                        publishNativePng16(source, target, input, stage.bytes.length)
+                    if (plan.nativePrecision) {
+                        publishNativePrecision(source, target, input, stage.bytes.length)
                     } else {
                         documents.write(target).use { destination -> transfer(input, destination, stage.bytes.length) }
                     }
@@ -483,7 +497,7 @@ internal class RegularBatchRunner(
         }
     }
 
-    private fun publishNativePng16(
+    private fun publishNativePrecision(
         original: RegularCatalog.SourceAsset, target: RegularBatchExport.Destination, stage: InputStream, length: Long
     ) {
         val descriptor = context.contentResolver.openAssetFileDescriptor(Uri.parse(original.uri), "r")
@@ -607,10 +621,10 @@ private class BatchStageUnavailable(cause: IOException) :
 private class BatchStageDimensionsMismatch(cause: Throwable? = null) :
     IOException("The batch stage dimensions do not match its saved receipt. No output was changed.", cause)
 
-private fun Stage.verifyDimensions(input: InputStream, format: ImageExportFormat, nativePng16: Boolean) {
+private fun Stage.verifyDimensions(input: InputStream, plan: OutputPlan) {
     val expected = pixelSize ?: return
     val observed = try {
-        RegularBatchImageHeader.read(input, bytes.length, format, nativePng16)
+        RegularBatchImageHeader.read(input, bytes.length, plan.settings.format, plan.nativePrecision)
     } catch (error: IOException) {
         throw BatchStageDimensionsMismatch(error)
     } catch (error: IllegalArgumentException) {
@@ -694,8 +708,8 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
     }
 
     fun createStage(
-        format: ImageExportFormat, expectedSize: () -> StagePixelSize,
-        check: () -> Unit, nativePng16: Boolean = false, write: (OutputStream) -> Boolean
+        plan: OutputPlan, expectedSize: () -> StagePixelSize,
+        check: () -> Unit, write: (OutputStream) -> Boolean
     ): Stage {
         prepareDirectory()
         val available = remainingStageBytes()
@@ -744,14 +758,14 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
                 part.inputStream().use { digest(it, minOf(available, RegularBatchExport.MAX_STAGE_BYTES), check) }
             }
             check()
-            val size = when (format) {
-                ImageExportFormat.PNG, ImageExportFormat.JPEG -> part.inputStream().use {
-                    RegularBatchImageHeader.read(it, bytes.length, format, nativePng16)
+            val format = plan.settings.format
+            val size = if (format == ImageExportFormat.PNG || format == ImageExportFormat.JPEG || plan.nativePrecision) {
+                part.inputStream().use {
+                    RegularBatchImageHeader.read(it, bytes.length, format, plan.nativePrecision)
                 }.also {
                     if (it != expectedSize()) throw IOException("Batch encoder wrote unexpected dimensions.")
                 }
-                else -> null
-            }
+            } else null
             check()
             Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
             ownsTarget = true
@@ -764,7 +778,7 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
         }
     }
 
-    fun openVerified(stage: Stage, format: ImageExportFormat, nativePng16: Boolean, check: () -> Unit): java.io.FileInputStream {
+    fun openVerified(stage: Stage, plan: OutputPlan, check: () -> Unit): java.io.FileInputStream {
         val path = encoded(stage.id).toPath()
         val input = try {
             if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) throw IOException("The batch stage is missing.")
@@ -777,7 +791,7 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
             input.channel.position(0)
             if (stage.pixelSize != null) {
                 check()
-                stage.verifyDimensions(input, format, nativePng16)
+                stage.verifyDimensions(input, plan)
                 input.channel.position(0)
             }
             return input

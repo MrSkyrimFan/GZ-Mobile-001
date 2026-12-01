@@ -105,7 +105,6 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
-import com.greenezone.gzphotoeditor.editor.copyStagedImage
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1595,35 +1594,16 @@ internal fun CollageWorkspaceScreenContent(
                         rendered.recycle()
                     }
                 }
-                val readable = withContext(Dispatchers.IO) {
-                    fun openReadback() = try {
-                        resolver.openInputStream(uri)
-                    } catch (_: SecurityException) {
-                        null
-                    } catch (_: java.io.FileNotFoundException) {
-                        null
-                    } catch (_: UnsupportedOperationException) {
-                        null
-                    }
-
-                    val wasReadable = openReadback()?.use { true } == true
-                    copyStagedImage(stage.file, openDestination = {
-                        exportJournal.copying(pending)
-                        resolver.openOutputStream(uri, "wt")
-                    }, checkActive = { ensureActive() })
-
-                    // A newly created destination may gain a readable file only after its first write.
-                    val readback = openReadback()
-                    if (readback != null || wasReadable) {
-                        exportStages.verifyDestination(stage, { readback }) { ensureActive() }
-                    }
-                    check(exportJournal.discard(pending)) { "Collage export request changed before confirmation." }
-                    exportStages.delete(pending)
-                    readback != null
+                withContext(Dispatchers.IO) {
+                    exportStages.publishToDestination(
+                        pending, stage,
+                        openDestination = { resolver.openOutputStream(uri, "wt") },
+                        openReadback = { resolver.openInputStream(uri) },
+                        checkActive = { ensureActive() }
+                    )
                 }
                 pendingExport = null
-                val status = if (readable) "Collage saved" else "Collage written"
-                notice = status + " • " + stage.width + " × " + stage.height + " • No watermark"
+                notice = "Collage saved • ${stage.width} × ${stage.height} • No watermark"
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

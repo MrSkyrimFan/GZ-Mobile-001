@@ -92,6 +92,23 @@ internal class CollageExportStages(filesDirectory: File, private val journal: Pe
         }
     }
 
+    fun publishToDestination(
+        request: PendingExport,
+        stage: Stage,
+        openDestination: () -> OutputStream?,
+        openReadback: () -> InputStream?,
+        checkActive: () -> Unit
+    ) {
+        copyStagedImage(stage.file, openDestination = {
+            journal.copying(request)
+            openDestination()
+        }, checkActive = checkActive)
+        checkActive()
+        verifyDestination(stage, openReadback, checkActive)
+        check(journal.discard(request)) { "Collage export request changed before confirmation." }
+        delete(request)
+    }
+
     fun verifyDestination(stage: Stage, open: () -> InputStream?, checkActive: () -> Unit) {
         val actual = open()?.use { proof(it, stage.bytes, checkActive) }
             ?: throw IOException("The destination could not be reopened to confirm the saved collage.")
