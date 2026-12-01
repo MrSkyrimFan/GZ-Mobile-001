@@ -4017,6 +4017,14 @@ fun PhotoEditorScreen(
                         proofReady = original?.let {
                             previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
                         } == true,
+                        lookAccess = (developSource as? RegularPrecisionSource)?.inputWorkingProfile()?.let { profile ->
+                            val ownsLookInput = {
+                                ownsDevelopInput() && gestureStart == null && switchRequest == null
+                            }
+                            RegularDevelopLookAccess(profile, document, ownsLookInput) { look ->
+                                ownsLookInput() && look.matches(profile, document) && commit(look.applyTo(document))
+                            }
+                        },
                         onProofChange = { if (ownsDevelopInput()) outputProof = it },
                         onCancel = { if (ownsDevelopInput()) cancelDraft() },
                         onCommit = { if (ownsDevelopInput()) commit(it) },

@@ -267,6 +267,22 @@ class AndroidBackNavigationTest {
         false
     }
 
+    private fun awaitVisibleCollageAfterTile() {
+        val parentHeader = rule.onNodeWithText("Collage ▾", substring = false)
+        rule.waitUntil(15_000) {
+            check(
+                rule.onAllNodesWithText("Could not close the tile draft. Your edits are still open.")
+                    .fetchSemanticsNodes().isEmpty(),
+            ) { "Tile draft retirement failed." }
+            check(
+                rule.onAllNodesWithText("Could not retain the completed tile edit.", substring = true)
+                    .fetchSemanticsNodes().isEmpty(),
+            ) { "Tile edit checkpoint publication failed." }
+            parentHeader.isDisplayed() && rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty()
+        }
+        parentHeader.assertIsDisplayed()
+    }
+
     private fun singlePhotoPicker(uri: Uri, exportDestination: Uri? = null): ActivityResultRegistryOwner =
         object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -1242,7 +1258,7 @@ class AndroidBackNavigationTest {
                     }
                     rule.onNodeWithText("Apply tile changes?").assertIsDisplayed()
                     rule.onNodeWithText("Discard tile changes").performClick()
-                    rule.onNodeWithText("Collage ▾").assertIsDisplayed()
+                    awaitVisibleCollageAfterTile()
                     rule.runOnIdle {
                         assertEquals(initial, committed)
                         assertEquals(0, commitCount)
@@ -1272,7 +1288,7 @@ class AndroidBackNavigationTest {
                 pressBackThroughDispatcher()
                 rule.onNodeWithText("Apply tile changes?").assertIsDisplayed()
                 rule.onNodeWithText("Discard tile changes").performClick()
-                rule.onNodeWithText("Collage ▾").assertIsDisplayed()
+                awaitVisibleCollageAfterTile()
                 rule.runOnIdle {
                     assertEquals(initial, committed)
                     assertEquals(0, commitCount)
@@ -1370,12 +1386,7 @@ class AndroidBackNavigationTest {
             }) {
                 assertEquals(original, current)
                 rule.onNodeWithText("Done").performClick()
-                rule.waitUntil(15_000) {
-                    check(rule.onAllNodesWithText("Could not retain the completed tile edit.", substring = true)
-                        .fetchSemanticsNodes().isEmpty()) { "Tile edit checkpoint publication failed." }
-                    rule.onAllNodesWithText("Collage ▾").fetchSemanticsNodes().isNotEmpty()
-                }
-                rule.onNodeWithText("Collage ▾").assertIsDisplayed()
+                awaitVisibleCollageAfterTile()
                 val retained = requireNotNull(CollageTileRecoveryStore.read(instrumentation.targetContext).draft)
                 rule.runOnIdle {
                     assertEquals(1, changes)

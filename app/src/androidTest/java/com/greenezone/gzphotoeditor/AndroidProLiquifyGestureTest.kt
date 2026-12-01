@@ -343,6 +343,132 @@ class AndroidProLiquifyGestureTest {
         assertArrayEquals(original, bytes(work.photo))
     }
 
+    @Test fun earlierNamedPushStrengthCanChangeWithoutDisturbingTheLaterPull() = withWork { work, owned ->
+        fun openVerifiedLiquify() {
+            rule.openProTool("Subject")
+            tag("pro-liquify-open")
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-liquify-mode-push") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+
+        fun awaitStrengthPreview() = rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("pro-liquify-strength-apply") and isEnabled())
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val original = bytes(work.photo)
+        option("New Photo")
+        rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
+        waitForEditableCanvas()
+        openVerifiedLiquify()
+        drawStroke(.42f, .24f, .68f, .24f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 1 }
+        tag("pro-liquify-mode-pull")
+        drawStroke(.42f, .76f, .68f, .76f)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 2 }
+        val full = snapshot(work)
+        val (top, bottom) = full.record.strokes
+        assertEquals(ProLiquifyMode.PUSH, top.mode)
+        assertEquals(100, top.strength)
+        assertEquals(ProLiquifyMode.PULL, bottom.mode)
+        val fullPixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.RED, fullPixels[15 * EDGE + 37])
+        assertEquals(Color.BLUE, fullPixels[49 * EDGE + 29])
+
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(full.document, saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == full.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        val reopened = snapshot(work)
+        openVerifiedLiquify()
+        tag("pro-liquify-edit-strokes")
+
+        fun setEarlierStrength() {
+            tag("pro-liquify-stroke-${top.id}")
+            tag("pro-liquify-edit-strength")
+            rule.onNodeWithTag("pro-liquify-stroke-strength").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(35f)) }
+            awaitStrengthPreview()
+        }
+
+        setEarlierStrength()
+        tag("pro-liquify-strength-before")
+        rule.onNodeWithTag("pro-liquify-strength-before").assertIsSelected()
+        rule.onNodeWithTag("pro-liquify-strength-apply").assertIsNotEnabled()
+        tag("pro-liquify-strength-after")
+        rule.onNodeWithTag("pro-liquify-strength-after").assertIsSelected()
+        awaitStrengthPreview()
+        assertEquals(reopened.document, snapshot(work).document)
+        assertEquals(reopened.session.history, snapshot(work).session.history)
+        tag("pro-liquify-strength-cancel")
+        assertEquals(reopened.document, snapshot(work).document)
+        assertEquals(reopened.session.history, snapshot(work).session.history)
+
+        setEarlierStrength()
+        try {
+            val changed = original.copyOf().also { it[it.lastIndex] = 0 }
+            requireNotNull(resolver.openOutputStream(work.photo, "wt")).use { it.write(changed) }
+            tag("pro-liquify-strength-apply")
+            waitText("Could not verify the original photo. The strength is unchanged.")
+            assertEquals(reopened.document, snapshot(work).document)
+            assertEquals(reopened.session.history, snapshot(work).session.history)
+            assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        } finally {
+            requireNotNull(resolver.openOutputStream(work.photo, "wt")).use { it.write(original) }
+        }
+
+        awaitStrengthPreview()
+        tag("pro-liquify-strength-apply")
+        rule.waitUntil(15_000) {
+            work.document.value.layers.single().liquify?.strokes?.firstOrNull()?.strength == 35
+        }
+        val revised = snapshot(work)
+        val revisedTop = revised.record.strokes.first()
+        assertEquals(top.id, revisedTop.id)
+        assertEquals(top.mode, revisedTop.mode)
+        assertEquals(top.radius, revisedTop.radius)
+        assertEquals(top.points, revisedTop.points)
+        assertEquals(top.region, revisedTop.region)
+        assertEquals(bottom, revised.record.strokes.last())
+        assertEquals(reopened.record.source, revised.record.source)
+        assertEquals(reopened.record.material, revised.record.material)
+        assertEquals(reopened.layer.copy(liquify = revised.record), revised.layer)
+        assertEquals(reopened.session.history.undo.size + 1, revised.session.history.undo.size)
+        assertEquals(reopened.document, revised.session.history.undo.last().document)
+        assertEquals(reopened.session.sourceRevision, revised.session.sourceRevision)
+
+        val revisedPixels = exportPng(work, owned, chooseFormat = true)
+        fun redBoundary(image: IntArray) = (0 until EDGE).last { x -> Color.red(image[15 * EDGE + x]) >= 128 }
+        // The neutral boundary is x=31. The weakened Push still moves it right, but less than 100%.
+        assertTrue(redBoundary(revisedPixels) in 32 until redBoundary(fullPixels))
+        assertEquals(Color.BLUE, revisedPixels[15 * EDGE + 37])
+        assertArrayEquals(fullPixels.copyOfRange(EDGE * EDGE / 2, EDGE * EDGE),
+            revisedPixels.copyOfRange(EDGE * EDGE / 2, EDGE * EDGE))
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == reopened.document }
+        assertEquals(reopened.session.history.undo.size, snapshot(work).session.history.undo.size)
+        assertEquals(saved, ProStore.loadNamed(work.context, work.name))
+        assertEquals(revised.document, ProStore.decode(ProStore.encode(revised.document)))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     @Test fun realRetexturePreviewsCancelsAndReopensWithAnEditablePaintedArea() =
         withWork(sourcePixel = { TEXTURE_SOURCE }) { work, owned ->
             val original = bytes(work.photo)

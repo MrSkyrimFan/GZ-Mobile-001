@@ -64,9 +64,9 @@ object GifEncoder {
     private fun OutputStream.ascii(value: String) { write(value.toByteArray(Charsets.US_ASCII)) }
 
     /** The dictionary and GIF data sub-block buffer are reused for the whole export. */
-    private class LzwWriter(private val out: OutputStream, private val cancel: (() -> Unit)?) {
-        private val keys = IntArray(8192)
-        private val codes = IntArray(8192)
+    internal class LzwWriter(private val out: OutputStream, private val cancel: (() -> Unit)?) {
+        // The 20-bit joined key and 12-bit nonzero code share one dictionary entry.
+        private val dictionary = IntArray(8192)
         private val block = ByteArray(255)
         private var length = 0
         private var bits = 0
@@ -95,7 +95,7 @@ object GifEncoder {
 
         fun write(data: ByteArray) {
             bits = 0; used = 0; width = 9
-            codes.fill(0)
+            dictionary.fill(0)
             code(256)
             var next = 258
             var prefix = data[0].toInt() and 255
@@ -104,18 +104,22 @@ object GifEncoder {
                 val value = data[i].toInt() and 255
                 val joined = (prefix shl 8) or value
                 var slot = (joined * -1640531527) ushr 19
-                while (codes[slot] != 0 && keys[slot] != joined) slot = (slot + 1) and 8191
-                if (codes[slot] != 0) prefix = codes[slot]
+                var entry = dictionary[slot]
+                while (entry != 0 && (entry ushr 12) != joined) {
+                    slot = (slot + 1) and 8191
+                    entry = dictionary[slot]
+                }
+                if (entry != 0) prefix = entry and 4095
                 else {
                     code(prefix)
                     if (next < 4096) {
-                        keys[slot] = joined
-                        codes[slot] = next++
+                        dictionary[slot] = (joined shl 12) or next
+                        next++
                         // The encoder creates each entry one code before the GIF decoder.
                         if (next > (1 shl width) && width < 12) width++
                     } else {
                         code(256)
-                        codes.fill(0)
+                        dictionary.fill(0)
                         next = 258; width = 9
                     }
                     prefix = value
