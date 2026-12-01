@@ -1227,10 +1227,26 @@ class AndroidGifDepartureContractTest {
     private fun isolated(test: (Context) -> Unit) {
         val folder = Files.createTempDirectory(target.cacheDir.toPath(), "gz-gif-departure-").toFile()
         val context = object : ContextWrapper(target) { override fun getFilesDir(): File = folder }
-        try { test(context) } finally {
-            rule.runOnIdle { rule.activity.setContentView(android.widget.FrameLayout(rule.activity)) }
-            media.forEach { resolver.delete(it, null, null) }
-            folder.deleteRecursively()
+        var bodyFailure: Throwable? = null
+        try {
+            test(context)
+        } catch (failure: Throwable) {
+            bodyFailure = failure
+            throw failure
+        } finally {
+            try {
+                // Detach on the main thread so pending layout cannot block fixture cleanup.
+                rule.runOnUiThread {
+                    rule.activityRule.scenario.onActivity { activity ->
+                        activity.setContentView(android.widget.FrameLayout(activity))
+                    }
+                }
+                media.forEach { resolver.delete(it, null, null) }
+                folder.deleteRecursively()
+            } catch (cleanupFailure: Throwable) {
+                val primary = bodyFailure ?: throw cleanupFailure
+                primary.addSuppressed(cleanupFailure)
+            }
         }
     }
 }
