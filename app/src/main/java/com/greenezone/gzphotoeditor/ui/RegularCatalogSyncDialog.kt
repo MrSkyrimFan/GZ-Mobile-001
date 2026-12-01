@@ -15,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -25,6 +26,10 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 internal object CatalogSyncTags {
     const val LIST = "regular-catalog-sync-list"
@@ -37,13 +42,29 @@ internal object CatalogSyncTags {
 @Composable
 internal fun RegularCatalogSyncDialog(
     source: RegularCatalog.Item,
-    candidates: List<RegularCatalog.Item>,
+    catalog: RegularCatalog,
     enabled: Boolean,
     onCancel: () -> Unit,
     onApply: (List<RegularCatalogAdjustments.Anchor>, Set<RegularCatalogAdjustments.Scope>) -> Unit
 ) {
     var scopes by remember(source) { mutableStateOf<Set<RegularCatalogAdjustments.Scope>>(emptySet()) }
     var selected by remember(source) { mutableStateOf<Set<UUID>>(emptySet()) }
+    val sourceAsset = requireNotNull(catalog.sourceAsset(source.sourceAssetId))
+    val availableScopes = RegularCatalogAdjustments.availableScopes(sourceAsset)
+    val candidates = if (sourceAsset.png16Profile == null) {
+        remember(source, catalog) { RegularCatalogAdjustments.candidates(catalog, source) }
+    } else {
+        val scanned by produceState<List<RegularCatalogAdjustments.Candidate>?>(null, source, catalog) {
+            value = null
+            value = withContext(Dispatchers.Default) {
+                val worker = currentCoroutineContext()
+                RegularCatalogAdjustments.candidates(catalog, source) { worker.ensureActive() }
+            }
+        }
+        scanned
+    }
+    val photos = candidates.orEmpty()
+    val hasCompatible = photos.any { it.compatible }
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Sync adjustments") },
@@ -54,16 +75,37 @@ internal fun RegularCatalogSyncDialog(
                     Text("From “${source.metadata.name}” · Select adjustments and catalog photos.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
-                items(RegularCatalogAdjustments.Scope.entries, key = { CatalogSyncTags.scope(it) }) { scope ->
-                    SyncChoice(scope.label, scope in scopes, enabled, CatalogSyncTags.scope(scope)) { checked ->
+                if (sourceAsset.precisionFormat != null) {
+                    item(key = "sync-develop-support") {
+                        Text(if (sourceAsset.png16Profile != null) {
+                            "Choose PNG16 photos with matching source and working profile settings. " +
+                                "White balance and lens edits stay with each photo."
+                        } else {
+                            "Sync exposure between Bayer DNG photos. Other Develop adjustments stay with each photo."
+                        }, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+                items(availableScopes, key = { CatalogSyncTags.scope(it) }) { scope ->
+                    val label = when {
+                        sourceAsset.bayerDng != null -> "Exposure"
+                        sourceAsset.png16Profile == null -> scope.label
+                        else -> when (scope) {
+                            RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
+                            RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
+                            RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
+                        }
+                    }
+                    SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->
                         scopes = if (checked) scopes + scope else scopes - scope
                     }
                 }
                 item(key = "sync-photos") {
-                    Text("Photos", style = MaterialTheme.typography.titleSmall)
+                    Text(if (candidates == null) "Checking compatible photos…" else "Photos",
+                        style = MaterialTheme.typography.titleSmall)
                 }
-                items(candidates, key = { CatalogSyncTags.item(it.id) }) { target ->
-                    SyncChoice(target.metadata.name, target.id in selected, enabled, CatalogSyncTags.item(target.id)) { checked ->
+                items(photos, key = { CatalogSyncTags.item(it.item.id) }) { (target, compatible) ->
+                    val label = if (compatible) target.metadata.name else "${target.metadata.name} · Incompatible"
+                    SyncChoice(label, target.id in selected, enabled && compatible, CatalogSyncTags.item(target.id)) { checked ->
                         selected = if (checked) selected + target.id else selected - target.id
                     }
                 }
@@ -72,10 +114,11 @@ internal fun RegularCatalogSyncDialog(
         confirmButton = {
             TextButton(
                 onClick = {
-                    val targets = candidates.filter { it.id in selected }.map { RegularCatalogAdjustments.Anchor.of(it) }
+                    val targets = photos.filter { (target, compatible) -> compatible && target.id in selected }
+                        .map { RegularCatalogAdjustments.Anchor.of(it.item) }
                     onApply(targets, scopes)
                 },
-                enabled = enabled && scopes.isNotEmpty() && selected.isNotEmpty(),
+                enabled = enabled && hasCompatible && scopes.isNotEmpty() && selected.isNotEmpty(),
                 modifier = Modifier.testTag(CatalogSyncTags.APPLY)
             ) {
                 val label = when (selected.size) {

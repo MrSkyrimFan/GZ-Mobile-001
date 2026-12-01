@@ -2,7 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.util.UUID
 
-/** Copies only source-independent adjustment groups between saved catalog revisions. */
+/** Copies compatible adjustment groups between saved Catalog revisions. */
 internal object RegularCatalogAdjustments {
     enum class Scope(val label: String) { LIGHT("Light"), COLOR("Color"), CURVES("Curves") }
 
@@ -13,6 +13,35 @@ internal object RegularCatalogAdjustments {
     }
 
     data class Destination(val anchor: Anchor, val newRevisionId: UUID)
+
+    data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
+
+    fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> =
+        if (source.bayerDng != null) listOf(Scope.LIGHT) else Scope.entries
+
+    fun candidates(
+        catalog: RegularCatalog, source: RegularCatalog.Item, checkActive: () -> Unit = {}
+    ): List<Candidate> {
+        val sourceAsset = catalog.sourceAsset(source.sourceAssetId) ?: return emptyList()
+        val working = if (sourceAsset.png16Profile != null) source.head.document().precisionProfile
+            else RegularProfileEdits()
+        return catalog.query().filter { it.id != source.id }.map { target ->
+            checkActive()
+            val targetAsset = catalog.sourceAsset(target.sourceAssetId)
+            Candidate(target, targetAsset != null && canSync(sourceAsset, working, targetAsset) {
+                target.head.document().precisionProfile
+            })
+        }
+    }
+
+    private fun canSync(
+        source: RegularCatalog.SourceAsset, working: RegularProfileEdits, target: RegularCatalog.SourceAsset,
+        targetWorking: () -> RegularProfileEdits
+    ): Boolean = when {
+        source.precisionFormat == null -> target.precisionFormat == null
+        source.bayerDng != null -> target.bayerDng != null
+        else -> source.png16Profile != null && source.png16Profile == target.png16Profile && working == targetWorking()
+    }
 
     /**
      * All destination recipes are prepared in immutable snapshots. The caller publishes the
@@ -36,15 +65,29 @@ internal object RegularCatalogAdjustments {
         val original = catalog.item(source.itemId)
         if (original == null || Anchor.of(original) != source)
             return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
-        val sourceGrade = original.head.document().grade
+        val sourceAsset = catalog.sourceAsset(original.sourceAssetId)
+            ?: return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+        if (!availableScopes(sourceAsset).containsAll(scopes)) {
+            return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
+        }
+        val sourceDocument = original.head.document()
         var updated = catalog
         for ((anchor, newRevision) in destinations) {
             checkActive()
             val item = catalog.item(anchor.itemId)
             if (item == null || Anchor.of(item) != anchor)
                 return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+            val targetAsset = catalog.sourceAsset(item.sourceAssetId)
+                ?: return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
             val target = item.head.document()
-            val next = target.copy(grade = project(sourceGrade, target.grade, scopes))
+            if (!canSync(sourceAsset, sourceDocument.precisionProfile, targetAsset) { target.precisionProfile }) {
+                return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
+            }
+            val next = when {
+                sourceAsset.png16Profile != null -> projectDevelop(sourceDocument, target, scopes)
+                sourceAsset.bayerDng != null -> target.copy(grade = target.grade.copy(exposure = sourceDocument.grade.exposure))
+                else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
+            }
             when (val result = updated.edit(item.id, item.version, newRevision, next)) {
                 is RegularCatalog.Update.Accepted -> updated = result.catalog
                 is RegularCatalog.Update.Rejected -> return result
@@ -52,6 +95,23 @@ internal object RegularCatalogAdjustments {
         }
         checkActive()
         return RegularCatalog.Update.Accepted(updated)
+    }
+
+    private fun projectDevelop(source: EditDocument, target: EditDocument, scopes: Set<Scope>): EditDocument {
+        var next = target
+        if (Scope.LIGHT in scopes) {
+            next = next.copy(grade = next.grade.copy(exposure = source.grade.exposure),
+                precisionTone = source.precisionTone)
+        }
+        if (Scope.COLOR in scopes) {
+            next = next.copy(precisionSaturation = source.precisionSaturation,
+                precisionColorMixer = source.precisionColorMixer)
+        }
+        if (Scope.CURVES in scopes) {
+            next = next.copy(precisionCurve = source.precisionCurve,
+                precisionComponentCurves = source.precisionComponentCurves)
+        }
+        return next
     }
 
     private fun project(source: Grade, target: Grade, scopes: Set<Scope>): Grade {

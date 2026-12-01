@@ -4935,6 +4935,23 @@ internal fun ProWorkspaceScreenContent(
             refining = refining, refinement = subject.refinement)
     }
 
+    suspend fun canPublishSubjectSettings(
+        document: ProDocument, matte: ProSubjectMatte, ownsEdit: () -> Boolean
+    ): Boolean {
+        if (!ownsEdit()) return false
+        if (!matte.usesExtendedCoverage) return true
+        val fits = try {
+            withContext(Dispatchers.Default) {
+                val worker = currentCoroutineContext()
+                ProStore.encode(document) { worker.ensureActive() }
+            }
+            true
+        } catch (_: IllegalArgumentException) { false }
+        if (!ownsEdit()) return false
+        if (!fits) notice = "These edge settings exceed the editable project limit. Your mask is unchanged."
+        return fits
+    }
+
     fun onSubjectOpacityEvent(edit: ProSubjectOpacityEdit, event: ProSubjectOpacityEvent) {
         val current = subjectOpacityEdit?.takeIf { it.token === edit.token } ?: return
         if (event == ProSubjectOpacityEvent.Cancel) {
@@ -4967,11 +4984,14 @@ internal fun ProWorkspaceScreenContent(
                                 job.ensureActive()
                             }.use { job.ensureActive() }
                         }
-                        if (subjectTask !== token || subjectOpacityEdit !== edit ||
-                            section != ProSection.SUBJECT || !ownsLayerEdit(edit.owner)) return@launch
                         val adjusted = matte.copy(opacity = edit.settings, refinement = edit.refinement)
                         val revised = layer.copy(paintedMask = painted.copy(subject = adjusted))
-                        if (commit(withEditedLayer(edit.owner, revised))) {
+                        val next = withEditedLayer(edit.owner, revised)
+                        if (!canPublishSubjectSettings(next, adjusted) {
+                            subjectTask === token && subjectOpacityEdit === edit &&
+                                section == ProSection.SUBJECT && ownsLayerEdit(edit.owner)
+                        }) return@launch
+                        if (commit(next)) {
                             subjectOpacityEdit = null
                             notice = when {
                                 edit.refining && edit.refinement == null -> "Matte refinement cleared."
@@ -5044,10 +5064,14 @@ internal fun ProWorkspaceScreenContent(
                                 job.ensureActive()
                             }.use { job.ensureActive() }
                         }
-                        if (subjectTask !== token || subjectDefringe !== edit || section != ProSection.SUBJECT ||
-                            !ownsLayerEdit(edit.owner)) return@launch
-                        val updated = layer.copy(paintedMask = painted.copy(subject = subject.copy(defringe = edit.settings)))
-                        if (commit(withEditedLayer(edit.owner, updated))) {
+                        val adjusted = subject.copy(defringe = edit.settings)
+                        val updated = layer.copy(paintedMask = painted.copy(subject = adjusted))
+                        val next = withEditedLayer(edit.owner, updated)
+                        if (!canPublishSubjectSettings(next, adjusted) {
+                            subjectTask === token && subjectDefringe === edit &&
+                                section == ProSection.SUBJECT && ownsLayerEdit(edit.owner)
+                        }) return@launch
+                        if (commit(next)) {
                             subjectDefringe = null
                             notice = if (edit.settings == null) "Edge cleanup removed." else "Subject edge cleaned."
                         }
@@ -5669,10 +5693,40 @@ internal fun ProWorkspaceScreenContent(
         subjectMessage = null
         subjectJob = scope.launch {
             try {
-                val result = withContext(Dispatchers.Default) {
+                val proxyResult = withContext(Dispatchers.Default) {
                     val job = currentCoroutineContext()
                     ProSubjectExtraction.solve(guides, frame.basis, frame.size, frame.pixels) { job.ensureActive() }
                 }
+                val nativeSize = frame.basis.source.size
+                val result = if (proxyResult is ProSubjectResult.Extracted &&
+                    frame.size != nativeSize && ProSubjectNativeWire.supports(nativeSize)) {
+                    val nativeMask = withContext(Dispatchers.IO) {
+                        val job = currentCoroutineContext()
+                        ProMaskSource.snapshot(context, Uri.parse(frame.owner.layer.uri), frame.basis.source) {
+                            job.ensureActive()
+                        }.use { snapshot ->
+                            snapshot.requireOrdinarySdrColor { job.ensureActive() }
+                            val opened = snapshot.decode(ProSubjectNativeWire.MAX_EDGE, ProSubjectNativeWire.MAX_PIXELS) {
+                                job.ensureActive()
+                            }
+                            val image = opened.bitmap
+                            try {
+                                require(image.width == nativeSize.width && image.height == nativeSize.height)
+                                withContext(Dispatchers.Default) {
+                                    val worker = currentCoroutineContext()
+                                    val coverage = ProSubjectNativeCoverage.lift(guides, proxyResult.mask, frame.pixels,
+                                        readOriginalRow = { row, pixels ->
+                                            image.getPixels(pixels, 0, nativeSize.width, 0, row, nativeSize.width, 1)
+                                        }) { worker.ensureActive() }
+                                    ProSubjectMask.restoreExtended(frame.basis, nativeSize, coverage)
+                                }
+                            } finally {
+                                image.recycle()
+                            }
+                        }
+                    }
+                    ProSubjectResult.Extracted(nativeMask)
+                } else proxyResult
                 if (!ownsSubjectTask(frame, token) || subjectGuidance !== guides) return@launch
                 when (result) {
                     is ProSubjectResult.Extracted -> {
@@ -5720,6 +5774,22 @@ internal fun ProWorkspaceScreenContent(
                 }
                 val previousCleanup = frame.owner.layer.paintedMask?.subject?.defringe
                 val next = withEditedLayer(frame.owner, subjectLayer(frame, matte.copy(defringe = previousCleanup)))
+                if (matte.usesExtendedCoverage && next != frame.owner.document) {
+                    try {
+                        withContext(Dispatchers.Default) {
+                            val worker = currentCoroutineContext()
+                            ProStore.encode(next) { worker.ensureActive() }
+                        }
+                    } catch (_: IllegalArgumentException) {
+                        if (ownsSubjectTask(frame, token)) {
+                            subjectMessage = "This cutout exceeds the editable project limit. Your current layer is unchanged."
+                        }
+                        return@launch
+                    }
+                    if (!ownsSubjectTask(frame, token) || subjectResult !== matte || subjectGuidance != matte.guidance) {
+                        return@launch
+                    }
+                }
                 if (next == frame.owner.document || commit(next)) {
                     subjectTask = null
                     subjectJob = null
