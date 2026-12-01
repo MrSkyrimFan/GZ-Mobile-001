@@ -32,6 +32,16 @@ import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ColorBand
+import com.greenezone.gzphotoeditor.editor.ColorMix
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorMixerEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
+import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
+import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.CropRatio
@@ -1235,6 +1245,258 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals("regular-catalog:" + assets[1].id, adopted.sourceId)
                 for ((index, uri) in uris.withIndex()) assertArrayEquals(media[index], fixture.read(uri))
             }
+        }
+    }
+
+    @Test fun nativePng16CatalogSyncAppliesCompatibleDevelopGroupsAndRetainsOriginals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val outputRoot = File(context.filesDir, "regular-hdr-v1")
+        check(outputRoot.mkdirs() || outputRoot.isDirectory)
+        val outputFolder = Files.createTempDirectory(outputRoot.toPath(), "catalog-sync-png16-").toFile()
+        try {
+            Fixture(context).use { fixture ->
+                val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                val bytes = listOf(catalogSrgbPng16(31_000), catalogSrgbPng16(39_000),
+                    independentlyPackedDisplayP3Png16(profile), catalogSrgbPng16(42_000))
+                val uris = bytes.map(fixture::createMedia)
+                val assets = bytes.zip(uris).mapIndexed { index, (original, uri) ->
+                    RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(original),
+                        original.size.toLong(), png16Srgb = if (index == 2) null else RegularCatalog.Png16Srgb(3, 2),
+                        png16DisplayP3 = if (index == 2) RegularCatalog.Png16DisplayP3(3, 2) else null)
+                }
+                val ids = List(assets.size) { UUID.randomUUID() }
+                val names = listOf("Native sync source", "Native sRGB target", "Different source profile",
+                    "Different working profile")
+                val source = EditDocument(
+                    grade = Grade(exposure = -1f),
+                    precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .2f),
+                    precisionTone = RegularPrecisionToneEdits(highlightsEv = .25f, shadowsEv = .5f),
+                    precisionCurve = RegularPrecisionCurveEdits(midpoint = .6f),
+                    precisionComponentCurves = RegularPrecisionChannelCurvesEdits(
+                        red = RegularPrecisionCurveEdits(quarter = .3f)),
+                    precisionSaturation = RegularPrecisionSaturationEdits(.35f),
+                    precisionColorMixer = RegularPrecisionColorMixerEdits().withBand(
+                        ColorBand.ORANGE, ColorMix(hue = .15f, luminance = -.1f))
+                )
+                val target = EditDocument(
+                    grade = Grade(exposure = .25f),
+                    precisionTone = RegularPrecisionToneEdits(shadowsEv = -.25f)
+                )
+                val documents = listOf(source, target, EditDocument(), EditDocument(
+                    precisionProfile = RegularProfileEdits(convertedTo = RegularWorkingProfile.DISPLAY_P3)))
+                fixture.changeCatalog { initial ->
+                    var catalog = initial
+                    var result: RegularCatalog.Update = RegularCatalog.Update.Accepted(catalog)
+                    for (index in ids.indices) {
+                        result = catalog.importOriginal(assets[index], ids[index], UUID.randomUUID(),
+                            names[index], documents[index])
+                        catalog = (result as RegularCatalog.Update.Accepted).catalog
+                    }
+                    result
+                }
+                val before = fixture.catalog()
+                val beforeItems = before.query().associateBy { it.id }
+                val sourceAnchor = RegularCatalogAdjustments.Anchor.of(beforeItems.getValue(ids[0]))
+                for (incompatible in ids.drop(2)) {
+                    val mixed = listOf(ids[1], incompatible).map { id ->
+                        RegularCatalogAdjustments.Destination(
+                            RegularCatalogAdjustments.Anchor.of(beforeItems.getValue(id)), UUID.randomUUID())
+                    }
+                    assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE),
+                        RegularCatalogAdjustments.sync(before, sourceAnchor, mixed,
+                            setOf(RegularCatalogAdjustments.Scope.LIGHT)))
+                }
+                assertEquals(beforeItems, fixture.catalog().query().associateBy { it.id })
+
+                fun chooseTarget(vararg groups: RegularCatalogAdjustments.Scope) {
+                    select(ids[0])
+                    panelAction(Tags.SYNC)
+                    compose.onNodeWithTag(CatalogSyncTags.APPLY).assertIsNotEnabled()
+                    fun reveal(key: String) = compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(key)
+                    val firstScope = CatalogSyncTags.scope(groups.first())
+                    reveal(firstScope)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodes(hasTestTag(firstScope) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    for (incompatible in ids.drop(2)) {
+                        val tag = CatalogSyncTags.item(incompatible)
+                        reveal(tag)
+                        compose.onNodeWithTag(tag).assertIsDisplayed().assertIsNotEnabled()
+                    }
+                    for (group in groups) {
+                        val tag = CatalogSyncTags.scope(group)
+                        reveal(tag)
+                        panelAction(tag)
+                    }
+                    val tag = CatalogSyncTags.item(ids[1])
+                    reveal(tag)
+                    panelAction(tag)
+                    compose.onNodeWithTag(CatalogSyncTags.APPLY).assertTextContains("Sync 1 photo")
+                }
+
+                val light = target.copy(grade = target.grade.copy(exposure = -1f), precisionTone = source.precisionTone)
+                lateinit var firstHead: RegularCatalog.Revision
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, fixture, PickerResults())
+                    openCatalog()
+                    chooseTarget(RegularCatalogAdjustments.Scope.LIGHT)
+                    tap("Cancel")
+                    assertEquals(beforeItems, fixture.catalog().query().associateBy { it.id })
+                    chooseTarget(RegularCatalogAdjustments.Scope.LIGHT)
+                    panelAction(CatalogSyncTags.APPLY)
+                    awaitText("Adjustments synced.")
+                    val changed = requireNotNull(fixture.catalog().item(ids[1]))
+                    val baseline = beforeItems.getValue(ids[1])
+                    assertEquals(light, changed.head.document())
+                    assertEquals(baseline.sourceAssetId, changed.sourceAssetId)
+                    assertEquals(baseline.metadata, changed.metadata)
+                    assertEquals(listOf(baseline.head), changed.undo)
+                    assertEquals(baseline.version + 1, changed.version)
+                    firstHead = changed.head
+                }
+
+                val output = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge",
+                    File(outputFolder, "synced light.png").apply { writeBytes(byteArrayOf(27, 39, 51)) })
+                val pickers = PickerResults(expectedPhotoExportTitle = "GZEditorPro_16bit.png")
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, fixture, pickers)
+                    openCatalog()
+                    select(ids[1])
+                    panelAction(Tags.OPEN_EDITS)
+                    val opened = awaitNative(fixture) { it.uri == uris[1] && it.precision == assets[1].precisionIdentity() }
+                    assertEquals(light, opened.document)
+                    assertEquals(light, opened.clean)
+                    assertEquals("regular-catalog:" + assets[1].id, opened.sourceId)
+                    tap("Options")
+                    panelAction("workspace-command-export")
+                    deliver(pickers, ActivityResultContracts.StartActivityForResult::class.java, output)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty() && fixture.pendingExport() == null
+                    }
+                    val samples = independentCatalogPng16Rows(fixture.read(output))
+                    // Independent sRGB transfer, CIE Y shadow-band gain and -1 EV on the target's own RGB16 samples.
+                    val expected = intArrayOf(28_982, 11_684, 36_746, 24_871, 12_041, 37_689)
+                    expected.indices.forEach { channel ->
+                        assertEquals(expected[channel].toDouble(), samples[0][channel].toDouble(), 1.0)
+                    }
+
+                    openCatalog()
+                    chooseTarget(RegularCatalogAdjustments.Scope.COLOR, RegularCatalogAdjustments.Scope.CURVES)
+                    panelAction(CatalogSyncTags.APPLY)
+                    val full = light.copy(precisionCurve = source.precisionCurve,
+                        precisionComponentCurves = source.precisionComponentCurves,
+                        precisionSaturation = source.precisionSaturation, precisionColorMixer = source.precisionColorMixer)
+                    compose.waitUntil(15_000) { fixture.catalog().item(ids[1])?.head?.document() == full }
+                    val final = fixture.catalog()
+                    val saved = requireNotNull(final.item(ids[1]))
+                    assertEquals(listOf(beforeItems.getValue(ids[1]).head, firstHead), saved.undo)
+                    assertEquals(beforeItems.getValue(ids[1]).version + 2, saved.version)
+                    assertEquals(light, fixture.native()?.document)
+                    for (unchanged in ids.filter { it != ids[1] }) {
+                        assertEquals(beforeItems.getValue(unchanged), final.item(unchanged))
+                    }
+                    for ((index, uri) in uris.withIndex()) {
+                        assertArrayEquals(bytes[index], fixture.read(uri))
+                        assertEquals(assets[index], final.sourceAsset(assets[index].id))
+                    }
+                }
+            }
+        } finally {
+            outputFolder.deleteRecursively()
+        }
+    }
+
+    @Test fun bayerCatalogSyncKeepsExposureAndLeavesOtherDevelopSettingsOwnedByEachPhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-sync-bayer-").toFile()
+        fun document(name: String, bytes: ByteArray): Uri {
+            val file = File(folder, name).apply { writeBytes(bytes) }
+            return FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file)
+        }
+        try {
+            Fixture(context).use { fixture ->
+                val bytes = listedPointBayerDngBytes()
+                val originalUri = document("Sync Bayer original.dng", bytes)
+                val output = document("sync-bayer-output.png", byteArrayOf(17, 26, 39))
+                val importPickers = PickerResults(expectBayerDng = true)
+                lateinit var original: RegularCatalog.Item
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, fixture, importPickers)
+                    openCatalog()
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_DNG)
+                    panelAction(Tags.IMPORT_DNG)
+                    deliver(importPickers, ActivityResultContracts.OpenDocument::class.java, originalUri)
+                    awaitText("Photo added to the catalog.")
+                    original = fixture.catalog().query().single()
+                }
+
+                val before = requireNotNull(fixture.catalog().sourceAsset(original.sourceAssetId))
+                assertEquals(RegularCatalog.BayerDng(3, 2), before.bayerDng)
+                assertEquals(sha256(bytes), before.sha256)
+                val edits = EditDocument(grade = Grade(exposure = -1f),
+                    precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .2f),
+                    precisionTone = RegularPrecisionToneEdits(shadowsEv = .5f))
+                val sourceId = UUID.randomUUID()
+                fixture.changeCatalog { catalog ->
+                    catalog.virtualCopy(original.id, original.version, sourceId, UUID.randomUUID(), "Bayer source", edits)
+                }
+                val snapshot = fixture.catalog()
+                val sourceItem = requireNotNull(snapshot.item(sourceId))
+                val sourceAnchor = RegularCatalogAdjustments.Anchor.of(sourceItem)
+                val target = RegularCatalogAdjustments.Destination(
+                    RegularCatalogAdjustments.Anchor.of(original), UUID.randomUUID())
+                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE),
+                    RegularCatalogAdjustments.sync(snapshot, sourceAnchor, listOf(target),
+                        setOf(RegularCatalogAdjustments.Scope.LIGHT, RegularCatalogAdjustments.Scope.COLOR)))
+                assertEquals(original, fixture.catalog().item(original.id))
+
+                val exportPickers = PickerResults(expectedPhotoExportTitle = "GZEditorPro_16bit.png")
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, fixture, exportPickers)
+                    openCatalog()
+                    select(sourceId)
+                    panelAction(Tags.SYNC)
+                    val exposure = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.LIGHT)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(exposure)
+                    compose.onNodeWithTag(exposure).assertTextContains("Exposure")
+                    compose.onNodeWithTag(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.COLOR)).assertDoesNotExist()
+                    panelAction(exposure)
+                    val targetRow = CatalogSyncTags.item(original.id)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(targetRow)
+                    panelAction(targetRow)
+                    panelAction(CatalogSyncTags.APPLY)
+                    awaitText("Adjustments synced.")
+                    val synced = requireNotNull(fixture.catalog().item(original.id))
+                    val expected = original.head.document().copy(grade = Grade(exposure = -1f))
+                    assertEquals(expected, synced.head.document())
+                    assertEquals(listOf(original.head), synced.undo)
+                    assertEquals(sourceItem, fixture.catalog().item(sourceId))
+                    assertEquals(before, fixture.catalog().sourceAsset(original.sourceAssetId))
+
+                    select(original.id)
+                    panelAction(Tags.OPEN_EDITS)
+                    val opened = awaitNative(fixture) { it.uri == originalUri && it.precision == before.precisionIdentity() }
+                    assertEquals(expected, opened.document)
+                    tap("Options")
+                    panelAction("workspace-command-export")
+                    deliver(exportPickers, ActivityResultContracts.StartActivityForResult::class.java, output)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty() && fixture.pendingExport() == null
+                    }
+                    val pixel = independentCatalogPng16Rows(fixture.read(output))[1]
+                    // Independently established repaired Bayer sample, captured color calibration and -1 EV.
+                    intArrayOf(28_146, 30_581, 36_483).forEachIndexed { channel, sample ->
+                        assertEquals(sample.toDouble(), pixel[channel + 3].toDouble(), 1.0)
+                    }
+                    assertArrayEquals(bytes, fixture.read(originalUri))
+                }
+            }
+        } finally {
+            folder.deleteRecursively()
         }
     }
 

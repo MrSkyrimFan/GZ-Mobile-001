@@ -138,7 +138,7 @@ internal fun RegularCatalogPanel(
     }
     val startSync = if (actions.onSyncAdjustments != null && catalog.itemCount > 1) ({
         item: RegularCatalog.Item ->
-        syncDraft = CatalogSyncDraft(item, catalog.query().filter { it.id != item.id })
+        syncDraft = CatalogSyncDraft(item, catalog)
     }) else null
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
@@ -348,7 +348,7 @@ internal fun RegularCatalogPanel(
         }
     }
     syncDraft?.let { draft ->
-        RegularCatalogSyncDialog(draft.source, draft.candidates, !busy, { syncDraft = null }) { targets, scopes ->
+        RegularCatalogSyncDialog(draft.source, draft.catalog, !busy, { syncDraft = null }) { targets, scopes ->
             syncDraft = null
             actions.onSyncAdjustments?.invoke(RegularCatalogAdjustments.Anchor.of(draft.source), targets, scopes)
         }
@@ -382,7 +382,7 @@ internal fun RegularCatalogPanel(
     }
 }
 
-private data class CatalogSyncDraft(val source: RegularCatalog.Item, val candidates: List<RegularCatalog.Item>)
+private data class CatalogSyncDraft(val source: RegularCatalog.Item, val catalog: RegularCatalog)
 
 private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null)
 

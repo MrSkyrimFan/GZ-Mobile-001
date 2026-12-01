@@ -97,6 +97,7 @@ object ProStore {
     private const val HEAL_STACK_SAMPLING_VERSION = 78
     private const val SELECTION_INVERSION_VERSION = 79
     private const val REFINED_SELECTION_INVERSION_VERSION = 80
+    private const val NATIVE_SUBJECT_COVERAGE_VERSION = 81
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -160,12 +161,12 @@ object ProStore {
         ProPixelSize(it.getInt("width"), it.getInt("height"))
     }
 
-    private fun ProPaintedMask.toJson(): JSONObject = JSONObject()
+    private fun ProPaintedMask.toJson(checkActive: () -> Unit): JSONObject = JSONObject()
         .put("id", id).put("layer", layerId).put("placement", placementId).put("enabled", enabled)
         .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
         .put("strokes", ProMaskStrokeCodec.encode(coverage, allowOpacity = true, allowPressure = true, allowFlow = true))
         .apply {
-            subject?.let { put(ProSubjectMatteCodec.FIELD, ProSubjectMatteCodec.encode(it)) }
+            subject?.let { put(ProSubjectMatteCodec.FIELD, ProSubjectMatteCodec.encode(it, checkActive)) }
             colorRange?.let { put(ProColorRangeCodec.FIELD, ProColorRangeCodec.encode(it)) }
             importedPixelMask?.let { put(ProImportedPixelMaskCodec.FIELD, ProImportedPixelMaskCodec.encode(it)) }
             attachment?.let { put(ProPaintedMaskAttachmentCodec.FIELD, ProPaintedMaskAttachmentCodec.encode(it)) }
@@ -202,6 +203,8 @@ object ProStore {
         var vectorOperations = 0
         var vectorPoints = 0
         var subjectSamples = 0L
+        var legacySubjectSamples = 0L
+        var hasNativeSubjectCoverage = false
         var hasSubjectDefringe = false
         var hasSubjectOpacity = false
         var hasSubjectMatteRefinement = false
@@ -269,11 +272,17 @@ object ProStore {
                     require(layer.getJSONObject("sourcePlacement").get("id") == basis.placementId &&
                         layer.getJSONObject("sourceSize").readPaintedSourceSize() == source.size)
                     val subject = mask.getJSONObject(ProSubjectMatteCodec.FIELD)
-                    subjectSamples += ProSubjectMatteCodec.validateBudget(subject, basis,
+                    val samples = ProSubjectMatteCodec.validateBudget(subject, basis,
                         allowDefringe = version >= SUBJECT_DEFRINGE_VERSION,
                         allowOpacity = version >= SUBJECT_OPACITY_VERSION,
-                        allowRefinement = version >= SUBJECT_MATTE_REFINEMENT_VERSION)
-                    require(subjectSamples <= ProMath.MAX_SUBJECT_SAMPLES)
+                        allowRefinement = version >= SUBJECT_MATTE_REFINEMENT_VERSION,
+                        allowExtendedCoverage = version >= NATIVE_SUBJECT_COVERAGE_VERSION)
+                    val extended = ProSubjectMatteCodec.hasExtendedCoverage(subject)
+                    hasNativeSubjectCoverage = hasNativeSubjectCoverage || extended
+                    subjectSamples += samples
+                    if (!extended) legacySubjectSamples += samples
+                    require(legacySubjectSamples <= ProMath.MAX_SUBJECT_SAMPLES &&
+                        subjectSamples <= ProSubjectNativeWire.MAX_PIXELS)
                     hasSubjectDefringe = hasSubjectDefringe || ProSubjectMatteCodec.hasDefringe(subject)
                     hasSubjectOpacity = hasSubjectOpacity || ProSubjectMatteCodec.hasOpacity(subject)
                     hasSubjectMatteRefinement = hasSubjectMatteRefinement || ProSubjectMatteCodec.hasRefinement(subject)
@@ -331,6 +340,7 @@ object ProStore {
         if (version == SUBJECT_DEFRINGE_VERSION) require(hasSubjectDefringe)
         if (version == SUBJECT_OPACITY_VERSION) require(hasSubjectOpacity)
         if (version == SUBJECT_MATTE_REFINEMENT_VERSION) require(hasSubjectMatteRefinement)
+        if (version == NATIVE_SUBJECT_COVERAGE_VERSION) require(hasNativeSubjectCoverage)
         if (version == PAINTED_ATTACHMENT_VERSION) require(hasAttachment)
         if (version == PAINTED_STROKE_OPACITY_VERSION) require(hasStrokeOpacity)
         if (version == PAINTED_STROKE_PRESSURE_VERSION) require(hasStrokePressure)
@@ -954,11 +964,15 @@ object ProStore {
         return ProLayerTree(nodes)
     }
 
-    fun encode(document: ProDocument): String {
+    fun encode(document: ProDocument): String = encode(document) {}
+
+    internal fun encode(document: ProDocument, checkActive: () -> Unit): String {
+        checkActive()
         require(ProMath.valid(document))
         val layers = JSONArray()
         var recipeChars = 0
         document.layers.forEach { layer ->
+            checkActive()
             layers.put(JSONObject().apply {
                 put("uri", layer.uri); put("name", layer.name)
                 layer.originalIdentity?.let { original ->
@@ -1016,7 +1030,7 @@ object ProStore {
                     }
                     put("mask", obj)
                 }
-                layer.paintedMask?.let { put(PAINTED_MASK, it.toJson()) }
+                layer.paintedMask?.let { put(PAINTED_MASK, it.toJson(checkActive)) }
                 layer.compoundMask?.let { put(COMPOUND_MASK, ProCompoundMaskCodec.encode(it)) }
                 put("retouches", JSONArray().apply {
                     layer.retouches.forEach { mark ->
@@ -1051,6 +1065,8 @@ object ProStore {
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask?.subject?.usesExtendedCoverage == true } ->
+                    NATIVE_SUBJECT_COVERAGE_VERSION
                 document.hasRefinedSelectionInversion() -> REFINED_SELECTION_INVERSION_VERSION
                 document.hasSelectionInversion() -> SELECTION_INVERSION_VERSION
                 document.layers.any { it.authoredHeal?.hasStackSampling == true } -> HEAL_STACK_SAMPLING_VERSION
@@ -1167,6 +1183,7 @@ object ProStore {
                 put(ProSavedColorRangesCodec.FIELD, ProSavedColorRangesCodec.encode(document.savedColorRanges))
             }
         }.toString().also {
+            checkActive()
             if (it.toByteArray(Charsets.UTF_8).size > MAX_BYTES) throw ProjectTooLarge()
         }
     }
@@ -1264,7 +1281,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..REFINED_SELECTION_INVERSION_VERSION) return null
+            if (version !in 1..NATIVE_SUBJECT_COVERAGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1849,7 +1866,8 @@ object ProStore {
 
     private fun JSONObject.usesSubjectWire(): Boolean {
         if (optInt("version", -1) in setOf(
-                SUBJECT_MASK_VERSION, SUBJECT_DEFRINGE_VERSION, SUBJECT_OPACITY_VERSION, SUBJECT_MATTE_REFINEMENT_VERSION
+                SUBJECT_MASK_VERSION, SUBJECT_DEFRINGE_VERSION, SUBJECT_OPACITY_VERSION,
+                SUBJECT_MATTE_REFINEMENT_VERSION, NATIVE_SUBJECT_COVERAGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->

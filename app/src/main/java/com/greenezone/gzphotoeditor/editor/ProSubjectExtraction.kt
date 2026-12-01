@@ -182,6 +182,14 @@ class ProSubjectMask private constructor(
             require(validSubjectSampleSize(basis, sampleSize) && samples.size.toLong() == sampleSize.pixelCount)
             return ProSubjectMask(basis, sampleSize, samples.copyOf())
         }
+
+        internal fun restoreExtended(
+            basis: ProSubjectBasis, sampleSize: ProPixelSize, samples: ByteArray
+        ): ProSubjectMask {
+            require(sampleSize == basis.source.size && ProSubjectNativeWire.supports(sampleSize))
+            require(!validSubjectSampleSize(basis, sampleSize) && samples.size.toLong() == sampleSize.pixelCount)
+            return ProSubjectMask(basis, sampleSize, samples.copyOf())
+        }
     }
 }
 
@@ -259,18 +267,24 @@ private const val KEEP: Byte = 1
 private const val REMOVE: Byte = 2
 private const val FLAT_STEP = 256
 
+internal fun subjectHintSampler(
+    hints: List<ProSubjectHint>, size: ProPixelSize, checkActive: () -> Unit
+): ProMaskCoverageSampler {
+    // Even a tap exactly on a pixel corner marks the nearest pixel.
+    val minimum = .71f / minOf(size.width, size.height)
+    return ProMaskCoverage(hints.map { hint ->
+        val stroke = hint.stroke
+        if (stroke.radius >= minimum) stroke else ProMaskStroke(stroke.points, minimum, stroke.target)
+    }).sampler(size.width, size.height, checkActive)
+}
+
 private fun subjectHintLabels(
     hints: List<ProSubjectHint>,
     size: ProPixelSize,
     checkActive: () -> Unit
 ): ByteArray {
     val labels = ByteArray(size.pixelCount.toInt())
-    // Even a tap exactly on a pixel corner marks the nearest analysis pixel.
-    val minimum = .71f / minOf(size.width, size.height)
-    val sampler = ProMaskCoverage(hints.map { hint ->
-        val stroke = hint.stroke
-        if (stroke.radius >= minimum) stroke else ProMaskStroke(stroke.points, minimum, stroke.target)
-    }).sampler(size.width, size.height, checkActive)
+    val sampler = subjectHintSampler(hints, size, checkActive)
     val rows = minOf(size.height, ProMaskRegion.MAX_PIXELS / size.width)
     val tile = IntArray(size.width * rows)
     var top = 0

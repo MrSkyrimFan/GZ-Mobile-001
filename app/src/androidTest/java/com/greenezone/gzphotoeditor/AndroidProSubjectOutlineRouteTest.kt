@@ -166,6 +166,162 @@ class AndroidProSubjectOutlineRouteTest {
     }
 
     @Test
+    fun nativeGuidedStrandSurvivesNamedReopenAndAnOwnedMaskCorrection() {
+        val native = ProPixelSize(1200, 900)
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-native-guided-strand-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var mounted: Work? = null
+        try {
+            val body = Color.rgb(224, 32, 64)
+            val strand = Color.argb(128, 224, 32, 64)
+            val input = source(dimensions = native) { x, y ->
+                when {
+                    x in 180..500 && y in 230..650 -> body
+                    x in 501..840 && y == 450 -> strand
+                    x in 501..875 && y in 410..490 -> Color.TRANSPARENT
+                    else -> Color.GREEN
+                }
+            }.also(owned::add)
+            val sentinel = byteArrayOf(31, 47, 59, 71)
+            val output = media("native-guided-strand-out") { it.write(sentinel) }.also(owned::add)
+            val original = bytes(input)
+            val originalHash = MessageDigest.getInstance("SHA-256").digest(original)
+                .joinToString("") { "%02x".format(it) }
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(input.toString(), name = "Native strand photo", layerId = id(61)), native, placementId = id(62))
+            val initial = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT, canvasSize = native)
+            val work = Work(initial).also { mounted = it }
+            mount(work, storage, destination(output))
+
+            fun stroke(x: Int, y: Int, endX: Int = x) {
+                rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
+                    val scale = minOf(width.toFloat() / native.width, height.toFloat() / native.height)
+                    fun point(column: Int) = center + Offset(
+                        (column + .5f - native.width / 2f) * scale,
+                        (y + .5f - native.height / 2f) * scale
+                    )
+                    if (x == endX) click(point(x)) else swipe(point(x), point(endX))
+                }
+            }
+
+            rule.openProTool("Subject")
+            waitEnabled("pro-subject-keep")
+            stroke(260, 520, 430)
+            waitEnabled("pro-subject-undo-guide")
+            stroke(620, 450, 820)
+            tag("pro-subject-remove")
+            stroke(610, 535, 830)
+            waitEnabled("pro-subject-run")
+            tag("pro-subject-run")
+            waitEnabled("pro-subject-apply", 30_000)
+            tag("pro-subject-apply")
+            rule.waitUntil(20_000) {
+                work.document.value.layers.single().paintedMask?.subject?.mask?.sampleSize == native &&
+                    work.session.value.history.undo.lastOrNull()?.document == initial
+            }
+            val applied = rule.runOnIdle { work.document.value }
+            val appliedMask = requireNotNull(applied.layers.single().paintedMask)
+            val matte = requireNotNull(appliedMask.subject)
+            assertEquals(photo.layerId, matte.mask.basis.layerId)
+            assertEquals(photo.nativePlacementId, matte.mask.basis.placementId)
+            assertEquals(native, matte.mask.basis.source.size)
+            assertEquals(original.size.toLong(), matte.mask.basis.source.bytes)
+            assertEquals(originalHash, matte.mask.basis.source.sha256)
+            assertEquals(
+                listOf(ProSubjectHintKind.KEEP, ProSubjectHintKind.KEEP, ProSubjectHintKind.REMOVE),
+                matte.guidance.hints.map { it.kind }
+            )
+            assertEquals(255, matte.mask.coverageAt(740, 450))
+            assertEquals(0, matte.mask.coverageAt(740, 449))
+            assertEquals(0, matte.mask.coverageAt(740, 535))
+            assertEquals(255, matte.mask.coverageAt(290, 520))
+            assertEquals(255, matte.mask.coverageAt(390, 520))
+
+            val encoded = org.json.JSONObject(ProStore.encode(applied))
+            assertEquals(81, encoded.getInt("version"))
+            assertEquals(applied, ProStore.decode(encoded.toString()))
+            assertEquals(null, ProStore.decode(encoded.put("version", 80).toString()))
+            val ordinary = org.json.JSONObject(ProStore.encode(initial))
+            assertEquals(null, ProStore.decode(ordinary.put("version", 81).toString()))
+
+            val name = "Native guided strand"
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(20_000) { work.session.value.saveTarget.savedRef?.name == name }
+            val saved = requireNotNull(ProStore.loadNamed(storage, name))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            option("Open project…")
+            touch(name, scroll = true)
+            rule.waitUntil(20_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+
+            rule.openProTool("Mask")
+            waitEnabled("pro-mask-target-mask")
+            tag("pro-mask-target-mask")
+            waitEnabled("pro-mask-brush-mode-conceal")
+            tag("pro-mask-brush-mode-conceal")
+            val priorUndoSize = rule.runOnIdle { work.session.value.history.undo.size }
+            stroke(390, 520)
+            rule.waitUntil(20_000) {
+                work.document.value.layers.single().paintedMask?.coverage?.strokes?.size == 1 &&
+                    work.session.value.history.undo.size == priorUndoSize + 1
+            }
+            val corrected = rule.runOnIdle { work.document.value }
+            val correctedMask = requireNotNull(corrected.layers.single().paintedMask)
+            assertEquals(appliedMask.id, correctedMask.id)
+            assertEquals(matte, correctedMask.subject)
+            assertEquals(0, correctedMask.coverage.strokes.single().target)
+            assertEquals(applied, rule.runOnIdle { work.session.value.history.undo.last().document })
+
+            option("Export image…")
+            touch("JPEG · JPG  ▾")
+            touch("PNG · Lossless")
+            touch("Save PNG")
+            rule.waitUntil(25_000) {
+                val data = bytes(output)
+                data.size > sentinel.size && data.takeLast(PNG_END.size) == PNG_END &&
+                    PendingExportJournal(storage.filesDir).read(ExportWorkspace.PRO) == null
+            }
+            val export = bytes(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(export, 0, export.size))
+            try {
+                assertEquals(native.width, decoded.width)
+                assertEquals(native.height, decoded.height)
+                val retainedStrand = decoded.getPixel(740, 450)
+                assertEquals(128, Color.alpha(retainedStrand))
+                assertEquals(224.0, Color.red(retainedStrand).toDouble(), 1.0)
+                assertEquals(32.0, Color.green(retainedStrand).toDouble(), 1.0)
+                assertEquals(64.0, Color.blue(retainedStrand).toDouble(), 1.0)
+                assertEquals(0, Color.alpha(decoded.getPixel(740, 449)))
+                assertEquals(0, Color.alpha(decoded.getPixel(740, 535)))
+                assertEquals(body, decoded.getPixel(290, 520))
+                assertEquals(0, Color.alpha(decoded.getPixel(390, 520)))
+            } finally { decoded.recycle() }
+
+            assertEquals(saved, ProStore.loadNamed(storage, name))
+            assertArrayEquals(original, bytes(input))
+        } finally {
+            mounted?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
     fun guidedCutoutRetainsAnUnmarkedTranslucentStrandAndHoleThroughNamedReopen() {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-guided-strand-").toFile()
         val storage = object : ContextWrapper(context) {
@@ -513,18 +669,22 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
-    private fun source(pendingDownloads: Boolean = false, pixel: ((Int, Int) -> Int)? = null): Uri =
-        media("source", pendingDownloads) { stream ->
-            val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
-            try {
-                if (pixel == null) image.eraseColor(Color.GREEN)
-                else {
-                    val colors = IntArray(size.width * size.height) { i -> pixel(i % size.width, i / size.width) }
-                    image.setPixels(colors, 0, size.width, 0, 0, size.width, size.height)
+    private fun source(
+        pendingDownloads: Boolean = false, dimensions: ProPixelSize = size, pixel: ((Int, Int) -> Int)? = null
+    ): Uri = media("source", pendingDownloads) { stream ->
+        val image = Bitmap.createBitmap(dimensions.width, dimensions.height, Bitmap.Config.ARGB_8888)
+        try {
+            if (pixel == null) image.eraseColor(Color.GREEN)
+            else {
+                val row = IntArray(dimensions.width)
+                for (y in 0 until dimensions.height) {
+                    for (x in row.indices) row[x] = pixel(x, y)
+                    image.setPixels(row, 0, dimensions.width, 0, y, dimensions.width, 1)
                 }
-                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
-            } finally { image.recycle() }
-        }
+            }
+            assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
+        } finally { image.recycle() }
+    }
 
     private fun media(role: String, pendingDownloads: Boolean = false, write: (OutputStream) -> Unit): Uri {
         val collection = if (pendingDownloads) MediaStore.Downloads.EXTERNAL_CONTENT_URI
@@ -570,8 +730,8 @@ class AndroidProSubjectOutlineRouteTest {
         return try { listOf(decoded.getPixel(4, 4), decoded.getPixel(32, 32)) } finally { decoded.recycle() }
     }
 
-    private fun waitEnabled(value: String) {
-        rule.waitUntil(15_000) {
+    private fun waitEnabled(value: String, timeoutMillis: Long = 15_000) {
+        rule.waitUntil(timeoutMillis) {
             rule.onAllNodesWithTag(value).fetchSemanticsNodes().singleOrNull()?.let {
                 !it.config.contains(SemanticsProperties.Disabled)
             } == true
