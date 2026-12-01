@@ -1,0 +1,135 @@
+name: Exact PR93 Android 15 last lane on a clean host
+
+on:
+  push:
+    branches: ["diag/prevideo-879-exact-merge-api35-shard2-host-check"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: e5c3ecd118a15b7cc37f371b398787a1be905dfe
+  EXPECTED_APPLICATION_TREE: 959ae066a37c5db645000f1cf9722af5ae53e3d3
+
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - name: Verify the exact PR93 merge source pin
+        run: |
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+          run-id: 46611264442
+          github-token: ${{ github.token }}
+      - name: Authenticate both original merge APKs and retain their Android shard plan
+        run: |
+          grep -Fx '7a9844cfd237009e15c916413f7b91e333760273' pilot-input/pilot-checkout.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(printf '%s\n%s\n' '4d9bb8114e64a2141cc48504c8ddd6b0bdda593ed87ca46c89ded10a18dbeedc' 'de6c3ffaff3adad0fd60492f27f598f301c79ac70431c9eda47338c971cc5ce8')
+          (cd pilot-input && sha256sum -c apks.sha256)
+          git rev-parse HEAD > pilot-input/pilot-checkout.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input/
+          if-no-files-found: error
+
+  shards:
+    needs: [inputs]
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.api == 29 && 105 || 110 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35]
+        shard: [2]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      PILOT_SHARD: ${{ matrix.shard }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+      - name: Verify the exact shared app and test APK bytes
+        run: |
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          cmp pilot-input/pilot-checkout.txt pilot-receipts/checkout.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact assigned Android classes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --classes "pilot-input/plan-$GZ_SHARD_API/shard-$PILOT_SHARD.classes"
+            --receipts pilot-receipts
+            --with-recovery "${{ matrix.shard == 0 && 'true' || 'false' }}"
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify the same assigned clean Android identities
+        run: |
+          python3 - <<'PY'
+          import json
+          import runpy
+          from pathlib import Path
+          inventory = runpy.run_path('.github/scripts/android-shard-inventory.py')
+          root = Path('pilot-receipts')
+          manifest = json.loads(Path('pilot-input/plan-35/manifest.json').read_text())
+          full, assigned = inventory['validate_plan'](manifest)
+          if len(full) != 879 or inventory['digest'](full) != '16ad3da0afbe7236ef7615eb33eff566db8c04d46030fe83f7d9b8899307a0e8':
+              raise SystemExit('Original exact app method plan did not match')
+          observed = inventory['read_reports'](root / 'ordinary', require_passed=True)
+          if set(observed) != set(assigned[2]):
+              raise SystemExit('Clean-host check did not execute the original exact shard methods')
+          for name in ('ordinary.exit-code.txt','ordinary.capture-exit-code.txt','ordinary.guest-exit-proof.txt'):
+              if (root / name).read_text().strip() != '0':
+                  raise SystemExit('Clean-host check lacks a normal terminal receipt: '+name)
+          if (root / 'api-level.txt').read_text().strip() != '35' or (root / 'heap.txt').read_text().strip() != '192m':
+              raise SystemExit('Clean-host runtime does not match original tier')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-api-${{ matrix.api }}-shard-${{ matrix.shard }}
+          path: pilot-receipts/
+          if-no-files-found: error
