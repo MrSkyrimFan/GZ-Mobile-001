@@ -4935,6 +4935,23 @@ internal fun ProWorkspaceScreenContent(
             refining = refining, refinement = subject.refinement)
     }
 
+    suspend fun canPublishSubjectSettings(
+        document: ProDocument, matte: ProSubjectMatte, ownsEdit: () -> Boolean
+    ): Boolean {
+        if (!ownsEdit()) return false
+        if (!matte.usesExtendedCoverage) return true
+        val fits = try {
+            withContext(Dispatchers.Default) {
+                val worker = currentCoroutineContext()
+                ProStore.encode(document) { worker.ensureActive() }
+            }
+            true
+        } catch (_: IllegalArgumentException) { false }
+        if (!ownsEdit()) return false
+        if (!fits) notice = "These edge settings exceed the editable project limit. Your mask is unchanged."
+        return fits
+    }
+
     fun onSubjectOpacityEvent(edit: ProSubjectOpacityEdit, event: ProSubjectOpacityEvent) {
         val current = subjectOpacityEdit?.takeIf { it.token === edit.token } ?: return
         if (event == ProSubjectOpacityEvent.Cancel) {
@@ -4967,11 +4984,14 @@ internal fun ProWorkspaceScreenContent(
                                 job.ensureActive()
                             }.use { job.ensureActive() }
                         }
-                        if (subjectTask !== token || subjectOpacityEdit !== edit ||
-                            section != ProSection.SUBJECT || !ownsLayerEdit(edit.owner)) return@launch
                         val adjusted = matte.copy(opacity = edit.settings, refinement = edit.refinement)
                         val revised = layer.copy(paintedMask = painted.copy(subject = adjusted))
-                        if (commit(withEditedLayer(edit.owner, revised))) {
+                        val next = withEditedLayer(edit.owner, revised)
+                        if (!canPublishSubjectSettings(next, adjusted) {
+                            subjectTask === token && subjectOpacityEdit === edit &&
+                                section == ProSection.SUBJECT && ownsLayerEdit(edit.owner)
+                        }) return@launch
+                        if (commit(next)) {
                             subjectOpacityEdit = null
                             notice = when {
                                 edit.refining && edit.refinement == null -> "Matte refinement cleared."
@@ -5044,10 +5064,14 @@ internal fun ProWorkspaceScreenContent(
                                 job.ensureActive()
                             }.use { job.ensureActive() }
                         }
-                        if (subjectTask !== token || subjectDefringe !== edit || section != ProSection.SUBJECT ||
-                            !ownsLayerEdit(edit.owner)) return@launch
-                        val updated = layer.copy(paintedMask = painted.copy(subject = subject.copy(defringe = edit.settings)))
-                        if (commit(withEditedLayer(edit.owner, updated))) {
+                        val adjusted = subject.copy(defringe = edit.settings)
+                        val updated = layer.copy(paintedMask = painted.copy(subject = adjusted))
+                        val next = withEditedLayer(edit.owner, updated)
+                        if (!canPublishSubjectSettings(next, adjusted) {
+                            subjectTask === token && subjectDefringe === edit &&
+                                section == ProSection.SUBJECT && ownsLayerEdit(edit.owner)
+                        }) return@launch
+                        if (commit(next)) {
                             subjectDefringe = null
                             notice = if (edit.settings == null) "Edge cleanup removed." else "Subject edge cleaned."
                         }
