@@ -177,6 +177,8 @@ class AndroidRegularPrecisionSaturationRouteTest {
             val target = fixture.png("develop-look-target", targetBytes)
             val incompatible = fixture.png("develop-look-p3", incompatibleBytes)
             val output = fixture.png("develop-look-output", journalOutput)
+            val donorProject = "Develop look donor"
+            lateinit var savedDonor: NativeRegularState
 
             fixture.withEditor(compose) { editor ->
                 editor.openPrecisionPng(source)
@@ -200,11 +202,21 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 editor.waitText("Develop look saved.")
                 tap("Close")
                 assertEquals(donor, editor.awaitRegular { it.ownerId == donor.ownerId && it.document == donor.document })
-                editor.saveProject("Develop look donor")
+                editor.saveProject(donorProject)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, donorProject))
+                assertEquals(donor.document, named.content.document)
+                savedDonor = editor.awaitRegular { it.ownerId == donor.ownerId && it.savedRef == named.project &&
+                    it.uri == source && it.precision == donor.precision &&
+                    it.document == donor.document && it.clean == donor.document }
             }
 
             fixture.withEditor(compose) { editor ->
-                editor.openPrecisionPng(target, scrollToCommand = true)
+                editor.awaitRecreatedPrecisionPhoto()
+                val restored = editor.awaitRegular { it.ownerId == savedDonor.ownerId && it.savedRef == savedDonor.savedRef &&
+                    it.uri == source && it.precision == savedDonor.precision && it.document == savedDonor.document &&
+                    it.clean == savedDonor.clean }
+                assertEquals(savedDonor.sourceId, restored.sourceId)
+                editor.openMountedPrecisionPng(target)
                 val baseline = editor.awaitRegular { it.uri == target && it.precision != null }
                 openLooks()
                 chooseLook()
