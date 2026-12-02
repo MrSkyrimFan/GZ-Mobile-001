@@ -1,0 +1,312 @@
+--- Message 0614 | 2026-12-02T02:34:51.750Z | Lance | user ---
+
+dude. wtf, just make sur you arent circling or driftuing. the fuck?. just get this shit done bro. im sick of you circking aorund
+
+
+--- Message 0615 | 2026-12-02T02:35:00.233Z | Codex | commentary ---
+
+I’ll keep working from the run already in flight. My next update will be a verified result or a blocker that changes what I need to do.
+
+--- Message 0616 | 2026-12-02T02:37:32.592Z | Lance | user ---
+
+are you doing everyhting correctly? are you circling or drifting?
+
+
+--- Message 0617 | 2026-12-02T02:37:40.644Z | Codex | commentary ---
+
+The current work is on scope, and the independent audit found no drift. I did miss a Collage test caller and two Catalog assertions earlier, which caused avoidable reruns. Those were corrected. PR #103’s candidate passed all 898 tests on each Android version. Right now I’m following the single required exact-merge run. [Candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46791356658) · [Exact merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46794792312)
+
+--- Message 0618 | 2026-12-02T02:38:24.152Z | Lance | user ---
+
+omg. this shouldnt be this complicated, we should be done by now bro. but alright, keep working . please and thank you.
+
+
+--- Message 0619 | 2026-12-02T02:49:54.034Z | Codex | commentary ---
+
+The exact run caught one inherited Pro check that timed out after requesting a large refined-mask PNG export. The candidate passed that same case. I’ve assigned the failure for diagnosis before any rerun. [Failed test](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46794792312/job/143168300240)
+
+--- Message 0620 | 2026-12-02T03:04:22.605Z | Codex | commentary ---
+
+The failed Pro test had already observed a completed PNG and a cleared export journal. It timed out waiting for the temporary success notice. I fixed the test to watch for that notice during the export checks, keeping the original deadlines and pixel assertions. Both focused tests passed on Android 10 and 15. PR #104 is merged, and its fresh exact qualification is running. [PR #104](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/104) · [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46798384681)
+
+--- Message 0621 | 2026-12-02T03:18:59.004Z | Lance | user ---
+
+safe halt pls
+
+
+--- Message 0622 | 2026-12-02T03:19:15.638Z | Codex | commentary ---
+
+I’m stopping at the current checkpoint. I’ll save the exact resume point in GitHub and leave the two already-started CI runs to finish unattended.
+
+--- Message 0623 | 2026-12-02T03:20:34.256Z | Codex | final ---
+
+**Safely halted.** All three subagents had completed. I saved and verified a single resume checkpoint on its own GitHub branch. [Safe-halt checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d463d25ccd974161e2e9dca9a2de4610dfe749bb/docs/coordination/CODEX_SAFE_HALT_PR104_2026-12-01.md)
+
+- **`main` is at PR #104, `1e4c62c05abb`.** The PR #103 candidate passed all 898 tests per Android version. PR #104’s test-only correction passed its focused checks on both versions. Its full exact-merge qualification remains pending. [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46791356658) · [Focused correction](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46798384681)
+- **PR #101 remains the last fully qualified application.** The two already-started CI runs can finish unattended. On resume, the first step is to verify their terminal results and reconcile the exact qualification. The handset APK and final GPT‑6 Pro handoff remain pending. [Last qualified result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46784526515) · [PR #104 exact run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46799813216) · [One-shard replay](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46801453058)
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:85-85|note=[historical custody direction and live verification]
+MEMORY.md:148-148|note=[GitHub engineering workspace custody]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+--- Message 0624 | 2026-12-02T03:51:09.293Z | Lance | user ---
+
+resume
+
+
+--- Message 0625 | 2026-12-02T03:53:23.652Z | Codex | commentary ---
+
+I’ll resume from the PR #104 checkpoint and check the two existing CI runs before starting any new verification.
+
+--- Message 0626 | 2026-12-02T03:58:25.796Z | Codex | commentary ---
+
+The isolated replay passed. I verified the aggregate against the original APK hashes and test plan: 898 tests and six process-recovery checks passed on each Android version. I’m recording that result while the subagents inspect the next Pro and Regular work. [Exact qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46801453058)
+
+--- Message 0627 | 2026-12-02T04:11:04.450Z | Lance | user ---
+
+you need to have a subagent on gpt 6 astra max reasoning audit your work.
+
+i dont trust you. you have taken a long time for a rather simple task.
+
+i expect this kind of wait for xforge work. this isnt even remotely close to that level of complexity and yet its taking quite a decent amount of time when in reality this shouldve been done days ago now.
+
+full mission scope needs to remain intact. no drift workflow policies. no circling. everything gpt 6 pro said to implementy needs to be done, unless its proven that it is incorrect and there is a smarter/better alternative that stayas true to the GZ Editor Pro plan. thank you
+
+
+--- Message 0628 | 2026-12-02T04:11:26.902Z | Codex | commentary ---
+
+I’ll bring in GPT‑6 Astra with maximum reasoning for an independent audit of the work, the delays, and the remaining scope against GPT‑6 Pro’s plan. I’ll give it the exact commits and CI receipts, and hold the next feature merge until I’ve addressed its findings.
+
+--- Message 0629 | 2026-12-02T04:16:50.558Z | Codex | commentary ---
+
+Astra found no source blocker in the three staged changes. It flagged stale scheduling language in the ledger and confirmed that the changes leave required Pro, Regular, and GIF work open. I’ll correct the stale wording in the next evidence update. One focused run is now checking all three changes together. [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46808573457)
+
+--- Message 0630 | 2026-12-02T04:25:19.603Z | Codex | commentary ---
+
+All six focused checks passed on Android 10 and 15. Astra’s audit confirmed that all 77 families remain in scope and that these three changes leave specific child requirements open. The 901-test candidate now uses the same signed APKs, saving a rebuild. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46808573457) · [Current scope](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d58e42915ae7db1836a21f83c345a79b63554039/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md)
+
+--- Message 0631 | 2026-12-02T04:36:03.257Z | Codex | commentary ---
+
+The candidate’s first run stopped before testing because an older passing shard was missing one logcat finish timestamp. I corrected the scheduler to allow an estimate for that one identified case, while keeping the signed receipt and pass criteria intact. The corrected run has cleared preflight and is running all twelve shards on the existing APK pair. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46810828495)
+
+--- Message 0632 | 2026-12-02T05:01:11.471Z | Codex | commentary ---
+
+The candidate passed 901 tests and six process-recovery checks on each Android version. One Android 15 shard returned no test results, so I replayed only that shard on the same signed APKs. PR #106 is merged, its tree matches the tested candidate, and fresh exact-merge qualification is running. [PR #106](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/106) · [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46811311685)
+
+--- Message 0633 | 2026-12-02T05:33:17.443Z | Codex | commentary ---
+
+PR #106 is now fully qualified: the exact merge passed 901 tests and six process-recovery checks on each Android version. PR #107 records the result, corrects the stale ledger wording Astra flagged, and adds the scoped sticker-library evidence. The full pre-Video requirements and owner gates remain open. [Exact results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46815187850) · [Updated ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/107)
+
+--- Message 0634 | 2026-12-02T05:44:43.696Z | Codex | commentary ---
+
+Astra caught a real defect in the next Pro change: inverting a full selection on a transformed artboard could leave a faint edge that should clear. I’ve held that change and asked the implementer to fix it against Astra’s exact example. PR #106 remains the qualified baseline.
+
+--- Message 0635 | 2026-12-02T05:55:06.204Z | Codex | commentary ---
+
+Astra also caught a Batch recovery issue: a byte-identical original from the same batch could be mistaken for a delivered file. It reviewed the corrected descriptor guard and the Pro inversion fix and cleared both for focused testing. The grouped run is now checking the corrected Pro and Batch paths alongside GIF caption-and-bar overlap.
+
+--- Message 0636 | 2026-12-02T06:09:47.722Z | Codex | commentary ---
+
+All six focused checks passed on both Android versions, including the Pro inversion correction and the GIF overlap workflow. The full candidate is running 903 methods with the same APK pair. It reuses the verified prior class assignments, which removes the old timing-log dependency while keeping every test identity and recovery check. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46820619650)
+
+--- Message 0637 | 2026-12-02T06:31:29.411Z | Codex | commentary ---
+
+The new Batch recovery check passed on Android 10 across a real process stop and restart. The full suite caught an inherited assertion I missed: it expected the older “destination is no longer empty” message, while the guard correctly reported an original-file alias. I’m updating that one expectation and preserving the file-custody assertions. [Test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46822469653/job/143259609771)
+
+--- Message 0638 | 2026-12-02T06:40:59.572Z | Codex | commentary ---
+
+The corrected Batch assertion passed on both Android versions. The full 903-test candidate is running on that corrected signed pair. It will qualify as one complete run for those APKs, with the earlier failed run kept on record. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46825417262)
+
+--- Message 0639 | 2026-12-02T07:07:58.799Z | Codex | commentary ---
+
+The corrected candidate passed 903 tests and six recovery invocations on each Android version. The Batch receipt confirms two selected originals were refused as destinations and only the pending PNGs were delivered after a new process started. PR #108 is merged, and fresh qualification is running against that exact merge. [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46827115130) · [PR #108](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/108)
+
+--- Message 0640 | 2026-12-02T07:31:12.870Z | Codex | commentary ---
+
+The next batch is scoped to two concrete gaps: editable Feather after combining Pro selections, and a 100-original Batch test for paired PNG16 and TIFF16 export. Astra Max checked both against the roadmap. I also found a GIF recovery risk where a verified relink can succeed but cold recovery still requires the old source URI. I’m tracing that path while PR #108 finishes qualification.
+
+--- Message 0641 | 2026-12-02T07:37:30.905Z | Codex | commentary ---
+
+PR #108’s fresh run stopped short of qualification. Android 10 failed one inherited HDR test because the Cancel control was reported offscreen. The same candidate passed earlier. I’m checking whether the control is unreachable or the test missed it, while Astra Max reviews the next staged changes.
+
+--- Message 0642 | 2026-12-02T07:44:19.519Z | Codex | commentary ---
+
+Astra Max found that GIF Undo still published the revoked URI even after resolving the replacement. I corrected both restore paths, and Astra verified the fix. The shared build is running four focused checks on both Android versions, including the HDR fixture correction with its original Cancel and pixel assertions intact. [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46834960030)
+
+--- Message 0643 | 2026-12-02T07:49:46.780Z | Codex | commentary ---
+
+The new Batch scale test was missing an `InputStream` import that I missed in review. The build stopped before the Android checks ran. I added the import and restarted the same four checks with no assertion changes. [Failed build](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46834960030/job/143301021734)
+
+--- Message 0644 | 2026-12-02T08:06:42.634Z | Codex | commentary ---
+
+The corrected build passed JVM checks, Android compilation and signing. Both emulator runs are exercising the four mounted workflows. Astra Max also found and verified a fix for a separate photo-GIF recovery bug that could reject valid Undo history once it retained more than 20 distinct frame IDs. [Corrected build](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46835849115) · [Photo-GIF correction](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/be219818447329f6b6b89344afaa300bbff15a5e)
+
+--- Message 0645 | 2026-12-02T08:09:19.257Z | Codex | commentary ---
+
+All four focused checks passed on both Android versions. The Batch test delivered 200 distinct files and preserved all 100 originals, but resuming the tiny-image fixture took 7 minutes on Android 15 and 9 minutes on Android 10. That leaves a measurable performance gap. Full qualification is running on the same signed pair. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46835849115) · [Full candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46838546365)
+
+--- Message 0646 | 2026-12-02T08:21:54.545Z | Codex | commentary ---
+
+Astra Max verified that the Batch change removes repeated validation of identical recipes within each journal load. The source and destination checks are still in place. I’ll run the same 100-original fixture against that change so we can report measured timing.
+
+--- Message 0647 | 2026-12-02T08:24:26.884Z | Codex | commentary ---
+
+The next focused run is underway. It exercises Grow and Shrink on combined Pro selections, photo-GIF relink recovery, transparent WebP in a Collage tile, and the Batch timing change. If these checks pass, I’ll qualify and merge the changes together so they share one fresh exact-merge run. [Next focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46840890343)
+
+--- Message 0648 | 2026-12-02T08:30:28.958Z | Codex | commentary ---
+
+The full candidate caught a regression on both Android versions. The GIF recovery change passed the new cold-reopen test, but it changed what Undo does immediately after a live relink. I’m restoring the existing live Undo and Redo behavior and keeping the verified replacement available for cold recovery. The inherited test stays intact. [Android 10 failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46838546365/job/143313180038) · [Android 15 failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46838546365/job/143313180022)
+
+--- Message 0649 | 2026-12-02T08:41:05.172Z | Codex | commentary ---
+
+The five newer workflows passed on both emulators. In those runs, Batch resume was about 3 minutes on Android 10 and 6 minutes 39 seconds on Android 15, with all 200 deliveries and original checks intact. The timings varied across runs, so handset performance remains open. The separate GIF run is checking that live Undo and cold recovery both work. [Five-workflow results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46840890343) · [GIF verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46843149558)
+
+--- Message 0650 | 2026-12-02T08:48:30.827Z | Codex | commentary ---
+
+The original GIF Undo and Redo test now passes on both Android versions, alongside three cold-recovery checks. The combined 909-test candidate is running on that signed build. It also includes Astra’s reviewed checks for the separate Pro process-recovery failure. [GIF verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46843149558) · [Full candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46844700021)
+
+--- Message 0651 | 2026-12-02T09:07:08.099Z | Codex | commentary ---
+
++Astra cleared three more bounded changes for testing: rectangle edits on composed Pro selections, recognized embedded sRGB PNG16 in Regular’s Catalog, and GIF relink recovery across two Android processes. Their focused run is separate from the 909-test candidate now qualifying.
+
+--- Message 0652 | 2026-12-02T09:16:27.324Z | Codex | commentary ---
+
+The Pro recovery checks passed on both Android versions in the full candidate. One ordinary shard is still running. In the later focused build, Rectangle editing and mounted GIF recovery passed, while the new sRGB test expected rendering intent 0 even though the embedded profile specifies 1. I’m correcting that exact expectation and keeping the pixel checks intact. [Full candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46844700021) · [sRGB test results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46847746214)
+
+--- Message 0653 | 2026-12-02T09:31:40.975Z | Codex | commentary ---
+
+The corrected sRGB test passed on both Android versions, including the 16-bit pixel checks. The subsequent GIF process check stopped because I passed Bash syntax to the emulator’s default shell. I moved it into an explicit Bash script that reuses the signed build. The last 909-test shard has been running for over 40 minutes without a final result, so I started one bounded check of that shard on the same APK pair. [Mounted results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46849552668) · [909-test candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46844700021)
+
+--- Message 0654 | 2026-12-02T09:36:25.644Z | Codex | commentary ---
+
+GIF relink recovery now passed in separate Android processes on both versions. Each run verified the same saved draft and source bytes, exercised timeline Undo and Redo, and rejected the replacement after its bytes changed. [Process results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46851297384)
+
+--- Message 0655 | 2026-12-02T09:52:28.439Z | Codex | commentary ---
+
+The bounded Android 15 run passed every method assigned to the unfinished shard on the same signed APKs. GitHub is checking that receipt against the other eleven successful shards. The original shard is still running, and I’m keeping that attempt visible in the qualification record. [Completed shard](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46851856866)
+
+--- Message 0656 | 2026-12-02T09:58:12.992Z | Codex | commentary ---
+
+The reconciled candidate passed 909 ordinary tests and six recovery invocations on each Android version. The aggregate keeps the unfinished original shard separate from the complete same-pair result. PR #109 is open for integration and fresh exact-merge qualification. [Qualification receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46855757564/artifacts/15591270839) · [PR #109](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/109)
+
+--- Message 0657 | 2026-12-02T10:01:46.355Z | Codex | commentary ---
+
+PR #109 is merged, and I verified that `main` has the same source tree as the qualified candidate. A fresh build and full test run are underway against the exact merge. [Merged PR](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/109) · [Exact qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46856899375)
+
+--- Message 0658 | 2026-12-02T10:16:55.040Z | Codex | commentary ---
+
+The embedded-sRGB Batch delivery passed on both Android versions, including protected readback and exact 16-bit output checks. The new Pro shape test passed on Android 15. On Android 10, the test scrolled the horizontal chip row but left it clipped by the vertical deck. The corrected check scrolls both and keeps the original Undo, touch and PNG assertions. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46856565750)
+
+--- Message 0659 | 2026-12-02T10:23:59.239Z | Codex | commentary ---
+
+One Android 15 shard in the fresh merge run went offline just after instrumentation started. Its receipt contains no test results, and recovery never started. I kept the failed receipt and started a replacement shard using the exact same freshly signed APKs. The other shards are continuing. [Offline job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46856899375/job/143377917383) · [Same-pair run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46860110961)
+
+--- Message 0660 | 2026-12-02T10:32:26.911Z | Codex | commentary ---
+
+Eleven fresh exact-merge shards passed, and the replacement Android 15 shard is still running. I also reviewed all 500 shipped stickers across five contact sheets. The pack check confirmed their file hashes and 500 distinct decoded images, and I found no blank or visibly clipped artwork in the review. [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46856899375) · [Sticker review](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46861811098/artifacts/15593621797)
+
+--- Message 0661 | 2026-12-02T10:41:04.313Z | Codex | commentary ---
+
+PR #109’s fresh merged build is now qualified: 909 ordinary tests and six recovery invocations passed on each Android version. The original candidate shard’s logs are also available now. It reported all 172 tests passing and a guest exit code of zero, then GitHub canceled the job before it uploaded a complete receipt. The verified qualification uses the completed same-pair run. [Exact-merge receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46860110961/artifacts/15594498758)
+
+--- Message 0662 | 2026-12-02T10:50:46.094Z | Codex | commentary ---
+
+PR #110 records the qualified build and the 500-sticker review in the existing ledger. The 912-test candidate is down to two running shards. Focused checks are also underway for Subject backdrops on linked cutouts and sharpened Display P3 PNG16 export. [Ledger update](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/110) · [912-test candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46861376276) · [New focused checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46865002263)
+
+--- Message 0663 | 2026-12-02T11:01:44.628Z | Codex | commentary ---
+
+The next focused build passed on both Android versions. The tests verified a backdrop on a linked outline cutout, the existing painted-matte workflow, and sharpened Display P3 PNG16 export through cold retry. These changes can share the next integration with the already tested selection and Catalog work. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46865002263)
+
+--- Message 0664 | 2026-12-02T11:06:58.563Z | Codex | commentary ---
+
+The 912-test candidate passed on both Android versions, including all six recovery invocations per version. The next combined candidate is running with the Subject backdrop and P3 sharpening changes included. I moved the whole Batch test class to a lighter Android 10 shard and kept every test in the inventory. [912-test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46861376276/artifacts/15595879469) · [Combined candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46867447002)
+
+--- Message 0665 | 2026-12-02T11:24:56.489Z | Codex | commentary ---
+
+The combined candidate has no reported failures so far. The next focused build is checking two more roadmap items: inspection of a transformed linked mask and repair of isolated bad pixels marked by a stored code in a DNG file. Astra Max cleared both source changes for testing. [Combined candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46867447002) · [Mask and DNG checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46870242779)
+
+--- Message 0666 | 2026-12-02T11:34:52.917Z | Codex | commentary ---
+
+The DNG repair test passed on both Android versions. The linked-mask test reached its save check, where the app correctly reported “Already saved” after Undo restored the named mask. I corrected the test to verify that clean state before reopening the project and checking the exported pixels. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46870242779)
+
+--- Message 0667 | 2026-12-02T11:40:48.066Z | Codex | commentary ---
+
+The combined candidate passed 913 ordinary tests and six recovery invocations on each Android version. PR #111 is merged. Its application and build files match the tested candidate, and it carries forward the two existing ledger updates. Fresh qualification is running on the exact merge. [PR #111](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/111) · [Exact qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922)
+
+--- Message 0668 | 2026-12-02T11:56:53.694Z | Codex | commentary ---
+
+The corrected linked-mask inspection passed on both Android versions, including the transformed edge samples and unchanged PNG export. Astra Max cleared the next two source changes for testing: editing the strength of an earlier fill, and adding a bounded donor region to a saved automatic Focus Stack. [Linked-mask results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46872545470) · [Fill and Focus Stack checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46876149903)
+
+--- Message 0669 | 2026-12-02T12:07:22.891Z | Codex | commentary ---
+
+Both Android versions passed the new checks for editing an earlier fill’s strength and adding a donor region to an automatic Focus Stack. Separately, PR #111’s fresh Android 10 run timed out on an inherited Canon RAW route while waiting for its Display P3 TIFF export. I’m tracing that export before calling PR #111 qualified. [New workflow results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46876149903) · [Canon RAW failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922/job/143436169641)
+
+--- Message 0670 | 2026-12-02T12:09:15.343Z | Lance | user ---
+
+safe halt pls
+
+
+--- Message 0671 | 2026-12-02T12:09:27.423Z | Codex | commentary ---
+
+I’m stopping the workers and GitHub Actions checks now. I’ll save one repository checkpoint with the verified results, the open Canon export failure, and the first action for resume.
+
+--- Message 0672 | 2026-12-02T12:11:19.632Z | Codex | final ---
+
+**Safe halt complete.** All workers and CI monitoring have stopped. Existing GitHub Actions runs can finish on their own. I saved and verified a one-file checkpoint on a separate branch. [Safe-halt checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0e46e8816598bc7d70cb0813be9db6ff577fe88/docs/coordination/CODEX_SAFE_HALT_PR111_2026-12-02.md)
+
+- **Last fully qualified app:** PR #109, with 909 tests and six recovery invocations passed on each Android version. [Qualification receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46860110961/artifacts/15594498758)
+- **Current `main`:** PR #111 at `265bda5f`. Its candidate passed 913 tests per Android version. Fresh merged qualification remains open after the Android 10 Canon RAW test timed out waiting for Display P3 TIFF export. The cause remains unverified. [Failed job](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922/job/143436169641)
+
+The checkpoint preserves the staged work and the full pre-Video scope. On your direct resume, the first action is to diagnose the TIFF timeout using the preserved receipt. There’s no phone-testing task for you at this checkpoint.
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:85-85|note=[historical custody direction and live verification]
+MEMORY.md:148-148|note=[GitHub engineering workspace custody]
+</citation_entries>
+<rollout_ids>
+</rollout_ids>
+</oai-mem-citation>
+
+--- Message 0673 | 2026-12-02T19:16:18.698Z | Lance | user ---
+
+resume
+
+
+--- Message 0674 | 2026-12-02T19:16:28.970Z | Codex | commentary ---
+
+I’ll resume from the saved checkpoint and trace the Canon RAW export timeout first. I’ll check the failed receipt against the passing candidate before making any changes.
+
+--- Message 0675 | 2026-12-02T19:16:39.777Z | Lance | user ---
+
+are you almost done?
+
+
+--- Message 0676 | 2026-12-02T19:16:44.225Z | Codex | async status ---
+
+The full pre-Video program is still open. I’ve just resumed. PR #109 is the last fully qualified build, and the immediate checkpoint is the Canon RAW TIFF timeout on PR #111. The next focused workflows already passed on both Android versions.
+
+--- Message 0677 | 2026-12-02T19:19:38.280Z | Codex | commentary ---
+
+The full build is still open. The finished PR #111 run exposed three failures: the Canon TIFF confirmation timed out, a Pro project save went unconfirmed, and GIF save exceeded its 15-second limit by about one second. I’ll use the failed-run evidence to narrow each repair and keep PR #109 as the qualified baseline.
+
+--- Message 0678 | 2026-12-02T19:19:56.030Z | Lance | user ---
+
+that didnt answet my question.
+
+
+--- Message 0679 | 2026-12-02T19:19:58.463Z | Codex | async status ---
+
+No. The integrated build is at least a few more hours away, and I don’t have a reliable finish time. The three failures still need to be resolved and the corrected build has to pass qualification on both Android versions.
+
+--- Message 0680 | 2026-12-02T19:24:10.783Z | Lance | user ---
+
+can you get me a full chat transcript to give to gpt 6 pro. so that it can review your work and if you have any questions you can attach them in a file and just create a bundle inside of the repo, and then you can give a prompt to give to gpt 6 pro so that it may review the logs and data, and then you can still resume working while it reviews live in the repo
+
+

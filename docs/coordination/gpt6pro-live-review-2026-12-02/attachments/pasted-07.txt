@@ -1,0 +1,183 @@
+**The Regular Open repair is good. The v27 APK should remain on hold because the merged API35 GIF seek failure is still unresolved.**
+
+I found **no blocking defect in the new parser** and no evidence that it caused the GIF failure. Codex should continue investigating and resolving the GIF blocker under the existing engineering authority, without stopping for another relay after each experiment.
+
+This was a **read-only review**. No repository changes, application builds, or application test reruns were made.
+
+## 1. Regular Open: accept the repair
+
+The implementation addresses a measured cost: **151,386 general number-parser fallbacks per dense Open**. The corrected comparison reduced the measured warm median for ink parsing from **360.070 ms to 138.789 ms**. The superseded comparison’s incorrect baseline is disclosed and preserved; the corrected comparison restores the original parser behavior. These measurements support the repair without retroactively explaining every earlier scheduling delay. [Corrected raw comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094861491/artifacts/15243037672)
+
+The compatibility protection is sound within its deliberately bounded numeric range:
+
+- Exact integer coefficients and exactly representable divisors avoid introducing rounding errors before division.
+- A midpoint guard sends potentially ambiguous Double-to-Float conversions through the original parser.
+- Unsupported decimal forms, legacy spellings, and values outside that range retain the original fallback.
+- Signed zero, malformed-input handling, coordinate bounds, and the first-500-raw-token limit remain protected.
+
+The relevant implementation is [EditDocumentCodec.kt, lines 203–285](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt#L203-L285). The added [compatibility tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularInkRecipeIntegrityTest.kt#L57-L127) exercise actual rounding boundaries and raw-bit preservation.
+
+An independent arithmetic review also checked **150,174 exact-rational cases**. It found 135 cases where naïve Double-to-Float conversion would be wrong; the guard intercepted all of them. That supports the numerical reasoning, while remaining separate from application qualification.
+
+**There is no evidence-backed reason to reopen or rewrite the Regular Open repair.**
+
+## 2. Qualification receipts: the reported results are accurate
+
+The candidate and application merge have the **same complete Git tree**. The four ordinary test receipts contain the same **313 unique test identities**.
+
+| Build | Android 10 | Android 15 | Regular Open warm median: Android 10 / 15 |
+|---|---:|---:|---:|
+| Candidate `4fb4ec51f916` | 313/313 | 313/313 | 45.261 / 87.789 ms |
+| Merge `259900f8663e` | 313/313 | **312/313** | 113.035 / 89.287 ms |
+
+All recorded selected Opens satisfy the **650 ms individual limit**, and all warm medians satisfy **300 ms**. The separate recovery receipts confirm new PIDs, both named Open routes, and durable native-layer edits. JVM, build, and signing job evidence also passes. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094860317) · [Merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742)
+
+I checked the downloaded evidence archives against their recorded hashes and inspected raw results rather than relying only on the handoff. **I did not independently reverify APK signing bytes in this review; the signing conclusion above is based on the CI receipts.**
+
+## 3. Blocking finding: GIF final-frame seek remains unexplained
+
+**Severity: high-priority qualification blocker. Application root cause is not established.**
+
+**Location:** [AndroidGifWorkspacePlaybackTest.kt, lines 394–419](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L394-L419).
+
+**Trigger:** Open the two-second MP4 fixture, play through at least frame 5, press Pause, then seek to the last frame.
+
+**Observed failure:** Playback reached frame 5 in **943 ms**. Pause completed sufficiently for the Play control to appear. The final-frame assertion then timed out after **15 seconds**. If this reflects application behavior, a user’s paused seek can fail to show the requested frame. The evidence does not yet distinguish that from command-delivery or test-observation trouble. [Original failed receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742/artifacts/15244311620)
+
+### The precise missing evidence
+
+The failing test discards the Boolean returned by `SetProgress`. Its receipt cannot connect the entire sequence:
+
+**App accepts Pause → app accepts frame 16 → current preview consumes that request → decoding completes → frame 16 becomes the displayed preview.**
+
+There is also an important diagnostic distinction in the source: **`FRAME_SETTLED` is recorded before the final request/generation check and before `shown = frame`.** A decoded-frame event therefore does not, by itself, prove that frame was displayed. [GifFramePreview.kt, lines 214–286](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt#L214-L286)
+
+The source already has separate seek/position state, generation checks, cancellation handling, and guarded presentation. **I cannot justify a particular production patch from this evidence.** Calling it a decoder hang, a stale callback defect, or emulator noise would overstate what is known.
+
+### Why the later 313/313 does not clear the hold
+
+The full-context diagnostic genuinely passed and recorded:
+
+- `accepted=true`
+- Slider position `15`—the zero-based final frame
+- Displayed frame `16`
+
+However, its test contains additional observation, and its workflow is a separate API35 diagnostic workflow. It is not the complete canonical candidate/merge qualification run. It demonstrates a successful execution without explaining the failed one. [Diagnostic test changes](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e015cb61cec6b012915f2b61686e94e610287c53/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L394-L445) · [Raw diagnostic receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46100251518/artifacts/15246345899)
+
+## 4. Next action and remaining scope
+
+The smallest useful next step is **bounded observation of the actual app command, request, decode, and display boundaries**, followed by controlled timing cases that exercise those boundaries. Codex should own that investigation through a supported correction and complete qualification. Another identical success-only run would add little.
+
+The roadmap remains intact: **77 families, with all 16 Pro families unfinished—seven PARTIAL and nine OPEN.** Remaining R1.2 follows resolution of this qualification hold. Professional masking, compositing, Subject & Background, B2/F03, RV5, device acceptance, and release gates remain open. [Current capability matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac140e45e78ccec557b970ac3e0cde77cfc05a72/docs/CAPABILITY_MATRIX.md)
+
+### Copy this to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+The independent read-only review accepts PR #50’s Regular Open parser repair. No blocking parser defect was found. The v27 handset APK remains held because the exact merged API35 qualification recorded an unresolved GIF final-frame seek timeout.
+
+Own this GIF qualification blocker through diagnosis, an evidence-supported correction, independent review, and complete candidate/exact-merge verification. Follow AGENTS.md’s owner-directed engineering autonomy. Do not return to Lance after each diagnostic attempt or routine technical decision.
+
+BASELINES
+
+Reviewed documentation/main:
+ac140e45e78ccec557b970ac3e0cde77cfc05a72
+
+Application merge:
+259900f8663ef967e24054db2beab7d0d5b62136
+
+Candidate:
+4fb4ec51f916934aeaa2cbeab6790b0f077e2cab
+
+Candidate and merge share tree:
+45dd153ef3a1d94c845109f80c9895cbebefc9f3
+
+Read the complete handoff:
+docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md
+
+Compare live main with these refs and preserve newer authorized work. Keep one active ledger and roadmap. Record this continuation in the existing repository workflow; no local handoff copies.
+
+ACCEPTED REVIEW DISPOSITION
+
+The Regular Open repair is substantiated. Its numerical bounds, midpoint fallback, legacy compatibility, raw-token limits, and exact candidate/merge R1.1 results support acceptance. Do not restart that investigation without new contradictory evidence.
+
+Candidate run:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094860317
+
+Exact merge run:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742
+
+Original failed API35 receipt:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742/artifacts/15244311620
+
+Full-context diagnostic:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46100251518/artifacts/15246345899
+
+NEXT ENGINEERING WORK
+
+Investigate:
+AndroidGifWorkspacePlaybackTest
+#mp4PlaysPausesAndSeeksThroughActualEditorControls
+
+The original failure does not establish whether SetProgress was accepted, which paused request was consumed, or whether its result became the displayed frame.
+
+The current FRAME_SETTLED event precedes the final presentation guard and shown assignment in GifFramePreview.kt. Do not treat that event alone as display acknowledgement. Likewise, a timestamp after the test’s Pause performClick is not an app-side Pause-handler acknowledgement.
+
+1. Reuse the existing bounded, process-local diagnostics to connect:
+   actual app Pause/seek receipt;
+   request serial, frame, playing state, and preview generation;
+   request consumption and reader/read completion;
+   actual shown assignment or rejection;
+   final displayed semantics.
+
+   Capture SetProgress’s return. Use a consistent monotonic clock.
+   Preserve failure evidence before media cleanup. Avoid synchronous
+   logging in timing-sensitive paths. Keep diagnostics free of source
+   URIs, media content, filenames, and network behavior.
+
+2. Exercise controlled interleavings around Pause acceptance, native
+   disposal, a pending paused still, a newer seek, and stale completion.
+   Reuse prior probes where useful. The same-main-dispatch pair already
+   passed; repeating it alone does not answer the remaining question.
+
+3. Continue evidence-driven iterations autonomously. Each experiment
+   must resolve a named uncertainty. Preserve unsuccessful results.
+   Make the smallest supported application, harness, or same-tier
+   environment correction. Do not assume which category is responsible.
+   A technical failure is not an automatic owner-approval checkpoint.
+
+4. Preserve the fixture, existing test identity and assertions, final
+   frame, 15-second wait, all 313 inherited cases, R1.1 budgets, heap
+   tiers, and separate force-stop/new-PID coverage. Add a meaningful
+   regression for any demonstrated defect. Do not add arbitrary sleeps,
+   automatic retries, inflated timeouts, weaker assertions, or unchanged
+   full-suite reruns merely to obtain green.
+
+5. Verify the causal correction, restore/use canonical qualification,
+   and complete JVM, build/signing, API29/API35 suites, and separate
+   new-process checks on the final candidate and exact application
+   merge. Preserve the original failed run and distinguish diagnostic
+   evidence from qualification.
+
+COMPLETION
+
+Deliver one consolidated receipt with the supported cause or disposition,
+changed files, regression evidence, exact refs/runs, independent review,
+and exact signed APK provenance after all required gates pass. Keep the
+handset hold until then.
+
+Escalate only an actual owner decision, essential unavailable access/input,
+higher-priority restriction, or a material limitation you cannot resolve
+within this scope. Explain the specific blocker and continue independent
+authorized work. Do not create another arbitrary question/relay cycle.
+
+After qualification clears, continue the ledger’s remaining R1.2:
+ordinary Regular import and completed edit, first durable acknowledged
+working generation, and external force-stop/new-PID recovery of source,
+baselines, history, and route.
+
+Preserve earlier scoped handset credit, all 77 families and children,
+Pro’s unfinished/unaccepted status, B2/F03, RV5, workspace locks, and all
+release gates. This repair does not establish professional-app completion.
+```

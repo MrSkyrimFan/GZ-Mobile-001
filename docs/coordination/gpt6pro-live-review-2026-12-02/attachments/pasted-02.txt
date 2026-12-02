@@ -1,0 +1,138 @@
+**Yes, it makes sense. I’ve updated the controlling instructions, reconciled the blueprint and roadmap, and merged the complete Codex handoff into the repository.**
+
+### [PR #45 — Align the owner’s workspace corrections](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/45)
+
+**Verified merged commit:** `ffecb3e23a0acd85c0d164166e9e6ae72c33195e`
+
+This was a **documentation-only change across 12 files**. The application fixes are now precisely specified for Codex; **0.12.13 itself has not changed**, and no APK was rebuilt or application test suite rerun.
+
+## What I found
+
+Your report is supported by concrete implementation problems:
+
+- **Blend choices can be deliberately disabled while still looking available.** Pro disables every non-Normal choice when certain backdrop conditions apply or the selected layer is hidden. Separately, some controls look available during operations even though their callbacks reject changes. Those are real usability problems. The exact state on your phone remains unconfirmed, so the handoff requires reproducing these conditions and testing actual taps. [Exact blend-control source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0f0d0e5e2d879ddddedede442ba92ef30b69a78/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1828)
+- **“Delete current work” really does restore the starting document.** That explains why the photo remains. The blueprint now requires separate Delete and Reset implementations. [Exact Delete source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0f0d0e5e2d879ddddedede442ba92ef30b69a78/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L592)
+- **The extra switching dialogs were written into the previous instructions and implementation.** I replaced that active requirement, including its Resume/Start another and Yes/No stages. Changing button labels alone would have left the underlying contradiction intact. [Existing switching sequence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0f0d0e5e2d879ddddedede442ba92ef30b69a78/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1821)
+
+The current Pro workspace also implements only part of the intended professional scope. Passing its existing tests did not establish complete Photoshop-style capability or prove every advertised control worked through real finger input. The updated handoff requires those distinctions to remain explicit.
+
+## About drawing, shapes and color tools in Pro
+
+**Brushes, vector shapes and adjustment layers do belong in a Photoshop-style editor.** Photoshop uses brushes for painting, editable shapes and paths for vector work, and adjustment layers for reversible tonal/color changes. Masks can limit adjustments to particular areas. [Photoshop](https://helpx.adobe.com/photoshop/desktop/apply-painting-techniques/brushes-presets/paint-with-brush-or-pencil-tool.html?utm_source=chatgpt.com)
+
+The revised GZ contract makes their purposes clear:
+
+| Regular | Pro |
+|---|---|
+| Develop a photograph: exposure, white balance, color, curves, detail, optics, crop and Looks. | Build and edit a composition: layers, selections, masks, object transforms, blending, retouching and independently editable adjustments. |
+| Preserve its approved Draw, Shapes, Text, privacy and decoration tools. | **Paint layer**, **Shape layer** and **Adjustment layer**, with a clearly identified target and purpose. |
+
+For example, a Pro brush should paint a selected paint layer. A Pro adjustment should be an identifiable adjustment object with clear scope. **The copied general-purpose Regular development deck is to be removed from Pro’s primary workflow**, while preserving editable legacy projects and the professional capabilities already promised. [Committed tool-ownership contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORKSPACE_UX_BLUEPRINT.md#professional-tool-ownership)
+
+## The interaction rules are now explicit
+
+### Delete and Reset
+
+- **Delete:** clears the active working session and leaves an empty workspace. Original media and previously saved projects remain available.
+- **Reset all edits:** keeps the current media, removes its edits according to the workspace’s defined reset rules, and supports Undo.
+
+The blueprint covers Regular, Pro, parent/selected-photo Collage and both GIF routes, including preventing deleted work from returning through stale callbacks or recovery.
+
+### Regular ↔ Pro
+
+Both directions use **one decision surface**:
+
+| Choice | Result |
+|---|---|
+| **Discard** | Discard the unsaved working changes and open a blank destination. |
+| **Save current work** | Save successfully, then open a blank destination. |
+| **Bring current work** | Continue with the current edited work in the other mode, without a naming prompt or forced named save. |
+| **Cancel** | Keep the current work and location unchanged. |
+
+I documented **Save → blank** as an engineering interpretation that gives Save a distinct purpose from Bring. Its consequence must be stated in the interface.
+
+The handoff also requires the important part behind that simple interface: **repeated switching and the eventual Save must preserve editable Pro layers and Regular edits**. Carrying a flattened picture while keeping the original layers only temporarily in memory does not pass. Unrelated work already in the destination must remain recoverable without another mandatory dialog. [Complete switching contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORKSPACE_UX_BLUEPRINT.md#regular--pro-one-four-choice-switch)
+
+### Shared layout and protected work
+
+The blueprint fixes the shared positions of **Options, workspace selection, Undo/Redo, Tools and contextual controls** across the app. It preserves the dark, image-first styling and working canvas gestures.
+
+Your **unmentioned phone checks 1–5 are recorded as passed and protected**. The new changes and their necessary dependencies are specifically identified. Codex is instructed to preserve unrelated working behavior and avoid repeating the complete successful phone script.
+
+**All 77 capability families remain.** Independent comparison confirmed that the complete R2–R11 roadmap content is unchanged. The outstanding professional features, existing GIF numerical evidence gaps, recovery work and release gates remain recorded. [Updated roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/GZ_ENGINEERING_ROADMAP.md)
+
+## Committed documents
+
+Three independent documentation-review scopes checked the contract. Their findings were corrected and the merged contents were verified on GitHub.
+
+- [**Complete Codex implementation handoff**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md)
+- [**Workspace UI and interaction blueprint**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORKSPACE_UX_BLUEPRINT.md)
+- [**Your phone findings and exact implementation evidence**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md)
+- [**Updated AGENTS.md operating instructions**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/AGENTS.md)
+- [**Active work ledger**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORK_LEDGER.md)
+
+AGENTS.md now requires Codex to inspect and reconcile the **actual applicable project instructions and task notes in its environment**, record their paths and governing commit, and use the repository’s single active contract.
+
+## Copy this prompt into Codex
+
+```text
+Begin the authorized GZ Editor Pro U1 workspace correction in:
+MrSkyrimFan/GZ-Mobile-001
+
+ChatGPT completed the owner-report investigation, official Adobe/GIMP research, blueprint reconciliation and three independent documentation-review scopes. The documentation is merged through PR #45:
+
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/45
+
+Exact merged documentation commit:
+ffecb3e23a0acd85c0d164166e9e6ae72c33195e
+
+Reviewed behavioral contract:
+9514b574a859ef547ec4a854cb23806cf24e0df8
+
+START by reading this COMPLETE final handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md
+
+Read its required documents IN FULL:
+- AGENTS.md
+- docs/coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md
+- docs/WORKSPACE_UX_BLUEPRINT.md
+- docs/PRODUCT_SPEC.md
+- docs/WORK_LEDGER.md
+- docs/GZ_ENGINEERING_ROADMAP.md
+- docs/CAPABILITY_MATRIX.md
+- docs/RELEASE_GATE.md
+- docs/CONTINUITY.md
+
+Compare live main with the supplied commit and preserve newer authorized work. The qualified application baseline remains:
+b0f0d0e5e2d879ddddedede442ba92ef30b69a78
+0.12.13 Test / code25 / phonetest.v25
+Candidate and merge: 279/279 on API29 and API35, plus JVM/build/signing.
+
+Those results do not resolve the newly reported Pro failures.
+
+Before application edits, inspect every applicable project AGENTS.md and active project-local blueprint/task instruction available in your actual environment. Reconcile stale directions with the committed contract. Record actual paths, refs, conflicts resolved, the first bounded slice and file ownership in the ledger. Do not claim unseen instructions were changed, alter global/system rules, or create another master roadmap.
+
+This prompt activates U1. Proceed with the agreed engineering without another plan-approval or 25/50-question cycle.
+
+Implement the complete finite U1 wave:
+1. Working, discoverable Pro blend selection through actual pointer input for all16 supported modes, with honest target/availability state and correct history/native persistence/export.
+2. Distinct Regular photographic and Pro layered workflows. Remove Pro’s copied generic Regular development deck and ambiguous Draw / Brush entries. Preserve authentic paint, vector, mask, adjustment and legacy-project capabilities.
+3. Consistent shared Tools/Options/Undo-Redo/context locations and one major-command home across all current workspaces and both GIF routes.
+4. Separate Options → Delete and Reset all edits. Delete empties the active working session; Reset retains its defined media and is undoable. Preserve originals, named saves, unrelated drafts and independent export retry custody.
+5. Symmetric Regular↔Pro switching with one Discard / Save current work / Bring current work / Cancel surface. No mandatory Resume/Yes-No/target-dialog cascade. Bring must not create or require a named Save.
+6. Preserve editable native lineage through repeated mixed edits and final Save from either workspace. Implement only the necessary R1.2/S03/S06 durable custody dependency now; a bitmap handoff with memory-only old layers fails.
+
+Follow the blueprint’s exact reset profiles, selected-Collage-photo scope, zero-layer handling, cancellation/stale-result rules and final-save requirements. Preserve PR #41 selection/inset/tap repairs, R1.1 metadata-only listing and migration/RV4, earlier Eraser fixes and all unrelated owner-passed behavior.
+
+My unmentioned supplied phone checks1–5 passed and are protected. The named U1 changes and necessary dependencies are authorized exceptions. Do not redesign unrelated passing behavior or ask me to repeat the entire successful phone script.
+
+Use the handoff’s source references, baseline reproductions, file ownership and observable exits. Keep one writer per shared file. Independent blend/menu and custody work may proceed in parallel. Do not rebuild the application shell or silently reduce any of the77 capability families.
+
+Preserve meaningful inherited tests and budgets. Map any obsolete assertions explicitly superseded by these new requirements while retaining their safety intent. Use real pointer tests for the reported controls, independent output checks, and genuine new-process recovery tests. Diagnose failures before correcting or retrying.
+
+Qualify the final application candidate and exact merged application with the required JVM/build/signing and full API29/API35 suites. Deliver one coherent U1 handset candidate with exact source/run/artifact/size/SHA-256/signature, review dispositions and the focused phone script. Do not label a partial menu or one-way transfer fix as complete.
+
+Keep B2 numerical/F03 workload evidence, RV5 and all remaining roadmap work explicit. Preserve the offline $2.99-once/no-runtime-AI product rules and all existing Video, onboarding, website/Console and publication gates.
+
+On completion, update the canonical ledger and evidence. Give me the APK instructions and a copy-ready return prompt for ChatGPT containing the exact merged implementation, review receipt and artifact so ChatGPT can independently review the changed work.
+```

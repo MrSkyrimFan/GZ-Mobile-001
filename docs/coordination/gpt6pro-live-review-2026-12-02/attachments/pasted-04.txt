@@ -1,0 +1,87 @@
+**The three U1 corrections check out. The corrected APK must remain on hold because the API35 performance gate still fails.** I found no additional blocking defect in those corrections.
+
+I completed the independent review, published the findings and bounded Codex instructions, and merged them through **[PR #52](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/52)**.
+
+## What passed review
+
+| Correction | Review result |
+|---|---|
+| **Layers → Select / mask and Clone / repair** | Both shortcuts now activate native editing correctly after linked Regular edits. The tests exercise real gestures, the selected layer, Undo/Redo, named Save/Open and decoded PNG output. |
+| **Failed, stale and canceled Opens** | The corrected paths release their own prepared resources while preserving current work, named projects, other drafts and independent export retries. Cancellation before an IO result reaches its caller is covered. |
+| **Save completing after Cancel** | The editor acknowledges the captured saved revision, keeps newer edits dirty, and reuses the same named project on the next ordinary Save. |
+
+These conclusions are supported by the inspected source and the original failing and corrected passing receipts. The [complete review contains exact code references and the limits of each test](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md#u1-findings-disposition-and-exact-support).
+
+I also verified the raw qualification results:
+
+| Check | Android 10 | Android 15 |
+|---|---:|---:|
+| Ten new correction tests | **10/10** | **10/10** |
+| Complete ordinary suite | **313/313** | **312/313** |
+| Separate actual force-stop recovery | **Passed** | **Passed** |
+
+Both complete suites retain **all 303 inherited test identities**, with exactly ten additions. The separate recovery receipts show new process IDs, both named Open routes and subsequent durable native-layer edits. The three test-only changes in PR #50 preserve the existing assertions and deadlines. [Verified evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md#raw-evidence-independently-inspected)
+
+## Why the APK stays held
+
+The failing selected Open took **717.745 ms against the unchanged 650 ms limit**. The other three samples were approximately **206.769, 191.220 and 182.320 ms**. The test correctly stopped at the individual-sample failure before asserting its warm median. [Raw API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792/artifacts/15165426352)
+
+The overlapping GC took **551.746 ms overall**, but its recorded pauses total **21.335 ms**. A concurrent collector’s total duration cannot be treated as time wholly lost by the application or subtracted from the result. The supplied log does not identify how much of the delay came from GC, scheduling, application execution or another wait. Android’s own guidance recommends tracing to distinguish those causes. [source.android.com](https://source.android.com/docs/core/runtime/gc-debug?utm_source=chatgpt.com)
+
+**The next step is one traced execution of the unchanged complete API35 R1.1 test.** It must retain the twelve dense projects, 192 MiB heap, selection order, every assertion and both timing limits. That will guide the smallest justified repair or qualification disposition. A passing targeted run alone will not qualify the APK.
+
+## What I put in the repository
+
+- **[Complete independent review and finite Codex instruction](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md)** — source findings, raw evidence, GC analysis, diagnostic boundaries and completion criteria.
+- **[Updated work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/WORK_LEDGER.md#independent-review-and-next-diagnostic)** — records the completed review and the exact next action.
+
+**Verified documentation merge:** `3e605d29852855c62e797f7d33fe137d8affc80f`
+
+Three independent document-review scopes approved the changes. **Only those two Markdown files changed.** No application code, tests, build configuration or CI changed, and I did not rebuild an APK or rerun application tests. All 77 capability families and the remaining roadmap stay intact. PR #50 remains draft. Remaining R1.2 follows the qualification disposition. [PR #52](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/52)
+
+### Copy this to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001 from the completed independent U1 follow-up review.
+
+The review is merged through PR #52:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/52
+
+Exact documentation merge:
+3e605d29852855c62e797f7d33fe137d8affc80f
+
+Read AGENTS.md, the current WORK_LEDGER.md, and this COMPLETE review, including its finite diagnostic and qualification instructions:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md
+
+Compare live main with that documentation commit and preserve newer authorized work.
+
+Production correction merge:
+b342f0bd656753b3692b741489438c6790d14d8b
+
+Held PR #50 candidate:
+27406f4aed8efa42a6078e1108c53304d4a0043e
+
+Disposition:
+- U1R-01, U1R-02 and U1R-V1 have supported corrections. The independent review found no additional blocking defect in those corrections.
+- PR #50 and the corrected handset APK remain held.
+- API35 selected_warm_3 took 717.745435 ms against 650 ms. GC overlap does not establish causality or authorize a waiver.
+- Preserve all 303 inherited test identities plus the ten correction cases, meaningful assertions, limits and both separate force-stop/new-PID lanes.
+
+First action:
+Perform ONE traced API35 diagnostic execution of the complete unchanged method:
+AndroidRegularProjectListAcceptanceTest#twelveLegacyRecipesMigrateAndTheReadyIndexDoesNoListDecodes
+
+Preserve the same twelve dense recipes, actual 192 MiB heap, migration/list workload, selected order and every assertion. Capture scheduling/ART evidence and selected-thread running time versus wall time. Keep the 650 ms individual limit and 300 ms warm-median limit unchanged.
+
+Do not add per-Open GC, predecode or extra warm-ups, shrink the fixture, discard slow samples, substitute CPU time for wall time, or begin a speculative storage/codec rewrite.
+
+Follow the review's evidence branches. A targeted pass is diagnostic only. One additional trace at the original full-suite position is permitted only if preceding suite state remains the specific unresolved hypothesis. Do not retry until green. If attribution remains unresolved after the bounded checks, preserve the hold and record the exact remaining evidence gap and next technical hypothesis.
+
+Make only the smallest evidence-backed correction or environment repair. Then satisfy the required final candidate and exact merged JVM/build/signing/API29/API35 qualification and separate real process-recovery gates. Retain still-applicable successful exact-head receipts and every original failure. Do not promote an APK from a targeted or profiled pass alone.
+
+Update the repository ledger with exact commits, commands/configuration, trace/artifact links and hashes, all measurements, findings and qualification disposition. Keep one active roadmap and preserve all 77 families and owner gates.
+
+After this qualification disposition and focused review are complete, continue remaining R1.2 under the existing contract. Do not restart U1 planning, the 25/50-question cycle, completed audits or previously passed phone scripts.
+
+Return a concise evidence-backed outcome. Recommend a corrected handset APK only after its exact application merge qualifies.
+```

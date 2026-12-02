@@ -1,0 +1,5098 @@
+{
+  "formatVersion": 1,
+  "thread": {
+    "title": "GZ Editor Pro — Sol Ultra Continuation",
+    "id": "01a21467-d6c4-73e0-8bbe-0ed1ac204b8d"
+  },
+  "cutoff": {
+    "timestamp": "2026-12-02T19:24:10.783Z",
+    "sourceCompleteLines": 129973,
+    "sourcePrefixBytes": 769227873,
+    "sourcePrefixSha256": "90f07818bd38f025ce96f395114b4bcbeb33740cd893bd27757d03b8dbd24931",
+    "endsWith": "Lance’s request for this GPT-6 Pro review bundle"
+  },
+  "coverage": {
+    "total": 680,
+    "byKind": {
+      "delegated handoff": 2,
+      "final": 18,
+      "commentary": 604,
+      "user": 54,
+      "async status": 2
+    },
+    "canonicalRedactedEntriesSha256": "d36071b8a3f336aba9a39e05b82609bb9eed645f6d4995e60a46b293807dca6f",
+    "sourceRecords": [
+      {
+        "entry": 1,
+        "sourceLine": 14,
+        "kind": "delegated handoff",
+        "file": "transcript-01.txt",
+        "textSha256": "df85c7edc1f5b48c849c11988b25ba6600a76c86264294548925ed443161b4fb"
+      },
+      {
+        "entry": 2,
+        "sourceLine": 16,
+        "kind": "final",
+        "file": "transcript-01.txt",
+        "textSha256": "5605cdd7717537d1843f485dc9128d36914b9de635710211ed5eb8db65a5b0b6"
+      },
+      {
+        "entry": 3,
+        "sourceLine": 26,
+        "kind": "delegated handoff",
+        "file": "transcript-01.txt",
+        "textSha256": "22317aad89ed90baf9628ad75c978e7632fbd8c3ea16cc6da3189b3612b73c99"
+      },
+      {
+        "entry": 4,
+        "sourceLine": 28,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "37c442ec6cc4a1ce18cf96dd18071ad37fa18c9dac02df3d81b8b170f4f81b4d"
+      },
+      {
+        "entry": 5,
+        "sourceLine": 151,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "4c3048f3408f648ef45059c92c219726b8762e0c3cd6969ff734ab36b8a3540b"
+      },
+      {
+        "entry": 6,
+        "sourceLine": 304,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "f516c0921a61005ac906ebfda969811f7b2e7e8399fbdba40c01342315542bbf"
+      },
+      {
+        "entry": 7,
+        "sourceLine": 437,
+        "kind": "final",
+        "file": "transcript-01.txt",
+        "textSha256": "a87baabe3083d031c2afef7a9ac13a0d0b5ce3f3150c47acb21976cd5b962654"
+      },
+      {
+        "entry": 8,
+        "sourceLine": 446,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "a3e8572c8d710060c1e7f20ad2abfbdf80088bea9a2f384db20013a131a3e52a"
+      },
+      {
+        "entry": 9,
+        "sourceLine": 451,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "5c81b6c60424d53a2a35310fc02c2284883473af2a28fe16aa339895839762e4"
+      },
+      {
+        "entry": 10,
+        "sourceLine": 550,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "d4c189af2493f9203c61b4b3d339dd98a6163c67350e40c00adac86a51d0b571"
+      },
+      {
+        "entry": 11,
+        "sourceLine": 745,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "e80bb6f3fc1da1b5e09c54d9d40bc437f5b1961ee84957a983386e5ef8a4da0c"
+      },
+      {
+        "entry": 12,
+        "sourceLine": 948,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "a42fb90abc24b74795929f609f84d7d194552f2e06fcb118b7be361842aed6c6"
+      },
+      {
+        "entry": 13,
+        "sourceLine": 1078,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "07fb425afe2bd207d28eb7813e10abaac9b622b743b7d3e1a4c6709f457f3426"
+      },
+      {
+        "entry": 14,
+        "sourceLine": 1165,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "cb50c896b4630b1daf68be7165a01540153c97882b1751df345959a8a920402a"
+      },
+      {
+        "entry": 15,
+        "sourceLine": 1301,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "72aadf1018770c88ff5fe5b3a6c687bb32bd3faa7081ec897b701643a6f1633a"
+      },
+      {
+        "entry": 16,
+        "sourceLine": 1367,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "6efd0d026fec63406cd27fc14f21520364188966f24a09334bfe1c296a4d8a2b"
+      },
+      {
+        "entry": 17,
+        "sourceLine": 1779,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "a66339d4735bf3e6bbc6a77bc9e6cd644041079a9bb0ddf19ec8600c7428487f"
+      },
+      {
+        "entry": 18,
+        "sourceLine": 1974,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "4f24ca27cac4e4bcd0ced39da66ddc7d216bc90361000ec92a9d46dd2c4fc71b"
+      },
+      {
+        "entry": 19,
+        "sourceLine": 2021,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "23324531b951f946f55ddbeecaeba72e8d2bef783982081817526a6c6741a19a"
+      },
+      {
+        "entry": 20,
+        "sourceLine": 2024,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "77c775614e73aa1b8469cd014c36e4766c43f604ae9011cb7bba3cb36fe055e5"
+      },
+      {
+        "entry": 21,
+        "sourceLine": 2113,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "2884bd5699fdbd18cf6b12006c4c011da9fc29ed5750f88cc5dfc503711939c6"
+      },
+      {
+        "entry": 22,
+        "sourceLine": 2201,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "3497975dd04b8166d32383fef75e010eeebc84c0efa189638f9766dad7fc132d"
+      },
+      {
+        "entry": 23,
+        "sourceLine": 2653,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "c68de7de4de38c8ec36b6add46b3f013b04aca6ae6507410ab3d61147e0a4000"
+      },
+      {
+        "entry": 24,
+        "sourceLine": 2835,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "75775c5ba93116dfff234bc8118459879a14062341834ff7068dc6a99f22f663"
+      },
+      {
+        "entry": 25,
+        "sourceLine": 2973,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "aad720b53482caed67753e257dcd170efd3febf2e42c993a178b4b0960b5c988"
+      },
+      {
+        "entry": 26,
+        "sourceLine": 3123,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "b49ab99c8567d3f6f8b18b25f1ec54f792f6e9e98c1a0f028890a1859879aa8c"
+      },
+      {
+        "entry": 27,
+        "sourceLine": 3305,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "441dfa40e0ba16c33ca19e9b170bdf63258e6890641e5d1846b5b5aa00d1e3a5"
+      },
+      {
+        "entry": 28,
+        "sourceLine": 3402,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "f6061b0898396aa2ef110a1f401c5a4e2faf94cdb9a8bb2e068b0be7afc047f2"
+      },
+      {
+        "entry": 29,
+        "sourceLine": 3594,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "c98fd657f862e0791aa2cdd8775e6686df9a417b27d7b2a6d45216c53bf60cf6"
+      },
+      {
+        "entry": 30,
+        "sourceLine": 3686,
+        "kind": "final",
+        "file": "transcript-01.txt",
+        "textSha256": "a38d284484078d58dcaeb8ce2250ff8722b54764c084574edaffc3c2a3be503c"
+      },
+      {
+        "entry": 31,
+        "sourceLine": 3694,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "c432076760bfc2a2afcf486ecd635c9803e0539e799820be0f4af1ddab94ba1c"
+      },
+      {
+        "entry": 32,
+        "sourceLine": 3699,
+        "kind": "final",
+        "file": "transcript-01.txt",
+        "textSha256": "a23177468a31e3f954123dd18148a5aba441ef5f52c12f223f3e2de2599ff7f4"
+      },
+      {
+        "entry": 33,
+        "sourceLine": 3706,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "dd2f6ad7d11c40f8485cbf128e6ca4786f618602647cfe28dd6cf14c2ecea90f"
+      },
+      {
+        "entry": 34,
+        "sourceLine": 3709,
+        "kind": "final",
+        "file": "transcript-01.txt",
+        "textSha256": "e22722ce85bb53c1cf72820514c058e8d69337e19b0d01b85856bcf5fbd40e95"
+      },
+      {
+        "entry": 35,
+        "sourceLine": 3716,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "1bcfe35a75e6744e236422489cc4ede227292a16382c260316558ada45f626e0"
+      },
+      {
+        "entry": 36,
+        "sourceLine": 3719,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "13866b592460e26cab561e77058605221640295f1d29f6a7f73bbe235122ba41"
+      },
+      {
+        "entry": 37,
+        "sourceLine": 3803,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "f3f04f9b8c04de47486bd6f50391a48cf62fcf13dd45d12f07aefe84ea8effee"
+      },
+      {
+        "entry": 38,
+        "sourceLine": 4089,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "e2baea4cebc9f7777936155d03a9afc37d01557ace4ef2c7f685213e8960afed"
+      },
+      {
+        "entry": 39,
+        "sourceLine": 4545,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "ab0dcdc90817f30b6872234bcd2d5868512c52927073442c73bde12f71a08797"
+      },
+      {
+        "entry": 40,
+        "sourceLine": 4959,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "c291901a2e22531bcf70b3e6a7f7e89cbca564d2e2aac43667b948edc01e0296"
+      },
+      {
+        "entry": 41,
+        "sourceLine": 5241,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "c70248ba65758302c2dbf6319f5b28510b9cd400990ff6d3319cc86e5421193c"
+      },
+      {
+        "entry": 42,
+        "sourceLine": 5399,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "cbe29364794dd56037b694fb1f9e092d98e1a8f4630986303a8a0549720f0777"
+      },
+      {
+        "entry": 43,
+        "sourceLine": 5795,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "823e840415bd76db6693cca9b25abb13d6d00183e848de06e09bcc17f1aa831f"
+      },
+      {
+        "entry": 44,
+        "sourceLine": 5889,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "b2043154301d19717c734f0763988e880e191027d16c9573a96863a029e7e70a"
+      },
+      {
+        "entry": 45,
+        "sourceLine": 6157,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "057c59e84e360f8a84f579ede25769558365ac8cac43f2d7ad68d62661a04129"
+      },
+      {
+        "entry": 46,
+        "sourceLine": 6314,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "3306bc7de90cf27d3156c4c93eb263001eee242073962e00c5ffc0d958f7a656"
+      },
+      {
+        "entry": 47,
+        "sourceLine": 6319,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "095d7aed67566e25d8f62379fd3826bc0d9d5da1f30fc8d97e8c1d731549e406"
+      },
+      {
+        "entry": 48,
+        "sourceLine": 6507,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "3ea40983f09dce47e613c4fde30281a181dc447deac3b655c7e3a85469f71ea5"
+      },
+      {
+        "entry": 49,
+        "sourceLine": 6693,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "59b04d778f21681d00d7650c8aa58617ef43dc64f2eb16cdea45e4418f55fb98"
+      },
+      {
+        "entry": 50,
+        "sourceLine": 6930,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "1d25827f2c35f68acb6fcf2328d43a31a4745c4cbec59da51b0457745560f1f0"
+      },
+      {
+        "entry": 51,
+        "sourceLine": 7273,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "dff29d7731f072da688e4f388d1ad2c0c4561732bced4f93eb1d140abee4d785"
+      },
+      {
+        "entry": 52,
+        "sourceLine": 7527,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "ec7f18a2e94af10b0a223f360e027a700d28bcda4b51049de9215e7192c9f3c2"
+      },
+      {
+        "entry": 53,
+        "sourceLine": 7837,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "0391582aa6ccc939c6f743385bc686c9f768116ab5aedc4f0a658b37c670547c"
+      },
+      {
+        "entry": 54,
+        "sourceLine": 8023,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "79978a4bdd02be57364c92239d8b902f10a75f7aca26cb34a1013964f427a098"
+      },
+      {
+        "entry": 55,
+        "sourceLine": 8129,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "ca349625a1ba8eb4899d41a212d41a72468bc251f1bcb82f58d608ebc97fc1e4"
+      },
+      {
+        "entry": 56,
+        "sourceLine": 8221,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "f61ee1b8f22dfe3df20a32b20c79175419b1ae34b125b8ad17277fa8496e73f9"
+      },
+      {
+        "entry": 57,
+        "sourceLine": 8352,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "90f5a323dd833114cf5f617502c46a55e60437c5da10bd912bd2e3b00837782d"
+      },
+      {
+        "entry": 58,
+        "sourceLine": 8443,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "4675dfd9950bf96b881466b3c210b314578d33d58029c75e9c0136ba094953a2"
+      },
+      {
+        "entry": 59,
+        "sourceLine": 8511,
+        "kind": "final",
+        "file": "transcript-01.txt",
+        "textSha256": "7985ebe26ae0d1d0803130ab80967e5f8583574bad550219cee89f3957bae0fe"
+      },
+      {
+        "entry": 60,
+        "sourceLine": 8523,
+        "kind": "user",
+        "file": "transcript-01.txt",
+        "textSha256": "fc55823f0b94c456c263c25ce97acdbd808c3cd61db36f476ef2f0d5a2cea9b5"
+      },
+      {
+        "entry": 61,
+        "sourceLine": 8526,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "ff175846430eb0c0669d553a432ec22c861c047ab80bbf754291b6d1d7fd03da"
+      },
+      {
+        "entry": 62,
+        "sourceLine": 8722,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "8f73f3009f4656307ba28b0bd2258946c30efc9e72202940ed9345c33e1c472e"
+      },
+      {
+        "entry": 63,
+        "sourceLine": 9027,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "7bbacbbcb112749245af521607a83e851b5f86b5c5b24c2b49cb46e46f1910bc"
+      },
+      {
+        "entry": 64,
+        "sourceLine": 9357,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "856f17ad679e2311d3b18ac2ad9a5a7d1edb5ab43df56aa54e419c236132f231"
+      },
+      {
+        "entry": 65,
+        "sourceLine": 9463,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "853db42bf9293b18030775f6935428cbf5db312dae0756f333fbc0f3ac8a79a2"
+      },
+      {
+        "entry": 66,
+        "sourceLine": 9573,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "e6222616d675fd30de03518e0f1f611445cd4c80b1f16c62bdcbc4094eef015e"
+      },
+      {
+        "entry": 67,
+        "sourceLine": 9804,
+        "kind": "commentary",
+        "file": "transcript-01.txt",
+        "textSha256": "d02613a2263ad08e4bc23550dd3d6d165c89b2a68dd055ceae00c6ad62bcd271"
+      },
+      {
+        "entry": 68,
+        "sourceLine": 9999,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "5d7563f041d5133e59be44663deaa81e5b756cc53f98455142051af1357e1d7a"
+      },
+      {
+        "entry": 69,
+        "sourceLine": 10131,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "e356a5c021840beef729831f58f4f2f19e0e9a67794477797e82a29ae5748d10"
+      },
+      {
+        "entry": 70,
+        "sourceLine": 10199,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "1b6a69d8b00a3ac095734fc826f1e8fee66e0345112954276f842b0c20863a3b"
+      },
+      {
+        "entry": 71,
+        "sourceLine": 10258,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "2ce3856ad80ff34c340379734ed1a71169f0125224c89784e4d47a05a526b218"
+      },
+      {
+        "entry": 72,
+        "sourceLine": 10336,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "f017feb6f62c0a435966895b50011108d136fc0625e0178f5411752e8e0cface"
+      },
+      {
+        "entry": 73,
+        "sourceLine": 10532,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "76df95f51e976bcafe508b4cdd04d3fb86230c79593ccb3c788ab03f46e293f1"
+      },
+      {
+        "entry": 74,
+        "sourceLine": 10665,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "1433da4b35081dbb5441cd406fe11d3b520238f4ef9729b17006c0436e3267d8"
+      },
+      {
+        "entry": 75,
+        "sourceLine": 10779,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "a620ecd943aeb3793edcb52187459f0aea1dd23697483f0c1d6954ca8bd6cea1"
+      },
+      {
+        "entry": 76,
+        "sourceLine": 10968,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "6d319286bdc5f14065b2b713da6276eb0949331c0f61521b384d063ccca0f864"
+      },
+      {
+        "entry": 77,
+        "sourceLine": 11223,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "3e781e7ba267d06767c2d5515fa4d50025d2288ecfd929691423b103c7d6f1df"
+      },
+      {
+        "entry": 78,
+        "sourceLine": 11433,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "149df8c7147c79467292f9d7568baecce1022f272f5c96cdffebfcd68609a100"
+      },
+      {
+        "entry": 79,
+        "sourceLine": 11436,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "d470b05371801b6a18e7c35cbb76374afd9b6c213ca7c1a5b86ce906a690e34f"
+      },
+      {
+        "entry": 80,
+        "sourceLine": 11500,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "454d1afe86a094bdb6faf1cdd907b38309be530a3aaf6e1f776295f7785e46b2"
+      },
+      {
+        "entry": 81,
+        "sourceLine": 11578,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "f4e88f742cb20a7c5832a8fbd2a27c22c8a1afaef009fa673769324b1874918b"
+      },
+      {
+        "entry": 82,
+        "sourceLine": 11618,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "893c60c7a51bb305d190f6e81b4bcf25004174a0a5d840f85dc7dde187710f7e"
+      },
+      {
+        "entry": 83,
+        "sourceLine": 11799,
+        "kind": "final",
+        "file": "transcript-02.txt",
+        "textSha256": "924cdd837377998ba444e66774ebff7c43eabdec91f77e679184c1c6fb1d3674"
+      },
+      {
+        "entry": 84,
+        "sourceLine": 11807,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "fd3ed492eeaf2f7e99251de1a0dc086d1e5b7944c06617fd91c32150ed63b4b3"
+      },
+      {
+        "entry": 85,
+        "sourceLine": 11810,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "4faf4852d6dd15e0522e704d36e2a7d30610c0d6863c4830b58bb8f326c03e2e"
+      },
+      {
+        "entry": 86,
+        "sourceLine": 11946,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "9965d27e1889359fec5012b0960c91564ebc2a40ebdc0beef4496b30ac1792c9"
+      },
+      {
+        "entry": 87,
+        "sourceLine": 12095,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "ec35b1887670c1552c513624248ae4a606174d323965f9cb06af7ddeaf1ab577"
+      },
+      {
+        "entry": 88,
+        "sourceLine": 12219,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "fa95ce8d445af4563fc0492b79260adb873aaa1510acb17ae5b1d06bb39a8148"
+      },
+      {
+        "entry": 89,
+        "sourceLine": 12265,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "2c8c293bb49ff29bf06dcff683622df264a724d1da83f28cab2716c34b86f02f"
+      },
+      {
+        "entry": 90,
+        "sourceLine": 12386,
+        "kind": "final",
+        "file": "transcript-02.txt",
+        "textSha256": "9048ecf11a0f3cbbae4ea0a2646942f02d74fff95ad83393568e927c6e577fe3"
+      },
+      {
+        "entry": 91,
+        "sourceLine": 12398,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "478f01f6622897c82b35549559191ee3b19bb8b6cbe94bce542c6190e07faa8f"
+      },
+      {
+        "entry": 92,
+        "sourceLine": 12401,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "687724ab3e6e1da919bf87cada3e87c0471a527ae8b6f7d2dde35a36def39ad7"
+      },
+      {
+        "entry": 93,
+        "sourceLine": 12518,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "c97774f1ed28459ea7d37c9c623f9d6cdd8da4d36ebad9c008f981990f38b31c"
+      },
+      {
+        "entry": 94,
+        "sourceLine": 12700,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "90d49cbf5626c74ae40f7ea3f9227dd15a7d05ba0b94c568d7059e803df49d92"
+      },
+      {
+        "entry": 95,
+        "sourceLine": 12810,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "929aaaeb06971cde8591468ec34674a98133757a3c4c0f0bae3d8743aac09276"
+      },
+      {
+        "entry": 96,
+        "sourceLine": 12872,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "374f616f3e793ae3f50314c1d558168c98f4c24a6f9637ae289cda65811d502e"
+      },
+      {
+        "entry": 97,
+        "sourceLine": 13002,
+        "kind": "final",
+        "file": "transcript-02.txt",
+        "textSha256": "601e33a43ffb4f256244abd13af5e0518ab76996f73af4312938aaa3930badda"
+      },
+      {
+        "entry": 98,
+        "sourceLine": 13009,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "fe0d4eb4ebb7e67446b86850fc36a808a5f9b2ecad9d63d05eddea75d5f3b345"
+      },
+      {
+        "entry": 99,
+        "sourceLine": 13016,
+        "kind": "final",
+        "file": "transcript-02.txt",
+        "textSha256": "8b2a307ff9aee10f621edcb79f92161dd854d59e14941d61ecfc990a78eff165"
+      },
+      {
+        "entry": 100,
+        "sourceLine": 13023,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "f55f91459aa9debd83e6ab01a475e1aabc81be21a2e2b03667130769a2a39df7"
+      },
+      {
+        "entry": 101,
+        "sourceLine": 13026,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "5a3dd8cd5a47e84a50275e1d97594fda69b59bee97140de249fd3068ca772fc4"
+      },
+      {
+        "entry": 102,
+        "sourceLine": 13205,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "7fe6563dfb99f2b89f7a25671274c1ac2d5dee0b80f6a8c0b90a4642fd264a06"
+      },
+      {
+        "entry": 103,
+        "sourceLine": 13427,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "5be5e5a8ad0b8f85869333e35367d7c2db8b17358b3b4406fa646fb42816a0f1"
+      },
+      {
+        "entry": 104,
+        "sourceLine": 13470,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "065e1d626f0492a976c55f995c0880956dfcf49ab60eb4bfa0ecad5afcb6843f"
+      },
+      {
+        "entry": 105,
+        "sourceLine": 13568,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "6fcdb1f2a9b357385f1120c5df298a86638b80ab21728e00f3bb2d16b1f37fa7"
+      },
+      {
+        "entry": 106,
+        "sourceLine": 13662,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "dd178369afe2733fb4f6d3222879de037eb274ae661ad6c4f68294bf5957a7f6"
+      },
+      {
+        "entry": 107,
+        "sourceLine": 13809,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "8c69e7bb7ea014565c975eb9ecbee2877d40101cef8d0be1fd687ee505d31974"
+      },
+      {
+        "entry": 108,
+        "sourceLine": 13933,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "c0ae5734e5c37d13d29280209284d789673fe0d8cb611ff404e042a1406e713e"
+      },
+      {
+        "entry": 109,
+        "sourceLine": 14034,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "bff737d14d87fb1cb314f112e114d2cc6cf917c28e9efbc8b8aca1ecf2bb3bdf"
+      },
+      {
+        "entry": 110,
+        "sourceLine": 14091,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "1c98876931cf3e025d9e63ae3c6ad94e3045886ff1dcd6bba061c6d71abf8ebf"
+      },
+      {
+        "entry": 111,
+        "sourceLine": 14245,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "227e91392fffbd1bde9dc6a66eb35ef89b22b6cdddf368fe28a417242e794b8c"
+      },
+      {
+        "entry": 112,
+        "sourceLine": 14407,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "6213d09a5618e5518539aea09bd7c7c560cb7e36dbd5c6739aa428e6b1a5e6c0"
+      },
+      {
+        "entry": 113,
+        "sourceLine": 14582,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "cd2376d93d767767141d7d527e79d855469902d4990d33a8bb5553e3f7c447d7"
+      },
+      {
+        "entry": 114,
+        "sourceLine": 14767,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "ac8a22cbf9d4c057d33559802828034e91921a45f6cb709daffa0ee8c2f5d675"
+      },
+      {
+        "entry": 115,
+        "sourceLine": 14813,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "a0f7085f48de739fd2df144ae1e1e45acd72a223008c36e401e990553691b181"
+      },
+      {
+        "entry": 116,
+        "sourceLine": 15044,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "1745aa73f193a4d0c3cb53d9862d8904e83f6965396cc067f7dbb646aa252912"
+      },
+      {
+        "entry": 117,
+        "sourceLine": 15128,
+        "kind": "final",
+        "file": "transcript-02.txt",
+        "textSha256": "8d771e596c2c920d6500c475a3be6aad854e4edc75ce3767aae4d1f9ca6c64db"
+      },
+      {
+        "entry": 118,
+        "sourceLine": 15135,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "e8a2093fe2b3284cbbc4effde3f8eaa66a972b22359f493551daff3c20c121f1"
+      },
+      {
+        "entry": 119,
+        "sourceLine": 15138,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "e138a2f98f21688538a0420728323cd82ad91ef338215c825e99e5d88f9eabf6"
+      },
+      {
+        "entry": 120,
+        "sourceLine": 15224,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "5e52dfc2f5ec578768cb3f4970d3e29a4d3d64f6517d8e37f5e9674dff821018"
+      },
+      {
+        "entry": 121,
+        "sourceLine": 15407,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "0534aa297f5ca24e83c9f2e98dd58c7dd48e739200eb7e4202af1b11c53909c7"
+      },
+      {
+        "entry": 122,
+        "sourceLine": 15412,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "1bc099072b5a58942feb998f2ced222d57c1c15461e55d8f78e469fdfddc7b39"
+      },
+      {
+        "entry": 123,
+        "sourceLine": 15436,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "eaef7c7bc71ed1dc727300d15fa3000cea57b7937f659fee2d93f4fe078b9d09"
+      },
+      {
+        "entry": 124,
+        "sourceLine": 15506,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "f4d42516734b2d5e0170b27d5919791e13babeefb4b8d4dd29085b4ca95e0cc3"
+      },
+      {
+        "entry": 125,
+        "sourceLine": 15661,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "d97d51267108d1e932923b0e7b3b4e409d8e16265512638be4434efaf7f3412b"
+      },
+      {
+        "entry": 126,
+        "sourceLine": 15770,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "75f0020bac23e31906a6094bd98e1271d1747e012a670ea8d26492d8c2b0424b"
+      },
+      {
+        "entry": 127,
+        "sourceLine": 15902,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "d2552473e5bbbc23aa3d04c5ceda4df048c64a48994f6f3951f2bffbbaf8d430"
+      },
+      {
+        "entry": 128,
+        "sourceLine": 15980,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "1ef37dec65dc73f83cb6c84bc264f9c2aa8fbe725e324d8e7b9f65a0880dd39e"
+      },
+      {
+        "entry": 129,
+        "sourceLine": 16169,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "7bd8dd4b2ea64c7fb4b8f3ed32e12421a6f6664c7be4fcb9d54782763c61d57a"
+      },
+      {
+        "entry": 130,
+        "sourceLine": 16273,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "b5f55ce008ce0b2cc11b35c68e8d64a92e0c896d83514e80e3a8ec0e612880d9"
+      },
+      {
+        "entry": 131,
+        "sourceLine": 16377,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "556fc75e636e056b6379cf02e18f05ceb3f3a16b487188b09658ba2ab4f1ce5f"
+      },
+      {
+        "entry": 132,
+        "sourceLine": 16413,
+        "kind": "user",
+        "file": "transcript-02.txt",
+        "textSha256": "aa78aaffeaf1b020b79d65a75a61e84e3e8cfb0ea28b5082628b4da30ab614ee"
+      },
+      {
+        "entry": 133,
+        "sourceLine": 16418,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "fcdd2dc9851620528c7c1209fdae4eb5b4c0a50617b98fa26d9e126025c93107"
+      },
+      {
+        "entry": 134,
+        "sourceLine": 16560,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "8cc00600058fbd1b0d94b93848018c866218e5a2721e28901332dc271747d452"
+      },
+      {
+        "entry": 135,
+        "sourceLine": 16644,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "da83ac0d7a3cda6c4f805e563b88897066ee36cf90a3179afc55f3c34dc36063"
+      },
+      {
+        "entry": 136,
+        "sourceLine": 16816,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "128a4d2ddc3caef360584f9b3bc3323ee3c7f89e9b88c5965e3e85609a025ff4"
+      },
+      {
+        "entry": 137,
+        "sourceLine": 16969,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "13ccc67b0dbf7312313b2fe17788af036545e748d989e6e1504313453dfc3d3f"
+      },
+      {
+        "entry": 138,
+        "sourceLine": 17032,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "360de3317aa72343bf20620a174561f27156fbe82e3a77a49d86a16614b46075"
+      },
+      {
+        "entry": 139,
+        "sourceLine": 17153,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "c508ce3b65b99d927fbaf91871f5f846dedbeb5e7e9b9e5c9e04426018b9e7e7"
+      },
+      {
+        "entry": 140,
+        "sourceLine": 17232,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "0134cc0788db4308e1e2f6d8fbbdd2ef62aee9156b36b56c2665600b31611e09"
+      },
+      {
+        "entry": 141,
+        "sourceLine": 17466,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "e868f29ac1b6189de8fa507b6c478d8ea3b87aa297c450d7591fa659512a5b1b"
+      },
+      {
+        "entry": 142,
+        "sourceLine": 17507,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "44296fa87b28363430cc76a2c60f8613ba164eb8df4d9e66ca66edc245b1eab5"
+      },
+      {
+        "entry": 143,
+        "sourceLine": 17575,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "fd0f8d4e5d691f1a9dd2ef57e153e146f76fcc5fa0daca72519aead6bb216641"
+      },
+      {
+        "entry": 144,
+        "sourceLine": 17754,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "40a6a40909ae3f1e753c481077a34c67584de20e01299f052bdbb5e78d8b5e00"
+      },
+      {
+        "entry": 145,
+        "sourceLine": 17917,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "90803e62258ecb2ac9db41bfd66539b08629549b5b403d9da84dff04efd32a3a"
+      },
+      {
+        "entry": 146,
+        "sourceLine": 18126,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "eba965236fb328e6f0b0476b4cddec99f53858db87cae6534252eaa435ed687b"
+      },
+      {
+        "entry": 147,
+        "sourceLine": 18342,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "e468fff675c802115b515c1e9e080b9b2c193fcbe9401ae839e8302fdd1ceb11"
+      },
+      {
+        "entry": 148,
+        "sourceLine": 18528,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "b662004e32bf86bafc5b05669fd8e18306708c852a088198a9a57c069bd8711f"
+      },
+      {
+        "entry": 149,
+        "sourceLine": 18738,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "f54626db30da568e33740a82995fc2a03f74ea131e931099a2babe5a9ff5f4a3"
+      },
+      {
+        "entry": 150,
+        "sourceLine": 18891,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "01af41cc1375248b289468a561fb2a2598e9329b1f345cc5a9f997a98bddae56"
+      },
+      {
+        "entry": 151,
+        "sourceLine": 19241,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "c48bee2bae6e4ad0e58f3e7b4da24b6ef590800675cd94010b86b241c677e4cb"
+      },
+      {
+        "entry": 152,
+        "sourceLine": 19510,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "f6f51cfcc1e8c5dcc02e9e9c91a606ec44d439a5ea21c961c3418b7548f4a907"
+      },
+      {
+        "entry": 153,
+        "sourceLine": 19628,
+        "kind": "commentary",
+        "file": "transcript-02.txt",
+        "textSha256": "da099cb79392a36c052f4e488813410b0ab0bffe172a6699d10c1d10ba9e72a7"
+      },
+      {
+        "entry": 154,
+        "sourceLine": 19760,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b2d793958020feb35f0c27e4b35b6897cb98ee8cf613038a486900ad1a223ee4"
+      },
+      {
+        "entry": 155,
+        "sourceLine": 19931,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "3119878f2424d9828de39ffc37beca63e7c7b126eb10df5c625fdefa595b5954"
+      },
+      {
+        "entry": 156,
+        "sourceLine": 20039,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "7a4d0dbd36de4a71e8c5b96a32d5a6e4f98b615d2df711c8894263e565f1ff27"
+      },
+      {
+        "entry": 157,
+        "sourceLine": 20118,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "1b5e41cfdf00bb607290c9c35137fc641f8c862e47c2549d700ce689325bb065"
+      },
+      {
+        "entry": 158,
+        "sourceLine": 20255,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "464b4128a60cd2c913d519cdcbacb147f486c2fc2ff4b4bbdd01f454b736392c"
+      },
+      {
+        "entry": 159,
+        "sourceLine": 20383,
+        "kind": "final",
+        "file": "transcript-03.txt",
+        "textSha256": "3bb5c39dfe5bc6d57615e3fe2b6a82c53d6479326504df037234432c10c17e67"
+      },
+      {
+        "entry": 160,
+        "sourceLine": 20394,
+        "kind": "user",
+        "file": "transcript-03.txt",
+        "textSha256": "a6847e8336b9f3421f3261330989294d9f65b21ea829d9689f10d8d5d8e52286"
+      },
+      {
+        "entry": 161,
+        "sourceLine": 20397,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c2c6f0ad2371238d189bde86c82c129b5e76044e5eac81c29ad83908001c77a0"
+      },
+      {
+        "entry": 162,
+        "sourceLine": 20508,
+        "kind": "user",
+        "file": "transcript-03.txt",
+        "textSha256": "3f29a645f016552dd03a061444cc9111dbef8d4f90b86ab046823b7bf18d7484"
+      },
+      {
+        "entry": 163,
+        "sourceLine": 20513,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "7626163fac9c9a844810522a0f520699d54f86f1697bdbb69d9d46c581444ea7"
+      },
+      {
+        "entry": 164,
+        "sourceLine": 20997,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "99bcc27d064cfc9a45e51149c2b6bf53a73f5d791d7d13840728b5d32cc4875f"
+      },
+      {
+        "entry": 165,
+        "sourceLine": 21182,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "e6e5b85abf0b7701bd8133155e22f5bc942514164d45ed7f1384849f46806abf"
+      },
+      {
+        "entry": 166,
+        "sourceLine": 21409,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "6f04397dba9ff3537cc247229fcb8d69cd2481cc739c661ece999c104763286f"
+      },
+      {
+        "entry": 167,
+        "sourceLine": 21581,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b0ef70b082129cd12b1f3e8c32f6a362ee93046573355d70758516b5b142ad5d"
+      },
+      {
+        "entry": 168,
+        "sourceLine": 21661,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "e2b9f83499b3672898b39ee0ada1b2cabf09e4e5eba71a85ae824276c6e890b5"
+      },
+      {
+        "entry": 169,
+        "sourceLine": 21717,
+        "kind": "user",
+        "file": "transcript-03.txt",
+        "textSha256": "8ec0710b8fab32aafc2bd1e8f94b485f5464e0dc2cc1f3f1c7ecec412d04cea3"
+      },
+      {
+        "entry": 170,
+        "sourceLine": 21722,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "46cd09989518e0d1a36e47919a7a392a9e3bc42660c1c6a0cc50bf3f21d7453b"
+      },
+      {
+        "entry": 171,
+        "sourceLine": 21872,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "fccf95266b2fd35297a5c74c7e64679bbc3a57f086d1eb5a6a798270758e30a6"
+      },
+      {
+        "entry": 172,
+        "sourceLine": 22012,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "ffc477d73868237a8359e9c2d92674b96e144f2e5494fc37bfc338a9ee69fdd7"
+      },
+      {
+        "entry": 173,
+        "sourceLine": 22275,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b378756df8271fae2704f1b6b9c75bafaaa4b2534e38f812ed6a82ffc9641aaa"
+      },
+      {
+        "entry": 174,
+        "sourceLine": 22607,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "66a8936cf56060297beb38561d3b055ffbfd625f8486273f0dd714af76cb05d7"
+      },
+      {
+        "entry": 175,
+        "sourceLine": 22759,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "df33449fb67a8e7c256daf7425768ffeec40bcc06f2c825f87fc0c72e00d81b1"
+      },
+      {
+        "entry": 176,
+        "sourceLine": 22967,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "74449359f5ff24538414128dc3755f44cc5cb9769042baeebdd76745cf115934"
+      },
+      {
+        "entry": 177,
+        "sourceLine": 23113,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b30ccd1f3f6c4ed6e57371abe57f880c8dddcea4b191d1005dc9de79d5aed0fa"
+      },
+      {
+        "entry": 178,
+        "sourceLine": 23372,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "9be70f19a0d77499ecc7f4c74224b687431bfeaae6634da5aed29885ad972bc8"
+      },
+      {
+        "entry": 179,
+        "sourceLine": 23594,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "2e1f8b364c8f986464a6904b331b4d993d3156edf2cabb27fb4b1d5953abd5cb"
+      },
+      {
+        "entry": 180,
+        "sourceLine": 23768,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c0ea4231ca76d0b1c68e30c96f2842f0a2cf67495fb711ae4845bfae36283186"
+      },
+      {
+        "entry": 181,
+        "sourceLine": 23863,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "5ebb51da71587e4f17da6138f23a07d190c40dc5d3362c42204f4237f313b689"
+      },
+      {
+        "entry": 182,
+        "sourceLine": 24100,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "7e9519b53c8286d3b2024f3d2cb443d5559e226cd9f7735df65a1e2562bb725f"
+      },
+      {
+        "entry": 183,
+        "sourceLine": 24347,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "8ba9a919faffb068fd8a7da0d49e6c1e71d51c1f9b33ee8cbf1e83ec4c81f9b4"
+      },
+      {
+        "entry": 184,
+        "sourceLine": 24517,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "52724a9218d8119c0306b06bdec6724211fe03c048bea77ff99d82d942b5b506"
+      },
+      {
+        "entry": 185,
+        "sourceLine": 24778,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "f6a4200aa35e9c1832e1e3aebec476572ac4e709c157bbc95a335a4cb9baae7e"
+      },
+      {
+        "entry": 186,
+        "sourceLine": 24948,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "84c2b7326e0f6539a99ef985621988833972eb3c6deb9efd0d80b840c4fdfd87"
+      },
+      {
+        "entry": 187,
+        "sourceLine": 25092,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "4461018973dbda7853af139eb01310f7d42389ab3895e14c360ff5187bb3cb70"
+      },
+      {
+        "entry": 188,
+        "sourceLine": 25263,
+        "kind": "final",
+        "file": "transcript-03.txt",
+        "textSha256": "95d1fef0a0f3623da00985b6ca3baff639f1db445ea92c93bf92a8d873997205"
+      },
+      {
+        "entry": 189,
+        "sourceLine": 25271,
+        "kind": "user",
+        "file": "transcript-03.txt",
+        "textSha256": "4d920bcb645377c1bf80b358478b7f7febc6f880368c745ee2d51c85bc289de9"
+      },
+      {
+        "entry": 190,
+        "sourceLine": 25274,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c08bf9ef0916f85640db2132d5dc4b8da3a797e95dca0f23ca7d9bc376c4cbf4"
+      },
+      {
+        "entry": 191,
+        "sourceLine": 25365,
+        "kind": "user",
+        "file": "transcript-03.txt",
+        "textSha256": "1f9a9caca3ac216702d8aa6b5d1fde3dc265198406f1375a4a7a2093fe990adb"
+      },
+      {
+        "entry": 192,
+        "sourceLine": 25469,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "d05ede650848bd33624e99493cd2dbb2121e86679d27c7d8ed323214305b7cb6"
+      },
+      {
+        "entry": 193,
+        "sourceLine": 26074,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "09bfdd742da95e081f18b7d6ff4f24d94c6cd54d1b61193e27cf6faac3cf7f45"
+      },
+      {
+        "entry": 194,
+        "sourceLine": 26396,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "30d1c9fb185907097b83e825ef044dfdf82265685e666014d186dd6d034d0561"
+      },
+      {
+        "entry": 195,
+        "sourceLine": 26868,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b958cea2ca3d152d6d0c1826d0d0387e07f5491dab0d9264347ac48750de25b7"
+      },
+      {
+        "entry": 196,
+        "sourceLine": 27421,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "2a4f5fdc21ed6bdd9db71b13c6b1f079f854a4cd22c87ac16bb06c2066651771"
+      },
+      {
+        "entry": 197,
+        "sourceLine": 27868,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "bd7beb5c42f20c33f1725e24d969a33178c80c430917214fae06b37342838e66"
+      },
+      {
+        "entry": 198,
+        "sourceLine": 28285,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c85e58c4497840eb51a71cfc147b4a7d441b23cd43b26401588f4a19cab4195a"
+      },
+      {
+        "entry": 199,
+        "sourceLine": 28400,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b040d0fa2d8200dc4a96abff8c73844f44630191be9c0969394f94a8138e746c"
+      },
+      {
+        "entry": 200,
+        "sourceLine": 28858,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "86f88cabeb5be28ba4acf188d1bedc9a3c39acd3d0a7a2b16c248536892e48a4"
+      },
+      {
+        "entry": 201,
+        "sourceLine": 29241,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "2074c8b89d825e4e839e759c8bfe04e97c67b5f53f8ad52f1d10b85acba46550"
+      },
+      {
+        "entry": 202,
+        "sourceLine": 29661,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "9fb772bd377549aa9525aaaf6e0f4116cc02f5b29871fe0f4fa1471f7169e261"
+      },
+      {
+        "entry": 203,
+        "sourceLine": 29882,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "f475b2e8e2198c06d65ca77153f1bcca2fb43c1af9f3b91f699f5fe02c7ba26e"
+      },
+      {
+        "entry": 204,
+        "sourceLine": 30248,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "12c67b0efb9c6b1032eea0b6dc1ae1af0b052b0ae3ae9668517c974d43c86397"
+      },
+      {
+        "entry": 205,
+        "sourceLine": 30514,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "6b21f12c2acf8c10237d1819241316a68a865f9b5dd514bec0722e989b2381d2"
+      },
+      {
+        "entry": 206,
+        "sourceLine": 31041,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "730926176c23a53dcb5576c5e11f73e332910611c3934dbcd401b139c3cd7024"
+      },
+      {
+        "entry": 207,
+        "sourceLine": 31595,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "9fbacb13ab9f5678d6cda159715fa9be1bfe8ec407247779853a1700d099d79c"
+      },
+      {
+        "entry": 208,
+        "sourceLine": 32036,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c597210582f071962c8fc72326294448972158f12c7da2e55ccd91e35bf531c1"
+      },
+      {
+        "entry": 209,
+        "sourceLine": 32444,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "312b8576b477730ad43ef47cc93d4298be4dcdbcf87de5fb031ce7025e606627"
+      },
+      {
+        "entry": 210,
+        "sourceLine": 32793,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c6807e82c6d0fab085b47a651783333dcf091c08789c7ced4e3fcb62bec31f8d"
+      },
+      {
+        "entry": 211,
+        "sourceLine": 33115,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "20d1546a9ac7f0b4f8e65210644b7ad23568db03de0403702a7836a26c6dce30"
+      },
+      {
+        "entry": 212,
+        "sourceLine": 33506,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "a8562820c7dd6c09c7b3ba6d521ba3da8a934e8f285e498fcafceaffeb37a923"
+      },
+      {
+        "entry": 213,
+        "sourceLine": 33991,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "f8893ad53d0ec73c64eba52300bc33d663aaf8f5bc2244744bfca3b4994b7173"
+      },
+      {
+        "entry": 214,
+        "sourceLine": 34478,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c907071716147983462481a82f726c9bd4cd0efbbb6401bcbc13718fd31722cf"
+      },
+      {
+        "entry": 215,
+        "sourceLine": 34862,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "7710697aabb14e665d594a1f112b6080b1012005136eafef91006ddb7997093f"
+      },
+      {
+        "entry": 216,
+        "sourceLine": 35208,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "0edf08144c3e8d50a7a01c66f7f99b41d55343c6f433c5b59aed42427b141aa9"
+      },
+      {
+        "entry": 217,
+        "sourceLine": 35640,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "4daa9368acfc7693e247de5a9accf10bd2c7059dcb597ccd18a5ace42af92335"
+      },
+      {
+        "entry": 218,
+        "sourceLine": 35917,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "bc40b00f554f5cc6cc3eed5965aaf948ab1c739e09650f16dcb1b94b77ebaee0"
+      },
+      {
+        "entry": 219,
+        "sourceLine": 36405,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "cb8df7ab5a633bdb6c0e2bfa7039ccb5bdda7bcd616eccea17876bd4475d62ba"
+      },
+      {
+        "entry": 220,
+        "sourceLine": 36776,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "5589389005f9dc493f5fb77ae05e06fe0237fc09368779825eb9f884058dcf35"
+      },
+      {
+        "entry": 221,
+        "sourceLine": 37122,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "9a727d2a5fdee4cc57cf002a6faf1f8d070e6f9d1c635758e384d4cde0eb3b86"
+      },
+      {
+        "entry": 222,
+        "sourceLine": 37337,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "80e07944a96ee92b7cf31b2164f73118f0517e842a5a96f919cf3a9b3514ba19"
+      },
+      {
+        "entry": 223,
+        "sourceLine": 37575,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "a50c89bb66c4995ec21328c7614bac72127f5bc70dc867c3be3e19650d5cbfed"
+      },
+      {
+        "entry": 224,
+        "sourceLine": 37879,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "4ee91e2a6906a21486958cc4bdde09fa9cfcdd123cb3df5474e3481c1e3ce4ce"
+      },
+      {
+        "entry": 225,
+        "sourceLine": 38027,
+        "kind": "user",
+        "file": "transcript-03.txt",
+        "textSha256": "a37c25b1494ed89a05226b4dff9a9ece201e78dde778cb214179a13684f861cc"
+      },
+      {
+        "entry": 226,
+        "sourceLine": 38030,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "b158ad84dc2b5a968de6a6409e0cd915d105832900d6dad857fe0f73675e938a"
+      },
+      {
+        "entry": 227,
+        "sourceLine": 38468,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "204f8891e8a11df80dc841db3be67af7673a05f3112ca5b213d06a4517dc21f8"
+      },
+      {
+        "entry": 228,
+        "sourceLine": 38876,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "4ac92368e9d7fcc84b633314e5ad71a72c59446087d0a643849289f8ce26fdae"
+      },
+      {
+        "entry": 229,
+        "sourceLine": 39123,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "c0efd3467e4ea857d4234118e26216b6639e8bf49317b5f51dc83dff4b89fae8"
+      },
+      {
+        "entry": 230,
+        "sourceLine": 39455,
+        "kind": "commentary",
+        "file": "transcript-03.txt",
+        "textSha256": "49dba1ff23c4c7b43458b083d42ff8c7edd40e56e425e021b55a1c7386a8c26a"
+      },
+      {
+        "entry": 231,
+        "sourceLine": 40009,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "e4169f9925dcb7811a82513164bc64cee9a4cfb3a5797fb1999de4f763a4ed47"
+      },
+      {
+        "entry": 232,
+        "sourceLine": 40538,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "5207be16f296e243760acaa6141a245c5c0a89ec2870c975edd0dde27fe2cad6"
+      },
+      {
+        "entry": 233,
+        "sourceLine": 41082,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "000cad6aa57ed4f6987a6abc7e7a2048be59b241c1963b666e520f860567abcb"
+      },
+      {
+        "entry": 234,
+        "sourceLine": 41394,
+        "kind": "final",
+        "file": "transcript-04.txt",
+        "textSha256": "356565cface0c147e0a5b3a299ed4fb53d44b11381d39e0e7743dab8c002d0e7"
+      },
+      {
+        "entry": 235,
+        "sourceLine": 41402,
+        "kind": "user",
+        "file": "transcript-04.txt",
+        "textSha256": "7723d392f1743a584db6b70f3d3bc7da0d933674198de1c2155ce8e5cb6ae8cd"
+      },
+      {
+        "entry": 236,
+        "sourceLine": 41405,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "737d8030467967dcd579bd3cea9782b895fd70f491ad89dde10e15134907f8ca"
+      },
+      {
+        "entry": 237,
+        "sourceLine": 41783,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "08481e654f82172e68297b7a5fee0f294dab50bf9c5eeadd6f2af521b2bff0bf"
+      },
+      {
+        "entry": 238,
+        "sourceLine": 42024,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "f60802ca9a2f2d4e43ea1b37932debd571eb8564392c2818d9962373479dbd82"
+      },
+      {
+        "entry": 239,
+        "sourceLine": 42519,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "721e5b8ac208ef24ae87f1447fe1fc2d1b9f881015971e50162152aa8bde24ef"
+      },
+      {
+        "entry": 240,
+        "sourceLine": 42895,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "e501e53c4d57d39943cc18e2c8792529a958bd3fd15daadb9bbed513ada94364"
+      },
+      {
+        "entry": 241,
+        "sourceLine": 43141,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "1e8f7bba0814a140194b51434fbd2f4488685b0479caaaebb67d12b7f5289e6d"
+      },
+      {
+        "entry": 242,
+        "sourceLine": 43431,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "ad9b959d7d906d467300e4d8ae435eb45cafd9183621afac9b68f20143c0dee2"
+      },
+      {
+        "entry": 243,
+        "sourceLine": 43789,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "43113ec276a530af6b380f298e88ddf4b11a303728bd7553fea18336fe8b2042"
+      },
+      {
+        "entry": 244,
+        "sourceLine": 44025,
+        "kind": "user",
+        "file": "transcript-04.txt",
+        "textSha256": "59d6d619fc9221ce9d0ab1a1b10cc4249d85da4ebdb1ca07e8dd5147b2fa86dc"
+      },
+      {
+        "entry": 245,
+        "sourceLine": 44028,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "df2e5656ae6a1fad0c1a41fc04400a6211d236992b4f8ee1f28379a7a42637d3"
+      },
+      {
+        "entry": 246,
+        "sourceLine": 44396,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "2ad92147bb7f9c34b6547de1bf230fd99964941f78f24ea5b817e779ed223757"
+      },
+      {
+        "entry": 247,
+        "sourceLine": 44752,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "51edacb18e5ce99c3249b40054fa1b833df0c02fa9b1a2236302c9283879b957"
+      },
+      {
+        "entry": 248,
+        "sourceLine": 45089,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "24773c99c22c7e1a2bc64c70b9cae4480e80ffba81484bcdb7ca1b4d2e69da35"
+      },
+      {
+        "entry": 249,
+        "sourceLine": 45519,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "66079549575456987825fd46bb6b102a8630c48f0485f6d21d92fb534d908fec"
+      },
+      {
+        "entry": 250,
+        "sourceLine": 46081,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "85a6254a2b146737b4e5de02c85fc3f98027b4fcb84321d836b9395242a712af"
+      },
+      {
+        "entry": 251,
+        "sourceLine": 46531,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "f68b0cfe19000fa68dc8338219591ff3d863944707ff462f295576e787d6c713"
+      },
+      {
+        "entry": 252,
+        "sourceLine": 47028,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "f54e84772616f6666babdcfdfb5f2971e2eaa74adee80e4d0a07f94b2380c0fd"
+      },
+      {
+        "entry": 253,
+        "sourceLine": 47458,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "9e1647c8728e3692f2fc9bb9828228c5d6c019d05a2883fa45e6ce29a6df44ae"
+      },
+      {
+        "entry": 254,
+        "sourceLine": 47778,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "04f8f13e3bad765118800e7999a71a61ce99fe94d25c7f4dc14078b2f4c38af3"
+      },
+      {
+        "entry": 255,
+        "sourceLine": 48138,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "9349d5a1a846949b2be182ff88b29e36c98403dfdb199caef9784048e4831f74"
+      },
+      {
+        "entry": 256,
+        "sourceLine": 48587,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "7e6e38950074d68d8912505224a001157647ff11cae7f5ac2d61966e9e51159c"
+      },
+      {
+        "entry": 257,
+        "sourceLine": 48887,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "935dc556cd6ecbfe6f2c7c3749b509c12accf6c48243ac78b4d03497809a95d3"
+      },
+      {
+        "entry": 258,
+        "sourceLine": 49173,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "71ea38dcf560e7df6a25069bf9e8349170bb9d03ba464e6a183c2e3077c398aa"
+      },
+      {
+        "entry": 259,
+        "sourceLine": 49487,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "23086ecfbd05147ab9d2a1f5355f3e81bbd6897feb2fb9b00f0afb416c2b9647"
+      },
+      {
+        "entry": 260,
+        "sourceLine": 50053,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "cbf100dbf71df76db5523b92ae33c57c0e1c861d02f1e4b63ab613880932454b"
+      },
+      {
+        "entry": 261,
+        "sourceLine": 50597,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "4e7db6a746f9bcd86c435d52877b91aec60b4439d96e6e8d4d5f9b2e1a13c051"
+      },
+      {
+        "entry": 262,
+        "sourceLine": 51004,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "f9240565fe6e0ad391a59882a31fe04d5a95e4479753f06f471fe670ef603e1f"
+      },
+      {
+        "entry": 263,
+        "sourceLine": 51452,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "039c3e1a9764d631275d052bb4c15db3581af78c81078cb67fba708bef47968f"
+      },
+      {
+        "entry": 264,
+        "sourceLine": 51856,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "6a9cedd0cc2599e519ca0622fa86b5e1ace3a830a51731005ddd37dd95399fa4"
+      },
+      {
+        "entry": 265,
+        "sourceLine": 52195,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "bbcb966def3de6f718dd4b27e2bb7cd8f9bfe8307c7798d1a70fa9046583d3bc"
+      },
+      {
+        "entry": 266,
+        "sourceLine": 52586,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "d7fbf3c6480128a310dcc3e340330043fb05b6cab169dd1a464f1d2d76772c81"
+      },
+      {
+        "entry": 267,
+        "sourceLine": 52946,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "9539de64c00eb3e165c2580ae0d68b06dfe964023367e916ac867c4037c3715b"
+      },
+      {
+        "entry": 268,
+        "sourceLine": 53245,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "1f8127a08f224e489893b15a09dbc349ef34c8361b68a7f3c8e2c3e0999b2b2c"
+      },
+      {
+        "entry": 269,
+        "sourceLine": 53455,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "29138c73c34ee9824490cddd98133d4e978920163a9672f63353f605a8e0f835"
+      },
+      {
+        "entry": 270,
+        "sourceLine": 53914,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "6882ab5f62deae60094ddb4b86b061368e2d415b1a11f25cd9c34d694aeb1541"
+      },
+      {
+        "entry": 271,
+        "sourceLine": 54520,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "1596c5f8f24507062401d4df45a7356ab5ca84538062ee2c790f60cbf726df74"
+      },
+      {
+        "entry": 272,
+        "sourceLine": 55071,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "c0fece6b632247fff4d25f6bddf05f63fda3a400d132716254d18ce52f7516d2"
+      },
+      {
+        "entry": 273,
+        "sourceLine": 55254,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "77cc5f897ba7e1b65ec3c6cda9f574ba1abb1edadfc71dfe67040b52df137763"
+      },
+      {
+        "entry": 274,
+        "sourceLine": 55408,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "08ca9174d129f908674156134d2a02407617201d04e0b1abf97ed1b02596c999"
+      },
+      {
+        "entry": 275,
+        "sourceLine": 55760,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "46e9576661eed78292a9b636760094e0309ef7879f8ba7b8864106dab9ef52b4"
+      },
+      {
+        "entry": 276,
+        "sourceLine": 56107,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "c26e6d35a8d4a0d77cae7f2564d71f3e933400cc89d680257a14bf6429348fa2"
+      },
+      {
+        "entry": 277,
+        "sourceLine": 56329,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "504ad0a67242d598cafecef65c0b477f4d05c23cdd7767ad5671f0d4cead8be8"
+      },
+      {
+        "entry": 278,
+        "sourceLine": 56558,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "079cbbb5e2861ced8befba8f7e38ab5d462a55c25547277ec02153aa57361fae"
+      },
+      {
+        "entry": 279,
+        "sourceLine": 56800,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "c1fc2f807b6049245380d2312e27bb229dafe5aa1201d9ce3648abc673838908"
+      },
+      {
+        "entry": 280,
+        "sourceLine": 56984,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "6cddbc3061bd85cc071cf1c5f5a112238c1ac42dd22e5552730ad3fc5eea3fb9"
+      },
+      {
+        "entry": 281,
+        "sourceLine": 57026,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "cc9cda995a844036d9d888f15575f78c3c463f999ca0b7260b2e0384335b0252"
+      },
+      {
+        "entry": 282,
+        "sourceLine": 57352,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "3b21e9c2ece96b8b2b93b8a0bfa80689bb22386fd18057262e36493638f27233"
+      },
+      {
+        "entry": 283,
+        "sourceLine": 57514,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "398f80a4c845d3b7ee7e3f28d73386bc2bbc34c2b7a39806497fcb5113a68ee1"
+      },
+      {
+        "entry": 284,
+        "sourceLine": 57947,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "89a1b12002d025b38e920e0df67e43357f34f3f53219c57934d27aaaaf67b607"
+      },
+      {
+        "entry": 285,
+        "sourceLine": 58366,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "5343f96ad493fa7bc2e1063e231a64ee1ca29db0dfc359cc89975f658e67da3a"
+      },
+      {
+        "entry": 286,
+        "sourceLine": 58809,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "19f1d422bc0f4f1f4bedd1e94dcb8d0351ce7c456ee8e1261b34b7e5406eac41"
+      },
+      {
+        "entry": 287,
+        "sourceLine": 59129,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "ce025d10d2d94a58c2153d83a7e47b116ac4227aaaf72d0c34c1105a78f15025"
+      },
+      {
+        "entry": 288,
+        "sourceLine": 59359,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "0b91022ceb6c1fd67da20bd8e181dd00a62e0bb451b4a55aded5856478f76608"
+      },
+      {
+        "entry": 289,
+        "sourceLine": 59666,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "d49441131f79ce11005550979dc40dd358d8e110c6d5382df660d6aaa68082f4"
+      },
+      {
+        "entry": 290,
+        "sourceLine": 59880,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "b42901ea2f324d87f5a848ed6ebb49a7fbdbe5da659d94aaf3bfb38574a12e78"
+      },
+      {
+        "entry": 291,
+        "sourceLine": 60089,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "323c53795e785a83dbade1e036afdee3a9ab156b9488acd80db55692b211bc56"
+      },
+      {
+        "entry": 292,
+        "sourceLine": 60386,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "0aceebe564ec824129f61813390fd2bdf5e07f8f81eeae5fd604f7a8c5e31f89"
+      },
+      {
+        "entry": 293,
+        "sourceLine": 60631,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "48fdbea30176f151034cfb8e0dbabc1b6e36df0db8dc6491c6c7583a9fe93a5a"
+      },
+      {
+        "entry": 294,
+        "sourceLine": 60833,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "e287f43344ccc068780fdab6c02a1f5ac6d94cd2a55594b6d2490459cce24611"
+      },
+      {
+        "entry": 295,
+        "sourceLine": 60837,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "daae686a29f90b7148746c09d967597b684529f59863d13db8b6e48a6aa65fe9"
+      },
+      {
+        "entry": 296,
+        "sourceLine": 61210,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "5e239052cbc5f861c812acdb2a2b4651eb45312d3589bdf2f1471426a94e9abf"
+      },
+      {
+        "entry": 297,
+        "sourceLine": 61702,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "f2af747455f5aa8db7433606e31ee0d519639aa560fef91ffdc0f524c0a4b4e6"
+      },
+      {
+        "entry": 298,
+        "sourceLine": 61941,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "3c88112a204a15c8ae9123669ef875d95452d029b4a51343168fed7460eb6c3c"
+      },
+      {
+        "entry": 299,
+        "sourceLine": 62134,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "8802b899e678052b68574f0c1e63dbfdad138bad7c7fd269092720e7dceb6c6f"
+      },
+      {
+        "entry": 300,
+        "sourceLine": 62337,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "57c707fd2fb788f757e3743d90d3cb601fa94637837298ee1d130ace31e3d1fb"
+      },
+      {
+        "entry": 301,
+        "sourceLine": 62697,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "45ba370b51127b26e60c9f2f80533fa8efa4fe5cf736c6703a17a7eecca0acbc"
+      },
+      {
+        "entry": 302,
+        "sourceLine": 63012,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "2d24397cefd04af98e94ad4790d451a6f5d6f9480e57e8091a60eef82f3392b8"
+      },
+      {
+        "entry": 303,
+        "sourceLine": 63143,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "5650da26e289fed9ac82b7a1a342fca5c50340fb5cedaaf59212611fc08ecbf8"
+      },
+      {
+        "entry": 304,
+        "sourceLine": 63465,
+        "kind": "commentary",
+        "file": "transcript-04.txt",
+        "textSha256": "d35ab71fd63d3c51cb66ec2233ac5ee170f13ab2492c0cc945d5c242e05e4a43"
+      },
+      {
+        "entry": 305,
+        "sourceLine": 63734,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "a667f2c2f119bdd73569fe264924d34629bdba3e5e1e8b57f5dc1baa446af4bb"
+      },
+      {
+        "entry": 306,
+        "sourceLine": 63971,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7e6d6b275820504ebde654443fe0995b17c26e740eeac89bc96687b6c07f0f28"
+      },
+      {
+        "entry": 307,
+        "sourceLine": 64210,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "ab05e609768b25e0b389e6acf24d88d79c9f4b840af7d65a42d8cd08725f694b"
+      },
+      {
+        "entry": 308,
+        "sourceLine": 64576,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "15446dc3a012cc3977ed8e827cb92fe478dce4b33e599dc063856a4371ab0522"
+      },
+      {
+        "entry": 309,
+        "sourceLine": 64886,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "8a0b8be45557dd038e9703bacf3e2723ed7581c70d2c2aa7237407b1562028d7"
+      },
+      {
+        "entry": 310,
+        "sourceLine": 65387,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "afa0a770e00d15aa0243d11a51435e454b9e0eb6eaa7bdc57ccdadb2338bc73f"
+      },
+      {
+        "entry": 311,
+        "sourceLine": 65698,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "53e5078360840f05979608fd65abcc3215aa97aea692bc43da312eb48d4e88f3"
+      },
+      {
+        "entry": 312,
+        "sourceLine": 66057,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7ddbcbafa7984bf1097706789444bd3550233adcef4f111ac331d230048cf937"
+      },
+      {
+        "entry": 313,
+        "sourceLine": 66330,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "adc630e4f23763999fc141547945e4ed975c9a9899bf9126fa69754848a4ec2e"
+      },
+      {
+        "entry": 314,
+        "sourceLine": 66473,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7fda821133e19688fa76d06e8103a8c1b47a29da0102c18f8a9184caab159960"
+      },
+      {
+        "entry": 315,
+        "sourceLine": 66599,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "8eb16c05f8c464607298e6aa7f38c9c9fb97989c2d82309e2715205604804352"
+      },
+      {
+        "entry": 316,
+        "sourceLine": 66876,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "91bc72db617f23054d76af751f5b1d45115d03222c7d08dc80f21f66e4f1b657"
+      },
+      {
+        "entry": 317,
+        "sourceLine": 67176,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0d220ff3cf51d9dbb8fac2c775138207c5d673609b7cf3850bc83d9ea9a6663b"
+      },
+      {
+        "entry": 318,
+        "sourceLine": 67471,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "a125900b46636bf7045df02f1fb0162847d52314292345ed3afb366ff3772139"
+      },
+      {
+        "entry": 319,
+        "sourceLine": 67629,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "9f31827882c0fa17b0f18acecbd7fff25675ae4b0406650131030272a83c0280"
+      },
+      {
+        "entry": 320,
+        "sourceLine": 67924,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "c4b09ea00a6d32c73782be4d3246aa32c2a7e0f82461b7c7e0653ea9bccbbaca"
+      },
+      {
+        "entry": 321,
+        "sourceLine": 68198,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "94f3c1bcec03dbc78a8cc8acdd83cc3294a8032e0b4ae329d50bdec6d6dd2e9a"
+      },
+      {
+        "entry": 322,
+        "sourceLine": 68465,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "e9d6bdecf3cb7f0e08e53c52111025b79547718e56983a32705ef74e1c7f5506"
+      },
+      {
+        "entry": 323,
+        "sourceLine": 68816,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0f4bb6112fe42023dace0ee9d16ef58373f9b1c930646554e56654627b9344c5"
+      },
+      {
+        "entry": 324,
+        "sourceLine": 69209,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "6ed1d7e73dcb880dc65f2ae15e9beb7d4f149f24b6c14569ca7381cde769ff24"
+      },
+      {
+        "entry": 325,
+        "sourceLine": 69446,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "adec2a51c0beac8815f582cdded07c6883d8bf073e6df9698e9a225857f858a4"
+      },
+      {
+        "entry": 326,
+        "sourceLine": 69776,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "83c4ae827bf1fca0a491ce71254dd8e4e0864d2fee5aa3feee1f733f2cefb199"
+      },
+      {
+        "entry": 327,
+        "sourceLine": 69942,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "e903a013724c59ab2bec3686d78a7306401d99e963bd8fd6d8c12c51b57126ba"
+      },
+      {
+        "entry": 328,
+        "sourceLine": 70208,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "abe45371fe319e7800a85e4c8cde637b81b52e92988d643660d9271759fcb472"
+      },
+      {
+        "entry": 329,
+        "sourceLine": 70355,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "fd52657229cf00a8a07d5d8e0b319546483ee09c1b7ee448974ccf5ff64b8bf9"
+      },
+      {
+        "entry": 330,
+        "sourceLine": 70513,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "e7a62fa54ecf1deaed0c6c9c611cb85fdd9b227a8f5fea96aaf092a40bb39360"
+      },
+      {
+        "entry": 331,
+        "sourceLine": 70641,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "d2757002b1098a3362fccfe8a4172ea0c6eb05e373f222e30eb8d92dce832b07"
+      },
+      {
+        "entry": 332,
+        "sourceLine": 70851,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "89ec4cda346cbe7529c4afb045ecb53578f2118a7244c5a44b075680ed2522b3"
+      },
+      {
+        "entry": 333,
+        "sourceLine": 70935,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "8aa4d1e8f241415733550e4981a5078f387aae3a7aac20cd605ef3084b61a227"
+      },
+      {
+        "entry": 334,
+        "sourceLine": 71127,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "309ff16abaf8d34f8ee893c5524b7d53ee3bce824ed2c7fb07527ccd5b2c61f5"
+      },
+      {
+        "entry": 335,
+        "sourceLine": 71302,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "5d35f7d486fbc8d7f2523f7fdbc84244718fb871b78f4cebde4f42469be2b74b"
+      },
+      {
+        "entry": 336,
+        "sourceLine": 71471,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "38dc6147f2da44fc116472c758c05073c1fd5613e720bae1f4f3057b03272f18"
+      },
+      {
+        "entry": 337,
+        "sourceLine": 71760,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "c4ddbff3eed03f4bc55a476332e89ff0914d488ba2ec86f10975e4734ec958f7"
+      },
+      {
+        "entry": 338,
+        "sourceLine": 72148,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "31e946e383a9054200e8902f7c70b55182451f88330b6080a1ab8a23b16389db"
+      },
+      {
+        "entry": 339,
+        "sourceLine": 72692,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "95fdda1aa27c1ac60b2e3c18e8952a2d19b5b43f851a4aa56f24b6ae0280c903"
+      },
+      {
+        "entry": 340,
+        "sourceLine": 73139,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "9e6f3aa3746f1b6c3b4e44bb4c59e336ac3c47562ef7426e0fac112ce1f6bc49"
+      },
+      {
+        "entry": 341,
+        "sourceLine": 73402,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "57aa68fafbdecfe6d03a5419240c26c56fb88bd1da94d295109f94b07004e299"
+      },
+      {
+        "entry": 342,
+        "sourceLine": 73617,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "a63bc57d2ce8e86f7ea90d20df5835988807f5ec86314667f3c86390dad68c7c"
+      },
+      {
+        "entry": 343,
+        "sourceLine": 73921,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "09014726d5b6a8539d4c2b9b8ead5677879ae99d8c1bf9c59cad2ab722fbf514"
+      },
+      {
+        "entry": 344,
+        "sourceLine": 74318,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "e7113359154858bd20962f9b2280929a65ab42805a554bf20ac0fd4cfaf2a1d2"
+      },
+      {
+        "entry": 345,
+        "sourceLine": 74772,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "2c7744a17ec219de06ae1b4e48c4d0ae9bd51829ffa16924ffabdb2a2a307f77"
+      },
+      {
+        "entry": 346,
+        "sourceLine": 74990,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "f3da4c37565804129884270cdfd2ce29ea77972a24a2cadb6b81c7a95a098ff8"
+      },
+      {
+        "entry": 347,
+        "sourceLine": 75212,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "ca298b978b0b3be760f87eb3892f39e5056bf2b2b2492052dc0ca43302a405a8"
+      },
+      {
+        "entry": 348,
+        "sourceLine": 75423,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "d905b14ce6a86dc45d34e146087c0f8ae71b4934f2c46d72bb61255621e2a83a"
+      },
+      {
+        "entry": 349,
+        "sourceLine": 75647,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "ac9b07116a865083b0021286b762436c1a9f9a9b6c8e1564d975cd8fc9c9ed76"
+      },
+      {
+        "entry": 350,
+        "sourceLine": 75907,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7c300b3afe3a3c3c621b071da03de8ec3e2df380c58f670eea21a0667e97e698"
+      },
+      {
+        "entry": 351,
+        "sourceLine": 76147,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "b5cb79661f741f917a6b3dc91145dedbbf89a4e582854df5686a5b13f570fdac"
+      },
+      {
+        "entry": 352,
+        "sourceLine": 76165,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "020d1c7704d3c90232a83d419dc2c9c751a8b1e48433d249ed48fe741e899356"
+      },
+      {
+        "entry": 353,
+        "sourceLine": 76170,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "46a83c24ea86f472400f6bfc0dbcc76e454df6b2049a6b4e66bc293453143152"
+      },
+      {
+        "entry": 354,
+        "sourceLine": 76372,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "6e44993a8dca554f84d1a435c1bfdeca29a0d8b3201251d42fc44eb8e6e76cfb"
+      },
+      {
+        "entry": 355,
+        "sourceLine": 76532,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "e1dc406822084a80bb6017d070d1f16ad113afe1d893b312ef840b10dccb1393"
+      },
+      {
+        "entry": 356,
+        "sourceLine": 76645,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7b6b011650d742716f6c6218fa4fa8ebd6a4e22ed52ab8520b7aad88d090b39a"
+      },
+      {
+        "entry": 357,
+        "sourceLine": 76765,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "fe41cca23793be203ce74bf56753b0913bb778e77713c094de894c5005ec7976"
+      },
+      {
+        "entry": 358,
+        "sourceLine": 76851,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "589781c79e8bfc547aea6154dbd1b3d92015ad8ea64a20a64131a67599592814"
+      },
+      {
+        "entry": 359,
+        "sourceLine": 76992,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "e80523ef8f6ec2fb99f143fe14b23994cdfb36bb69ec0f1eb522e9e442f3a0bc"
+      },
+      {
+        "entry": 360,
+        "sourceLine": 77090,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "09889bfb9f71d743a68fb2adda02d936d7cfb3629fdff36d64ad5f285228fb34"
+      },
+      {
+        "entry": 361,
+        "sourceLine": 77196,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "211b62e5bea0c4b6bbc0cc16aff8007b4fe63edbc300b62953cb8bf590ca47bf"
+      },
+      {
+        "entry": 362,
+        "sourceLine": 77265,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0fdaed25a71dc69b6b2d1d9dec197860c294d8041554cb52400ecacfb9f95e13"
+      },
+      {
+        "entry": 363,
+        "sourceLine": 77350,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "c8aa5a35fb3f858e756cace66a8e797b0af48213a895d9178d92ea6b8cb353a8"
+      },
+      {
+        "entry": 364,
+        "sourceLine": 77435,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "a72326c619fc65b552b9886e1a70dfc03a0cea1ce945a56ed52cc0e58d8ba6a6"
+      },
+      {
+        "entry": 365,
+        "sourceLine": 77508,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "583563754ec6a638cf58add1689cd85dae1ee68fbb7b5c17f38fa6a9f3fb6eaf"
+      },
+      {
+        "entry": 366,
+        "sourceLine": 77575,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "91eb14b578a0f7c0323329f6e97c5d1046017c32a435dc46541e5bf817376279"
+      },
+      {
+        "entry": 367,
+        "sourceLine": 77719,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "36f1fad6ab6f41e0f052c6200568fcfe9f56574b14a4cb2a40bbad939aa5e86b"
+      },
+      {
+        "entry": 368,
+        "sourceLine": 77822,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "22caa628043522f296dba921c1a6743255e78516772e325bb5b192a675ebd87b"
+      },
+      {
+        "entry": 369,
+        "sourceLine": 77928,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "776c9619429c2b5b01ee59fc2fa42b35785db0f090fc2ca65954f92f8223c3c7"
+      },
+      {
+        "entry": 370,
+        "sourceLine": 78053,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "2ff3b13f0266a5feab5f8b1a595ecba2575ab3047b1f7b8d46422cb6b65dbea7"
+      },
+      {
+        "entry": 371,
+        "sourceLine": 78221,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0e8aff77480c9c6f77c99d0cc428428bd84328a94aec0cf5c2bcbdc4c66678e8"
+      },
+      {
+        "entry": 372,
+        "sourceLine": 78389,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7aeba5c9817270b9eaf90cae360bbb516fd0a54a671fe73d2560d2ae3a1430e7"
+      },
+      {
+        "entry": 373,
+        "sourceLine": 78485,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "cea29ddd5446e3f565dfb053fc785c6ec76862904673127749aed6b5ff6a5da4"
+      },
+      {
+        "entry": 374,
+        "sourceLine": 78505,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0f5bf79dafc55bda4352f93b0821b383a47ce3f0fa2705e95023cd22047c07d7"
+      },
+      {
+        "entry": 375,
+        "sourceLine": 78641,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "bfb25a57b3de3e5551c75818295351736bea6ed6004c71688b0a5b4bc65195cc"
+      },
+      {
+        "entry": 376,
+        "sourceLine": 78801,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "773f4cc8698631ff00dc3a5785f01d5cb1ee398bff651cab427bd0ff35268fcd"
+      },
+      {
+        "entry": 377,
+        "sourceLine": 78911,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "79a87ddb541686e31697fa2d70dabbc4a19b530f97b167b9f9eeb2cc4b5d1a5e"
+      },
+      {
+        "entry": 378,
+        "sourceLine": 78960,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "8ce93e0aba59688c2398ce558215764ebfc8315547a61a5a56715c0c7713615a"
+      },
+      {
+        "entry": 379,
+        "sourceLine": 79081,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "5ffbbc37ae6a960a5952b304f9f37bcda5bddc62bbfb954e0d1ff720e7e06e89"
+      },
+      {
+        "entry": 380,
+        "sourceLine": 79154,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "2a371a800a5758268cee40d75102a314f656273325f0eb3c73ed87f30a313714"
+      },
+      {
+        "entry": 381,
+        "sourceLine": 79164,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "26fecef44605e69fcf616ff41304b6563da61036f23f7c035f016ae057b64512"
+      },
+      {
+        "entry": 382,
+        "sourceLine": 79172,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "3c90170a274ac476c0fb69ca1d3310eb2b477be2ef072231908425ad65cf23ca"
+      },
+      {
+        "entry": 383,
+        "sourceLine": 79177,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "4d4fdbad11576ae6337a6021ea6ac95a90ab5dbb41a61859011b50f246f4f511"
+      },
+      {
+        "entry": 384,
+        "sourceLine": 79294,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "4ca0847b7a0dc0d9d48c5903ed90690f481c37fa0c928798603ad4aff4405734"
+      },
+      {
+        "entry": 385,
+        "sourceLine": 79313,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "31d319fea543ca72a19f1174bf40d5757096a1bb6bc41ed336c30a336d2cbc22"
+      },
+      {
+        "entry": 386,
+        "sourceLine": 79370,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "35787601dee8c1227bb1204728554f2acc018834a0e1ccf6d5836862de517489"
+      },
+      {
+        "entry": 387,
+        "sourceLine": 79395,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "ad771676876df3cbbac2bc06381540da3ab70cb317d0feb4920e4caf404b451d"
+      },
+      {
+        "entry": 388,
+        "sourceLine": 79449,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "dde3b6f05bcfc0d9cc40e27feaa8310b21ffa69cf11e20a896b9ad8dffe871f2"
+      },
+      {
+        "entry": 389,
+        "sourceLine": 79461,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "d5edeefb2224dad9abb74b491dbfd4e36f4876c9d24183fecbcd6bc2709d61de"
+      },
+      {
+        "entry": 390,
+        "sourceLine": 79501,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "dfaff0185c92e895cffde85315158c8c87c64ad2f09cf1645539de08a89388db"
+      },
+      {
+        "entry": 391,
+        "sourceLine": 79511,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "26d7fb1f42a4311ee0188ff8ebc1943d3352fc7ec2e3f1fea41f4f08e1ab3ebe"
+      },
+      {
+        "entry": 392,
+        "sourceLine": 79679,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "c90d4cb88f2061878f304d75ed46a79d0e87ded69b3aa517429208ec76c6a8c3"
+      },
+      {
+        "entry": 393,
+        "sourceLine": 80134,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "aee535058ebb43b74e40636df2f79f9ebec8e35cbbe149a10a2e6dcf3d56af69"
+      },
+      {
+        "entry": 394,
+        "sourceLine": 80401,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "cb02048fd22c905c96bc1c0d3cb3d4f199573a33a2fdb21c2c7aa8541c97fbe1"
+      },
+      {
+        "entry": 395,
+        "sourceLine": 80615,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "6e4e54100cd25032691dde9e27e4bcc0768704d62510847f020ab0554503912b"
+      },
+      {
+        "entry": 396,
+        "sourceLine": 80834,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "41c4db4226281c19b8d0b8ae5c50fc913ef5d3474acb006cd2282c08e31fb88b"
+      },
+      {
+        "entry": 397,
+        "sourceLine": 81074,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0d500876d9a0a7eeb0e74c3a0c840e96255a1760510b1ae3e249a130884db6f9"
+      },
+      {
+        "entry": 398,
+        "sourceLine": 81373,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "1f70a8c799632cb029ac91d122cacbba8292f99db62823ccfb878f8e1e839c7a"
+      },
+      {
+        "entry": 399,
+        "sourceLine": 81489,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "da1f37b71637e89595a1bf12b66e003038e14f038733e620b022915924c542c8"
+      },
+      {
+        "entry": 400,
+        "sourceLine": 81915,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "697b34a45dd54fd1974e6044841c2bc1885582f63fd11bd498d9b53831e8eed1"
+      },
+      {
+        "entry": 401,
+        "sourceLine": 81920,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "c916197012fe176e1c467529d1308c990911f7bd62cd3da85f9c809e0c67aecf"
+      },
+      {
+        "entry": 402,
+        "sourceLine": 81938,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "a3c3e2761ab24c815978ac358f5ce26b134b16f11fa5f9bda895d295cef6e68e"
+      },
+      {
+        "entry": 403,
+        "sourceLine": 81943,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "dd871558b296bbb73fa39b03fd4319a5912468a75b80334e12a66db2eaa7c1c0"
+      },
+      {
+        "entry": 404,
+        "sourceLine": 81967,
+        "kind": "user",
+        "file": "transcript-05.txt",
+        "textSha256": "718bcec55c8ff837d1aab8c49e20d9e0255642569912b75c44d92156c57a9f08"
+      },
+      {
+        "entry": 405,
+        "sourceLine": 81972,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "0d2fae263464529b29d676fd72cf30ac0ce956770872827d3a4a146c8b9b0a59"
+      },
+      {
+        "entry": 406,
+        "sourceLine": 82204,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "a4456f8ca8cca637e45b6a91a03268dc490c2057780eda2e29709bbcd0493b5c"
+      },
+      {
+        "entry": 407,
+        "sourceLine": 82307,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "25bf12b526cda6ceaf93ec8e39e8f19c88821e07f75ec3151d4608288e0e160c"
+      },
+      {
+        "entry": 408,
+        "sourceLine": 82535,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "866104b74a32099899674597084f4e01349061dc3bba17f87395c52ee7ab4f38"
+      },
+      {
+        "entry": 409,
+        "sourceLine": 82842,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "b53fac390e0773fd11a9f9afce4cb978af529913011a9dc4fbc16f8121fb0c2a"
+      },
+      {
+        "entry": 410,
+        "sourceLine": 83089,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "7f2089edcaf30d92080e6dbb969ecc8b499bda13cbee8cb92340b80ddf6762cf"
+      },
+      {
+        "entry": 411,
+        "sourceLine": 83490,
+        "kind": "commentary",
+        "file": "transcript-05.txt",
+        "textSha256": "a77f27cd28aa71ae9fd0e035f631b678fae08ccb2f026252779b4d524848ec2f"
+      },
+      {
+        "entry": 412,
+        "sourceLine": 83570,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "f79daa35b4ad3f4ac8abe25548a68a500a459f9dcb741da6038792c5d85d4089"
+      },
+      {
+        "entry": 413,
+        "sourceLine": 83725,
+        "kind": "user",
+        "file": "transcript-06.txt",
+        "textSha256": "919cf35fc5170e00ecdcb7da38f6b3d1d379e5e167349cd0b38ec03fa7f7490d"
+      },
+      {
+        "entry": 414,
+        "sourceLine": 83730,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a3e8133fc85f859f09ab9eab8f609debd70c836c4c407c2df4d4b5b232eb6b0f"
+      },
+      {
+        "entry": 415,
+        "sourceLine": 83769,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "e645623361de87c043007d27472e2dd527a1f2d68bcb7359242b98f9ae578163"
+      },
+      {
+        "entry": 416,
+        "sourceLine": 83989,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "eb77d4484de9e7fe47f3a3e8fab4b09709fbd160523c2916cc64a52ed6bed956"
+      },
+      {
+        "entry": 417,
+        "sourceLine": 84132,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "219b83109f7a2972dfe9946b9eb69ec742ebb01dcb93f343940095f3d3a141f1"
+      },
+      {
+        "entry": 418,
+        "sourceLine": 84639,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "3cd302267c89bfead70e7392066e90ded53aab1327d3e5c2ec27663be3d9be3c"
+      },
+      {
+        "entry": 419,
+        "sourceLine": 85217,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "cb77ac04aeca4672a369be7ff5bde53da60111b56dd5999d3d325d90493e1312"
+      },
+      {
+        "entry": 420,
+        "sourceLine": 85428,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "9d6db510d151b6c998ffb0810673d509247d9e19cddd18494c546505bfb6cf6e"
+      },
+      {
+        "entry": 421,
+        "sourceLine": 85591,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "2c261666b9c294b48f25443837798802ea0977313dc32dcec7fd25e7d4546fb1"
+      },
+      {
+        "entry": 422,
+        "sourceLine": 85912,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a9f2055f65cfc1240eea8c02f3ee57b3cd679b91ac36c7a141deb2b9124070a6"
+      },
+      {
+        "entry": 423,
+        "sourceLine": 86210,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "ccf58423fbd2094987de5ad02efdb142e696f4e6fea65b872e7cf3981359c47f"
+      },
+      {
+        "entry": 424,
+        "sourceLine": 86603,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "681416234e4ea9c685f693924aba790c4cc6f8b7727647f4c75513d9058be139"
+      },
+      {
+        "entry": 425,
+        "sourceLine": 86719,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "423580137dc685f868edf740ec23560fa4e82145f2bb960b873eff6a1942e738"
+      },
+      {
+        "entry": 426,
+        "sourceLine": 86850,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "dbb762dcf7dc6980f62613cfa7109d02d062c3932e4b7fdec185d11787ae65b2"
+      },
+      {
+        "entry": 427,
+        "sourceLine": 87006,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "e68ba354f18c1b50c1789723c246ac256995e301ef91e98558902c406a103189"
+      },
+      {
+        "entry": 428,
+        "sourceLine": 87164,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "32df807513a4b457d01b0df26af0bac87833b14e8a714a4a8f0d6de344689c07"
+      },
+      {
+        "entry": 429,
+        "sourceLine": 87278,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "ed3cc633c34e61087a58489e1c4913ff4271d6e71516ec8db4d8c1ee61ac6f10"
+      },
+      {
+        "entry": 430,
+        "sourceLine": 87469,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "b958740c3cd0f5da98024af14fbddfcfc12faf4cdca22867a9f82b7f84ec99c1"
+      },
+      {
+        "entry": 431,
+        "sourceLine": 87789,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "2cb927fb64ad360697e44429c45cefd0e07dc7dfd43de8a533ba2273290d4d20"
+      },
+      {
+        "entry": 432,
+        "sourceLine": 87972,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "ee27b6e6cb2323b5cc8fd35a0d10a17f707cdde242960b3ac2099bd229008e84"
+      },
+      {
+        "entry": 433,
+        "sourceLine": 88147,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "e7647315c3861d04887158d3936c42f74e2c678772c29adcc379dc8806b0b4a2"
+      },
+      {
+        "entry": 434,
+        "sourceLine": 88428,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a84b0ca9025b99f25ed82d60e257ad573415c8c922b405e40a3f66b1fa5da394"
+      },
+      {
+        "entry": 435,
+        "sourceLine": 88641,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "484aed085472a98e0efb22ee60eea395e2e62a738bbd094ffed6641bdaf9ba45"
+      },
+      {
+        "entry": 436,
+        "sourceLine": 88845,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "412cde487cbaa518fb56c90d81014ab3f7d21b680b892f7e87b8940c57674598"
+      },
+      {
+        "entry": 437,
+        "sourceLine": 89081,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "033d5c955f971de7f37aa6c2633b45c054beb992387d785d254bb664cb10d4b2"
+      },
+      {
+        "entry": 438,
+        "sourceLine": 89414,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "1d8b2e1163d1736f9b6b8dea14a3fc0db66194fd7c5b397f7138597fb7c4e3af"
+      },
+      {
+        "entry": 439,
+        "sourceLine": 89731,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "e09272d94f678c1c72da9cfc38f830c5016c7d33c7826304631961adcda858ef"
+      },
+      {
+        "entry": 440,
+        "sourceLine": 89998,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5bdd3af099fcea82e5287abc4e35726e124b0cd1e06bedae8adad6b7fa9a874a"
+      },
+      {
+        "entry": 441,
+        "sourceLine": 90223,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a9423402e80b68bdd22ccd0393295b7217003506df84bbe86a4c0a18b85b3278"
+      },
+      {
+        "entry": 442,
+        "sourceLine": 90501,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "e6411abbf98522f53be00695708b3a61628efe858f3ee31c38d7ec2e04846891"
+      },
+      {
+        "entry": 443,
+        "sourceLine": 90680,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "2c9796d511350ab35a6843361cd6186c68df6bfcfb8b10cfa8cedd9e86600c79"
+      },
+      {
+        "entry": 444,
+        "sourceLine": 90982,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5fb2cb5ec395dc07386707a6ece37c51b468769d64759f0e12c6d50092325f28"
+      },
+      {
+        "entry": 445,
+        "sourceLine": 91451,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "946719d67307b09586b4626821522e5f6404e76537637de1e24b4a350c68a768"
+      },
+      {
+        "entry": 446,
+        "sourceLine": 91842,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "30c10afe53e67931d9e466d99429a76c932874cbeafa67fe9c81808b547ce3fd"
+      },
+      {
+        "entry": 447,
+        "sourceLine": 92112,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "ee3d90721b9687df226296c85b128ac5c4c9632f7ca505942003d1d87b376bf8"
+      },
+      {
+        "entry": 448,
+        "sourceLine": 92141,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "2271ba21a2f854caa3ac3cab6e0c10e9d6bd8196c20de8c31da7e6ec07edc226"
+      },
+      {
+        "entry": 449,
+        "sourceLine": 92416,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "9aa909e2e606177fc35822f37b75f3f4b8584bc5ef20bf8000feae7fa777cdd7"
+      },
+      {
+        "entry": 450,
+        "sourceLine": 92509,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "f178288f005c1ceaeff06a0931e4363cc91b15bc965b31c97037a2bd17cdf396"
+      },
+      {
+        "entry": 451,
+        "sourceLine": 92675,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "4db2ece61bc1f47a75122aa61eb53afd1f166a1a0e0041b7cb637e54fd8b262a"
+      },
+      {
+        "entry": 452,
+        "sourceLine": 92897,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "cb67852b53fa47a46c2c03f6153b611bbbe89e6d5ed58bc89f081707358caa57"
+      },
+      {
+        "entry": 453,
+        "sourceLine": 93239,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "d0f2f0b16e267a6d6f9ee61d272b856da3e52c0b75f83a6c8a40534c0dd02f87"
+      },
+      {
+        "entry": 454,
+        "sourceLine": 93355,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "1c3549a3529276d41fd3e68106986a1996212af064ccf44ce9b2dfd66091d4a3"
+      },
+      {
+        "entry": 455,
+        "sourceLine": 93422,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "770037e549960fb28392614fba5fa1d8ae2e88717a46a5a431070ea0945a966b"
+      },
+      {
+        "entry": 456,
+        "sourceLine": 93691,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a3952f544fe0a3bd3c84ecc3ff1e9494ebee3a2759895c0f8fc0349e806b570b"
+      },
+      {
+        "entry": 457,
+        "sourceLine": 93854,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "f615d5dd5b3f5782ee69f2d1f5b88222580ac4cb18cecd728b9b08d36c8240a6"
+      },
+      {
+        "entry": 458,
+        "sourceLine": 93999,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "2e9c9b766fcb6d4b1b74334396e4999d1b36db626fe4426899d07b9d7b2631ce"
+      },
+      {
+        "entry": 459,
+        "sourceLine": 94173,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "7138ab2d1911b4eb8a086c6d2a29dbe496d9965686b12b126fc25e8794f70342"
+      },
+      {
+        "entry": 460,
+        "sourceLine": 94352,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5e57109939cf5131a0d62154e11109268f2c14ef28b5eebfb3d3aad23baae83f"
+      },
+      {
+        "entry": 461,
+        "sourceLine": 94513,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "50022dbc9a3fea57217598c80c37fc810a4bad22ad59474a95228ec50ff0c344"
+      },
+      {
+        "entry": 462,
+        "sourceLine": 94953,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "7ee8bed21a6026d0e80d7e3598d57bba0aacccc3034220171bb2699886439bdd"
+      },
+      {
+        "entry": 463,
+        "sourceLine": 95532,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5e621a807603736c06dd50bfe75e5e9f45e5685e96e8ebbc7f3a083569a8b749"
+      },
+      {
+        "entry": 464,
+        "sourceLine": 95808,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "baa8cd1459fc2688d2c5f4f213d4a2f25305b067ca2e52e2511045a18090e5c3"
+      },
+      {
+        "entry": 465,
+        "sourceLine": 96145,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a15d7f065d5d790943dc9d249752915fc868d8e218174962eefd90ab70e8eec0"
+      },
+      {
+        "entry": 466,
+        "sourceLine": 96423,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "a6865c5c0a146fcdf650e9d63ab056eebc99620d00b65a5c6cf5e8bf8c9f6bcf"
+      },
+      {
+        "entry": 467,
+        "sourceLine": 96703,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "9b8a82a7bd5bcca57f37bb5a8c5a44eb8a6db439575ff8b0650460833b59c0da"
+      },
+      {
+        "entry": 468,
+        "sourceLine": 96828,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "9efd9805800631c7473be66467a2b50875172554c314cc397ec14fab17ce9394"
+      },
+      {
+        "entry": 469,
+        "sourceLine": 97018,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "4028021f778f4cc92df2ef12f6593cbed19d7000313acec07acfdbe4f55696d4"
+      },
+      {
+        "entry": 470,
+        "sourceLine": 97131,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "7ed6e1fdc20547db84d79402d65965e2c2f9a6639da0758606ed54e14368baa8"
+      },
+      {
+        "entry": 471,
+        "sourceLine": 97298,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "3778373a84b6d9db2efa27ea7e934d7faa9926c1b46b0cfe7a914fc5b952eaec"
+      },
+      {
+        "entry": 472,
+        "sourceLine": 97459,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "e9318313adda9439ec58338863e26c4c2a7b1bbcdba70119ffc90932ba5dcbfd"
+      },
+      {
+        "entry": 473,
+        "sourceLine": 97780,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "96217907074ce72a055b0912ffa3250c1c4dac293a863a78a4edad7cbb2e71d7"
+      },
+      {
+        "entry": 474,
+        "sourceLine": 98032,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "aa94dac6089e1138f5e3fc38bc5ffdb2a3da114de36338288e8635715bab4274"
+      },
+      {
+        "entry": 475,
+        "sourceLine": 98134,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "3397c5d849cbc915f86d0e63b41f71da594e4331ae3f53c7b2786b06a11c4e76"
+      },
+      {
+        "entry": 476,
+        "sourceLine": 98385,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "7b368265eafecd470a384af5a57c5d7e2e2dd9c2f4bb4153cc7615a8138bd8c8"
+      },
+      {
+        "entry": 477,
+        "sourceLine": 98655,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "28a0c347c503bb902e5fa61bab4824c2305321ea3e5318b7e470bcb22df61516"
+      },
+      {
+        "entry": 478,
+        "sourceLine": 98863,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "2fd51fc279f39023af9defb41e20cdef269ff51bab4a01a26bf04c69aac1fddd"
+      },
+      {
+        "entry": 479,
+        "sourceLine": 99101,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "f1bb36008a2c87f0d84e2f039ca67a555aeca381fc7f9375eff2028754ca9bcd"
+      },
+      {
+        "entry": 480,
+        "sourceLine": 99267,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "920e599f393b392876e09ad4b594fae8874288832a5fe076c8b22cb512066fac"
+      },
+      {
+        "entry": 481,
+        "sourceLine": 99431,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "1e96bbd9b642d645f383006b41c91fb0f2c1ceeb41226b8be2daac68407795e4"
+      },
+      {
+        "entry": 482,
+        "sourceLine": 99640,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "3924e6145d29db7fb189569f11fb09ec4e26cc15bca34f39fd67fd3c003366f5"
+      },
+      {
+        "entry": 483,
+        "sourceLine": 99830,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "200dd4f2f6d5553724f9ba296e3a1610c65b9c6d8b16c5dc8f2fa4520a00234a"
+      },
+      {
+        "entry": 484,
+        "sourceLine": 100006,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "8a0ac878b947f0dc8821c435b43d058bd51f79b3bd169cb5a83ba988ce2bcf7b"
+      },
+      {
+        "entry": 485,
+        "sourceLine": 100287,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "af7dee681e66b969b4693370cd0bdbd2296e009aec2fef09909ccae767174ed6"
+      },
+      {
+        "entry": 486,
+        "sourceLine": 100643,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "df953d654347e0379800c633a5b6c9e097fa0d23cd5bed962cf1a433cc95d8ab"
+      },
+      {
+        "entry": 487,
+        "sourceLine": 100661,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "679133ecfad1b73dd55984776c8d71acc8d450b20f598ab9b2aa822a10deb39c"
+      },
+      {
+        "entry": 488,
+        "sourceLine": 101081,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "55fa699ba5eaaa3f8bf1b56e366a5c083b17a0885f1eebab6ce481e3eb4cd380"
+      },
+      {
+        "entry": 489,
+        "sourceLine": 101521,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "9bdd67f84d12e7c529ea0371e14c8b86d9fbaa9bfe8f43d90b2b1f520df29402"
+      },
+      {
+        "entry": 490,
+        "sourceLine": 101889,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5e065fa1785decdba66eee423e2f36cbdb058e1f2b27a29f76e5d739ef1c58c6"
+      },
+      {
+        "entry": 491,
+        "sourceLine": 102092,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "6175f42904a1635d67c6c479affc24d1eb793bec832d6ce4ca7b339de5964bf7"
+      },
+      {
+        "entry": 492,
+        "sourceLine": 102279,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5e21ca5101b7abdc9452f6adae41a2517b16043fc7628e99952f193eefd5257b"
+      },
+      {
+        "entry": 493,
+        "sourceLine": 102496,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "93d4689d05515a3fa0c654ece11461525bdbf3d69b0af8902f7e99665c9f1c88"
+      },
+      {
+        "entry": 494,
+        "sourceLine": 102692,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "cc17f0d703bf61f4f8646dab1a9dd59b4b040cf15a585b81c2bd3bd593402527"
+      },
+      {
+        "entry": 495,
+        "sourceLine": 102960,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "f91f423e4abd0d840cf07b44e68c1791cffb42fca2d04d8195140943cac03b9c"
+      },
+      {
+        "entry": 496,
+        "sourceLine": 103123,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "8360d6618d9f54e6ab8cde47d7c74fee05eb0c2742f17bfa280db0fc39a2d5cb"
+      },
+      {
+        "entry": 497,
+        "sourceLine": 103371,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "365949b5dbd8750dafa2228a413b4a71954d54d35b0eedcb5a01b7fb08ed5e10"
+      },
+      {
+        "entry": 498,
+        "sourceLine": 103543,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "c7fc4a6b6e511023c8c7d7a006c825b88e590b873fdab58f58bb8ea8b2129e80"
+      },
+      {
+        "entry": 499,
+        "sourceLine": 103719,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "dd25c3cac7bac9667e36788f5191790e4af9d44adf449a3cefdeefc1f9efb672"
+      },
+      {
+        "entry": 500,
+        "sourceLine": 103976,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "6296788f3393d6a49d542a2c8c50f3574bcd3be6b73a59ed6073bd7d5b255e79"
+      },
+      {
+        "entry": 501,
+        "sourceLine": 104128,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "0224be46bd6668696e598f165b8ffdcec259bf890aa229078a2f797e71730786"
+      },
+      {
+        "entry": 502,
+        "sourceLine": 104248,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "1aa3fd1e59d69ab80dca99f42a8b1f1cc863c2db3d07850b7f16b8364f517c58"
+      },
+      {
+        "entry": 503,
+        "sourceLine": 104380,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "ad9f2dcef814d561b1c94bb17e954c00628e9b577fe48f0af6ce3d5e4df2e143"
+      },
+      {
+        "entry": 504,
+        "sourceLine": 104457,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "5c809f1fb13451dc99525c9a152e70c12a2ecce099b9792a53417bbace8151b7"
+      },
+      {
+        "entry": 505,
+        "sourceLine": 104695,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "7e195319e1ba0eeaa2622663f87d12d7f62c2a20309af5833aab7b1b19cd51ed"
+      },
+      {
+        "entry": 506,
+        "sourceLine": 105086,
+        "kind": "commentary",
+        "file": "transcript-06.txt",
+        "textSha256": "d7afa2a381b3fbe1bc4eaf1e312b23a9878139c324010cce700d289b7f75773d"
+      },
+      {
+        "entry": 507,
+        "sourceLine": 105195,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "a8a41cb665c49cfd332d8967316f4cb5e9dc841b75b21637820d71e7dd93e204"
+      },
+      {
+        "entry": 508,
+        "sourceLine": 105463,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "d0215a7cb84f70c31770e3fd1c0b76de074275396a551b135d21002a2202140f"
+      },
+      {
+        "entry": 509,
+        "sourceLine": 105695,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "483bc8626b5dd7238f0e838cfc83ca404a6ca3ff073adc1d45bb9ffb5ba2cd55"
+      },
+      {
+        "entry": 510,
+        "sourceLine": 105804,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "99437ba54c0e099b2638b23dcd74439ab393d44032d1d53ccd58067c58301578"
+      },
+      {
+        "entry": 511,
+        "sourceLine": 105945,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "f15b26b5a72130d65b33a7a4dea847c4ee7a205345a8befaf3740ac9039ce2c5"
+      },
+      {
+        "entry": 512,
+        "sourceLine": 106350,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "399a3774bf996aa89eed1fecf91456f3645832e4b7fbfc5c4f23576d7ff0f957"
+      },
+      {
+        "entry": 513,
+        "sourceLine": 106546,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "91d1da33353137ba5b692cd11946a2177c98f48a1dd265da91cc35c4a2e20dfe"
+      },
+      {
+        "entry": 514,
+        "sourceLine": 106797,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "739b9757212283dfae9bc1138c4c26f734f23cb32215a7236bc253b28bbed995"
+      },
+      {
+        "entry": 515,
+        "sourceLine": 107010,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "94af45a5a397a12da189a6976b1f3c9e9330f419e11c1325aa41a1ac70960618"
+      },
+      {
+        "entry": 516,
+        "sourceLine": 107234,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "64b917f1f5506fd619a24dcac3a3434d6dad45205223740242f4c9231627c6f1"
+      },
+      {
+        "entry": 517,
+        "sourceLine": 107447,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "d6e0761dfa75c3c2b0978174c4b4eab52a9f5fa40b739193b997897573fe3bed"
+      },
+      {
+        "entry": 518,
+        "sourceLine": 107674,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "0508527b1b49797a01f9f22f9846eeb92062d970865f33c844968c589f751148"
+      },
+      {
+        "entry": 519,
+        "sourceLine": 107808,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "67a90cd3e01eb21dc4c698fe2b927ebadafc8f9bd035d6f9fef4bc9a9e71f6e5"
+      },
+      {
+        "entry": 520,
+        "sourceLine": 108031,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "9385d8edfb934a57fd8d71b06d120219a63c602ff1a61eea015242c8122cb8b6"
+      },
+      {
+        "entry": 521,
+        "sourceLine": 108181,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "d8b70a424f21e772ad465bfc46898c3ef067ff08c64527f0181f093bc29bff7a"
+      },
+      {
+        "entry": 522,
+        "sourceLine": 108191,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "e75b7ec3251580fcfd8efe295b0e3e63f864b02278c36ca886b85e00121c287e"
+      },
+      {
+        "entry": 523,
+        "sourceLine": 108251,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "b8877a45e4d56c20aca4e1ecd8d6f2822910164289b47da0aec6861bf90b17dc"
+      },
+      {
+        "entry": 524,
+        "sourceLine": 108256,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "880cbbdd52fa0edf4ec5556b1c0c8c2c42c892f9c258fa2d03694139d5e14a65"
+      },
+      {
+        "entry": 525,
+        "sourceLine": 108350,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "25ee7482f0e5edf81062468dd55c462afba1378c53fc5a4fb24b311800678f9c"
+      },
+      {
+        "entry": 526,
+        "sourceLine": 108505,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "65ed22dd64d8811e4cf92a4f483faa56446189f78d771606e5c2c2e074d2c314"
+      },
+      {
+        "entry": 527,
+        "sourceLine": 108695,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "ba490788892d32c6b9b5113660ed23684e808cf0077b74fbc563bb0774690b46"
+      },
+      {
+        "entry": 528,
+        "sourceLine": 108801,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "0b66e558b87e479723bcabe1a423d42cd1af9b769b531bf72e63add54486b23b"
+      },
+      {
+        "entry": 529,
+        "sourceLine": 108848,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "0ff3917a43f5cf5902521906c513cc43047439e4dbf5acffb919bb744a276673"
+      },
+      {
+        "entry": 530,
+        "sourceLine": 108946,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "d46e373a817c43a3705bc61a978b9f2143d34c576da7ba15d3ef3e13d84f850b"
+      },
+      {
+        "entry": 531,
+        "sourceLine": 108953,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "204b961896460403e85d4f7349c472b87582a50d9baac8479e4b9b577e13f64a"
+      },
+      {
+        "entry": 532,
+        "sourceLine": 108982,
+        "kind": "final",
+        "file": "transcript-07.txt",
+        "textSha256": "ba68f91c846e4fd3962a64122d589cd4e8140d06d0205e6d0b269635c824b679"
+      },
+      {
+        "entry": 533,
+        "sourceLine": 108994,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "3c46fb5f05cada0724303e96e31668777e6a6a1ae02d70d168f6e880cb9a55ca"
+      },
+      {
+        "entry": 534,
+        "sourceLine": 108997,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "860d241c02118b8325a0f4a15087e1b4048174d58bfe6c5bdf34b842e68dd2dd"
+      },
+      {
+        "entry": 535,
+        "sourceLine": 109084,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "2abf58a2538a82f367a34fe5fc95f491815e8ca4cdef6d3ed09ca3b219e22638"
+      },
+      {
+        "entry": 536,
+        "sourceLine": 109298,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "92cd680a6ec7e2b0f807eb752a477629bde93a0b52d4769b512c313fc7196932"
+      },
+      {
+        "entry": 537,
+        "sourceLine": 109476,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "fd592fbc47ac30e38b074152f06f6722095b0cd682a09437370e908da5a8e84a"
+      },
+      {
+        "entry": 538,
+        "sourceLine": 109988,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "887d31d07fb3b46346d92a3b88e83e1c8fb22f8c26cf17e3d9e18105584fb1fc"
+      },
+      {
+        "entry": 539,
+        "sourceLine": 110071,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "4d4ae77abd2aeec2dce62deb86c29e02177e786919534dd6989b45931fae7955"
+      },
+      {
+        "entry": 540,
+        "sourceLine": 110232,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "00a88b08b1f95e4a50ab574fef8cb89ab769315b23dbc38bb8db3165af08d71b"
+      },
+      {
+        "entry": 541,
+        "sourceLine": 110638,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "511cbee47b29753399dcae25c3d0e7cbf64567d20ca5c8dceaa8f0817c0b2c74"
+      },
+      {
+        "entry": 542,
+        "sourceLine": 110866,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "13b7ae0febbc968045de4ee4b20ccce116e2955553e33c83a2e06c9058459cde"
+      },
+      {
+        "entry": 543,
+        "sourceLine": 111104,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "fdb851c47a13374b56802d3102aacce7fc608d94c645e5388faf5f16d0265291"
+      },
+      {
+        "entry": 544,
+        "sourceLine": 111200,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "88d1a3467c33e3883ef57a0f4b72add5d786b6a0864a6fd05f6eb4e0c79054d0"
+      },
+      {
+        "entry": 545,
+        "sourceLine": 111418,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "480b4652fb7cd02bc278322a6d2bc72921cbed8188ca0f33fb3d3f6fa1cf554e"
+      },
+      {
+        "entry": 546,
+        "sourceLine": 111510,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "4d5a942749cc02783dee9f1783e1e723482e5e312088b42064d04857aebd87dd"
+      },
+      {
+        "entry": 547,
+        "sourceLine": 111663,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "9d96d252294973154e499a0330e654caedc799989a087a4359246ab7d6ee4372"
+      },
+      {
+        "entry": 548,
+        "sourceLine": 111884,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "edfefdd1c8f44e4f0559b01033a5e39393efe139368860600b2dbf35c82917c3"
+      },
+      {
+        "entry": 549,
+        "sourceLine": 112031,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "c2fbc18fea5bdc272aed47f4a53ba423b1e0c90a50db759214111983625fce90"
+      },
+      {
+        "entry": 550,
+        "sourceLine": 112188,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "77b7535a4cac438f66806fb4a0435b206f67fb7f9ee117c8b5c7bfd08e6e83a6"
+      },
+      {
+        "entry": 551,
+        "sourceLine": 112466,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "87da843d052e91f27db2ab765ff0a3011ccc3dbb83d44ff342622f60bf67d97f"
+      },
+      {
+        "entry": 552,
+        "sourceLine": 112700,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "ab091c516fa1ebef521055876e7868925f087aa6f9434250eceb6014bc3bd5c7"
+      },
+      {
+        "entry": 553,
+        "sourceLine": 112882,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "dfbb77a69364b9f5192e8eb96af8e2c4c49a940a582d97538fd46249ae92351a"
+      },
+      {
+        "entry": 554,
+        "sourceLine": 112962,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "33e1b5c241e1b95d281b4ac3498a3f3cf34435a8bd14ea6dae796e7b86d7a754"
+      },
+      {
+        "entry": 555,
+        "sourceLine": 113163,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "c260e68b7ece912f2fbef057b53280b738b01ba7529647c26ef43db6f4aa7efe"
+      },
+      {
+        "entry": 556,
+        "sourceLine": 113393,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "24baa2f38e4d0d00091244f917ce94e2745c95061c582c4d62fe6cacc2607a85"
+      },
+      {
+        "entry": 557,
+        "sourceLine": 113590,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "ac3de37df7804553ddab1e25bb789055ee7c0142b570ea5921959868b8e9a228"
+      },
+      {
+        "entry": 558,
+        "sourceLine": 113662,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "c0e4e85e1faf1c2f71f69552c80006653987a3ecffb747527aaf515a12b351aa"
+      },
+      {
+        "entry": 559,
+        "sourceLine": 113688,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "96560130af65ccefa1213e8d31e8af5bb02d698758069f732e2cf3edb0e0503a"
+      },
+      {
+        "entry": 560,
+        "sourceLine": 114180,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "eeb015b4d722e61896ec50f728d32dde175dee517ad06911a506d099beace8bb"
+      },
+      {
+        "entry": 561,
+        "sourceLine": 114430,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "cada93174a1d9abd8ea6af4ad847ba569874071ae804b059ecc19bbf5e4dde74"
+      },
+      {
+        "entry": 562,
+        "sourceLine": 114681,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "dc3f95c1f1ed9902521ef4a19657f1ec6de4eea9295c2dd77d73ee455d44da1c"
+      },
+      {
+        "entry": 563,
+        "sourceLine": 114839,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "9453a3e6461d9f2960eb69990b74e7fb494d37338c6127f073198e2cb5c9316e"
+      },
+      {
+        "entry": 564,
+        "sourceLine": 115300,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "402bb4c480e7250a95e9a5300b6841221b26cfb7a4618506b23c2438752e7b07"
+      },
+      {
+        "entry": 565,
+        "sourceLine": 115390,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "afb5a10ae6e6b8e76c6d95c7fd311dba620dd0da3fc7bfdec6a85c1d9f6755e0"
+      },
+      {
+        "entry": 566,
+        "sourceLine": 115601,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "4b1e5f43b65a42c50015c887858cca38c0def02fd6aa5158aaa3fb7d2593724a"
+      },
+      {
+        "entry": 567,
+        "sourceLine": 115809,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "49833c4fd9e03ea90cd4b6b3c73add9a5ad71f8437df609255f0fec907b4ffdf"
+      },
+      {
+        "entry": 568,
+        "sourceLine": 115948,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "bd0e0c9ffbe52f49670392c20f331c5fdb1eeefa2354d70a78ba52d29db5f8e4"
+      },
+      {
+        "entry": 569,
+        "sourceLine": 116180,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "e71f60e4c80d9687044c9a09c7f7b2ada4a330a0659945ab0faa54f5a1eff063"
+      },
+      {
+        "entry": 570,
+        "sourceLine": 116351,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "fa2df569330d903427b10da80d255737262630adc88a39fd8ec988ef737d32cb"
+      },
+      {
+        "entry": 571,
+        "sourceLine": 116530,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "43627023f58771f433772544294b6efed6d54adb547776887931ffe55298baad"
+      },
+      {
+        "entry": 572,
+        "sourceLine": 116810,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "4bcffa209654040bd3fe43dd65b91e293c1c8e8ada5fd752eaa615bd3566e209"
+      },
+      {
+        "entry": 573,
+        "sourceLine": 116972,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "82795fcfadfd06d91dafc7f42c9f58c3589495ae6f13b989c3e9ed5d378e5aab"
+      },
+      {
+        "entry": 574,
+        "sourceLine": 117178,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "cea7c9d5d72e6fc4b08c478ab74ea1c9bb3ac168b89f0cc3d2a28603733fd515"
+      },
+      {
+        "entry": 575,
+        "sourceLine": 117183,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "182868c589b4106e4bfca70f7012f60052cfb11dbd96eadde4c0d1695a24fe3f"
+      },
+      {
+        "entry": 576,
+        "sourceLine": 117248,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "f05b431bd03d9b00416f336d6fccdbd108b465096aa3cea6d500ee0646de09a3"
+      },
+      {
+        "entry": 577,
+        "sourceLine": 117310,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "04505f651ebb373594810bd5d345266e70f8b1c9c5d84c0ad970aa13d860f060"
+      },
+      {
+        "entry": 578,
+        "sourceLine": 117359,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "7a2f70061ac7a9c5ee47ea4092767f7c5f0f3ba435272043ff64eae1f8b489bd"
+      },
+      {
+        "entry": 579,
+        "sourceLine": 117469,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "5110b471399b97d8d5e8224ff27e3e4bcbe51e919c7b8049809fba081d189873"
+      },
+      {
+        "entry": 580,
+        "sourceLine": 117474,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "9b892353f1bdc8e3fae7db8ff2f61d92d57a680733a9aface69d16d436ac1043"
+      },
+      {
+        "entry": 581,
+        "sourceLine": 117498,
+        "kind": "final",
+        "file": "transcript-07.txt",
+        "textSha256": "323cbffe9eea54eee8bc3cefe9d0a14287622823349a53bf71a517fb4e671a94"
+      },
+      {
+        "entry": 582,
+        "sourceLine": 117509,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "4000b95869509207496d8cf04e024b7aa6287e9b94eec6ed8773ea7b44ba0389"
+      },
+      {
+        "entry": 583,
+        "sourceLine": 117512,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "04c97fc0dfd2113502cd3c565c3bf081f122cf1d9c2654dc0812807e43841230"
+      },
+      {
+        "entry": 584,
+        "sourceLine": 117564,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "5f8d270403b5b50c1dff6c24bf08f23f1c418d32ebec6257afddc3c281cff8ec"
+      },
+      {
+        "entry": 585,
+        "sourceLine": 117569,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "df5a577ac18c7b8032f327bb29e891c406e9abaacaa014813dd47215c707a44c"
+      },
+      {
+        "entry": 586,
+        "sourceLine": 117725,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "c3acd9282f90e5be6bc31e4ddad470d5353bb35b5b7ee1f207c0e78f65600f1e"
+      },
+      {
+        "entry": 587,
+        "sourceLine": 118065,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "79738fdeee5ca93277e0a25eb9d16083b8798983b506735053d494fc21022c7e"
+      },
+      {
+        "entry": 588,
+        "sourceLine": 118361,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "d1ca766d29cb3d38305af63ed4613514597c397a177e03e68dc0c627c06bc999"
+      },
+      {
+        "entry": 589,
+        "sourceLine": 118479,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "0249a6290c95419b19267ae8420717b896d9c5c54e526b2ab6a3da3151a4ab95"
+      },
+      {
+        "entry": 590,
+        "sourceLine": 118801,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "48881e1c26cc918b38e5904f2e7aff121693276a0c1a594090481615a9cb5f31"
+      },
+      {
+        "entry": 591,
+        "sourceLine": 119126,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "e319f57e743bfb89dc7d81c5a3670f4a900971f6b40b506782f6c2ba2639c5ac"
+      },
+      {
+        "entry": 592,
+        "sourceLine": 119307,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "68432bda1f0c3a5478f5081597458bf7bc668665cdb69fafec20c3543f2146e5"
+      },
+      {
+        "entry": 593,
+        "sourceLine": 119486,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "8026a98336578afa15ab37157f962b71bc83c9069afa9dcbad5fdd7d57f8d6fe"
+      },
+      {
+        "entry": 594,
+        "sourceLine": 119705,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "a5304fd8c4b8135a58b21ae872257555e2660df4a0031080609c18c63e0fc9cd"
+      },
+      {
+        "entry": 595,
+        "sourceLine": 119955,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "b7c3274c147872d15e18d35410b2c0d85a3e7e011f0d31cd9595e8fb0043c974"
+      },
+      {
+        "entry": 596,
+        "sourceLine": 120076,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "e6a11dec0f272e6f2326a1d62feae4ca4f76676838b88d575e089fc0afcd8709"
+      },
+      {
+        "entry": 597,
+        "sourceLine": 120079,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "fc1fe9ee7cb8a5e71f49f765fbe8bafc35233f7540be31f3bf4f30e76828b378"
+      },
+      {
+        "entry": 598,
+        "sourceLine": 120097,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "12f3b71dd0cfd48549b9c74543e5cb3f337e1d8e6b62e982f6bea1402ff0d7a0"
+      },
+      {
+        "entry": 599,
+        "sourceLine": 120102,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "d0d4d61afd1d837b2798d44584d8c5f5e0dc16170f961692afaaffc2334cee98"
+      },
+      {
+        "entry": 600,
+        "sourceLine": 120120,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "56c0158d3410053f4547d544a2cd7fc8694d8b135c7fcfb4e089539e7ea5648a"
+      },
+      {
+        "entry": 601,
+        "sourceLine": 120236,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "a691b69ee085c87fa91332dbd960d4709f76acb0aaef2d65eb420e2a201d1cfd"
+      },
+      {
+        "entry": 602,
+        "sourceLine": 120304,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "7cf36c65d6f533beb0f8a84d338686c41e80b7d05574a8d9d4f5dba4855ae4b9"
+      },
+      {
+        "entry": 603,
+        "sourceLine": 120507,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "558d45c35feef29d9b9be4be7ec3d22dc4a43737a9f12a7dd83151c974a98809"
+      },
+      {
+        "entry": 604,
+        "sourceLine": 120693,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "6f053a7428b829b3fa65b6ab4d213ad81e2f75457e7840732c7e7018ae050ef1"
+      },
+      {
+        "entry": 605,
+        "sourceLine": 120783,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "e83b7dcf4c596a0987419b8f210052072517c76ce68d8d994f123ba9602d85fa"
+      },
+      {
+        "entry": 606,
+        "sourceLine": 120897,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "172f91408b27554f9d856ee9b8dfdb5aa67661436d01dac2be874e7477a6caab"
+      },
+      {
+        "entry": 607,
+        "sourceLine": 120992,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "ceed04a0ad3cbf64e18c49c5d1982c22c3ca6adfed6de1682b030bf4bc273eed"
+      },
+      {
+        "entry": 608,
+        "sourceLine": 121279,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "35b39057c5e3892b3046715035c5bcd412cf7434e0102328f7f3308eca7a8cab"
+      },
+      {
+        "entry": 609,
+        "sourceLine": 121422,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "7cab74b502efe9ad3a513917f62066912da9e6318a05966126639ff989474f60"
+      },
+      {
+        "entry": 610,
+        "sourceLine": 121500,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "5323c82c07061242be195908e46fb30c92c175940dcfd068e1735b26eb4e17c8"
+      },
+      {
+        "entry": 611,
+        "sourceLine": 121742,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "d459f29344330b39b04fcc09b634b7f950dd5e5f0f36106b8410d0c80e4a7b2e"
+      },
+      {
+        "entry": 612,
+        "sourceLine": 121833,
+        "kind": "user",
+        "file": "transcript-07.txt",
+        "textSha256": "e6a11dec0f272e6f2326a1d62feae4ca4f76676838b88d575e089fc0afcd8709"
+      },
+      {
+        "entry": 613,
+        "sourceLine": 121836,
+        "kind": "commentary",
+        "file": "transcript-07.txt",
+        "textSha256": "be5f6f1df1eebc7c33c58f858770a4c4d89a917aff4420d50cd664e19e2982e6"
+      },
+      {
+        "entry": 614,
+        "sourceLine": 121841,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "7b3319cc06c9ccac0319fd3fc2867dba14d0eee930fbb920307222f392bb38ac"
+      },
+      {
+        "entry": 615,
+        "sourceLine": 121846,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "55e5191d459298c5d078a658d4e5532605eb65f09f4fb07c5ec619daebda961e"
+      },
+      {
+        "entry": 616,
+        "sourceLine": 121864,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "0104c3a46db495a55a1c0f6543f19e4e92420fa10a24cff000fe5ee7971e152e"
+      },
+      {
+        "entry": 617,
+        "sourceLine": 121869,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "56777bf76e9ecb14ce193222ff065f86763df35ad6ab84712e27c11581b67289"
+      },
+      {
+        "entry": 618,
+        "sourceLine": 121890,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "81c4cf0b93212647332ed5043233bef496c1004a5defe694f9ca5a9ffbad851b"
+      },
+      {
+        "entry": 619,
+        "sourceLine": 121998,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "c589b7b47cb4b4a3bf56727cf859f20fc734569a77b0e84211f323495a2d38c7"
+      },
+      {
+        "entry": 620,
+        "sourceLine": 122226,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "294be31bd0e43bb0f46a4d350935bac8f1e9154c1e2b72db9616d8b0fd754504"
+      },
+      {
+        "entry": 621,
+        "sourceLine": 122369,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "ea7041917ff2e49c008c713c1d3852a0e61b16aef9743b04fe6dac54c6c735a7"
+      },
+      {
+        "entry": 622,
+        "sourceLine": 122374,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "1e04759d2ad5faf33edd80d7bcaaa12324a6b2e46f01427776e3c95da01d3b68"
+      },
+      {
+        "entry": 623,
+        "sourceLine": 122412,
+        "kind": "final",
+        "file": "transcript-08.txt",
+        "textSha256": "d6f3cc47c640e3a992c46c5b0814a285163c613ce6d1cac54d9742a7b10a638a"
+      },
+      {
+        "entry": 624,
+        "sourceLine": 122425,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "4000b95869509207496d8cf04e024b7aa6287e9b94eec6ed8773ea7b44ba0389"
+      },
+      {
+        "entry": 625,
+        "sourceLine": 122428,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "8c95923167dcbaa20deb8475723abd1da370a4ef1176111b6c9f911c9c6b9d54"
+      },
+      {
+        "entry": 626,
+        "sourceLine": 122509,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "13d59bedfe9d96ea0df5b60e4ad55e715f0890756f2035e612bf051c3ba7993d"
+      },
+      {
+        "entry": 627,
+        "sourceLine": 122694,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "d9beec66fb182d59325ad59cfef3fa0b3ac3e599aa9f841bce6eb5de82faf540"
+      },
+      {
+        "entry": 628,
+        "sourceLine": 122703,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "734a12bd308ddba0b2a9742edfac4ac04f9c0f2ee13b33a6b6dfbdc58faeb456"
+      },
+      {
+        "entry": 629,
+        "sourceLine": 122855,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "7c4b1b3a7a5a6552e401db4afd1c5f2f55216dae3acea57178c66e8d00127796"
+      },
+      {
+        "entry": 630,
+        "sourceLine": 122995,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "35b532d07de5094efc81c1a6d9f3795b34545cf8c0ac4e8fcf1d0290b61a4ec1"
+      },
+      {
+        "entry": 631,
+        "sourceLine": 123142,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "6a1bd6f8511d185149901267048e98c411b66eab0fba624f173dbbe8d2dd8f8c"
+      },
+      {
+        "entry": 632,
+        "sourceLine": 123443,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "6dd08fbf639ae9f05e94259c243a54cc486245891ad8ea51b73103e331a7c4fc"
+      },
+      {
+        "entry": 633,
+        "sourceLine": 123731,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "78d21035ab93b198e88015b2764e1766d924f50c8a95cc5cf53738329972f476"
+      },
+      {
+        "entry": 634,
+        "sourceLine": 123963,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "7f53c81323fd821c7572ccff3293a9a47bd4a469e77cba1cfecfc86be5e03cbe"
+      },
+      {
+        "entry": 635,
+        "sourceLine": 124122,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "ac5582478e7cd962f1eee5df915a7e1cffb17e7220e1624a95c9f0feb1417ae5"
+      },
+      {
+        "entry": 636,
+        "sourceLine": 124242,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "5ec7b4031188c1b40874521d0472ff06a5e9bf4ecaf572bf502cb21b076af7b7"
+      },
+      {
+        "entry": 637,
+        "sourceLine": 124422,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "fc4a82b30e7a4d9f586e536ba59b88b0aef856e3ba88662b319d3691bfdf7dbd"
+      },
+      {
+        "entry": 638,
+        "sourceLine": 124546,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "cef3481b4e0a9075b403f0f17f378a07434583bdc5e8751f46f310bb849406f2"
+      },
+      {
+        "entry": 639,
+        "sourceLine": 124802,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "a9d12144cb8bb47f8d19d5024913b09ad4359937be4b1a557907bf9ae40f63bf"
+      },
+      {
+        "entry": 640,
+        "sourceLine": 125079,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "d1f8a0bf06820808a3b709cf9b7a87772c87bf9c97e9edaaa7b7fbac8f3f1786"
+      },
+      {
+        "entry": 641,
+        "sourceLine": 125257,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "43303fb6544bbbf7e77d5e3f8ae05b959a332c4e5f0fe6e722a38451b3c9c7bb"
+      },
+      {
+        "entry": 642,
+        "sourceLine": 125513,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "50dfbf802d4372cb748154e7f0077ccb2e92b126de8f7c010aa1b4981601159b"
+      },
+      {
+        "entry": 643,
+        "sourceLine": 125665,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "aeeb50fb300cfa24ae367060bd75b083891ec61ef4237299b9274c6c2d104fb2"
+      },
+      {
+        "entry": 644,
+        "sourceLine": 125888,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "27c538751e4ca73e8733e694a97c3665f145ad26751c95d833d34f6ab5489d2d"
+      },
+      {
+        "entry": 645,
+        "sourceLine": 125974,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "bb9721a897900759ce73b5e349e469d23603df2618a84ed34bb0001667c1c54b"
+      },
+      {
+        "entry": 646,
+        "sourceLine": 126216,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "896aa3ab6622abe065128280c17266489bd729bd04a094b130437e2c6b1d3808"
+      },
+      {
+        "entry": 647,
+        "sourceLine": 126288,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "00a64fe446137fb5405942eb2a1cfeeb8f4e13fe5e0f310177412677c00ff8b3"
+      },
+      {
+        "entry": 648,
+        "sourceLine": 126345,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "29cec6a23bb92c5f5253b39a4d039726e735ccff9260e8ca97f94c54e28d591e"
+      },
+      {
+        "entry": 649,
+        "sourceLine": 126585,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "4ebe264ec3454c2c582df996bf3317c3a3136ee4a6df5c1d6d7a8946ad2b38d8"
+      },
+      {
+        "entry": 650,
+        "sourceLine": 126696,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "c7793e1fc3b871eb7542abeec0f126c282f025e3d800d47e48368d15047aaeef"
+      },
+      {
+        "entry": 651,
+        "sourceLine": 127001,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "32a92ef340adc1214c22555bfcc1d2bcd1336ff2fd38eb565f1a28ad2439a690"
+      },
+      {
+        "entry": 652,
+        "sourceLine": 127121,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "a274f900754c51ea58d53f60642413444d750ff99370b3f3378c989de0976834"
+      },
+      {
+        "entry": 653,
+        "sourceLine": 127394,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "b8f70520be78e9fa614cc9ca6fc1c69149d602b34a84dcab472b380b6c110835"
+      },
+      {
+        "entry": 654,
+        "sourceLine": 127461,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "26775fde20812414cd168700ee4c44fb81c7296e09c883a83990958f1925518f"
+      },
+      {
+        "entry": 655,
+        "sourceLine": 127671,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "b8727f271be659e1bd0d29e30c2cf07a4596816cf067f37ec2b8ed75053e25ea"
+      },
+      {
+        "entry": 656,
+        "sourceLine": 127778,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "70cb4bf0b1efd4b946e2b3b4708643b891074a248ac545780275e72625636cb0"
+      },
+      {
+        "entry": 657,
+        "sourceLine": 127865,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "eb46648b3524d86456a3cf8e382749c8aef01b59c12b4ad4c0a1612967d1032f"
+      },
+      {
+        "entry": 658,
+        "sourceLine": 128038,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "60c29b28eee0d9fd1fa69687155783689973b66ac773a4929840c007391988b6"
+      },
+      {
+        "entry": 659,
+        "sourceLine": 128127,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "679ec25c19006e8aa9c663ce41acef96b7a3e4ca710d540a25c7bf302bffef5b"
+      },
+      {
+        "entry": 660,
+        "sourceLine": 128283,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "85a5b204c8d6903d64acca81b3367a0ffb302e42e217a02ec0e23f23f928b07d"
+      },
+      {
+        "entry": 661,
+        "sourceLine": 128394,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "dd34e0914482678586a8f106fb1c2826cfd59159cdba604453ccc03685b76bd1"
+      },
+      {
+        "entry": 662,
+        "sourceLine": 128545,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "f85daced774b6f52646571eab6f664b323c93c5f65aca49bcbf86d320d7d5b09"
+      },
+      {
+        "entry": 663,
+        "sourceLine": 128656,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "0c1ce8abeb140edf13a023d67e909a28c5c82c6cefd8533ea2488013304720f1"
+      },
+      {
+        "entry": 664,
+        "sourceLine": 128733,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "4148ed4a267eba084134c44f08f5325ea3c9413423668210ea3f4b8bf7b3c0c4"
+      },
+      {
+        "entry": 665,
+        "sourceLine": 128972,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "aecc15a18e97dbcb04dd8e72950e86a32c2f5e4e8bb812414279c91ebd52b6d3"
+      },
+      {
+        "entry": 666,
+        "sourceLine": 129114,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "23511ffa87d3cf9c47017f695d11af15740c15c6ff8de06d7fbf16049ed0f04d"
+      },
+      {
+        "entry": 667,
+        "sourceLine": 129212,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "26b27d4bf0f584c1c800a3b02f4163752ab3cd17baf936d42421fa9772549a1f"
+      },
+      {
+        "entry": 668,
+        "sourceLine": 129413,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "4e1ef9b89286a810dfe4d3a5f31348f1d6fc2c9af2b7f30cc0fbe20f659dc2db"
+      },
+      {
+        "entry": 669,
+        "sourceLine": 129518,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "dfe7eeb5fa3b392f9ef0c2a5afe79acdcaf30a838c3277c77c1e23850e189d1d"
+      },
+      {
+        "entry": 670,
+        "sourceLine": 129545,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "ea7041917ff2e49c008c713c1d3852a0e61b16aef9743b04fe6dac54c6c735a7"
+      },
+      {
+        "entry": 671,
+        "sourceLine": 129550,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "3d01c25c95556e250a7400ce74ce8ae49c7d84d23dfb5c176ed5dc75b7e40029"
+      },
+      {
+        "entry": 672,
+        "sourceLine": 129583,
+        "kind": "final",
+        "file": "transcript-08.txt",
+        "textSha256": "605e41e91809f2172aad7ce6afc8342eae245114550848dd0e69ca03f050f710"
+      },
+      {
+        "entry": 673,
+        "sourceLine": 129597,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "4000b95869509207496d8cf04e024b7aa6287e9b94eec6ed8773ea7b44ba0389"
+      },
+      {
+        "entry": 674,
+        "sourceLine": 129600,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "7adce18642005b5da995e72a84141014ec1e447fe7465b6f7740525c89efd010"
+      },
+      {
+        "entry": 675,
+        "sourceLine": 129613,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "c7f8b2d1a8301ed117ec4ee3cf94e601e2bb48ebed24ce1fe13e474063c90895"
+      },
+      {
+        "entry": 676,
+        "sourceLine": 129615,
+        "kind": "async status",
+        "file": "transcript-08.txt",
+        "textSha256": "9febfe04ba382cc7da20e58db84a0d9042c4091d69828dda60c379ec7ebc73c0"
+      },
+      {
+        "entry": 677,
+        "sourceLine": 129716,
+        "kind": "commentary",
+        "file": "transcript-08.txt",
+        "textSha256": "17ba9b89c9f25232edc0c01f7d8bb3e63b0371d475729c94c73f2b0d9d75ae0f"
+      },
+      {
+        "entry": 678,
+        "sourceLine": 129734,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "49ebf39d10b96a98aade4f980d85ac83bc3659da0afa0a93688a4dce2a485de6"
+      },
+      {
+        "entry": 679,
+        "sourceLine": 129740,
+        "kind": "async status",
+        "file": "transcript-08.txt",
+        "textSha256": "08a85df2754c6c94ade9efc2faf523f9d93e0b4ee10cba4c8297bae943ed2c5c"
+      },
+      {
+        "entry": 680,
+        "sourceLine": 129973,
+        "kind": "user",
+        "file": "transcript-08.txt",
+        "textSha256": "9675629a9b7d92f14344f44e62c824929f8dcea0359306b61dfee3beb10c1c89"
+      }
+    ]
+  },
+  "exclusions": [
+    "Nine injected environment messages",
+    "System and developer messages, hidden model reasoning, compacted working summaries, internal tools and collaborator traffic",
+    "Raw session archive and local locations",
+    "Messages after the recorded cutoff"
+  ],
+  "nonTextMedia": "No image or other nontext item was present among eligible direct message content records. The nine pasted UTF-8 attachments are indexed separately.",
+  "redactions": [
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private attachment location"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private attachment location"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private attachment location"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private chat archive location"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private workspace root"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private workspace root"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private workspace root"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private workspace root"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 26
+      },
+      "label": "private workspace root"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 446
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 3716
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 8511
+      },
+      "label": "private workspace root"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 8523
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 11807
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 12398
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 13023
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 15135
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 20394
+      },
+      "label": "attachment location replaced by bundled file number"
+    },
+    {
+      "location": {
+        "kind": "message",
+        "sourceLine": 25271
+      },
+      "label": "attachment location replaced by bundled file number"
+    }
+  ],
+  "pastedAttachments": [
+    {
+      "file": "attachments/pasted-01.txt",
+      "userEntry": 8,
+      "originalBytes": 55279,
+      "originalSha256": "0d4d437fe828272e0107d56ac7f2f1cd00cad63ef9bc081b5dd1c3c51daa7eef",
+      "exportSha256": "0d4d437fe828272e0107d56ac7f2f1cd00cad63ef9bc081b5dd1c3c51daa7eef"
+    },
+    {
+      "file": "attachments/pasted-02.txt",
+      "userEntry": 35,
+      "originalBytes": 13051,
+      "originalSha256": "c6827dd24e180649fc23e5328a56a68d5f34f1cba9cb79178c18d82852cccfb6",
+      "exportSha256": "c6827dd24e180649fc23e5328a56a68d5f34f1cba9cb79178c18d82852cccfb6"
+    },
+    {
+      "file": "attachments/pasted-03.txt",
+      "userEntry": 60,
+      "originalBytes": 16003,
+      "originalSha256": "b98f24828cf096401ada9fd8efe8d3ebbd4ba1825482605cf93fb436945559ae",
+      "exportSha256": "b98f24828cf096401ada9fd8efe8d3ebbd4ba1825482605cf93fb436945559ae"
+    },
+    {
+      "file": "attachments/pasted-04.txt",
+      "userEntry": 84,
+      "originalBytes": 7919,
+      "originalSha256": "a8964aa9f46f7cfac2f6c23e88eb24c4e1d252e2c43a37e4425c1fd294104661",
+      "exportSha256": "a8964aa9f46f7cfac2f6c23e88eb24c4e1d252e2c43a37e4425c1fd294104661"
+    },
+    {
+      "file": "attachments/pasted-05.txt",
+      "userEntry": 91,
+      "originalBytes": 6352,
+      "originalSha256": "9528ab0b624059d7bcef31291c3e35b9d7bf44a25e07c55e80f6e85cdbbc1bf4",
+      "exportSha256": "9528ab0b624059d7bcef31291c3e35b9d7bf44a25e07c55e80f6e85cdbbc1bf4"
+    },
+    {
+      "file": "attachments/pasted-06.txt",
+      "userEntry": 100,
+      "originalBytes": 5051,
+      "originalSha256": "732c6d9a4e55efae46e9a65992f77fc35bec68e46e19c2084046be93b642c7f0",
+      "exportSha256": "732c6d9a4e55efae46e9a65992f77fc35bec68e46e19c2084046be93b642c7f0"
+    },
+    {
+      "file": "attachments/pasted-07.txt",
+      "userEntry": 118,
+      "originalBytes": 12834,
+      "originalSha256": "ba46dde7ac43271722e8600d117dbfdda73dc14b914921d311b73ea550b46a64",
+      "exportSha256": "ba46dde7ac43271722e8600d117dbfdda73dc14b914921d311b73ea550b46a64"
+    },
+    {
+      "file": "attachments/pasted-08.txt",
+      "userEntry": 160,
+      "originalBytes": 12558,
+      "originalSha256": "fe1e894e70318dd366a923c72001b0f328f08a5d42a013b6773dd0afc8374346",
+      "exportSha256": "fe1e894e70318dd366a923c72001b0f328f08a5d42a013b6773dd0afc8374346"
+    },
+    {
+      "file": "attachments/pasted-09.txt",
+      "userEntry": 189,
+      "originalBytes": 15138,
+      "originalSha256": "bd182ddfe561762006cc86c4eda542cbc6cc9637c457ca7e2e1c80d8e1e87699",
+      "exportSha256": "bd182ddfe561762006cc86c4eda542cbc6cc9637c457ca7e2e1c80d8e1e87699"
+    }
+  ],
+  "files": [
+    {
+      "file": "transcript-01.txt",
+      "bytes": 45879,
+      "sha256": "e9f4099950b23934d946d6c2f5adc7372c78e7e78a07b28b88919a922dabff8d",
+      "blobSha": "939ae4db58f1f5a41451420b772e157255bdef57"
+    },
+    {
+      "file": "transcript-02.txt",
+      "bytes": 45763,
+      "sha256": "ee77b31b1d6e0c44ff3fb560cbfebb31801f1e5819ed52ad732ec223d0ab8979",
+      "blobSha": "37ce319a887020c54ee24132b5adca375958d72c"
+    },
+    {
+      "file": "transcript-03.txt",
+      "bytes": 45642,
+      "sha256": "4c6ac7db700dc3fd3fb2e1df29cea873c07dee3fb5cdcdd1ff991e86dd33c8f1",
+      "blobSha": "406386397624fd361e454bfc534884c007c98161"
+    },
+    {
+      "file": "transcript-04.txt",
+      "bytes": 45809,
+      "sha256": "f403c795a2983fbce4d9800069823118ca82ead4a13163f39723de449bbeccdc",
+      "blobSha": "509332080dbfa4ed9de0bd9f21d6b1eec553fb67"
+    },
+    {
+      "file": "transcript-05.txt",
+      "bytes": 45702,
+      "sha256": "7092e453e7d99c2accc73403c3ebe86f8976c38a8ed50b08876ae60cabcaedc2",
+      "blobSha": "8e2e7201802b0835632e34c28d4a61af763d7962"
+    },
+    {
+      "file": "transcript-06.txt",
+      "bytes": 45895,
+      "sha256": "890b5467684b691e3f27b5f01b09ade7c69320f76cd76aa8471c72212335f4bf",
+      "blobSha": "b537788fb0c709cd3d9695c1218563b83afb54f4"
+    },
+    {
+      "file": "transcript-07.txt",
+      "bytes": 45898,
+      "sha256": "b822b1b273710facfe0f77359f9262b4f747eeb2b0e6dd58fc9dae96a91e41ce",
+      "blobSha": "a6210577a9092e3daf48130648c9f90e1e254a92"
+    },
+    {
+      "file": "transcript-08.txt",
+      "bytes": 30409,
+      "sha256": "9f0a276e4b34347d222b2c882de43137506e8621ee3b98fbd4af8307866eacd4",
+      "blobSha": "4997ba6e58f0b9db40cb0050da0934c9292807ac"
+    },
+    {
+      "file": "attachments/pasted-01.txt",
+      "bytes": 55279,
+      "sha256": "0d4d437fe828272e0107d56ac7f2f1cd00cad63ef9bc081b5dd1c3c51daa7eef",
+      "blobSha": "33e116be3289a3d01836f03b4ec75ce5d645705f"
+    },
+    {
+      "file": "attachments/pasted-02.txt",
+      "bytes": 13051,
+      "sha256": "c6827dd24e180649fc23e5328a56a68d5f34f1cba9cb79178c18d82852cccfb6",
+      "blobSha": "1d27b32a38095255acaa718f43b02f0a707e9429"
+    },
+    {
+      "file": "attachments/pasted-03.txt",
+      "bytes": 16003,
+      "sha256": "b98f24828cf096401ada9fd8efe8d3ebbd4ba1825482605cf93fb436945559ae",
+      "blobSha": "645e79dd2dedd8ecea43cd9dc0d377399da70f20"
+    },
+    {
+      "file": "attachments/pasted-04.txt",
+      "bytes": 7919,
+      "sha256": "a8964aa9f46f7cfac2f6c23e88eb24c4e1d252e2c43a37e4425c1fd294104661",
+      "blobSha": "04604b26e6bc0e16b383c4d3f269fdd27b96cac7"
+    },
+    {
+      "file": "attachments/pasted-05.txt",
+      "bytes": 6352,
+      "sha256": "9528ab0b624059d7bcef31291c3e35b9d7bf44a25e07c55e80f6e85cdbbc1bf4",
+      "blobSha": "2b6a2f385c9bd5b10ef665ef3878c23cecbb770e"
+    },
+    {
+      "file": "attachments/pasted-06.txt",
+      "bytes": 5051,
+      "sha256": "732c6d9a4e55efae46e9a65992f77fc35bec68e46e19c2084046be93b642c7f0",
+      "blobSha": "4147203a46629f035df846d9a282085a6b668ad1"
+    },
+    {
+      "file": "attachments/pasted-07.txt",
+      "bytes": 12834,
+      "sha256": "ba46dde7ac43271722e8600d117dbfdda73dc14b914921d311b73ea550b46a64",
+      "blobSha": "ab1b838f9123460abc677b82087c235719c843d5"
+    },
+    {
+      "file": "attachments/pasted-08.txt",
+      "bytes": 12558,
+      "sha256": "fe1e894e70318dd366a923c72001b0f328f08a5d42a013b6773dd0afc8374346",
+      "blobSha": "297d6f1f194ef470565428049e54afb36a59b230"
+    },
+    {
+      "file": "attachments/pasted-09.txt",
+      "bytes": 15138,
+      "sha256": "bd182ddfe561762006cc86c4eda542cbc6cc9637c457ca7e2e1c80d8e1e87699",
+      "blobSha": "e6b88fb8746290a47f7254c593e4cf1032480117"
+    }
+  ]
+}

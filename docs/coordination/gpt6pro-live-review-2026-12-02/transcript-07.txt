@@ -1,0 +1,484 @@
+--- Message 0507 | 2026-11-30T17:39:37.450Z | Codex | commentary ---
+
+The new run stopped before Gradle when the RAW fixture host timed out. I’ll reuse the five hash-pinned originals from the prior verified test artifact. The candidate source and test inventory stay the same. [Input failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46474810734/job/142045998758)
+
+--- Message 0508 | 2026-11-30T17:46:12.098Z | Codex | commentary ---
+
+Canonical Verify passed, and the Android run moved past fixture setup using the five verified RAW originals. I also started one focused run for the next Pro and Regular changes: editable PSD Pass Through groups and 16-bit Display P3 Batch export. Those changes are staged separately from the candidate under qualification. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46476142797) · [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46476923062)
+
+--- Message 0509 | 2026-11-30T17:53:11.934Z | Codex | commentary ---
+
+Six of seven targeted checks passed on both Android versions. The held GIF test reached the final acknowledgement, where I had made it look for the photo-sequence message. This fixture opens an imported GIF and shows “GIF saved.” I’ll correct that one expectation and rerun the affected check before the full suite. [Targeted results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46476142797)
+
+--- Message 0510 | 2026-11-30T17:55:34.487Z | Codex | commentary ---
+
+The focused run passed all seven checks on both Android versions. Those checks cover editable PSD Pass Through and 16-bit Display P3 Batch export, including the retained compatibility cases. The two changes stay staged separately while PR #88 runs its full qualification. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46476923062)
+
+--- Message 0511 | 2026-11-30T18:01:49.181Z | Codex | commentary ---
+
+The corrected held GIF test passed on both Android versions, including the final journal and source-byte checks. All twelve full-suite lanes have now started from the corrected candidate. [Exact qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46478363747)
+
+--- Message 0512 | 2026-11-30T18:15:30.487Z | Codex | commentary ---
+
+The Pro Heal checks passed on both Android versions. Heal now takes texture from the selected stack while preserving the original photo’s tone, and the test verifies the result after named reopen. I also started the focused checks for native Bayer DNG Catalog import and protected relink. [Heal proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46480463208) · [Catalog proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46482075570)
+
+--- Message 0513 | 2026-11-30T18:22:29.658Z | Codex | commentary ---
+
+The full Android 10 run found one failure at the first Panorama stitch. The app stayed open, but the receipt left the submission and publication steps unobserved. I’ll capture those steps in one focused run and preserve the completed lanes. [Failure receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46478363747/job/142063506468)
+
+--- Message 0514 | 2026-11-30T18:29:59.629Z | Codex | commentary ---
+
+Android 15 finished at 862/862. Android 10 finished at 861/862, with Panorama as the sole failure. All six recovery phases passed on both. Separately, the Bayer DNG Catalog checks passed on both Android versions, including rejection of the wrong crop and successful relink of the verified original. [Full suite](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46478363747) · [Catalog proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46482075570)
+
+--- Message 0515 | 2026-11-30T18:36:56.902Z | Codex | commentary ---
+
+The focused Android 10 Panorama run passed, and the first stitch published native work in about 1.5 seconds. The original timeout remains unexplained, so I’ll retain the first-stitch observations in the next combined run. Native Bayer DNG Batch also passed on both Android versions, including exact 16-bit output and cold retry. [Panorama proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46484352811) · [Batch proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46483987892)
+
+--- Message 0516 | 2026-11-30T18:44:43.007Z | Codex | commentary ---
+
+Pro Invert passed on both Android versions after correcting a Kotlin declaration-order error. PR #88 now combines the six scoped additions in one candidate. Its qualification runs seven targeted checks first, then the full 868-method suite and six recovery phases on each Android version. [Combined candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46487473798)
+
+--- Message 0517 | 2026-11-30T18:53:52.063Z | Codex | commentary ---
+
+All seven targeted checks passed on both Android versions, including Panorama’s first stitch and the new editor workflows. The 868-method suites are now running across all twelve lanes. [Exact candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46487473798)
+
+--- Message 0518 | 2026-11-30T19:04:59.674Z | Codex | commentary ---
+
+Refined-selection Invert passed on both Android versions. The Display P3 Catalog test reached the named save, then looked for a 30-character title that the editor stores under its 28-character limit. I’ll rerun that one method with a supported title and keep the profile, relink, and original-byte checks. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46489259365)
+
+--- Message 0519 | 2026-11-30T19:09:59.864Z | Codex | commentary ---
+
+The full run exposed one more inherited PSD assertion that expects a now-supported Pass Through folder to be refused. I’ve updated the test to verify that the nested folder and its editable mask survive export, while keeping an explicit refusal check for partial-opacity Pass Through. [Original failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46487473798/job/142096083502)
+
+--- Message 0520 | 2026-11-30T19:18:26.788Z | Codex | commentary ---
+
+The full run finished at 867/868 on each Android version. Both APIs hit the same inherited PSD assertion, and all six recovery phases passed on each. The corrected Display P3 Catalog test also passed on both, including named reopen, both export profiles, and wrong-profile relink refusal. [Full results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46487473798) · [Display P3 proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46491403453)
+
+--- Message 0521 | 2026-11-30T19:22:11.023Z | Lance | user ---
+
+dude, what is taking so long and using so much usage? we started at noon yesterday at 100%, we are down to 66%?
+
+
+normally 100% usage will last us 4-6 days. even at this level? why arent you done yet? 
+
+
+--- Message 0522 | 2026-11-30T19:22:34.289Z | Codex | commentary ---
+
+I let too many follow-on feature slices run in parallel before stabilizing the integrated build. That added agent work, scoped builds, and verification. I also missed some inherited test expectations before the full runs, which cost rebuilds and more CI time. I can verify that work from the run history. I don’t have a breakdown of what consumed the 34 percentage points on your usage meter.
+
+The latest full candidate reached **867/868 on both Android versions**. The sole failure on each was the same outdated PSD assertion. The corrected test passed on Android 10, and its Android 15 replay is underway. The integrated APK is still pending. I’m pausing new feature slices and focusing the team on the checks already in flight, the next combined run, and exact merge verification. [Full candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46487473798)
+
+--- Message 0523 | 2026-11-30T19:24:12.579Z | Lance | user ---
+
+you need to be much more efficient at this. you need to make sure you arent drifting or circling. please get this done ASAP. this is a mobile app, not a compiler system like xforge. it should not be this complicated and time consuming
+
+
+--- Message 0524 | 2026-11-30T19:24:22.964Z | Codex | commentary ---
+
+The next candidate is staged. I’ve prepared its full suite using measured test durations to balance the Android lanes and shorten the wait. I’m checking the two remaining targeted results so I can launch the combined run.
+
+--- Message 0525 | 2026-11-30T19:30:10.296Z | Codex | commentary ---
+
+Both remaining targeted checks passed, and the combined candidate is running. It starts with five affected checks on each Android version, then runs the full 872-method suites. No new feature work is underway. [Combined run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46495843375)
+
+--- Message 0526 | 2026-11-30T19:38:52.468Z | Codex | commentary ---
+
+All five targeted checks passed on both Android versions. The 12 full qualification lanes are running in parallel against the same signed build. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46495843375)
+
+--- Message 0527 | 2026-11-30T19:56:44.954Z | Codex | commentary ---
+
+Eight of the 12 Android lanes have passed. Four are still running, with no failed lanes so far. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46495843375)
+
+--- Message 0528 | 2026-11-30T20:00:48.783Z | Codex | commentary ---
+
+The candidate passed 872/872 on both Android versions and all six recovery phases on each. I verified the test inventory and matching merge-preview tree. I’ll merge this exact revision and start the required checks on the actual merge. [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46495843375)
+
+--- Message 0529 | 2026-11-30T20:01:42.581Z | Codex | commentary ---
+
+PR #88 merged at `5d65dd1f661d` with the same tree as the passing candidate. The exact-merge run is queued. I used the sharded run in place of the duplicate unsharded push run, so the actual merge still gets a fresh build and both Android suites. [Exact-merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46501592018)
+
+--- Message 0530 | 2026-11-30T20:08:26.845Z | Lance | user ---
+
+almost done? or do you think itll be anouther few hours? if its gonna be a few more hours or something, lets pls just safe halt really wuick, so that later i can come back simply resume the work
+
+
+--- Message 0531 | 2026-11-30T20:08:46.100Z | Codex | commentary ---
+
+The exact-merge run is the last check for this build. The full pre-Video program still has work beyond it, so I’ll take the safe halt now and record the resume point in GitHub. The checks already running can finish unattended.
+
+--- Message 0532 | 2026-11-30T20:09:37.793Z | Codex | final ---
+
+**Safely halted.** All Codex workers are stopped. The full pre-Video program still needs engineering beyond this build, and the resume point is saved in GitHub. [Resume checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b87997b00ec5afc7397575b795385f3ed9cde8d8/docs/coordination/CODEX_SAFE_HALT_2026-11-30.md)
+
+PR #88 is merged at `5d65dd1f661d`. Its candidate passed **872/872 tests and all six recovery phases on each Android version**. I left the already-started exact-merge checks to finish unattended so we can use those results when you return. No APK was delivered. [PR #88](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/88) · [Exact-merge checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46501592018)
+
+When you’re ready, just say **resume**. I’ll start with the result of that run.
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4|note=[located previous project custody summary]
+rollout_summaries/2026-11-24T07-05-04-asUp-gz_editor_pro_successor_handoff_review_hold.md:8|note=[protected workflow and earlier custody]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+--- Message 0533 | 2026-12-01T04:22:28.574Z | Lance | user ---
+
+resume.
+
+
+--- Message 0534 | 2026-12-01T04:22:31.468Z | Codex | commentary ---
+
+I’ll pick up from the GitHub checkpoint and verify the existing PR #88 merge run. Then I’ll record the result and continue the remaining work without repeating checks that already passed.
+
+--- Message 0535 | 2026-12-01T04:23:46.781Z | Codex | commentary ---
+
+The exact merge passed all 872 tests on Android 10. Android 15 reached a real failure in the Collage recovery test: after confirming Delete, the test never saw the success message. I’ll trace that path before deciding what to fix or rerun. No APK is ready for delivery. [Exact-merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46501592018)
+
+--- Message 0536 | 2026-12-01T04:29:17.326Z | Codex | commentary ---
+
+I found a race between Undo saving its recovery checkpoint and Delete reading the last acknowledged version. PR #89 makes Delete wait for that write while keeping the guard that protects newer work. CI is running the same controlled overlap against the old and repaired code. The repaired build runs the full suites only after its targeted checks pass. [PR #89](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/89)
+
+--- Message 0537 | 2026-12-01T04:36:52.190Z | Codex | commentary ---
+
+The repaired build passed both targeted Collage tests on Android 10 and Android 15. Both full suites are now running. [Candidate qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46576037007)
+
+--- Message 0538 | 2026-12-01T04:49:57.501Z | Codex | commentary ---
+
+The Collage repair is still in full qualification, with no failed lanes so far. In parallel, I staged two separate changes: editable Subject cutouts on larger photos and native Develop adjustment sync in Catalog. They share one focused build and leave the Collage candidate unchanged. [Collage qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46576037007) · [Focused work](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46578546676)
+
+--- Message 0539 | 2026-12-01T04:57:39.423Z | Codex | commentary ---
+
+PR #89 passed 872/872 tests and all six external recovery phases on each Android version. The candidate matches GitHub’s merge-preview tree. I’ll merge it and run the required checks on the actual merge. [Passing candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46576037007)
+
+--- Message 0540 | 2026-12-01T05:04:56.635Z | Codex | commentary ---
+
+PR #89 merged at `e3d3b7778642`. The fresh build and signing checks passed, and the Android lanes are running on the exact merge. The separate Subject and Catalog build passed its five focused checks on Android 10. Android 15 is still running. [Exact merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46579551433) · [Focused checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46578546676)
+
+--- Message 0541 | 2026-12-01T05:28:11.361Z | Codex | commentary ---
+
+The exact PR #89 merge passed 872/872 tests and all six recovery phases on both Android versions. I’m recording that result in the repository. In the separate Subject and Catalog run, Android 15 passed four of five checks. The Subject case reached named reopen, then missed the Conceal stroke. The fixture tapped before checking that the canvas was ready for editing. [Qualified merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46579551433) · [Focused Android 15 result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46578546676/job/142409063518)
+
+--- Message 0542 | 2026-12-01T05:40:56.714Z | Codex | commentary ---
+
+The new Subject cutout, Feather and Defringe checks passed on both Android versions, as did native Catalog Sync. One older Subject test tried to switch back to After while its preview was still rendering. I added a wait for that control to become enabled and started just that Android 15 test. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46583378595) · [Single-test check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46584703898)
+
+--- Message 0543 | 2026-12-01T05:49:34.609Z | Codex | commentary ---
+
+The corrected Android 15 test passed. PR #91 is now in qualification with five new test identities covering native Subject editing, Catalog Sync, and removing an earlier Fill. It starts with two mounted Fill checks on each Android version before running the full 877-test suites. [PR #91](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/91) · [Qualification run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46585692542)
+
+--- Message 0544 | 2026-12-01T05:58:21.314Z | Codex | commentary ---
+
+Both mounted Fill checks passed on both Android versions. The new test reopened a named project, removed the earlier fill, and verified that the later repair and original photo survived. The full suites are running against that signed build. [PR #91 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46585692542)
+
+--- Message 0545 | 2026-12-01T06:14:45.038Z | Codex | commentary ---
+
+The scoped GIF build passed all three checks on both Android versions and produced the same 80-frame GIF bytes. In this Android 15 emulator run, the app requested the picker in 12.2 seconds against the 15-second target. The earlier miss and handset checks stay recorded. This change is separate from PR #91. [GIF results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46587683903)
+
+--- Message 0546 | 2026-12-01T06:22:36.190Z | Codex | commentary ---
+
+PR #91 passed 877/877 tests and all six external recovery phases on each Android version. I verified the complete test inventory. The next check is a fresh build and both suites on the actual merge. [Passing candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46585692542)
+
+--- Message 0547 | 2026-12-01T06:30:11.312Z | Codex | commentary ---
+
+PR #91 merged at `ac18b9ebf9b1`. The fresh build and signing checks passed, and Android qualification is running on that exact merge. The next Regular and Pro changes are isolated from it. [Exact-merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46590033496)
+
+--- Message 0548 | 2026-12-01T06:40:56.183Z | Codex | commentary ---
+
+The next staging build hit Kotlin’s method-size limit in the Pro workspace before any tests ran. I’ll extract the Liquify review code into a smaller component and keep its existing behavior and test assertions. The exact PR #91 qualification is still running.
+
+--- Message 0549 | 2026-12-01T06:51:18.984Z | Codex | commentary ---
+
+The Liquify extraction cleared the compile failure. The same five focused tests are now running on both Android versions. PR #91’s exact-merge run has one Android lane left. [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46592803563) · [Exact-merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46590033496)
+
+--- Message 0550 | 2026-12-01T06:57:45.095Z | Codex | commentary ---
+
+The exact PR #91 merge hit one Android 15 failure. The linked DNG test reopened its named project, then timed out waiting for the export picker. I’m tracing that failure before rerunning it. The separate Liquify strength check passed on both Android versions. [Merged-run failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46590033496/job/142448029229) · [Liquify results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46592803563)
+
+--- Message 0551 | 2026-12-01T07:11:59.196Z | Codex | commentary ---
+
+Both corrected Regular workflows passed on Android 10 and Android 15. That covers the linked DNG export after named reopen and the native Looks cold-reopen test, including its pixel and Undo checks. I’ll run the combined 879-test candidate with those corrections, the Liquify edit, and the GIF change. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46595198403) · [Work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/92)
+
+--- Message 0552 | 2026-12-01T07:33:36.673Z | Codex | commentary ---
+
+The 879-test run has one failure so far. An inherited HDR test could not reach the Exposure slider just after the merge saved its state. I’m checking whether this is a test timing issue or an accessibility regression. No merge has happened. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46596438844)
+
+--- Message 0553 | 2026-12-01T07:44:09.381Z | Codex | commentary ---
+
+The HDR case was the only failure in the first 879-test run. I updated the shared test fixture to wait for the visible, enabled Exposure control before making the same adjustment. The corrected run checks that one Android 10 case first, then starts the full suites only if it passes. [Corrected run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46600750544)
+
+--- Message 0554 | 2026-12-01T07:52:04.905Z | Codex | commentary ---
+
+The corrected HDR test passed on Android 10, including the original Exposure adjustment and output checks. The full suites have started against the same signed build. [Qualification run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46600750544)
+
+--- Message 0555 | 2026-12-01T08:12:56.714Z | Codex | commentary ---
+
+The HDR correction held in the full run. A different inherited test failed after discarding a Collage tile edit because the parent Collage header was still absent. I’ll verify the return path in isolation before starting another full suite. [Failed Collage check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46600750544/job/142484690769)
+
+--- Message 0556 | 2026-12-01T08:26:04.025Z | Codex | commentary ---
+
+All three Collage return checks passed on both Android versions. They waited for the parent to appear and retained the original document and commit-count assertions. I’ll reuse that signed app and test pair for the full suite, so there’s no second candidate build. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46605442988)
+
+--- Message 0557 | 2026-12-01T08:48:38.809Z | Codex | commentary ---
+
+All six Android 10 lanes and four of the six Android 15 lanes passed on the reused signed build. The last two Android 15 lanes are still running. [Full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46606908978)
+
+--- Message 0558 | 2026-12-01T08:53:59.105Z | Codex | commentary ---
+
+I’ll resume from the saved checkpoint and verify the exact PR #93 merge qualification before moving to the next engineering item.
+
+--- Message 0559 | 2026-12-01T08:54:37.441Z | Codex | commentary ---
+
+PR #93’s candidate passed all 879 tests and six process-recovery checks on both Android 10 and Android 15. PR #93 is merged, and the fresh build and qualification of that exact merge is running. [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46606908978) · [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46611264442)
+
+--- Message 0560 | 2026-12-01T09:09:32.696Z | Codex | commentary ---
+
+The exact PR #93 merge passed the fresh build, JVM tests, and signing. Its Android lanes are running. I’ve grouped the next three changes into one signed test build: solid-fill color editing for Pro paths, saved Catalog searches in Regular, and finite GIF repeats. The independent review found no blocking source issues, and the mounted checks are now running. [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46611264442) · [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46613601481)
+
+--- Message 0561 | 2026-12-01T09:19:19.669Z | Codex | commentary ---
+
+The focused Android 10 run passed six of seven checks. The video GIF test tried to open Repeat from Timeline, but the control lives in Playback. I verified the failure in the test trace and will have the test open the same Playback tab a user would. The photo GIF test passed its live repeat and stop checks. [Focused failure trace](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46613601481/job/142528303478)
+
+--- Message 0562 | 2026-12-01T09:30:38.560Z | Codex | commentary ---
+
+Eleven of the twelve exact PR #93 Android lanes passed. The last Android 15 lane is still running. The newer batch hit a compile error because the Nikon reader needed an explicit case for the new Canon format. That case is in place, and the corrected batch is building. [PR #93 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46611264442) · [Corrected batch](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46616648399)
+
+--- Message 0563 | 2026-12-01T09:40:50.566Z | Codex | commentary ---
+
+The corrected batch passed all ten focused tests on Android 10 and Android 15. That includes the actual GIF repeat export, the Pro fill and OpenRaster cases, the saved Catalog search, and the Canon EOS 1000D RAW workflow. I verified that both tiers used the same signed APK pair, which can go into the full suite without another candidate build. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46616648399)
+
+--- Message 0564 | 2026-12-01T10:01:36.053Z | Codex | commentary ---
+
+The last PR #93 Android 15 lane has been running for over an hour. The same lane finished in about 24 minutes on the candidate. I left the original run active and started one fresh-host check using the exact same signed APKs and test selection. The newer 885-test candidate suite is also running on its already verified signed pair. [Fresh-host check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46622343008) · [Newer candidate suite](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46619070647)
+
+--- Message 0565 | 2026-12-01T10:06:41.673Z | Codex | commentary ---
+
+The newer candidate passed all 885 tests and all six process-recovery phases on both Android versions. The fresh-host check for PR #93 returned no test result after its emulator went offline. The original PR #93 lane is still running. I’m moving the verified newer candidate to exact-merge qualification. [885-test results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46619070647) · [Fresh-host result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46622343008)
+
+--- Message 0566 | 2026-12-01T10:14:57.123Z | Codex | commentary ---
+
+PR #94 is merged, and I verified that its application and test tree matches the passing 885-test candidate. The exact merge is now building for fresh qualification. Five additional checks for mask placement, Collage relink, and batch resume passed on both Android versions in separate staging. [PR #94](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/94) · [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46624536274) · [Focused staging results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46622408133)
+
+One correction on the PR #93 fresh-host check. The emulator recovered from its early offline event. Instrumentation then exited without reporting a test result. That run provides no app pass or failure evidence. [Launch trace](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46622343008/job/142555246684)
+
+--- Message 0567 | 2026-12-01T10:28:14.802Z | Codex | commentary ---
+
+PR #94’s exact build, JVM tests, and signing passed. Its twelve Android lanes are running. I also staged editable gradients for Pro Boolean paths and independent corrections for multiple Panorama shots. The first focused build caught a missing test import, which is fixed in the run now underway. [Exact PR #94 run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46624536274) · [New focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46626647192)
+
+--- Message 0568 | 2026-12-01T10:38:24.869Z | Codex | commentary ---
+
+One Android 10 lane on the exact PR #94 merge failed. An inherited Pro Fill test tapped the canvas and timed out waiting for confirmation. The receipt gives us the timeout, and I’m checking whether the canvas was ready to accept the tap. The six newer Boolean-gradient and Panorama checks passed on both Android versions. [Exact-merge failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46624536274/job/142565675394) · [New focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46626647192)
+
+--- Message 0569 | 2026-12-01T10:46:23.815Z | Codex | commentary ---
+
+PR #94 finished with all 885 tests passing on Android 15 and two mounted-test failures on Android 10. I recorded both failures and the exact receipts in the work ledger. The corrected tests wait for the editable Fill canvas and the mounted Develop Proof control before tapping. Their original assertions and time limits are intact. [Work ledger update](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/95) · [Corrected checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46629394867)
+
+--- Message 0570 | 2026-12-01T10:55:34.763Z | Codex | commentary ---
+
+Both corrected routes and their companion tests passed on Android 10 and Android 15. The full 890-test suite is now running on that same signed pair. The archived PR #93 trace also shows that the GIF write completed before a wrong-thread exception in the Compose test clock. The same GIF test passed on the exact PR #94 merge. [Corrected checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46629394867) · [Full suite](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46631372653) · [PR #93 trace](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46611264442/job/142520186267)
+
+--- Message 0571 | 2026-12-01T11:01:59.832Z | Codex | commentary ---
+
+One Android 10 emulator in the 890-test suite timed out during setup, before either APK was installed. I started one replay of that lane with the same signed files, test selection, and heap requirement. The other eleven lanes are continuing. [Full suite](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46631372653) · [Single-lane replay](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46632442520)
+
+--- Message 0572 | 2026-12-01T11:14:16.231Z | Codex | commentary ---
+
+The 890-test run also surfaced a GIF test teardown timeout after the second preview encoded. The receipt stops before provider copy and readback. I changed the fixture to detach its view before waiting for idle and to preserve any earlier exception. The test body and assertions are unchanged. [Failed receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46631372653/job/142586795581) · [Corrected GIF check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46634409438)
+
+--- Message 0573 | 2026-12-01T11:24:11.053Z | Codex | commentary ---
+
+The corrected GIF test passed on both Android versions, including provider copy and byte-for-byte readback. The Android 10 lane that failed during setup also passed all 182 tests on its single replay. The full 892-test suite is now running on the same signed pair used for the corrected GIF checks. [GIF checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46634409438) · [Android 10 replay](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46632442520) · [892-test suite](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46636041655)
+
+--- Message 0574 | 2026-12-01T11:45:53.135Z | Lance | user ---
+
+bruh... its been days now. come the fuck on. you better ot be circling or drifting. this is ridiculous. this shouldnt be taking this long
+
+
+--- Message 0575 | 2026-12-01T11:46:00.332Z | Codex | commentary ---
+
+I let too many rounds of changes accumulate while earlier qualification was still unresolved. That added rework. I’ve frozen the 892-test revision. Ten of twelve Android lanes passed at the last check, with no failures reported. I’m keeping the work on this revision through exact merge verification.
+
+--- Message 0576 | 2026-12-01T11:48:30.949Z | Codex | commentary ---
+
+The frozen candidate passed all 892 tests and all six process-recovery checks on both Android versions. I verified the result archives. PR #96 is open with that exact revision, and I’m moving it through the merge checks without adding features. [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46636041655) · [PR #96](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/96)
+
+--- Message 0577 | 2026-12-01T11:50:05.547Z | Codex | commentary ---
+
+PR #96 merged at `5f5a9fc90dd7`. I verified that its application and test files match the passing candidate. The required exact-merge run is underway, with a fresh build and signing followed by Android 10 and Android 15 testing. [PR #96](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/96) · [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46640207885)
+
+--- Message 0578 | 2026-12-01T11:52:55.297Z | Codex | commentary ---
+
+The first exact-merge job stopped before building. I pinned its check to the candidate’s whole-repository hash, which excludes the intervening ledger update. I corrected the pin to the merged revision’s hash. The application and test files are identical. [Corrected run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46640671322)
+
+--- Message 0579 | 2026-12-01T12:06:23.521Z | Lance | user ---
+
+just safe halt pls
+
+
+--- Message 0580 | 2026-12-01T12:06:34.170Z | Codex | commentary ---
+
+I’m stopping engineering work now and saving one GitHub checkpoint so you can resume directly. The already-started PR #96 qualification can finish unattended.
+
+--- Message 0581 | 2026-12-01T12:07:33.674Z | Codex | final ---
+
+**Safe halt complete.** Engineering and polling have stopped. I saved the [GitHub resume checkpoint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/cc75bdaa3b8c6aa8fa9512fec4b1d2822a095c/docs/coordination/CODEX_SAFE_HALT_PR96.md) on a separate branch.
+
+`main` is frozen at PR #96, `5f5a9fc90dd7`. Its candidate passed **892/892 tests on both Android versions**. The [corrected exact-merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46640671322) was still running at the halt and will finish unattended.
+
+When you say **resume**, I’ll check that run’s result first.
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:85-85|note=[repository custody and live state verification]
+MEMORY.md:91-91|note=[historical successor context]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+--- Message 0582 | 2026-12-01T21:23:42.364Z | Lance | user ---
+
+resume
+
+
+--- Message 0583 | 2026-12-01T21:23:47.892Z | Codex | commentary ---
+
+I’ll check the existing PR #96 qualification first, as recorded in the safe-halt checkpoint.
+
+--- Message 0584 | 2026-12-01T21:24:45.666Z | Lance | user ---
+
+pls be sure to be efficient. do not circle, do not drift. do not do extra work, espeically if there are shortcuts that get the same job done efficiently.
+
+
+--- Message 0585 | 2026-12-01T21:24:49.848Z | Codex | commentary ---
+
+GitHub reports the exact PR #96 run passed. I’ll verify its existing signed receipts and update the ledger in one documentation change. That uses the completed run and avoids another build. [Exact qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46640671322)
+
+--- Message 0586 | 2026-12-01T21:29:07.650Z | Codex | commentary ---
+
+PR #96 is verified at **892/892 on both Android versions**, plus all 12 external recovery checks. The ledger and evidence table are updated in docs-only PR #97. I’m grouping two remaining gaps into one focused test pass: Pro Color Range on larger originals and Regular Batch with mixed sRGB and Display P3 sources. [Qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46640671322) · [Ledger update](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/97)
+
+--- Message 0587 | 2026-12-01T21:46:21.140Z | Codex | commentary ---
+
+Both workflows passed on Android 10 and 15. Pro verified 3 MP Luminance selection through saved recall, reopen, and PNG export. Regular verified a mixed-profile batch through cold retry, with both originals protected. The 894-test candidate run is reusing those same signed APKs. [Focused tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46750486886) · [Full candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46752486103)
+
+--- Message 0588 | 2026-12-01T22:13:23.266Z | Codex | commentary ---
+
+Eleven of the twelve Android test shards have passed. One Android 15 shard is still running. I’m keeping the changes fixed until it finishes so the merge is based on the same tested revision.
+
+--- Message 0589 | 2026-12-01T22:18:23.223Z | Codex | commentary ---
+
+The candidate passed 894 tests on each Android version, plus six process-recovery checks per version. I merged PR #98 after confirming its tree matched the tested candidate. The exact merge gets one fresh build and qualification run. [PR #98](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/98)
+
+--- Message 0590 | 2026-12-01T22:47:45.180Z | Codex | commentary ---
+
+PR #98’s fresh merge build passed JVM, signing, and all 894 tests on both Android versions, plus the process-recovery checks. I’m recording that evidence and moving to the next Pro selection task. [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46758268120)
+
+--- Message 0591 | 2026-12-01T22:54:24.376Z | Codex | commentary ---
+
+The next Pro change and a Collage recovery fix have passed independent code review. The Collage fix keeps the frozen export available for retry when a provider can’t confirm the saved bytes. Regular TIFF batch export is in progress. I’ll qualify all three together with one build.
+
+--- Message 0592 | 2026-12-01T23:02:40.204Z | Codex | commentary ---
+
+The grouped build caught a Collage mistake I introduced. I made a verification method private, and two inherited Android tests still call it. I’ll restore its visibility and keep the new rule that Collage needs byte-for-byte readback before it clears a saved export. [Build log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46765187867/job/143063904368)
+
+--- Message 0593 | 2026-12-01T23:16:55.845Z | Codex | commentary ---
+
+All seven focused checks passed on Android 10 and 15, including large Pro refinement, Regular TIFF16 cold retry, and Collage recovery when a destination can’t confirm its bytes. The full candidate run is reusing those signed APKs. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46765997938)
+
+--- Message 0594 | 2026-12-01T23:39:23.583Z | Codex | commentary ---
+
+The full run caught two inherited Catalog tests still waiting for the old PNG-only label after TIFF was added. Android 10 also timed out during a Nikon export check. I’ve assigned the two issues separately and will preserve the failed run and its assertions. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46768229844)
+
+--- Message 0595 | 2026-12-01T23:53:00.292Z | Codex | commentary ---
+
+Both Catalog tests passed with the updated label. The Nikon export also passed on both Android versions with its original deadline and pixel checks. The earlier timeout remains recorded because its cause is still unconfirmed. The corrected full candidate is running. [Focused rerun](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46772425250)
+
+--- Message 0596 | 2026-12-02T00:10:14.854Z | Lance | user ---
+
+pls be sure to be efficient. do not circle, do not drift. do not do extra work, espeically if there are shortcuts that get the same job done efficiently.\
+\
+\
+\
+\
+\
+
+
+--- Message 0597 | 2026-12-02T00:10:17.278Z | Codex | commentary ---
+
+I’ll keep this to the current changes. The corrected candidate is reusing the signed APKs from the focused run. Once it passes, I’ll merge the tested revision, run the required exact-merge check once, and record the result in the existing ledger.
+
+--- Message 0598 | 2026-12-02T00:11:22.355Z | Lance | user ---
+
+if needed, remember to use subaents. you should ef have a subagent audit your work and the overall scope peridoically to make sure everything is going as planned and being properly done and no circling or drifting is occuring
+
+
+--- Message 0599 | 2026-12-02T00:11:27.071Z | Codex | commentary ---
+
+I’ll use one subagent for a checkpoint audit while CI runs. They’ll compare this batch and the next step against the handoff, and flag any duplicate work, scope drift, or missing evidence.
+
+--- Message 0600 | 2026-12-02T00:12:16.043Z | Codex | commentary ---
+
+The audit found two checks we could have caught earlier. I missed an inherited Collage test caller and left the Catalog label tests out of the first focused run. Both corrections passed focused testing. The auditor found no scope drift and confirmed the next step is to let this candidate finish.
+
+--- Message 0601 | 2026-12-02T00:21:20.023Z | Codex | commentary ---
+
+The corrected candidate passed all 896 tests and six process-recovery checks on each Android version. I merged PR #100 after confirming its tree matched the tested candidate. The fresh exact-merge qualification is now queued. [PR #100](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/100) · [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46773899732)
+
+--- Message 0602 | 2026-12-02T00:28:40.854Z | Codex | commentary ---
+
+The fresh build and signing passed. One Android 15 runner failed to connect to its emulator before any tests started. I’ll preserve that result and replay only the affected shard with the same signed APKs and test plan. [Emulator log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46778153936/job/143111465119)
+
+--- Message 0603 | 2026-12-02T00:46:49.693Z | Codex | commentary ---
+
+The exact-merge run also found one inherited Regular test that failed while scrolling to Saturation. That happened after the emulator started, so the boot replay won’t cover it. I’ve assigned the Regular failure for diagnosis and will keep PR #100’s qualification open until both results are accounted for. [Regular test log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46778153936/job/143111465156)
+
+--- Message 0604 | 2026-12-02T00:59:16.114Z | Codex | commentary ---
+
+The Saturation test passed on both Android versions after it waited for the enabled control before scrolling. PR #101 changes one test file. I merged it after focused verification and started one fresh full qualification of the exact merge, skipping a separate full premerge run for this test-only correction. [PR #101](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/101) · [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46782093945)
+
+--- Message 0605 | 2026-12-02T01:06:38.917Z | Codex | commentary ---
+
+The PR #101 build and signing passed. A different Android 15 runner hit the same connection refusal before instrumentation. I’ve started a replay of that shard alone using the original signed pair. The other eleven shards are continuing.
+
+--- Message 0606 | 2026-12-02T01:20:20.555Z | Codex | commentary ---
+
+The Android 10 shard that previously failed at Saturation passed on the exact PR #101 build. The Android 15 replay is still running. I’ll wait for the combined result before marking the merge qualified.
+
+--- Message 0607 | 2026-12-02T01:32:26.795Z | Codex | commentary ---
+
+PR #101 is fully qualified. The one-shard replay and eleven original shards together passed 896 tests and six process-recovery checks on each Android version. PR #102 records the result and preserves the failed runs. I’m moving to the next required Pro workflow. [Exact results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46784526515) · [Updated ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/102)
+
+--- Message 0608 | 2026-12-02T01:42:01.960Z | Codex | commentary ---
+
+The next two changes passed independent code review. Pro can use a saved geometric channel as a single operand for Add, Subtract, or Intersect. Regular can edit a Catalog Copyright Notice and transfer it through XMP. One focused build is checking both workflows and their nearest inherited tests.
+
+--- Message 0609 | 2026-12-02T01:52:11.259Z | Codex | commentary ---
+
+Android 10 passed all five focused checks. The Android 15 runner returned no test results, so I’ve restarted only that lane with the same signed APKs. The source and test cases are unchanged. [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46789285606)
+
+--- Message 0610 | 2026-12-02T01:57:46.666Z | Codex | commentary ---
+
+The Android 15 replay passed all five focused checks, matching Android 10. The full 898-test candidate run is using the same signed pair. [Replay results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46790614766)
+
+--- Message 0611 | 2026-12-02T02:24:30.606Z | Codex | commentary ---
+
+The candidate passed 898 tests and six process-recovery checks on each Android version. I verified that PR #103’s merged tree matches that candidate and started fresh qualification of the exact merge. [PR #103](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/103) · [Candidate results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46791356658)
+
+--- Message 0612 | 2026-12-02T02:34:17.705Z | Lance | user ---
+
+pls be sure to be efficient. do not circle, do not drift. do not do extra work, espeically if there are shortcuts that get the same job done efficiently.\
+\
+\
+\
+\
+\
+
+
+--- Message 0613 | 2026-12-02T02:34:21.072Z | Codex | commentary ---
+
+I’ll keep this checkpoint to one exact-merge run and one ledger update. PR #103’s candidate passed all 898 tests per Android version, and the fresh merge build passed JVM, assembly, and signing. Its Android shards are running. [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46794792312)
+

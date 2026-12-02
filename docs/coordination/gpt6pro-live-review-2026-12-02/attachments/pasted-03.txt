@@ -1,0 +1,201 @@
+**Not yet. I found two concrete U1 defects that should be corrected before your next phone run.** The existing qualification results are valid, and the blend repair is supported by substantial evidence. The remaining problems are in linked Pro tool activation and cleanup after failed project opens.
+
+**I completed the review, created the correction handoff, updated the active instructions, and merged everything through [PR #48](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/48).**
+
+Verified documentation merge on `main`:
+
+`b2ecc80481d10ee47097037d6616199e50bf4be7`
+
+No application source, tests, build configuration, or CI was changed. I did not rebuild the APK or rerun the application suites.
+
+## 1. Pro still has a path that opens tools with an unresponsive canvas
+
+**Severity: P2 — medium.**
+
+This occurs after a composition has acquired a linked Regular edit:
+
+1. Bring Pro work into Regular.
+2. Make a Regular edit and bring it back to Pro.
+3. In Pro’s **Layers** panel, choose **Select / mask** or **Clone / repair**.
+4. Follow the displayed selection or retouch instructions.
+
+The shortcut changes the tool panel, but leaves the canvas in finished-output preview. That state disables its gesture handling. Consequently, the selection or retouch panel appears ready while its canvas does nothing.
+
+The normal **Tools** chooser performs the additional transition needed to activate native editing. These two shortcuts bypass it. The code establishes that mismatch directly: [shortcut callbacks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1743-L1750), [normal tool transition](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L313-L326), and [canvas disabling](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1562-L1571).
+
+**The prescribed fix is small:** route both shortcuts through the existing guarded tool transition. Preserve the native layers, Regular finishes, selected target, history, and busy-operation protections.
+
+Codex must test the **actual Layers shortcuts** with real pointer input, then create a mask or retouch mark. Selecting the same tool through the ordinary Tools menu would miss this defect.
+
+This is directly relevant to your original complaint: an enabled control must lead to a usable tool.
+
+## 2. Failed linked-project opens retain temporary document state
+
+**Severity: P2 — medium.**
+
+A linked project Open first prepares its native working state, then loads the associated photo. If that photo is unavailable, unreadable, or cannot be allocated, some failure paths return without releasing the prepared state.
+
+The store retains that preparation through a strong reference. This includes the document and history graph, and it protects the associated manifest from collection. Repeated failed opens can therefore accumulate retained memory and storage until the process exits. The per-operation memory limit does not bound that accumulated state. [Failed preparation path](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1286-L1310) · [Stage retention and collection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt#L423-L442).
+
+Related cleanup gaps exist in failed or canceled **Working draft Open** and **Regular linked-project Open**. Successful acknowledgement already releases its handles correctly; the correction concerns unsuccessful exits. [Working draft path](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1337-L1367) · [Regular linked Open](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L2388-L2399).
+
+**The prescribed fix:** give each prepared object an explicit lifetime and release that operation’s objects on failure, cancellation, stale results, and completion. Saved projects, other drafts, and export retries must keep their own valid references.
+
+The instructions also cover cancellation while a suspended preparation result is being returned. Kotlin documents cancellation at that boundary, so merely adding cleanup after a successful assignment is insufficient coverage. [kotlinx.coroutines – Kotlin Programming Language](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/with-context.html?utm_source=chatgpt.com)
+
+**I have not observed an out-of-memory crash or lost project bytes.** The retained-resource defect is established by the source; Codex must now reproduce it with controlled failed Opens and prove that outstanding preparations return to their starting count.
+
+## 3. One additional Save scenario needs a controlled test
+
+I recorded a separate validation item for this sequence:
+
+- Start **Save current work** in the Pro→Regular switch dialog.
+- Cancel the switch while the save is still completing.
+- Let the save succeed.
+- Use ordinary Save again.
+
+The source suggests that the saved project can exist while the still-open Pro editor fails to retain its updated save binding or clean baseline. The host updates its session, while the child retains separate remembered state. Compose’s documented state behavior supports investigating that concern. [developer.android.com](https://developer.android.com/develop/ui/compose/state?utm_source=chatgpt.com)
+
+**Its runtime impact remains unconfirmed.** Codex is instructed to run one deterministic held-save test. If it passes, record the result and close the concern. If it fails, correct only the acknowledgement of the captured saved revision, while keeping newer edits dirty and respecting Cancel.
+
+The relevant source and exact test expectations are in [U1R-V1 in the committed review](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md#u1r-v1--finite-validation-item-canceled-inline-pro-save-acknowledgement).
+
+## What passed independent review
+
+I checked the downloaded raw receipts and APK bytes, alongside the implementation and changed tests.
+
+| Evidence | Independent result |
+|---|---|
+| Candidate and application merge | Identical complete application trees |
+| Candidate Android 10 and Android 15 | **303 unique cases each; zero failures, errors, or skips** |
+| Merged Android 10 and Android 15 | **303 unique cases each; zero failures, errors, or skips** |
+| Inherited inventory | **All 279 previous identities retained; 24 added** |
+| Separate process recovery | Different seed/reopen PIDs in all four lanes; both named project Opens and durable native-layer edits recorded |
+| JVM/build/signing | Successful results confirmed in the archived verification logs |
+| Merged handset APK | Correct size, SHA-256, binary manifest, v2 signature, and APK content digest |
+
+The evidence comes from the [candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45749303161), [merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847), their downloaded receipt archives, and the [merged handset artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847/artifacts/15085954966). Exact hashes and verification details are preserved in the [review’s evidence section](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md#independently-inspected-raw-qualification).
+
+The inspected implementation and tests support these completed repairs:
+
+- **All sixteen blend modes:** real pointer selection, correct target and history, per-mode named persistence and decoded PNG checks, plus a representative complete UI-to-file workflow.
+- **Repeated Regular↔Pro editing:** native layers and Regular finishes survive final Save from either workspace.
+- **Identical-PNG replay protection:** equal rendered pixels do not incorrectly imply an unchanged native parent.
+- **Delete and Reset:** their distinct ownership and history behavior is covered across the reviewed Pro, Collage, and GIF paths.
+- **Protected GIF provider copy:** the real held-copy test verifies that Delete cannot disrupt that write.
+- **R1.1:** raw listing, selected-open, migration, decode-count, and memory observations remain within the established limits.
+
+Those successes remain credited. The two findings identify uncovered paths; they do not justify restarting the application or replacing working systems. The full positive findings and their limits are in the [committed review](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md).
+
+## What is now in the repository
+
+| Document | Purpose |
+|---|---|
+| [Independent U1 review](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md) | Findings, exact code references, severity, triggers, impact, verified receipts, APK checks, and evidence limits |
+| [Codex U1 follow-up](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/CODEX_U1_FOLLOWUP_2026-11-26.md) | Finite repair instructions, file ownership, reproductions, regression requirements, and completion criteria |
+| [Updated workspace blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/WORKSPACE_UX_BLUEPRINT.md) | Consistent native-tool activation and explicit preparation ownership |
+| [Updated work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/WORK_LEDGER.md#next-engineering-action--u1-review-follow-up) | **U1 review follow-up first, remaining R1.2 afterward** |
+
+I also reconciled `AGENTS.md`, the README, product specification, roadmap, capability matrix, continuity document, and release gates.
+
+**All 77 capability rows are unchanged. The roadmap from R1 through its end is unchanged.** Three independent documentation-review scopes checked the work and approved the final documentation head. Two historical dispatch sentences were clarified so they cannot be mistaken for current instructions. [Merged PR and review record](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/48).
+
+B2/F03 GIF performance, RV5, broader device/accessibility checks, formal workspace locks, and release gates remain open. The small GIF fixtures do not resolve your reported wait. No C++ change, UI overhaul, new questionnaire, or unrelated repair campaign is included.
+
+## Copy this prompt to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+The independent U1 review and finite correction handoff are merged through PR #48:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/48
+
+Exact documentation merge:
+b2ecc80481d10ee47097037d6616199e50bf4be7
+
+Read BOTH documents IN FULL at that exact commit:
+
+1. Independent review, findings, source references, raw evidence and limits:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md
+
+2. Finite engineering continuation, file ownership, reproductions and exits:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/CODEX_U1_FOLLOWUP_2026-11-26.md
+
+Then read the reconciled AGENTS.md, PRODUCT_SPEC.md,
+WORKSPACE_UX_BLUEPRINT.md, WORK_LEDGER.md, GZ_ENGINEERING_ROADMAP.md,
+CAPABILITY_MATRIX.md, RELEASE_GATE.md and CONTINUITY.md.
+
+Compare live main with the supplied documentation commit and preserve
+newer authorized work. Reconcile actual applicable project-local
+instructions/routing notes in your environment to the current repository
+dispatch. Record real paths and refs; do not claim to modify unseen files
+or global instructions.
+
+The reviewed application remains PR #46 merge:
+e6321322526521ace13a45c231b25bb08f91c565
+GZ Editor Pro 0.12.14 Test / code 26 / phonetest.v26.
+
+Its recorded qualification remains credited: candidate and merge each
+passed 303/303 on API29 and API35, JVM/build/signing, and separate actual
+new-process recovery. All 279 inherited identities remain.
+
+The immediate task is the bounded U1 review follow-up:
+
+U1R-01 / P2:
+After linked Regular edits return to Pro, the Layers shortcuts
+“Select / mask” and “Clone / repair” change section without leaving
+finished-output preview. The displayed tool opens with an inert canvas.
+Reuse the guarded native-edit transition, preserving native layers,
+linked finishes, selected target, history and busy guards.
+Reproduce and verify using the actual Layers shortcuts and real gestures.
+
+U1R-02 / P2:
+Failed linked named-project and working-draft Opens abandon prepared
+native handles, retaining document/history graphs and protected manifests.
+Correct explicit acquisition/transfer/release ownership across helper and
+caller failures, stale results, cancellation and acquisition/result delivery.
+Preserve current work, named saves, unrelated drafts and export retries.
+Do not clear global stages or delete shared assets to hide the leak.
+
+U1R-V1 / finite validation:
+Run the documented held inline Pro Save → Cancel → successful publication
+test. Verify the completed save remains correctly acknowledged, ordinary
+Save reuses its target, Cancel retains the route, and newer edits stay dirty.
+If the test passes, record that and close the concern without production
+changes. If it fails, make only the demonstrated acknowledgement correction.
+
+U1R-N1 is an optional “Remove photo” wording correction, not a separate
+delivery hold or permission for Collage behavior changes.
+
+Assign one writer per shared file. Preserve the original failed evidence.
+Use targeted tests during development, then independently review the
+cumulative correction and qualify the final candidate and exact application
+merge with full JVM/build/signing and API29/API35 suites.
+
+Retain all 303 existing Android identities and meaningful assertions,
+all-mode blend evidence, equal-PNG/different-parent replay protection,
+mixed edits ending in Save from both modes, R1.1 limits, GIF assertions,
+export-retry custody, and the separate force-stop/new-PID lane with both
+named Opens and durable native-layer edits.
+
+Deliver one coherent corrected handset APK after those exits, with exact
+source/run/artifact identity, size, SHA-256, signature verification and a
+short focused phone script. Engineers own injected failures, cancellation,
+lease accounting and process-loss tests; do not ask Lance to repeat the
+complete already-passed handset script.
+
+Keep one active ledger and roadmap. All 77 families and required children
+remain. Remaining R1.2 follows this bounded correction. B2/F03, RV5,
+broader device checks and formal release gates remain explicit.
+No application rewrite, C++ change, new 25/50-question cycle, unrelated
+cleanup, scope reduction, or documentation-only APK rebuild.
+
+Proceed under the standing authorized branch/PR/review/verified-merge
+workflow without asking Lance to approve this same finite plan again.
+
+Upon completion, update the canonical records and give Lance a copy-ready
+return prompt for ChatGPT identifying the exact merged application and
+documentation commits, review dispositions, raw qualification runs and
+corrected APK. Request a focused independent review of these corrections
+and their evidence before the next handset recommendation.
+```

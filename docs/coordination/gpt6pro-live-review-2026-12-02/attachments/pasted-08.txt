@@ -1,0 +1,133 @@
+**Done. The new Pro blueprint and Codex handoff are merged into `main` through [PR #66](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/66).** I verified the merged files at commit **`7f1570f573d60eb0392641a91e95174dc1312381`**.
+
+**Pro is now the immediate engineering priority.** The repository instructions carry Codex from the reported usability problems into the substantial unfinished professional features.
+
+### The documents are in the repository
+
+| Document | What it contains |
+| --- | --- |
+| [**Pro workspace blueprint**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/PRO_WORKSPACE_BLUEPRINT.md) | The detailed UI, shape manipulation, layer-property, masking, architecture and verification contracts, plus the complete mapping of all sixteen Pro families. |
+| [**Owner feedback and source findings**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) | Your requirements, what the four screenshots establish, exact implementation references and the remaining evidence boundaries. |
+| [**Codex engineering handoff**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) | The exact baseline, first engineering package, file ownership, required tests, continuation order and authority to keep working. |
+
+I also reconciled `AGENTS.md`, README, the product specification, shared UI blueprint, roadmap, capability matrix, release gates, continuity and ledger. The stale front-page qualification hold and automatic “finish Regular R1.2 next” directions are corrected. **This delivery changes documentation; Codex’s next job is implementing the application changes.** [Merged changes](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/66/files)
+
+## What I found
+
+### 1. The shape problem has a concrete implementation cause
+
+Adding a Shape layer opens its **Style** panel. Canvas dragging changes position only when **Transform** is active. The newly created shape also lacks the selection bounds in that initial Style context.
+
+The existing test verified that the shape was created, then switched away—it never attempted the immediate drag you tried. That left a real user workflow uncovered. [Exact source findings](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#o28-s1--new-shape-enters-a-non-moving-interaction)
+
+The new requirement is explicit: **add a shape, see it selected, and immediately move it.** The first package also requires usable resize and rotation handles, precise values, correct Undo/Redo and preservation through Save/Open and export. Simply changing the default panel will not satisfy the complete exit.
+
+### 2. The opacity behavior needs an accurate explanation and a clearer interface
+
+In Photoshop/GIMP-style editing, **each layer has one blend mode and one opacity**. Changing the same layer from Hard Light to Lighten normally retains that layer’s opacity. Independently controlled contributions come from separate layers or separately implemented effects. [Photoshop](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/set-layer-opacity-and-blending-modes.html?utm_source=chatgpt.com)
+
+For example:
+
+| Selected layer | Blend mode | Layer opacity |
+| --- | --- | --- |
+| Layer A | Hard Light | 40% |
+| Layer B | Lighten | 75% |
+
+Selecting B must show **B’s 75%**. Returning to A must show **A’s 40%**. Editing either must leave the other unchanged.
+
+Our inspected model already stores those properties per layer. However, the interface exposes opacity in both **Transform** and **Blend**, and its presentation needs to make the selected target clearer. The blueprint requires one canonical editor showing **layer name/type, Blend mode and Layer opacity percentage**, with actual tests proving independence between layers. It also consolidates the redundant Restore Normal action into the mode selector. [Blend findings and correction contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#o28-s3--correct-layer-property-semantics-confusing-duplicate-editors)
+
+### 3. Sharing a header component did not fully align the UI
+
+I confirmed the extra Pro source-menu page. I also found that the optional Back button shifts the workspace selector, and Regular adds outer header padding that the other callers do not share. Those details explain why using the same component did not produce matching screen positions. [Header and menu findings](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#o28-s2--unnecessary-nested-source-menu-and-unequal-header-offsets)
+
+Codex now has concrete instructions to:
+
+- Put **New Photo** directly in Options.
+- Remove the unnecessary **New / Open media → Back to Options** page.
+- Keep **New Canvas** as its own legitimate Pro action.
+- Keep **Add Photo** distinct because it inserts a layer into the current composition.
+- Match the actual positions of Options, workspace selection, Undo/Redo, Tools and contextual controls.
+- Preserve the existing guarded navigation, dark styling and working workspace behavior.
+
+## The professional work that follows
+
+The first package must deliver this complete workflow:
+
+**New Photo → Add Shape → immediately move/resize/rotate → independently blend two layers → Undo/Redo → Save/Open → matching export.**
+
+After that, Codex is instructed to continue the existing professional program:
+
+| Stage | Required work |
+| --- | --- |
+| **Composition foundation** | Stable layer targets, groups, clipping, locks, multiselect, proper canvas-only documents and bounded compositing. |
+| **Selections and editable masks** | Clear content-versus-mask targeting, combined selections, reveal/conceal/partial mask painting, refinement, useful previews and preserved exported alpha. This receives early priority. |
+| **Precision and production tools** | Advanced transforms, editable vector paths, brush dynamics, source-safe retouching, ordered effects and declared layered interchange. |
+| **Subject & Background** | Conventional subject extraction, background replacement, difficult-edge refinement, bounded object removal and reversible reshaping/retexturing. |
+
+These remain real implementation obligations. **All sixteen Pro families are unfinished: seven PARTIAL and nine OPEN. All 77 application capability families remain intact.** The full existing R1–R11 child-requirement block was preserved unchanged. [Current roadmap and inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/CAPABILITY_MATRIX.md)
+
+Your **GIF functional phone result is recorded as passed** at the supplied check’s scope. The separate export-performance measurements remain tracked without sending you through that successful functional check again.
+
+Three independent document reviews cleared the final package. They also caught and helped resolve a cancellation ambiguity: **a late gesture cancellation must never restore an old document over newer work.** Codex’s tests must explicitly verify that protection.
+
+## Copy this into Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+The November 28 Pro-first blueprint and engineering handoff are merged through PR #66:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/66
+
+Exact documentation merge:
+7f1570f573d60eb0392641a91e95174dc1312381
+
+Read AGENTS.md at that commit, then read these THREE documents IN FULL:
+
+1. Professional Pro blueprint:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/PRO_WORKSPACE_BLUEPRINT.md
+
+2. Owner report, screenshot observations and exact source findings:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md
+
+3. Engineering execution handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md
+
+Read the reconciled PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, current WORK_LEDGER dispatch, GZ_ENGINEERING_ROADMAP, CAPABILITY_MATRIX, RELEASE_GATE and CONTINUITY. Compare live main with the supplied commit and preserve newer authorized work.
+
+Reconcile actual applicable project-local instructions and cached task notes to these repository contracts. Record the actual paths and committed references. Do not claim to edit unseen files or override higher-priority instructions. Keep engineering documents and handoffs in the repository.
+
+PRO IS NOW THE IMMEDIATE ENGINEERING PRIORITY.
+
+Latest qualified application:
+ed0f21af028090839135a39d5b502020d78d8b8f — PR #64.
+
+The delivered v27 handset APK remains PR #62:
+4114238397a2bb8c27a302082b68aec35eb0bdae.
+
+The owner reports the supplied focused GIF functional check works. Preserve that credit and existing repairs. B2/F03 quantitative performance, RV5, broader device evidence and formal acceptance remain separate.
+
+Begin implementing PRO-01 after the required read and instruction reconciliation:
+
+- Direct New Photo in the single Options surface. Remove the unnecessary source wrapper/Back to Options page. Preserve distinct New Canvas, Add Photo insertion and selected-image replacement.
+- Match actual common-control anchors and gutters. Reserve the context Back slot without introducing a fake Back action.
+- Add layer → Shape layer must immediately produce a visibly selected, draggable native object. Implement usable uniform resize/rotation handles and precise values for the supported transform model.
+- Provide one explicit selected-layer Blend mode / Layer opacity editor. Different layers retain independent values. Changing a layer’s blend mode preserves its opacity. Do not create opacity-per-mode caches. Consolidate duplicate opacity and Restore Normal controls.
+- Preserve target ownership, one-gesture history, cancellation, native persistence, linked Regular↔Pro work and independent export. A stale gesture callback must never overwrite a newer authoritative document/history.
+
+Complete the blueprint’s E01–E07 exits using actual taps/gestures, visible pixels, native state, Undo/Redo, named reopen, applicable new-process recovery and independently decoded output.
+
+Preserve all 313 inherited Android identities and substantive assertions, all sixteen blend values, existing numeric/fidelity/heap/schema limits and both recovery lanes. Map deliberately superseded UI routes without deleting their safety intent. Qualify the final candidate and exact application merge with JVM, build, signing, API29 and API35 evidence and independent technical review.
+
+Own diagnosis, implementation, attributable failure correction, necessary tests, review and verified merge. Do not send Lance back to GPT for every experiment, setup correction or routine engineering decision. Preserve failed evidence; do not retry unchanged failures until green or weaken gates.
+
+After PRO-01, continue the next unblocked R2–R4 Pro work. Prioritize useful editable selections and masks early in R3 once their actual dependencies are qualified. Bring forward necessary R1 work; do not require completion of all unrelated Regular/provider/all-workspace recovery before starting Pro. Keep those remaining obligations in the canonical ledger.
+
+PRO-01 is the first coherent deliverable, not completion of Pro. Preserve all 77 families and every required child, including groups, masks/channels, precision tools, retouch, effects, interchange and Subject & Background. No completion percentage or Photoshop-parity claim.
+
+Deliver one coherent qualified Pro APK and a short changed-behavior phone script when its package is ready. Continue independent authorized work while a specific handset observation is pending.
+
+Preserve the offline/no-runtime-AI product, existing workspace boundaries and release gates. Four explicit owner locks precede Video; all-five editing acceptance precedes final English/Spanish onboarding; finished app and Greenezone website precede Play Console; publication requires explicit owner approval.
+
+Proceed with engineering. Do not start another questionnaire, competing roadmap, whole-app rewrite or routine approval cycle.
+```
