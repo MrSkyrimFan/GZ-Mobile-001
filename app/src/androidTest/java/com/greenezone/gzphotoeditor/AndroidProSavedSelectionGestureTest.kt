@@ -1411,6 +1411,12 @@ class AndroidProSavedSelectionGestureTest {
         }
 
     @Test fun drawsOrderedRectanglesOnCombinedSavedCoverageAndReopensExactMask() =
+        verifyComposedShapes(useEllipseAndFreehand = false)
+
+    @Test fun drawsEllipseAndFreehandOnCombinedSavedCoverageAndReopensExactMask() =
+        verifyComposedShapes(useEllipseAndFreehand = true)
+
+    private fun verifyComposedShapes(useEllipseAndFreehand: Boolean) =
         withWork(useOwnedPngs = true) { work ->
             val original = bytes(work.photo)
             val size = ProPixelSize(EDGE, EDGE)
@@ -1456,11 +1462,26 @@ class AndroidProSavedSelectionGestureTest {
             tap("Recall", scroll = true)
             selectChannel("Soft right")
             tap("Subtract from selection", scroll = true)
-            waitText("Drag a rectangle to edit the combined selection.")
+            val freehandPath = listOf(.39f to .42f, .55f to .42f, .55f to .58f,
+                .47f to .58f, .47f to .49f, .39f to .49f)
+            if (useEllipseAndFreehand) tap("Ellipse", scroll = true)
             tap("Add", scroll = true)
             drawRectangle(.43f, .22f, .80f, .75f)
             tap("Subtract", scroll = true)
-            drawRectangle(.39f, .42f, .55f, .58f)
+            if (useEllipseAndFreehand) {
+                tap("Freehand", scroll = true)
+                canvas.performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    val points = freehandPath.map { (x, y) -> center + Offset((x - .5f) * edge, (y - .5f) * edge) }
+                    down(0, points.first())
+                    points.drop(1).forEach { point ->
+                        updatePointerTo(0, point)
+                        move()
+                    }
+                    up(0)
+                }
+                tap("Rectangle", scroll = true)
+            } else drawRectangle(.39f, .42f, .55f, .58f)
             tap("Intersect", scroll = true)
             drawRectangle(.65f, .65f, .69f, .69f)
             tap("Undo selection step", scroll = true)
@@ -1484,21 +1505,35 @@ class AndroidProSavedSelectionGestureTest {
             assertEquals(left.operations, recorded.selection.operations)
             assertEquals(feather, recorded.selection.refinement)
             assertEquals(right, steps.first().operand)
-            val rectangles = steps.drop(1).map {
+            val shapes = steps.drop(1).map {
                 assertNull(it.operand.refinement)
                 assertTrue(it.operand.coverageSteps.isEmpty())
                 val operation = it.operand.operations.single()
                 assertEquals(ProSelectionCombine.REPLACE, operation.mode)
-                operation.shape as ProSelectionShape.Rectangle
+                operation.shape
             }
-            val expectedBounds = listOf(listOf(.43, .22, .80, .75), listOf(.39, .42, .55, .58),
-                listOf(.10, .10, .86, .86))
-            for ((rectangle, bounds) in rectangles.zip(expectedBounds)) {
-                assertEquals(bounds[0], rectangle.left, .03)
-                assertEquals(bounds[1], rectangle.top, .03)
-                assertEquals(bounds[2], rectangle.right, .03)
-                assertEquals(bounds[3], rectangle.bottom, .03)
+            fun assertBounds(actual: List<Double>, expected: List<Double>) {
+                for ((observed, wanted) in actual.zip(expected)) assertEquals(wanted, observed, .03)
             }
+            fun assertRectangle(shape: ProSelectionShape, bounds: List<Double>) {
+                val rectangle = shape as ProSelectionShape.Rectangle
+                assertBounds(listOf(rectangle.left, rectangle.top, rectangle.right, rectangle.bottom), bounds)
+            }
+            if (useEllipseAndFreehand) {
+                val ellipse = shapes[0] as ProSelectionShape.Ellipse
+                assertBounds(listOf(ellipse.left, ellipse.top, ellipse.right, ellipse.bottom), listOf(.43, .22, .80, .75))
+                val lasso = shapes[1] as ProSelectionShape.Lasso
+                assertTrue(lasso.points.size in freehandPath.size..ProCompoundSelection.MAX_LASSO_POINTS)
+                for ((x, y) in freehandPath) {
+                    assertTrue("Freehand vertex near ($x,$y)", lasso.points.any {
+                        kotlin.math.abs(it.x - x) < .03 && kotlin.math.abs(it.y - y) < .03
+                    })
+                }
+            } else {
+                assertRectangle(shapes[0], listOf(.43, .22, .80, .75))
+                assertRectangle(shapes[1], listOf(.39, .42, .55, .58))
+            }
+            assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
             val wire = ProStore.encode(saved.document)
             assertEquals(86, JSONObject(wire).getInt("version"))
             assertEquals(saved.document, ProStore.decode(wire))
@@ -1533,21 +1568,43 @@ class AndroidProSavedSelectionGestureTest {
                 }
                 return (weight * 255 + 8) / 16
             }
-            fun rectangleAlpha(rect: ProSelectionShape.Rectangle, x: Int, y: Int): Int {
+            fun shapeAlpha(shape: ProSelectionShape, x: Int, y: Int): Int {
                 var count = 0
                 for (row in 0..7) for (column in 0..7) {
                     val u = (x + (2 * column + 1) / 16.0) / EDGE
                     val v = (y + (2 * row + 1) / 16.0) / EDGE
-                    if (u >= rect.left && u < rect.right && v >= rect.top && v < rect.bottom) count++
+                    val inside = when (shape) {
+                        is ProSelectionShape.Rectangle ->
+                            u >= shape.left && u < shape.right && v >= shape.top && v < shape.bottom
+                        is ProSelectionShape.Ellipse -> {
+                            val dx = (2 * u - shape.left - shape.right) / (shape.right - shape.left)
+                            val dy = (2 * v - shape.top - shape.bottom) / (shape.bottom - shape.top)
+                            val distance = dx * dx + dy * dy
+                            distance < 1.0 || (distance == 1.0 && dx < 0.0)
+                        }
+                        is ProSelectionShape.Lasso -> {
+                            // The fixture is a simple concave polygon, so an odd ray crossing means inside.
+                            var crossings = 0
+                            for (i in shape.points.indices) {
+                                val a = shape.points[i]
+                                val b = shape.points[(i + 1) % shape.points.size]
+                                if ((a.y > v) != (b.y > v) &&
+                                    u < a.x + (v - a.y) * (b.x - a.x) / (b.y - a.y)) crossings++
+                            }
+                            crossings % 2 == 1
+                        }
+                        is ProSelectionShape.Group -> error("Unexpected grouped manual operand")
+                    }
+                    if (inside) count++
                 }
                 return (count * 255 + 32) / 64
             }
             for (y in 0 until EDGE) for (x in 0 until EDGE) {
                 val composed = (initialAlpha(x, y, 8..31) - initialAlpha(x, y, 32..55)).coerceAtLeast(0)
-                val added = maxOf(composed, rectangleAlpha(rectangles[0], x, y))
-                val subtracted = (added - rectangleAlpha(rectangles[1], x, y)).coerceAtLeast(0)
-                val expected = minOf(subtracted, rectangleAlpha(rectangles[2], x, y))
-                assertEquals("Ordered rectangle coverage at ($x,$y)", expected, Color.alpha(png[y * EDGE + x]))
+                val added = maxOf(composed, shapeAlpha(shapes[0], x, y))
+                val subtracted = (added - shapeAlpha(shapes[1], x, y)).coerceAtLeast(0)
+                val expected = minOf(subtracted, shapeAlpha(shapes[2], x, y))
+                assertEquals("Ordered manual coverage at ($x,$y)", expected, Color.alpha(png[y * EDGE + x]))
             }
             assertEquals(127, Color.alpha(png[11 * EDGE + 31]))
             assertEquals(255, Color.alpha(png[20 * EDGE + 44]))
