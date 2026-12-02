@@ -177,13 +177,13 @@ internal fun VideoGifScreenContent(
     var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
     val savedName = custody.savedName
-    val editingAvailable = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
+    fun editingAvailable() = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
         framingOffer == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
-    val enabled = editingAvailable && !exporting
+    val enabled = editingAvailable() && !exporting
     val deleteUnavailable = when {
         clip == null && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
             "No active GIF work to delete."
-        !editingAvailable -> "Wait for the current operation to finish."
+        !editingAvailable() -> "Wait for the current operation to finish."
         else -> gifExport.deleteUnavailableReason(custody.identity.ownerId)
     }
     var dragStart by remember { mutableStateOf<GifProjectSnapshot?>(null) }
@@ -970,12 +970,23 @@ internal fun VideoGifScreenContent(
                                         val playhead = if (!playing && settledStill == (requestedStill to inspectedCaptionTick)) {
                                             schedule?.previewPart(requestedStill, inspectedCaptionTick)
                                         } else null
+                                        val captionOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
                                         GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L, enabled,
-                                            ownerId = custody.identity.ownerId, playhead = playhead,
+                                            ownerId = captionOwner.ownerId, playhead = playhead,
+                                            canCommit = {
+                                                tab == VideoGifTab.CAPTION && chromeVisible && !collapsed &&
+                                                    editingAvailable() && !gifExport.active &&
+                                                    !(gifExport.recoveryOpen && gifExport.request != null) &&
+                                                    !showMenu && !toolsMenuOpen && !showSaved && !showHelp &&
+                                                    outputPreview == null && custody.matches(captionOwner) &&
+                                                    custody.current === document
+                                            },
                                             onCommit = { next ->
-                                                if (custody.current === document) {
+                                                if (custody.matches(captionOwner) && custody.current === document) {
                                                     finishSlide()
-                                                    if (custody.current === document) commit(document.copy(timedCaptions = next))
+                                                    if (custody.matches(captionOwner) && custody.current === document) {
+                                                        commit(document.copy(timedCaptions = next))
+                                                    }
                                                 }
                                             },
                                             canInspectKey = { caption, key ->

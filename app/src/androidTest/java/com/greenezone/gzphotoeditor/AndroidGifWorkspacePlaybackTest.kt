@@ -24,7 +24,9 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -557,6 +559,60 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    // The playing platform Drawable can keep the Compose dialog's layout busy.
+    // Observe the active window without asking the animated layout to become idle.
+    @Suppress("DEPRECATION")
+    private fun visibleDialogBounds(label: String, action: Boolean = false): Rect? {
+        val automation = checkNotNull(instrument.uiAutomation)
+        val root = automation.rootInActiveWindow ?: return null
+
+        fun search(node: AccessibilityNodeInfo, clickableAncestor: Rect?): Rect? {
+            val bounds = Rect().also(node::getBoundsInScreen)
+            val visible = node.isVisibleToUser && !bounds.isEmpty
+            val clickableBounds = if (visible && node.isEnabled && node.isClickable) bounds
+                else clickableAncestor
+            val exactLabel = node.text?.toString() == label ||
+                node.contentDescription?.toString() == label
+            if (visible && exactLabel && (!action ||
+                    (clickableBounds != null && bounds.intersect(clickableBounds)))
+            ) return bounds
+
+            for (index in 0 until node.childCount) {
+                val child = node.getChild(index) ?: continue
+                try {
+                    search(child, clickableBounds)?.let { return it }
+                } finally {
+                    child.recycle()
+                }
+            }
+            return null
+        }
+
+        return try {
+            if (root.packageName?.toString() == context.packageName) search(root, null) else null
+        } finally {
+            root.recycle()
+        }
+    }
+
+    private fun tapDialogAction(label: String) {
+        val automation = checkNotNull(instrument.uiAutomation)
+        val bounds = requireNotNull(visibleDialogBounds(label, action = true)) {
+            "No visible, enabled dialog action: $label"
+        }
+        val downTime = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
+                bounds.exactCenterX(), bounds.exactCenterY(), 0)
+            try {
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                assertTrue("Could not touch $label", automation.injectInputEvent(event, true))
+            } finally {
+                event.recycle()
+            }
+        }
+    }
+
     @Test fun colorBarOrderChangesTheDecodedPreviewAndTheSameSavedGif() {
         val suffix = UUID.randomUUID().toString()
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
@@ -600,59 +656,6 @@ class AndroidGifWorkspacePlaybackTest {
                 rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
                 rule.onNode(action).performScrollTo().performClick()
             }
-            val automation = checkNotNull(instrument.uiAutomation)
-            // The playing platform Drawable can keep the Compose dialog's layout busy.
-            // Observe the active window without asking the animated layout to become idle.
-            @Suppress("DEPRECATION")
-            fun visibleDialogBounds(label: String, action: Boolean = false): Rect? {
-                val root = automation.rootInActiveWindow ?: return null
-
-                fun search(node: AccessibilityNodeInfo, clickableAncestor: Rect?): Rect? {
-                    val bounds = Rect().also(node::getBoundsInScreen)
-                    val visible = node.isVisibleToUser && !bounds.isEmpty
-                    val clickableBounds = if (visible && node.isEnabled && node.isClickable) bounds
-                        else clickableAncestor
-                    val exactLabel = node.text?.toString() == label ||
-                        node.contentDescription?.toString() == label
-                    if (visible && exactLabel && (!action ||
-                            (clickableBounds != null && bounds.intersect(clickableBounds)))
-                    ) return bounds
-
-                    for (index in 0 until node.childCount) {
-                        val child = node.getChild(index) ?: continue
-                        try {
-                            search(child, clickableBounds)?.let { return it }
-                        } finally {
-                            child.recycle()
-                        }
-                    }
-                    return null
-                }
-
-                return try {
-                    if (root.packageName?.toString() == context.packageName) search(root, null) else null
-                } finally {
-                    root.recycle()
-                }
-            }
-
-            fun tapDialogAction(label: String) {
-                val bounds = requireNotNull(visibleDialogBounds(label, action = true)) {
-                    "No visible, enabled dialog action: $label"
-                }
-                val downTime = SystemClock.uptimeMillis()
-                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-                    val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
-                        bounds.exactCenterX(), bounds.exactCenterY(), 0)
-                    try {
-                        event.source = InputDevice.SOURCE_TOUCHSCREEN
-                        assertTrue("Could not touch $label", automation.injectInputEvent(event, true))
-                    } finally {
-                        event.recycle()
-                    }
-                }
-            }
-
             fun stage(expected: GifDocument): ByteArray {
                 tab("Output colors")
                 rule.onNodeWithText("Preview encoded GIF", substring = false)
@@ -932,6 +935,258 @@ class AndroidGifWorkspacePlaybackTest {
             rule.waitUntil(25_000) {
                 rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
             }
+            assertArrayEquals(staged, bytes(destination))
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
+            GifStore.deleteProject(context, name)
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
+    @Test fun editableOverlayStackRetainsIndependentColorBarsAndSavesTheReopenedDecodedOrder() {
+        val suffix = UUID.randomUUID().toString()
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-overlay-stack-source-$suffix.gif", "image/gif") { out ->
+            val fixture = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, fixture) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val sentinel = byteArrayOf(17, 33, 49)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-overlay-stack-output-$suffix.gif", "image/gif") { it.write(sentinel) }
+        val name = "Overlay stack " + suffix.take(12)
+        val journal = PendingExportJournal(context.filesDir)
+        fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+        fun tab(label: String) {
+            val action = hasText(label, substring = false) and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(action).performScrollTo().performClick()
+        }
+
+        fun retainedClick(node: SemanticsNodeInteraction): () -> Boolean = requireNotNull(
+            node.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action
+        )
+
+        fun stage(expected: GifDocument): ByteArray {
+            tab("Output colors")
+            rule.onNodeWithText("Preview encoded GIF", substring = false)
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
+            assertArrayEquals(sentinel, bytes(destination))
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+            return File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+        }
+
+        fun verifyDecoded(bytes: ByteArray, goldInFront: Boolean) {
+            val metadata = GifSourceMetadata.read(bytes.inputStream(), "content://test/overlay-stack")
+            assertEquals(listOf(100, 50, 50, 50, 50, 100, 100, 50, 50), GifVideoMath.frameDelaysMs(metadata))
+            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            assertEquals(600, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(frame)
+            val cyan = GifCaptionTone.CYAN.color
+            val gold = GifCaptionTone.GOLD.color
+            try {
+                fun sample(at: Int, top: Int, center: Int, bottom: Int = center) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(at)
+                    movie.draw(canvas, 0f, 0f)
+                    val x = (frame.width * .16f).toInt()
+                    for ((height, want) in listOf(.16f to top, .5f to center, .84f to bottom)) {
+                        val actual = frame.getPixel(x, (frame.height * height).toInt())
+                        assertTrue("At ${at}ms, y=$height expected 0x${want.toUInt().toString(16)}, " +
+                            "decoded 0x${actual.toUInt().toString(16)}",
+                            kotlin.math.abs(Color.red(actual) - Color.red(want)) <= 24 &&
+                            kotlin.math.abs(Color.green(actual) - Color.green(want)) <= 24 &&
+                            kotlin.math.abs(Color.blue(actual) - Color.blue(want)) <= 24)
+                    }
+                }
+                sample(50, Color.RED, Color.RED)
+                sample(125, Color.WHITE, Color.RED)
+                sample(175, cyan, Color.RED)
+                sample(225, if (goldInFront) Color.WHITE else cyan, Color.GREEN)
+                sample(275, if (goldInFront) gold else cyan, Color.GREEN)
+                sample(350, gold, Color.GREEN, cyan)
+                sample(425, gold, Color.BLUE, cyan)
+                sample(525, Color.BLUE, Color.BLUE, cyan)
+                sample(575, Color.BLUE, Color.BLUE)
+            } finally {
+                frame.recycle()
+            }
+        }
+
+        try {
+            val sourceBytes = bytes(source)
+            val back = GifTimedCaption(UUID.randomUUID().toString(), "Hi", 0, 40, GifCaptionPlacement.TOP)
+            val front = GifTimedCaption(UUID.randomUUID().toString(), "Hi", 10, 40, GifCaptionPlacement.TOP,
+                frontTextLayer = true)
+            val goldKey = GifCaptionAppearanceKey(5, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+            val firstBar = GifTimedCaption(UUID.randomUUID().toString(), "", 20, 50, GifCaptionPlacement.TOP,
+                GifCaptionAppearanceKeys(listOf(goldKey)), GifTimedOverlayKind.COLOR_BAR, aboveCaption = true)
+            val legacy = GifTimedCaptions(listOf(back, front, firstBar))
+            val initial = VideoGifSource.document(context, source).copy(timedCaptions = legacy)
+            val oldWire = GifStore.encode(initial)
+            assertEquals(19, JSONObject(oldWire).getInt("version"))
+            assertEquals(oldWire, GifStore.encode(requireNotNull(GifStore.decode(oldWire))))
+
+            fun parts(track: GifTimedCaptions): List<GifCaptionSchedule.Part> {
+                val delays = listOf(200, 200, 200)
+                val schedule = GifCaptionSchedule(delays, track)
+                return delays.indices.flatMap(schedule::periodParts).map { part ->
+                    val layers = part.appearance?.layers?.map { appearance ->
+                        appearance.copy(caption = appearance.caption.copy(aboveCaption = false, frontTextLayer = false))
+                    }
+                    part.copy(appearance = layers?.let(::GifCaptionStack))
+                }
+            }
+            val behind = GifTimedCaptions(listOf(back, front, firstBar.copy(aboveCaption = false)))
+            assertEquals(listOf(firstBar.id, back.id, front.id), behind.enableStack().stackOrder)
+            assertEquals(parts(behind), parts(behind.enableStack()))
+
+            var latest = initial
+            var publishes = 0
+            show(initial, destination) {
+                latest = it
+                publishes++
+            }
+            waitFrame(1)
+            tab("Caption")
+            rule.onNodeWithTag("gif-enable-overlay-stack").performScrollTo().assertIsEnabled().performClick()
+            val adopted = requireNotNull(rule.runOnIdle { latest.timedCaptions })
+            assertEquals(listOf(back.id, front.id, firstBar.id), adopted.stackOrder)
+            assertEquals(parts(legacy), parts(adopted))
+
+            val addBar = rule.onNodeWithTag("gif-add-timed-color-bar")
+            val applyBar = rule.onNodeWithTag("gif-timed-caption-apply")
+            addBar.performScrollTo().assertIsEnabled().performClick()
+            val oldApply = retainedClick(applyBar.assertIsEnabled())
+            val cancelDraft = retainedClick(rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())))
+            rule.runOnIdle {
+                cancelDraft()
+                oldApply()
+                assertEquals(adopted, latest.timedCaptions)
+            }
+            addBar.performScrollTo().assertIsEnabled().performClick()
+            rule.runOnIdle {
+                oldApply()
+                assertEquals(adopted, latest.timedCaptions)
+            }
+            applyBar.assertIsDisplayed()
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.55")
+            rule.onNode(hasText("Top", substring = false) and hasAnyAncestor(isDialog()))
+                .performScrollTo().performClick()
+            for ((index, time) in listOf("0.05", "0.20").withIndex()) {
+                rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
+                rule.onNodeWithTag("gif-appearance-key-time-$index").performScrollTo().performTextReplacement(time)
+                rule.onNodeWithTag("gif-key-tone-$index-CYAN").performScrollTo().performClick()
+            }
+            rule.onNodeWithTag("gif-key-1-BOTTOM").performScrollTo().performTouchInput { click() }
+            applyBar.assertIsEnabled().performClick()
+            val authored = rule.runOnIdle { latest }
+            val authoredTrack = requireNotNull(authored.timedCaptions)
+            val secondBar = authoredTrack.items.single { cue -> adopted.items.none { it.id == cue.id } }
+            val secondKeys = GifCaptionAppearanceKeys(listOf(
+                GifCaptionAppearanceKey(5, GifCaptionPlacement.TOP, GifCaptionTone.CYAN),
+                GifCaptionAppearanceKey(20, GifCaptionPlacement.BOTTOM, GifCaptionTone.CYAN)
+            ))
+            assertEquals(GifTimedCaption(secondBar.id, "", 10, 55, GifCaptionPlacement.TOP,
+                secondKeys, GifTimedOverlayKind.COLOR_BAR), secondBar)
+            assertEquals(adopted.items, authoredTrack.items.filterNot { it.id == secondBar.id })
+            assertEquals(listOf(back.id, front.id, firstBar.id, secondBar.id), authoredTrack.stackOrder)
+
+            val firstBarRow = rule.onNodeWithTag("gif-select-overlay-${firstBar.id}")
+            val secondBarRow = rule.onNodeWithTag("gif-select-overlay-${secondBar.id}")
+            val moveForward = rule.onNodeWithTag("gif-move-overlay-forward")
+            firstBarRow.performScrollTo().assertIsEnabled().performClick()
+            val firstMove = retainedClick(moveForward.performScrollTo().assertIsEnabled())
+            val selectSecondBar = retainedClick(secondBarRow)
+            val selectFirstBar = retainedClick(firstBarRow)
+            rule.runOnIdle {
+                selectSecondBar()
+                firstMove()
+                assertEquals(authored, latest)
+                selectFirstBar()
+                firstMove()
+                assertEquals(authored, latest)
+            }
+
+            val leaveDeckMove = retainedClick(moveForward.performScrollTo().assertIsEnabled())
+            val outputTab = hasText("Output colors", substring = false) and isEnabled() and hasClickAction()
+            val leaveCaption = retainedClick(rule.onNode(outputTab).performScrollTo())
+            rule.runOnIdle {
+                leaveCaption()
+                leaveDeckMove()
+                assertEquals(authored, latest)
+            }
+            val beforeMove = stage(authored)
+            verifyDecoded(beforeMove, goldInFront = false)
+            tapDialogAction("Close preview")
+            rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null }
+            tab("Caption")
+            firstBarRow.performScrollTo().assertIsEnabled().performClick()
+            rule.runOnIdle {
+                leaveDeckMove()
+                assertEquals(authored, latest)
+            }
+            moveForward.performScrollTo().assertIsEnabled().performClick()
+            val reorderedTrack = GifTimedCaptions(authoredTrack.items, listOf(back.id, front.id, secondBar.id, firstBar.id))
+            val reordered = authored.copy(timedCaptions = reorderedTrack)
+            assertEquals(reordered, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            assertEquals(authored, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            assertEquals(reordered, rule.runOnIdle { latest })
+
+            val wire = GifStore.encode(reordered)
+            assertEquals(20, JSONObject(wire).getInt("version"))
+            assertEquals(reordered, GifStore.decode(wire))
+            assertEquals(reordered, GifStore.decodeRecovery(GifStore.encodeRecovery(reordered)))
+            assertEquals(wire, GifStore.encode(requireNotNull(GifStore.decode(wire))))
+            assertEquals(oldWire, GifStore.encode(initial))
+            assertNull(GifStore.decode(JSONObject(wire).put("version", 19).toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply { remove("timedOverlayOrder") }.toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply {
+                getJSONArray("timedOverlayOrder").put(0, firstBar.id)
+            }.toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply {
+                val keys = getJSONArray("timedCaptions").getJSONObject(reorderedTrack.items.indexOf(secondBar))
+                    .getJSONArray("appearanceKeys")
+                keys.getJSONObject(1).put("offset", secondKeys.items[0].offset)
+            }.toString()))
+
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { GifStore.loadNamed(context, name)?.content == reordered }
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val beforeOpen = rule.runOnIdle { publishes }
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Open project…", substring = false).performClick()
+            rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == reordered } }
+            waitFrame(1)
+            tab("Caption")
+            rule.onNodeWithTag("gif-select-overlay-${firstBar.id}").performScrollTo().assertIsDisplayed()
+
+            val staged = stage(reordered)
+            verifyDecoded(staged, goldInFront = true)
+            tapDialogAction("Save this GIF")
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
             assertArrayEquals(staged, bytes(destination))
             assertArrayEquals(sourceBytes, bytes(source))
         } finally {

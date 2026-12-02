@@ -17,6 +17,7 @@ object GifStore {
     private const val TIMED_OVERLAP_VERSION = 17
     private const val TIMED_STACKING_VERSION = 18
     private const val TIMED_TEXT_LAYER_VERSION = 19
+    private const val TIMED_OVERLAY_ORDER_VERSION = 20
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -40,6 +41,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.timedCaptions?.stackOrder != null -> TIMED_OVERLAY_ORDER_VERSION
                 doc.timedCaptions?.items?.any { it.frontTextLayer } == true -> TIMED_TEXT_LAYER_VERSION
                 doc.timedCaptions?.items?.any { it.aboveCaption } == true -> TIMED_STACKING_VERSION
                 doc.timedCaptions?.hasOverlap == true -> TIMED_OVERLAP_VERSION
@@ -90,6 +92,7 @@ object GifStore {
                 })
             }
             doc.timedCaptions?.let { track ->
+                track.stackOrder?.let { put("timedOverlayOrder", JSONArray(it)) }
                 put("timedCaptions", JSONArray().also { captions ->
                     for (caption in track.items) {
                         captions.put(JSONObject().put("id", caption.id).put("text", caption.text)
@@ -149,7 +152,8 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..TIMED_TEXT_LAYER_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..TIMED_OVERLAY_ORDER_VERSION || (version < 6 && obj.has("photoTrack")) ||
+                ((version == TIMED_OVERLAY_ORDER_VERSION) != obj.has("timedOverlayOrder")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -240,6 +244,11 @@ object GifStore {
                         frame.get("holdMs") as Int, source)
                 })
             }
+            val stackOrder = if (version == TIMED_OVERLAY_ORDER_VERSION) {
+                val order = obj.getJSONArray("timedOverlayOrder")
+                require(order.length() in 1..GifTimedCaptions.LIMIT)
+                List(order.length()) { order.get(it) as String }
+            } else null
             val captions = if (version == 7 || (version >= 8 && obj.has("timedCaptions"))) {
                 val entries = obj.getJSONArray("timedCaptions")
                 require(entries.length() in 1..GifTimedCaptions.LIMIT)
@@ -284,8 +293,9 @@ object GifStore {
                         tick(entry.get("start")), tick(entry.get("end")),
                         GifCaptionPlacement.valueOf(entry.get("placement") as String), keys, kind,
                         aboveCaption, frontTextLayer)
-                })
+                }, stackOrder)
             } else null
+            if (stackOrder != null && captions == null) return null
             val encodingPalette = if (version == 9 || (version >= 10 && obj.has("encodingPalette"))) {
                 val values = obj.getJSONObject("encodingPalette")
                 val sharedTable = values.has("sharedTable")

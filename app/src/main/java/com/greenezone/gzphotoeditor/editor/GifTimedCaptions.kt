@@ -74,24 +74,60 @@ data class GifTimedCaption(
     }
 }
 
-class GifTimedCaptions(captions: List<GifTimedCaption>) {
+class GifTimedCaptions(captions: List<GifTimedCaption>, stackOrder: List<String>? = null) {
     val items: List<GifTimedCaption> = Collections.unmodifiableList(ArrayList(captions))
+
+    /** Stable cue IDs in paint order, from the source outward. Legacy tracks retain their original lanes. */
+    val stackOrder: List<String>? = stackOrder?.let { Collections.unmodifiableList(ArrayList(it)) }
 
     init {
         require(items.size in 1..LIMIT)
-        require(items.map { it.id }.toSet().size == items.size)
+        val ids = items.map { it.id }.toSet()
+        require(ids.size == items.size)
         require(items.zipWithNext().all { (left, right) -> left.start <= right.start })
-        for (layer in GifTimedOverlayLayer.entries) {
-            require(items.filter { it.layer == layer }.zipWithNext().all { (left, right) ->
-                left.end <= right.start
-            })
+        val order = this.stackOrder
+        if (order == null) {
+            for (layer in GifTimedOverlayLayer.entries) {
+                require(items.filter { it.layer == layer }.zipWithNext().all { (left, right) ->
+                    left.end <= right.start
+                })
+            }
+        } else {
+            require(order.size == items.size && order.toSet() == ids)
+            require(items.none { it.aboveCaption || it.frontTextLayer })
         }
     }
 
     val hasOverlap: Boolean get() = items.zipWithNext().any { (left, right) -> left.end > right.start }
 
-    override fun equals(other: Any?): Boolean = other is GifTimedCaptions && items == other.items
-    override fun hashCode(): Int = items.hashCode()
+    internal fun enableStack(): GifTimedCaptions {
+        if (stackOrder != null) return this
+        val order = items.sortedBy { cue ->
+            when (cue.layer) {
+                GifTimedOverlayLayer.COLOR_BAR -> if (cue.aboveCaption) 3 else 0
+                GifTimedOverlayLayer.BACK_CAPTION -> 1
+                GifTimedOverlayLayer.FRONT_CAPTION -> 2
+            }
+        }.map { it.id }
+        return GifTimedCaptions(items.map { it.copy(aboveCaption = false, frontTextLayer = false) }, order)
+    }
+
+    internal fun moveOverlay(id: String, towardFront: Boolean): GifTimedCaptions? {
+        val order = stackOrder ?: return null
+        val from = order.indexOf(id)
+        if (from < 0) return null
+        val to = from + (if (towardFront) 1 else -1)
+        if (to !in order.indices) return null
+        return GifTimedCaptions(items, order.toMutableList().apply {
+            this[from] = order[to]
+            this[to] = id
+        })
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is GifTimedCaptions && items == other.items && stackOrder == other.stackOrder
+
+    override fun hashCode(): Int = stackOrder?.let { 31 * items.hashCode() + it.hashCode() } ?: items.hashCode()
 
     companion object {
         const val LIMIT = 12
@@ -128,7 +164,7 @@ internal class GifCaptionSchedule(
     }
 
     private data class Event(val at: Long, val appearance: GifCaptionStack?)
-    private data class TrackEvent(val at: Long, val layer: GifTimedOverlayLayer, val appearance: GifCaptionPresentation?)
+    private data class TrackEvent(val at: Long, val slot: Int, val appearance: GifCaptionPresentation?)
 
     private val starts = LongArray(frameCount + 1).apply {
         for (index in 0 until frameCount) this[index + 1] = this[index] + toTicks(delayAt(index))
@@ -136,31 +172,38 @@ internal class GifCaptionSchedule(
     val duration: Long get() = starts.last()
 
     private val events: List<Event> = run {
+        val stackOrder = track?.stackOrder
+        val stackSlots = stackOrder?.withIndex()?.associate { (index, id) -> id to index }
         val requests = buildList {
             for (caption in track?.items.orEmpty()) {
-                add(TrackEvent(caption.start, caption.layer, GifCaptionPresentation(caption)))
+                val slot = stackSlots?.getValue(caption.id) ?: caption.layer.ordinal
+                add(TrackEvent(caption.start, slot, GifCaptionPresentation(caption)))
                 caption.appearanceKeys?.items?.forEach { key ->
-                    add(TrackEvent(caption.start + key.offset, caption.layer,
+                    add(TrackEvent(caption.start + key.offset, slot,
                         GifCaptionPresentation(caption, key.placement, key.tone)))
                 }
-                add(TrackEvent(caption.end, caption.layer, null))
+                add(TrackEvent(caption.end, slot, null))
             }
         }
-        val active = mutableMapOf<GifTimedOverlayLayer, GifCaptionPresentation?>()
+        val active = mutableMapOf<Int, GifCaptionPresentation?>()
         requests.sortedBy { it.at }.fold(mutableListOf<Event>()) { accumulated, requested ->
             val boundary = snap(requested.at)
             val last = accumulated.lastOrNull()
             val closeToLast = last != null && boundary - last.at == 1L &&
                 starts.binarySearch(boundary) < 0 && starts.binarySearch(last.at) < 0
             val effective = if (closeToLast) requireNotNull(last).at else boundary
-            active[requested.layer] = requested.appearance
-            val bar = active[GifTimedOverlayLayer.COLOR_BAR]
-            val layers = listOfNotNull(
-                bar?.takeUnless { it.caption.aboveCaption },
-                active[GifTimedOverlayLayer.BACK_CAPTION],
-                active[GifTimedOverlayLayer.FRONT_CAPTION],
-                bar?.takeIf { it.caption.aboveCaption }
-            )
+            active[requested.slot] = requested.appearance
+            val layers = if (stackOrder != null) {
+                stackOrder.indices.mapNotNull(active::get)
+            } else {
+                val bar = active[GifTimedOverlayLayer.COLOR_BAR.ordinal]
+                listOfNotNull(
+                    bar?.takeUnless { it.caption.aboveCaption },
+                    active[GifTimedOverlayLayer.BACK_CAPTION.ordinal],
+                    active[GifTimedOverlayLayer.FRONT_CAPTION.ordinal],
+                    bar?.takeIf { it.caption.aboveCaption }
+                )
+            }
             if (last?.at == effective) accumulated.removeAt(accumulated.lastIndex)
             accumulated.add(Event(effective, layers.takeIf { it.isNotEmpty() }?.let(::GifCaptionStack)))
             accumulated

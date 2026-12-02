@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +54,15 @@ private data class GifCaptionDraft(
     val placement: GifCaptionPlacement,
     val keys: List<GifCaptionKeyDraft> = emptyList(),
     val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
-    val inFront: Boolean = false
+    val inFront: Boolean = false,
+    val instance: Any = Any()
 )
+
+private class GifCaptionDeckMount {
+    var active = false
+}
+
+private class GifCaptionSelection(val cueId: String)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -64,16 +72,40 @@ internal fun GifTimedCaptionDeck(
     enabled: Boolean,
     ownerId: String,
     playhead: GifCaptionSchedule.Part?,
+    canCommit: () -> Boolean,
     onCommit: (GifTimedCaptions?) -> Unit,
     canInspectKey: (GifTimedCaption, GifCaptionAppearanceKey) -> Boolean,
     onInspect: (GifTimedCaption, GifCaptionAppearanceKey?) -> Unit
 ) {
     var draft by remember(ownerId, track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
+    var selection by remember(ownerId) { mutableStateOf<GifCaptionSelection?>(null) }
+    val mount = remember(ownerId, track, duration, enabled, draft != null) { GifCaptionDeckMount() }
+    DisposableEffect(mount) {
+        mount.active = true
+        onDispose { mount.active = false }
+    }
     val items = track?.items.orEmpty()
+    val stackOrder = track?.stackOrder
+    fun selectedOverlayId(target: GifCaptionSelection?): String? =
+        target?.cueId?.takeIf { stackOrder?.contains(it) == true } ?: stackOrder?.lastOrNull()
+
+    // A queued move belongs to its exact displayed selection, even if the same cue is selected again.
+    val displayedSelection = selection
+    val selectedId = selectedOverlayId(displayedSelection)
+    fun isActive() = mount.active && enabled && canCommit()
+    fun canActOnList() = isActive() && draft == null
+    fun moveOverlay(id: String, towardFront: Boolean) {
+        if (canActOnList() && selection === displayedSelection && id == selectedId) {
+            track?.moveOverlay(id, towardFront)?.let(onCommit)
+        }
+    }
+
     fun add(kind: GifTimedOverlayKind) {
+        if (!canActOnList()) return
         val end = duration.coerceAtMost(GifTimedCaption.MAX_TIME)
-        val after = items.lastOrNull { it.kind == kind && !it.frontTextLayer }
-            ?.end?.takeIf { it + 2 <= end } ?: 0L
+        val preferredStart = if (stackOrder != null) playhead?.start
+            else items.lastOrNull { it.kind == kind && !it.frontTextLayer }?.end
+        val after = preferredStart?.takeIf { it + 2 <= end } ?: 0L
         draft = GifCaptionDraft(UUID.randomUUID().toString(), "", seconds(after),
             seconds((after + 100).coerceAtMost(end)), GifCaptionPlacement.BOTTOM, kind = kind)
     }
@@ -86,14 +118,39 @@ internal fun GifTimedCaptionDeck(
         modifier = Modifier.testTag("gif-add-timed-color-bar")) {
         Text("Add timed color bar")
     }
-    for (item in items) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+    if (track != null && stackOrder == null) {
+        TextButton(enabled = enabled, onClick = {
+            if (canActOnList()) onCommit(track.enableStack())
+        }, modifier = Modifier.testTag("gif-enable-overlay-stack")) { Text("Edit overlay stack") }
+    }
+    if (stackOrder != null) {
+        Text("Front to back", modifier = Modifier.padding(horizontal = 10.dp))
+    }
+    val rows = stackOrder?.asReversed()?.map { id -> items.first { it.id == id } } ?: items
+    for (item in rows) key(item.id) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("gif-overlay-row-${item.id}"),
+            verticalAlignment = Alignment.CenterVertically) {
             val label = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "Color bar" else item.text
-            Text(label, maxLines = 1, modifier = Modifier.weight(1f))
+            if (stackOrder == null) {
+                Text(label, maxLines = 1, modifier = Modifier.weight(1f))
+            } else {
+                FilterChip(selected = selectedId == item.id, enabled = enabled,
+                    onClick = {
+                        if (canActOnList() && selectedOverlayId(selection) != item.id) {
+                            selection = GifCaptionSelection(item.id)
+                        }
+                    },
+                    modifier = Modifier.weight(1f).testTag("gif-select-overlay-${item.id}"),
+                    label = {
+                        val range = seconds(item.start) + "–" + seconds(item.end) + " s"
+                        Text("$label · $range", maxLines = 1)
+                    })
+            }
             TextButton(enabled = enabled && item.start < duration, onClick = { onInspect(item, null) }) {
                 Text("Preview")
             }
             TextButton(enabled = enabled, onClick = {
+                if (!canActOnList()) return@TextButton
                 draft = GifCaptionDraft(item.id, item.text, seconds(item.start), seconds(item.end), item.placement,
                     item.appearanceKeys?.items.orEmpty().map { appearance ->
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
@@ -101,8 +158,19 @@ internal fun GifTimedCaptionDeck(
                     }, item.kind, item.aboveCaption || item.frontTextLayer)
             }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
         }
+        if (stackOrder != null && item.id == selectedId) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(enabled = enabled && item.id != stackOrder.last(),
+                    onClick = { moveOverlay(item.id, towardFront = true) },
+                    modifier = Modifier.testTag("gif-move-overlay-forward")) { Text("Move forward") }
+                TextButton(enabled = enabled && item.id != stackOrder.first(),
+                    onClick = { moveOverlay(item.id, towardFront = false) },
+                    modifier = Modifier.testTag("gif-move-overlay-back")) { Text("Move back") }
+            }
+        }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp).testTag("gif-overlay-keys-${item.id}"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((index, appearance) in appearances.withIndex()) {
                     TextButton(enabled = enabled && canInspectKey(item, appearance),
@@ -115,6 +183,19 @@ internal fun GifTimedCaptionDeck(
         }
     }
     val current = draft ?: return
+    fun updateDraft(change: (GifCaptionDraft) -> GifCaptionDraft) {
+        val live = draft ?: return
+        if (isActive() && live.instance === current.instance) draft = change(live)
+    }
+    fun dismissDraft() {
+        if (draft?.instance === current.instance) draft = null
+    }
+    fun commitDraft(next: GifTimedCaptions?) {
+        if (!isActive() || draft !== current) return
+        draft = null
+        onCommit(next)
+    }
+
     val isBar = current.kind == GifTimedOverlayKind.COLOR_BAR
     val start = runCatching { parseSeconds(current.start) }.getOrNull()
     val end = runCatching { parseSeconds(current.end) }.getOrNull()
@@ -126,7 +207,8 @@ internal fun GifTimedCaptionDeck(
     val cue = runCatching {
         GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
             current.placement, keys.getOrThrow(), current.kind,
-            aboveCaption = isBar && current.inFront, frontTextLayer = !isBar && current.inFront)
+            aboveCaption = stackOrder == null && isBar && current.inFront,
+            frontTextLayer = stackOrder == null && !isBar && current.inFront)
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
@@ -138,7 +220,7 @@ internal fun GifTimedCaptionDeck(
         item.id != current.id && item.kind == GifTimedOverlayKind.TEXT &&
             maxOf(start, item.start) < minOf(end, item.end)
     } else emptyList()
-    val swapWith = if (previous != null && previous.frontTextLayer != current.inFront) {
+    val swapWith = if (stackOrder == null && previous != null && previous.frontTextLayer != current.inFront) {
         overlappingText.singleOrNull { it.frontTextLayer == current.inFront }
     } else null
     val next = cue?.let { authored ->
@@ -150,14 +232,15 @@ internal fun GifTimedCaptionDeck(
                     else -> item
                 }
             } else items + authored
-            GifTimedCaptions(updated.sortedBy { it.start })
+            val order = if (removing) stackOrder else stackOrder?.plus(authored.id)
+            GifTimedCaptions(updated.sortedBy { it.start }, order)
         }.getOrNull()
     }
     val overlapsCaption = isBar && start != null && end != null && items.any { item ->
         item.kind == GifTimedOverlayKind.TEXT && maxOf(start, item.start) < minOf(end, item.end, duration)
     }
     AlertDialog(
-        onDismissRequest = { draft = null },
+        onDismissRequest = ::dismissDraft,
         title = { Text(when {
             isBar && removing -> "Edit timed color bar"
             isBar -> "Timed color bar"
@@ -170,15 +253,17 @@ internal fun GifTimedCaptionDeck(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (!isBar) {
-                    OutlinedTextField(current.text, { draft = current.copy(text = it.take(GifTimedCaption.MAX_TEXT)) },
+                    OutlinedTextField(current.text, { value ->
+                        updateDraft { it.copy(text = value.take(GifTimedCaption.MAX_TEXT)) }
+                    },
                         modifier = Modifier.fillMaxWidth().testTag("gif-timed-caption-text"),
                         singleLine = true, label = { Text("Caption text") })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(current.start, { draft = current.copy(start = it.take(9)) },
+                    OutlinedTextField(current.start, { value -> updateDraft { it.copy(start = value.take(9)) } },
                         modifier = Modifier.weight(1f).testTag("gif-timed-caption-start"),
                         singleLine = true, label = { Text("Start (s)") })
-                    OutlinedTextField(current.end, { draft = current.copy(end = it.take(9)) },
+                    OutlinedTextField(current.end, { value -> updateDraft { it.copy(end = value.take(9)) } },
                         modifier = Modifier.weight(1f).testTag("gif-timed-caption-end"),
                         singleLine = true, label = { Text("End (s)") })
                 }
@@ -186,25 +271,22 @@ internal fun GifTimedCaptionDeck(
                 val frameEnd = playhead?.let { it.start + it.delay }?.takeIf { it in 2..GifTimedCaption.MAX_TIME }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(enabled = enabled && frameStart != null, onClick = {
-                        frameStart?.let { draft = draft?.copy(start = seconds(it)) }
+                        frameStart?.let { tick -> updateDraft { it.copy(start = seconds(tick)) } }
                     }) { Text("Use frame start") }
                     TextButton(enabled = enabled && frameEnd != null, onClick = {
-                        frameEnd?.let { draft = draft?.copy(end = seconds(it)) }
+                        frameEnd?.let { tick -> updateDraft { it.copy(end = seconds(tick)) } }
                     }) { Text("Use frame end") }
                 }
-                GifCaptionPlacementPicker(current.placement, enabled) {
-                    draft = current.copy(placement = it)
+                GifCaptionPlacementPicker(current.placement, enabled) { placement ->
+                    updateDraft { it.copy(placement = placement) }
                 }
                 val showBarOrder = isBar && removing && (overlapsCaption || current.inFront)
                 val showTextOrder = !isBar && (overlappingText.isNotEmpty() || current.inFront)
-                if (showBarOrder || showTextOrder) {
+                if (stackOrder == null && (showBarOrder || showTextOrder)) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (front in listOf(false, true)) {
                             FilterChip(selected = current.inFront == front, enabled = enabled,
-                                onClick = {
-                                    val live = draft
-                                    if (live?.id == current.id) draft = live.copy(inFront = front)
-                                },
+                                onClick = { updateDraft { it.copy(inFront = front) } },
                                 label = { Text(when {
                                     isBar && front -> "In front of captions"
                                     isBar -> "Behind captions"
@@ -218,9 +300,9 @@ internal fun GifTimedCaptionDeck(
                 for ((index, appearance) in current.keys.withIndex()) key(appearance.id) {
                     Text("Appearance key ${index + 1}", style = MaterialTheme.typography.titleSmall)
                     fun update(change: (GifCaptionKeyDraft) -> GifCaptionKeyDraft) {
-                        val live = draft ?: return
-                        if (live.id != current.id) return
-                        draft = live.copy(keys = live.keys.map { if (it.id == appearance.id) change(it) else it })
+                        updateDraft { live ->
+                            live.copy(keys = live.keys.map { if (it.id == appearance.id) change(it) else it })
+                        }
                     }
                     OutlinedTextField(appearance.time,
                         { value -> update { it.copy(time = value.take(9)) } },
@@ -238,10 +320,7 @@ internal fun GifTimedCaptionDeck(
                         }
                     }
                     TextButton(enabled = enabled, onClick = {
-                        val live = draft
-                        if (live != null && live.id == current.id) {
-                            draft = live.copy(keys = live.keys.filterNot { it.id == appearance.id })
-                        }
+                        updateDraft { live -> live.copy(keys = live.keys.filterNot { it.id == appearance.id }) }
                     }) { Text("Remove key ${index + 1}") }
                 }
                 if (current.keys.isNotEmpty() && (keys.isFailure || keyOffsets.any { it > length - 2 })) {
@@ -251,34 +330,34 @@ internal fun GifTimedCaptionDeck(
                 }
                 TextButton(enabled = enabled && keys.isSuccess && newKey != null &&
                     current.keys.size < GifCaptionAppearanceKeys.LIMIT, onClick = {
-                    newKey?.let { offset ->
+                    if (isActive() && draft === current) newKey?.let { offset ->
                         draft = current.copy(keys = current.keys + GifCaptionKeyDraft(UUID.randomUUID().toString(),
                             seconds(offset), current.placement))
                     }
                 }, modifier = Modifier.testTag("gif-add-caption-appearance-key")) {
                     Text("Add appearance key")
                 }
-                if (cue != null && next == null) {
+                if (stackOrder == null && cue != null && next == null) {
                     Text(if (isBar) "Color bars must have separate time ranges."
                         else "Captions on the same layer must have separate time ranges.",
                         color = MaterialTheme.colorScheme.error)
                 }
                 if (removing) TextButton(enabled = enabled, onClick = {
                     val left = items.filterNot { it.id == current.id }
-                    onCommit(left.takeIf { it.isNotEmpty() }?.let(::GifTimedCaptions))
-                    draft = null
+                    commitDraft(left.takeIf { it.isNotEmpty() }?.let {
+                        GifTimedCaptions(it, stackOrder?.filterNot { id -> id == current.id })
+                    })
                 }) { Text(if (isBar) "Remove timed color bar" else "Remove timed caption") }
             }
         },
         confirmButton = {
             TextButton(enabled = enabled && next != null, onClick = {
-                next?.let(onCommit)
-                draft = null
+                next?.let(::commitDraft)
             }, modifier = Modifier.testTag("gif-timed-caption-apply")) {
                 Text(if (isBar) "Apply color bar" else "Apply caption")
             }
         },
-        dismissButton = { TextButton(onClick = { draft = null }) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = ::dismissDraft) { Text("Cancel") } }
     )
 }
 

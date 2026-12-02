@@ -1461,14 +1461,24 @@ private fun GifMakerRouteContent(
                                     inspected ?: it.previewPart(playbackPositions.indexOf(previewIndex))
                                 }
                             } else null
+                            val captionOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
                             GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L,
-                                enabled && document.frames.size >= 2, ownerId = custody.identity.ownerId,
+                                enabled && document.frames.size >= 2, ownerId = captionOwner.ownerId,
                                 playhead = playhead,
-                                onCommit = {
-                                    if (custody.current === document) {
+                                canCommit = {
+                                    tool == GifTool.CAPTIONS && chromeVisible && toolsExpanded &&
+                                        editingAvailable() && !gifExport.active &&
+                                        !(gifExport.recoveryOpen && gifExport.request != null) &&
+                                        !menuExpanded && !toolsMenuOpen && !projectsOpen && !helpOpen &&
+                                        outputPreview == null && custody.matches(captionOwner) && custody.current === document
+                                },
+                                onCommit = { next ->
+                                    if (custody.matches(captionOwner) && custody.current === document) {
                                         playing = false
                                         finishPhotoTiming()
-                                        if (custody.current === document) commit(document.copy(timedCaptions = it))
+                                        if (custody.matches(captionOwner) && custody.current === document) {
+                                            commit(document.copy(timedCaptions = next))
+                                        }
                                     }
                                 },
                                 canInspectKey = { caption, key -> timed?.partForKey(caption, key) != null },
