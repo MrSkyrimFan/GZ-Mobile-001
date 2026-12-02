@@ -46,11 +46,26 @@ internal object ProCompoundMaskRaster {
     fun groupMaskPreview(
         mask: ProGroupMask, width: Int, height: Int, overlay: Boolean, checkActive: () -> Unit
     ): Bitmap {
+        val sampler = requireNotNull(mask.samplerFor(mask.groupId, ProPixelSize(width, height), checkActive))
+        return maskPreview(width, height, overlay, checkActive, sampler::fill)
+    }
+
+    fun linkedMaskPreview(
+        layer: ProLayer, width: Int, height: Int, overlay: Boolean, checkActive: () -> Unit
+    ): Bitmap {
+        val mask = requireNotNull(layer.compoundMask)
+        val projection = requireNotNull(mask.projectionFor(layer, width, height))
+        return maskPreview(width, height, overlay, checkActive, mask.selection.coverageSampler(projection))
+    }
+
+    private fun maskPreview(
+        width: Int, height: Int, overlay: Boolean, checkActive: () -> Unit,
+        fill: (ProSelectionTile, ByteArray, () -> Unit) -> Unit
+    ): Bitmap {
         val result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
-            val sampler = requireNotNull(mask.samplerFor(mask.groupId, ProPixelSize(width, height), checkActive))
             val view = if (overlay) Presentation.MASK_OVERLAY else Presentation.MASK_ONLY
-            draw(Canvas(result), Rect(0, 0, width, height), view, checkActive, sampler::fill)
+            draw(Canvas(result), Rect(0, 0, width, height), view, checkActive, fill)
             return result
         } catch (failure: Throwable) {
             result.recycle()

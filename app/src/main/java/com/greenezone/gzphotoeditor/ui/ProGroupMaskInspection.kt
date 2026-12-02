@@ -15,33 +15,36 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private data class GroupMaskInspectionFrame(
-    val mask: ProGroupMask,
-    val view: ProEditableMaskView,
-    val size: Pair<Int, Int>,
-    val bitmap: Bitmap
-)
+private class ProCoverageInspectionFrame(val owner: Any, val bitmap: Bitmap)
 
 /** This plane lives on the view's canvas only. An inspector never changes the rendered work. */
 @Composable
 internal fun rememberProGroupMaskInspection(
     mask: ProGroupMask?, view: ProEditableMaskView, size: Pair<Int, Int>, onUnavailable: () -> Unit
+): Bitmap? = rememberProCoverageInspection(
+    mask, view, size, ProCompoundMaskRaster::groupMaskPreview, onUnavailable
+)
+
+@Composable
+internal fun <T : Any> rememberProCoverageInspection(
+    target: T?, view: ProEditableMaskView, size: Pair<Int, Int>,
+    render: (T, Int, Int, Boolean, () -> Unit) -> Bitmap, onUnavailable: () -> Unit
 ): Bitmap? {
-    var frame by remember { mutableStateOf<GroupMaskInspectionFrame?>(null) }
-    LaunchedEffect(mask, view, size) {
-        if (mask == null || view == ProEditableMaskView.COMPOSITE) {
-            frame = null
-            return@LaunchedEffect
-        }
+    val owner = remember(target, view, size) { Any() }
+    var frame by remember { mutableStateOf<ProCoverageInspectionFrame?>(null) }
+    LaunchedEffect(owner) {
+        frame = null
+        if (target == null || view == ProEditableMaskView.COMPOSITE) return@LaunchedEffect
         var unowned: Bitmap? = null
         try {
             val rendered = withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
-                ProCompoundMaskRaster.groupMaskPreview(mask, size.first, size.second,
-                    overlay = view == ProEditableMaskView.OVERLAY) { job.ensureActive() }.also { unowned = it }
+                render(target, size.first, size.second, view == ProEditableMaskView.OVERLAY) {
+                    job.ensureActive()
+                }.also { unowned = it }
             }
             currentCoroutineContext().ensureActive()
-            frame = GroupMaskInspectionFrame(mask, view, size, rendered)
+            frame = ProCoverageInspectionFrame(owner, rendered)
             unowned = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -49,9 +52,12 @@ internal fun rememberProGroupMaskInspection(
             currentCoroutineContext().ensureActive()
             frame = null
             onUnavailable()
+        } catch (_: IllegalArgumentException) {
+            currentCoroutineContext().ensureActive()
+            onUnavailable()
         } finally {
             unowned?.recycle()
         }
     }
-    return frame?.takeIf { it.mask == mask && it.view == view && it.size == size }?.bitmap
+    return frame?.takeIf { it.owner === owner }?.bitmap
 }

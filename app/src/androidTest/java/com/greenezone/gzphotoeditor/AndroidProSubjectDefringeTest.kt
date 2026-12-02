@@ -25,10 +25,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
@@ -145,7 +150,18 @@ class AndroidProSubjectDefringeTest {
             rule.waitUntil(15_000) { live.value == edited }
 
             option("Save project")
-            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(name)
+            val projectName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            projectName.performTextInput(name)
+            val dialogView = (checkNotNull(projectName.fetchSemanticsNode().root) as ViewRootForTest).view
+            val ime = WindowInsetsCompat.Type.ime()
+            rule.runOnIdle {
+                val window = generateSequence(dialogView.parent) { it.parent }
+                    .filterIsInstance<DialogWindowProvider>().first().window
+                WindowCompat.getInsetsController(window, dialogView).hide(ime)
+            }
+            rule.waitUntil(5_000) {
+                rule.runOnUiThread { ViewCompat.getRootWindowInsets(dialogView)?.isVisible(ime) == false }
+            }
             rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
                 .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             waitText("Editable Pro project saved")

@@ -112,6 +112,7 @@ import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
+import com.greenezone.gzphotoeditor.editor.RegularFocusDevelop
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
@@ -4214,10 +4215,10 @@ fun PhotoEditorScreen(
                         val old = prior.regular ?: return@adopt false
                         val revised = stage.revisedRecipe ?: return@adopt false
                         val retained = source.recipe
-                        val previous = retained.manualRegion ?: return@adopt false
-                        if (prior.id != root.ref.id || old.precision != source.identity ||
-                            revised.inputs != retained.inputs || revised.crop != retained.crop ||
-                            revised.referenceSha256 != retained.referenceSha256 || revised.manualRegion == previous) return@adopt false
+                        if (!RegularFocusDevelop.canReviseRegion(retained) || prior.id != root.ref.id ||
+                            old.precision != source.identity || revised.inputs != retained.inputs ||
+                            revised.crop != retained.crop || revised.referenceSha256 != retained.referenceSha256 ||
+                            revised.manualRegion == retained.manualRegion) return@adopt false
                         val candidate = PhotoReplacement(stage.uri, edits = old.document,
                             precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stage, reblendPrior = prior)
                         focusMapToken = null

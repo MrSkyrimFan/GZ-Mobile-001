@@ -38,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundMask
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
@@ -517,13 +518,7 @@ class AndroidProSavedSelectionGestureTest {
         val finish = rule.onNodeWithTag("pro-polygon-finish")
         val vertexCount = rule.onNodeWithTag("pro-polygon-vertex-count")
         fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
-        fun vertex(x: Float, y: Float) {
-            val frame = viewport()
-            canvas.performTouchInput {
-                val edge = minOf(width, height) * frame.zoom
-                click(center + Offset((x - frame.x) * edge, (y - frame.y) * edge))
-            }
-        }
+        fun vertex(x: Float, y: Float) = tapPolygonVertex(x, y)
         tap("Polygon", scroll = true)
         vertexCount.assertTextEquals("0 vertices")
         finish.assertIsNotEnabled()
@@ -1411,12 +1406,17 @@ class AndroidProSavedSelectionGestureTest {
         }
 
     @Test fun drawsOrderedRectanglesOnCombinedSavedCoverageAndReopensExactMask() =
-        verifyComposedShapes(useEllipseAndFreehand = false)
+        verifyComposedShapes(ComposedGeometry.RECTANGLES)
 
     @Test fun drawsEllipseAndFreehandOnCombinedSavedCoverageAndReopensExactMask() =
-        verifyComposedShapes(useEllipseAndFreehand = true)
+        verifyComposedShapes(ComposedGeometry.ELLIPSE_AND_FREEHAND)
 
-    private fun verifyComposedShapes(useEllipseAndFreehand: Boolean) =
+    @Test fun drawsOrderedConcavePolygonsOnCombinedSavedCoverageAndReopensExactMask() =
+        verifyComposedShapes(ComposedGeometry.POLYGONS)
+
+    private enum class ComposedGeometry { RECTANGLES, ELLIPSE_AND_FREEHAND, POLYGONS }
+
+    private fun verifyComposedShapes(geometry: ComposedGeometry) =
         withWork(useOwnedPngs = true) { work ->
             val original = bytes(work.photo)
             val size = ProPixelSize(EDGE, EDGE)
@@ -1472,28 +1472,43 @@ class AndroidProSavedSelectionGestureTest {
             tap("Subtract from selection", scroll = true)
             val freehandPath = listOf(.39f to .42f, .55f to .42f, .55f to .58f,
                 .47f to .58f, .47f to .49f, .39f to .49f)
-            if (useEllipseAndFreehand) tap("Ellipse", scroll = true)
-            tap("Add", scroll = true)
-            drawRectangle(.43f, .22f, .80f, .75f)
-            tap("Subtract", scroll = true)
-            if (useEllipseAndFreehand) {
-                tap("Freehand", scroll = true)
-                canvas.performTouchInput {
-                    val edge = minOf(width, height).toFloat()
-                    val points = freehandPath.map { (x, y) -> center + Offset((x - .5f) * edge, (y - .5f) * edge) }
-                    down(0, points.first())
-                    points.drop(1).forEach { point ->
-                        updatePointerTo(0, point)
-                        move()
-                    }
-                    up(0)
+            val polygonPaths = listOf(
+                listOf(.43f to .22f, .80f to .22f, .80f to .50f,
+                    .64f to .50f, .64f to .75f, .43f to .75f),
+                freehandPath,
+                listOf(.10f to .10f, .86f to .10f, .86f to .37f,
+                    .74f to .37f, .74f to .86f, .10f to .86f)
+            )
+            if (geometry == ComposedGeometry.POLYGONS) {
+                listOf("Add", "Subtract", "Intersect").zip(polygonPaths).forEach { (mode, points) ->
+                    tap(mode, scroll = true)
+                    drawPolygon(points)
                 }
-                tap("Rectangle", scroll = true)
-            } else drawRectangle(.39f, .42f, .55f, .58f)
-            tap("Intersect", scroll = true)
-            drawRectangle(.65f, .65f, .69f, .69f)
-            tapSelectionAction("Undo selection step")
-            drawRectangle(.10f, .10f, .86f, .86f)
+            } else {
+                val usesFreehand = geometry == ComposedGeometry.ELLIPSE_AND_FREEHAND
+                if (usesFreehand) tap("Ellipse", scroll = true)
+                tap("Add", scroll = true)
+                drawRectangle(.43f, .22f, .80f, .75f)
+                tap("Subtract", scroll = true)
+                if (usesFreehand) {
+                    tap("Freehand", scroll = true)
+                    canvas.performTouchInput {
+                        val edge = minOf(width, height).toFloat()
+                        val points = freehandPath.map { (x, y) -> center + Offset((x - .5f) * edge, (y - .5f) * edge) }
+                        down(0, points.first())
+                        points.drop(1).forEach { point ->
+                            updatePointerTo(0, point)
+                            move()
+                        }
+                        up(0)
+                    }
+                    tap("Rectangle", scroll = true)
+                } else drawRectangle(.39f, .42f, .55f, .58f)
+                tap("Intersect", scroll = true)
+                drawRectangle(.65f, .65f, .69f, .69f)
+                tapSelectionAction("Undo selection step")
+                drawRectangle(.10f, .10f, .86f, .86f)
+            }
             val draft = snapshot(work)
             assertEquals(before.document, draft.document)
             assertEquals(before.session.history, draft.session.history)
@@ -1501,7 +1516,8 @@ class AndroidProSavedSelectionGestureTest {
 
             tap("Saved selections", scroll = true)
             tap("Save current selection", scroll = true)
-            enterNameAndSave("Rectangle edits")
+            val channelName = if (geometry == ComposedGeometry.POLYGONS) "Polygon edits" else "Rectangle edits"
+            enterNameAndSave(channelName)
             rule.waitUntil(15_000) { work.document.value.savedSelections.channels.size == 3 }
             val saved = snapshot(work)
             assertCheckpoint(before, saved)
@@ -1527,21 +1543,35 @@ class AndroidProSavedSelectionGestureTest {
                 val rectangle = shape as ProSelectionShape.Rectangle
                 assertBounds(listOf(rectangle.left, rectangle.top, rectangle.right, rectangle.bottom), bounds)
             }
-            if (useEllipseAndFreehand) {
-                val ellipse = shapes[0] as ProSelectionShape.Ellipse
-                assertBounds(listOf(ellipse.left, ellipse.top, ellipse.right, ellipse.bottom), listOf(.43, .22, .80, .75))
-                val lasso = shapes[1] as ProSelectionShape.Lasso
-                assertTrue(lasso.points.size in freehandPath.size..ProCompoundSelection.MAX_LASSO_POINTS)
-                for ((x, y) in freehandPath) {
-                    assertTrue("Freehand vertex near ($x,$y)", lasso.points.any {
-                        kotlin.math.abs(it.x - x) < .03 && kotlin.math.abs(it.y - y) < .03
-                    })
+            when (geometry) {
+                ComposedGeometry.RECTANGLES -> {
+                    assertRectangle(shapes[0], listOf(.43, .22, .80, .75))
+                    assertRectangle(shapes[1], listOf(.39, .42, .55, .58))
+                    assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
                 }
-            } else {
-                assertRectangle(shapes[0], listOf(.43, .22, .80, .75))
-                assertRectangle(shapes[1], listOf(.39, .42, .55, .58))
+                ComposedGeometry.ELLIPSE_AND_FREEHAND -> {
+                    val ellipse = shapes[0] as ProSelectionShape.Ellipse
+                    assertBounds(listOf(ellipse.left, ellipse.top, ellipse.right, ellipse.bottom), listOf(.43, .22, .80, .75))
+                    val lasso = shapes[1] as ProSelectionShape.Lasso
+                    assertTrue(lasso.points.size in freehandPath.size..ProCompoundSelection.MAX_LASSO_POINTS)
+                    for ((x, y) in freehandPath) {
+                        assertTrue("Freehand vertex near ($x,$y)", lasso.points.any {
+                            kotlin.math.abs(it.x - x) < .03 && kotlin.math.abs(it.y - y) < .03
+                        })
+                    }
+                    assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
+                }
+                ComposedGeometry.POLYGONS -> {
+                    shapes.zip(polygonPaths).forEach { (shape, expected) ->
+                        val points = (shape as ProSelectionShape.Lasso).points
+                        assertEquals(expected.size, points.size)
+                        expected.zip(points).forEach { (wanted, actual) ->
+                            assertEquals(wanted.first.toDouble(), actual.x, .025)
+                            assertEquals(wanted.second.toDouble(), actual.y, .025)
+                        }
+                    }
+                }
             }
-            assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
             val wire = ProStore.encode(saved.document)
             assertEquals(86, JSONObject(wire).getInt("version"))
             assertEquals(saved.document, ProStore.decode(wire))
@@ -1617,6 +1647,142 @@ class AndroidProSavedSelectionGestureTest {
             assertEquals(127, Color.alpha(png[11 * EDGE + 31]))
             assertEquals(255, Color.alpha(png[20 * EDGE + 44]))
             assertEquals(0, Color.alpha(png[32 * EDGE + 31]))
+            if (geometry == ComposedGeometry.POLYGONS) {
+                assertEquals("Concave Add notch stays clear", 0, Color.alpha(png[42 * EDGE + 44]))
+                assertEquals("Concave Subtract notch stays filled", 255, Color.alpha(png[35 * EDGE + 28]))
+                assertEquals("Concave Intersect clips the added arm", 0, Color.alpha(png[29 * EDGE + 50]))
+            }
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun inspectsTransformedLinkedMaskWithoutChangingNamedOutput() =
+        withWork(useOwnedPngs = true) { work ->
+            val size = ProPixelSize(EDGE, EDGE)
+            val original = bytes(work.photo)
+            val selection = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.25, .25, .50, .75))
+            ), ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1))
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Hidden sibling", visible = false).withNewLayerId(), size)
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Linked target").withNewLayerId(), size)
+            val mask = requireNotNull(ProCompoundMask.attach(selection, photo, EDGE, EDGE))
+            val moved = photo.copy(x = .625f, compoundMask = mask)
+            val document = ProDocument(listOf(sibling, moved), background = ProBackground.BLACK, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.project, document))
+
+            fun selectLayer(index: Int) {
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-layer-$index").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            fun open() {
+                val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(document, named.content.document)
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == document && work.session.value.saveTarget.savedRef == named.project
+                }
+                waitForCanvas()
+                selectLayer(1)
+                rule.openProTool("Mask")
+            }
+            fun view(mode: String) {
+                val control = hasTestTag("pro-mask-view-$mode")
+                rule.onNode(hasScrollAction() and hasAnyDescendant(control) and
+                    hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo()
+                rule.onNode(control).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            fun awaitSamples(columns: List<Int>, matches: (List<Int>) -> Boolean) {
+                rule.waitUntil(15_000) {
+                    val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                    val image = canvas.captureToImage()
+                    val pixels = image.toPixelMap()
+                    val edge = minOf(image.width, image.height) * viewport.zoom
+                    val y = (image.height / 2f + ((32.5f / EDGE) - viewport.y) * edge).toInt()
+                    matches(columns.map { x ->
+                        val column = (image.width / 2f + (((x + .5f) / EDGE) - viewport.x) * edge).toInt()
+                        pixels[column, y].toArgb()
+                    })
+                }
+            }
+            fun gray(color: Int, expected: Int) =
+                listOf(Color.red(color), Color.green(color), Color.blue(color)).all {
+                    kotlin.math.abs(it - expected) <= 12
+                }
+
+            open()
+            val before = snapshot(work)
+            val ordinary = exportPng(work)
+            assertEquals(Color.BLUE, ordinary[32 * EDGE + 31])
+            assertEquals(Color.rgb(0, 0, 191), ordinary[32 * EDGE + 39])
+            assertEquals(Color.BLACK, ordinary[32 * EDGE + 43])
+
+            view("mask_only")
+            rule.onNodeWithTag("pro-mask-view-mask_only").assertIsSelected()
+            // At the shifted right edge, Feather's native [1, 2, 1] weights give 191 then 64.
+            awaitSamples(listOf(20, 31, 39, 40, 43)) { pixels ->
+                pixels.zip(listOf(0, 255, 191, 64, 0)).all { (color, expected) -> gray(color, expected) }
+            }
+            view("overlay")
+            rule.onNodeWithTag("pro-mask-view-overlay").assertIsSelected()
+            awaitSamples(listOf(31, 43)) { (keep, hidden) ->
+                keep == Color.BLUE &&
+                    kotlin.math.abs(Color.red(hidden) - 138) <= 2 &&
+                    kotlin.math.abs(Color.green(hidden) - 31) <= 2 &&
+                    kotlin.math.abs(Color.blue(hidden) - 34) <= 2
+            }
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+            assertEquals(before.session.contentRevision, snapshot(work).session.contentRevision)
+            requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+            assertArrayEquals(ordinary, exportPng(work, chooseFormat = false))
+            view("composite")
+            awaitSamples(listOf(31, 43)) { (keep, hidden) -> keep == Color.BLUE && hidden == Color.BLACK }
+            view("overlay")
+            awaitSamples(listOf(43)) { Color.red(it.single()) > 100 }
+
+            selectLayer(0)
+            rule.openProTool("Mask")
+            rule.onNodeWithTag("pro-compound-mask-remove").assertDoesNotExist()
+            selectLayer(1)
+            rule.openProTool("Mask")
+            rule.onNodeWithTag("pro-mask-view-composite").assertIsSelected()
+            awaitSamples(listOf(31, 43)) { (keep, hidden) -> keep == Color.BLUE && hidden == Color.BLACK }
+            val remove = rule.onNodeWithTag("pro-compound-mask-remove")
+            remove.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask == null }
+            rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value == document }
+            val restored = snapshot(work)
+            assertEquals(mask, restored.document.layers[1].compoundMask)
+            val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+            assertEquals(document, named.content.document)
+            assertEquals(before.session.saveTarget.savedRef, named.project)
+            assertEquals(named.project, restored.session.saveTarget.savedRef)
+            tap("Options")
+            rule.onNodeWithTag("workspace-command-save").performScrollTo().assertIsDisplayed()
+                .assertIsNotEnabled().assert(hasText("Already saved.", substring = false))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+
+            open()
+            rule.onNodeWithTag("pro-mask-view-composite").assertIsSelected()
+            view("mask_only")
+            awaitSamples(listOf(31, 39, 40, 43)) { pixels ->
+                pixels.zip(listOf(255, 191, 64, 0)).all { (color, expected) -> gray(color, expected) }
+            }
+            assertEquals(document, snapshot(work).document)
+            requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+            assertArrayEquals(ordinary, exportPng(work))
             assertArrayEquals(original, bytes(work.photo))
         }
 
@@ -1661,6 +1827,25 @@ class AndroidProSavedSelectionGestureTest {
             val edge = minOf(width, height).toFloat()
             swipe(center + Offset((fromX - .5f) * edge, (fromY - .5f) * edge),
                 center + Offset((toX - .5f) * edge, (toY - .5f) * edge), durationMillis = 350)
+        }
+    }
+
+    private fun drawPolygon(points: List<Pair<Float, Float>>) {
+        waitForCanvas()
+        tap("Polygon", scroll = true)
+        val vertexCount = rule.onNodeWithTag("pro-polygon-vertex-count")
+        vertexCount.assertTextEquals("0 vertices")
+        points.forEach { (x, y) -> tapPolygonVertex(x, y) }
+        vertexCount.assertTextEquals("${points.size} vertices")
+        tap("Finish polygon", scroll = true)
+        rule.onNodeWithTag("pro-polygon-finish").assertDoesNotExist()
+    }
+
+    private fun tapPolygonVertex(x: Float, y: Float) {
+        val frame = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        canvas.performTouchInput {
+            val edge = minOf(width, height) * frame.zoom
+            click(center + Offset((x - frame.x) * edge, (y - frame.y) * edge))
         }
     }
 

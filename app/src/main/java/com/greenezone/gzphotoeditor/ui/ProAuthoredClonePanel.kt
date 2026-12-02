@@ -163,24 +163,28 @@ internal fun ProFillReviewPanel(
     layerName: String,
     fills: List<ProCloneOperation>,
     selected: ProCloneOperation?,
+    strength: Int?,
     after: Boolean,
     ready: Boolean,
     verifying: Boolean,
     enabled: Boolean,
     onSelect: (ProCloneOperation) -> Unit,
+    onAdjustStrength: () -> Unit,
+    onStrength: (Int) -> Unit,
     onCompare: (Boolean) -> Unit,
-    onRemove: () -> Unit,
+    onApply: () -> Unit,
     onCancelSelection: () -> Unit,
     onClose: () -> Unit
 ) {
     val selectedIndex = fills.indexOfFirst { it.id == selected?.id }
+    val canPreview = strength == null || strength != selected?.stroke?.strength
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text("Earlier fills · $layerName", color = EditorWhite, fontSize = 15.sp)
         TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)
             .testTag("pro-fill-review-close")) { Text("Back to Fill from edges") }
         if (selectedIndex < 0) {
-            Text("Choose a fill to preview its removal.", color = EditorMuted, fontSize = 13.sp)
+            Text("Choose a fill to adjust its strength or remove it.", color = EditorMuted, fontSize = 13.sp)
             fills.forEachIndexed { index, operation ->
                 TextButton(enabled = enabled && !verifying, onClick = { onSelect(operation) },
                     modifier = Modifier.heightIn(min = 48.dp).fillMaxWidth().testTag("pro-fill-review-row-$index")) {
@@ -189,25 +193,40 @@ internal fun ProFillReviewPanel(
             }
         } else {
             Text("Fill ${selectedIndex + 1}", color = EditorWhite, fontSize = 13.sp)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !after, enabled = enabled && !verifying, onClick = { onCompare(false) },
-                    label = { Text("Before removal") }, modifier = Modifier.heightIn(min = 48.dp)
-                        .testTag("pro-fill-review-before"))
-                FilterChip(selected = after, enabled = enabled && !verifying, onClick = { onCompare(true) },
-                    label = { Text("Preview removal") }, modifier = Modifier.heightIn(min = 48.dp)
-                        .testTag("pro-fill-review-after"))
+            if (strength == null) {
+                TextButton(enabled = enabled && !verifying, onClick = onAdjustStrength,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-adjust-strength")) {
+                    Text("Adjust strength")
+                }
+            } else {
+                CloneBrushSlider("Fill strength", "${(strength * 100 / 255f).roundToInt()}%",
+                    strength.toFloat(), 1f..255f, enabled && !verifying) {
+                    onStrength(it.roundToInt())
+                }
             }
-            if (verifying || after && !ready) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !after, enabled = enabled && canPreview && !verifying,
+                    onClick = { onCompare(false) },
+                    label = { Text(if (strength == null) "Before removal" else "Before adjustment") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-before"))
+                FilterChip(selected = after, enabled = enabled && canPreview && !verifying,
+                    onClick = { onCompare(true) },
+                    label = { Text(if (strength == null) "Preview removal" else "Preview adjustment") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-after"))
+            }
+            if (verifying || canPreview && after && !ready) {
                 Text(if (verifying) "Verifying the original photo…" else "Rendering the preview…",
                     color = EditorMuted, fontSize = 13.sp)
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(enabled = enabled && after && ready && !verifying, onClick = onRemove,
+                TextButton(enabled = enabled && after && ready && !verifying, onClick = onApply,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-fill-review-apply")) {
-                    Text("Remove fill")
+                    Text(if (strength == null) "Remove fill" else "Apply strength")
                 }
                 TextButton(onClick = onCancelSelection, modifier = Modifier.heightIn(min = 48.dp)
-                    .testTag("pro-fill-review-cancel")) { Text("Keep fill") }
+                    .testTag("pro-fill-review-cancel")) {
+                    Text(if (strength == null) "Keep fill" else "Cancel adjustment")
+                }
             }
         }
     }

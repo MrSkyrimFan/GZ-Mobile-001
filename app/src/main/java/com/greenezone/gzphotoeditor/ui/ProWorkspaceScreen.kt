@@ -385,10 +385,11 @@ private data class ProFillReview(
     val original: ProAuthoredClone,
     val operation: ProCloneOperation? = null,
     val draft: ProLayerEditDraft? = null,
-    val after: Boolean = false
+    val after: Boolean = false,
+    val strength: Int? = null
 )
 
-private class ProFillRemoval(val review: ProFillReview)
+private class ProFillApplication(val review: ProFillReview)
 
 private data class ProCloneDonorReview(
     val owner: ProLayerEditOwner, val original: ProAuthoredClone,
@@ -424,6 +425,9 @@ private data class ProPolygonAuthoring(
     val draft: ProPolygonSelectionDraft = ProPolygonSelectionDraft(),
     val error: String? = null
 )
+
+private fun ProSelectionCombine.forCombinedCoverage(): ProSelectionCombine =
+    if (this == ProSelectionCombine.REPLACE) ProSelectionCombine.ADD else this
 
 private data class ProColorRangeRefinementReview(
     val owner: ProLayerEditOwner,
@@ -844,7 +848,7 @@ internal fun ProWorkspaceScreenContent(
     var cloneDonorReview by remember { mutableStateOf<ProCloneDonorReview?>(null, referentialEqualityPolicy()) }
     var cloneDonorReviewWork by remember { mutableStateOf<ProCloneDonorReviewWork?>(null) }
     var fillReview by remember { mutableStateOf<ProFillReview?>(null, referentialEqualityPolicy()) }
-    var fillRemoval by remember { mutableStateOf<ProFillRemoval?>(null) }
+    var fillApplication by remember { mutableStateOf<ProFillApplication?>(null) }
     var cloneDonorRequest by remember { mutableStateOf<ProCloneDonorRequest?>(null) }
     var cloneBrush by remember { mutableStateOf(ProCloneBrush()) }
     var cloneGesture by remember { mutableStateOf<ProContinuousCloneGesture?>(null) }
@@ -924,9 +928,8 @@ internal fun ProWorkspaceScreenContent(
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val composedSelection = compoundSelection
     val drawsOnCombinedCoverage = composedSelection?.hasCoverageCombinations == true
-    val canvasSelectionCombine = if (drawsOnCombinedCoverage && selectionCombine == ProSelectionCombine.REPLACE) {
-        ProSelectionCombine.ADD
-    } else selectionCombine
+    val canvasSelectionCombine =
+        if (drawsOnCombinedCoverage) selectionCombine.forCombinedCoverage() else selectionCombine
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
         ownerId, saveTarget.workId, contentRevision, selected, selectionKind, canvasSelectionCombine,
         composedSelection, polygonGestureOwner, showSavedColorRanges
@@ -1076,7 +1079,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun clearFillSelection() {
         val review = fillReview ?: return
-        fillRemoval = null
+        fillApplication = null
         if (layerEditDraft === review.draft) layerEditDraft = null
         fillReview = ProFillReview(review.owner, review.original)
     }
@@ -1749,7 +1752,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun previewFillRemoval(review: ProFillReview, operation: ProCloneOperation) {
-        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillRemoval != null ||
+        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
             operation.kind != ProCloneOperationKind.HARMONIC_FILL ||
             review.original.recipe.operations.none { it === operation }) return
         val remaining = review.original.recipe.operations.filterNot { it.id == operation.id }
@@ -1763,8 +1766,22 @@ internal fun ProWorkspaceScreenContent(
         fillReview = review.copy(operation = operation, draft = draft, after = true)
     }
 
-    fun compareFillRemoval(review: ProFillReview, after: Boolean) {
-        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillRemoval != null || review.draft == null) return
+    fun previewFillStrength(review: ProFillReview, strength: Int) {
+        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null ||
+            strength !in 1..255 || review.strength == strength) return
+        val operation = review.operation ?: return
+        val draft = if (strength == operation.stroke.strength) null else {
+            val replacement = operation.copy(stroke = operation.stroke.copy(strength = strength))
+            val operations = review.original.recipe.operations.map { if (it === operation) replacement else it }
+            val record = review.original.copy(recipe = ProCloneRecipe(operations))
+            ProLayerEditDraft(review.owner, review.owner.layer.copy(authoredClone = record))
+        }
+        layerEditDraft = draft
+        fillReview = review.copy(draft = draft, after = true, strength = strength)
+    }
+
+    fun compareFillPreview(review: ProFillReview, after: Boolean) {
+        if (!ownsDocumentDeck() || !ownsFillReview(review) || fillApplication != null || review.draft == null) return
         layerEditDraft = review.draft.takeIf { after }
         fillReview = review.copy(after = after)
     }
@@ -1773,8 +1790,8 @@ internal fun ProWorkspaceScreenContent(
     LaunchedEffect(fillReview, shownFillReview) {
         if (fillReview != null && shownFillReview == null) closeFillReview()
     }
-    LaunchedEffect(fillRemoval) {
-        val request = fillRemoval ?: return@LaunchedEffect
+    LaunchedEffect(fillApplication) {
+        val request = fillApplication ?: return@LaunchedEffect
         val review = request.review
         val draft = review.draft ?: return@LaunchedEffect
         try {
@@ -1785,25 +1802,25 @@ internal fun ProWorkspaceScreenContent(
                 }.use { job.ensureActive() }
             }
             val frame = layerEditFrame
-            if (fillRemoval === request && ownsFillReview(review) && review.after &&
+            if (fillApplication === request && ownsFillReview(review) && review.after &&
                 layerEditDraft === draft && frame?.draft === draft &&
                 commit(withEditedLayer(review.owner, draft.layer))) {
                 preview = frame.bitmap
                 closeFillReview()
-                notice = "Fill removed."
+                notice = if (review.strength == null) "Fill removed." else "Fill strength updated."
             }
         } catch (canceled: CancellationException) {
             throw canceled
         } catch (_: OutOfMemoryError) {
-            if (fillRemoval === request && ownsFillReview(review)) {
+            if (fillApplication === request && ownsFillReview(review)) {
                 notice = "There is not enough memory to verify this photo. The fill was kept."
             }
         } catch (_: Exception) {
-            if (fillRemoval === request && ownsFillReview(review)) {
+            if (fillApplication === request && ownsFillReview(review)) {
                 notice = "The original photo could not be verified. The fill was kept."
             }
         } finally {
-            if (fillRemoval === request) fillRemoval = null
+            if (fillApplication === request) fillApplication = null
         }
     }
 
@@ -2028,17 +2045,24 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun finishPolygon(request: ProPolygonAuthoring) {
-        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck() ||
-            request.selection.hasCoverageCombinations) return
+        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck()) return
         val shape = request.draft.close()
         if (shape == null) {
             polygonSelection = request.copy(error = "The edges must form an area without crossing or overlapping.")
             return
         }
-        val next = try {
-            ProCompoundSelection(request.selection.operations + ProSelectionOperation(request.mode, shape),
-                request.selection.refinement)
-        } catch (_: IllegalArgumentException) {
+        val selection = request.selection
+        val next = if (selection.hasCoverageCombinations) {
+            val operand = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape)))
+            selection.combineSaved(operand, request.mode.forCombinedCoverage())
+        } else {
+            try {
+                ProCompoundSelection(selection.operations + ProSelectionOperation(request.mode, shape), selection.refinement)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        if (next == null) {
             polygonSelection = request.copy(error = "Undo a selection step before adding this polygon.")
             return
         }
@@ -2773,10 +2797,9 @@ internal fun ProWorkspaceScreenContent(
 
     fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || polygonSelection != null ||
-            compoundSelection !== selection || selection.hasCoverageCombinations ||
-            showSavedSelections || showRefinement || colorRangeOwner != null) return
+            compoundSelection !== selection || showSavedSelections || showRefinement || colorRangeOwner != null) return
         val owner = layerEditOwner(layer) ?: return
-        if (selection.hasRefinedInversion) {
+        if (!selection.hasCoverageCombinations && selection.hasRefinedInversion) {
             notice = "Undo the inversion after refinement before adding shapes."
             return
         }
@@ -6125,14 +6148,37 @@ internal fun ProWorkspaceScreenContent(
     }
     var effectMaskView by remember(inspectedEffectEditor) { mutableStateOf(ProEditableMaskView.COMPOSITE) }
     val inspectedEffect = active?.takeIf { inspectedEffectEditor != null }?.let(::selectedEffectOn)
-    val effectMaskStamp = inspectedEffectEditor?.let {
-        ProEffectMaskCompositeStamp(saveTarget.workId, contentRevision, sourceRevision, artboardSize)
+    val linkedMaskLayer = active?.takeIf {
+        section == ProSection.MASK && chrome && expanded && !showingFinishedOutput &&
+            activeGroup == null && it.compoundMask != null
     }
-    var displayedEffectMaskBase by remember { mutableStateOf<ProEffectMaskCompositeStamp?>(null) }
+    var linkedMaskView by remember(ownerId, saveTarget.workId, contentRevision, sourceRevision, linkedMaskLayer, artboardSize) {
+        mutableStateOf(ProEditableMaskView.COMPOSITE)
+    }
+    fun ownsLinkedMaskInspection(layer: ProLayer): Boolean =
+        ownsDocumentDeck() && section == ProSection.MASK && activeGroupId == null &&
+            linkedMaskLayer === layer && latestDocument.layers.getOrNull(selected) === layer
+
+    val maskCompositeStamp = if (inspectedEffectEditor != null || linkedMaskLayer != null) {
+        ProMaskCompositeStamp(saveTarget.workId, contentRevision, sourceRevision, artboardSize)
+    } else null
+    var displayedMaskComposite by remember { mutableStateOf<ProMaskCompositeStamp?>(null) }
+    val inspectingLinkedView = linkedMaskView
+    val linkedMaskInspection = rememberProCoverageInspection(
+        linkedMaskLayer?.takeIf { inspectingLinkedView != ProEditableMaskView.OVERLAY ||
+            displayedMaskComposite == maskCompositeStamp },
+        inspectingLinkedView, artboardSize, ProCompoundMaskRaster::linkedMaskPreview
+    ) {
+        if (linkedMaskLayer != null && ownsLinkedMaskInspection(linkedMaskLayer) &&
+            linkedMaskView == inspectingLinkedView) {
+            notice = "This linked mask view could not be displayed."
+            linkedMaskView = ProEditableMaskView.COMPOSITE
+        }
+    }
     val inspectingEffectView = effectMaskView
     val effectMaskInspection = rememberProEffectMaskInspection(inspectedEffectEditor, active, inspectedEffect,
-        inspectingEffectView, effectMaskStamp?.takeIf {
-            inspectingEffectView != ProEditableMaskView.OVERLAY || displayedEffectMaskBase == it
+        inspectingEffectView, maskCompositeStamp?.takeIf {
+            inspectingEffectView != ProEditableMaskView.OVERLAY || displayedMaskComposite == it
         }) { staleOwner, failedEffect ->
         if (active != null && inspectedEffectEditor != null && inspectedEffectEditor === staleOwner &&
             effectMaskView == inspectingEffectView && ownsDocumentDeck() &&
@@ -6228,13 +6274,13 @@ internal fun ProWorkspaceScreenContent(
     // An already-applied matte can reproduce an equal document with a new preview owner.
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
         ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId,
-        sharpenComparison, effectMaskStamp) {
+        sharpenComparison, maskCompositeStamp) {
         val draft = ordinaryLayerEdit
-        displayedEffectMaskBase = null
+        displayedMaskComposite = null
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
             layerEditFrame = null
-            displayedEffectMaskBase = effectMaskStamp
+            displayedMaskComposite = maskCompositeStamp
             rendering = false
             if (document.layers.isEmpty()) chrome = true
             return@LaunchedEffect
@@ -6261,7 +6307,7 @@ internal fun ProWorkspaceScreenContent(
             if (draft == null) {
                 preview = bitmap
                 layerEditFrame = null
-                if (!showingFinishedOutput && maskInspection == null) displayedEffectMaskBase = effectMaskStamp
+                if (!showingFinishedOutput && maskInspection == null) displayedMaskComposite = maskCompositeStamp
                 subjectDisplayed = subjectRenderLayer
             } else if ((layerEditDraft === draft || latestToneLayerEdit === draft) && ownsLayerEdit(draft.owner)) {
                 layerEditFrame = ProLayerEditFrame(draft, bitmap)
@@ -6856,7 +6902,7 @@ internal fun ProWorkspaceScreenContent(
                     liquifyProtection = liquifyState.liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
-                    compoundCoverage = effectMaskInspection ?: groupMaskInspection
+                    compoundCoverage = effectMaskInspection ?: groupMaskInspection ?: linkedMaskInspection
                         ?: coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                     subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                         subjectGuidance?.hints.orEmpty().map {
@@ -8026,8 +8072,7 @@ internal fun ProWorkspaceScreenContent(
                                                     combined.operations.isEmpty()) compoundSelection = null
                                             }
                                         )
-                                        TextButton(enabled = available && active.visible && active.opacity > 0f &&
-                                            !combined.hasCoverageCombinations,
+                                        TextButton(enabled = available && active.visible && active.opacity > 0f,
                                             onClick = { beginPolygon(active, combined) },
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-polygon-open")) {
                                             Text("Polygon")
@@ -8084,6 +8129,9 @@ internal fun ProWorkspaceScreenContent(
                             ProSection.MASK -> if (active.compoundMask != null) {
                                 Text("Linked selection mask", color = EditorWhite,
                                     modifier = Modifier.padding(horizontal = 12.dp))
+                                ProMaskViewChoices(linkedMaskView, available && linkedMaskLayer === active) { view ->
+                                    if (ownsLinkedMaskInspection(active)) linkedMaskView = view
+                                }
                                 TextButton(enabled = available, onClick = {
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
@@ -8500,16 +8548,21 @@ internal fun ProWorkspaceScreenContent(
                                             it.kind == ProCloneOperationKind.HARMONIC_FILL
                                         },
                                         selected = review.operation,
+                                        strength = review.strength,
                                         after = review.after,
                                         ready = ready,
-                                        verifying = fillRemoval?.review === review,
+                                        verifying = fillApplication?.review === review,
                                         enabled = available,
                                         onSelect = { previewFillRemoval(review, it) },
-                                        onCompare = { compareFillRemoval(review, it) },
-                                        onRemove = {
+                                        onAdjustStrength = {
+                                            review.operation?.let { previewFillStrength(review, it.stroke.strength) }
+                                        },
+                                        onStrength = { previewFillStrength(review, it) },
+                                        onCompare = { compareFillPreview(review, it) },
+                                        onApply = {
                                             if (ownsDocumentDeck() && ownsFillReview(review) && review.after && ready &&
-                                                fillRemoval == null && layerEditDraft === draft && layerEditFrame?.draft === draft) {
-                                                fillRemoval = ProFillRemoval(review)
+                                                fillApplication == null && layerEditDraft === draft && layerEditFrame?.draft === draft) {
+                                                fillApplication = ProFillApplication(review)
                                             }
                                         },
                                         onCancelSelection = { if (ownsFillReview(review)) clearFillSelection() },

@@ -16,8 +16,8 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-/** The stamp identifies the ordinary composited pixels beneath an effect-mask overlay. */
-internal data class ProEffectMaskCompositeStamp(
+/** The stamp identifies the ordinary composited pixels beneath an inspection overlay. */
+internal data class ProMaskCompositeStamp(
     val workId: Long, val revision: Long, val sourceRevision: Long, val size: Pair<Int, Int>
 )
 
@@ -26,7 +26,7 @@ private class ProEffectMaskInspectionFrame(val key: Any, val bitmap: Bitmap)
 @Composable
 internal fun rememberProEffectMaskInspection(
     owner: Any?, layer: ProLayer?, effect: ProEffectInstance?, view: ProEditableMaskView,
-    stamp: ProEffectMaskCompositeStamp?, onUnavailable: (Any, ProEffectInstance) -> Unit
+    stamp: ProMaskCompositeStamp?, onUnavailable: (Any, ProEffectInstance) -> Unit
 ): Bitmap? {
     val key = remember(owner, layer, effect, view, stamp) { Any() }
     var frame by remember { mutableStateOf<ProEffectMaskInspectionFrame?>(null) }

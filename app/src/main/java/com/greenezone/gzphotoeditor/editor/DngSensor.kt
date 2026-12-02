@@ -297,9 +297,9 @@ internal object DngSensor {
                     null
                 }
                 val repairs = if (raw.has(OPCODE_LIST_1)) {
-                    val pattern = bayer ?: throw Unsupported("DNG listed pixel repair requires a Bayer mosaic.")
+                    val pattern = bayer ?: throw Unsupported("DNG bad-pixel repair requires a Bayer mosaic.")
                     val data = raw.undefined(OPCODE_LIST_1, DngBadPixels.MAX_LIST_BYTES)
-                    DngBadPixels.read(data, version, pattern, geometry.width, geometry.active, checkActive)
+                    DngBadPixels.read(data, version, pattern, geometry.width, geometry.bitsPerSample, geometry.active, checkActive)
                 } else null
                 val blackRepeat = if (raw.has(50_713)) raw.integers(50_713, 2, shortType)
                     else longArrayOf(1, 1)
