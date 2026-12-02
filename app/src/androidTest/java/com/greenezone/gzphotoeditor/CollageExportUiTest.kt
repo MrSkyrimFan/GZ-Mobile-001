@@ -26,6 +26,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -699,16 +703,71 @@ class CollageExportUiTest {
                     }
                 }
             }
+            fun option(label: String) {
+                rule.onNodeWithText("Options", substring = false).performClick()
+                rule.onNodeWithText(label, substring = false).performClick()
+            }
+            fun waitForText(label: String) = rule.waitUntil(30_000) {
+                rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+
+            val order = listOf(1, 0) + (2 until photos.size)
+            val reordered = initial.copy(photos = order.map(photos::get))
+            val sections = rule.onNodeWithTag("collage-sections")
+            val photoSection = hasText("Photos", substring = false)
+            sections.performScrollToNode(photoSection)
+            rule.onNode(photoSection).performClick()
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+
+            val moveRight = hasText("Move right", substring = false)
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(moveRight)
+            rule.onNode(moveRight).assertIsDisplayed().performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(reordered, observed.value) }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+
+            val undo = rule.onNodeWithContentDescription("Undo")
+            val redo = rule.onNodeWithContentDescription("Redo")
+            undo.performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(initial, observed.value) }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            undo.assertIsNotEnabled()
+            redo.performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(reordered, observed.value) }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            redo.assertIsNotEnabled()
+
             val quality = hasText("Quality", substring = false)
-            rule.onNodeWithTag("collage-sections").performScrollToNode(quality)
+            sections.performScrollToNode(quality)
             rule.onNode(quality).performClick()
             val ultra = hasText(CollageQuality.ULTRA.label, substring = false)
             rule.onNodeWithTag("collage-quality-presets").performScrollToNode(ultra)
             rule.onNode(ultra).performClick()
-            rule.runOnIdle { assertEquals(initial.copy(layout = initial.layout.copy(quality = CollageQuality.ULTRA)),
-                observed.value) }
-            rule.onNodeWithText("Options", substring = false).performClick()
-            rule.onNodeWithText("Export image…", substring = false).performClick()
+            val expected = reordered.copy(layout = reordered.layout.copy(quality = CollageQuality.ULTRA))
+            rule.runOnIdle { assertEquals(expected, observed.value) }
+
+            val projectName = "Twenty edited tiles"
+            option("Save project")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            waitForText("Collage project saved")
+            val named = requireNotNull(CollageStore.loadNamed(storage, projectName))
+            assertEquals(expected, named.content)
+
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                observed.value = CollageDocument()
+                mounted.value = true
+            }
+            waitForText("Use Options to add photos or open a saved project.")
+            option("Open project…")
+            waitForText(projectName)
+            rule.onNodeWithText(projectName, substring = false).performClick()
+            rule.onNode(hasText("Open", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            waitForText("Saved collage opened")
+            rule.runOnIdle { assertEquals(expected, observed.value) }
+
+            option("Export image…")
             rule.onNodeWithText("JPEG · JPG  ▾").performClick()
             rule.onNodeWithText("PNG · Lossless").performClick()
             assertArrayEquals(sentinel, targetFile.readBytes())
@@ -734,13 +793,15 @@ class CollageExportUiTest {
                 requireNotNull(BitmapFactory.decodeStream(it, null, options))
             }
             try {
-                colors.forEachIndexed { index, color ->
+                order.forEachIndexed { index, originalIndex ->
                     val x = ((index % 5 + .5) * decoded.width / 5).toInt()
                     val y = ((index / 5 + .5) * decoded.height / 4).toInt()
-                    assertEquals("Independent tile ${index + 1}", color, decoded.getPixel(x, y))
+                    assertEquals("Independent tile ${originalIndex + 1} in cell ${index + 1}",
+                        colors[originalIndex], decoded.getPixel(x, y))
                 }
                 assertEquals(background, decoded.getPixel(4, 4))
             } finally { decoded.recycle() }
+            assertEquals(named, CollageStore.loadNamed(storage, projectName))
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(sourceUri)).use { it.readBytes() })
             Log.i("GzCollageUltraProof", "tiles=20 source=512x512 memoryClass=$memoryClass cap=$cap " +
                 "png=${bounds.outWidth}x${bounds.outHeight} bytes=${targetFile.length()} mountedSaveMs=$elapsed")
