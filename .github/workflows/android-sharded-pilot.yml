@@ -1,0 +1,75 @@
+name: Verify GIF relink across new Android processes on the existing signed pair
+
+on:
+  push:
+    branches: ["diag/prevideo-911-gif-same-pair-process-proof"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 529acb2d479738c9e03fa69d72ba85bea2226220
+  EXPECTED_APPLICATION_TREE: 91fb5dbdecc90d118102a42bffecebc66bf162a7
+  SIGNED_WRAPPER: c8547c1e64f025a1194b6f1128457c320aeadbd7
+  GZ_APP_SHA256: 18b22b048cf4311ab82ae59c672674819bcee64d62f82339c7ad0aa7f9088056
+  GZ_TEST_SHA256: 090440fd644c91e48ce79509e72ddda815fd5519934764a70d1106188abe9275
+
+jobs:
+  gif-certified-relink:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+          run-id: 46849552668
+          github-token: ${{ github.token }}
+      - name: Verify exact source and signed pair
+        run: |
+          bash -n .github/scripts/gif-relink-process-proof.sh
+          mkdir -p pilot-receipts
+          git rev-parse "$PILOT_APP_COMMIT^{tree}" | tee pilot-receipts/application-tree.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-receipts/application-tree.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          grep -Fx "$SIGNED_WRAPPER" pilot-input/pilot-checkout.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          printf "%s  app.apk\n%s  test.apk\n" "$GZ_APP_SHA256" "$GZ_TEST_SHA256" | cmp - pilot-input/apks.sha256
+          cp pilot-input/apks.sha256 pilot-receipts/apks.sha256
+          git rev-parse HEAD > pilot-receipts/checkout.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify seed, stop boundary, and separate-process reopen
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/gif-relink-process-proof.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: gif-relink-process-api-${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
