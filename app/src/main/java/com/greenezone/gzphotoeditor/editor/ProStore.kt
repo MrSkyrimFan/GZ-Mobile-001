@@ -108,6 +108,7 @@ object ProStore {
     private const val GROW_SHRINK_SELECTION_COVERAGE_VERSION = 89
     private const val PAINTED_LINKED_SELECTION_VERSION = 90
     private const val FILTER_REFINED_RANGE_VERSION = 91
+    private const val CUBIC_BOOLEAN_DASH_VERSION = 92
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -641,6 +642,7 @@ object ProStore {
         var hasUnion = false
         var hasOverlap = false
         var hasBooleanGradient = false
+        var hasBooleanDash = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(ProCubicPathCodec.FIELD)) continue
@@ -651,11 +653,13 @@ object ProStore {
                 allowDifference = version >= CUBIC_DIFFERENCE_VERSION,
                 allowUnion = version >= CUBIC_UNION_VERSION,
                 allowOverlap = version >= CUBIC_OVERLAP_VERSION,
-                allowBooleanGradient = version >= CUBIC_BOOLEAN_GRADIENT_VERSION)
+                allowBooleanGradient = version >= CUBIC_BOOLEAN_GRADIENT_VERSION,
+                allowBooleanDash = version >= CUBIC_BOOLEAN_DASH_VERSION)
             hasDifference = hasDifference || budget.hasDifference
             hasUnion = hasUnion || budget.hasUnion
             hasOverlap = hasOverlap || budget.hasOverlap
             hasBooleanGradient = hasBooleanGradient || budget.hasBooleanGradient
+            hasBooleanDash = hasBooleanDash || budget.hasBooleanDash
             require(ids.add(budget.pathId))
             contours += budget.contourCount
             nodes += budget.nodeCount
@@ -666,6 +670,7 @@ object ProStore {
         if (version == CUBIC_UNION_VERSION) require(hasUnion)
         if (version == CUBIC_OVERLAP_VERSION) require(hasOverlap)
         if (version == CUBIC_BOOLEAN_GRADIENT_VERSION) require(hasBooleanGradient)
+        if (version == CUBIC_BOOLEAN_DASH_VERSION) require(hasBooleanDash)
     }
 
     private fun prepareAuthoredRepairs(
@@ -1089,7 +1094,7 @@ object ProStore {
                 put("rotate", layer.rotationDegrees.toDouble())
                 put("effect", layer.effect.name); put("effectAmount", layer.effectAmount.toDouble())
                 layer.effectStack?.let { put(EFFECT_STACK, it.toNativeJson()) }
-                layer.cubicPath?.let { put(ProCubicPathCodec.FIELD, ProCubicPathCodec.encode(it)) }
+                layer.cubicPath?.let { put(ProCubicPathCodec.FIELD, ProCubicPathCodec.encode(it, checkActive)) }
                 layer.backdropGradient?.let {
                     put(BACKDROP_GRADIENT, JSONObject().put("layer", requireNotNull(layer.layerId))
                         .put("startArgb", it.startArgb).put("endArgb", it.endArgb).put("angle", it.angleDegrees))
@@ -1164,6 +1169,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.cubicPath?.hasBooleanDash == true } -> CUBIC_BOOLEAN_DASH_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.paintedMask?.refinedRange != null } == true
                 } -> FILTER_REFINED_RANGE_VERSION
@@ -1424,7 +1430,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..FILTER_REFINED_RANGE_VERSION) return null
+            if (version !in 1..CUBIC_BOOLEAN_DASH_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1590,7 +1596,8 @@ object ProStore {
                             allowDifference = version >= CUBIC_DIFFERENCE_VERSION,
                             allowUnion = version >= CUBIC_UNION_VERSION,
                             allowOverlap = version >= CUBIC_OVERLAP_VERSION,
-                            allowBooleanGradient = version >= CUBIC_BOOLEAN_GRADIENT_VERSION)
+                            allowBooleanGradient = version >= CUBIC_BOOLEAN_GRADIENT_VERSION,
+                            allowBooleanDash = version >= CUBIC_BOOLEAN_DASH_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
                     advancedPrecision = o.readAdvancedPrecision(version, layerPose = true),
@@ -1842,6 +1849,8 @@ object ProStore {
                 target.name, payloadExists = false)
             val version = NamedProjectIdentity.publish(target.base, payload, projectReadLimit())
             ProjectSaveResult.Saved(NamedProjectRef(ProjectKind.PRO, identity, target.name, version))
+        } catch (_: ProCubicPathCodec.InvalidBooleanDashOutline) {
+            ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
         } catch (_: ProjectTooLarge) {
             ProjectSaveResult.Rejected(ProjectSaveFailure.TOO_LARGE)
         } catch (_: OutOfMemoryError) {
@@ -2040,7 +2049,8 @@ object ProStore {
 
     private fun JSONObject.usesCubicWire(): Boolean {
         if (optInt("version", -1) in setOf(CUBIC_PATH_VERSION, CUBIC_GRADIENT_VERSION, CUBIC_DIFFERENCE_VERSION,
-                CUBIC_UNION_VERSION, CUBIC_OVERLAP_VERSION, CUBIC_BOOLEAN_GRADIENT_VERSION)) return true
+                CUBIC_UNION_VERSION, CUBIC_OVERLAP_VERSION, CUBIC_BOOLEAN_GRADIENT_VERSION,
+                CUBIC_BOOLEAN_DASH_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProCubicPathCodec.FIELD) == true }
     }

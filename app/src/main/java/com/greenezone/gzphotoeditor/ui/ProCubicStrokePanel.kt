@@ -55,7 +55,11 @@ internal fun ProCubicStrokePanel(
     var showColors by remember(path) { mutableStateOf(false) }
     var dashed by remember(path) { mutableStateOf(original?.dash != null) }
     val pending = if (strokeOn) draft.copy(dash = draft.dash.takeIf { dashed }) else null
-    val preview = remember(path, pending) { path.withStyle(path.style.copy(stroke = pending)) }
+    val preview = remember(path, pending) {
+        path.withStyle(path.style.copy(stroke = pending))?.takeIf {
+            !it.hasBooleanDash || ProCubicPathRaster.canBuildOutline(it)
+        }
+    }
     Column(Modifier.fillMaxWidth().testTag("pro-cubic-stroke-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (preview != null) StrokeGeometryPreview(preview)

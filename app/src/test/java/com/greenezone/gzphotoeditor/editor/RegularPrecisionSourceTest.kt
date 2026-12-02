@@ -2,9 +2,12 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.concurrent.CancellationException
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -70,6 +73,79 @@ class RegularPrecisionSourceTest {
         assertFalse(source.closed)
     }
 
+    @Test fun verifiedUntaggedRgbaKeepsTheChosenInterpretationWithTheRawIdentity() {
+        val bytes = untagged(original)
+        val stream = TrackingSource(bytes)
+        val pending = RegularPrecisionSource.openForPicker(stream) as RegularPrecisionSource.OpenResult.AssignmentRequired
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {
+            (it.toInt() and 255).toString(16).padStart(2, '0')
+        }
+        assertEquals(RegularPrecisionSource.Identity(hash, bytes.size.toLong(), 1, 1), pending.identity)
+        assertEquals(bytes.size, stream.bytesRead)
+        assertEquals(1, stream.eofReads)
+        assertFalse(stream.closed)
+        assertThrows(IOException::class.java) { RegularPrecisionSource.open(bytes.inputStream()) }
+        assertThrows(IOException::class.java) { RegularPrecisionSource.openCatalog(bytes.inputStream()) }
+        assertThrows(IOException::class.java) {
+            RegularDevelopSource.open(bytes.inputStream(), RegularPrecisionFormat.PNG16, null) {}
+        }
+
+        val assignedSrgb = pending.assign(RegularWorkingProfile.SRGB)
+        val assignedP3 = pending.assign(RegularWorkingProfile.DISPLAY_P3)
+        val srgb = reopen(bytes, assignedSrgb)
+        val p3 = reopen(bytes, assignedP3)
+        assertEquals(assignedSrgb, srgb.identity)
+        assertEquals(assignedP3, p3.identity)
+        assertEquals(RegularWorkingProfile.SRGB, srgb.inputWorkingProfile())
+        assertEquals(RegularWorkingProfile.DISPLAY_P3, p3.inputWorkingProfile())
+        assertTrue(assignedP3.matchesFormat(RegularPrecisionFormat.PNG16))
+        assertFalse(assignedP3.matchesFormat(RegularPrecisionFormat.TIFF16))
+        assertThrows(IOException::class.java) {
+            RegularDevelopSource.open(bytes.inputStream(), RegularPrecisionFormat.TIFF16, assignedP3) {}
+        }
+        val sourceSamples = floatArrayOf(.214048202f, .000001181f, 1f, 32_769f / 65_535f)
+        assertArrayEquals(sourceSamples, row(srgb, PrecisionTiff16.ColorSpace.SRGB), .000002f)
+        assertArrayEquals(sourceSamples, row(p3, PrecisionTiff16.ColorSpace.DISPLAY_P3), .000002f)
+        // D65 Display P3 to sRGB reference, before any output clipping.
+        val converted = row(p3, PrecisionTiff16.ColorSpace.SRGB)
+        assertArrayEquals(floatArrayOf(.262195977f, -.009000985f, 1.094070124f, sourceSamples[3]),
+            converted, .000002f)
+        assertEquals(sourceSamples[3], converted[3], 0f)
+    }
+
+    @Test fun assignedReopenRejectsAByteChangedOrTaggedSource() {
+        val bytes = untagged(original)
+        val pending = RegularPrecisionSource.openForPicker(bytes.inputStream())
+            as RegularPrecisionSource.OpenResult.AssignmentRequired
+        val proof = pending.assign(RegularWorkingProfile.DISPLAY_P3)
+        val changed = untagged(changedPixel)
+        assertEquals(bytes.size, changed.size)
+        assertThrows(RegularPrecisionSource.SourceChanged::class.java) { reopen(changed, proof) }
+
+        val tagged = RegularPrecisionSource.openForPicker(original.inputStream())
+            as RegularPrecisionSource.OpenResult.Opened
+        assertEquals(originalIdentity, tagged.source.identity)
+        assertNull(tagged.source.identity.assignedSourceProfile)
+        assertEquals(RegularWorkingProfile.SRGB, tagged.source.inputWorkingProfile())
+        val forged = tagged.source.identity.copy(assignedSourceProfile = RegularWorkingProfile.DISPLAY_P3)
+        val error = assertThrows(IOException::class.java) { reopen(original, forged) }
+        assertEquals("A source profile can only be assigned to an untagged PNG.", error.message)
+    }
+
+    @Test fun canceledUntaggedProbeCannotPublishAnAssignmentCandidate() {
+        val bytes = untagged(original)
+        val source = TrackingSource(bytes)
+        val canceled = CancellationException("Owner changed during profile inspection")
+        val actual = assertThrows(CancellationException::class.java) {
+            RegularPrecisionSource.openForPicker(source) {
+                if (source.eofReads > 0) throw canceled
+            }
+        }
+        assertSame(canceled, actual)
+        assertEquals(bytes.size, source.bytesRead)
+        assertFalse(source.closed)
+    }
+
     @Test fun rejectsMalformedIdentityBeforeItCanBePersisted() {
         assertThrows(IllegalArgumentException::class.java) {
             originalIdentity.copy(sha256 = originalIdentity.sha256.uppercase())
@@ -81,6 +157,15 @@ class RegularPrecisionSourceTest {
             originalIdentity.copy(width = PrecisionPng16.MAX_EDGE + 1)
         }
     }
+
+    // The standalone sRGB chunk in these fixtures occupies bytes 33 through 45 inclusive.
+    private fun untagged(bytes: ByteArray): ByteArray = bytes.copyOfRange(0, 33) + bytes.copyOfRange(46, bytes.size)
+
+    private fun reopen(bytes: ByteArray, proof: RegularPrecisionSource.Identity): RegularDevelopSource =
+        RegularDevelopSource.open(bytes.inputStream(), RegularPrecisionFormat.PNG16, proof) {}
+
+    private fun row(source: RegularDevelopSource, space: PrecisionTiff16.ColorSpace): FloatArray =
+        FloatArray(4).also { source.linearRows(space) {}.read(0, it) }
 
     private class TrackingSource(bytes: ByteArray) : ByteArrayInputStream(bytes) {
         var bytesRead = 0

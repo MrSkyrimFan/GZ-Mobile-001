@@ -22,7 +22,8 @@ internal class NativeWorkCodec(
         require(state.id.length in 1..MAX_KEY && state.activeExists())
         val version = when (state.regular?.takeIf { it.precision != null }?.precisionFormat) {
             null -> VERSION
-            RegularPrecisionFormat.PNG16 -> PNG_PRECISION_VERSION
+            RegularPrecisionFormat.PNG16 -> if (state.regular?.precision?.assignedSourceProfile != null)
+                ASSIGNED_PNG_PRECISION_VERSION else PNG_PRECISION_VERSION
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
             RegularPrecisionFormat.TIFF16 -> TIFF_PRECISION_VERSION
             RegularPrecisionFormat.HDR_FLOAT -> HDR_FLOAT_VERSION
@@ -74,10 +75,17 @@ internal class NativeWorkCodec(
             .also { state ->
                 val regular = state.optJSONObject("regular")
                 val precision = regular?.optJSONObject(PRECISION_SOURCE)
-                when (state.get("version")) {
+                val version = state.get("version")
+                require(version == ASSIGNED_PNG_PRECISION_VERSION || precision?.has(ASSIGNED_SOURCE_PROFILE) != true)
+                when (version) {
                     VERSION -> require(regular?.has(PRECISION_SOURCE) != true)
                     PNG_PRECISION_VERSION -> require(precision != null &&
                         !precision.has(PRECISION_FORMAT) && !state.has("link"))
+                    ASSIGNED_PNG_PRECISION_VERSION -> {
+                        require(precision != null && precision.length() == 5 &&
+                            !precision.has(PRECISION_FORMAT) && !state.has("link"))
+                        precision.assignedSourceProfile()
+                    }
                     DNG_PRECISION_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.DNG.name && !state.has("link"))
                     TIFF_PRECISION_VERSION -> require(precision != null &&
@@ -178,6 +186,7 @@ internal class NativeWorkCodec(
                 if (state.precisionFormat != RegularPrecisionFormat.PNG16) {
                     source.put(PRECISION_FORMAT, state.precisionFormat.name)
                 }
+                precision.assignedSourceProfile?.let { source.put(ASSIGNED_SOURCE_PROFILE, it.token) }
                 put(PRECISION_SOURCE, source)
             }
         }
@@ -188,7 +197,8 @@ internal class NativeWorkCodec(
                 ?: throw IllegalArgumentException("Invalid precision source digest.")
             RegularPrecisionSource.Identity(
                 checkedSha(sha), source.precisionInteger("bytes"),
-                Math.toIntExact(source.precisionInteger("width")), Math.toIntExact(source.precisionInteger("height"))
+                Math.toIntExact(source.precisionInteger("width")), Math.toIntExact(source.precisionInteger("height")),
+                if (source.has(ASSIGNED_SOURCE_PROFILE)) source.assignedSourceProfile() else null
             )
         }
         val history = readHistory(json.getJSONObject("history"), REGULAR_HISTORY) {
@@ -211,6 +221,13 @@ internal class NativeWorkCodec(
         }
     }
 
+    private fun JSONObject.assignedSourceProfile(): RegularWorkingProfile {
+        val token = opt(ASSIGNED_SOURCE_PROFILE) as? String
+            ?: throw IllegalArgumentException("Invalid precision source assignment.")
+        return RegularWorkingProfile.fromToken(token)
+            ?: throw IllegalArgumentException("Unsupported precision source assignment.")
+    }
+
     private fun JSONObject.precisionInteger(key: String): Long {
         val number = opt(key) as? Number ?: throw IllegalArgumentException("Invalid precision source " + key + ".")
         return number.toLong().also { require(it.toDouble() == number.toDouble()) }
@@ -228,6 +245,12 @@ internal class NativeWorkCodec(
     }
 
     private fun validatePrecisionRegular(state: NativeRegularState) {
+        val identity = requireNotNull(state.precision)
+        if (identity.assignedSourceProfile != null) {
+            require(state.precisionFormat == RegularPrecisionFormat.PNG16 && identity.matchesFormat(state.precisionFormat)) {
+                "A precision source assignment requires a supported PNG16 original."
+            }
+        }
         if (state.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) {
             val identity = requireNotNull(state.precision)
             require(files.ownsRegularManagedSource(state.uri, identity, RegularPrecisionFormat.HDR_FLOAT) &&
@@ -538,8 +561,10 @@ internal class NativeWorkCodec(
         private const val REC2020_PQ_PNG16_VERSION = 14
         private const val CANON_30D_CR2_VERSION = 15
         private const val CANON_1000D_CR2_VERSION = 16
+        private const val ASSIGNED_PNG_PRECISION_VERSION = 17
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
+        private const val ASSIGNED_SOURCE_PROFILE = "assignedSourceProfile"
         private const val MAX_KEY = 200
         // EditHistory already retains forty completed Regular transactions.
         private const val REGULAR_HISTORY = 40

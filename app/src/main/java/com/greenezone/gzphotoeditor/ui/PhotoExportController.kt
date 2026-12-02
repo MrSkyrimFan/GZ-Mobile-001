@@ -92,6 +92,8 @@ private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val PROTECTED_CATALOG_PRECISION_FIELD = "protectCatalogOriginal"
+private const val PRECISION_ASSIGNMENT_FIELD = "sourceAssignment"
+private const val PRECISION_ASSIGNMENT_VERSION = 1
 private const val DISPLAY_P3_PNG_SCHEMA = "display-p3-png16-v1"
 private const val DISPLAY_P3_SHARPENED_PNG_SCHEMA = "display-p3-png16-sharpen-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
@@ -159,6 +161,9 @@ internal data class PhotoExportRequest(
         require(!protectCatalogOriginal || (precision != null &&
             (precisionFormat == RegularPrecisionFormat.PNG16 || precisionFormat == RegularPrecisionFormat.DNG))) {
             "Catalog precision protection requires a verified native PNG16 or DNG source."
+        }
+        require(precision?.assignedSourceProfile == null || !protectCatalogOriginal) {
+            "Explicitly assigned originals must use a Regular photo request."
         }
         require(precision == null || precision.matchesFormat(precisionFormat)) {
             "The verified precision source does not match this format."
@@ -252,6 +257,10 @@ internal data class PhotoExportRequest(
                 put("bytes", precision.byteLength)
                 put("width", precision.width)
                 put("height", precision.height)
+                precision.assignedSourceProfile?.let {
+                    put(PRECISION_ASSIGNMENT_FIELD, JSONObject().put("version", PRECISION_ASSIGNMENT_VERSION)
+                        .put("profile", it.token))
+                }
             })
             put("exposureBits", edits.grade.exposure.toRawBits())
             if (!edits.precisionLens.isManualNeutral) put("lens", edits.precisionLens.wire())
@@ -410,7 +419,14 @@ internal data class PhotoExportRequest(
             }
             val tiffSpace = if (isTiff) PrecisionTiff16.ColorSpace.valueOf(photo.get("workingSpace") as String) else null
             val source = photo.getJSONObject("precisionSource")
-            if (source.length() != 5) return null
+            val hasAssignment = source.has(PRECISION_ASSIGNMENT_FIELD)
+            if (source.length() != (if (hasAssignment) 6 else 5)) return null
+            val assignment = if (hasAssignment) {
+                if (format != RegularPrecisionFormat.PNG16 || protectCatalogOriginal) return null
+                val proof = source.getJSONObject(PRECISION_ASSIGNMENT_FIELD)
+                if (proof.length() != 2 || proof.get("version") != PRECISION_ASSIGNMENT_VERSION) return null
+                RegularWorkingProfile.fromToken(proof.get("profile") as String) ?: return null
+            } else null
             val bytes = when (val stored = source.get("bytes")) {
                 is Int -> stored.toLong()
                 is Long -> stored
@@ -420,7 +436,8 @@ internal data class PhotoExportRequest(
                 sha256 = source.get("sha256") as String,
                 byteLength = bytes,
                 width = source.get("width") as Int,
-                height = source.get("height") as Int
+                height = source.get("height") as Int,
+                assignedSourceProfile = assignment
             )
             val exposure = Float.fromBits(photo.get("exposureBits") as Int)
             return PhotoExportRequest(
@@ -706,6 +723,7 @@ internal class PhotoExportController(
             val white = request.hdrWhitePoint
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
+            val assignedOriginal = identity.assignedSourceProfile != null
             val protectedCr2Model = when (request.precisionFormat) {
                 RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D"
                 RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D"
@@ -743,7 +761,8 @@ internal class PhotoExportController(
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
             } else if (request.sharpenTiffOutput || request.sharpenPngOutput || request.displayP3Png ||
-                request.protectCatalogOriginal || RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
+                assignedOriginal || request.protectCatalogOriginal ||
+                RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
                 val sourceAuthority = request.source.authority
                 val privateSource = sourceAuthority == context.packageName + ".focusstack" ||
                     sourceAuthority == context.packageName + ".panoramastitch"
@@ -759,6 +778,9 @@ internal class PhotoExportController(
                     }
                     if (request.protectCatalogOriginal && sourceStat == null) {
                         throw IOException("The native Catalog original must be a readable regular document for protected export.")
+                    }
+                    if (assignedOriginal && sourceStat == null) {
+                        throw IOException("The assigned original must be a readable regular document for protected export.")
                     }
                     if (request.displayP3Png && sourceStat == null) {
                         throw IOException("The original must be a readable regular document for a protected Display P3 PNG export.")
@@ -780,7 +802,8 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    if (importedPq || protectedCr2Model != null || request.displayP3Png || request.protectCatalogOriginal) {
+                    if (assignedOriginal || importedPq || protectedCr2Model != null ||
+                        request.displayP3Png || request.protectCatalogOriginal) {
                         openProtectedPrecisionDestination(output, requireNotNull(sourceStat), aliasMessage, record)
                     } else {
                         sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }

@@ -1,12 +1,19 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContextWrapper
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import java.io.File
+import java.nio.file.Files
 import org.json.JSONArray
 import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -416,6 +423,134 @@ class AndroidProCubicPathCodecTest {
         reject { it.getJSONObject("boolean").put("second", id(3)) }
         reject { it.getJSONObject("boolean").put("first", id(4)).put("second", id(3)) }
         reject { it.getJSONObject("boolean").put("unknown", true) }
+    }
+
+    @Test
+    fun dashedBooleanUsesItsOwnWireVersionsAndPreservesTheUndashedRecord() {
+        val raw = golden().put("version", 7).apply {
+            contour(this, 1).put("closed", true)
+            put("boolean", JSONObject().put("kind", "UNION").put("first", id(3)).put("second", id(4)))
+        }
+        val path = ProCubicPathCodec.decode(raw, id(2), allowBooleanDash = true)
+        assertEquals(ProCubicBoolean(ProCubicBooleanKind.UNION, id(3), id(4)), path.booleanOperation)
+        assertEquals(ProVectorDash(listOf(8.0, 6.0), -0.0), path.style.stroke?.dash)
+        assertEquals(0x8077aa55.toInt(), path.style.fillArgb)
+        assertEquals(ProCubicPathWireBudget(id(1), 2, 4, hasBooleanDash = true),
+            ProCubicPathCodec.validateBudget(raw, id(2), allowBooleanDash = true))
+        assertEquals(raw.toString(), ProCubicPathCodec.encode(path).toString())
+        assertInvalid { ProCubicPathCodec.decode(raw, id(2), allowUnion = true, allowBooleanGradient = true) }
+        val noDash = JSONObject(raw.toString()).also { stroke(it).remove("dash") }
+        assertInvalid { ProCubicPathCodec.decode(noDash, id(2), allowBooleanDash = true) }
+
+        val layer = ProLayer("", name = "Dashed union", kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = path)
+        val document = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64))
+        val wire = ProStore.encode(document)
+        assertEquals(92, JSONObject(wire).getInt("version"))
+        assertEquals(document, ProStore.decode(wire))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 91).toString()))
+
+        val gradient = ProBackdropGradient(0xffff0000.toInt(), 0xff0000ff.toInt(), 90)
+        val shaded = requireNotNull(path.withStyle(path.style.copy(fillArgb = null, gradientFill = gradient)))
+        val shadedDocument = document.copy(layers = listOf(layer.copy(cubicPath = shaded)))
+        val shadedWire = ProStore.encode(shadedDocument)
+        assertEquals(92, JSONObject(shadedWire).getInt("version"))
+        assertEquals(shadedDocument, ProStore.decode(shadedWire))
+
+        val original = golden().put("version", 4).apply {
+            contour(this, 1).put("closed", true)
+            stroke(this).remove("dash")
+            put("union", JSONObject().put("first", id(3)).put("second", id(4)))
+        }
+        val undashed = requireNotNull(path.withStyle(path.style.copy(stroke = path.style.stroke?.copy(dash = null))))
+        assertEquals(original.toString(), ProCubicPathCodec.encode(undashed).toString())
+        val oldWire = ProStore.encode(document.copy(layers = listOf(layer.copy(cubicPath = undashed))))
+        assertEquals(68, JSONObject(oldWire).getInt("version"))
+        assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+        assertNull(ProStore.decode(JSONObject(oldWire).put("version", 92).toString()))
+    }
+
+    @Test
+    fun dashedDifferenceAtResultBudgetSavesAndOversizePreservesNamedWork() {
+        val size = ProPixelSize(2048, 2048)
+        val dash = ProVectorDash(listOf(.25, .25))
+        fun outline(index: Int, points: List<Pair<Double, Double>>) =
+            ProCubicContour(id(index), true, points.mapIndexed { node, (x, y) ->
+                ProCubicNode(id(index * 10 + node), ProGeometryPoint(x / size.width, y / size.height))
+            })
+        val cutter = outline(4, listOf(
+            512.0 to 512.0, 1279.0 to 512.0, 1279.0 to 1280.0, 1151.0 to 1280.0,
+            1151.0 to 640.0, 640.0 to 640.0, 640.0 to 1280.0, 512.0 to 1280.0
+        ))
+        fun difference(right: Double): ProCubicPath {
+            val kept = outline(3, listOf(128.0 to 768.0, right to 768.0, right to 1024.0, 128.0 to 1024.0))
+            return ProCubicPath(id(1), id(2), size, listOf(kept, cutter),
+                ProVectorStyle(fillArgb = -1, stroke = ProVectorStroke(0xff000000.toInt(), 1.0, dash = dash)),
+                ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, kept.id, cutter.id))
+        }
+        fun document(path: ProCubicPath, layerName: String) = ProDocument(
+            listOf(ProLayer("", name = layerName, kind = ProLayerKind.SHAPE, layerId = id(2), cubicPath = path)),
+            background = ProBackground.TRANSPARENT, canvasSize = size
+        )
+
+        // The cut splits the kept rectangle into three islands. Each island restarts the dash pattern.
+        val atLimit = difference(1791.5)
+        val overLimit = difference(1792.0)
+        assertEquals(8189.0, atLimit.controlLengthPx, 0.0)
+        assertEquals(8190.0, overLimit.controlLengthPx, 0.0)
+        assertTrue(dash.fitsPieceBudget(atLimit.controlLengthPx, 3))
+        assertTrue(dash.fitsPieceBudget(overLimit.controlLengthPx, 2))
+        assertFalse(dash.fitsPieceBudget(overLimit.controlLengthPx, 3))
+        assertTrue(ProCubicPathRaster.canBuildOutline(atLimit))
+        assertFalse(ProCubicPathRaster.canBuildOutline(overLimit))
+        assertInvalid { ProCubicPathCodec.encode(overLimit) }
+
+        val accepted = document(atLimit, "At the dash limit")
+        val reset = document(atLimit, "Reset at the dash limit")
+        val invalid = document(overLimit, "Too many dashes")
+        assertInvalid { ProStore.encode(invalid) }
+        assertInvalid { ProStore.encodeProject(accepted, invalid) }
+        val unreadable = JSONObject(ProStore.encode(accepted))
+        val encodedPath = unreadable.getJSONArray("layers").getJSONObject(0).getJSONObject(ProCubicPathCodec.FIELD)
+        for (index in listOf(1, 2)) {
+            node(encodedPath, 0, index).getJSONArray("anchor").put(0, "3fec000000000000")
+        }
+        assertNull(ProStore.decode(unreadable.toString()))
+
+        val base = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = Files.createTempDirectory(base.cacheDir.toPath(), "boolean-dash-save-").toFile()
+        val context = object : ContextWrapper(base) {
+            override fun getFilesDir() = folder
+        }
+        try {
+            val name = "Dashed difference"
+            val saved = ProStore.saveNamed(context, ProjectSaveIntent.Create(name), accepted, reset) as ProjectSaveResult.Saved
+            val previous = NamedProject(saved.project, ProStore.SavedProject(accepted, reset))
+            assertEquals(previous, ProStore.loadNamed(context, name))
+            val projectDirectory = File(folder, "gz_pro_projects")
+            val target = requireNotNull(projectDirectory.listFiles()).single()
+            val bytes = target.readBytes()
+            val encoded = JSONObject(bytes.toString(Charsets.UTF_8))
+            assertEquals(92, encoded.getInt("version"))
+            assertEquals(92, encoded.getJSONObject("resetDocument").getInt("version"))
+            val identities = File(folder, "named-project-identities/pro")
+            fun identityFiles() = requireNotNull(identities.listFiles()).associate { it.name to it.readText() }
+            val previousIdentities = identityFiles()
+
+            val update = ProjectSaveIntent.Update(saved.project)
+            val rejected = ProjectSaveResult.Rejected(ProjectSaveFailure.INVALID_DOCUMENT)
+            assertEquals(rejected, ProStore.saveNamed(context, update, invalid, reset))
+            assertEquals(rejected, ProStore.saveNamed(context, update, accepted, invalid))
+            assertFalse(ProStore.save(context, name, invalid, reset))
+            assertEquals(rejected, ProStore.saveNamed(context, ProjectSaveIntent.Create("Invalid new project"), invalid))
+
+            assertEquals(listOf(target.name), requireNotNull(projectDirectory.list()).toList())
+            assertArrayEquals(bytes, target.readBytes())
+            assertEquals(previousIdentities, identityFiles())
+            assertEquals(previous, ProStore.loadNamed(context, name))
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test

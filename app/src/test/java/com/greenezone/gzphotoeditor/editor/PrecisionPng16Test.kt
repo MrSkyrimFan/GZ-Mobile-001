@@ -152,6 +152,58 @@ class PrecisionPng16Test {
         cases.forEach { (name, bytes) -> assertRejected(name, bytes) }
     }
 
+    @Test fun untaggedPickerUsesTheFullNativeRasterAndMetadataValidation() {
+        val basic = header(colorType = 2)
+        val row = unfiltered(1, 1, 3, intArrayOf(32_769, 125, 65_535))
+        val data = Chunk("IDAT", compress(row))
+        val valid = assemble(listOf(basic, data, end))
+        val probe = RegularPrecisionSource.openForPicker(valid.inputStream())
+            as RegularPrecisionSource.OpenResult.AssignmentRequired
+        for (choice in RegularWorkingProfile.entries) {
+            val source = RegularPrecisionSource.openManaged(valid.inputStream(), probe.assign(choice)) {}
+            assertEquals(PrecisionPng16.Info(1, 1, false, 0, choice.space), source.frame.info)
+        }
+
+        val p3Profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        val tagged = assemble(listOf(basic, icc(p3Profile), data, end))
+        val managed = RegularPrecisionSource.openManaged(tagged.inputStream(), null) {}
+        val picked = RegularPrecisionSource.openForPicker(tagged.inputStream())
+            as RegularPrecisionSource.OpenResult.Opened
+        assertEquals(managed.identity, picked.source.identity)
+        assertEquals(managed.frame.info, picked.source.frame.info)
+
+        fun candidate(vararg chunks: Chunk): ByteArray = assemble(listOf(basic) + chunks + end)
+        val invalid = mapOf(
+            "gamma hint" to candidate(Chunk("gAMA", ints(45_455)), data),
+            "chromaticity hint" to candidate(Chunk("cHRM",
+                ints(31_270, 32_900, 64_000, 33_000, 30_000, 60_000, 15_000, 6_000)), data),
+            "HDR signal" to candidate(Chunk("cICP", byteArrayOf(9, 16, 0, 1)), data),
+            "unsupported SDR signal" to candidate(Chunk("cICP", byteArrayOf(1, 13, 0, 1)), data),
+            "unknown ICC" to candidate(icc(ByteArray(132)), data),
+            "malformed sRGB" to candidate(srgb(4), data),
+            "conflicting declarations" to candidate(srgb(), icc(p3Profile), data),
+            "late declaration" to candidate(data, srgb()),
+            "color-key transparency" to candidate(Chunk("tRNS", ByteArray(6)), data),
+            "grayscale" to assemble(listOf(header(colorType = 0), data, end)),
+            "8-bit" to assemble(listOf(header(colorType = 2, depth = 8), data, end)),
+            "Adam7" to assemble(listOf(header(colorType = 2, interlace = 1), data, end)),
+            "excessive dimensions" to assemble(listOf(header(colorType = 2, width = PrecisionPng16.MAX_EDGE + 1), data, end)),
+            "invalid filter" to candidate(Chunk("IDAT", compress(row.copyOf().apply { this[0] = 5 }))),
+            "extra scanline" to candidate(Chunk("IDAT", compress(row + row))),
+            "truncated zlib" to candidate(Chunk("IDAT", data.data.copyOf(data.data.size - 2))),
+            "trailing zlib bytes" to candidate(Chunk("IDAT", data.data + byteArrayOf(1))),
+            "bad IDAT CRC" to valid.copyOf().apply { this[size - 13] = (this[size - 13].toInt() xor 1).toByte() },
+            "truncated IEND" to valid.copyOf(valid.size - 1),
+            "trailing PNG bytes" to (valid + byteArrayOf(0)),
+            "over-budget chunk" to assemble(listOf(basic)) +
+                ints(PrecisionPng16.MAX_SOURCE_BYTES) + "IDAT".toByteArray(Charsets.US_ASCII),
+            "too many chunks" to assemble(listOf(basic) + List(4_096) { Chunk("IDAT", ByteArray(0)) } + end)
+        )
+        for ((name, bytes) in invalid) {
+            assertThrows(name, IOException::class.java) { RegularPrecisionSource.openForPicker(bytes.inputStream()) }
+        }
+    }
+
     @Test fun cancellationBeforeEncodeDoesNotWriteToDestination() {
         val valid = fixture(header(), unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 4)))
         var endRead = false
@@ -258,6 +310,9 @@ class PrecisionPng16Test {
         interlace.toByte()))
 
     private fun srgb(intent: Int = 0) = Chunk("sRGB", byteArrayOf(intent.toByte()))
+
+    private fun icc(profile: ByteArray) =
+        Chunk("iCCP", "Fixture".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0) + compress(profile))
 
     private fun fixture(header: Chunk, scanlines: ByteArray, intent: Int = 0): ByteArray = assemble(
         listOf(header, srgb(intent), Chunk("IDAT", compress(scanlines)), end)

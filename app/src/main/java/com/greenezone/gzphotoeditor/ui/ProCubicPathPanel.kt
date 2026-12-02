@@ -192,7 +192,7 @@ internal fun ProCubicPathPanel(
     val nodeLimit = if (path.booleanOperation == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_BOOLEAN_NODES
     val canBeginBoolean = path.contours.size in 1..2 && path.contours.all { it.closed } &&
         nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES &&
-        (path.booleanOperation != null || path.style.gradientFill == null) && path.style.stroke?.dash == null
+        (path.booleanOperation != null || (path.style.gradientFill == null && path.style.stroke?.dash == null))
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)

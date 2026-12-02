@@ -27,20 +27,25 @@ internal sealed interface RegularDevelopSource {
             format: RegularPrecisionFormat,
             expected: RegularPrecisionSource.Identity?,
             cancelCheck: () -> Unit
-        ): RegularDevelopSource = when (format) {
-            RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.openManaged(source, expected, cancelCheck)
-            RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.REC2020_PQ_PNG16 -> RegularHdrPqSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
-            RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
-            RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
-            RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
-            RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2 -> {
-                val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
-                RegularRawCameraSource.open(source, camera, expected, cancelCheck)
+        ): RegularDevelopSource {
+            if (expected?.assignedSourceProfile != null && !expected.matchesFormat(format)) {
+                throw IOException("A source profile assignment requires an untagged 16-bit PNG.")
+            }
+            return when (format) {
+                RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.openManaged(source, expected, cancelCheck)
+                RegularPrecisionFormat.DNG -> RegularDngSource.open(source, expected, cancelCheck)
+                RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(source, expected, cancelCheck)
+                RegularPrecisionFormat.HDR_FLOAT -> RegularHdrSource.open(source, expected, cancelCheck)
+                RegularPrecisionFormat.REC2020_PQ_PNG16 -> RegularHdrPqSource.open(source, expected, cancelCheck)
+                RegularPrecisionFormat.FOCUS_FLOAT -> RegularFocusSource.open(source, expected, cancelCheck)
+                RegularPrecisionFormat.PANORAMA_FLOAT -> RegularPanoramaSource.open(source, expected, cancelCheck)
+                RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
+                RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
+                RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
+                RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2 -> {
+                    val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
+                    RegularRawCameraSource.open(source, camera, expected, cancelCheck)
+                }
             }
         }
     }
@@ -78,20 +83,36 @@ internal class RegularPrecisionSource private constructor(
         frame.writeLinearRow(y, row, colorSpace, cancelCheck)
     }
 
-    data class Identity(val sha256: String, val byteLength: Long, val width: Int, val height: Int) {
+    /** Exact provider bytes and the explicit source interpretation for a verified untagged PNG. */
+    data class Identity(
+        val sha256: String, val byteLength: Long, val width: Int, val height: Int,
+        val assignedSourceProfile: RegularWorkingProfile? = null
+    ) {
         init {
             require(sha256.matches(sha256Pattern)) { "A canonical SHA-256 is required." }
             require(byteLength in 1L..PrecisionPng16.MAX_SOURCE_BYTES.toLong()) {
                 "Precision source length exceeds the supported limit."
             }
-            require(PrecisionPng16.supportsStandardDimensions(width, height) ||
-                RegularRawCameraCapability.entries.any { it.matchesDimensions(width, height) }) {
+            val standardDimensions = PrecisionPng16.supportsStandardDimensions(width, height)
+            require(standardDimensions || (assignedSourceProfile == null &&
+                RegularRawCameraCapability.entries.any { it.matchesDimensions(width, height) })) {
                 "Precision source dimensions exceed the supported limit."
             }
         }
-        fun matchesFormat(format: RegularPrecisionFormat): Boolean =
-            RegularRawCameraCapability.forFormat(format)?.acceptsIdentity(this)
+
+        fun matchesFormat(format: RegularPrecisionFormat): Boolean {
+            if (assignedSourceProfile != null && format != RegularPrecisionFormat.PNG16) return false
+            return RegularRawCameraCapability.forFormat(format)?.acceptsIdentity(this)
                 ?: PrecisionPng16.supportsStandardDimensions(width, height)
+        }
+    }
+
+    internal sealed interface OpenResult {
+        data class Opened(val source: RegularPrecisionSource) : OpenResult
+
+        data class AssignmentRequired internal constructor(val identity: Identity) : OpenResult {
+            fun assign(profile: RegularWorkingProfile): Identity = identity.copy(assignedSourceProfile = profile)
+        }
     }
 
     class SourceChanged : IOException("The 16-bit PNG source no longer matches the opened photo.")
@@ -107,23 +128,46 @@ internal class RegularPrecisionSource private constructor(
             source: InputStream,
             expected: Identity? = null,
             cancelCheck: () -> Unit = {}
-        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::read)
+        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, decode = PrecisionPng16::read)
+
+        /** Only a fresh picker may offer to assign a profile to fully verified untagged bytes. */
+        fun openForPicker(source: InputStream, cancelCheck: () -> Unit = {}): OpenResult {
+            val input = HashedSource(source)
+            val opened = when (val image = PrecisionPng16.Frame.readForPicker(input, cancelCheck)) {
+                is PrecisionPng16.PickerImage.Opened -> OpenResult.Opened(
+                    RegularPrecisionSource(input.identity(image.frame.info), image.frame)
+                )
+                is PrecisionPng16.PickerImage.Untagged ->
+                    OpenResult.AssignmentRequired(input.identity(image.width, image.height))
+            }
+            cancelCheck()
+            return opened
+        }
 
         internal fun openManaged(
             source: InputStream, expected: Identity?, cancelCheck: () -> Unit
-        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readManaged)
+        ): RegularPrecisionSource {
+            val assignment = expected?.assignedSourceProfile
+            if (assignment == null) {
+                return openDecoded(source, expected, cancelCheck, decode = PrecisionPng16::readManaged)
+            }
+            return openDecoded(source, expected, cancelCheck, assignment) { input, checkActive ->
+                PrecisionPng16.Frame.readAssigned(input, assignment.space, checkActive)
+            }
+        }
 
         internal fun openCatalog(
             source: InputStream, expected: Identity? = null, cancelCheck: () -> Unit = {}
-        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, PrecisionPng16::readCatalog)
+        ): RegularPrecisionSource = openDecoded(source, expected, cancelCheck, decode = PrecisionPng16::readCatalog)
 
         private fun openDecoded(
             source: InputStream, expected: Identity?, cancelCheck: () -> Unit,
+            assignment: RegularWorkingProfile? = null,
             decode: (InputStream, () -> Unit) -> PrecisionPng16.Frame
         ): RegularPrecisionSource {
             val input = HashedSource(source)
             val frame = decode(input, cancelCheck)
-            val actual = input.identity(frame.info)
+            val actual = input.identity(frame.info.width, frame.info.height, assignment)
             cancelCheck()
             if (expected != null && actual != expected) throw SourceChanged()
             return RegularPrecisionSource(actual, frame)
@@ -172,7 +216,9 @@ internal class RegularPrecisionSource private constructor(
             length += bytes
         }
 
-        fun identity(info: PrecisionPng16.Info): Identity {
+        fun identity(info: PrecisionPng16.Info): Identity = identity(info.width, info.height)
+
+        fun identity(width: Int, height: Int, assignment: RegularWorkingProfile? = null): Identity {
             check(atEnd) { "Precision decoder must validate through source EOF." }
             val hex = "0123456789abcdef"
             val sha256 = buildString(64) {
@@ -182,7 +228,7 @@ internal class RegularPrecisionSource private constructor(
                     append(hex[value and 15])
                 }
             }
-            return Identity(sha256, length.toLong(), info.width, info.height)
+            return Identity(sha256, length.toLong(), width, height, assignment)
         }
     }
 }

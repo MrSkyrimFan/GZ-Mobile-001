@@ -632,13 +632,13 @@ private fun GifMakerRouteContent(
     var openingProject by remember { mutableStateOf(false) }
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
-    val editingAvailable = !openingProject && saveCapture == null && !departure.pending &&
+    fun editingAvailable() = !openingProject && saveCapture == null && !departure.pending &&
         mediaPick == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
-    val enabled = !exporting && editingAvailable
+    val enabled = !exporting && editingAvailable()
     val deleteUnavailable = when {
         document.frames.isEmpty() && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
             "No active GIF work to delete."
-        !editingAvailable -> "Wait for the current operation to finish."
+        !editingAvailable() -> "Wait for the current operation to finish."
         else -> gifExport.deleteUnavailableReason(custody.identity.ownerId)
     }
 
@@ -742,14 +742,16 @@ private fun GifMakerRouteContent(
         timingLatest = null
     }
 
+    fun prepareLegacyPhotoTrack(): GifPhotoTrack? = try {
+        GifPhotoTrack.fromLegacy(document.frames, document.delayMs) { java.util.UUID.randomUUID().toString() }
+    } catch (_: IllegalArgumentException) {
+        notice = "This sequence has a source that cannot be used for individual timing."
+        null
+    }
+
     fun adoptPhotoTrack() {
         if (!enabled || document.photoTrack != null || document.frames.size < 2 || custody.current !== document) return
-        val track = try {
-            GifPhotoTrack.fromLegacy(document.frames, document.delayMs) { java.util.UUID.randomUUID().toString() }
-        } catch (_: IllegalArgumentException) {
-            notice = "This sequence has a source that cannot be used for individual timing."
-            return
-        }
+        val track = prepareLegacyPhotoTrack() ?: return
         playing = false
         commit(document.withPhotoTrack(track))
     }
@@ -791,9 +793,21 @@ private fun GifMakerRouteContent(
         }
     }
 
-    fun editCurrentPhoto(transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
+    val displayedPhotoOwner = custody.identity.ownerId
+    val displayedPhotoRevision = custody.revision
+    val displayedPhotoIndex = index
+    fun hasEditableLegacyPhoto() = document.photoTrack == null && index in document.frames.indices &&
+        GifMath.validForRecovery(document)
+
+    fun editCurrentPhoto(insert: Boolean = false, transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
         if (!enabled || custody.current !== document) return
-        val track = document.photoTrack ?: return
+        if (insert && (!editingAvailable() || gifExport.active || timingStart != null ||
+                document.frames.size >= GifMath.MAX_FRAMES || custody.identity.ownerId != displayedPhotoOwner ||
+                custody.revision != displayedPhotoRevision || index != displayedPhotoIndex)) return
+        val track = document.photoTrack ?: run {
+            if (!insert || !hasEditableLegacyPhoto()) return
+            prepareLegacyPhotoTrack() ?: return
+        }
         val selected = track.frames.getOrNull(index) ?: return
         val next = transform(track, index, selected.id) ?: return
         if (next == track) return
@@ -1339,28 +1353,31 @@ private fun GifMakerRouteContent(
                                     Text("Verify all originals")
                                 }
                             }
-                            if (selectedFrame != null) {
+                            val selectedHold = selectedFrame?.holdMs ?: document.delayMs.takeIf { hasEditableLegacyPhoto() }
+                            if (selectedHold != null) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val canInsert = enabled && document.frames.size < GifMath.MAX_FRAMES
+                                    val canInsert = enabled && timingStart == null && document.frames.size < GifMath.MAX_FRAMES
                                     TextButton(enabled = canInsert, onClick = {
-                                        editCurrentPhoto { track, _, id ->
+                                        editCurrentPhoto(insert = true) { track, _, id ->
                                             track.duplicate(id, java.util.UUID.randomUUID().toString())
                                         }
                                     }) { Text("Duplicate photo") }
-                                    TextButton(enabled = canInsert && selectedFrame.holdMs >= 200, onClick = {
-                                        editCurrentPhoto { track, position, id ->
+                                    TextButton(enabled = canInsert && selectedHold >= 2 * GifPhotoTrack.MIN_HOLD_MS, onClick = {
+                                        editCurrentPhoto(insert = true) { track, position, id ->
                                             track.splitHold(id, track.frames[position].holdMs / 2, java.util.UUID.randomUUID().toString())
                                         }
                                     }) { Text("Split hold") }
-                                    TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
-                                        Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                    if (selectedFrame != null) {
+                                        TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
+                                            Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                        }
+                                        TextButton(enabled = enabled && trimStartId != null, onClick = {
+                                            val beginning = trimStartId
+                                            if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
+                                            trimStartId = null
+                                        }) { Text("Keep through this photo") }
                                     }
-                                    TextButton(enabled = enabled && trimStartId != null, onClick = {
-                                        val beginning = trimStartId
-                                        if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
-                                        trimStartId = null
-                                    }) { Text("Keep through this photo") }
                                 }
                             }
                         }

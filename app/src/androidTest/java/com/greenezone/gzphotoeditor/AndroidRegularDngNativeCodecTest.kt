@@ -18,6 +18,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import java.io.File
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -136,6 +137,43 @@ class AndroidRegularDngNativeCodecTest {
         val incompatible = EditDocument(quarterTurns = 1)
         val changed = dng.copy(history = EditHistory(redo = listOf(incompatible)))
         assertThrows(IllegalArgumentException::class.java) { NativeWorkCodec(files).encode(state(changed)) }
+    }
+
+    @Test fun explicitPngSourceAssignmentKeepsItsOwnCanonicalManifestAndRejectsDowngrades() = withCodec { files ->
+        val assignments = listOf(RegularWorkingProfile.SRGB to "sRGB", RegularWorkingProfile.DISPLAY_P3 to "displayP3")
+        val legacy = NativeWorkCodec(files).encode(state(regular(PNG_IDENTITY))).manifest
+        val legacyBytes = readManifest(files, legacy)
+        val newReferences = assignments.map { (profile, token) ->
+            val source = PNG_IDENTITY.copy(assignedSourceProfile = profile)
+            val work = state(regular(source).copy(document = EditDocument(grade = Grade(exposure = .5f))))
+            val ref = NativeWorkCodec(files).encode(work).manifest
+            val bytes = readManifest(files, ref)
+            val json = JSONObject(String(bytes, Charsets.UTF_8))
+            assertEquals(17, json.getInt("version"))
+            assertEquals(setOf("sha256", "bytes", "width", "height", "assignedSourceProfile"),
+                json.precision().keys().asSequence().toSet())
+            assertEquals(token, json.precision().getString("assignedSourceProfile"))
+            assertEquals(PNG_IDENTITY.sha256, json.precision().getString("sha256"))
+            val reopened = NativeWorkCodec(files).decode(ref)
+            assertEquals(work, reopened)
+            assertEquals(ref, NativeWorkCodec(files).encode(reopened).manifest)
+
+            fun reject(edit: JSONObject.() -> Unit) {
+                val changed = JSONObject(String(bytes, Charsets.UTF_8)).apply(edit)
+                val bad = writeManifest(files, changed.toString().toByteArray(Charsets.UTF_8))
+                assertThrows(IllegalArgumentException::class.java) { NativeWorkCodec(files).decode(bad) }
+            }
+            reject { put("version", 2) }
+            reject { precision().remove("assignedSourceProfile") }
+            reject { precision().put("assignedSourceProfile", "adobeRGB") }
+            reject { precision().put("assignedSourceProfile", JSONObject.NULL) }
+            reject { precision().put("format", "PNG16") }
+            reject { put("link", JSONObject()) }
+            ref
+        }
+        assertNotEquals(newReferences[0], newReferences[1])
+        assertEquals(PNG_IDENTITY, NativeWorkCodec(files).decode(legacy).regular?.precision)
+        assertArrayEquals(legacyBytes, readManifest(files, legacy))
     }
 
     private fun JSONObject.precision(): JSONObject = getJSONObject("regular").getJSONObject("precisionSource")

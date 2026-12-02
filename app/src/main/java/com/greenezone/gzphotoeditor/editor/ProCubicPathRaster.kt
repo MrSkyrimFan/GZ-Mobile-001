@@ -5,6 +5,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.RectF
 import kotlin.math.abs
 
@@ -83,8 +84,8 @@ internal object ProCubicPathRaster {
         return true
     }
 
-    fun canBuildOutline(vector: ProCubicPath): Boolean = vector.booleanOperation?.let {
-        buildBooleanOutline(vector, it, checkActive = {}) != null
+    fun canBuildOutline(vector: ProCubicPath, checkActive: () -> Unit = {}): Boolean = vector.booleanOperation?.let {
+        buildBooleanOutline(vector, it, checkActive) != null
     } ?: true
 
     private val ProVectorFillRule.platformFillType: Path.FillType
@@ -110,7 +111,19 @@ internal object ProCubicPathRaster {
             ProCubicBooleanKind.XOR -> Path.Op.XOR
         }
         val result = Path()
-        return result.takeIf { it.op(first, second, operator) }
+        if (!result.op(first, second, operator)) return null
+        val dash = vector.style.stroke?.dash
+        if (dash != null && !result.isEmpty) {
+            // An operation can produce more contours than its two operands. Each restarts the dash pattern.
+            val measure = PathMeasure(result, false)
+            var contourCount = 0
+            do {
+                checkActive()
+                contourCount++
+                if (!dash.fitsPieceBudget(vector.controlLengthPx, contourCount)) return null
+            } while (measure.nextContour())
+        }
+        return result
     }
 
     private fun buildOutline(

@@ -7731,9 +7731,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onStroke = { stroke ->
-                                            if (vector.booleanOperation != null && stroke?.dash != null) {
-                                                if (ownsDocumentDeck()) notice = "Clear the outline operation before adding a dashed stroke."
-                                            } else updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
+                                            updateCubicStyle(vector) { it.withStyle(it.style.copy(stroke = stroke)) }
                                         },
                                         onGradient = { gradient ->
                                             updateCubicStyle(vector) {

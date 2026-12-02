@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
+import android.system.Os
 import androidx.activity.result.ActivityResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,6 +22,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.ui.PhotoExportController
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -99,6 +101,67 @@ class AndroidRegularPrecisionExportTest {
             }
             assertArrayEquals(sourceBytes, fixture.read(source))
             assertArrayEquals(SENTINEL, fixture.read(duplicate))
+        }
+    }
+
+    @Test fun assignedSourceSurvivesColdRetryAndRefusesAnAliasWithoutChangingItsOriginal() = runBlocking {
+        Fixture(context).use { fixture ->
+            val sourceBytes = fixturePng(tagged = false)
+            val source = fixture.create("untagged", sourceBytes)
+            val albumOutput = fixture.create("assigned-output", SENTINEL)
+            val alias = source.buildUpon().fragment("assigned-png-export-alias").build()
+            assertNotEquals(source, alias)
+            val resolver = context.contentResolver
+            val sourceStat = requireNotNull(resolver.openFileDescriptor(source, "r")).use { Os.fstat(it.fileDescriptor) }
+            val aliasStat = requireNotNull(resolver.openFileDescriptor(alias, "r")).use { Os.fstat(it.fileDescriptor) }
+            assertEquals(sourceStat.st_dev, aliasStat.st_dev)
+            assertEquals(sourceStat.st_ino, aliasStat.st_ino)
+            val assignment = RegularPrecisionSource.openForPicker(sourceBytes.inputStream()) as
+                RegularPrecisionSource.OpenResult.AssignmentRequired
+            val identity = assignment.assign(RegularWorkingProfile.SRGB)
+            val nativeOwner = UUID.randomUUID().toString()
+            val picking = fixture.controller().use { live ->
+                withContext(Dispatchers.Main) {
+                    live.controller.requestPrecision(source, identity, exposure, nativeOwnerId = nativeOwner)
+                    requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                }
+            }
+            assertEquals(nativeOwner, picking.nativeOwnerId)
+            val wrapped = requireNotNull(PendingImageRecipe.decode(picking.recipe))
+            val precision = JSONObject(wrapped.payload).getJSONObject("precisionSource")
+            val proof = precision.getJSONObject("sourceAssignment")
+            assertEquals(1, proof.getInt("version"))
+            assertEquals("sRGB", proof.getString("profile"))
+            assertEquals(identity.sha256, precision.getString("sha256"))
+            assertEquals(identity, PhotoExportRequest.decode(picking)?.precision)
+            val altered = JSONObject(wrapped.payload)
+            altered.getJSONObject("precisionSource").getJSONObject("sourceAssignment").put("version", 2)
+            assertNull(PhotoExportRequest.decode(picking.copy(
+                recipe = PendingImageRecipe(wrapped.settings, altered.toString()).encode()
+            )))
+
+            fixture.controller(restorePending = true).use { cold ->
+                withContext(Dispatchers.Main) {
+                    assertEquals(identity, cold.controller.recoveredRequest?.precision)
+                    cold.controller.onResult(picking, picked(alias))
+                }
+                assertTrue(cold.await("Export failed:").contains("cannot overwrite the original"))
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                assertArrayEquals(SENTINEL, fixture.read(albumOutput))
+                val retry = withContext(Dispatchers.Main) {
+                    val failed = requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.RETRY, failed.phase)
+                    cold.controller.retry(failed)
+                    requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                }
+                assertNotEquals(picking.id, retry.id)
+                assertEquals(picking.recipe, retry.recipe)
+                withContext(Dispatchers.Main) { cold.controller.onResult(retry, picked(albumOutput)) }
+                cold.await("Saved 3 × 1 · 16-bit PNG")
+                assertKnownOutput(fixture.read(albumOutput))
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                assertNull(fixture.journal.read(ExportWorkspace.PHOTO))
+            }
         }
     }
 
@@ -290,7 +353,7 @@ class AndroidRegularPrecisionExportTest {
 
     private fun picked(uri: Uri) = ActivityResult(Activity.RESULT_OK, Intent().setData(uri))
 
-    private fun fixturePng(firstRed: Int = 32_768): ByteArray {
+    private fun fixturePng(firstRed: Int = 32_768, tagged: Boolean = true): ByteArray {
         val samples = intArrayOf(
             firstRed, 0, 65_535, 0,
             32_769, 1, 2_047, 32_769,
@@ -318,7 +381,7 @@ class AndroidRegularPrecisionExportTest {
                 it.write(byteArrayOf(16, 6, 0, 0, 0))
             }
             writeChunk(writer, "IHDR", header.toByteArray())
-            writeChunk(writer, "sRGB", byteArrayOf(2))
+            if (tagged) writeChunk(writer, "sRGB", byteArrayOf(2))
             writeChunk(writer, "IDAT", encoded.toByteArray())
             writeChunk(writer, "IEND", byteArrayOf())
         }

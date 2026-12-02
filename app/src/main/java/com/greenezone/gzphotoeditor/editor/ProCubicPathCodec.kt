@@ -2,7 +2,6 @@ package com.greenezone.gzphotoeditor.editor
 
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.ceil
 import kotlin.math.hypot
 
 internal data class ProCubicPathWireBudget(
@@ -12,7 +11,8 @@ internal data class ProCubicPathWireBudget(
     val hasDifference: Boolean = false,
     val hasUnion: Boolean = false,
     val hasOverlap: Boolean = false,
-    val hasBooleanGradient: Boolean = false
+    val hasBooleanGradient: Boolean = false,
+    val hasBooleanDash: Boolean = false
 )
 
 /** Versioned native vector payload. The enclosing stream reader checks literal duplicate keys. */
@@ -24,8 +24,18 @@ internal object ProCubicPathCodec {
     private const val UNION_VERSION = 4
     private const val OVERLAP_VERSION = 5
     private const val BOOLEAN_GRADIENT_VERSION = 6
+    private const val BOOLEAN_DASH_VERSION = 7
+
+    class InvalidBooleanDashOutline : IllegalArgumentException("Invalid dashed Boolean outline.")
+
+    private fun requireSupportedBooleanDash(path: ProCubicPath, checkActive: () -> Unit = {}) {
+        if (path.hasBooleanDash && !ProCubicPathRaster.canBuildOutline(path, checkActive)) {
+            throw InvalidBooleanDashOutline()
+        }
+    }
 
     private fun wireVersion(path: ProCubicPath): Int {
+        if (path.hasBooleanDash) return BOOLEAN_DASH_VERSION
         if (path.hasBooleanGradient) return BOOLEAN_GRADIENT_VERSION
         return when (path.booleanOperation?.kind) {
             ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR -> OVERLAP_VERSION
@@ -35,36 +45,39 @@ internal object ProCubicPathCodec {
         }
     }
 
-    fun encode(path: ProCubicPath): JSONObject = JSONObject()
-        .put("version", wireVersion(path)).put("id", path.id).put("layer", path.layerId)
-        .put("reference", JSONObject().put("width", path.referenceSize.width).put("height", path.referenceSize.height))
-        .put("contours", JSONArray().also { contours ->
-            for (contour in path.contours) {
-                contours.put(JSONObject().put("id", contour.id).put("closed", contour.closed)
-                    .put("nodes", JSONArray().also { nodes ->
-                        for (node in contour.nodes) {
-                            nodes.put(JSONObject().put("id", node.id).put("anchor", point(node.anchor)).apply {
-                                node.incoming?.let { put("incoming", point(it)) }
-                                node.outgoing?.let { put("outgoing", point(it)) }
-                            })
-                        }
-                    }))
-            }
-        })
-        .put("style", encodeStyle(path.style)).apply {
-            path.booleanOperation?.let {
-                if (path.hasBooleanGradient) {
-                    put("boolean", taggedOperation(it))
-                } else when (it.kind) {
-                    ProCubicBooleanKind.DIFFERENCE ->
-                        put("difference", JSONObject().put("keep", it.firstContourId).put("cut", it.secondContourId))
-                    ProCubicBooleanKind.UNION ->
-                        put("union", JSONObject().put("first", it.firstContourId).put("second", it.secondContourId))
-                    ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR ->
-                        put("overlap", taggedOperation(it))
+    fun encode(path: ProCubicPath, checkActive: () -> Unit = {}): JSONObject {
+        requireSupportedBooleanDash(path, checkActive)
+        return JSONObject()
+            .put("version", wireVersion(path)).put("id", path.id).put("layer", path.layerId)
+            .put("reference", JSONObject().put("width", path.referenceSize.width).put("height", path.referenceSize.height))
+            .put("contours", JSONArray().also { contours ->
+                for (contour in path.contours) {
+                    contours.put(JSONObject().put("id", contour.id).put("closed", contour.closed)
+                        .put("nodes", JSONArray().also { nodes ->
+                            for (node in contour.nodes) {
+                                nodes.put(JSONObject().put("id", node.id).put("anchor", point(node.anchor)).apply {
+                                    node.incoming?.let { put("incoming", point(it)) }
+                                    node.outgoing?.let { put("outgoing", point(it)) }
+                                })
+                            }
+                        }))
+                }
+            })
+            .put("style", encodeStyle(path.style)).apply {
+                path.booleanOperation?.let {
+                    if (path.hasBooleanGradient || path.hasBooleanDash) {
+                        put("boolean", taggedOperation(it))
+                    } else when (it.kind) {
+                        ProCubicBooleanKind.DIFFERENCE ->
+                            put("difference", JSONObject().put("keep", it.firstContourId).put("cut", it.secondContourId))
+                        ProCubicBooleanKind.UNION ->
+                            put("union", JSONObject().put("first", it.firstContourId).put("second", it.secondContourId))
+                        ProCubicBooleanKind.INTERSECT, ProCubicBooleanKind.XOR ->
+                            put("overlap", taggedOperation(it))
+                    }
                 }
             }
-        }
+    }
 
     private fun taggedOperation(operation: ProCubicBoolean): JSONObject =
         JSONObject().put("kind", operation.kind.name)
@@ -78,9 +91,11 @@ internal object ProCubicPathCodec {
         allowDifference: Boolean = false,
         allowUnion: Boolean = false,
         allowOverlap: Boolean = false,
-        allowBooleanGradient: Boolean = false
+        allowBooleanGradient: Boolean = false,
+        allowBooleanDash: Boolean = false
     ): ProCubicPathWireBudget = preflight(
-        json, expectedLayerId, allowGradientFill, allowDifference, allowUnion, allowOverlap, allowBooleanGradient
+        json, expectedLayerId, allowGradientFill, allowDifference, allowUnion, allowOverlap, allowBooleanGradient,
+        allowBooleanDash
     ).budget
 
     fun decode(
@@ -90,12 +105,14 @@ internal object ProCubicPathCodec {
         allowDifference: Boolean = false,
         allowUnion: Boolean = false,
         allowOverlap: Boolean = false,
-        allowBooleanGradient: Boolean = false
+        allowBooleanGradient: Boolean = false,
+        allowBooleanDash: Boolean = false
     ): ProCubicPath {
         val checked = preflight(
-            json, expectedLayerId, allowGradientFill, allowDifference, allowUnion, allowOverlap, allowBooleanGradient
+            json, expectedLayerId, allowGradientFill, allowDifference, allowUnion, allowOverlap, allowBooleanGradient,
+            allowBooleanDash
         )
-        return ProCubicPath(checked.budget.pathId, expectedLayerId, checked.size,
+        val path = ProCubicPath(checked.budget.pathId, expectedLayerId, checked.size,
             List(checked.budget.contourCount) { index ->
                 val contour = checked.contours.item<JSONObject>(index)
                 val nodes = contour.field<JSONArray>("nodes")
@@ -103,6 +120,8 @@ internal object ProCubicPathCodec {
                     readNode(nodes.item<JSONObject>(node))
                 })
             }, checked.style, checked.booleanOperation)
+        requireSupportedBooleanDash(path)
+        return path
     }
 
     private data class Checked(
@@ -120,14 +139,16 @@ internal object ProCubicPathCodec {
         allowDifference: Boolean,
         allowUnion: Boolean,
         allowOverlap: Boolean,
-        allowBooleanGradient: Boolean
+        allowBooleanGradient: Boolean,
+        allowBooleanDash: Boolean
     ): Checked {
-        val version = exactInteger(json.field("version"), VERSION..BOOLEAN_GRADIENT_VERSION)
+        val version = exactInteger(json.field("version"), VERSION..BOOLEAN_DASH_VERSION)
         require(version != GRADIENT_VERSION || allowGradientFill)
         require(version != DIFFERENCE_VERSION || allowDifference)
         require(version != UNION_VERSION || allowUnion)
         require(version != OVERLAP_VERSION || allowOverlap)
         require(version != BOOLEAN_GRADIENT_VERSION || allowBooleanGradient)
+        require(version != BOOLEAN_DASH_VERSION || allowBooleanDash)
         require(json.length() == if (version >= DIFFERENCE_VERSION) 7 else 6)
         val booleanOperation = when (version) {
             DIFFERENCE_VERSION -> {
@@ -150,7 +171,7 @@ internal object ProCubicPathCodec {
                 }
                 ProCubicBoolean(kind, wireId(record.field("first")), wireId(record.field("second")))
             }
-            BOOLEAN_GRADIENT_VERSION -> {
+            BOOLEAN_GRADIENT_VERSION, BOOLEAN_DASH_VERSION -> {
                 val record = json.field<JSONObject>("boolean")
                 require(record.length() == 3)
                 ProCubicBoolean(ProCubicBooleanKind.valueOf(record.field("kind")),
@@ -166,7 +187,10 @@ internal object ProCubicPathCodec {
         val dimensions = 1..ProCubicPath.MAX_REFERENCE_EDGE
         val size = ProPixelSize(exactInteger(reference.field("width"), dimensions),
             exactInteger(reference.field("height"), dimensions))
-        val style = readStyle(json.field("style"), version == GRADIENT_VERSION || version == BOOLEAN_GRADIENT_VERSION)
+        val encodedStyle = json.field<JSONObject>("style")
+        val needsGradient = version == GRADIENT_VERSION || version == BOOLEAN_GRADIENT_VERSION ||
+            (version == BOOLEAN_DASH_VERSION && encodedStyle.has("gradient"))
+        val style = readStyle(encodedStyle, needsGradient)
         val contours = json.field<JSONArray>("contours")
         require(contours.length() in 1..ProCubicPath.MAX_CONTOURS)
         var count = 0
@@ -180,7 +204,8 @@ internal object ProCubicPathCodec {
         }
 
         if (booleanOperation != null) {
-            require(contours.length() == 2 && count <= ProCubicPath.MAX_BOOLEAN_NODES && style.stroke?.dash == null)
+            require(contours.length() == 2 && count <= ProCubicPath.MAX_BOOLEAN_NODES)
+            require((style.stroke?.dash != null) == (version == BOOLEAN_DASH_VERSION))
         }
         val used = mutableSetOf(id, layer)
         var controlLength = 0.0
@@ -221,15 +246,13 @@ internal object ProCubicPathCodec {
             }
             if (closed) addCurve(previous, first)
         }
-        style.stroke?.dash?.let { dash ->
-            val periods = ceil(controlLength / dash.period) + 2 * contours.length()
-            require(periods * (dash.intervalsPx.size / 2) <= ProCubicPath.MAX_DASH_PIECES)
-        }
+        style.stroke?.dash?.let { require(it.fitsPieceBudget(controlLength, contours.length())) }
         val budget = ProCubicPathWireBudget(id, contours.length(), count,
             hasDifference = version == DIFFERENCE_VERSION,
             hasUnion = version == UNION_VERSION,
             hasOverlap = version == OVERLAP_VERSION,
-            hasBooleanGradient = version == BOOLEAN_GRADIENT_VERSION)
+            hasBooleanGradient = version == BOOLEAN_GRADIENT_VERSION,
+            hasBooleanDash = version == BOOLEAN_DASH_VERSION)
         return Checked(budget, size, contours, style, booleanOperation)
     }
 

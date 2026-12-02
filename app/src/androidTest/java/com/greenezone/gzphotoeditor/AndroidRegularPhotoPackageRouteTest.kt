@@ -32,7 +32,11 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -198,6 +202,109 @@ class AndroidRegularPhotoPackageRouteTest {
             }
         } finally {
             retained.forEach(::removeFixtureSource)
+        }
+    }
+
+    @Test fun assignedPngPackagesKeepExactSourceAndProfileAcrossBothTransferModes() {
+        // Independently encoded one-pixel RGBA16 sample. Remove only its complete sRGB chunk.
+        val tagged = ("89504e470d0a1a0a0000000d49484452000000010000000110060000004f8518ca" +
+            "000000017352474200aece1ce900000014494441547801010900f6ff0080000001ffff80010c080301" +
+            "0571631c0000000049454e44ae426082").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val original = tagged.copyOfRange(0, 33) + tagged.copyOfRange(46, tagged.size)
+        val inspected = RegularPrecisionSource.openForPicker(original.inputStream())
+            as RegularPrecisionSource.OpenResult.AssignmentRequired
+        val fingerprint = RegularPortablePhotoFile.Fingerprint(inspected.identity.sha256, inspected.identity.byteLength)
+        val neutral = EditDocument()
+        val edited = neutral.copy(grade = neutral.grade.copy(exposure = .5f))
+        val legacy = RegularPortablePhotoRecipe(edited, neutral, EditHistory(undo = listOf(neutral)),
+            RegularPrecisionFormat.PNG16, 1, 1)
+        val legacyBytes = legacy.encode {}
+        DataInputStream(legacyBytes.inputStream()).use {
+            assertEquals("PNG16", it.readUTF())
+            assertEquals(1, it.readInt())
+            assertEquals(1, it.readInt())
+        }
+        assertEquals(legacy, RegularPortablePhotoRecipe.decode(legacyBytes) {})
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("assigned-png-original", original)
+            val changedData = ("00000014494441547801010900f6ff0080010001ffff80010c0f030258b9fbe3" +
+                "0000000049454e44ae426082").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            val replacement = original.copyOfRange(0, 33) + changedData
+            assertEquals(original.size, replacement.size)
+            val wrong = fixture.png("assigned-png-different", replacement)
+            val taggedSource = fixture.png("assigned-png-tagged", tagged)
+            val taggedFingerprint = RegularPortablePhotoFile.Fingerprint(NativeWorkFiles.digest(tagged), tagged.size.toLong())
+
+            for ((withOriginal, choice) in listOf(true to RegularWorkingProfile.SRGB, false to RegularWorkingProfile.DISPLAY_P3)) {
+                val recipe = legacy.copy(assignedSourceProfile = choice)
+                val assigned = inspected.assign(choice)
+                val encoded = recipe.encode {}
+                DataInputStream(encoded.inputStream()).use {
+                    assertEquals("PNG16_ASSIGNED_V1", it.readUTF())
+                    assertEquals(choice.token, it.readUTF())
+                }
+                assertEquals(recipe, RegularPortablePhotoRecipe.decode(encoded) {})
+                val unsupported = encoded.copyOf()
+                unsupported[4 + "PNG16_ASSIGNED_V1".length] = 'X'.code.toByte()
+                assertThrows(IOException::class.java) { RegularPortablePhotoRecipe.decode(unsupported) {} }
+                assertThrows(IllegalArgumentException::class.java) {
+                    recipe.copy(precisionFormat = RegularPrecisionFormat.TIFF16)
+                }
+                assertThrows(IOException::class.java) {
+                    RegularPortablePhotoFile.create(
+                        fixture.storage, taggedSource, recipe, taggedFingerprint, withOriginal
+                    ) {}.close()
+                }
+                assertThrows(IOException::class.java) {
+                    RegularPortablePhotoFile.create(
+                        fixture.storage, wrong, recipe, fingerprint, withOriginal
+                    ) {}.close()
+                }
+
+                val archive = fixture.photoPackage(if (withOriginal) "assigned-embedded" else "assigned-linked")
+                RegularPortablePhotoFile.create(fixture.storage, source, recipe, fingerprint, withOriginal) {}.use {
+                    it.write(fixture.storage, archive) {}
+                }
+                val restored = if (withOriginal) {
+                    RegularPortablePhotoFile.open(fixture.storage, archive) {}
+                } else {
+                    val needsOriginal = assertThrows(RegularPortablePhotoFile.LinkedOriginalRequired::class.java) {
+                        RegularPortablePhotoFile.open(fixture.storage, archive) {}
+                    }
+                    assertEquals(fingerprint, needsOriginal.link.original)
+                    assertEquals(NativeWorkFiles.digest(encoded), needsOriginal.link.recipeSha)
+                    assertThrows(RegularPortablePhotoFile.LinkedOriginalMismatch::class.java) {
+                        RegularPortablePhotoFile.openLinked(fixture.storage, archive, wrong, needsOriginal.link) {}.close()
+                    }
+                    RegularPortablePhotoFile.openLinked(fixture.storage, archive, source, needsOriginal.link) {}
+                }
+                restored.use {
+                    assertEquals(recipe, it.recipe)
+                    assertEquals(assigned, it.precision)
+                    assertNotEquals(source, it.uri)
+                    assertArrayEquals(original, fixture.read(it.uri))
+                    assertEquals(assigned, it.recipe.nativeState("receiver", it.uri, 1, it.precision).precision)
+                }
+            }
+            assertArrayEquals(original, fixture.read(source))
+            assertArrayEquals(tagged, fixture.read(taggedSource))
+        }
+
+        val forged = ByteArrayOutputStream().also { bytes ->
+            val recipe = legacy.copy(assignedSourceProfile = RegularWorkingProfile.SRGB).encode {}
+            DataOutputStream(bytes).use { packageBytes ->
+                packageBytes.write("GZREGULAR-PHOTO-1\n".toByteArray(Charsets.US_ASCII))
+                packageBytes.writeInt(recipe.size)
+                packageBytes.write(NativeWorkFiles.digest(recipe).toByteArray(Charsets.US_ASCII))
+                packageBytes.write(recipe)
+                packageBytes.writeLong(tagged.size.toLong())
+                packageBytes.write(NativeWorkFiles.digest(tagged).toByteArray(Charsets.US_ASCII))
+                packageBytes.write(tagged)
+            }
+        }.toByteArray()
+        assertThrows(IOException::class.java) {
+            RegularPortablePhotoFile.open(context, forged.inputStream()) {}.close()
         }
     }
 

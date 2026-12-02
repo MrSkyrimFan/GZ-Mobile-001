@@ -78,6 +78,10 @@ class ProVectorDash(intervalsPx: List<Double>, val phasePx: Double = 0.0) {
         require(phasePx >= 0.0 && phasePx < period)
     }
 
+    // A contour can start and end in a partial dash period.
+    internal fun fitsPieceBudget(lengthPx: Double, contourCount: Int): Boolean =
+        (ceil(lengthPx / period) + 2 * contourCount) * (intervalsPx.size / 2) <= ProCubicPath.MAX_DASH_PIECES
+
     override fun equals(other: Any?): Boolean =
         other is ProVectorDash && intervalsPx == other.intervalsPx && phasePx.toBits() == other.phasePx.toBits()
     override fun hashCode(): Int = 31 * intervalsPx.hashCode() + phasePx.hashCode()
@@ -141,7 +145,6 @@ class ProCubicPath(
                 require(contours[0].id == booleanOperation.firstContourId &&
                     contours[1].id == booleanOperation.secondContourId)
             }
-            require(style.stroke?.dash == null)
         }
         val seen = mutableSetOf(id, layerId)
         for (contour in contours) {
@@ -151,6 +154,7 @@ class ProCubicPath(
 
     val contours: List<ProCubicContour> = immutableVectorList(contours)
     internal val hasBooleanGradient: Boolean get() = booleanOperation != null && style.gradientFill != null
+    internal val hasBooleanDash: Boolean get() = booleanOperation != null && style.stroke?.dash != null
 
     internal val controlBounds: ProGeometryBounds
     internal val controlLengthPx: Double
@@ -174,11 +178,7 @@ class ProCubicPath(
                 distance(curve.secondControl, curve.end)
         }
         require(length <= MAX_CONTROL_POLYGON_PIXELS)
-        style.stroke?.dash?.let { dash ->
-            // Every contour can start/end in a partial dash period.
-            val periods = ceil(length / dash.period) + 2 * this.contours.size
-            require(periods * (dash.intervalsPx.size / 2) <= MAX_DASH_PIECES)
-        }
+        style.stroke?.dash?.let { require(it.fitsPieceBudget(length, this.contours.size)) }
         controlBounds = ProGeometryBounds(left, top, right, bottom)
         controlLengthPx = length
     }

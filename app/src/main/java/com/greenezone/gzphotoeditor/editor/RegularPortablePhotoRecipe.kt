@@ -17,25 +17,34 @@ internal data class RegularPortablePhotoRecipe(
     val history: EditHistory,
     val precisionFormat: RegularPrecisionFormat?,
     val width: Int,
-    val height: Int
+    val height: Int,
+    val assignedSourceProfile: RegularWorkingProfile? = null
 ) {
     init {
         require(width in 1..65_535 && height in 1..65_535)
         require(history.undo.size <= HISTORY_LIMIT && history.redo.size <= HISTORY_LIMIT)
+        require(assignedSourceProfile == null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
+            PrecisionPng16.supportsStandardDimensions(width, height))) {
+            "A portable source assignment requires a bounded 16-bit PNG."
+        }
     }
 
     fun precisionProof(sha: String, bytes: Long): RegularPrecisionSource.Identity? =
         precisionFormat?.let { format ->
-            RegularPrecisionSource.Identity(sha, bytes, width, height).also {
+            RegularPrecisionSource.Identity(sha, bytes, width, height, assignedSourceProfile).also {
                 require(it.matchesFormat(format)) { "The original does not match the declared precision format." }
             }
         }
 
     fun nativeState(owner: String, original: Uri, contentRevision: Long,
-        expectedPrecision: RegularPrecisionSource.Identity?): NativeRegularState =
-        NativeRegularState(owner, owner, 0, contentRevision, original, document, document, document, reset, history,
+        expectedPrecision: RegularPrecisionSource.Identity?): NativeRegularState {
+        require(expectedPrecision?.assignedSourceProfile == assignedSourceProfile) {
+            "The verified source assignment differs from the photo package."
+        }
+        return NativeRegularState(owner, owner, 0, contentRevision, original, document, document, document, reset, history,
             savedRef = null, precision = expectedPrecision,
             precisionFormat = precisionFormat ?: RegularPrecisionFormat.PNG16)
+    }
 
     fun customArtworkIds(): List<String> = documents().flatMap { it.creative.stickers.asSequence() }
         .filter { it.artwork.pack == RegularCustomStickerStore.PACK_ID }
@@ -61,7 +70,12 @@ internal data class RegularPortablePhotoRecipe(
         val recipes = documents().distinct().toList()
         val storage = ByteArrayOutputStream()
         DataOutputStream(storage).use { output ->
-            output.writeUTF(precisionFormat?.name ?: "RASTER")
+            if (assignedSourceProfile == null) {
+                output.writeUTF(precisionFormat?.name ?: "RASTER")
+            } else {
+                output.writeUTF(ASSIGNED_PNG16_V1)
+                output.writeUTF(assignedSourceProfile.token)
+            }
             output.writeInt(width)
             output.writeInt(height)
             output.writeInt(recipes.size)
@@ -92,12 +106,21 @@ internal data class RegularPortablePhotoRecipe(
         internal const val MAX_BYTES = 12 * 1024 * 1024
         private const val HISTORY_LIMIT = 40
         private const val RECIPE_BYTES = 2_000_000
+        private const val ASSIGNED_PNG16_V1 = "PNG16_ASSIGNED_V1"
 
         fun decode(bytes: ByteArray, checkActive: () -> Unit): RegularPortablePhotoRecipe {
             require(bytes.size in 1..MAX_BYTES)
             return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
                 val type = input.readUTF()
-                val format = if (type == "RASTER") null else RegularPrecisionFormat.valueOf(type)
+                val assigned = if (type == ASSIGNED_PNG16_V1) {
+                    RegularWorkingProfile.fromToken(input.readUTF())
+                        ?: throw IOException("Unsupported assigned source profile in a photo package.")
+                } else null
+                val format = when (type) {
+                    "RASTER" -> null
+                    ASSIGNED_PNG16_V1 -> RegularPrecisionFormat.PNG16
+                    else -> RegularPrecisionFormat.valueOf(type)
+                }
                 val width = input.readInt()
                 val height = input.readInt()
                 val count = input.readInt()
@@ -129,7 +152,9 @@ internal data class RegularPortablePhotoRecipe(
                     require(length in 0..HISTORY_LIMIT)
                     return List(length) { reference() }
                 }
-                val recipe = RegularPortablePhotoRecipe(reference(), reference(), EditHistory(history(), history()), format, width, height)
+                val recipe = RegularPortablePhotoRecipe(
+                    reference(), reference(), EditHistory(history(), history()), format, width, height, assigned
+                )
                 require(referenced.toList() == documents.indices.toList() && input.read() == -1)
                 recipe
             }
