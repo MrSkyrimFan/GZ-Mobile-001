@@ -145,13 +145,7 @@ internal fun ProEditableMaskPanel(
             return@Column
         }
 
-        MaskChoiceRow {
-            ProEditableMaskView.entries.forEach { item ->
-                MaskChoice(item.label, "pro-mask-view-" + item.name.lowercase(),
-                    selected = item == view, enabled = enabled && target == ProEditableMaskTarget.MASK,
-                    onClick = { onView(item) })
-            }
-        }
+        ProMaskViewChoices(view, enabled && target == ProEditableMaskTarget.MASK, onView)
         TextButton(onClick = { onSetMaskEnabled(!mask.enabled) }, enabled = enabled,
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-toggle")) {
             Text(if (mask.enabled) "Disable mask" else "Enable mask", color = if (enabled) EditorMint else EditorMuted)
@@ -280,6 +274,16 @@ internal fun ProMaskFlowControls(
         MaskAdjustment("Brush flow", percent.format(flow / 100f), "pro-mask-brush-flow",
             flow.toFloat(), 1f..100f, enabled
         ) { onBrush(brush.copy(flowPercent = it.roundToInt().coerceIn(1, 100))) }
+    }
+}
+
+@Composable
+internal fun ProMaskViewChoices(view: ProEditableMaskView, enabled: Boolean, onView: (ProEditableMaskView) -> Unit) {
+    MaskChoiceRow {
+        ProEditableMaskView.entries.forEach { item ->
+            MaskChoice(item.label, "pro-mask-view-" + item.name.lowercase(),
+                selected = item == view, enabled = enabled, onClick = { onView(item) })
+        }
     }
 }
 

@@ -6125,14 +6125,37 @@ internal fun ProWorkspaceScreenContent(
     }
     var effectMaskView by remember(inspectedEffectEditor) { mutableStateOf(ProEditableMaskView.COMPOSITE) }
     val inspectedEffect = active?.takeIf { inspectedEffectEditor != null }?.let(::selectedEffectOn)
-    val effectMaskStamp = inspectedEffectEditor?.let {
-        ProEffectMaskCompositeStamp(saveTarget.workId, contentRevision, sourceRevision, artboardSize)
+    val linkedMaskLayer = active?.takeIf {
+        section == ProSection.MASK && chrome && expanded && !showingFinishedOutput &&
+            activeGroup == null && it.compoundMask != null
     }
-    var displayedEffectMaskBase by remember { mutableStateOf<ProEffectMaskCompositeStamp?>(null) }
+    var linkedMaskView by remember(ownerId, saveTarget.workId, contentRevision, sourceRevision, linkedMaskLayer, artboardSize) {
+        mutableStateOf(ProEditableMaskView.COMPOSITE)
+    }
+    fun ownsLinkedMaskInspection(layer: ProLayer): Boolean =
+        ownsDocumentDeck() && section == ProSection.MASK && activeGroupId == null &&
+            linkedMaskLayer === layer && latestDocument.layers.getOrNull(selected) === layer
+
+    val maskCompositeStamp = if (inspectedEffectEditor != null || linkedMaskLayer != null) {
+        ProMaskCompositeStamp(saveTarget.workId, contentRevision, sourceRevision, artboardSize)
+    } else null
+    var displayedMaskComposite by remember { mutableStateOf<ProMaskCompositeStamp?>(null) }
+    val inspectingLinkedView = linkedMaskView
+    val linkedMaskInspection = rememberProCoverageInspection(
+        linkedMaskLayer?.takeIf { inspectingLinkedView != ProEditableMaskView.OVERLAY ||
+            displayedMaskComposite == maskCompositeStamp },
+        inspectingLinkedView, artboardSize, ProCompoundMaskRaster::linkedMaskPreview
+    ) {
+        if (linkedMaskLayer != null && ownsLinkedMaskInspection(linkedMaskLayer) &&
+            linkedMaskView == inspectingLinkedView) {
+            notice = "This linked mask view could not be displayed."
+            linkedMaskView = ProEditableMaskView.COMPOSITE
+        }
+    }
     val inspectingEffectView = effectMaskView
     val effectMaskInspection = rememberProEffectMaskInspection(inspectedEffectEditor, active, inspectedEffect,
-        inspectingEffectView, effectMaskStamp?.takeIf {
-            inspectingEffectView != ProEditableMaskView.OVERLAY || displayedEffectMaskBase == it
+        inspectingEffectView, maskCompositeStamp?.takeIf {
+            inspectingEffectView != ProEditableMaskView.OVERLAY || displayedMaskComposite == it
         }) { staleOwner, failedEffect ->
         if (active != null && inspectedEffectEditor != null && inspectedEffectEditor === staleOwner &&
             effectMaskView == inspectingEffectView && ownsDocumentDeck() &&
@@ -6228,13 +6251,13 @@ internal fun ProWorkspaceScreenContent(
     // An already-applied matte can reproduce an equal document with a new preview owner.
     LaunchedEffect(renderDocument, artboardSize, resolver, resetGeneration, showingFinishedOutput,
         ordinaryLayerEdit, maskInspection, visibleSubjectFrame, subjectRenderLayer, defringeComparisonLayerId,
-        sharpenComparison, effectMaskStamp) {
+        sharpenComparison, maskCompositeStamp) {
         val draft = ordinaryLayerEdit
-        displayedEffectMaskBase = null
+        displayedMaskComposite = null
         if (pristine && !showingFinishedOutput && draft == null && maskInspection == null) {
             preview = null
             layerEditFrame = null
-            displayedEffectMaskBase = effectMaskStamp
+            displayedMaskComposite = maskCompositeStamp
             rendering = false
             if (document.layers.isEmpty()) chrome = true
             return@LaunchedEffect
@@ -6261,7 +6284,7 @@ internal fun ProWorkspaceScreenContent(
             if (draft == null) {
                 preview = bitmap
                 layerEditFrame = null
-                if (!showingFinishedOutput && maskInspection == null) displayedEffectMaskBase = effectMaskStamp
+                if (!showingFinishedOutput && maskInspection == null) displayedMaskComposite = maskCompositeStamp
                 subjectDisplayed = subjectRenderLayer
             } else if ((layerEditDraft === draft || latestToneLayerEdit === draft) && ownsLayerEdit(draft.owner)) {
                 layerEditFrame = ProLayerEditFrame(draft, bitmap)
@@ -6856,7 +6879,7 @@ internal fun ProWorkspaceScreenContent(
                     liquifyProtection = liquifyState.liquifyProtectionPreview?.takeIf {
                         it.record == activeProtection && it.owner === visibleLiquifyOwner
                     }?.bitmap,
-                    compoundCoverage = effectMaskInspection ?: groupMaskInspection
+                    compoundCoverage = effectMaskInspection ?: groupMaskInspection ?: linkedMaskInspection
                         ?: coveragePreview?.takeIf { it.first == visibleCompound }?.second,
                     subjectGuides = if (visibleSubjectFrame != null && shownMatte == null) {
                         subjectGuidance?.hints.orEmpty().map {
@@ -8084,6 +8107,9 @@ internal fun ProWorkspaceScreenContent(
                             ProSection.MASK -> if (active.compoundMask != null) {
                                 Text("Linked selection mask", color = EditorWhite,
                                     modifier = Modifier.padding(horizontal = 12.dp))
+                                ProMaskViewChoices(linkedMaskView, available && linkedMaskLayer === active) { view ->
+                                    if (ownsLinkedMaskInspection(active)) linkedMaskView = view
+                                }
                                 TextButton(enabled = available, onClick = {
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }

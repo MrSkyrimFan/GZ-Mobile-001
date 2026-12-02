@@ -38,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundMask
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
@@ -1617,6 +1618,131 @@ class AndroidProSavedSelectionGestureTest {
             assertEquals(127, Color.alpha(png[11 * EDGE + 31]))
             assertEquals(255, Color.alpha(png[20 * EDGE + 44]))
             assertEquals(0, Color.alpha(png[32 * EDGE + 31]))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun inspectsTransformedLinkedMaskWithoutChangingNamedOutput() =
+        withWork(useOwnedPngs = true) { work ->
+            val size = ProPixelSize(EDGE, EDGE)
+            val original = bytes(work.photo)
+            val selection = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.25, .25, .50, .75))
+            ), ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1))
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Hidden sibling", visible = false).withNewLayerId(), size)
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Linked target").withNewLayerId(), size)
+            val mask = requireNotNull(ProCompoundMask.attach(selection, photo, EDGE, EDGE))
+            val moved = photo.copy(x = .625f, compoundMask = mask)
+            val document = ProDocument(listOf(sibling, moved), background = ProBackground.BLACK, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.project, document))
+
+            fun selectLayer(index: Int) {
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-layer-$index").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            fun open() {
+                val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(document, named.content.document)
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == document && work.session.value.saveTarget.savedRef == named.project
+                }
+                waitForCanvas()
+                selectLayer(1)
+                rule.openProTool("Mask")
+            }
+            fun view(mode: String) {
+                val control = hasTestTag("pro-mask-view-$mode")
+                rule.onNode(hasScrollAction() and hasAnyDescendant(control) and
+                    hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo()
+                rule.onNode(control).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            fun awaitSamples(columns: List<Int>, matches: (List<Int>) -> Boolean) {
+                rule.waitUntil(15_000) {
+                    val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                    val image = canvas.captureToImage()
+                    val pixels = image.toPixelMap()
+                    val edge = minOf(image.width, image.height) * viewport.zoom
+                    val y = (image.height / 2f + ((32.5f / EDGE) - viewport.y) * edge).toInt()
+                    matches(columns.map { x ->
+                        val column = (image.width / 2f + (((x + .5f) / EDGE) - viewport.x) * edge).toInt()
+                        pixels[column, y].toArgb()
+                    })
+                }
+            }
+            fun gray(color: Int, expected: Int) =
+                listOf(Color.red(color), Color.green(color), Color.blue(color)).all {
+                    kotlin.math.abs(it - expected) <= 12
+                }
+
+            open()
+            val before = snapshot(work)
+            val ordinary = exportPng(work)
+            assertEquals(Color.BLUE, ordinary[32 * EDGE + 31])
+            assertEquals(Color.rgb(0, 0, 191), ordinary[32 * EDGE + 39])
+            assertEquals(Color.BLACK, ordinary[32 * EDGE + 43])
+
+            view("mask_only")
+            rule.onNodeWithTag("pro-mask-view-mask_only").assertIsSelected()
+            // At the shifted right edge, Feather's native [1, 2, 1] weights give 191 then 64.
+            awaitSamples(listOf(20, 31, 39, 40, 43)) { pixels ->
+                pixels.zip(listOf(0, 255, 191, 64, 0)).all { (color, expected) -> gray(color, expected) }
+            }
+            view("overlay")
+            rule.onNodeWithTag("pro-mask-view-overlay").assertIsSelected()
+            awaitSamples(listOf(31, 43)) { (keep, hidden) ->
+                keep == Color.BLUE &&
+                    kotlin.math.abs(Color.red(hidden) - 138) <= 2 &&
+                    kotlin.math.abs(Color.green(hidden) - 31) <= 2 &&
+                    kotlin.math.abs(Color.blue(hidden) - 34) <= 2
+            }
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+            assertEquals(before.session.contentRevision, snapshot(work).session.contentRevision)
+            requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+            assertArrayEquals(ordinary, exportPng(work, chooseFormat = false))
+            view("composite")
+            awaitSamples(listOf(31, 43)) { (keep, hidden) -> keep == Color.BLUE && hidden == Color.BLACK }
+            view("overlay")
+            awaitSamples(listOf(43)) { Color.red(it.single()) > 100 }
+
+            selectLayer(0)
+            rule.openProTool("Mask")
+            rule.onNodeWithTag("pro-compound-mask-remove").assertDoesNotExist()
+            selectLayer(1)
+            rule.openProTool("Mask")
+            rule.onNodeWithTag("pro-mask-view-composite").assertIsSelected()
+            awaitSamples(listOf(31, 43)) { (keep, hidden) -> keep == Color.BLUE && hidden == Color.BLACK }
+            val remove = rule.onNodeWithTag("pro-compound-mask-remove")
+            remove.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask == null }
+            rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value == document }
+            assertEquals(mask, snapshot(work).document.layers[1].compoundMask)
+            option("Save project")
+            waitText("Editable Pro project saved")
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+
+            open()
+            rule.onNodeWithTag("pro-mask-view-composite").assertIsSelected()
+            view("mask_only")
+            awaitSamples(listOf(31, 39, 40, 43)) { pixels ->
+                pixels.zip(listOf(255, 191, 64, 0)).all { (color, expected) -> gray(color, expected) }
+            }
+            assertEquals(document, snapshot(work).document)
+            requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+            assertArrayEquals(ordinary, exportPng(work))
             assertArrayEquals(original, bytes(work.photo))
         }
 
