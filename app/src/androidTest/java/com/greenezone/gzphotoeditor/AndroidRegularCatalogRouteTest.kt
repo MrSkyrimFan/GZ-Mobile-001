@@ -1951,7 +1951,7 @@ class AndroidRegularCatalogRouteTest {
                             tools.performScrollToNode(hasText("Color profile"))
                             tap("Color profile")
                             val profile = if (displayP3) "Display P3" else "sRGB"
-                            awaitText("Source · $profile   Interpreted · $profile   Working · $profile")
+                            awaitText("Source · $profile   Interpreted · $profile   Working · Automatic")
                             if (embeddedSrgb) {
                                 tools.performScrollToNode(hasText("Proof", substring = false))
                                 tap("Proof")

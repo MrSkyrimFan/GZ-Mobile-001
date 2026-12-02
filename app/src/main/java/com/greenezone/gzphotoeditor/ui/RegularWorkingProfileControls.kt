@@ -28,9 +28,9 @@ internal fun RegularWorkingProfileControls(
 ) {
     var assigning by remember { mutableStateOf(true) }
     val interpreted = edits.interpretation(input)
-    val working = edits.working(input)
+    val workingLabel = if (edits.isNeutral) "Automatic" else edits.working(input).label
     Text(
-        "Source · " + input.label + "   Interpreted · " + interpreted.label + "   Working · " + working.label,
+        "Source · " + input.label + "   Interpreted · " + interpreted.label + "   Working · " + workingLabel,
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(horizontal = 14.dp).testTag("regular-working-profile-state")
     )
@@ -43,7 +43,9 @@ internal fun RegularWorkingProfileControls(
     }
     Text(
         if (assigning) "Assign keeps the source channel values and changes how they are interpreted."
-        else "Convert changes channel values to preserve appearance. Output proof shows the limits of a destination gamut.",
+        else if (edits.assignedSource == null)
+            "Automatic uses the preview or export space. Choose a fixed profile to develop in one color space."
+        else "Match interpretation follows the assigned source. Choose a profile to develop in a fixed color space.",
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(horizontal = 14.dp)
     )
@@ -52,15 +54,22 @@ internal fun RegularWorkingProfileControls(
             .testTag("regular-working-profile-targets"),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        val fallback = if (assigning) "Use source profile" else "Match interpretation"
-        DockChip(fallback, if (assigning) edits.assignedSource == null else edits.convertedTo == null,
-            enabled = enabled) {
+        val fallback = when {
+            assigning -> "Use source profile"
+            edits.assignedSource == null -> "Automatic working"
+            else -> "Match interpretation"
+        }
+        val selected = if (assigning) edits.assignedSource else edits.convertedTo
+        DockChip(fallback, selected == null, enabled = enabled) {
             onChange(if (assigning) edits.copy(assignedSource = null) else edits.copy(convertedTo = null))
         }
         for (choice in RegularWorkingProfile.entries) {
-            val selected = if (assigning) edits.assignedSource else edits.convertedTo
-            DockChip((if (assigning) "Assign " else "Convert to ") + choice.label,
-                selected == choice, enabled = enabled && choice != (if (assigning) input else interpreted)) {
+            val label = when {
+                assigning -> "Assign " + choice.label
+                choice == interpreted -> "Use " + choice.label + " for development"
+                else -> "Convert to " + choice.label
+            }
+            DockChip(label, selected == choice, enabled = enabled && (!assigning || choice != input)) {
                 onChange(if (assigning) edits.copy(assignedSource = choice) else edits.copy(convertedTo = choice))
             }
         }

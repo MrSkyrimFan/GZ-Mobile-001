@@ -228,7 +228,7 @@ class AndroidRegularPngWorkingProfileRouteTest {
 
     private companion object {
         const val Project = "Display P3 PNG checkpoint"
-        const val ProfileSummary = "Source · Display P3   Interpreted · Display P3   Working · Display P3"
+        const val ProfileSummary = "Source · Display P3   Interpreted · Display P3   Working · Automatic"
 
         // IEC transfer after .5 linear exposure. The sRGB oracle additionally composes the
         // independent W3C Display P3→XYZ D65→sRGB matrix and then clips output RGB only.
