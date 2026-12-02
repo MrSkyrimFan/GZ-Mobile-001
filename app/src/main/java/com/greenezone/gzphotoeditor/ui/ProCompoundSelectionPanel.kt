@@ -34,7 +34,7 @@ internal fun ProCompoundSelectionPanel(
     val hasShapes = selection.operations.isNotEmpty()
     Column(Modifier.fillMaxWidth()) {
         if (selection.hasCoverageCombinations) {
-            Text("Undo the channel combination before drawing, inverting or refining.",
+            Text("Undo the channel combination before drawing or refining.",
                 color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
         } else {
             Text("Draw a shape, then choose how the next shape changes the selection.",

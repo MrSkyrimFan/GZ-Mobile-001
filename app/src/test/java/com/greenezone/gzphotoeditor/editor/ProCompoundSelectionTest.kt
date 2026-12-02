@@ -79,20 +79,119 @@ class ProCompoundSelectionTest {
         val second = requireNotNull(subtract.combineSaved(saved, ADD))
         assertEquals(listOf(127, 191), boundary(second))
         assertEquals(subtract, second.undoStep())
-        assertNull(active.combineSaved(second, ADD))
+        val nested = requireNotNull(active.combineSaved(second, SUBTRACT))
+        assertEquals(2, nested.coverageDepth)
+        assertEquals(7, nested.participatingOperations)
+        assertEquals(listOf(64, 0), boundary(nested))
+        assertNull(active.combineSaved(nested, ADD))
         val inverse = ProCompoundSelection(active.operations + ProSelectionOperation.invertArtboard(afterRefinement = true),
             feather)
         assertEquals(listOf(64, 191), boundary(requireNotNull(inverse.combineSaved(saved, INTERSECT))))
 
         var bounded = active
-        repeat(ProCompoundSelection.MAX_COVERAGE_COMBINATIONS) {
+        repeat(ProCompoundSelection.MAX_COVERAGE_STEPS) {
             bounded = requireNotNull(bounded.combineSaved(saved, ADD))
         }
         assertNull(bounded.combineSaved(saved, ADD))
+        assertNull(bounded.invertStep())
         val full = ProCompoundSelection(List(ProCompoundSelection.MAX_OPERATIONS - 1) {
             ProSelectionOperation(ADD, left)
         })
         assertNull(full.combineSaved(saved, ADD))
+    }
+
+    @Test fun postCoverageInvertComplementsAnIndependentAffineArtboardBound() {
+        val active = recipe(REPLACE to ProSelectionShape.Rectangle(.25, .25, .75, .75))
+        val feather = ProAuthoredSelectionRefinement(ProPixelSize(64, 64), ProAuthoredSelectionStep.FEATHER, 1)
+        val saved = ProCompoundSelection(recipe(REPLACE to left).operations, feather)
+        val joined = requireNotNull(active.combineSaved(saved, ADD))
+        val inverted = requireNotNull(joined.invertStep())
+        assertEquals(joined, inverted.undoStep())
+        assertTrue(inverted.hasExtendedCoverage)
+        val tile = ProSelectionTile(8, 7, -1, -1)
+        val projection = ProSelectionProjection(.25, .25, 4.0, 0.0, 2.0, 4.0)
+        fun projected(selection: ProCompoundSelection) = ByteArray(tile.size).also {
+            selection.coverageSampler(projection)(tile, it) {}
+        }
+        fun u(x: Double, y: Double): Double = (x - .25 - (y - .25) / 2.0) / 4.0
+        fun v(y: Double): Double = (y - .25) / 4.0
+        fun inside(x: Double, y: Double): Boolean = x >= 0.0 && x < 1.0 && y >= 0.0 && y < 1.0
+        fun nativeFeather(x: Int, y: Int): Int {
+            if (x !in 0 until 64 || y !in 0 until 64) return 0
+            var weight = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                if (x + dx in 0..31 && y + dy in 0..63) weight += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+            }
+            return (weight * 255 + 8) / 16
+        }
+        fun refinedAt(u: Double, v: Double): Int {
+            val px = u * 64 - .5
+            val py = v * 64 - .5
+            val x = kotlin.math.floor(px).toInt()
+            val y = kotlin.math.floor(py).toInt()
+            val dx = px - x
+            val dy = py - y
+            val a = nativeFeather(x, y)
+            val b = nativeFeather(x + 1, y)
+            val c = nativeFeather(x, y + 1)
+            val d = nativeFeather(x + 1, y + 1)
+            val weighted = (a * (1.0 - dx) + b * dx) * (1.0 - dy) +
+                (c * (1.0 - dx) + d * dx) * dy
+            return kotlin.math.floor(weighted + .5).toInt()
+        }
+
+        val oldOutput = projected(joined)
+        val inverse = projected(inverted)
+        val expectedDomain = ByteArray(tile.size)
+        for (row in 0 until tile.height) for (column in 0 until tile.width) {
+            val x = tile.columnOffset + column
+            val y = tile.rowOffset + row
+            val index = row * tile.width + column
+            var inArtboard = 0
+            var geometricSamples = 0
+            var refinedSamples = 0
+            for (dy in 0..7) for (dx in 0..7) {
+                val sy = y + (dy + .5) / 8
+                val sampleU = u(x + (dx + .5) / 8, sy)
+                val sampleV = v(sy)
+                if (inside(sampleU, sampleV)) {
+                    inArtboard++
+                    refinedSamples += refinedAt(sampleU, sampleV)
+                }
+                if (sampleU >= .25 && sampleU < .75 && sampleV >= .25 && sampleV < .75) geometricSamples++
+            }
+            val domain = (inArtboard * 255 + 32) / 64
+            expectedDomain[index] = domain.toByte()
+            val geometric = (geometricSamples * 255 + 32) / 64
+            val midpointU = u(x + .5, y + .5)
+            val midpointV = v(y + .5)
+            val center = if (inside(midpointU, midpointV)) refinedAt(midpointU, midpointV) else 0
+            val boundedRefinement = if (domain == 255) center else (refinedSamples + 32) / 64
+            assertEquals("Legacy projected alpha at ($x,$y)", maxOf(geometric, center), oldOutput[index].toInt() and 255)
+            assertEquals("Inverted projected alpha at ($x,$y)", domain - maxOf(geometric, boundedRefinement),
+                inverse[index].toInt() and 255)
+        }
+        val edge = tile.width + 1
+        assertEquals(255, oldOutput[edge].toInt() and 255)
+        assertEquals(6, inverse[edge].toInt() and 255)
+        assertEquals(3, inverse[2 * tile.width + 1].toInt() and 255)
+        assertEquals(4, inverse[4 * tile.width + 7].toInt() and 255)
+        assertEquals(0, inverse[0].toInt() and 255)
+
+        // Pixel (0,0) has 27 of 64 artboard samples. Full selection consumes all 108 alpha.
+        val emptyRefined = ProCompoundSelection(recipe(SUBTRACT to square).operations, feather)
+        val fullArtboard = requireNotNull(recipe(REPLACE to square).combineSaved(emptyRefined, ADD))
+        assertEquals(108, projected(fullArtboard)[edge].toInt() and 255)
+        assertArrayEquals(ByteArray(tile.size), projected(requireNotNull(fullArtboard.invertStep())))
+        val emptyArtboard = requireNotNull(recipe(SUBTRACT to square).combineSaved(emptyRefined, ADD))
+        assertArrayEquals(expectedDomain, projected(requireNotNull(emptyArtboard.invertStep())))
+
+        val doubled = requireNotNull(inverted.invertStep())
+        assertEquals(3, doubled.coverageSteps.size)
+        assertEquals(inverted, doubled.undoStep())
+        assertArrayEquals(oldOutput, projected(doubled))
+        val intervening = requireNotNull(inverted.combineSaved(saved, ADD))
+        assertEquals(6, projected(requireNotNull(intervening.invertStep()))[edge].toInt() and 255)
     }
 
     @Test fun emptyNegativeAndOutsideTilesHaveZeroCoverage() {

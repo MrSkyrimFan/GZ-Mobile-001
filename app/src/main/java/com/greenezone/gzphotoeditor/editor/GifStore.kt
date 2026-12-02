@@ -14,6 +14,7 @@ object GifStore {
     private const val MAX_BYTES = 2_400_000
     private const val SHARED_COLOR_TABLE_VERSION = 15
     private const val TIMED_GRAPHIC_VERSION = 16
+    private const val TIMED_OVERLAP_VERSION = 17
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -37,6 +38,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.timedCaptions?.hasOverlap == true -> TIMED_OVERLAP_VERSION
                 doc.timedCaptions?.items?.any { it.kind == GifTimedOverlayKind.COLOR_BAR } == true ->
                     TIMED_GRAPHIC_VERSION
                 doc.encodingPalette.sharedTable -> SHARED_COLOR_TABLE_VERSION
@@ -141,7 +143,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..TIMED_GRAPHIC_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..TIMED_OVERLAP_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -278,6 +280,7 @@ object GifStore {
             if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null
             if (version == TIMED_GRAPHIC_VERSION &&
                 captions?.items?.any { it.kind == GifTimedOverlayKind.COLOR_BAR } != true) return null
+            if ((version == TIMED_OVERLAP_VERSION) != (captions?.hasOverlap == true)) return null
             val document = GifDocument(
                 frames = list, delayMs = obj.optInt("delayMs", 350),
                 size = find(GifSize.entries.toTypedArray(), "size", GifSize.MEDIUM),

@@ -21,21 +21,15 @@ enum class ProAuthoredSelectionStep { GROW, SHRINK, FEATHER }
 internal class ProProjectedSelectionRefinement(
     source: ProCompoundSelection,
     private val refinement: ProAuthoredSelectionRefinement,
-    private val projection: ProSelectionProjection
+    private val projection: ProSelectionProjection,
+    private val domain: ProProjectedSelectionDomain? = null
 ) {
     private val width = refinement.artboard.width
     private val height = refinement.artboard.height
     private val bounds = ProSelectionBounds(width, height)
     private val raw = source.sampler(ProSelectionProjection.canvas(width, height))
     private val invertRefined = source.refinedInversionCount % 2 == 1
-    private val inverse = run {
-        val det = projection.xAxisX * projection.yAxisY - projection.xAxisY * projection.yAxisX
-        require(det.isFinite() && det != 0.0)
-        doubleArrayOf(projection.yAxisY / det, -projection.yAxisX / det,
-            -projection.xAxisY / det, projection.xAxisX / det).also { values ->
-            require(values.all { it.isFinite() })
-        }
-    }
+    private val inverse = projection.inverseCoefficients()
     private val columns = (width + TILE_WIDTH - 1) / TILE_WIDTH
     private val refined = object : LinkedHashMap<Int, ByteArray>(MAX_TILES, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, ByteArray>?): Boolean =
@@ -50,6 +44,7 @@ internal class ProProjectedSelectionRefinement(
         require(destination.size >= tile.size)
         checkActive()
         if (output.size < tile.size) output = ByteArray(tile.size)
+        val footprint = domain?.coverage(tile, checkActive)
         for (row in 0 until tile.height) {
             checkActive()
             val dy = tile.rowOffset + row + .5 - projection.originY
@@ -59,13 +54,40 @@ internal class ProProjectedSelectionRefinement(
                 val u = inverse[0] * dx + inverse[1] * dy
                 val v = inverse[2] * dx + inverse[3] * dy
                 val index = row * tile.width + column
-                output[index] = if (u in 0.0..1.0 && v in 0.0..1.0) {
-                    linear(u * width - .5, v * height - .5, checkActive).toByte()
-                } else 0
+                val bound = footprint?.get(index)?.toInt()?.and(255) ?: 255
+                output[index] = when {
+                    bound == 0 -> 0
+                    bound < 255 -> partialCoverage(tile, column, row, requireNotNull(domain), checkActive).toByte()
+                    u in 0.0..1.0 && v in 0.0..1.0 -> linear(u * width - .5, v * height - .5, checkActive).toByte()
+                    else -> 0
+                }
             }
         }
         checkActive()
         output.copyInto(destination, endIndex = tile.size)
+    }
+
+    /** Resolve a partial pixel at the same half-open artboard samples used by the geometric operand. */
+    private fun partialCoverage(
+        tile: ProSelectionTile, column: Int, row: Int, domain: ProProjectedSelectionDomain, checkActive: () -> Unit
+    ): Int {
+        var sum = 0
+        val pixelStart = column * PRO_SELECTION_SUBPIXELS
+        val pixelEnd = pixelStart + PRO_SELECTION_SUBPIXELS
+        val globalRow = tile.rowOffset.toDouble() + row
+        for (subrow in 0 until PRO_SELECTION_SUBPIXELS) {
+            val sampleRow = row * PRO_SELECTION_SUBPIXELS + subrow
+            val dy = globalRow + (subrow + .5) / PRO_SELECTION_SUBPIXELS - projection.originY
+            val from = maxOf(pixelStart, domain.firstSample(sampleRow))
+            val to = minOf(pixelEnd, domain.pastLastSample(sampleRow))
+            for (sample in from until to) {
+                val dx = tile.columnOffset + (sample + .5) / PRO_SELECTION_SUBPIXELS - projection.originX
+                val u = inverse[0] * dx + inverse[1] * dy
+                val v = inverse[2] * dx + inverse[3] * dy
+                sum += linear(u.coerceIn(0.0, 1.0) * width - .5, v.coerceIn(0.0, 1.0) * height - .5, checkActive)
+            }
+        }
+        return (sum + PRO_SELECTION_AREA_SAMPLES / 2) / PRO_SELECTION_AREA_SAMPLES
     }
 
     private fun linear(x: Double, y: Double, checkActive: () -> Unit): Int {

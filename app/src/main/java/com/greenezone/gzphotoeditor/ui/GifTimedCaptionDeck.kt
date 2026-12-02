@@ -68,7 +68,7 @@ internal fun GifTimedCaptionDeck(
     val items = track?.items.orEmpty()
     fun add(kind: GifTimedOverlayKind) {
         val end = duration.coerceAtMost(GifTimedCaption.MAX_TIME)
-        val after = items.lastOrNull()?.end?.takeIf { it + 2 <= end } ?: 0L
+        val after = items.lastOrNull { it.kind == kind }?.end?.takeIf { it + 2 <= end } ?: 0L
         draft = GifCaptionDraft(UUID.randomUUID().toString(), "", seconds(after),
             seconds((after + 100).coerceAtMost(end)), GifCaptionPlacement.BOTTOM, kind = kind)
     }
@@ -206,7 +206,8 @@ internal fun GifTimedCaptionDeck(
                 }
                 if (cue != null && next == null) {
                     Text(if (isBar || items.any { it.kind == GifTimedOverlayKind.COLOR_BAR })
-                        "Timed items must have separate ranges." else "Captions must have separate time ranges.",
+                        "Captions cannot overlap other captions. Color bars cannot overlap other color bars."
+                        else "Captions must have separate time ranges.",
                         color = MaterialTheme.colorScheme.error)
                 }
                 if (removing) TextButton(enabled = enabled, onClick = {

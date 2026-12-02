@@ -52,8 +52,14 @@ class AndroidU1ProcessRecoveryTest {
             null, "ordinary" -> runBlocking { verifyIsolatedStore() }
             "seed" -> runBlocking { seedForProcessLoss() }
             "reopen" -> reopenInSeparateProcess()
-            "standalone-seed" -> seedStandaloneRegular()
-            "standalone-reopen" -> reopenStandaloneRegular()
+            "standalone-seed" -> {
+                seedStandaloneRegular()
+                runBlocking { AndroidRegularBatchPairProcessRecovery(target).seed() }
+            }
+            "standalone-reopen" -> {
+                reopenStandaloneRegular()
+                runBlocking { AndroidRegularBatchPairProcessRecovery(target).reopen() }
+            }
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
             else -> error("Unknown u1ProcessPhase: $phase")

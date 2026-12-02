@@ -48,6 +48,8 @@ import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionCoverageCombination
+import com.greenezone.gzphotoeditor.editor.ProSelectionCoverageStep
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
@@ -853,8 +855,9 @@ class AndroidProSavedSelectionGestureTest {
             assertEquals(channels.channels, saved.document.savedSelections.channels.take(2))
             val combined = saved.document.savedSelections.channels.last().selection
             assertEquals(left, combined.undoStep())
-            assertEquals(right, combined.coverageCombinations.single().operand)
-            assertEquals(ProSelectionCombine.SUBTRACT, combined.coverageCombinations.single().mode)
+            val subtraction = combined.coverageSteps.single() as ProSelectionCoverageCombination
+            assertEquals(right, subtraction.operand)
+            assertEquals(ProSelectionCombine.SUBTRACT, subtraction.mode)
 
             option("Save project")
             waitText("Editable Pro project saved")
@@ -891,8 +894,7 @@ class AndroidProSavedSelectionGestureTest {
             selectChannel("Soft left")
             tap("Recall", scroll = true)
             selectChannel("Soft difference")
-            waitText("Recall this channel to use its refinement or saved combinations.")
-            rule.onNodeWithText("Add to selection", substring = false).assertDoesNotExist()
+            rule.onNodeWithText("Add to selection", substring = false).assertIsEnabled()
             tap("Recall", scroll = true)
             tap("Apply linked mask", scroll = true)
             rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask?.selection == combined }
@@ -922,6 +924,155 @@ class AndroidProSavedSelectionGestureTest {
             for (y in 0 until EDGE) for (x in 0 until EDGE) {
                 val expected = (feathered(x, y, 8..31) - feathered(x, y, 32..55)).coerceAtLeast(0)
                 assertEquals("Refined-channel alpha at ($x,$y)", expected, Color.alpha(pixels[y * EDGE + x]))
+            }
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun reusesAndInvertsCombinedSavedCoverageThroughNamedReopen() =
+        withWork(useOwnedPngs = true) { work ->
+            val original = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val feather = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1)
+            fun recipe(start: Int, end: Int) = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(start / 64.0, .125, end / 64.0, .875))
+            ), feather)
+            val left = recipe(8, 32)
+            val right = recipe(32, 56)
+            val difference = requireNotNull(left.combineSaved(right, ProSelectionCombine.SUBTRACT))
+            val channels = requireNotNull(requireNotNull(ProSavedSelections().save(
+                UUID.randomUUID().toString(), "Soft right", right)).save(
+                UUID.randomUUID().toString(), "Soft difference", difference))
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Sibling", visible = false).withNewLayerId(), size)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Inverse target").withNewLayerId(), size)
+            val baseline = ProDocument(listOf(sibling, target), background = ProBackground.TRANSPARENT,
+                canvasSize = size, savedSelections = channels)
+            val oldWire = ProStore.encode(baseline)
+            assertEquals(86, JSONObject(oldWire).getInt("version"))
+            assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+            assertTrue(ProStore.save(work.context, work.project, baseline))
+
+            fun open(expected: ProDocument) {
+                val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(expected, named.content.document)
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == named.project
+                }
+                waitForCanvas()
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.openProTool("Select")
+            }
+            fun selectChannel(name: String) {
+                tap("Saved selections", scroll = true)
+                tapChannel(name)
+            }
+
+            open(baseline)
+            val before = snapshot(work)
+            selectChannel("Soft right")
+            tap("Recall", scroll = true)
+            selectChannel("Soft difference")
+            tap("Add to selection", scroll = true)
+            tap("Invert selection", scroll = true)
+            tap("Undo selection step", scroll = true)
+            tap("Invert selection", scroll = true)
+            val draft = snapshot(work)
+            assertEquals(before.document, draft.document)
+            assertEquals(before.session.history, draft.session.history)
+            assertEquals(before.session.contentRevision, draft.session.contentRevision)
+
+            tap("Saved selections", scroll = true)
+            tap("Save current selection", scroll = true)
+            enterNameAndSave("Combined inverse")
+            rule.waitUntil(15_000) { work.document.value.savedSelections.channels.size == 3 }
+            val saved = snapshot(work)
+            assertCheckpoint(before, saved)
+            assertEquals(channels.channels, saved.document.savedSelections.channels.take(2))
+            val channel = saved.document.savedSelections.channels.last()
+            val result = channel.selection
+            assertEquals(right.operations, result.operations)
+            assertEquals(right.refinement, result.refinement)
+            val addition = result.coverageSteps.first() as ProSelectionCoverageCombination
+            assertEquals(ProSelectionCombine.ADD, addition.mode)
+            assertEquals(difference, addition.operand)
+            assertEquals(ProSelectionCoverageStep.Invert, result.coverageSteps.last())
+            assertEquals(2, result.coverageDepth)
+
+            fun assertExtended(document: ProDocument): String {
+                val wire = ProStore.encode(document)
+                assertEquals(87, JSONObject(wire).getInt("version"))
+                assertEquals(document, ProStore.decode(wire))
+                assertNull(ProStore.decode(JSONObject(wire).put("version", 86).toString()))
+                return wire
+            }
+            fun documentWith(recipe: ProCompoundSelection) = saved.document.copy(savedSelections =
+                requireNotNull(saved.document.savedSelections.replace(channel.id, recipe)))
+            val wire = assertExtended(saved.document)
+            assertExtended(documentWith(result.undoStep()))
+            assertExtended(documentWith(requireNotNull(difference.invertStep())))
+            assertNull(ProStore.decode(JSONObject(oldWire).put("version", 87).toString()))
+            val excessiveDepth = JSONObject(wire)
+            val outer = excessiveDepth.getJSONObject("savedSelections").getJSONArray("channels").getJSONObject(2)
+                .getJSONArray("operations").getJSONObject(1).getJSONObject("shape").getJSONArray("operations")
+            val inner = outer.getJSONObject(1)
+            inner.getJSONObject("shape").getJSONArray("operations").put(JSONObject(inner.toString()))
+            assertNull(ProStore.decode(excessiveDepth.toString()))
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            open(saved.document)
+            val beforeApply = snapshot(work)
+            selectChannel("Soft right")
+            tap("Recall", scroll = true)
+            selectChannel("Combined inverse")
+            waitText("This channel is too deeply combined to use here. Recall it to edit or apply it.")
+            rule.onNodeWithText("Add to selection", substring = false).assertDoesNotExist()
+            tap("Recall", scroll = true)
+            tap("Apply linked mask", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask?.selection == result }
+            val applied = snapshot(work)
+            assertCheckpoint(beforeApply, applied)
+            assertEquals(sibling, applied.document.layers[0])
+            assertEquals(target, applied.document.layers[1].copy(compoundMask = null))
+            assertEquals(saved.document.savedSelections, applied.document.savedSelections)
+            assertExtended(applied.document.copy(savedSelections = channels))
+
+            val groupId = UUID.randomUUID().toString()
+            val group = ProLayerNode.Group(groupId, "Inverse group",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))),
+                mask = ProGroupMask(UUID.randomUUID().toString(), groupId, size, selection = result))
+            assertExtended(baseline.copy(layerTree = ProLayerTree(
+                listOf(ProLayerNode.Layer(requireNotNull(sibling.layerId)), group))))
+
+            val pixels = exportPng(work)
+            fun feathered(x: Int, y: Int, columns: IntRange): Int {
+                var weight = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (x + dx in columns && y + dy in 8..55) {
+                        weight += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+                    }
+                }
+                return (weight * 255 + 8) / 16
+            }
+            assertEquals(128, Color.alpha(pixels[32 * EDGE + 31]))
+            assertEquals(64, Color.alpha(pixels[32 * EDGE + 32]))
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                val a = feathered(x, y, 8..31)
+                val b = feathered(x, y, 32..55)
+                val expected = 255 - maxOf(b, (a - b).coerceAtLeast(0))
+                assertEquals("Reused inverted alpha at ($x,$y)", expected, Color.alpha(pixels[y * EDGE + x]))
             }
             assertArrayEquals(original, bytes(work.photo))
         }

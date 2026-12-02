@@ -10,6 +10,7 @@ internal object ProCompoundMaskCodec {
     private const val LASSO = "LASSO"
     private const val GROUP = "GROUP"
     private const val COVERAGE = "COVERAGE"
+    private const val INVERT_COVERAGE = "INVERT_COVERAGE"
 
     data class OperationBudget(val operations: Int, val lassoPoints: Int)
     private val doubleBits = Regex("[0-9a-f]{16}")
@@ -33,13 +34,15 @@ internal object ProCompoundMaskCodec {
 
     fun decode(
         json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false,
-        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false
+        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
+        allowExtendedCoverage: Boolean = false
     ): ProCompoundMask {
         val version = json.field<Number>("version").toDouble()
         require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
         val kind = ProLayerKind.valueOf(json.field<String>("kind"))
         val operations = json.field<JSONArray>("operations")
-        validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage)
+        validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage,
+            allowExtendedCoverage)
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val extra = if (refinement == null) 0 else 1
         val (placement, size) = when (kind) {
@@ -74,19 +77,28 @@ internal object ProCompoundMaskCodec {
             if (!it.mode.isInversion) encoded.put("shape", encodeShape(it.shape))
             operations.put(encoded)
         }
-        selection.coverageCombinations.forEach { combination ->
-            val operand = combination.operand
-            val shape = JSONObject().put("kind", COVERAGE).put("operations", encodeOperations(operand))
-            operand.refinement?.let { shape.put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(it)) }
-            operations.put(JSONObject().put("mode", combination.mode.name).put("shape", shape))
+        selection.coverageSteps.forEach { step ->
+            when (step) {
+                is ProSelectionCoverageCombination -> {
+                    val operand = step.operand
+                    val shape = JSONObject().put("kind", COVERAGE).put("operations", encodeOperations(operand))
+                    operand.refinement?.let {
+                        shape.put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(it))
+                    }
+                    operations.put(JSONObject().put("mode", step.mode.name).put("shape", shape))
+                }
+                ProSelectionCoverageStep.Invert -> operations.put(JSONObject().put("mode", INVERT_COVERAGE))
+            }
         }
     }
 
     fun decodeOperations(
         operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null, allowInversion: Boolean = false,
-        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false
+        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
+        allowExtendedCoverage: Boolean = false
     ): ProCompoundSelection {
-        validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage)
+        validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage,
+            allowExtendedCoverage)
         return readOperations(operations, refinement)
     }
 
@@ -94,10 +106,15 @@ internal object ProCompoundMaskCodec {
         operations: JSONArray, refinement: ProAuthoredSelectionRefinement?
     ): ProCompoundSelection {
         val geometric = ArrayList<ProSelectionOperation>(operations.length())
-        val coverage = mutableListOf<ProSelectionCoverageCombination>()
+        val coverage = mutableListOf<ProSelectionCoverageStep>()
         for (index in 0 until operations.length()) {
             val entry = operations.item<JSONObject>(index)
-            val mode = ProSelectionCombine.valueOf(entry.field("mode"))
+            val name = entry.field<String>("mode")
+            if (name == INVERT_COVERAGE) {
+                coverage.add(ProSelectionCoverageStep.Invert)
+                continue
+            }
+            val mode = ProSelectionCombine.valueOf(name)
             if (mode.isInversion) {
                 geometric.add(ProSelectionOperation.invertArtboard(afterRefinement = mode == ProSelectionCombine.INVERT_REFINED))
             } else {
@@ -127,13 +144,27 @@ internal object ProCompoundMaskCodec {
 
     fun hasInversion(operations: JSONArray): Boolean = (0 until operations.length()).any { index ->
         val mode = operations.optJSONObject(index)?.opt("mode")
-        mode == ProSelectionCombine.INVERT.name || mode == ProSelectionCombine.INVERT_REFINED.name
+        mode == ProSelectionCombine.INVERT.name || mode == ProSelectionCombine.INVERT_REFINED.name ||
+            mode == INVERT_COVERAGE
     }
 
     /** Preflight participating operations and points before typed allocations. */
     fun validateOperationBudget(
         operations: JSONArray, allowInversion: Boolean = false, allowRefinedInversion: Boolean = false,
-        allowGroup: Boolean = false, allowCoverage: Boolean = false
+        allowGroup: Boolean = false, allowCoverage: Boolean = false, allowExtendedCoverage: Boolean = false
+    ): OperationBudget {
+        val coverageDepth = when {
+            !allowCoverage -> 0
+            allowExtendedCoverage -> ProCompoundSelection.MAX_COVERAGE_DEPTH
+            else -> 1
+        }
+        return preflightOperations(operations, allowInversion, allowRefinedInversion, allowGroup, allowExtendedCoverage,
+            coverageDepth)
+    }
+
+    private fun preflightOperations(
+        operations: JSONArray, allowInversion: Boolean, allowRefinedInversion: Boolean, allowGroup: Boolean,
+        allowExtendedCoverage: Boolean, coverageDepth: Int
     ): OperationBudget {
         var operationCount = operations.length()
         require(operationCount <= ProCompoundSelection.MAX_OPERATIONS)
@@ -141,7 +172,13 @@ internal object ProCompoundMaskCodec {
         var coverageCount = 0
         for (index in 0 until operations.length()) {
             val operation = operations.item<JSONObject>(index)
-            val mode = ProSelectionCombine.valueOf(operation.field("mode"))
+            val name = operation.field<String>("mode")
+            if (name == INVERT_COVERAGE) {
+                require(allowExtendedCoverage && coverageDepth > 0 && coverageCount > 0 && operation.length() == 1)
+                require(++coverageCount <= ProCompoundSelection.MAX_COVERAGE_STEPS)
+                continue
+            }
+            val mode = ProSelectionCombine.valueOf(name)
             if (mode.isInversion) {
                 val allowed = if (mode == ProSelectionCombine.INVERT) allowInversion else allowRefinedInversion
                 require(allowed && operation.length() == 1 && coverageCount == 0)
@@ -151,13 +188,14 @@ internal object ProCompoundMaskCodec {
             val shape = operation.field<JSONObject>("shape")
             val kind = shape.field<String>("kind")
             if (kind == COVERAGE) {
-                require(allowCoverage && index > 0 && mode.isSavedCombination)
-                require(++coverageCount <= ProCompoundSelection.MAX_COVERAGE_COMBINATIONS)
+                require(coverageDepth > 0 && index > 0 && mode.isSavedCombination)
+                require(++coverageCount <= ProCompoundSelection.MAX_COVERAGE_STEPS)
                 val authored = ProAuthoredRefinementCodec.optional(shape, allowed = true)
                 require(shape.length() == if (authored == null) 2 else 3)
                 val nested = shape.field<JSONArray>("operations")
                 require(nested.length() > 0)
-                val budget = validateOperationBudget(nested, allowInversion, allowRefinedInversion, allowGroup)
+                val budget = preflightOperations(nested, allowInversion, allowRefinedInversion, allowGroup,
+                    allowExtendedCoverage, coverageDepth - 1)
                 operationCount += budget.operations
                 points += budget.lassoPoints
             } else {

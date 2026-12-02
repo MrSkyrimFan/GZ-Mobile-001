@@ -250,16 +250,21 @@ internal class RegularBatchRunner(
             ?: throw IOException("This output has no uncertain write to verify.")
         val stage = requireNotNull(output.stage)
         val job = currentCoroutineContext()
-        val measured = documents.read(attempt.destination).use { input ->
-            if (stage.pixelSize == null) digest(input, stage.bytes.length) { job.ensureActive() }
-            else {
-                val checked = input.buffered(RegularBatchImageHeader.MAX_HEADER_BYTES)
-                checked.mark(RegularBatchImageHeader.MAX_HEADER_BYTES)
-                stage.verifyDimensions(checked, output.plan)
-                checked.reset()
-                digest(checked, stage.bytes.length) { job.ensureActive() }
-            }
+        fun measure(input: InputStream): Bytes {
+            if (stage.pixelSize == null) return digest(input, stage.bytes.length) { job.ensureActive() }
+            val checked = input.buffered(RegularBatchImageHeader.MAX_HEADER_BYTES)
+            checked.mark(RegularBatchImageHeader.MAX_HEADER_BYTES)
+            stage.verifyDimensions(checked, output.plan)
+            checked.reset()
+            return digest(checked, stage.bytes.length) { job.ensureActive() }
         }
+        val measured = if (output.plan.nativePrecision) {
+            val source = current.items.single { item -> item.outputs.any { it.plan.id == outputId } }.source
+            withVerifiedNativeOriginal(source, { job.ensureActive() }) { original ->
+                val originals = nativeOriginalIdentities(current, source, original) { job.ensureActive() }
+                documents.readNativeDelivery(attempt.destination, originals).use(::measure)
+            }
+        } else documents.read(attempt.destination).use(::measure)
         if (measured != stage.bytes) throw IOException("The destination could not be verified. It was left untouched.")
         val verified = change(store) { it.verify(it.revision, outputId, Publication(attempt.id, attempt.destination, measured)) }
         stages(jobId).removeStage(stage)
@@ -485,11 +490,19 @@ internal class RegularBatchRunner(
                 files.releaseReservation(plan.id)
                 val measured = try {
                     if (plan.nativePrecision) {
-                        publishNativePrecision(source, target, input, stage.bytes.length)
+                        withVerifiedNativeOriginal(source, {}) { original ->
+                            val originals = nativeOriginalIdentities(current, source, original) {}
+                            documents.writeNativePng16(target, originals).use { destination ->
+                                transfer(input, destination, stage.bytes.length)
+                            }
+                            // Refresh the other URI bindings after a provider write before acknowledging delivery.
+                            val readbackOriginals = nativeOriginalIdentities(current, source, original) {}
+                            documents.readNativeDelivery(target, readbackOriginals).use { digest(it, stage.bytes.length) {} }
+                        }
                     } else {
                         documents.write(target).use { destination -> transfer(input, destination, stage.bytes.length) }
+                        documents.read(target).use { digest(it, stage.bytes.length) {} }
                     }
-                    documents.read(target).use { digest(it, stage.bytes.length) {} }
                 } catch (_: Exception) {
                     null
                 }
@@ -503,23 +516,48 @@ internal class RegularBatchRunner(
         }
     }
 
-    private fun publishNativePrecision(
-        original: RegularCatalog.SourceAsset, target: RegularBatchExport.Destination, stage: InputStream, length: Long
-    ) {
+    private fun <T> withVerifiedNativeOriginal(
+        original: RegularCatalog.SourceAsset, checkActive: () -> Unit, action: (NativeBatchFileIdentity) -> T
+    ): T {
         val descriptor = context.contentResolver.openAssetFileDescriptor(Uri.parse(original.uri), "r")
             ?: throw IOException("The native Catalog original could not be checked.")
-        descriptor.use {
+        return descriptor.use {
             val originalStat = Os.fstat(it.fileDescriptor)
             if (!OsConstants.S_ISREG(originalStat.st_mode)) {
                 throw IOException("The Catalog original must be a readable regular document for protected batch export.")
             }
             it.createInputStream().use { source ->
-                if (digest(source, original.byteLength) {} != Bytes(original.sha256, original.byteLength)) {
+                if (digest(source, original.byteLength, checkActive) != Bytes(original.sha256, original.byteLength)) {
                     throw IOException("The Catalog original changed after this batch was frozen.")
                 }
-                documents.writeNativePng16(target, originalStat).use { destination -> transfer(stage, destination, length) }
+                action(nativeBatchFileIdentity(originalStat))
             }
         }
+    }
+
+    private fun nativeOriginalIdentities(
+        batch: RegularBatchExport, owner: RegularCatalog.SourceAsset, ownerIdentity: NativeBatchFileIdentity,
+        checkActive: () -> Unit
+    ): Set<NativeBatchFileIdentity> {
+        val visited = hashSetOf(owner.uri)
+        val identities = hashSetOf(ownerIdentity)
+        for (item in batch.items) {
+            val uri = item.source.uri
+            if (!visited.add(uri)) continue
+            checkActive()
+            val descriptor = context.contentResolver.openAssetFileDescriptor(Uri.parse(uri), "r")
+                ?: throw IOException("A selected native Catalog original could not be checked.")
+            val identity = descriptor.use {
+                val stat = Os.fstat(it.fileDescriptor)
+                if (!OsConstants.S_ISREG(stat.st_mode)) {
+                    throw IOException("Selected native Catalog originals must be readable regular documents.")
+                }
+                nativeBatchFileIdentity(stat)
+            }
+            identities.add(identity)
+        }
+        checkActive()
+        return identities
     }
 
     private suspend fun change(

@@ -101,5 +101,33 @@ class GifTimedCaptionsTest {
         assertEquals(GifCaptionPlacement.CENTER, part.appearance?.placement)
     }
 
+    @Test fun overlappingCaptionAndBarMergeSimultaneousKeysWithoutLosingEitherTrack() {
+        val title = cue("Hi", 30, 40)
+        val key = GifCaptionAppearanceKey(20, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+        val bar = GifTimedCaption(UUID.randomUUID().toString(), "", 10, 50, GifCaptionPlacement.TOP,
+            GifCaptionAppearanceKeys(listOf(key)), GifTimedOverlayKind.COLOR_BAR)
+        val track = GifTimedCaptions(listOf(bar, title))
+        assertTrue(track.hasOverlap)
+        assertTrue(runCatching { GifTimedCaptions(listOf(bar, title, cue("No", 35, 45))) }.isFailure)
+        val schedule = GifCaptionSchedule(listOf(200, 200, 200), track)
+        val parts = (0..2).flatMap(schedule::periodParts)
+        assertEquals(6, schedule.outputFrameCount)
+        assertEquals(List(6) { 10 }, parts.map { it.delay })
+        assertEquals(listOf(null, bar, bar, title, bar, null), parts.map { it.caption })
+        val together = parts[3]
+        assertEquals(GifCaptionTone.CYAN, together.appearance?.colorBarUnderText?.tone)
+        assertEquals(together, schedule.firstPartFor(title.id))
+        assertEquals(together, schedule.partForKey(bar, key))
+        assertEquals(bar, schedule.firstPartFor(bar.id)?.caption)
+        assertNull(parts[4].appearance?.colorBarUnderText)
+
+        val nearTitle = title.copy(start = 31)
+        val mergedTick = GifCaptionSchedule(listOf(200, 200, 200), GifTimedCaptions(listOf(bar, nearTitle)))
+        val mergedPart = requireNotNull(mergedTick.firstPartFor(nearTitle.id))
+        assertEquals(30L, mergedPart.start)
+        assertEquals(GifCaptionTone.CYAN, mergedPart.appearance?.colorBarUnderText?.tone)
+        assertEquals(mergedPart, mergedTick.partForKey(bar, key))
+    }
+
     private fun cue(text: String, start: Long, end: Long) = GifTimedCaption(UUID.randomUUID().toString(), text, start, end)
 }

@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
-import android.system.StructStat
 import android.util.Log
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
@@ -59,9 +58,11 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.ui.LocalRegularBatchRunnerFactory
+import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
+import com.greenezone.gzphotoeditor.ui.openDistinctNativeBatchReadback
 import com.greenezone.gzphotoeditor.ui.openEmptyNativePng16BatchDestination
 import com.greenezone.gzphotoeditor.ui.RegularCatalogPanelTags as Tags
 import java.io.ByteArrayOutputStream
@@ -839,9 +840,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     override fun write(target: RegularBatchExport.Destination): OutputStream =
                         error("Native PNG16 must use the protected descriptor writer.")
 
-                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream =
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream =
                         try {
-                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), originals)
                         } catch (failure: IOException) {
                             refusal.set(failure.message)
                             throw failure
@@ -849,6 +850,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
                     override fun read(target: RegularBatchExport.Destination) =
                         requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                    override fun readNativeDelivery(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>) =
+                        openDistinctNativeBatchReadback(fixture.resolver, Uri.parse(target.uri), originals)
                 }
                 val sources = sourceUris.mapIndexed { index, uri ->
                     val bytes = originals[index]
@@ -1005,9 +1008,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     }
                     override fun write(target: RegularBatchExport.Destination): OutputStream =
                         error("Both outputs must use the protected native descriptor writer.")
-                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream {
                         return try {
-                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), originals)
                         } catch (failure: IOException) {
                             refusal.set(failure.message)
                             throw failure
@@ -1015,6 +1018,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     }
                     override fun read(target: RegularBatchExport.Destination) =
                         requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                    override fun readNativeDelivery(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>) =
+                        openDistinctNativeBatchReadback(fixture.resolver, Uri.parse(target.uri), originals)
                 }
                 val source = RegularCatalog.SourceAsset(UUID.randomUUID(), originalUri.toString(), sha256(bytes),
                     bytes.size.toLong(), png16Srgb = RegularCatalog.Png16Srgb(3, 2))
@@ -1165,9 +1170,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     override fun write(target: RegularBatchExport.Destination): OutputStream =
                         error("Native PNG16 must use the protected descriptor writer.")
 
-                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream {
                         return try {
-                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), originals)
                         } catch (failure: IOException) {
                             refusal.set(failure.message)
                             throw failure
@@ -1176,6 +1181,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
                     override fun read(target: RegularBatchExport.Destination) =
                         requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                    override fun readNativeDelivery(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>) =
+                        openDistinctNativeBatchReadback(fixture.resolver, Uri.parse(target.uri), originals)
                 }
                 val source = RegularCatalog.SourceAsset(UUID.randomUUID(), sourceUri.toString(), sha256(originalBytes),
                     originalBytes.size.toLong(), png16Srgb = if (bayerDng || p3Original) null else RegularCatalog.Png16Srgb(3, 2),
