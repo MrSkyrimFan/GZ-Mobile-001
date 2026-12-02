@@ -47,6 +47,13 @@ class DngSensorTest {
             return datum(51_008, 7, payload.size, payload)
         }
 
+        fun constantOpcode(phase: Int, marker: Int = 1_023): Entry {
+            val payload = ByteBuffer.allocate(28).order(ByteOrder.BIG_ENDIAN)
+                .putInt(1).putInt(4).putInt(0x01030000).putInt(0).putInt(8)
+                .putInt(marker).putInt(phase).array()
+            return datum(51_008, 7, payload.size, payload)
+        }
+
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
             for ((phase, pattern) in listOf("RGGB", "GRBG", "GBRG", "BGGR").withIndex()) {
                 val codes = mapOf('R' to 320, 'G' to 512, 'B' to 704)
@@ -63,14 +70,25 @@ class DngSensorTest {
                 val repaired = DngSensor.decode(fixture(order, pattern, overrides = defect,
                     extraRaw = opcode(rawPhase), additionalRaw = listOf(table)).bytes)
                 assertEquals(1_023, repaired.rawSample(2, 2))
+                val marked = DngSensor.decode(fixture(order, pattern, overrides = defect,
+                    extraRaw = constantOpcode(rawPhase), additionalRaw = listOf(table)).bytes)
+                assertEquals(1_023, marked.rawSample(2, 2))
                 val mapped = mapOf('R' to 160, 'G' to 256, 'B' to 448).getValue(pattern[0])
                 // White is 1024 and the largest of the four black levels is 256.
                 assertEquals((mapped - 64) / 768f, repaired.linearSample(2, 2), 0.000_001f)
                 for (y in 0 until 5) for (x in 0 until 5) {
                     assertEquals(clean.linearSample(x, y), repaired.linearSample(x, y), 0f)
+                    assertEquals(clean.linearSample(x, y), marked.linearSample(x, y), 0f)
                 }
             }
         }
+        // The 16-bit marker occurs only in the masked border and must leave the active image unchanged.
+        val plain = DngSensor.decode(fixture().bytes)
+        val withoutActiveMarker = DngSensor.decode(fixture(extraRaw = constantOpcode(3, 65_535)).bytes)
+        for (y in 0 until 5) for (x in 0 until 5) {
+            assertEquals(plain.linearSample(x, y), withoutActiveMarker.linearSample(x, y), 0f)
+        }
+
         // Rough diagonals leave the vertical and horizontal estimates.
         // Their stored 400/600 endpoints average to 500 before lookup.
         val gradients = buildMap {
@@ -94,6 +112,16 @@ class DngSensorTest {
         }
         assertThrows(DngSensor.Unsupported::class.java) {
             DngSensor.decode(fixture(extraRaw = opcode(3, row = 1)).bytes)
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(extraRaw = constantOpcode(1)).bytes)
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngSensor.decode(fixture(extraRaw = constantOpcode(3, 65_536)).bytes)
+        }
+        assertThrows(DngSensor.Unsupported::class.java) {
+            val border = mapOf((0 to 0) to 1_023)
+            DngSensor.decode(fixture(overrides = border, extraRaw = constantOpcode(3)).bytes)
         }
     }
 
