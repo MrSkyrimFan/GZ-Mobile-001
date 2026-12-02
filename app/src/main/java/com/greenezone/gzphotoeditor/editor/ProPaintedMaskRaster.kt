@@ -93,7 +93,8 @@ internal object ProPaintedMaskRaster {
         val linked = painted?.linkedSelection?.let(projection::linkedSelectionSampler)
         val linkedSamples = linked?.let { ByteArray(values.size) }
         val subjectScratch = subject?.let { IntArray(values.size) }
-        val outsideAlpha = painted?.takeIf { it.attachment != null }?.detachedOutsideAlpha()
+        // An analytic selection can have authored coverage beyond the photo frame.
+        val outsideAlpha = painted?.takeIf { it.attachment != null && linked == null }?.detachedOutsideAlpha()
         val tile = Bitmap.createBitmap(tileWidth, tileHeight, Bitmap.Config.ARGB_8888)
         val clip = Rect()
         val tileCrop = Rect()
