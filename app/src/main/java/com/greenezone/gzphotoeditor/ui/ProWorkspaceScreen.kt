@@ -426,6 +426,9 @@ private data class ProPolygonAuthoring(
     val error: String? = null
 )
 
+private fun ProSelectionCombine.forCombinedCoverage(): ProSelectionCombine =
+    if (this == ProSelectionCombine.REPLACE) ProSelectionCombine.ADD else this
+
 private data class ProColorRangeRefinementReview(
     val owner: ProLayerEditOwner,
     val mask: ProPaintedMask,
@@ -925,9 +928,8 @@ internal fun ProWorkspaceScreenContent(
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val composedSelection = compoundSelection
     val drawsOnCombinedCoverage = composedSelection?.hasCoverageCombinations == true
-    val canvasSelectionCombine = if (drawsOnCombinedCoverage && selectionCombine == ProSelectionCombine.REPLACE) {
-        ProSelectionCombine.ADD
-    } else selectionCombine
+    val canvasSelectionCombine =
+        if (drawsOnCombinedCoverage) selectionCombine.forCombinedCoverage() else selectionCombine
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
         ownerId, saveTarget.workId, contentRevision, selected, selectionKind, canvasSelectionCombine,
         composedSelection, polygonGestureOwner, showSavedColorRanges
@@ -2043,17 +2045,24 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun finishPolygon(request: ProPolygonAuthoring) {
-        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck() ||
-            request.selection.hasCoverageCombinations) return
+        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck()) return
         val shape = request.draft.close()
         if (shape == null) {
             polygonSelection = request.copy(error = "The edges must form an area without crossing or overlapping.")
             return
         }
-        val next = try {
-            ProCompoundSelection(request.selection.operations + ProSelectionOperation(request.mode, shape),
-                request.selection.refinement)
-        } catch (_: IllegalArgumentException) {
+        val selection = request.selection
+        val next = if (selection.hasCoverageCombinations) {
+            val operand = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape)))
+            selection.combineSaved(operand, request.mode.forCombinedCoverage())
+        } else {
+            try {
+                ProCompoundSelection(selection.operations + ProSelectionOperation(request.mode, shape), selection.refinement)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+        if (next == null) {
             polygonSelection = request.copy(error = "Undo a selection step before adding this polygon.")
             return
         }
@@ -2788,10 +2797,9 @@ internal fun ProWorkspaceScreenContent(
 
     fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || polygonSelection != null ||
-            compoundSelection !== selection || selection.hasCoverageCombinations ||
-            showSavedSelections || showRefinement || colorRangeOwner != null) return
+            compoundSelection !== selection || showSavedSelections || showRefinement || colorRangeOwner != null) return
         val owner = layerEditOwner(layer) ?: return
-        if (selection.hasRefinedInversion) {
+        if (!selection.hasCoverageCombinations && selection.hasRefinedInversion) {
             notice = "Undo the inversion after refinement before adding shapes."
             return
         }
@@ -8064,8 +8072,7 @@ internal fun ProWorkspaceScreenContent(
                                                     combined.operations.isEmpty()) compoundSelection = null
                                             }
                                         )
-                                        TextButton(enabled = available && active.visible && active.opacity > 0f &&
-                                            !combined.hasCoverageCombinations,
+                                        TextButton(enabled = available && active.visible && active.opacity > 0f,
                                             onClick = { beginPolygon(active, combined) },
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-polygon-open")) {
                                             Text("Polygon")
