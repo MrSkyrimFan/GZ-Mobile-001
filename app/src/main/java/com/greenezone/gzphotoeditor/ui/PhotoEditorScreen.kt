@@ -468,7 +468,7 @@ fun PhotoEditorScreen(
     beforeNativeOpenPublication: suspend () -> Unit = {},
     restoredCollageChild: CollageChildPhotoState? = null,
     onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null,
-    registerCollageChildCloseCheck: ((((String, Long) -> Boolean)?) -> Unit)? = null
+    registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -655,18 +655,18 @@ fun PhotoEditorScreen(
     var savedLooks by remember { mutableStateOf(SavedLooks.load(context)) }
     var savedProjects by remember { mutableStateOf(emptyList<SavedPhotoProjectMetadata>()) }
 
-    if (registerCollageChildCloseCheck != null) {
-        val canClose = remember(photoExport) {
-            { ownerId: String, settledRevision: Long ->
-                photoOwnerId == ownerId && contentRevision == settledRevision &&
-                    !busy && !photoExport.inProgress.value && !painting && !liveGesture &&
+    if (registerCollageChildCloseState != null) {
+        val settledCloseRevision = remember(photoExport) {
+            {
+                if (!busy && !photoExport.inProgress.value && !painting && !liveGesture &&
                     gestureStart == null && pendingDeparture == null && !showTileExit &&
                     !showTextDialog && !showSaveProject && !showSaveLook
+                ) CollageChildRevision(photoOwnerId, contentRevision) else null
             }
         }
-        DisposableEffect(registerCollageChildCloseCheck, canClose) {
-            registerCollageChildCloseCheck(canClose)
-            onDispose { registerCollageChildCloseCheck(null) }
+        DisposableEffect(registerCollageChildCloseState, settledCloseRevision) {
+            registerCollageChildCloseState(settledCloseRevision)
+            onDispose { registerCollageChildCloseState(null) }
         }
     }
 

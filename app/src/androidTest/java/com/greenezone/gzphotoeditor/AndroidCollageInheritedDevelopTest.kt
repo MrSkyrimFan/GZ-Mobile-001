@@ -144,6 +144,30 @@ class AndroidCollageInheritedDevelopTest {
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
             assertEquals(separate, ProjectStore.loadNamed(storage, childName))
 
+            val cleanName = "Clean tile photo"
+            assertTrue(ProjectStore.save(storage, cleanName, source, EditDocument()))
+            val clean = requireNotNull(ProjectStore.loadNamed(storage, cleanName))
+            editSecondTile()
+            selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
+            val replacedChild = requireNotNull(childCheckpoint(storage, separateEdit).draft)
+            option("Open photo project…")
+            waitText("Unsaved changes")
+            dialogAction("Discard")
+            waitText(cleanName)
+            dialogAction(cleanName)
+            dialogAction("Open project")
+            val looks = rule.onNode(hasText("Looks", substring = false) and isSelected() and isEnabled() and
+                hasAnyAncestor(hasTestTag("photo-tools")))
+            rule.waitUntil(20_000) { looks.isDisplayed() && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            selectCurve("Red")
+            rule.onNodeWithText("+0.50", substring = false).assertIsDisplayed()
+            assertEquals(replacedChild.child.editorOwner, CollageChildRecoveryStore.read(storage).draft?.child?.editorOwner)
+            cancelMountedTile("Cancel clean named replacement")
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            rule.runOnIdle { assertEquals(initial, document.value) }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+            assertEquals(clean, ProjectStore.loadNamed(storage, cleanName))
+
             editSecondTile()
             selectCurve("Blue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.3f)) }
             rule.onNodeWithContentDescription("Back", substring = false).performClick()

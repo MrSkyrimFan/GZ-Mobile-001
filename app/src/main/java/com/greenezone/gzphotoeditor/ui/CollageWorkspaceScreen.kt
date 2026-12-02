@@ -165,16 +165,15 @@ internal data class CollageWorkspaceSession(
 private data class CollageTileEntry(
     val parentId: String, val tile: CollagePhoto, val sourceRevision: Long
 )
-private data class CollageChildRevision(val editorOwner: String, val revision: Long)
+data class CollageChildRevision(val editorOwner: String, val revision: Long)
 
 private class MountedCollageChild(restored: CollageChildRecoveryStore.Snapshot?) {
     val checkpoint = CollageChildRecoveryStore.MountedCheckpoint(restored)
-    private var closeCheck: ((String, Long) -> Boolean)? = null
+    private var closeState: (() -> CollageChildRevision?)? = null
 
-    val registerCloseCheck: (((String, Long) -> Boolean)?) -> Unit = { closeCheck = it }
+    val registerCloseState: ((() -> CollageChildRevision?)?) -> Unit = { closeState = it }
 
-    fun canClose(confirmed: CollageChildRevision): Boolean =
-        closeCheck?.invoke(confirmed.editorOwner, confirmed.revision) == true
+    fun settledCloseRevision(): CollageChildRevision? = closeState?.invoke()
 }
 
 private data class CollageChildChoice(
@@ -1419,12 +1418,14 @@ internal fun CollageWorkspaceScreenContent(
 
     fun closeChild(entry: CollageTileEntry) {
         if (editingTile !== entry || busy() || pendingDeparture != null) return
+        val mounted = mountedChild ?: return
+        val liveAtCancel = mounted.settledCloseRevision() ?: return
+        // The persisted draft can belong to a photo deliberately replaced inside this tile.
         val confirmed = observedChild
         if (confirmed == null) {
             finishChild()
             return
         }
-        val mounted = mountedChild ?: return
         val checkpointOwner = mounted.checkpoint
         recoveringTileEdit = true
         scope.launch {
@@ -1436,7 +1437,7 @@ internal fun CollageWorkspaceScreenContent(
                         entry.tile.id, entry.sourceRevision, confirmed.editorOwner, confirmed.revision)
                 }
                 if (editingTile === entry && pendingDeparture == null) {
-                    if (observedChild == confirmed && mounted.canClose(confirmed)) {
+                    if (observedChild == confirmed && mounted.settledCloseRevision() == liveAtCancel) {
                         finishChild()
                         committed = true
                     } else conflictNotice = "The tile changed while closing. Your edits are still open."
@@ -1525,7 +1526,7 @@ internal fun CollageWorkspaceScreenContent(
             onDoneCollagePhoto = { applyCompletedTile(entry, it) },
             onCancelCollagePhoto = { closeChild(entry) },
             restoredCollageChild = restoredChild?.draft?.child,
-            registerCollageChildCloseCheck = mountedChild?.registerCloseCheck,
+            registerCollageChildCloseState = mountedChild?.registerCloseState,
             onCollageChildCheckpoint = {
                 if (editingTile == entry) {
                     childWork = it
