@@ -7,7 +7,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -183,7 +188,12 @@ class AndroidRegularPrecisionSaturationRouteTest {
             fixture.withEditor(compose) { editor ->
                 editor.openPrecisionPng(source)
                 val original = editor.awaitRegular { it.uri == source && it.precision != null }
-                chooseSaturation()
+                // Durable owner acknowledgement can precede the actionable Develop dock.
+                val saturationAction = hasText("Saturation", substring = false) and
+                    hasAnyAncestor(hasTestTag("regular-develop-tools")) and hasClickAction() and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(saturationAction).fetchSemanticsNodes().size == 1 }
+                compose.onNode(saturationAction).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 compose.onNodeWithContentDescription("Adjust Saturation")
                     .performSemanticsAction(SemanticsActions.SetProgress) { change -> assertTrue(change(1f)) }
                 editor.awaitRegular { it.ownerId == original.ownerId && it.document.precisionSaturation == saturation }
