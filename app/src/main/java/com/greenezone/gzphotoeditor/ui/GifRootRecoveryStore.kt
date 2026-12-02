@@ -24,6 +24,7 @@ internal object GifRootRecoveryStore {
     private const val FILE_NAME = "gz_gif_last_root"
     private const val MAX_BYTES = 12_000_000L
     private const val MAX_HISTORY = 30
+    private const val MAX_PHOTO_RELINKS = (2 + 2 * MAX_HISTORY) * GifMath.MAX_FRAMES
     private const val MAX_IDENTITIES = 1 + 4 * MAX_HISTORY
     private const val MAX_RECIPES = 1 + 2 * MAX_IDENTITIES + 2 * MAX_HISTORY
     private const val MAX_SOURCES = 240
@@ -369,7 +370,7 @@ internal object GifRootRecoveryStore {
             val photos = if (item.has("photoRelinks")) {
                 if (version < 3) return null
                 val array = item.getJSONArray("photoRelinks")
-                if (array.length() !in 1..GifMath.MAX_FRAMES) return null
+                if (array.length() !in 1..MAX_PHOTO_RELINKS) return null
                 val entries = List(array.length()) { index ->
                     val value = array.getJSONObject(index)
                     val frame = value.getString("frame")

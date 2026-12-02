@@ -242,14 +242,16 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
         val newFrame = checkNotNull(next.photoTrack?.frames?.firstOrNull { it.id == before.id })
         val original = checkNotNull(before.sourceIdentity)
         require(newFrame.copy(uri = before.uri) == before)
-        val previousUris = retainedDocuments(history).mapNotNull { document ->
-            val frame = document.photoTrack?.frames?.firstOrNull { it.id == before.id } ?: return@mapNotNull null
-            val readable = identity.photoRelinks[frame.id]?.resolve(frame) ?: frame
+        val retainedFrames = retainedDocuments(history).flatMap { it.photoTrack?.frames.orEmpty() }
+        val retainedIds = retainedFrames.mapTo(HashSet()) { it.id }
+        val existing = identity.photoRelinks.filterKeys { it in retainedIds }
+        val previousUris = retainedFrames.asSequence().filter { it.id == before.id }.mapNotNull { frame ->
+            val readable = existing[frame.id]?.resolve(frame) ?: frame
             frame.uri.takeIf { readable.uri == before.uri &&
                 (readable.sourceIdentity == null || readable.sourceIdentity == original) }
         }.toSet() - newFrame.uri
-        val bindings = if (previousUris.isEmpty()) identity.photoRelinks - before.id
-            else identity.photoRelinks + (before.id to GifPhotoRelink(newFrame.uri, original, previousUris))
+        val bindings = if (previousUris.isEmpty()) existing - before.id
+            else existing + (before.id to GifPhotoRelink(newFrame.uri, original, previousUris))
         identity = identity.copy(photoRelinks = bindings)
         identities = identities + (identity.ownerId to identity)
         record(next)
