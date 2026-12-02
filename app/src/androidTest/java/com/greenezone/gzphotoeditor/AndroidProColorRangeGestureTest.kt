@@ -920,6 +920,11 @@ class AndroidProColorRangeGestureTest {
     ): T {
         val output = media("output") { it.write(byteArrayOf(31, 47, 59, 71)) }.also { owned += it }
         rule.runOnIdle { work.output = output }
+        val success = rule.onAllNodesWithText("Exported $edge × $edge.", substring = true)
+        val previousSuccessVisible = success.fetchSemanticsNodes().isNotEmpty()
+        val exporting = rule.onAllNodesWithText("Exporting editable composition…", substring = false)
+        var observedCurrentProgress = false
+        var acknowledged = false
         option("Export image…")
         if (chooseFormat) {
             tapText("JPEG · JPG  ▾")
@@ -927,11 +932,20 @@ class AndroidProColorRangeGestureTest {
         }
         tapText("Save PNG")
         rule.waitUntil(if (edge == EDGE) 15_000 else 30_000) {
+            // The notice is transient. Observe it before the provider and journal read.
+            if (!acknowledged) {
+                if (previousSuccessVisible && !observedCurrentProgress) {
+                    observedCurrentProgress = exporting.fetchSemanticsNodes().isNotEmpty()
+                }
+                if (!previousSuccessVisible || observedCurrentProgress) {
+                    acknowledged = success.fetchSemanticsNodes().isNotEmpty()
+                }
+            }
             val png = bytes(output)
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported $edge × $edge.", substring = true)
+        if (!acknowledged) rule.waitUntil(15_000) { success.fetchSemanticsNodes().isNotEmpty() }
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
             assertEquals(edge, image.width)
