@@ -237,8 +237,16 @@ class AndroidRegularDngDefaultCropTest {
     }
 
     @Test fun actualListedStageOneBadPixelRepairsTheNamedDngAndNativePng16() {
-        val bytes = listedPointBayerDngBytes()
-        val identity = RegularPrecisionSource.Identity(
+        val listed = verifyStageOneBadPixel(constantMarker = false)
+        val marked = verifyStageOneBadPixel(constantMarker = true)
+        assertArrayEquals(listed, marked)
+    }
+
+    private fun verifyStageOneBadPixel(constantMarker: Boolean): ByteArray {
+        val bytes = if (constantMarker) constantMarkerBayerDngBytes() else listedPointBayerDngBytes()
+        val identity = if (constantMarker) RegularPrecisionSource.Identity(
+            "3dccde7de9c1784005f22fe8f7db1160ee384a99c8d679e4f118d75bef9bed5d", 638, 3, 2
+        ) else RegularPrecisionSource.Identity(
             "343bd869c5c0e05879084575fd44ea200ae7769a743c868041164c26566d9ee5", 650, 3, 2
         )
         assertEquals(identity.byteLength, bytes.size.toLong())
@@ -248,12 +256,14 @@ class AndroidRegularDngDefaultCropTest {
         assertEquals(1_023, DngSensor.decode(bytes).rawSample(2, 2))
         val neutral = EditDocument()
         val edited = EditDocument(grade = Grade(exposure = -1f))
-        val name = "DNG listed bad pixel"
+        val name = if (constantMarker) "DNG marked bad pixel" else "DNG listed bad pixel"
+        val role = if (constantMarker) "constant" else "listed"
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        lateinit var delivered: ByteArray
         RegularDngWorkspace(context).use { fixture ->
-            val source = fixture.sensor("listed-stage-one-point", bytes)
+            val source = fixture.sensor("$role-stage-one-point", bytes)
             val sentinel = RegularDngTestBytes.destinationSentinel
-            val output = fixture.pngInDownloads("listed-stage-one-png16", sentinel)
+            val output = fixture.pngInDownloads("$role-stage-one-png16", sentinel)
             lateinit var saved: NativeRegularState
             fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
                 editor.openDng(source)
@@ -295,7 +305,8 @@ class AndroidRegularDngDefaultCropTest {
                     assertEquals(edited, request.edits)
                 }
                 editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
-                val rows = readCropPixels(fixture.read(output))
+                delivered = fixture.read(output)
+                val rows = readCropPixels(delivered)
                 // All eight red donor sites are 320. With black 16, denominator (1024 - 40),
                 // and -1 EV before sRGB encoding, repaired red is 28146. The defect would give 48693.
                 assertEquals(28146.0, rows[1][3].toDouble(), 1.0)
@@ -309,6 +320,7 @@ class AndroidRegularDngDefaultCropTest {
                 assertArrayEquals(bytes, fixture.read(source))
             })
         }
+        return delivered
     }
 
     private fun readCropPixels(bytes: ByteArray): List<IntArray> {
@@ -410,3 +422,21 @@ internal fun listedPointBayerDngBytes(): ByteArray = Base64.getDecoder().decode(
     "cX8kYbkowgvqf+pxQByRQCFxQOp/AOp+p+p+p+p+p+p/AAAAAAEAAAAFAQMAAAAAAAAAAAAUAAAAAwAAAAEAAAAAAAAAAwAA" +
     "AAM="
 )
+
+/** Replace only the final Stage 1 declaration, leaving the independently packed sensor codes intact. */
+private fun constantMarkerBayerDngBytes(): ByteArray {
+    val listed = listedPointBayerDngBytes()
+    val tiff = ByteBuffer.wrap(listed).order(ByteOrder.LITTLE_ENDIAN)
+    val ifd = tiff.getInt(4)
+    val entry = (0 until tiff.getShort(ifd).toInt()).map { ifd + 2 + it * 12 }.single {
+        (tiff.getShort(it).toInt() and 0xffff) == 51_008
+    }
+    val offset = tiff.getInt(entry + 8)
+    check(tiff.getInt(entry + 4) == 40 && offset + 40 == listed.size)
+    val constant = listed.copyOf(offset + 28)
+    ByteBuffer.wrap(constant).order(ByteOrder.LITTLE_ENDIAN).putInt(entry + 4, 28)
+    ByteBuffer.wrap(constant, offset, 28).order(ByteOrder.BIG_ENDIAN)
+        .putInt(1).putInt(4).putInt(0x01030000).putInt(0).putInt(8)
+        .putInt(1_023).putInt(3)
+    return constant
+}
