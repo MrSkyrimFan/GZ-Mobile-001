@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -142,10 +143,34 @@ class AndroidRegularStickerRouteTest {
                 pressHistory("Undo")
                 awaitRegular(fixture) { it.document == duplicate.document }
                 pressHistory("Redo")
+                val afterDelete = awaitRegular(fixture) { it.document == ordered.document }
+
+                val layerList = compose.onNodeWithTag("regular-sticker-layers")
+                layerList.performScrollToIndex(2)
+                tap("Sticker 2")
+                val staleMove = moveRightAction()
+                fun selectStickerAction(index: Int): () -> Boolean {
+                    layerList.performScrollToIndex(index)
+                    return requireNotNull(compose.onNode(hasText("Sticker $index", substring = false) and isEnabled())
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                }
+                val selectOther = selectStickerAction(1)
+                val selectAvocado = selectStickerAction(2)
+                compose.runOnIdle {
+                    assertTrue(selectOther())
+                    assertTrue(selectAvocado())
+                    assertFalse(staleMove())
+                }
+                val freshMove = moveRightAction()
+                compose.runOnIdle { assertTrue(freshMove()) }
+                val moved = awaitRegular(fixture) {
+                    it.document.creative.stickers.lastOrNull()?.x == .55f
+                }
+                assertEquals(avocado.copy(x = .55f), moved.document.creative.stickers.last())
+                assertEquals(afterDelete.history.undo + ordered.document, moved.history.undo)
+                pressHistory("Undo")
                 awaitRegular(fixture) { it.document == ordered.document }
 
-                compose.onNodeWithTag("regular-sticker-layers").performScrollToIndex(2)
-                tap("Sticker 2")
                 action(2, "Flip horizontally")
                 awaitRegular(fixture) { state ->
                     state.document.creative.stickers.lastOrNull()?.let { part ->
@@ -160,8 +185,11 @@ class AndroidRegularStickerRouteTest {
                 val final = awaitRegular(fixture) { it.document.creative.stickers.lastOrNull()?.opacity == .84f }
                 assertEquals(rotated.document, final.history.undo.last())
                 committed = final.document
-                option("Save project")
+                val moveBehindSave = moveRightAction()
+                option("Save project as…")
                 waitText("Save editable project")
+                compose.runOnIdle { assertFalse(moveBehindSave()) }
+                assertEquals(final.document, awaitRegular(fixture) { it.ownerId == start.ownerId }.document)
                 compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(PROJECT)
                 tap("Save")
                 waitText("Project saved on your phone")
@@ -335,6 +363,7 @@ class AndroidRegularStickerRouteTest {
                     tap("+ Add sticker")
                     tap("Import PNG or WebP…")
                     waitText("Sticker 1")
+                    if (losslessWebp == null) verifyStickerMoveActions()
                     tap("Done")
                     compose.waitUntil(25_000) {
                         shown.value.photos.getOrNull(1)?.edits?.creative?.stickers?.singleOrNull()?.artwork == sticker
@@ -343,7 +372,10 @@ class AndroidRegularStickerRouteTest {
                     assertEquals(original.photos[0], finished.photos[0])
                     val selected = finished.photos[1]
                     assertEquals(original.photos[1].copy(edits = selected.edits), selected)
-                    assertEquals(digest, selected.edits.creative.stickers.single().artworkSha256)
+                    val placed = selected.edits.creative.stickers.single()
+                    assertEquals(digest, placed.artworkSha256)
+                    assertEquals(if (losslessWebp == null) .55f else .5f, placed.x, 0f)
+                    assertEquals(.5f, placed.y, 0f)
                     assertArrayEquals(artwork, fixture.read(submittedArt))
 
                     val replacement = byteArrayOf(3, 7, 12)
@@ -389,7 +421,15 @@ class AndroidRegularStickerRouteTest {
                         val centerY = output.height / 2
                         val stripY = output.height * 7 / 8
                         assertEquals(Color.TRANSPARENT, output.getPixel(siblingX, centerY))
-                        assertEquals(ink, output.getPixel(selectedX, centerY))
+                        if (losslessWebp == null) {
+                            // Fill scales this square source to the output width. Pixel 37 gains ink and pixel 29 clears.
+                            val movedInkX = selectedX + (output.width * (37.5f - 32f) / 64f).roundToInt()
+                            val clearedX = selectedX + (output.width * (29.5f - 32f) / 64f).roundToInt()
+                            assertEquals(ink, output.getPixel(movedInkX, centerY))
+                            assertEquals(Color.TRANSPARENT, output.getPixel(clearedX, centerY))
+                        } else {
+                            assertEquals(ink, output.getPixel(selectedX, centerY))
+                        }
                         assertEquals(Color.TRANSPARENT, output.getPixel(selectedX, output.height / 4))
                         assertEquals(strip, output.getPixel(siblingX, stripY))
                         assertEquals(strip, output.getPixel(selectedX, stripY))
@@ -629,6 +669,32 @@ class AndroidRegularStickerRouteTest {
             assertArrayEquals(original, fixture.read(source))
             assertArrayEquals(artwork, fixture.read(imported))
         }
+    }
+
+    private fun moveRightAction(): () -> Boolean =
+        stickerCanvas().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .single { it.label == "Move sticker right" }.action
+
+    private fun verifyStickerMoveActions() {
+        fun assertHorizontalPosition(percent: Int) {
+            val semantics = stickerCanvas().fetchSemanticsNode().config
+            assertEquals("$percent% from left, 50% from top", semantics[SemanticsProperties.StateDescription])
+        }
+
+        assertHorizontalPosition(50)
+        val actions = stickerCanvas().fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        assertEquals(listOf("Move sticker left", "Move sticker right", "Move sticker up", "Move sticker down"),
+            actions.map { it.label })
+        val moveRight = actions.single { it.label == "Move sticker right" }
+        compose.runOnIdle {
+            assertTrue(moveRight.action())
+            assertFalse(moveRight.action())
+        }
+        assertHorizontalPosition(55)
+        pressHistory("Undo")
+        assertHorizontalPosition(50)
+        pressHistory("Redo")
+        assertHorizontalPosition(55)
     }
 
     private fun stickerCanvas(): SemanticsNodeInteraction {

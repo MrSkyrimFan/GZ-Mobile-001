@@ -204,7 +204,8 @@ internal data class GifWorkspaceSession(
     val videoChromeVisible: Boolean = true,
     val photoToolsExpanded: Boolean = true,
     val offerExportRecoveryOnEntry: Boolean = true,
-    val contentRevision: Long = 0L
+    val contentRevision: Long = 0L,
+    val videoCaptionTick: Long? = null
 )
 
 /** Native save state is outside Undo: undoing an edit cannot undo a completed publication. */
@@ -545,7 +546,7 @@ private fun GifMakerRouteContent(
                 project = named?.project, savedDocument = named?.content)
             onDocument(recovery.document)
             onSession(session.copy(route = route, savedName = named?.project?.name,
-                identity = identity, identities = mapOf(identity.ownerId to identity)))
+                identity = identity, identities = mapOf(identity.ownerId to identity), videoCaptionTick = null))
             restored = true
         }
         return
@@ -654,6 +655,7 @@ private fun GifMakerRouteContent(
             route = route,
             photoTool = tool,
             photoIndex = index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
+            videoCaptionTick = null,
             history = history,
             savedName = custody.savedName,
             photoChromeVisible = chromeVisible,

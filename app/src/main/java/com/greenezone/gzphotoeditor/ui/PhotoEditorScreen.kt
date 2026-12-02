@@ -640,6 +640,7 @@ fun PhotoEditorScreen(
     var photoCollision by remember { mutableStateOf<NamedProjectRef?>(null) }
     var tileWorkspace by remember { mutableStateOf<WorkspaceMode?>(null) }
     var gestureEpoch by remember { mutableStateOf(0L) }
+    var stickerSelectionGeneration by remember { mutableStateOf(0L) }
     var gestureViewStart by remember { mutableStateOf<Pair<Int, CreativeToolState>?>(null) }
     var gestureLookStart by remember { mutableStateOf<String?>(null) }
     lateinit var requestWorkspaceChange: (WorkspaceMode) -> Unit
@@ -3839,12 +3840,29 @@ fun PhotoEditorScreen(
                         )
                     }
                     activeSticker?.let { layer ->
+                        val stickerOwner = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                        val stickerEpoch = gestureEpoch
+                        val stickerSelection = stickerSelectionGeneration
+                        val stickerDocument = document
                         RegularStickerTransformOverlay(
                             imageWidth = stableCoordinates.width,
                             imageHeight = stableCoordinates.height,
                             item = layer,
                             targetKey = listOf(photoOwnerId, layer.id, gestureEpoch),
                             onBegin = ::beginStickerCanvasEdit,
+                            onMoveStep = move@{ x, y ->
+                                if (photoOwnerId != stickerOwner.ownerId || contentRevision != stickerOwner.contentRevision ||
+                                    gestureEpoch != stickerEpoch || stickerSelectionGeneration != stickerSelection ||
+                                    document !== stickerDocument || compare || zoom > 1.001f || showCatalog ||
+                                    stickerPickerToken != null || showTileExit || showSaveLook || showSaveProject ||
+                                    showProjects || photoRetryIntent != null || photoCollision != null) {
+                                    return@move false
+                                }
+                                val edit = beginStickerCanvasEdit(layer.id) ?: return@move false
+                                edit.update(layer.copy(x = x, y = y))
+                                edit.finish(false)
+                                true
+                            },
                             onTap = { chromeVisible = !chromeVisible }
                         )
                     }
@@ -4173,6 +4191,9 @@ fun PhotoEditorScreen(
                     actions = RegularDockActions(
                         onTab = {
                             cancelDraft()
+                            if (selectedTab != it && (selectedTab == EditTab.STICKERS || it == EditTab.STICKERS)) {
+                                stickerSelectionGeneration += 1
+                            }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -4200,7 +4221,13 @@ fun PhotoEditorScreen(
                         onProjects = ::openProjects,
                         onOpen = ::openPicker,
                         onCollage = { chooseWorkspace(WorkspaceMode.COLLAGE) },
-                        onCreativeTool = { cancelDraft(); creativeTools = it },
+                        onCreativeTool = { selected ->
+                            cancelDraft()
+                            if (creativeTools.selectedSticker(document)?.id != selected.selectedSticker(document)?.id) {
+                                stickerSelectionGeneration += 1
+                            }
+                            creativeTools = selected
+                        },
                         onNewText = { editWords(true) },
                         onEditText = { editWords(false) },
                         onAddSticker = ::openStickerBrowser,

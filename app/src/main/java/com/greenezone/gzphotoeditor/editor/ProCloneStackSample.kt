@@ -12,6 +12,7 @@ enum class ProCloneSampling(val label: String) {
 /** A donor stack is sampled on the original target's integral artboard pixel grid. */
 internal class ProCloneStackSample private constructor(
     private val document: ProDocument,
+    private val sourceTree: ProLayerTree?,
     val target: ProCloneTarget,
     private val left: Int,
     private val top: Int,
@@ -26,8 +27,10 @@ internal class ProCloneStackSample private constructor(
         val targetSource: ProMaskSourceRef
     ) {
         val sampling: ProCloneSampling get() = plan.sampling
+        val supportsAlignedDonor: Boolean get() = plan.sourceTree == null
 
         fun ownsGraph(current: ProDocument, layer: ProLayer): Boolean {
+            if (plan.sourceTree != current.layerTree) return false
             val now = prepare(current, layer, sampling, healing = plan.healing) ?: return false
             if (plan.healing && !ownsHealPrefix(layer.authoredHeal)) return false
             return plan.target == now.target && plan.left == now.left && plan.top == now.top &&
@@ -94,12 +97,15 @@ internal class ProCloneStackSample private constructor(
     companion object {
         private const val MAX_PARTICIPANT_PIXELS = 12_000_000L
 
+        fun supportsAlignedDonor(document: ProDocument, sampling: ProCloneSampling): Boolean =
+            sampling == ProCloneSampling.ORIGINAL || document.layerTree == null
+
         fun prepare(
             document: ProDocument, layer: ProLayer, sampling: ProCloneSampling, healing: Boolean = false
         ): ProCloneStackSample? {
             val size = document.canvasSize ?: return null
             val target = ProAuthoredClone.basisFor(layer) ?: return null
-            if (sampling == ProCloneSampling.ORIGINAL || document.layerTree != null || document.linkedFinishes.isNotEmpty() ||
+            if (sampling == ProCloneSampling.ORIGINAL || document.linkedFinishes.isNotEmpty() ||
                 size.pixelCount > ProAuthoredClone.MAX_SOURCE_PIXELS || size.edge > ProMath.MAX_EXPORT_EDGE ||
                 !layer.visible || layer.opacity != 1f || layer.blend != ProBlend.NORMAL ||
                 layer.mask != null || layer.paintedMask != null || layer.compoundMask != null ||
@@ -109,14 +115,31 @@ internal class ProCloneStackSample private constructor(
                     layer.authoredClone != null)) return null
             val index = document.layers.indexOfFirst { it === layer }
             if (index < 0) return null
-            val participants = (if (sampling == ProCloneSampling.CURRENT_AND_BELOW) document.layers.take(index + 1)
+            val sourceTree = document.layerTree
+            val scopedTree = if (sourceTree != null) {
+                if (healing || sampling != ProCloneSampling.VISIBLE) return null
+                visibleGroupTree(document, sourceTree, target.layerId) ?: return null
+            } else null
+            val participants = if (scopedTree != null) {
+                scopedTree.paintOrder.map { id ->
+                    document.layers.getOrNull(document.indexOfLayerId(id)) ?: return null
+                }
+            } else {
+                (if (sampling == ProCloneSampling.CURRENT_AND_BELOW) document.layers.take(index + 1)
                 else document.layers).filter { it.visible && it.opacity > 0f }
-            if (participants.sumOf { it.sourceSize?.pixelCount ?: 0L } > MAX_PARTICIPANT_PIXELS) return null
+            }
+            val targetIndex = participants.indexOfFirst { it === layer }
+            if (targetIndex < 0 || participants.sumOf { it.sourceSize?.pixelCount ?: 0L } > MAX_PARTICIPANT_PIXELS) {
+                return null
+            }
             val bounds = participants.map { participant ->
                 val source = ProAuthoredClone.basisFor(participant)?.size ?: return null
                 if (participant.advancedPrecision != null || participant.rotationDegrees != 0f ||
                     participant.blend != ProBlend.NORMAL || participant.edits.creative != CreativeDocument() ||
                     participant.paintedMask?.attachment != null || participant.paintedMask?.subject != null) return null
+                if (scopedTree != null && (participant.mask != null || participant.paintedMask != null ||
+                        participant.compoundMask != null || participant.effect != ProPixelEffect.NONE ||
+                        participant.effectStack != null || participant.localTone != null)) return null
                 val rect = ProMath.bounds(participant, size.width, size.height, source.width, source.height)
                 val left = rect.left.toInt()
                 val top = rect.top.toInt()
@@ -127,9 +150,38 @@ internal class ProCloneStackSample private constructor(
                 if (source.edge > edge || source.pixelCount > pixels) return null
                 left to top
             }
-            val (left, top) = bounds[participants.indexOfFirst { it === layer }]
-            val scoped = ProDocument(participants, background = document.background, canvasSize = size)
-            return ProCloneStackSample(scoped, target, left, top, sampling, healing)
+            val (left, top) = bounds[targetIndex]
+            val scoped = ProDocument(participants, background = document.background, canvasSize = size,
+                layerTree = scopedTree)
+            return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
+        }
+
+        /** Keep the live group in the donor compositor so it applies opacity after combining its photos. */
+        private fun visibleGroupTree(document: ProDocument, tree: ProLayerTree, targetId: String): ProLayerTree? {
+            if (!tree.canEdit(targetId) || tree.roots.none { it is ProLayerNode.Layer && it.id == targetId }) return null
+            val roots = tree.roots.mapNotNull { node ->
+                when (node) {
+                    is ProLayerNode.Layer -> {
+                        if (node.clippingBase != null) return null
+                        val layer = document.layers.getOrNull(document.indexOfLayerId(node.id)) ?: return null
+                        node.takeIf { layer.visible && layer.opacity > 0f }
+                    }
+                    is ProLayerNode.Group -> {
+                        if (node.compositing != ProGroupCompositing.ISOLATED ||
+                            node.mask != null || node.effectStack != null) return null
+                        val children = node.children.mapNotNull { child ->
+                            if (child !is ProLayerNode.Layer || child.clippingBase != null) return null
+                            val layer = document.layers.getOrNull(document.indexOfLayerId(child.id)) ?: return null
+                            if (layer.kind != ProLayerKind.IMAGE) return null
+                            child.takeIf { layer.visible && layer.opacity > 0f }
+                        }
+                        node.takeIf { it.visible && it.opacity > 0f && children.isNotEmpty() }
+                            ?.copy(children = children)
+                    }
+                }
+            }
+            if (roots.none { it is ProLayerNode.Group }) return null
+            return ProLayerTree(roots)
         }
     }
 }

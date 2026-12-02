@@ -69,6 +69,8 @@ fun VideoGifScreen(
     )
 }
 
+private data class GifVideoCaptionView(val owner: WorkspaceOperationToken, val frame: Int, val tick: Long)
+
 @Composable
 internal fun VideoGifScreenContent(
     document: GifDocument,
@@ -195,13 +197,27 @@ internal fun VideoGifScreenContent(
     var collapsed by remember { mutableStateOf(session.videoCollapsed) }
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(session.videoChromeVisible) }
-    var inspectedCaptionTick by remember(document, custody.identity.ownerId) { mutableStateOf<Long?>(null) }
+    val recoveredCaptionView = remember {
+        session.videoCaptionTick?.takeIf { tick ->
+            session.route == GifWorkspaceRoute.VIDEO && session.identity?.ownerId == custody.identity.ownerId &&
+                session.contentRevision == custody.revision && session.videoPosition == session.videoSeek &&
+                GifRootRecoveryStore.isInteriorVideoCaptionTick(document, session.videoSeek, tick)
+        }?.let { GifVideoCaptionView(custody.token(), session.videoSeek, it) }
+    }
+    var inspectedCaption by remember { mutableStateOf(recoveredCaptionView) }
+    var acknowledgedCaption by remember { mutableStateOf(recoveredCaptionView) }
     var playbackCaptionTick by remember(diagnosticOperation, document, custody.identity.ownerId, playing) {
         mutableStateOf<Long?>(null)
     }
 
-    fun pauseAt(frame: Int, captionTick: Long? = null) {
-        inspectedCaptionTick = captionTick
+    fun currentCaptionTick(): Long? = inspectedCaption?.takeIf {
+        custody.matches(it.owner) && custody.current === document && it.frame == seek
+    }?.tick
+
+    val inspectedCaptionTick = currentCaptionTick()
+    fun pauseAt(frame: Int, captionTick: Long? = null, captionOwner: WorkspaceOperationToken? = null) {
+        if (captionOwner != null && !custody.matches(captionOwner)) return
+        inspectedCaption = captionTick?.let { GifVideoCaptionView(captionOwner ?: custody.token(), frame, it) }
         playbackCaptionTick = null
         playing = false
         seek = frame
@@ -214,18 +230,24 @@ internal fun VideoGifScreenContent(
             GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
     ) = GifProjectSnapshot(current, name, route, custody.identity)
 
-    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) =
-        custody.retain(session.copy(
+    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO): GifWorkspaceSession {
+        // Keep the last settled keyed view while a new frame is being decoded.
+        val view = acknowledgedCaption?.takeIf {
+            route == GifWorkspaceRoute.VIDEO && custody.matches(it.owner) && custody.current === document
+        }
+        return custody.retain(session.copy(
             route = route,
             videoTab = tab,
-            videoSeek = seek,
-            videoPosition = position,
+            videoSeek = view?.frame ?: seek,
+            videoPosition = view?.frame ?: position,
+            videoCaptionTick = view?.tick,
             history = history,
             savedName = custody.savedName,
             videoCollapsed = collapsed,
             videoChromeVisible = chromeVisible,
             offerExportRecoveryOnEntry = true
         ), history)
+    }
 
     fun persistVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) =
         onSession(captureVideoSession(route))
@@ -314,9 +336,8 @@ internal fun VideoGifScreenContent(
     fun compareDisplayFraming() {
         if (!enabled || custody.identity.project == null) return
         finishSlide()
-        val captionTick = inspectedCaptionTick
-        pauseAt(position)
-        inspectedCaptionTick = captionTick
+        val captionTick = currentCaptionTick()
+        pauseAt(position, captionTick)
         val captured = custody.current
         val token = custody.token()
         val frame = position
@@ -678,6 +699,7 @@ internal fun VideoGifScreenContent(
     fun finishVideoRouteExit() {
         finishSlide()
         val frameCount = document.video?.let { GifVideoMath.frameCount(it) } ?: 0
+        acknowledgedCaption = null
         pauseAt(position.coerceIn(0, (frameCount - 1).coerceAtLeast(0)))
         GifPreviewDiagnostics.record(diagnosticOperation,
             stage = GifDiagnosticStage.G7_LIFECYCLE,
@@ -738,7 +760,8 @@ internal fun VideoGifScreenContent(
     val activeFrame = position.coerceIn(0, (count - 1).coerceAtLeast(0))
     val previewSuspended = busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)
     val previewOwner = custody.token()
-    var settledStill by remember(diagnosticOperation, document, playing, previewSuspended, verifiedPreview) {
+    var settledStill by remember(diagnosticOperation, document, custody.identity.ownerId, custody.revision,
+        playing, previewSuspended, verifiedPreview) {
         mutableStateOf<Pair<Int, Long?>?>(null)
     }
     val setEdits: (EditDocument) -> Unit = { commit(document.copy(edits = it)) }
@@ -858,7 +881,19 @@ internal fun VideoGifScreenContent(
                             playing = false
                             notice = "Preview unavailable. $it"
                         },
-                        onPausedFrameSettled = { frame, tick -> settledStill = frame to tick },
+                        onPausedFrameSettled = { frame, tick ->
+                            val requested = seek.coerceIn(0, (count - 1).coerceAtLeast(0))
+                            val verified = sourceFingerprint != null && verifiedPreview?.fingerprint == sourceFingerprint
+                            if ((sourceFingerprint == null || verified) && !playing &&
+                                custody.matches(previewOwner) && custody.current === document &&
+                                frame == requested && tick == currentCaptionTick()) {
+                                settledStill = frame to tick
+                                acknowledgedCaption = inspectedCaption?.takeIf { view ->
+                                    verified && tick == view.tick && frame == view.frame &&
+                                        GifRootRecoveryStore.isInteriorVideoCaptionTick(document, frame, view.tick)
+                                }
+                            }
+                        },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                             .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
                             .semantics {
@@ -971,16 +1006,16 @@ internal fun VideoGifScreenContent(
                                             schedule?.previewPart(requestedStill, inspectedCaptionTick)
                                         } else null
                                         val captionOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
+                                        fun canUseCaption() = tab == VideoGifTab.CAPTION && chromeVisible && !collapsed &&
+                                            editingAvailable() && !gifExport.active &&
+                                            !(gifExport.recoveryOpen && gifExport.request != null) &&
+                                            !showMenu && !toolsMenuOpen && !showSaved && !showHelp &&
+                                            outputPreview == null && custody.matches(captionOwner) &&
+                                            custody.current === document
+
                                         GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L, enabled,
                                             ownerId = captionOwner.ownerId, playhead = playhead,
-                                            canCommit = {
-                                                tab == VideoGifTab.CAPTION && chromeVisible && !collapsed &&
-                                                    editingAvailable() && !gifExport.active &&
-                                                    !(gifExport.recoveryOpen && gifExport.request != null) &&
-                                                    !showMenu && !toolsMenuOpen && !showSaved && !showHelp &&
-                                                    outputPreview == null && custody.matches(captionOwner) &&
-                                                    custody.current === document
-                                            },
+                                            canCommit = ::canUseCaption,
                                             onCommit = { next ->
                                                 if (custody.matches(captionOwner) && custody.current === document) {
                                                     finishSlide()
@@ -993,11 +1028,13 @@ internal fun VideoGifScreenContent(
                                                 schedule?.partForKey(caption, key) != null
                                             },
                                             onInspect = { cue, key ->
-                                                val selection = schedule?.let {
-                                                    if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
-                                                }
-                                                selection?.let { part ->
-                                                    pauseAt(part.sourceIndex, part.start)
+                                                if (canUseCaption()) {
+                                                    val selection = schedule?.let {
+                                                        if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
+                                                    }
+                                                    selection?.let { part ->
+                                                        pauseAt(part.sourceIndex, part.start, captionOwner)
+                                                    }
                                                 }
                                             })
                                     }

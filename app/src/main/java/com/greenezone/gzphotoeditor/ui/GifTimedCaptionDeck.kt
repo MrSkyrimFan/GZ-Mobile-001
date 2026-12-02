@@ -146,7 +146,8 @@ internal fun GifTimedCaptionDeck(
                         Text("$label · $range", maxLines = 1)
                     })
             }
-            TextButton(enabled = enabled && item.start < duration, onClick = { onInspect(item, null) }) {
+            TextButton(enabled = enabled && item.start < duration,
+                onClick = { if (canActOnList()) onInspect(item, null) }) {
                 Text("Preview")
             }
             TextButton(enabled = enabled, onClick = {
@@ -174,7 +175,7 @@ internal fun GifTimedCaptionDeck(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for ((index, appearance) in appearances.withIndex()) {
                     TextButton(enabled = enabled && canInspectKey(item, appearance),
-                        onClick = { onInspect(item, appearance) },
+                        onClick = { if (canActOnList()) onInspect(item, appearance) },
                         modifier = Modifier.testTag("gif-preview-appearance-key-$index")) {
                         Text("Preview key ${index + 1}")
                     }

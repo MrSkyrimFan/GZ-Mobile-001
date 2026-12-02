@@ -76,8 +76,10 @@ class AndroidCollageInheritedDevelopTest {
             targetFile.writeBytes(sentinel)
             fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
             val source = uri(sourceFile)
-            val destination = uri(targetFile)
+            var destination = uri(targetFile)
             val inputColor = Color.rgb(128, 90, 128)
+            // Hermite interpolation just above the blue midpoint at input 128 gives 77.
+            val editedColor = Color.rgb(128, 90, 77)
             val image = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             try {
                 image.eraseColor(inputColor)
@@ -91,6 +93,8 @@ class AndroidCollageInheritedDevelopTest {
                 layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
                     cornerRadius = 0f, quality = CollageQuality.STANDARD)
             )
+            assertEquals(initial.photos[0].uri, initial.photos[1].uri)
+            assertNotEquals(initial.photos[0].id, initial.photos[1].id)
             val separateEdit = EditDocument(grade = Grade(redCurve = CurvePoints().change(2, .7f)))
             val tileEdit = EditDocument(grade = Grade(blueCurve = CurvePoints().change(2, .3f)))
             val applied = initial.copy(photos = listOf(initial.photos.first(), initial.photos[1].copy(edits = tileEdit)))
@@ -119,6 +123,43 @@ class AndroidCollageInheritedDevelopTest {
                         CollageWorkspaceScreen(document.value, { document.value = it }, {})
                     }
                 }
+            }
+
+            fun remountAndOpen(name: String) {
+                rule.runOnIdle {
+                    document.value = CollageDocument()
+                    epoch.intValue++
+                }
+                waitText("Use Options to add photos or open a saved project.")
+                option("Open project…")
+                waitText(name)
+                tap(name)
+                dialogAction("Open")
+                waitText("Saved collage opened")
+            }
+
+            fun verifyPng(file: File, left: Int, right: Int) {
+                option("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                assertArrayEquals(sentinel, file.readBytes())
+                tap("Save PNG")
+                rule.waitUntil(45_000) {
+                    file.length() > sentinel.size &&
+                        rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                        journal.read(ExportWorkspace.COLLAGE) == null
+                }
+                val bounds = BitmapFactory.Options()
+                val result = requireNotNull(BitmapFactory.decodeFile(file.path, bounds))
+                try {
+                    assertEquals("image/png", bounds.outMimeType)
+                    assertEquals(CollageQuality.STANDARD.maxEdge, result.width)
+                    assertEquals(result.width, result.height)
+                    for (y in listOf(result.height / 4, result.height / 2, result.height * 3 / 4)) {
+                        assertEquals(left, result.getPixel(result.width / 4, y))
+                        assertEquals(right, result.getPixel(result.width * 3 / 4, y))
+                    }
+                } finally { result.recycle() }
             }
 
             editSecondTile()
@@ -185,45 +226,52 @@ class AndroidCollageInheritedDevelopTest {
             val savedParent = requireNotNull(CollageStore.loadNamed(storage, parentName))
             assertEquals(applied, savedParent.content)
 
-            rule.runOnIdle {
-                document.value = CollageDocument()
-                epoch.intValue++
-            }
-            waitText("Use Options to add photos or open a saved project.")
-            option("Open project…")
-            waitText(parentName)
-            tap(parentName)
-            dialogAction("Open")
-            waitText("Saved collage opened")
+            remountAndOpen(parentName)
             rule.runOnIdle { assertEquals(applied, document.value) }
             editSecondTile()
             selectCurve("Blue").assertIsDisplayed()
             rule.onNodeWithText("+0.30", substring = false).assertIsDisplayed()
             cancelMountedTile("Cancel reopened tile")
 
-            option("Export image…")
-            tap("JPEG · JPG  ▾")
-            tap("PNG · Lossless")
-            assertArrayEquals(sentinel, targetFile.readBytes())
-            tap("Save PNG")
-            rule.waitUntil(45_000) {
-                rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
-                    journal.read(ExportWorkspace.COLLAGE) == null
-            }
-            val bounds = BitmapFactory.Options()
-            val result = requireNotNull(BitmapFactory.decodeFile(targetFile.path, bounds))
-            try {
-                assertEquals("image/png", bounds.outMimeType)
-                assertEquals(CollageQuality.STANDARD.maxEdge, result.width)
-                assertEquals(result.width, result.height)
-                for (y in listOf(result.height / 4, result.height / 2, result.height * 3 / 4)) {
-                    assertEquals(inputColor, result.getPixel(result.width / 4, y))
-                    // Hermite interpolation just above the blue midpoint at input 128 gives 77.
-                    assertEquals(Color.rgb(128, 90, 77), result.getPixel(result.width * 3 / 4, y))
-                }
-            } finally { result.recycle() }
+            verifyPng(targetFile, inputColor, editedColor)
+            val firstExport = targetFile.readBytes()
             assertEquals(separate, ProjectStore.loadNamed(storage, childName))
             assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))
+            assertArrayEquals(originalBytes, sourceFile.readBytes())
+
+            val moved = applied.copy(photos = applied.photos.reversed())
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            choose("collage-tile-actions", "Move left")
+            rule.runOnIdle { assertEquals(moved, document.value) }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(applied, document.value) }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(moved, document.value) }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            editSelectedTile()
+            selectCurve("Blue").assertIsDisplayed()
+            rule.onNodeWithText("+0.30", substring = false).assertIsDisplayed()
+            cancelMountedTile("Cancel reordered tile")
+
+            val movedName = "Reordered Collage RGB curve"
+            saveProject("Save project as…", movedName)
+            waitText("Collage project saved")
+            val savedMoved = requireNotNull(CollageStore.loadNamed(storage, movedName))
+            assertEquals(moved, savedMoved.content)
+            remountAndOpen(movedName)
+            rule.runOnIdle { assertEquals(moved, document.value) }
+            choose("collage-sections", "Photos")
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+
+            val movedFile = File(folder, "reordered-collage.png").apply { writeBytes(sentinel) }
+            rule.runOnIdle { destination = uri(movedFile) }
+            verifyPng(movedFile, editedColor, inputColor)
+            assertEquals(separate, ProjectStore.loadNamed(storage, childName))
+            assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))
+            assertEquals(savedMoved, CollageStore.loadNamed(storage, movedName))
+            assertArrayEquals(firstExport, targetFile.readBytes())
             assertArrayEquals(originalBytes, sourceFile.readBytes())
         } finally {
             rule.runOnIdle { mounted.value = false }
@@ -235,6 +283,10 @@ class AndroidCollageInheritedDevelopTest {
     private fun editSecondTile() {
         choose("collage-sections", "Photos")
         tap("Photo 2")
+        editSelectedTile()
+    }
+
+    private fun editSelectedTile() {
         choose("collage-tile-actions", "Edit selected")
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
     }
