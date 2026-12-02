@@ -763,6 +763,10 @@ internal class PhotoExportController(
                     if (request.displayP3Png && sourceStat == null) {
                         throw IOException("The original must be a readable regular document for a protected Display P3 PNG export.")
                     }
+                    if (request.precisionFormat == RegularPrecisionFormat.NIKON_D2H_NEF) {
+                        // A readable alias can be refused before developing and staging the full sensor image.
+                        sourceStat?.let { stat -> verifyDistinctDestination(output, stat, aliasMessage) }
+                    }
                     it.createInputStream().use { input ->
                         RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                     }
