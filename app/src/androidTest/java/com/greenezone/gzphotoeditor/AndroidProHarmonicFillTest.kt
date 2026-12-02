@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -189,7 +190,14 @@ class AndroidProHarmonicFillTest {
     }
 
     @Test
-    fun earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill() {
+    fun earlierFillCanBeRemovedAfterNamedReopenWithoutChangingTheLaterFill() =
+        editEarlierFill(adjustStrength = false)
+
+    @Test
+    fun earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill() =
+        editEarlierFill(adjustStrength = true)
+
+    private fun editEarlierFill(adjustStrength: Boolean) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-review-earlier-fill-").toFile()
         val files = File(folder, "files").apply { check(mkdir()) }
@@ -281,29 +289,46 @@ class AndroidProHarmonicFillTest {
             rule.waitUntil(15_000) { session.value.saveTarget.savedRef?.name == name }
             val saved = requireNotNull(ProStore.loadNamed(context, name))
             assertEquals(both, saved.content.document)
-            rule.runOnIdle {
-                live.value = ProDocument()
-                session.value = ProWorkspaceSession()
-                generation.intValue++
+            fun reopen(document: ProDocument) {
+                val named = requireNotNull(ProStore.loadNamed(context, name))
+                assertEquals(document, named.content.document)
+                rule.runOnIdle {
+                    live.value = ProDocument()
+                    session.value = ProWorkspaceSession()
+                    generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                tapText(name, scroll = true)
+                rule.waitUntil(15_000) { live.value == document && session.value.saveTarget.savedRef == named.project }
             }
-            waitText("Open a photo or create a canvas from Options.")
-            option("Open project…")
-            tapText(name, scroll = true)
-            rule.waitUntil(15_000) { live.value == both && session.value.saveTarget.savedRef == saved.project }
+            reopen(both)
 
             rule.openProTool("Repair")
             tag("pro-fill-from-edges")
             tag("pro-fill-review-open")
             rule.onNodeWithTag("pro-fill-review-row-1").assertExists()
             val history = rule.runOnIdle { session.value.history }
-            tag("pro-fill-review-row-0")
-            tag("pro-fill-review-before")
-            rule.onNodeWithTag("pro-fill-review-before").assertIsSelected()
-            rule.onNodeWithTag("pro-fill-review-apply").assertIsNotEnabled()
-            tag("pro-fill-review-after")
-            awaitReady("pro-fill-review-apply")
-            assertEquals(both, rule.runOnIdle { live.value })
-            assertEquals(history, rule.runOnIdle { session.value.history })
+            fun previewFirstFill() {
+                tag("pro-fill-review-row-0")
+                if (adjustStrength) {
+                    tag("pro-fill-review-adjust-strength")
+                    rule.onNodeWithTag("pro-fill-review-apply").assertIsNotEnabled()
+                    rule.onNodeWithContentDescription("Fill strength", substring = false)
+                        .performScrollTo().assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(128f)) }
+                    waitText("Fill strength · 50%")
+                }
+                tag("pro-fill-review-before")
+                rule.onNodeWithTag("pro-fill-review-before").assertIsSelected()
+                rule.onNodeWithTag("pro-fill-review-apply").assertIsNotEnabled()
+                tag("pro-fill-review-after")
+                awaitReady("pro-fill-review-apply")
+                assertEquals(both, rule.runOnIdle { live.value })
+                assertEquals(history, rule.runOnIdle { session.value.history })
+            }
+
+            previewFirstFill()
             tag("pro-fill-review-cancel")
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithTag("pro-fill-review-row-0").fetchSemanticsNodes().isNotEmpty()
@@ -311,20 +336,44 @@ class AndroidProHarmonicFillTest {
             assertEquals(both, rule.runOnIdle { live.value })
             assertEquals(history, rule.runOnIdle { session.value.history })
 
-            tag("pro-fill-review-row-0")
-            tag("pro-fill-review-after")
-            awaitReady("pro-fill-review-apply")
+            previewFirstFill()
             tag("pro-fill-review-apply")
+            val expected = if (adjustStrength) {
+                listOf(operations.first().copy(stroke = operations.first().stroke.copy(strength = 128)), operations.last())
+            } else listOf(operations.last())
             rule.waitUntil(15_000) {
-                marks() == listOf(operations.last()) && session.value.history.undo.size == history.undo.size + 1
+                marks() == expected && session.value.history.undo.size == history.undo.size + 1
             }
-            val removed = rule.runOnIdle { live.value }
-            val retained = requireNotNull(removed.layers.single().authoredClone)
+            val changed = rule.runOnIdle { live.value }
+            val retained = requireNotNull(changed.layers.single().authoredClone)
             assertEquals(checked.source, retained.source)
             assertEquals(both, rule.runOnIdle { session.value.history.undo.last().document })
-            assertEquals(both.layers.single().paintedMask, removed.layers.single().paintedMask)
+            assertEquals(both.layers.single().paintedMask, changed.layers.single().paintedMask)
             if (rule.onAllNodesWithTag("pro-fill-review-close").fetchSemanticsNodes().isNotEmpty()) {
                 tag("pro-fill-review-close")
+            }
+
+            if (adjustStrength) {
+                tapHistory("Undo")
+                rule.waitUntil(15_000) { live.value == both && session.value.history.undo.size == history.undo.size }
+                assertArrayEquals(bothPixels, render(context, rule.runOnIdle { live.value }))
+                tapHistory("Redo")
+                rule.waitUntil(15_000) { live.value == changed }
+                option("Save project")
+                waitText("Editable Pro project saved")
+                assertEquals(changed, ProStore.decode(ProStore.encode(changed)))
+                reopen(changed)
+                assertEquals(expected, rule.runOnIdle { marks() })
+
+                rule.openProTool("Repair")
+                tag("pro-fill-from-edges")
+                tag("pro-fill-review-open")
+                tag("pro-fill-review-row-0")
+                tag("pro-fill-review-adjust-strength")
+                waitText("Fill strength · 50%")
+                rule.onNodeWithTag("pro-fill-review-apply").assertIsNotEnabled()
+                tag("pro-fill-review-close")
+                assertEquals(changed, rule.runOnIdle { live.value })
             }
 
             option("Export image…")
@@ -336,7 +385,8 @@ class AndroidProHarmonicFillTest {
             val exported = requireNotNull(resolver.openInputStream(destination)?.use(BitmapFactory::decodeStream))
             try {
                 val result = pixels(exported)
-                assertEquals(Color.RED, result[first])
+                // Straight opaque RGB at strength 128/255 blends red with the constant solved field.
+                assertEquals(if (adjustStrength) Color.rgb(139, 72, 32) else Color.RED, result[first])
                 assertEquals(field, result[later])
                 for (i in result.indices) {
                     val x = i % size.width
@@ -345,10 +395,12 @@ class AndroidProHarmonicFillTest {
                 }
             } finally { exported.recycle() }
 
-            tapHistory("Undo")
-            rule.waitUntil(15_000) { live.value == both && session.value.history.undo.size == history.undo.size }
-            assertArrayEquals(bothPixels, render(context, rule.runOnIdle { live.value }))
-            assertEquals(saved, ProStore.loadNamed(context, name))
+            if (!adjustStrength) {
+                tapHistory("Undo")
+                rule.waitUntil(15_000) { live.value == both && session.value.history.undo.size == history.undo.size }
+                assertArrayEquals(bothPixels, render(context, rule.runOnIdle { live.value }))
+                assertEquals(saved, ProStore.loadNamed(context, name))
+            }
             assertArrayEquals(sourceBytes, bytes(source))
         } finally {
             if (composed) {
