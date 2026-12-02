@@ -46,6 +46,7 @@ internal object RegularBatchExportCodec {
     private const val MIXED_INPUT_PNG16_VERSION = 10
     private const val NATIVE_TIFF16_VERSION = 11
     private const val PAIRED_NATIVE_VERSION = 12
+    private const val INDEPENDENT_PAIRED_PROFILES_VERSION = 13
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -85,6 +86,7 @@ internal object RegularBatchExportCodec {
         val mixedPng16Input = firstSource.precisionFormat == RegularPrecisionFormat.PNG16 &&
             snapshot.items.any { it.source.png16Profile != firstSource.png16Profile }
         val version = when {
+            pairedNative && differentPairProfiles(firstOutputs) -> INDEPENDENT_PAIRED_PROFILES_VERSION
             pairedNative -> PAIRED_NATIVE_VERSION
             nativeTiff16 -> NATIVE_TIFF16_VERSION
             mixedPng16Input -> MIXED_INPUT_PNG16_VERSION
@@ -164,13 +166,16 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..PAIRED_NATIVE_VERSION) { "Unsupported batch journal." }
+        require(version in LEGACY_NAMES_VERSION..INDEPENDENT_PAIRED_PROFILES_VERSION) {
+            "Unsupported batch journal."
+        }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val p3Input = version == DISPLAY_P3_INPUT_PNG16_VERSION
         val mixedPng16Input = version == MIXED_INPUT_PNG16_VERSION
         val nativeTiff16 = version == NATIVE_TIFF16_VERSION
-        val pairedNative = version == PAIRED_NATIVE_VERSION
+        val independentPairProfiles = version == INDEPENDENT_PAIRED_PROFILES_VERSION
+        val pairedNative = version == PAIRED_NATIVE_VERSION || independentPairProfiles
         val hasDisplayP3Flag = version == DISPLAY_P3_PNG_VERSION || p3Input || mixedPng16Input || pairedNative
         val nativePrecision = version >= NATIVE_PNG16_VERSION
         val nativePng16 = nativePrecision && !nativeTiff16 && !pairedNative
@@ -248,6 +253,9 @@ internal object RegularBatchExportCodec {
             items.any { it.source.png16DisplayP3 != null })) { "The batch journal has no mixed PNG16 input profiles." }
         val identity = Identity(checksum.hex(), counter.count)
         val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items, names), checkActive)
+        require(!pairedNative || differentPairProfiles(job.items.first().outputs) == independentPairProfiles) {
+            "The frozen PNG16 and TIFF16 profiles do not match the batch journal version."
+        }
         if (expected != null && expected != identity) throw Stale()
         Decoded(job, identity)
     } catch (error: EOFException) {
@@ -256,6 +264,12 @@ internal object RegularBatchExportCodec {
         throw Malformed("Batch text contains invalid UTF-8.", error)
     } catch (error: IllegalArgumentException) {
         throw Malformed(error.message ?: "Invalid batch journal.", error)
+    }
+
+    private fun differentPairProfiles(outputs: List<Output>): Boolean {
+        val pngProfile = if (outputs[0].plan.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
+            else PrecisionTiff16.ColorSpace.SRGB
+        return pngProfile != outputs[1].plan.nativeTiff16Profile
     }
 
     private fun DataOutputStream.output(

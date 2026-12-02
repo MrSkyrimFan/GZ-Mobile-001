@@ -90,6 +90,8 @@ internal object ProOraInterop {
         rejectUnless(ProMath.valid(project) && ProOraLimits.supports(size) && ProOraLimits.text(name, ProOraLimits.MAX_NAME),
             "The current Pro document exceeds the OpenRaster subset.")
         rejectUnless(project.linkedFinishes.isEmpty(), "A linked Regular finish cannot yet be kept in layered OpenRaster.")
+        rejectUnless(project.layers.none { it.hasPhotoPerspective },
+            "Save a native Pro project to keep photo perspective editable, or export the composed image as PNG.")
         val notes = mutableListOf<ProOraRecordNote>()
         val images = linkedMapOf<String, ProOraPng>()
         val layers = project.layers

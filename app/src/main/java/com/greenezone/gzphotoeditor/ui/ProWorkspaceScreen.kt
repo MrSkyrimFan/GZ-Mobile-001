@@ -1261,6 +1261,10 @@ internal fun ProWorkspaceScreenContent(
     ): Boolean {
         if (!allowBusy && !canEditDocument()) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
+        if (!ProLayerPrecision.validPhotoPerspectiveHierarchy(next)) {
+            notice = "Reset the photo’s perspective before clipping it or adding a group mask."
+            return false
+        }
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.savedColorRanges.ranges.isNotEmpty() ||
             next.layers.any { it.compoundMask != null || it.paintedMask?.linkedSelection != null ||
@@ -2084,8 +2088,15 @@ internal fun ProWorkspaceScreenContent(
         draftSelection = null
     }
 
+    fun canAddPhotoMask(layer: ProLayer): Boolean {
+        if (!layer.hasPhotoPerspective) return true
+        if (ownsDocumentDeck() && active === layer) notice = "Reset photo perspective before adding a mask."
+        return false
+    }
+
     fun openColorRange(layer: ProLayer) {
-        if (!ownsDocumentDeck() || section != ProSection.SELECT || !layer.visible || layer.opacity <= 0f) return
+        if (!ownsDocumentDeck() || section != ProSection.SELECT || !layer.visible || layer.opacity <= 0f ||
+            !canAddPhotoMask(layer)) return
         if (layer.liquify != null) {
             notice = "Clear this photo’s Liquify strokes before applying Color range."
             return
@@ -2396,7 +2407,9 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         if (layer.advancedPrecision?.hasPerspective == true) {
-            notice = "Reset vector perspective to attach a linked selection. Your draft is still available."
+            notice = if (layer.hasPhotoPerspective) {
+                "Reset photo perspective to attach a linked selection. Your draft is still available."
+            } else "Reset vector perspective to attach a linked selection. Your draft is still available."
             return
         }
         val owner = layerEditOwner(layer) ?: return
@@ -3022,7 +3035,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun beginEditableMask(layer: ProLayer, linkedSelection: ProCompoundMask? = null) {
         if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
-            layer.paintedMask != null || layer.compoundMask !== linkedSelection || layer.kind != ProLayerKind.IMAGE) return
+            layer.paintedMask != null || layer.compoundMask !== linkedSelection || layer.kind != ProLayerKind.IMAGE ||
+            !canAddPhotoMask(layer)) return
         if (linkedSelection != null && (!layer.visible || layer.opacity <= 0f)) return
         if (layer.liquify != null) {
             notice = "Clear this photo’s Liquify strokes before creating a painted mask."
@@ -3324,7 +3338,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun openEffectMask(layer: ProLayer, effectId: String) {
         if (effectMaskRequest != null || layer.kind != ProLayerKind.IMAGE ||
-            layer.sourceSize == null || layer.nativePlacementId == null) return
+            layer.sourceSize == null || layer.nativePlacementId == null || !canAddPhotoMask(layer)) return
         if (layer.liquify != null) {
             notice = "Clear this photo’s Liquify strokes before adding an effect mask."
             return
@@ -5212,7 +5226,7 @@ internal fun ProWorkspaceScreenContent(
     val visibleGroupStroke = groupMaskStroke?.takeIf { ownsGroupEdit(it.owner) }
     val subjectSourceLayer = active?.takeIf {
         section == ProSection.SUBJECT && !liquifyState.showLiquify && it.liquify == null &&
-            it.kind == ProLayerKind.IMAGE && it.layerId != null && it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
+            !it.hasPhotoPerspective && it.kind == ProLayerKind.IMAGE && it.layerId != null && it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
             it.mask == null && it.compoundMask == null && it.paintedMask?.colorRange == null &&
             it.paintedMask?.linkedSelection == null && it.paintedMask?.importedPixelMask == null && canEditLayer(selected)
     }
@@ -6595,6 +6609,48 @@ internal fun ProWorkspaceScreenContent(
         )
     }
 
+    fun advancedLayerControls(owner: ProLayerEditOwner, draft: ProLayerEditDraft?): ProAdvancedLayerControls {
+        fun ownsTransform(): Boolean =
+            ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner)
+
+        fun stagePose(requested: ProPrecisionTransform): Boolean {
+            if (!ownsTransform() || !ProLayerPrecision.accepts(owner.layer, requested) ||
+                requested.hasPerspective && !ProLayerPrecision.supportsPerspective(owner.document, owner.layer)) return false
+            layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
+                advancedPrecision = ProLayerPrecision.canonical(requested, allowPerspective = requested.hasPerspective)
+            ))
+            return true
+        }
+
+        return ProAdvancedLayerControls(
+            document = owner.document, layer = owner.layer, draftLayer = draft?.layer ?: owner.layer,
+            owner = owner, draft = draft, frameReady = layerEditFrame?.draft === draft,
+            changePose = { requested ->
+                if (ownsTransform() && !stagePose(requested)) {
+                    notice = if (owner.layer.kind == ProLayerKind.IMAGE) {
+                        "This photo perspective exceeds the transform limit."
+                    } else "This perspective would put part of the path beyond the transform limit."
+                }
+            },
+            setExactPose = { requested -> layerEditDraft === draft && stagePose(requested) },
+            apply = {
+                if (ownsTransform()) {
+                    val edit = layerEditDraft?.takeIf { it.owner === owner }
+                    val frame = layerEditFrame?.takeIf { it.draft === edit }
+                    val requiresFrame = owner.layer.advancedPrecision?.hasPerspective == true ||
+                        edit?.layer?.advancedPrecision?.hasPerspective == true
+                    if (edit != null && edit.layer != owner.layer && (!requiresFrame || frame != null) &&
+                        commit(withEditedLayer(owner, edit.layer))) {
+                        if (requiresFrame && frame != null) preview = frame.bitmap
+                        closeAdvancedTransform()
+                        notice = "Advanced transform applied."
+                    }
+                }
+            },
+            cancel = { if (ownsDocumentDeck() && advancedTransformOwner === owner) closeAdvancedTransform() }
+        )
+    }
+
     val available = canEditDocument() && liquifyState.retextureApplying == null && insetBevelApply == null && !localTone.working
     val hasUnsavedWork = linkedDraftDirty || workspaceSnapshot().isDirty(document)
     val hasWork = documentEstablished || resetDocument != null || document != ProDocument() ||
@@ -7566,59 +7622,7 @@ internal fun ProWorkspaceScreenContent(
                                 val owner = advancedTransformOwner?.takeIf { ownsLayerEdit(it) }
                                 val advancedDraft = layerEditDraft?.takeIf { it.owner === owner }
                                 if (owner != null) {
-                                    val draftLayer = advancedDraft?.layer ?: owner.layer
-                                    val pose = draftLayer.advancedPrecision ?: ProLayerPrecision.neutral
-                                    val projectiveChange = pose.hasPerspective ||
-                                        owner.layer.advancedPrecision?.hasPerspective == true
-                                    fun stagePose(requested: ProPrecisionTransform): Boolean {
-                                        if (!ownsDocumentDeck() || advancedTransformOwner !== owner || !ownsLayerEdit(owner) ||
-                                            !ProLayerPrecision.accepts(owner.layer, requested)) return false
-                                        layerEditDraft = ProLayerEditDraft(owner, owner.layer.copy(
-                                            advancedPrecision = ProLayerPrecision.canonical(requested,
-                                                allowPerspective = requested.hasPerspective)
-                                        ))
-                                        return true
-                                    }
-                                    ProAdvancedTransformPanel(
-                                        name = owner.layer.name,
-                                        owner = owner,
-                                        draft = advancedDraft,
-                                        pose = pose,
-                                        enabled = available,
-                                        changed = draftLayer != owner.layer &&
-                                            (!projectiveChange || layerEditFrame?.draft === advancedDraft),
-                                        vectorPerspective = ProLayerPrecision.supportsVectorPerspective(owner.layer),
-                                        onPose = { requested ->
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner &&
-                                                ownsLayerEdit(owner) && !stagePose(requested)) {
-                                                notice = "This perspective would put part of the path beyond the transform limit."
-                                            }
-                                        },
-                                        onExactPose = { requested ->
-                                            layerEditDraft === advancedDraft && stagePose(requested)
-                                        },
-                                        onApply = {
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner &&
-                                                ownsLayerEdit(owner)) {
-                                                val edit = layerEditDraft?.takeIf { it.owner === owner }
-                                                val frame = layerEditFrame?.takeIf { it.draft === edit }
-                                                val requiresFrame = owner.layer.advancedPrecision?.hasPerspective == true ||
-                                                    edit?.layer?.advancedPrecision?.hasPerspective == true
-                                                if (edit != null && edit.layer != owner.layer &&
-                                                    (!requiresFrame || frame != null) &&
-                                                    commit(withEditedLayer(owner, edit.layer))) {
-                                                    if (requiresFrame && frame != null) preview = frame.bitmap
-                                                    closeAdvancedTransform()
-                                                    notice = "Advanced transform applied."
-                                                }
-                                            }
-                                        },
-                                        onCancel = {
-                                            if (ownsDocumentDeck() && advancedTransformOwner === owner) {
-                                                closeAdvancedTransform()
-                                            }
-                                        }
-                                    )
+                                    ProAdvancedLayerTransform(advancedLayerControls(owner, advancedDraft), available)
                                 } else if (active.kind == ProLayerKind.DRAWING ||
                                     active.kind == ProLayerKind.ADJUSTMENT) {
                                     Text("Use Transform on image or shape layers. Paint directly on a paint layer.",
@@ -8196,7 +8200,7 @@ internal fun ProWorkspaceScreenContent(
                                         } else if (active.compoundMask != null && ownsActiveDeck()) {
                                             notice = "Use Combine shapes to replace this linked mask, or remove it in Mask first."
                                         } else if (ownsActiveDeck() && selection != null && owner != null &&
-                                            ProToolMath.valid(selection) &&
+                                            canAddPhotoMask(active) && ProToolMath.valid(selection) &&
                                             active.visible && active.opacity > 0f &&
                                             (active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.ADJUSTMENT) &&
                                             ownsLayerEdit(owner)) {
@@ -8548,6 +8552,7 @@ internal fun ProWorkspaceScreenContent(
                                         enabled = available && (subjectPreviewReady || frame != null && subjectMessage != null),
                                         unavailable = when {
                                             active.kind != ProLayerKind.IMAGE -> "Choose a photo layer."
+                                            active.hasPhotoPerspective -> "Reset photo perspective before extracting its subject."
                                             active.liquify != null -> "Clear this photo’s Liquify strokes before extracting its subject."
                                             active.paintedMask?.importedPixelMask != null ->
                                                 "Use Mask to edit the imported PSD pixel mask."

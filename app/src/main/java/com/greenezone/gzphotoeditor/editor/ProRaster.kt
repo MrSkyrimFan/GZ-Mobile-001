@@ -12,7 +12,10 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Own rendering pipeline for stacked, independently editable bitmap layers. */
 object ProRaster {
@@ -977,15 +980,45 @@ object ProRaster {
             maxOf(1.0, orientedWidth.toDouble() / editedDimensions.width, orientedHeight.toDouble() / editedDimensions.height)
         } else 1.0
         val magnification = layer.advancedPrecision?.let { pose ->
-            maxOf(1.0, pose.scaleX * (1.0 + kotlin.math.abs(pose.skewY)),
+            val affine = maxOf(1.0, pose.scaleX * (1.0 + kotlin.math.abs(pose.skewY)),
                 pose.scaleY * (1.0 + kotlin.math.abs(pose.skewX)))
+            if (layer.hasPhotoPerspective) affine / ProLayerPrecision.minimumPhotoDivisor(pose) else affine
         } ?: 1.0
-        val edge = (maxOf(width, height) * layer.scale.coerceIn(.1f, 2f) * 1.3 * cropFactor * magnification)
-            .roundToInt().coerceIn(96, if (preview) 2048 else 5600)
+        val estimatedEdge = (maxOf(width, height) * layer.scale.coerceIn(.1f, 2f) * 1.3 * cropFactor * magnification)
+            .roundToInt()
+        val projectiveEdge = if (layer.hasPhotoPerspective && original != null && editedDimensions != null) {
+            photoPerspectiveDecodeEdge(layer, width, height, original, editedDimensions)
+        } else 0
+        val edge = maxOf(estimatedEdge, projectiveEdge).coerceIn(96, if (preview) 2048 else 5600)
         val pixels = (width.toDouble() * height * 2 * cropFactor * cropFactor * magnification * magnification)
             .toLong()
             .coerceIn(250_000L, if (preview) 3_000_000L else 12_000_000L)
         return edge to pixels
+    }
+
+    private fun photoPerspectiveDecodeEdge(
+        layer: ProLayer, width: Int, height: Int, source: ProPixelSize, edited: ProPixelSize
+    ): Int {
+        val map = ProLayerPrecision.projection(layer, width, height)?.localToArtboard ?: return 0
+        val m = map.matrixValues()
+        val w = minOf(m[8], m[8] + m[6], m[8] + m[7], m[8] + m[6] + m[7])
+        // Each quotient-rule numerator is affine in the other coordinate, so its
+        // largest magnitude occurs at an endpoint. Bound the denominator separately.
+        fun derivative(row: Int, axis: Int, editedPixels: Int): Double {
+            val other = 1 - axis
+            val step = m[6 + axis]
+            val start = m[row + axis] * m[8] - m[row + 2] * step
+            val end = start + m[row + axis] * m[6 + other] - m[row + other] * step
+            return maxOf(abs(start), abs(end)) / (w * w * editedPixels)
+        }
+        val xx = derivative(0, 0, edited.width)
+        val xy = derivative(0, 1, edited.height)
+        val yx = derivative(3, 0, edited.width)
+        val yy = derivative(3, 1, edited.height)
+        // Bound the local stretch in any direction from row and column norms.
+        val rowSum = maxOf(xx + xy, yx + yy)
+        val columnSum = maxOf(xx + yx, xy + yy)
+        return ceil(source.edge * sqrt(rowSum * columnSum)).toInt()
     }
 
     private fun renderClonedImage(

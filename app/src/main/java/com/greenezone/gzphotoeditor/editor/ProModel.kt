@@ -481,6 +481,7 @@ object ProMath {
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
             (document.layers.size in 1..MAX_LAYERS || sizedBlankCanvas(document)) &&
             validHierarchy(document) &&
+            ProLayerPrecision.validPhotoPerspectiveHierarchy(document) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->
                 ids.size == ids.toSet().size && ids.all(::validId)

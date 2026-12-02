@@ -109,6 +109,7 @@ object ProStore {
     private const val PAINTED_LINKED_SELECTION_VERSION = 90
     private const val FILTER_REFINED_RANGE_VERSION = 91
     private const val CUBIC_BOOLEAN_DASH_VERSION = 92
+    private const val PHOTO_PERSPECTIVE_VERSION = 93
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -1169,6 +1170,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.hasPhotoPerspective() -> PHOTO_PERSPECTIVE_VERSION
                 document.layers.any { it.cubicPath?.hasBooleanDash == true } -> CUBIC_BOOLEAN_DASH_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.paintedMask?.refinedRange != null } == true
@@ -1328,16 +1330,22 @@ object ProStore {
     }
 
     private fun ProDocument.hasVectorPerspective(): Boolean =
-        layers.any { it.advancedPrecision?.hasPerspective == true }
+        layers.any { it.kind == ProLayerKind.SHAPE && it.advancedPrecision?.hasPerspective == true }
+
+    private fun ProDocument.hasPhotoPerspective(): Boolean = layers.any { it.hasPhotoPerspective }
 
     private fun ProDocument.hasAdvancedPrecision(): Boolean =
         layers.any { it.advancedPrecision != null || it.mask?.anchor?.precision != null }
 
-    private fun JSONObject.readAdvancedPrecision(version: Int, layerPose: Boolean = false): ProPrecisionTransform? {
+    private fun JSONObject.readAdvancedPrecision(version: Int, layerKind: ProLayerKind? = null): ProPrecisionTransform? {
         if (!has(ProLayerPrecisionCodec.FIELD)) return null
         require(version >= ADVANCED_PRECISION_VERSION)
-        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD),
-            allowPerspective = layerPose && version >= VECTOR_PERSPECTIVE_VERSION)
+        val allowPerspective = when (layerKind) {
+            ProLayerKind.IMAGE -> version >= PHOTO_PERSPECTIVE_VERSION && opt("kind") == ProLayerKind.IMAGE.name
+            ProLayerKind.SHAPE -> version >= VECTOR_PERSPECTIVE_VERSION
+            else -> false
+        }
+        return ProLayerPrecisionCodec.decode(getJSONObject(ProLayerPrecisionCodec.FIELD), allowPerspective)
     }
 
     private fun ProDocument.hasGrowShrinkSelectionCoverage(): Boolean =
@@ -1430,7 +1438,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..CUBIC_BOOLEAN_DASH_VERSION) return null
+            if (version !in 1..PHOTO_PERSPECTIVE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1507,6 +1515,7 @@ object ProStore {
                     EditDocumentCodec.recoverProRecipe(recipe, MAX_BYTES)
                 } else EditDocumentCodec.decode(recipe)
                 if (edits == null) return null
+                val layerKind = value(o.optString("kind", ""), ProLayerKind.IMAGE)
                 val mask = o.optJSONObject("mask")?.let { json ->
                     val raw = json.optJSONArray("points") ?: JSONArray()
                     if (raw.length() > ProToolMath.MAX_LASSO_POINTS) return null
@@ -1563,7 +1572,7 @@ object ProStore {
                     opacity = unit(o, "opacity", 1.0, 0f, 1f),
                     visible = o.optBoolean("visible", true),
                     blend = value(o.optString("blend", ""), ProBlend.NORMAL),
-                    kind = value(o.optString("kind", ""), ProLayerKind.IMAGE),
+                    kind = layerKind,
                     aspect = unit(o, "aspect", 1.0, aspectMin, aspectMax),
                     rotationDegrees = unit(o, "rotate", 0.0, -180f, 180f),
                     mask = mask, retouches = retouches,
@@ -1600,7 +1609,7 @@ object ProStore {
                             allowBooleanDash = version >= CUBIC_BOOLEAN_DASH_VERSION)
                     } else null,
                     authoredClone = authoredRepairs[idx to ProAuthoredCloneCodec.FIELD]?.decode(),
-                    advancedPrecision = o.readAdvancedPrecision(version, layerPose = true),
+                    advancedPrecision = o.readAdvancedPrecision(version, layerKind),
                     authoredHeal = authoredRepairs[idx to AUTHORED_HEAL]?.decode(),
                     liquify = parsedLiquify[idx],
                     brushDynamics = if (o.has(ProBrushDynamicsCodec.FIELD)) {
@@ -1663,7 +1672,8 @@ object ProStore {
                     (version != SELECTION_INVERSION_VERSION || it.hasSelectionInversion()) &&
                     (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) &&
                     (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) &&
-                    (version != VECTOR_PERSPECTIVE_VERSION || it.hasVectorPerspective()) }
+                    (version != VECTOR_PERSPECTIVE_VERSION || it.hasVectorPerspective()) &&
+                    (version != PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspective()) }
         } catch (_: Exception) { null }
     }
 
@@ -2068,7 +2078,8 @@ object ProStore {
     }
 
     private fun JSONObject.usesAdvancedPrecisionWire(): Boolean {
-        if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION)) return true
+        if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION,
+                PHOTO_PERSPECTIVE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)

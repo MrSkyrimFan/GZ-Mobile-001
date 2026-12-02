@@ -16,6 +16,7 @@ import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPhotoRange
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerPrecision
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import java.util.UUID
@@ -80,6 +81,7 @@ internal fun ProGroupMaskWorkspace(
 ) {
     val context = LocalContext.current
     val unlocked = document.layerTree?.canEdit(group.id) == true
+    val containsPerspective = ProLayerPrecision.groupContainsPhotoPerspective(document, group)
     val displayedCopy = copyState.request
     LaunchedEffect(displayedCopy) {
         val request = displayedCopy ?: return@LaunchedEffect
@@ -124,7 +126,7 @@ internal fun ProGroupMaskWorkspace(
         onCancelPhotoRangeCopy = {
             if (displayedCopy != null && copyState.owns(displayedCopy)) copyState.clear(displayedCopy)
         },
-        enabled = available && unlocked && displayedCopy == null,
+        enabled = available && unlocked && !containsPerspective && displayedCopy == null,
         onCreateRevealed = { controls.updateMask { it ?: newGroupMask() } },
         onApplySelection = { id ->
             val recipe = document.savedSelections.channels.firstOrNull { it.id == id }?.selection
@@ -145,6 +147,11 @@ internal fun ProGroupMaskWorkspace(
         canInspect = available && controls.canInspect && displayedCopy == null,
         onView = controls.changeView
     )
-    if (!unlocked) Text("Unlock this group in Layers to edit its mask.",
-        color = EditorMuted, modifier = Modifier.padding(horizontal = 12.dp))
+    if (!unlocked) {
+        Text("Unlock this group in Layers to edit its mask.", color = EditorMuted,
+            modifier = Modifier.padding(horizontal = 12.dp))
+    } else if (containsPerspective) {
+        Text("Reset photo perspective in this group before adding a group mask.", color = EditorMuted,
+            modifier = Modifier.padding(horizontal = 12.dp))
+    }
 }

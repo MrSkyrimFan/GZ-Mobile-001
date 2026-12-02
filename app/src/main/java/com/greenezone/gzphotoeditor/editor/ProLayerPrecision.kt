@@ -6,6 +6,9 @@ import kotlin.math.min
 internal val ProPrecisionTransform.hasPerspective: Boolean
     get() = perspectiveX != 0.0 || perspectiveY != 0.0
 
+internal val ProLayer.hasPhotoPerspective: Boolean
+    get() = kind == ProLayerKind.IMAGE && advancedPrecision?.hasPerspective == true
+
 internal val ProVectorStroke.projectionPaddingPx: Double
     get() = widthPx * if (join == ProVectorJoin.MITER) miterLimit else 1.0
 
@@ -13,16 +16,16 @@ internal val ProVectorStroke.projectionPaddingPx: Double
 internal object ProLayerPrecision {
     val neutral = ProPrecisionTransform()
     const val MAX_SKEW = .75
-    const val MAX_VECTOR_PERSPECTIVE = .25
-    private const val MIN_VECTOR_DIVISOR = .25
+    const val MAX_PERSPECTIVE = .25
+    private const val MIN_DIVISOR = .25
 
     fun valid(pose: ProPrecisionTransform, allowPerspective: Boolean = false): Boolean =
         pose.scaleX in ProPrecisionProjection.MIN_AXIS_FACTOR..ProPrecisionProjection.MAX_AXIS_FACTOR &&
             pose.scaleY in ProPrecisionProjection.MIN_AXIS_FACTOR..ProPrecisionProjection.MAX_AXIS_FACTOR &&
             pose.skewX in -MAX_SKEW..MAX_SKEW && pose.skewY in -MAX_SKEW..MAX_SKEW &&
             pose.pivotX in 0.0..1.0 && pose.pivotY in 0.0..1.0 &&
-            if (allowPerspective) pose.perspectiveX in -MAX_VECTOR_PERSPECTIVE..MAX_VECTOR_PERSPECTIVE &&
-                pose.perspectiveY in -MAX_VECTOR_PERSPECTIVE..MAX_VECTOR_PERSPECTIVE
+            if (allowPerspective) pose.perspectiveX in -MAX_PERSPECTIVE..MAX_PERSPECTIVE &&
+                pose.perspectiveY in -MAX_PERSPECTIVE..MAX_PERSPECTIVE
             else !pose.hasPerspective
 
     fun supports(layer: ProLayer): Boolean =
@@ -36,19 +39,67 @@ internal object ProLayerPrecision {
         layer.kind == ProLayerKind.SHAPE && layer.cubicPath != null && layer.mask == null &&
             layer.compoundMask == null && layer.paintedMask == null && supports(layer)
 
+    private fun supportsPhotoPerspective(layer: ProLayer): Boolean =
+        layer.kind == ProLayerKind.IMAGE && supports(layer) && layer.mask == null &&
+            layer.compoundMask == null && layer.paintedMask == null &&
+            layer.effectStack?.effects?.none { it.paintedMask != null } != false
+
+    fun supportsPerspective(document: ProDocument, layer: ProLayer): Boolean =
+        supportsVectorPerspective(layer) ||
+            supportsPhotoPerspective(layer) && photoPerspectiveFitsHierarchy(document.layerTree, layer)
+
+    fun validPhotoPerspectiveHierarchy(document: ProDocument): Boolean =
+        document.layers.all { !it.hasPhotoPerspective || photoPerspectiveFitsHierarchy(document.layerTree, it) }
+
+    fun groupContainsPhotoPerspective(document: ProDocument, group: ProLayerNode.Group): Boolean =
+        group.children.any { child ->
+            when (child) {
+                is ProLayerNode.Layer -> document.layers.getOrNull(document.indexOfLayerId(child.id))
+                    ?.hasPhotoPerspective == true
+                is ProLayerNode.Group -> groupContainsPhotoPerspective(document, child)
+            }
+        }
+
+    private fun photoPerspectiveFitsHierarchy(tree: ProLayerTree?, layer: ProLayer): Boolean {
+        if (tree == null) return true
+        val id = layer.layerId ?: return false
+        fun find(nodes: List<ProLayerNode>, ancestorMasked: Boolean): Boolean? {
+            for ((index, node) in nodes.withIndex()) {
+                when (node) {
+                    is ProLayerNode.Group -> find(node.children, ancestorMasked || node.mask != null)?.let { return it }
+                    is ProLayerNode.Layer -> if (node.id == id) {
+                        val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
+                        return !ancestorMasked && node.clippingBase == null && next?.clippingBase != id
+                    }
+                }
+            }
+            return null
+        }
+        return find(tree.roots, false) == true
+    }
+
+    internal fun minimumPhotoDivisor(pose: ProPrecisionTransform): Double = minimumDivisor(pose, unitBounds)
+
+    private val unitBounds = ProGeometryBounds(0.0, 0.0, 1.0, 1.0)
+
     fun accepts(layer: ProLayer, pose: ProPrecisionTransform): Boolean {
-        if (!valid(pose, allowPerspective = supportsVectorPerspective(layer))) return false
+        if (!valid(pose, allowPerspective = supportsVectorPerspective(layer) || supportsPhotoPerspective(layer))) return false
         if (!pose.hasPerspective) return true
+        if (layer.kind == ProLayerKind.IMAGE) return minimumPhotoDivisor(pose) >= MIN_DIVISOR
         val path = layer.cubicPath ?: return false
         val bounds = path.controlBounds
         val padding = path.style.stroke?.projectionPaddingPx ?: 0.0
         val dx = padding / path.referenceSize.width
         val dy = padding / path.referenceSize.height
-        val x = if (pose.perspectiveX >= 0.0) bounds.left - dx else bounds.right + dx
-        val y = if (pose.perspectiveY >= 0.0) bounds.top - dy else bounds.bottom + dy
+        return minimumDivisor(pose, ProGeometryBounds(bounds.left - dx, bounds.top - dy,
+            bounds.right + dx, bounds.bottom + dy)) >= MIN_DIVISOR
+    }
+
+    private fun minimumDivisor(pose: ProPrecisionTransform, bounds: ProGeometryBounds): Double {
         // The denominator is affine in local coordinates, so its minimum is at this envelope corner.
-        val divisor = 1.0 + pose.perspectiveX * (x - pose.pivotX) + pose.perspectiveY * (y - pose.pivotY)
-        return divisor >= MIN_VECTOR_DIVISOR
+        val x = if (pose.perspectiveX >= 0.0) bounds.left else bounds.right
+        val y = if (pose.perspectiveY >= 0.0) bounds.top else bounds.bottom
+        return 1.0 + pose.perspectiveX * (x - pose.pivotX) + pose.perspectiveY * (y - pose.pivotY)
     }
 
     fun canonical(pose: ProPrecisionTransform, allowPerspective: Boolean = false): ProPrecisionTransform? {
@@ -80,7 +131,7 @@ internal object ProLayerPrecision {
             layer.rotationDegrees.toDouble())
     }
 
-    /** Points in the input bitmap are normalized before applying the common affine projection. */
+    /** Points in the input bitmap are normalized before applying the common layer projection. */
     fun androidMatrix(map: ProProjectiveMap, inputWidth: Double = 1.0, inputHeight: Double = 1.0): Matrix {
         val values = map.matrixValues()
         return Matrix().apply {

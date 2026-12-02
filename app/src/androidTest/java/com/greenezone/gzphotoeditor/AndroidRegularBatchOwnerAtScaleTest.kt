@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -1332,6 +1333,20 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     @Test fun nativeCatalogBatchPairedPngAndTiffColdRetryKeepsVerifiedSibling() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+    }
+
+    @Test fun nativeCatalogBatchMixedPngAndTiffProfilesColdRetryKeepsVerifiedSibling() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.SRGB)
+    }
+
+    private suspend fun nativeCatalogBatchPairedProfilesColdRetry(tiffProfile: PrecisionTiff16.ColorSpace) {
+        val pairedLabel = if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+            "16-bit Display P3 PNG + TIFF"
+        } else {
+            "16-bit Display P3 PNG + sRGB TIFF"
+        }
+        val journalVersion = if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 12 else 13
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -1364,7 +1379,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                             }
                             ImageExportFormat.TIFF -> {
                                 check(!plan.nativePng16 && !plan.displayP3Png && plan.mime == "image/tiff" &&
-                                    plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                                    plan.nativeTiff16Profile == tiffProfile)
                                 if (tree == firstFolder) originalAlias else tiffUri
                             }
                             else -> error("Unexpected native batch format")
@@ -1403,11 +1418,25 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     openBatch()
                     tap("Select all shown")
                     compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
-                    val paired = await("16-bit Display P3 PNG + TIFF")
+                    val paired = await(pairedLabel)
                     if (!paired.isDisplayed()) paired.performScrollTo()
                     paired.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
                     await("Original size · 1 selected · 2 files").assertIsDisplayed()
+                    if (tiffProfile == PrecisionTiff16.ColorSpace.SRGB) {
+                        val retainedChoose = requireNotNull(await("Choose output folder…").assertIsEnabled()
+                            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                        val clear = requireNotNull(await("Clear").assertIsEnabled()
+                            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                        compose.runOnIdle {
+                            assertTrue(clear())
+                            assertTrue(retainedChoose())
+                            assertNull(picker.pending)
+                        }
+                        await("Original size · 0 selected · 0 files").assertIsDisplayed()
+                        await("Choose output folder…").assertIsNotEnabled()
+                        tap("Select all shown")
+                    }
                     tap("Choose output folder…")
                     deliver(picker, firstFolder)
                     await("Destination uncertain", 60_000).assertIsDisplayed()
@@ -1433,7 +1462,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
                 DataInputStream(stored.inputStream()).use {
                     assertEquals(0x475a424a, it.readInt())
-                    assertEquals(12, it.readUnsignedShort())
+                    assertEquals(journalVersion, it.readUnsignedShort())
                 }
                 assertEquals(paused.snapshot, stored.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
                 val latest = snapshot(fixture.catalogStore)
@@ -1463,7 +1492,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertEquals(listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF, ImageExportFormat.TIFF), created.toList())
                 assertArrayEquals(pngBytes, fixture.read(pngUri))
                 val tiffBytes = fixture.read(tiffUri)
-                assertNativeBatchTiff16Delivery(tiffBytes)
+                assertEquals(Phase.VERIFIED, tiff.phase)
+                assertNativeBatchTiff16Delivery(tiffBytes, colorSpace = tiffProfile)
                 val verifiedTiff = requireNotNull(tiff.publication)
                 assertEquals(tiffUri.toString(), verifiedTiff.destination.uri)
                 assertEquals(RegularBatchExport.Bytes(sha256(tiffBytes), tiffBytes.size.toLong()), verifiedTiff.independentlyRead)
@@ -1745,7 +1775,10 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }.toByteArray()
 
-    private fun assertNativeBatchTiff16Delivery(bytes: ByteArray, firstAlpha: Int = 0x8123) {
+    private fun assertNativeBatchTiff16Delivery(
+        bytes: ByteArray, firstAlpha: Int = 0x8123,
+        colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3
+    ) {
         val tiff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun short(at: Int) = tiff.getShort(at).toInt() and 0xffff
         assertEquals(0x4949, short(0))
@@ -1782,19 +1815,28 @@ class AndroidRegularBatchOwnerAtScaleTest {
         assertArrayEquals(intArrayOf(16, 16, 16, 16), IntArray(4) { short(tiff.getInt(depth + 8) + 2 * it) })
         val icc = entry(34_675)
         assertEquals(7, short(icc + 2))
-        assertEquals(588, tiff.getInt(icc + 4))
+        val profileLength = tiff.getInt(icc + 4)
+        val (expectedLength, expectedSha) = when (colorSpace) {
+            PrecisionTiff16.ColorSpace.SRGB -> 576 to
+                "eb6cc98bea01536a45646fc1fbe57f0de8ae79440734fea099a9fe5672e2e262"
+            PrecisionTiff16.ColorSpace.DISPLAY_P3 -> 588 to
+                "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436"
+        }
+        assertEquals(expectedLength, profileLength)
         val start = tiff.getInt(icc + 8)
-        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
-            sha256(bytes.copyOfRange(start, start + 588)))
+        assertEquals(expectedSha, sha256(bytes.copyOfRange(start, start + profileLength)))
         val strip = scalar(273)
         assertEquals(48, scalar(279))
         assertEquals(bytes.size, strip + 48)
-        // The same sRGB fixture and independent D65/IEC oracle as the managed PNG16 route.
-        val rgb = intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+        // IEC sRGB transfer at 0.5 linear exposure, with the D65 matrix conversion for Display P3.
+        val rgb = when (colorSpace) {
+            PrecisionTiff16.ColorSpace.SRGB -> intArrayOf(23644, 11370, 35918, 23650, 0, 48192, 29062, 100, 6494)
+            PrecisionTiff16.ColorSpace.DISPLAY_P3 -> intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+        }
         repeat(2) { row ->
             val rgba = IntArray(12) { short(strip + row * 24 + it * 2) }
             for (i in rgb.indices) {
-                assertEquals("Display P3 TIFF16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
+                assertEquals("$colorSpace TIFF16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
             }
             assertArrayEquals(intArrayOf(firstAlpha, 0xffff, 0x1234), intArrayOf(rgba[3], rgba[7], rgba[11]))
         }

@@ -333,10 +333,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 "Choose native PNG16 Catalog originals for 16-bit TIFF."
             }
             val nativeDisplayP3 = nativePrecision && firstPlan?.displayP3Png == true
-            if (pairedNative) {
-                val pairedProfile = if (nativeDisplayP3) PrecisionTiff16.ColorSpace.DISPLAY_P3
-                    else PrecisionTiff16.ColorSpace.SRGB
-                require(nativeTiff16Profile == pairedProfile) { "Use the same output profile for PNG16 and TIFF16." }
+            require(!pairedNative || nativeTiff16Profile != null) {
+                "A paired native batch requires one PNG16 and one TIFF16 output."
             }
             val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
             val itemIndex = HashMap<UUID, FrozenItem>()
