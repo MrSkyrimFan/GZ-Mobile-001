@@ -1724,9 +1724,15 @@ class AndroidProSavedSelectionGestureTest {
             rule.onNodeWithContentDescription("Undo").assertIsDisplayed().assertIsEnabled()
                 .performTouchInput { click(center) }
             rule.waitUntil(15_000) { work.document.value == document }
-            assertEquals(mask, snapshot(work).document.layers[1].compoundMask)
-            option("Save project")
-            waitText("Editable Pro project saved")
+            val restored = snapshot(work)
+            assertEquals(mask, restored.document.layers[1].compoundMask)
+            val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+            assertEquals(document, named.content.document)
+            assertEquals(before.session.saveTarget.savedRef, named.project)
+            assertEquals(named.project, restored.session.saveTarget.savedRef)
+            tap("Options")
+            rule.onNodeWithTag("workspace-command-save").performScrollTo().assertIsDisplayed()
+                .assertIsNotEnabled().assert(hasText("Already saved.", substring = false))
             rule.runOnIdle {
                 work.document.value = ProDocument()
                 work.session.value = ProWorkspaceSession()
