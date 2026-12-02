@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Movie
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
 import android.provider.MediaStore
@@ -917,6 +918,15 @@ class AndroidGifWorkspacePlaybackTest {
                 rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
             }
             val exportMs = SystemClock.elapsedRealtime() - exportAt
+            val saveLimitMs = 15_000L
+            if (exportMs > saveLimitMs) {
+                runCatching {
+                    val report = instrument.uiAutomation.executeShellCommand("dumpsys -t 2 cpuinfo")
+                    ParcelFileDescriptor.AutoCloseInputStream(report).bufferedReader().use { reader ->
+                        reader.lineSequence().take(40).forEach { Log.i("GzGifTiming", "Guest CPU after Save: $it") }
+                    }
+                }.onFailure { Log.w("GzGifTiming", "Guest CPU report unavailable", it) }
+            }
             val exportEvents = GifPreviewDiagnostics.snapshot().filter { it.sequence > exportSequence }
             val started = requireNotNull(exportEvents.firstOrNull { it.kind == GifDiagnosticKind.EXPORT_STARTED })
             val staged = requireNotNull(exportEvents.firstOrNull { it.kind == GifDiagnosticKind.EXPORT_STAGED })
@@ -959,7 +969,7 @@ class AndroidGifWorkspacePlaybackTest {
             }
             rule.waitUntil(15_000) { previewShowsMarker(early, late) }
             assertTrue("Saving the edited portrait GIF took ${exportMs}ms",
-                exportMs <= 15_000L)
+                exportMs <= saveLimitMs)
         } finally {
             resolver.delete(destination, null, null)
             resolver.delete(uri, null, null)
