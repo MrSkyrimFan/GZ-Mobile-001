@@ -997,6 +997,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
     @Test fun nativeCatalogBatchPng16RefusesOriginalAliasAndColdRetriesFrozenRgba16() = runBlocking {
         nativeCatalogBatchRefusalAndColdRetry(displayP3 = false)
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = false, embeddedSrgb = true)
     }
 
     @Test fun nativeCatalogBatchDisplayP3Png16KeepsProfileAndRgba16ThroughColdRetry() = runBlocking {
@@ -1320,7 +1321,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     private suspend fun nativeCatalogBatchRefusalAndColdRetry(
-        displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false, tiffOutput: Boolean = false
+        displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false,
+        tiffOutput: Boolean = false, embeddedSrgb: Boolean = false
     ) {
         val profileLabel = if (tiffOutput) "16-bit Display P3 TIFF"
             else if (displayP3) "16-bit Display P3 PNG" else "16-bit sRGB PNG"
@@ -1337,10 +1339,15 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 if (inputProfile != null) assertEquals(
                     "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(inputProfile)
                 )
+                val srgbIcc = if (embeddedSrgb) PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB)
+                    else null
+                if (srgbIcc != null) assertEquals(
+                    "eb6cc98bea01536a45646fc1fbe57f0de8ae79440734fea099a9fe5672e2e262", sha256(srgbIcc)
+                )
                 val originalBytes = when {
                     inputProfile != null -> independentlyPackedDisplayP3Png16(inputProfile)
                     bayerDng -> listedPointBayerDngBytes()
-                    else -> batchRgba16Fixture()
+                    else -> batchRgba16Fixture(srgbIcc = srgbIcc)
                 }
                 if (bayerDng) {
                     assertEquals(650, originalBytes.size)
@@ -1392,8 +1399,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                         }
                     }
 
-                    override fun read(target: RegularBatchExport.Destination) =
-                        requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                    override fun read(target: RegularBatchExport.Destination): InputStream =
+                        error("Native batch must use the protected readback descriptor.")
                     override fun readNativeDelivery(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>) =
                         openDistinctNativeBatchReadback(fixture.resolver, Uri.parse(target.uri), originals)
                 }
@@ -1534,7 +1541,11 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     assertArrayEquals(output, fixture.read(outputUri))
                 } else if (tiffOutput) {
                     assertNativeBatchTiff16Delivery(output)
-                } else assertNativeBatchPng16Delivery(output, displayP3, bayerDng)
+                } else {
+                    assertNativeBatchPng16Delivery(
+                        output, displayP3, bayerDng, expectedSrgbIntent = if (srgbIcc != null) 1 else 0
+                    )
+                }
                 assertArrayEquals(originalBytes, fixture.read(sourceUri))
             }
         } finally {
@@ -1547,7 +1558,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
         assertEquals(12345, samples[3])
     }
 
-    private fun batchRgba16Fixture(firstAlpha: Int = 0x8123): ByteArray = ByteArrayOutputStream().also { result ->
+    private fun batchRgba16Fixture(
+        firstAlpha: Int = 0x8123, srgbIcc: ByteArray? = null
+    ): ByteArray = ByteArrayOutputStream().also { result ->
         fun DataOutputStream.chunk(name: String, data: ByteArray) {
             val tag = name.toByteArray(Charsets.US_ASCII)
             writeInt(data.size)
@@ -1558,7 +1571,13 @@ class AndroidRegularBatchOwnerAtScaleTest {
         DataOutputStream(result).use { png ->
             png.writeLong(0x89504E470D0A1A0AUL.toLong())
             png.chunk("IHDR", ByteBuffer.allocate(13).putInt(3).putInt(2).put(byteArrayOf(16, 6, 0, 0, 0)).array())
-            png.chunk("sRGB", byteArrayOf(0))
+            if (srgbIcc == null) {
+                png.chunk("sRGB", byteArrayOf(0))
+            } else {
+                val profile = ByteArrayOutputStream()
+                DeflaterOutputStream(profile).use { it.write(srgbIcc) }
+                png.chunk("iCCP", "Batch sRGB".encodeToByteArray() + byteArrayOf(0, 0) + profile.toByteArray())
+            }
             val compressed = ByteArrayOutputStream()
             DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
                 repeat(2) {
@@ -1628,7 +1647,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     private fun assertNativeBatchPng16Delivery(
-        bytes: ByteArray, displayP3: Boolean, bayerDng: Boolean, firstAlpha: Int = 0x8123
+        bytes: ByteArray, displayP3: Boolean, bayerDng: Boolean, firstAlpha: Int = 0x8123,
+        expectedSrgbIntent: Int = 0
     ) {
         val compressed = ByteArrayOutputStream()
         val chunks = mutableListOf<String>()
@@ -1646,7 +1666,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     "IHDR" -> assertArrayEquals(
                         ByteBuffer.allocate(13).putInt(3).putInt(2).put(byteArrayOf(16, (if (bayerDng) 2 else 6).toByte(), 0, 0, 0)).array(), data
                     )
-                    "sRGB" -> assertArrayEquals(byteArrayOf(0), data)
+                    "sRGB" -> assertArrayEquals(byteArrayOf(expectedSrgbIntent.toByte()), data)
                     "gAMA" -> assertArrayEquals(ByteBuffer.allocate(4).putInt(45455).array(), data)
                     "iCCP" -> {
                         val signature = "Display P3".toByteArray(Charsets.US_ASCII) + byteArrayOf(0, 0)

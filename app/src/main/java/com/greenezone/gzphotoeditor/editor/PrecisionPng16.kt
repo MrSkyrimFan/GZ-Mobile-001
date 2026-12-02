@@ -238,9 +238,9 @@ internal object PrecisionPng16 {
 
         companion object {
             internal fun read(
-                source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean, catalogProfile: Boolean = false
+                source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean
             ): Frame = try {
-                val raster = decode(source, cancelCheck, allowWorkingIcc, catalogProfile = catalogProfile)
+                val raster = decode(source, cancelCheck, allowWorkingIcc)
                 cancelCheck()
                 Frame(raster)
             } catch (truncated: EOFException) {
@@ -310,7 +310,7 @@ internal object PrecisionPng16 {
         Frame.read(source, cancelCheck, allowWorkingIcc = true)
 
     internal fun readCatalog(source: InputStream, cancelCheck: () -> Unit): Frame =
-        Frame.read(source, cancelCheck, allowWorkingIcc = true, catalogProfile = true)
+        readManaged(source, cancelCheck)
 
     /**
      * Applies exposure to linear Float32 RGB, clips once when writing SDR samples, and copies
@@ -456,8 +456,7 @@ internal object PrecisionPng16 {
         source: InputStream,
         cancelCheck: () -> Unit,
         allowWorkingIcc: Boolean,
-        requireRec2020Pq: Boolean = false,
-        catalogProfile: Boolean = false
+        requireRec2020Pq: Boolean = false
     ): Raster {
         cancelCheck()
         val input = PngInput(DataInputStream(source))
@@ -514,10 +513,7 @@ internal object PrecisionPng16 {
                         checked(profile == null && image == null && intent == null,
                             "Duplicate, conflicting or misplaced PNG ICC profile.")
                         checked(chunk.length in 4..MAX_ICCP_BYTES, "PNG ICC profile exceeds the supported size.")
-                        val embedded = readEmbeddedProfile(input.readSmall(chunk, chunk.length), cancelCheck)
-                        checked(!catalogProfile || embedded.space == PrecisionTiff16.ColorSpace.DISPLAY_P3,
-                            "Catalog PNG16 requires explicit sRGB or a supported Display P3 ICC profile.")
-                        profile = embedded
+                        profile = readEmbeddedProfile(input.readSmall(chunk, chunk.length), cancelCheck)
                     }
                     GAMA -> {
                         checked(!requireRec2020Pq, "HDR PQ import does not support PNG gamma fallback metadata.")

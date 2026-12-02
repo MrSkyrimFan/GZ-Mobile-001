@@ -36,7 +36,7 @@ internal fun ProOpenSubjectBackground(enabled: Boolean, onOpen: () -> Unit) {
 @Composable
 internal fun ProSubjectBackgroundPanel(
     subjectName: String,
-    cutoutEnabled: Boolean,
+    matteEnabled: Boolean?,
     target: ProSubjectBackground.Target,
     gradientOwner: Any,
     enabled: Boolean,
@@ -83,9 +83,11 @@ internal fun ProSubjectBackgroundPanel(
                 onAction(ProSubjectBackgroundAction.Remove)
             }
         }
-        SubjectBackgroundButton(if (cutoutEnabled) "Show original photo" else "Restore cutout",
-            "pro-subject-background-cutout", enabled) {
-            onAction(ProSubjectBackgroundAction.Cutout(!cutoutEnabled))
+        if (matteEnabled != null) {
+            SubjectBackgroundButton(if (matteEnabled) "Show original photo" else "Restore cutout",
+                "pro-subject-background-cutout", enabled) {
+                onAction(ProSubjectBackgroundAction.Cutout(!matteEnabled))
+            }
         }
         SubjectBackgroundButton("Back to Subject", "pro-subject-background-close", enabled) {
             onAction(ProSubjectBackgroundAction.Close)

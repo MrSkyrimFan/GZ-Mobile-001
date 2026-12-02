@@ -44,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVideoFrameHold
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
@@ -204,11 +205,22 @@ class AndroidGifVideoProjectRecoveryTest {
 
     @Test fun verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource() {
         val activity = rule.activity
-        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-root-relink-").toFile()
+        val phase = InstrumentationRegistry.getArguments().getString("gzGifRelinkPhase", "full")
+        require(phase in setOf("full", "seed", "resume"))
+        val folder = if (phase == "full")
+            Files.createTempDirectory(activity.cacheDir.toPath(), "gif-root-relink-").toFile()
+        else File(activity.filesDir, "gif-relink-process-proof").also {
+            if (phase == "seed") check(it.mkdir()) else check(it.isDirectory)
+        }
+        val marker = File(folder, "carry")
         val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
         val sourceRoot = File(activity.filesDir, "collage-package-sources-v1")
         check(sourceRoot.isDirectory || sourceRoot.mkdirs())
-        val media = Files.createTempDirectory(sourceRoot.toPath(), "gif-root-relink-sources-").toFile()
+        val media = if (phase == "full")
+            Files.createTempDirectory(sourceRoot.toPath(), "gif-root-relink-sources-").toFile()
+        else File(sourceRoot, "gif-relink-process-originals").also {
+            if (phase == "seed") check(it.mkdir()) else check(it.isDirectory)
+        }
         val original = File(media, "original.gif")
         val replacement = File(media, "replacement.gif")
         val secondReplacement = File(media, "replacement-again.gif")
@@ -223,6 +235,7 @@ class AndroidGifVideoProjectRecoveryTest {
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
         val name = "Remembered animation"
+        var originalNamed: NamedProject<GifDocument>? = null
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -240,32 +253,19 @@ class AndroidGifVideoProjectRecoveryTest {
         }
 
         Closeable {
-            Closeable { check(folder.deleteRecursively()) }.use {
-                Closeable { check(media.deleteRecursively()) }.use {
-                    if (mounted.value) {
-                        rule.runOnIdle { mounted.value = false }
-                        rule.waitForIdle()
+            try {
+                if (mounted.value) {
+                    rule.runOnIdle { mounted.value = false }
+                    rule.waitForIdle()
+                }
+            } finally {
+                if (phase != "seed" || !marker.isFile) {
+                    Closeable { check(folder.deleteRecursively()) }.use {
+                        check(media.deleteRecursively())
                     }
                 }
             }
         }.use {
-            original.outputStream().use { output ->
-                GifEncoder.write(output, GifDocument(
-                    frames = colors.indices.map { "content://gz.example/relink/$it" }, delayMs = 350
-                )) { index ->
-                    Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
-                }
-            }
-            val bytes = original.readBytes()
-            replacement.writeBytes(bytes)
-            secondReplacement.writeBytes(bytes)
-            finalReplacement.writeBytes(bytes)
-            val opened = VideoGifSource.document(activity, originalUri)
-            val digest = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())
-            val named = opened.copy(video = requireNotNull(opened.video).copy(fingerprint = digest))
-            assertTrue(GifStore.save(storage, name, named))
-            val stored = requireNotNull(GifStore.loadNamed(storage, name))
-
             rule.setContent {
                 if (mounted.value) key(epoch.intValue) {
                     val work = remember { mutableStateOf(GifDocument()) }
@@ -280,47 +280,95 @@ class AndroidGifVideoProjectRecoveryTest {
                 }
             }
             rule.runOnIdle { mounted.value = true }
-            option("Open project…")
-            waitText(name)
-            tap(name)
-            waitText("Frame 1 of 3")
-            tap("Reverse")
-            rule.waitUntil(30_000) { recovery.read(storage).draft?.capture?.document?.video?.reverse == true }
+            if (phase != "resume") {
+                original.outputStream().use { output ->
+                    GifEncoder.write(output, GifDocument(
+                        frames = colors.indices.map { "content://gz.example/relink/$it" }, delayMs = 350
+                    )) { index ->
+                        Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+                    }
+                }
+                val bytes = original.readBytes()
+                replacement.writeBytes(bytes)
+                secondReplacement.writeBytes(bytes)
+                finalReplacement.writeBytes(bytes)
+                val opened = VideoGifSource.document(activity, originalUri)
+                val digest = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())
+                val named = opened.copy(video = requireNotNull(opened.video).copy(fingerprint = digest))
+                assertTrue(GifStore.save(storage, name, named))
+                val stored = requireNotNull(GifStore.loadNamed(storage, name)).also { originalNamed = it }
 
-            assertTrue(original.delete())
-            val beforeRelink = requireNotNull(recovery.read(storage).draft).capture
-            option("Relink original media…")
-            waitText("Original source relinked. Timing and edits are kept.")
-            rule.waitUntil(24_000) { displayed.value.video?.uri == replacementUri.toString() }
-            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
-            rule.waitUntil(24_000) { displayed.value.video?.uri == originalUri.toString() }
-            rule.runOnIdle { pickedUri = secondUri }
-            option("Relink original media…")
-            rule.waitUntil(24_000) { displayed.value.video?.uri == secondUri.toString() }
-            assertTrue(secondReplacement.delete())
-            rule.runOnIdle { pickedUri = finalUri }
-            option("Relink original media…")
-            val newUri = finalUri.toString()
-            rule.waitUntil(24_000) { displayed.value.video?.uri == newUri }
-            rule.onNodeWithContentDescription("Scrub GIF frames")
-                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
-            rule.waitUntil(30_000) {
-                recovery.read(storage).draft?.capture?.let {
-                    it.document.video?.uri == newUri && it.session.videoPosition == 1
-                } == true
+                option("Open project…")
+                waitText(name)
+                tap(name)
+                waitText("Frame 1 of 3")
+                tap("Reverse")
+                rule.waitUntil(30_000) { recovery.read(storage).draft?.capture?.document?.video?.reverse == true }
+
+                assertTrue(original.delete())
+                val beforeRelink = requireNotNull(recovery.read(storage).draft).capture
+                option("Relink original media…")
+                waitText("Original source relinked. Timing and edits are kept.")
+                rule.waitUntil(24_000) { displayed.value.video?.uri == replacementUri.toString() }
+                rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                rule.waitUntil(24_000) { displayed.value.video?.uri == originalUri.toString() }
+                rule.runOnIdle { pickedUri = secondUri }
+                option("Relink original media…")
+                rule.waitUntil(24_000) { displayed.value.video?.uri == secondUri.toString() }
+                assertTrue(secondReplacement.delete())
+                rule.runOnIdle { pickedUri = finalUri }
+                option("Relink original media…")
+                val newUri = finalUri.toString()
+                rule.waitUntil(24_000) { displayed.value.video?.uri == newUri }
+                rule.onNodeWithContentDescription("Scrub GIF frames")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                rule.waitUntil(30_000) {
+                    recovery.read(storage).draft?.capture?.let {
+                        it.document.video?.uri == newUri && it.session.videoPosition == 1
+                    } == true
+                }
+                val rebound = requireNotNull(recovery.read(storage).draft)
+                val recordedUndo = rebound.capture.session.history.undo
+                assertEquals(beforeRelink.session.history.undo, recordedUndo.dropLast(2))
+                assertEquals(beforeRelink.document, recordedUndo[recordedUndo.lastIndex - 1].document)
+                assertEquals(secondUri.toString(), recordedUndo.last().document.video?.uri)
+                assertEquals(stored.content, rebound.capture.session.identity?.savedDocument)
+                assertEquals(stored, GifStore.loadNamed(storage, name))
+                assertEquals(listOf(newUri), rebound.sources.keys.map { it.uri })
+                assertEquals(setOf(originalUri.toString(), secondUri.toString()),
+                    rebound.capture.session.identity?.videoRelink?.replaced)
+
+                if (phase == "seed") {
+                    val version = requireNotNull(recovery.read(storage).version)
+                    val receipt = listOf(Process.myPid().toString(), version, digest.sha256,
+                        stored.project.id, stored.project.version)
+                    marker.outputStream().use { file ->
+                        file.write(receipt.joinToString("\n").toByteArray(Charsets.UTF_8))
+                        file.fd.sync()
+                    }
+                    Log.i("GzGifRelinkProcess", "phase=seed pid=${Process.myPid()} version=$version sha=${digest.sha256}")
+                    return
+                }
+                remount()
             }
-            val rebound = requireNotNull(recovery.read(storage).draft)
-            val recordedUndo = rebound.capture.session.history.undo
-            assertEquals(beforeRelink.session.history.undo, recordedUndo.dropLast(2))
-            assertEquals(beforeRelink.document, recordedUndo[recordedUndo.lastIndex - 1].document)
-            assertEquals(secondUri.toString(), recordedUndo.last().document.video?.uri)
-            assertEquals(stored.content, rebound.capture.session.identity?.savedDocument)
-            assertEquals(stored, GifStore.loadNamed(storage, name))
-            assertEquals(listOf(newUri), rebound.sources.keys.map { it.uri })
-            assertEquals(setOf(originalUri.toString(), secondUri.toString()),
-                rebound.capture.session.identity?.videoRelink?.replaced)
-
-            remount()
+            val newUri = finalUri.toString()
+            val stored = requireNotNull(GifStore.loadNamed(storage, name))
+            originalNamed?.let { assertEquals(it, stored) }
+            val bytes = replacement.readBytes()
+            val namedProof = requireNotNull(stored.content.video?.fingerprint)
+            assertEquals(namedProof.sha256, NamedProjectIdentity.version(bytes))
+            assertFalse(original.exists())
+            assertFalse(secondReplacement.exists())
+            assertArrayEquals(bytes, finalReplacement.readBytes())
+            val seed = if (phase == "resume") {
+                marker.readLines().also {
+                    assertNotEquals(it[0].toInt(), Process.myPid())
+                    assertEquals(it[1], recovery.read(storage).version)
+                    assertEquals(it[2], namedProof.sha256)
+                    assertEquals(it[3], stored.project.id)
+                    assertEquals(it[4], stored.project.version)
+                }
+            } else null
             option("Recover GIF project…")
             waitText("Frame 2 of 3")
             rule.waitUntil(24_000) {
@@ -349,6 +397,10 @@ class AndroidGifVideoProjectRecoveryTest {
             waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
             rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
             assertEquals(stored, GifStore.loadNamed(storage, name))
+            if (seed != null) {
+                Log.i("GzGifRelinkProcess", "phase=resume pid=${Process.myPid()} seedPid=${seed[0]} " +
+                    "version=${seed[1]} sha=${namedProof.sha256} timelineUndoRedo=true changedReplacementRejected=true")
+            }
         }
     }
 

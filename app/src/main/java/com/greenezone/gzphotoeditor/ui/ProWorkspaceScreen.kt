@@ -922,9 +922,14 @@ internal fun ProWorkspaceScreenContent(
         contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
+    val composedSelection = compoundSelection
+    val drawsOnCombinedCoverage = composedSelection?.hasCoverageCombinations == true
+    val canvasSelectionCombine = if (drawsOnCombinedCoverage && selectionCombine == ProSelectionCombine.REPLACE) {
+        ProSelectionCombine.ADD
+    } else selectionCombine
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
-        ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
-        compoundSelection != null, polygonGestureOwner, showSavedColorRanges
+        ownerId, saveTarget.workId, contentRevision, selected, selectionKind, canvasSelectionCombine,
+        composedSelection, polygonGestureOwner, showSavedColorRanges
     ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
@@ -2330,13 +2335,22 @@ internal fun ProWorkspaceScreenContent(
     fun appendCompoundShape(selection: ProCompoundSelection, draft: ProSelection?) {
         val shape = draft?.let(::selectionShape)
         draftSelection = null
-        if (shape == null || selection.hasCoverageCombinations) return
-        val operations = selection.operations + ProSelectionOperation(selectionCombine, shape)
-        try {
-            compoundSelection = ProCompoundSelection(operations, selection.refinement)
-        } catch (_: IllegalArgumentException) {
-            notice = "Undo a selection step before adding another shape."
+        if (shape == null) return
+        val next = if (selection.hasCoverageCombinations) {
+            if (selection !== composedSelection || showSavedSelections || showRefinement ||
+                !ownsDocumentDeck()) return
+            val operand = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape)))
+            selection.combineSaved(operand, canvasSelectionCombine)
+        } else {
+            try {
+                ProCompoundSelection(selection.operations + ProSelectionOperation(selectionCombine, shape),
+                    selection.refinement)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
+        if (next != null) compoundSelection = next
+        else notice = "Undo a selection step before adding another shape."
     }
 
     fun applyCompoundSelection(layer: ProLayer, width: Int, height: Int) {
@@ -5341,15 +5355,15 @@ internal fun ProWorkspaceScreenContent(
             notice = "Apply or clear the current subject guides before changing its background."
             return
         }
-        val mask = ProSubjectBackground.mask(layer) ?: return
+        val cutout = ProSubjectBackground.cutoutState(layer) ?: return
         layerEditOwner(layer) ?: return
-        subjectBackgroundLayerId = mask.layerId
-        subjectView = if (mask.enabled) ProSubjectPreview.AFTER else ProSubjectPreview.BEFORE
+        subjectBackgroundLayerId = cutout.layerId
+        subjectView = if (cutout.matteEnabled == false) ProSubjectPreview.BEFORE else ProSubjectPreview.AFTER
     }
 
     fun onSubjectBackgroundAction(layer: ProLayer, action: ProSubjectBackgroundAction) {
-        val mask = ProSubjectBackground.mask(layer) ?: return
-        val id = mask.layerId
+        val cutout = ProSubjectBackground.cutoutState(layer) ?: return
+        val id = cutout.layerId
         if (section != ProSection.SUBJECT || subjectBackgroundLayerId != id || !ownsDocumentDeck() ||
             addPickerOwner != null) return
         val owner = layerEditOwner(layer) ?: return
@@ -5367,10 +5381,12 @@ internal fun ProWorkspaceScreenContent(
             )
             ProSubjectBackgroundAction.Remove ->
                 commitSubjectBackground(ProSubjectBackground.remove(owner.document, id), id, "Background layer removed.")
-            is ProSubjectBackgroundAction.Cutout -> commitSubjectBackground(
-                ProSubjectBackground.cutout(owner.document, id, action.enabled), id,
-                if (action.enabled) "Subject cutout restored." else "Original photo shown."
-            )
+            is ProSubjectBackgroundAction.Cutout -> {
+                if (cutout.matteEnabled != null) commitSubjectBackground(
+                    ProSubjectBackground.cutout(owner.document, id, action.enabled), id,
+                    if (action.enabled) "Subject cutout restored." else "Original photo shown."
+                )
+            }
         }
     }
 
@@ -6618,11 +6634,11 @@ internal fun ProWorkspaceScreenContent(
                                 section == ProSection.SELECT &&
                                     (showRefinement || showSavedColorRanges || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
-                            if (section == ProSection.SELECT && compoundSelection?.hasCoverageCombinations == true) {
-                                notice = "Undo the channel combination before adding shapes."
-                                return@start
-                            }
-                            if (section == ProSection.SELECT && compoundSelection?.hasRefinedInversion == true) {
+                            if (section == ProSection.SELECT && drawsOnCombinedCoverage &&
+                                (compoundSelection !== composedSelection || showSavedSelections || !ownsDocumentDeck())
+                            ) return@start
+                            if (section == ProSection.SELECT && !drawsOnCombinedCoverage &&
+                                compoundSelection?.hasRefinedInversion == true) {
                                 notice = "Undo the inversion after refinement before adding shapes."
                                 return@start
                             }
@@ -7978,7 +7994,7 @@ internal fun ProWorkspaceScreenContent(
                                                 ) { Text("Refine selection") }
                                             }
                                         }
-                                        ProCompoundSelectionPanel(combined, selectionKind, selectionCombine,
+                                        ProCompoundSelectionPanel(combined, selectionKind, canvasSelectionCombine,
                                             enabled = available,
                                             onKind = { kind ->
                                                 if (ownsActiveDeck()) {
@@ -8187,7 +8203,7 @@ internal fun ProWorkspaceScreenContent(
                                 onFinish = { if (ownsActiveDeck()) finishSlider() }
                             )
                             ProSection.SUBJECT -> ProToolDeckContent {
-                                val cutout = ProSubjectBackground.mask(active)
+                                val cutout = ProSubjectBackground.cutoutState(active)
                                 val backdrop = cutout?.takeIf { it.layerId == subjectBackgroundLayerId }
                                     ?.let { ProSubjectBackground.target(document, it.layerId) }
                                 val edgeEdit = visibleSubjectDefringe
@@ -8195,7 +8211,7 @@ internal fun ProWorkspaceScreenContent(
                                 if (backdrop != null && cutout != null) {
                                     val gradientOwner = remember(document, ownerId, saveTarget.workId,
                                         composedContentRevision, session.contentRevision, active.layerId) { Any() }
-                                    ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, gradientOwner, available) {
+                                    ProSubjectBackgroundPanel(active.name, cutout.matteEnabled, backdrop, gradientOwner, available) {
                                         onSubjectBackgroundAction(active, it)
                                     }
                                 } else if (detail?.refining == true) {
