@@ -83,6 +83,7 @@ class AndroidRegularPhotoPackageRouteTest {
                     val destination = receiving.png("developed", byteArrayOf(12, 25, 36, 49))
                     val name = "Portable DNG"
                     lateinit var mounted: NativeRegularState
+                    lateinit var saved: NativeRegularState
                     RegularPortablePhotoFile.open(receiving.storage, packageUri) {}.use { verified ->
                         assertArrayEquals(original, receiving.read(verified.uri))
                         assertEquals(captured.precision, verified.precision)
@@ -110,10 +111,17 @@ class AndroidRegularPhotoPackageRouteTest {
                         editor.redo()
                         editor.exposureValue("-1.00")
                         editor.saveProject(name)
+                        saved = editor.awaitRegular {
+                            it.ownerId == mounted.ownerId && it.savedRef?.name == name &&
+                                it.document == captured.document
+                        }
                     }
                     receiving.withEditor(compose) { editor ->
                         editor.openProject(name)
-                        val reopened = editor.awaitRegular { it.savedRef?.name == name }
+                        val reopened = editor.awaitRegular {
+                            it.ownerId != saved.ownerId && it.savedRef == saved.savedRef
+                        }
+                        editor.exposureValue("-1.00")
                         assertEquals(mounted.uri, reopened.uri)
                         assertEquals(captured.document, reopened.document)
                         assertEquals(captured.precision, reopened.precision)
@@ -121,7 +129,8 @@ class AndroidRegularPhotoPackageRouteTest {
                         assertNotEquals(mounted.uri, alias)
                         assertArrayEquals(original, receiving.read(alias))
                         val journal = PendingExportJournal(receiving.storage.filesDir)
-                        editor.sendExport(alias) {}
+                        editor.openMountedPhotoOption("Export image…")
+                        editor.deliverPngExport(alias) {}
                         editor.waitText("Export destination cannot overwrite the original.", substring = true)
                         val retainedAttempt = requireNotNull(journal.read(ExportWorkspace.PHOTO))
                         assertEquals(PendingExportPhase.RETRY, retainedAttempt.phase)
