@@ -804,7 +804,10 @@ internal class PhotoExportController(
                 openDestination = {
                     if (assignedOriginal || importedPq || protectedCr2Model != null ||
                         request.displayP3Png || request.protectCatalogOriginal) {
-                        openProtectedPrecisionDestination(output, requireNotNull(sourceStat), aliasMessage, record)
+                        openProtectedPrecisionDestination(
+                            output, requireNotNull(sourceStat), aliasMessage, record,
+                            assignedSource = request.source.takeIf { assignedOriginal }
+                        )
                     } else {
                         sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
                         journal.copying(record)
@@ -851,7 +854,8 @@ internal class PhotoExportController(
         catch (_: ErrnoException) { null }
 
     private fun openProtectedPrecisionDestination(
-        output: Uri, source: StructStat, aliasMessage: String, record: PendingExport
+        output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
+        assignedSource: Uri? = null
     ): OutputStream {
         // Open without truncation. The descriptor we verify must be the descriptor we write.
         val writer = resolver.openFileDescriptor(output, "rw")
@@ -861,6 +865,15 @@ internal class PhotoExportController(
                 ?: throw IOException("Choose a regular destination document so the original can be protected.")
             if (source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
                 throw IOException(aliasMessage)
+            }
+            if (assignedSource != null) {
+                // The provider can replace the original path while the staged bytes are rendered.
+                val current = resolver.openAssetFileDescriptor(assignedSource, "r")?.use {
+                    regularFileStat(it.parcelFileDescriptor)
+                }
+                if (current == null || current.st_dev != source.st_dev || current.st_ino != source.st_ino) {
+                    throw IOException("The assigned original changed while preparing export. Open the photo again.")
+                }
             }
             Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
             journal.copying(record)
