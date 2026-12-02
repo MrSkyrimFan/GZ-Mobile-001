@@ -1410,6 +1410,151 @@ class AndroidProSavedSelectionGestureTest {
             assertArrayEquals(original, bytes(work.photo))
         }
 
+    @Test fun drawsOrderedRectanglesOnCombinedSavedCoverageAndReopensExactMask() =
+        withWork(useOwnedPngs = true) { work ->
+            val original = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val feather = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1)
+            fun recipe(start: Int, end: Int) = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(start / 64.0, .125, end / 64.0, .875))
+            ), feather)
+            val left = recipe(8, 32)
+            val right = recipe(32, 56)
+            val first = requireNotNull(ProSavedSelections().save(UUID.randomUUID().toString(), "Soft left", left))
+            val channels = requireNotNull(first.save(UUID.randomUUID().toString(), "Soft right", right))
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Sibling", visible = false).withNewLayerId(), size)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Rectangle target").withNewLayerId(), size)
+            val baseline = ProDocument(listOf(sibling, target), background = ProBackground.TRANSPARENT,
+                canvasSize = size, savedSelections = channels)
+            assertTrue(ProStore.save(work.context, work.project, baseline))
+
+            fun open(expected: ProDocument) {
+                val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(expected, named.content.document)
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == named.project
+                }
+                waitForCanvas()
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.openProTool("Select")
+            }
+            fun selectChannel(name: String) {
+                tap("Saved selections", scroll = true)
+                tapChannel(name)
+            }
+
+            open(baseline)
+            val before = snapshot(work)
+            selectChannel("Soft left")
+            tap("Recall", scroll = true)
+            selectChannel("Soft right")
+            tap("Subtract from selection", scroll = true)
+            waitText("Drag a rectangle to edit the combined selection.")
+            tap("Add", scroll = true)
+            drawRectangle(.43f, .22f, .80f, .75f)
+            tap("Subtract", scroll = true)
+            drawRectangle(.39f, .42f, .55f, .58f)
+            tap("Intersect", scroll = true)
+            drawRectangle(.65f, .65f, .69f, .69f)
+            tap("Undo selection step", scroll = true)
+            drawRectangle(.10f, .10f, .86f, .86f)
+            val draft = snapshot(work)
+            assertEquals(before.document, draft.document)
+            assertEquals(before.session.history, draft.session.history)
+            assertEquals(before.session.contentRevision, draft.session.contentRevision)
+
+            tap("Saved selections", scroll = true)
+            tap("Save current selection", scroll = true)
+            enterNameAndSave("Rectangle edits")
+            rule.waitUntil(15_000) { work.document.value.savedSelections.channels.size == 3 }
+            val saved = snapshot(work)
+            assertCheckpoint(before, saved)
+            assertEquals(channels.channels, saved.document.savedSelections.channels.take(2))
+            val recorded = saved.document.savedSelections.channels.last()
+            val steps = recorded.selection.coverageSteps.map { it as ProSelectionCoverageCombination }
+            assertEquals(listOf(ProSelectionCombine.SUBTRACT, ProSelectionCombine.ADD, ProSelectionCombine.SUBTRACT,
+                ProSelectionCombine.INTERSECT), steps.map { it.mode })
+            assertEquals(left.operations, recorded.selection.operations)
+            assertEquals(feather, recorded.selection.refinement)
+            assertEquals(right, steps.first().operand)
+            val rectangles = steps.drop(1).map {
+                assertNull(it.operand.refinement)
+                assertTrue(it.operand.coverageSteps.isEmpty())
+                val operation = it.operand.operations.single()
+                assertEquals(ProSelectionCombine.REPLACE, operation.mode)
+                operation.shape as ProSelectionShape.Rectangle
+            }
+            val expectedBounds = listOf(listOf(.43, .22, .80, .75), listOf(.39, .42, .55, .58),
+                listOf(.10, .10, .86, .86))
+            for ((rectangle, bounds) in rectangles.zip(expectedBounds)) {
+                assertEquals(bounds[0], rectangle.left, .03)
+                assertEquals(bounds[1], rectangle.top, .03)
+                assertEquals(bounds[2], rectangle.right, .03)
+                assertEquals(bounds[3], rectangle.bottom, .03)
+            }
+            val wire = ProStore.encode(saved.document)
+            assertEquals(86, JSONObject(wire).getInt("version"))
+            assertEquals(saved.document, ProStore.decode(wire))
+            option("Save project")
+            waitText("Editable Pro project saved")
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            open(saved.document)
+            val reopened = snapshot(work)
+            selectChannel(recorded.name)
+            tap("Recall", scroll = true)
+            tap("Apply linked mask", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask?.selection == recorded.selection }
+            val masked = snapshot(work)
+            assertCheckpoint(reopened, masked)
+            assertEquals(sibling, masked.document.layers[0])
+            assertEquals(target, masked.document.layers[1].copy(compoundMask = null))
+            assertEquals(saved.document.savedSelections, masked.document.savedSelections)
+
+            val png = exportPng(work)
+            fun initialAlpha(x: Int, y: Int, columns: IntRange): Int {
+                var weight = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (x + dx in columns && y + dy in 8..55) {
+                        weight += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+                    }
+                }
+                return (weight * 255 + 8) / 16
+            }
+            fun rectangleAlpha(rect: ProSelectionShape.Rectangle, x: Int, y: Int): Int {
+                var count = 0
+                for (row in 0..7) for (column in 0..7) {
+                    val u = (x + (2 * column + 1) / 16.0) / EDGE
+                    val v = (y + (2 * row + 1) / 16.0) / EDGE
+                    if (u >= rect.left && u < rect.right && v >= rect.top && v < rect.bottom) count++
+                }
+                return (count * 255 + 32) / 64
+            }
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                val composed = (initialAlpha(x, y, 8..31) - initialAlpha(x, y, 32..55)).coerceAtLeast(0)
+                val added = maxOf(composed, rectangleAlpha(rectangles[0], x, y))
+                val subtracted = (added - rectangleAlpha(rectangles[1], x, y)).coerceAtLeast(0)
+                val expected = minOf(subtracted, rectangleAlpha(rectangles[2], x, y))
+                assertEquals("Ordered rectangle coverage at ($x,$y)", expected, Color.alpha(png[y * EDGE + x]))
+            }
+            assertEquals(127, Color.alpha(png[11 * EDGE + 31]))
+            assertEquals(255, Color.alpha(png[20 * EDGE + 44]))
+            assertEquals(0, Color.alpha(png[32 * EDGE + 31]))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {
