@@ -1855,7 +1855,10 @@ class AndroidRegularCatalogRouteTest {
                             val p3 = independentlyReadProfilePng16(original.read(p3Output), p3Profile)
                             assertCatalogProfileSample(intArrayOf(33557, 16326, 8086), p3)
                         } else {
-                            val samples = independentCatalogPng16Rows(original.read(output))
+                            // The embedded sRGB source declares media-relative colorimetric intent.
+                            val samples = independentCatalogPng16Rows(
+                                original.read(output), expectedSrgbIntent = if (srgbProfile != null) 1 else 0
+                            )
                             if (bayerDng) {
                                 // ActiveArea black levels, eight 320-valued red donors, and -1 EV in linear light.
                                 val repaired = intArrayOf(28146, 30581, 36483)
@@ -2042,7 +2045,9 @@ class AndroidRegularCatalogRouteTest {
         }
     }.toByteArray()
 
-    private fun independentCatalogPng16Rows(bytes: ByteArray, embeddedIcc: ByteArray? = null): List<IntArray> {
+    private fun independentCatalogPng16Rows(
+        bytes: ByteArray, embeddedIcc: ByteArray? = null, expectedSrgbIntent: Int = 0
+    ): List<IntArray> {
         val compressed = ByteArrayOutputStream()
         var sawProfile = false
         DataInputStream(bytes.inputStream()).use { input ->
@@ -2061,7 +2066,7 @@ class AndroidRegularCatalogRouteTest {
                     }
                     "sRGB" -> {
                         assertNull(embeddedIcc)
-                        assertArrayEquals(byteArrayOf(0), data)
+                        assertArrayEquals(byteArrayOf(expectedSrgbIntent.toByte()), data)
                         sawProfile = true
                     }
                     "iCCP" -> {
