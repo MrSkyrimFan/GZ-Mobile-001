@@ -62,16 +62,20 @@ import kotlinx.coroutines.withContext
 
 private enum class BatchFormatChoice(
     val label: String, val formats: List<ImageExportFormat>, val nativePng16: Boolean = false,
-    val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null
+    val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null, val nativeP3Png16: Boolean = false
 ) {
     PNG("PNG", listOf(ImageExportFormat.PNG)),
     JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
     BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)),
     PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
-    PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
+    PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true, nativeP3Png16 = true),
     TIFF16("16-bit sRGB TIFF", listOf(ImageExportFormat.TIFF), nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB),
     TIFF16_P3("16-bit Display P3 TIFF", listOf(ImageExportFormat.TIFF),
-        nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3),
+    PAIRED16("16-bit sRGB PNG + TIFF", listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF), nativePng16 = true,
+        nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB),
+    PAIRED16_P3("16-bit Display P3 PNG + TIFF", listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF),
+        nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3, nativeP3Png16 = true)
 }
 
 private sealed interface BatchFolderRequest {
@@ -119,9 +123,9 @@ internal fun RegularBatchCatalogPanel(
     val png16Count = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Profile != null }
     val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
     val nativePrecision = format.nativePng16 || format.nativeTiff16Profile != null
-    val compatible = when (format) {
-        BatchFormatChoice.PNG16 -> png16Count == selectedShown || bayerCount == selectedShown
-        BatchFormatChoice.PNG16_P3, BatchFormatChoice.TIFF16, BatchFormatChoice.TIFF16_P3 -> png16Count == selectedShown
+    val compatible = when {
+        format == BatchFormatChoice.PNG16 -> png16Count == selectedShown || bayerCount == selectedShown
+        nativePrecision -> png16Count == selectedShown
         else -> png16Count == 0 && bayerCount == 0
     }
     var loading by remember { mutableStateOf(true) }
@@ -339,7 +343,7 @@ internal fun RegularBatchCatalogPanel(
                             folder = BatchFolderRequest.New(
                                 targets, outputSettings, numberedNames,
                                 embedCatalogCredit && !nativePrecision && ImageExportFormat.JPEG in format.formats,
-                                format == BatchFormatChoice.PNG16_P3 ||
+                                format.nativeP3Png16 ||
                                     (displayP3Png && !nativePrecision && ImageExportFormat.PNG in format.formats),
                                 format.nativePng16, format.nativeTiff16Profile
                             )

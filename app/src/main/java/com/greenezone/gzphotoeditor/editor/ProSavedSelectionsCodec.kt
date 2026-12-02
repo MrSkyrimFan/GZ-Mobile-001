@@ -31,7 +31,7 @@ internal object ProSavedSelectionsCodec {
 
     fun decode(
         json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false,
-        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false
+        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false
     ): ProSavedSelections {
         require(json.length() == 2)
         val version = json.field<Number>("version").toDouble()
@@ -48,7 +48,7 @@ internal object ProSavedSelectionsCodec {
             val channel = ProSavedSelectionChannel(raw.field("id"), raw.field("name"), metadataOnly)
             val operations = raw.field<JSONArray>("operations")
             val budget = ProCompoundMaskCodec.validateOperationBudget(
-                operations, allowInversion, allowRefinedInversion, allowGroup)
+                operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage)
             totalOperations += budget.operations
             totalPoints += budget.lassoPoints
             require(totalOperations <= ProSavedSelections.MAX_TOTAL_OPERATIONS &&
@@ -62,7 +62,7 @@ internal object ProSavedSelectionsCodec {
         return ProSavedSelections(List(records.size) { index ->
             val record = records[index]
             identities[index].copy(selection = ProCompoundMaskCodec.decodeOperations(
-                record.operations, record.refinement, allowInversion, allowRefinedInversion, allowGroup))
+                record.operations, record.refinement, allowInversion, allowRefinedInversion, allowGroup, allowCoverage))
         })
     }
 

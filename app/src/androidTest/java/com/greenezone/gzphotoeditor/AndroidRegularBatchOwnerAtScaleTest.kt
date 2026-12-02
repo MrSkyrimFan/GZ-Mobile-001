@@ -960,6 +960,147 @@ class AndroidRegularBatchOwnerAtScaleTest {
         nativeCatalogBatchRefusalAndColdRetry(displayP3 = true, tiffOutput = true)
     }
 
+    @Test fun nativeCatalogBatchPairedPngAndTiffColdRetryKeepsVerifiedSibling() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-batch-native-pair-").toFile()
+        try {
+            Fixture().use { fixture ->
+                val bytes = batchRgba16Fixture()
+                val authority = context.packageName + ".hdrmerge"
+                fun uri(name: String, content: ByteArray = byteArrayOf()): Uri =
+                    FileProvider.getUriForFile(context, authority, File(folder, name).apply { writeBytes(content) })
+                val originalUri = uri("original.png", bytes)
+                val originalAlias = escapedFileProviderAlias(fixture.resolver, originalUri)
+                val pngUri = uri("png-output.png")
+                val tiffUri = uri("tiff-output.tif")
+                val firstFolder = Uri.parse("content://$authority/tree/pair")
+                val retryFolder = Uri.parse("content://$authority/tree/tiff-retry")
+                val created = java.util.concurrent.CopyOnWriteArrayList<ImageExportFormat>()
+                val refusal = AtomicReference<String?>()
+                val documents = object : RegularBatchDocuments {
+                    override fun persistScope(tree: Uri) = requireScope(tree)
+                    override fun requireScope(tree: Uri) { check(tree == firstFolder || tree == retryFolder) }
+                    override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
+                        val tree = Uri.parse(plan.scopeUri)
+                        requireScope(tree)
+                        val target = when (plan.settings.format) {
+                            ImageExportFormat.PNG -> {
+                                check(tree == firstFolder && plan.nativePng16 && plan.displayP3Png &&
+                                    plan.nativeTiff16Profile == null && plan.mime == "image/png")
+                                pngUri
+                            }
+                            ImageExportFormat.TIFF -> {
+                                check(!plan.nativePng16 && !plan.displayP3Png && plan.mime == "image/tiff" &&
+                                    plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                                if (tree == firstFolder) originalAlias else tiffUri
+                            }
+                            else -> error("Unexpected native batch format")
+                        }
+                        beforeCreate()
+                        created.add(plan.settings.format)
+                        return RegularBatchExport.Destination(plan.scopeUri, target.toString(),
+                            "$authority:${tree.lastPathSegment}:${plan.settings.format.name}")
+                    }
+                    override fun write(target: RegularBatchExport.Destination): OutputStream =
+                        error("Both outputs must use the protected native descriptor writer.")
+                    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+                        return try {
+                            openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), original)
+                        } catch (failure: IOException) {
+                            refusal.set(failure.message)
+                            throw failure
+                        }
+                    }
+                    override fun read(target: RegularBatchExport.Destination) =
+                        requireNotNull(fixture.resolver.openInputStream(Uri.parse(target.uri)))
+                }
+                val source = RegularCatalog.SourceAsset(UUID.randomUUID(), originalUri.toString(), sha256(bytes),
+                    bytes.size.toLong(), png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+                val itemId = UUID.randomUUID()
+                val recipe = EditDocument(grade = Grade(exposure = -1f))
+                val imported = RegularCatalog.empty().importOriginal(source, itemId, UUID.randomUUID(),
+                    "Paired native original", recipe) as RegularCatalog.Update.Accepted
+                assertTrue(fixture.catalogStore.commit(null, imported.catalog) is RegularCatalogStore.Result.Ok)
+                val runner: (Context) -> RegularBatchRunner = { storage -> RegularBatchRunner(storage, documents) }
+                val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch()
+                    tap("Select all shown")
+                    compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
+                    val paired = await("16-bit Display P3 PNG + TIFF")
+                    if (!paired.isDisplayed()) paired.performScrollTo()
+                    paired.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
+                    await("Original size · 1 selected · 2 files").assertIsDisplayed()
+                    tap("Choose output folder…")
+                    deliver(picker, firstFolder)
+                    await("Destination uncertain", 60_000).assertIsDisplayed()
+                    await("1 of 2 verified").assertIsDisplayed()
+                    requireNotNull(runner(fixture.storage).active()).job
+                }
+                val frozen = paused.items.single()
+                val (png, uncertainTiff) = frozen.outputs
+                assertEquals(source, frozen.source)
+                assertEquals(recipe, frozen.document())
+                assertEquals(Phase.VERIFIED, png.phase)
+                assertEquals(Phase.UNCERTAIN, uncertainTiff.phase)
+                assertEquals("The batch destination refers to the original. It was left untouched.", refusal.get())
+                assertEquals(originalAlias.toString(), requireNotNull(uncertainTiff.currentAttempt).destination.uri)
+                assertArrayEquals(bytes, fixture.read(originalUri))
+                val pngBytes = fixture.read(pngUri)
+                assertNativeBatchPng16Delivery(pngBytes, displayP3 = true, bayerDng = false)
+                assertEquals(RegularBatchExport.Bytes(sha256(pngBytes), pngBytes.size.toLong()),
+                    requireNotNull(png.publication).independentlyRead)
+                assertEquals(0, fixture.read(tiffUri).size)
+
+                val stored = File(fixture.storage.filesDir,
+                    "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+                DataInputStream(stored.inputStream()).use {
+                    assertEquals(0x475a424a, it.readInt())
+                    assertEquals(12, it.readUnsignedShort())
+                }
+                assertEquals(paused.snapshot, stored.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
+                val latest = snapshot(fixture.catalogStore)
+                val changed = (latest.catalog.edit(itemId, requireNotNull(latest.catalog.item(itemId)).version,
+                    UUID.randomUUID(), EditDocument()) as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(latest.identity, changed) is RegularCatalogStore.Result.Ok)
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch()
+                    await("1 of 2 verified").assertIsDisplayed()
+                    assertEquals(paused.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                    tap("Retry in a different folder…")
+                    deliver(picker, retryFolder)
+                    await("2 of 2 verified", 60_000).assertIsDisplayed()
+                }
+
+                val finished = requireNotNull(runner(fixture.storage).active()).job.items.single()
+                val (samePng, tiff) = finished.outputs
+                assertEquals(frozen.recipe, finished.recipe)
+                assertEquals(png, samePng)
+                assertEquals(uncertainTiff.stage, tiff.stage)
+                assertEquals(uncertainTiff.plan, tiff.plan)
+                assertEquals(2, tiff.attempts.size)
+                assertEquals(uncertainTiff.currentAttempt, tiff.attempts.first())
+                assertEquals(listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF, ImageExportFormat.TIFF), created.toList())
+                assertArrayEquals(pngBytes, fixture.read(pngUri))
+                val tiffBytes = fixture.read(tiffUri)
+                assertNativeBatchTiff16Delivery(tiffBytes)
+                val verifiedTiff = requireNotNull(tiff.publication)
+                assertEquals(tiffUri.toString(), verifiedTiff.destination.uri)
+                assertEquals(RegularBatchExport.Bytes(sha256(tiffBytes), tiffBytes.size.toLong()), verifiedTiff.independentlyRead)
+                assertArrayEquals(bytes, fixture.read(originalUri))
+            }
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     private suspend fun nativeCatalogBatchRefusalAndColdRetry(
         displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false, tiffOutput: Boolean = false
     ) {

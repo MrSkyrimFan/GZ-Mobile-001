@@ -2023,7 +2023,8 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun finishPolygon(request: ProPolygonAuthoring) {
-        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck()) return
+        if (polygonSelection !== request || !ownsPolygon(request) || !ownsDocumentDeck() ||
+            request.selection.hasCoverageCombinations) return
         val shape = request.draft.close()
         if (shape == null) {
             polygonSelection = request.copy(error = "The edges must form an area without crossing or overlapping.")
@@ -2329,7 +2330,7 @@ internal fun ProWorkspaceScreenContent(
     fun appendCompoundShape(selection: ProCompoundSelection, draft: ProSelection?) {
         val shape = draft?.let(::selectionShape)
         draftSelection = null
-        if (shape == null) return
+        if (shape == null || selection.hasCoverageCombinations) return
         val operations = selection.operations + ProSelectionOperation(selectionCombine, shape)
         try {
             compoundSelection = ProCompoundSelection(operations, selection.refinement)
@@ -2746,8 +2747,9 @@ internal fun ProWorkspaceScreenContent(
 
     fun invertCompoundSelection(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT ||
-            compoundSelection !== selection || selection.operations.isEmpty() || layerEditOwner(layer) == null) return
-        if (selection.operations.size >= ProCompoundSelection.MAX_OPERATIONS) {
+            compoundSelection !== selection || selection.operations.isEmpty() || selection.hasCoverageCombinations ||
+            layerEditOwner(layer) == null) return
+        if (selection.participatingOperations >= ProCompoundSelection.MAX_OPERATIONS) {
             notice = "Undo a selection step before inverting."
             return
         }
@@ -2759,7 +2761,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT || polygonSelection != null ||
-            compoundSelection !== selection || showSavedSelections || showRefinement || colorRangeOwner != null) return
+            compoundSelection !== selection || selection.hasCoverageCombinations ||
+            showSavedSelections || showRefinement || colorRangeOwner != null) return
         val owner = layerEditOwner(layer) ?: return
         if (selection.hasRefinedInversion) {
             notice = "Undo the inversion after refinement before adding shapes."
@@ -6141,7 +6144,8 @@ internal fun ProWorkspaceScreenContent(
             groupMaskView = ProEditableMaskView.COMPOSITE
         }
     }
-    val selectionForRefinement = compoundSelection?.takeIf { it.operations.isNotEmpty() }
+    val selectionForRefinement =
+        compoundSelection?.takeIf { it.operations.isNotEmpty() && !it.hasCoverageCombinations }
     val composedRefinementEpoch = refinementEpoch
     val nativeArtboardSize = ProMath.intendedCanvasSize(document)
     val authoredArtboard = nativeArtboardSize.takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
@@ -6615,6 +6619,10 @@ internal fun ProWorkspaceScreenContent(
                                 section == ProSection.SELECT &&
                                     (showRefinement || showSavedColorRanges || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
+                            if (section == ProSection.SELECT && compoundSelection?.hasCoverageCombinations == true) {
+                                notice = "Undo the channel combination before adding shapes."
+                                return@start
+                            }
                             if (section == ProSection.SELECT && compoundSelection?.hasRefinedInversion == true) {
                                 notice = "Undo the inversion after refinement before adding shapes."
                                 return@start
@@ -7940,14 +7948,17 @@ internal fun ProWorkspaceScreenContent(
                                         if (combined.operations.isNotEmpty()) {
                                             FlowRow(Modifier.fillMaxWidth()) {
                                                 TextButton(
-                                                    enabled = available && canEditLayer(selected),
+                                                    enabled = available && canEditLayer(selected) &&
+                                                        !combined.hasCoverageCombinations,
                                                     onClick = { invertCompoundSelection(active, combined) },
                                                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-selection-invert")
                                                 ) { Text("Invert selection") }
                                                 TextButton(
-                                                    enabled = available && authoredArtboard != null && active.layerId != null,
+                                                    enabled = available && authoredArtboard != null &&
+                                                        active.layerId != null && !combined.hasCoverageCombinations,
                                                     onClick = {
-                                                        if (ownsDocumentDeck() && compoundSelection === combined) {
+                                                        if (ownsDocumentDeck() && compoundSelection === combined &&
+                                                            !combined.hasCoverageCombinations) {
                                                             cancelGesture()
                                                             refinementEpoch++
                                                             refinementPreview = null
@@ -7978,12 +7989,7 @@ internal fun ProWorkspaceScreenContent(
                                             onUndo = {
                                                 if (ownsActiveDeck() && compoundSelection === combined) {
                                                     cancelGesture()
-                                                    compoundSelection = when {
-                                                        combined.hasRefinedInversion -> ProCompoundSelection(
-                                                            combined.operations.dropLast(1), combined.refinement)
-                                                        combined.refinement != null -> ProCompoundSelection(combined.operations)
-                                                        else -> ProCompoundSelection(combined.operations.dropLast(1))
-                                                    }
+                                                    compoundSelection = combined.undoStep()
                                                 }
                                             },
                                             onDiscard = {
@@ -7998,7 +8004,8 @@ internal fun ProWorkspaceScreenContent(
                                                     combined.operations.isEmpty()) compoundSelection = null
                                             }
                                         )
-                                        TextButton(enabled = available && active.visible && active.opacity > 0f,
+                                        TextButton(enabled = available && active.visible && active.opacity > 0f &&
+                                            !combined.hasCoverageCombinations,
                                             onClick = { beginPolygon(active, combined) },
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-polygon-open")) {
                                             Text("Polygon")

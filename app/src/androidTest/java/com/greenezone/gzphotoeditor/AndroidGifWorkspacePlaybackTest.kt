@@ -239,6 +239,93 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun timedGraphicBarUsesKeyedTimeAndColorsInActualGifSave() {
+        val suffix = UUID.randomUUID().toString()
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-band-source-$suffix.gif", "image/gif") { out ->
+            val recipe = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, recipe) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-band-output-$suffix.gif", "image/gif") {}
+        val name = "Band " + suffix.take(12)
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val original = VideoGifSource.document(context, source)
+            var latest = original
+            show(original, destination) { latest = it }
+            waitFrame(1)
+            val captionTab = hasText("Caption") and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(captionTab).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(captionTab).performScrollTo().performClick()
+            rule.onNodeWithTag("gif-add-timed-color-bar").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
+            rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.20")
+            rule.onNodeWithTag("gif-key-0-TOP").performScrollTo().performTouchInput { click() }
+            rule.onNodeWithTag("gif-key-tone-0-CYAN").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithText("Apply color bar").assertIsEnabled().performClick()
+            val authored = rule.runOnIdle { latest }
+            val band = requireNotNull(authored.timedCaptions).items.single()
+            assertEquals(GifTimedOverlayKind.COLOR_BAR, band.kind)
+            assertEquals(10L, band.start)
+            assertEquals(50L, band.end)
+            assertEquals(GifCaptionAppearanceKey(20, GifCaptionPlacement.TOP, GifCaptionTone.CYAN),
+                requireNotNull(band.appearanceKeys).items.single())
+            assertTrue(GifStore.save(context, name, authored))
+            assertEquals(authored, requireNotNull(GifStore.loadNamed(context, name)).content)
+            val shared = authored.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.STABLE_RGB,
+                sharedTable = true))
+            val sharedWire = org.json.JSONObject(GifStore.encode(shared))
+            assertEquals(16, sharedWire.getInt("version"))
+            assertEquals(shared, GifStore.decode(sharedWire.toString()))
+            assertNull(GifStore.decode(sharedWire.put("version", 15).toString()))
+
+            exportGif()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            val output = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val movie = requireNotNull(Movie.decodeByteArray(output, 0, output.size))
+            val reopened = VideoGifSource.document(context, destination)
+            assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(requireNotNull(reopened.video)))
+            assertEquals(600, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                fun assertColor(expected: Int, actual: Int) {
+                    assertEquals(255, Color.alpha(actual))
+                    assertTrue("Expected ${Integer.toHexString(expected)}, got ${Integer.toHexString(actual)}",
+                        kotlin.math.abs(Color.red(expected) - Color.red(actual)) <= 24 &&
+                        kotlin.math.abs(Color.green(expected) - Color.green(actual)) <= 24 &&
+                        kotlin.math.abs(Color.blue(expected) - Color.blue(actual)) <= 24)
+                }
+                val cyan = 0xff8ff0ff.toInt()
+                val top = listOf(Color.RED, Color.RED, Color.GREEN, cyan, cyan, Color.BLUE)
+                val bottom = listOf(Color.RED, Color.WHITE, Color.WHITE, Color.GREEN, Color.BLUE, Color.BLUE)
+                repeat(6) { index ->
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(index * 100 + 50)
+                    movie.draw(android.graphics.Canvas(frame), 0f, 0f)
+                    assertColor(top[index], frame.getPixel(frame.width / 2, (frame.height * .16f).toInt()))
+                    assertColor(bottom[index], frame.getPixel(frame.width / 2, (frame.height * .84f).toInt()))
+                    assertColor(colors[index / 2], frame.getPixel(frame.width / 2, frame.height / 2))
+                }
+            } finally {
+                frame.recycle()
+            }
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            GifStore.deleteProject(context, name)
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)

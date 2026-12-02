@@ -73,8 +73,7 @@ internal fun ProSavedSelectionsPanel(
             }
             val unavailable = when {
                 activeSelection == null -> "Draw an active selection before combining."
-                activeSelection.refinement != null -> "Use an active selection without edge refinement to combine."
-                !selected.selection.canBeSavedOperand ->
+                !activeSelection.acceptsSavedOperand(selected.selection) ->
                     "Recall this channel to use its refinement or saved combinations."
                 else -> null
             }

@@ -108,8 +108,11 @@ internal class RegularBatchRunner(
         val selectedSettings = settings.toList()
         val selectedFormats = selectedSettings.map { it.format }
         if (nativeTiff16Profile != null) {
-            require(!nativePng16 && selectedSettings == listOf(ExportSettings(format = ImageExportFormat.TIFF)) &&
-                !embedCatalogCredit) { "Choose one original-size 16-bit TIFF profile for native PNG16 photos." }
+            val tiff = ExportSettings(format = ImageExportFormat.TIFF)
+            val expected = if (nativePng16) listOf(ExportSettings(format = ImageExportFormat.PNG), tiff) else listOf(tiff)
+            require(selectedSettings == expected && !embedCatalogCredit) {
+                "Choose original-size 16-bit TIFF or paired PNG and TIFF for native PNG16 photos."
+            }
         } else {
             require(selectedFormats.distinct().size == selectedFormats.size &&
                 selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
@@ -120,8 +123,10 @@ internal class RegularBatchRunner(
         require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
             "Choose supported batch delivery options."
         }
-        require(!nativePng16 || (selectedSettings == listOf(ExportSettings(format = ImageExportFormat.PNG)) &&
-            !embedCatalogCredit)) { "Choose original-size 16-bit PNG for native photos." }
+        if (nativePng16 && nativeTiff16Profile == null) {
+            require(selectedSettings == listOf(ExportSettings(format = ImageExportFormat.PNG)) &&
+                !embedCatalogCredit) { "Choose original-size 16-bit PNG for native photos." }
+        }
         val selectedItems = items.toList()
         return serialized {
             val previous = activeId()
@@ -144,7 +149,8 @@ internal class RegularBatchRunner(
                             UUID.randomUUID(), stem, tree.toString(), options,
                             embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG,
                             displayP3Png = displayP3Png && options.format == ImageExportFormat.PNG,
-                            nativePng16 = nativePng16, nativeTiff16Profile = nativeTiff16Profile
+                            nativePng16 = nativePng16 && options.format == ImageExportFormat.PNG,
+                            nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF }
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
