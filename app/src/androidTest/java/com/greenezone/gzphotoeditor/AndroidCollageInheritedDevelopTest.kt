@@ -156,9 +156,10 @@ class AndroidCollageInheritedDevelopTest {
             waitText(cleanName)
             dialogAction(cleanName)
             dialogAction("Open project")
-            val looks = rule.onNode(hasText("Looks", substring = false) and isSelected() and isEnabled() and
-                hasAnyAncestor(hasTestTag("photo-tools")))
-            rule.waitUntil(20_000) { looks.isDisplayed() && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            val lookFiles = rule.onNode(hasTestTag("regular-look-files") and isEnabled() and hasClickAction())
+            rule.waitUntil(20_000) {
+                lookFiles.isDisplayed() && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
             selectCurve("Red")
             rule.onNodeWithText("+0.50", substring = false).assertIsDisplayed()
             assertEquals(replacedChild.child.editorOwner, CollageChildRecoveryStore.read(storage).draft?.child?.editorOwner)
