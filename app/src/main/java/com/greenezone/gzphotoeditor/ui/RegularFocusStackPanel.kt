@@ -551,8 +551,9 @@ internal fun RegularFocusMapDialog(
     onDismiss: () -> Unit
 ) {
     var revising by remember(source) { mutableStateOf(false) }
-    val manualRegion = RegularFocusDevelop.editableRegion(source.recipe)
-    if (revising && manualRegion != null && onAdoptRevision != null) {
+    val manualRegion = source.recipe.manualRegion
+    val canRevise = onAdoptRevision != null && RegularFocusDevelop.canReviseRegion(source.recipe)
+    if (revising && canRevise && onAdoptRevision != null) {
         FocusRegionRevisionDialog(source, manualRegion, onAdoptRevision) { revising = false }
         return
     }
@@ -571,9 +572,9 @@ internal fun RegularFocusMapDialog(
                 modifier = Modifier.testTag("regular-focus-manual-map"))
             Text("Manual region · " + rect.left + ", " + rect.top + " to " + rect.right + ", " + rect.bottom + " px")
         }
-        if (manualRegion != null && onAdoptRevision != null) {
+        if (canRevise) {
             TextButton(onClick = { revising = true }, modifier = Modifier.testTag("regular-focus-region-revise")) {
-                Text("Revise focus region…")
+                Text(if (manualRegion == null) "Add focus region…" else "Revise focus region…")
             }
         }
         source.recipe.inputs.forEachIndexed { index, input ->
@@ -590,13 +591,13 @@ internal fun RegularFocusMapDialog(
 
 @Composable
 private fun FocusRegionRevisionDialog(
-    source: RegularFocusSource, original: RegularFocusStack.ManualRegion,
+    source: RegularFocusSource, original: RegularFocusStack.ManualRegion?,
     onAdopt: (PreparedFocusStack) -> Boolean, onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selected by remember(source) { mutableStateOf<String?>(original.sourceSha256) }
-    var region by remember(source) { mutableStateOf(original.region) }
+    var selected by remember(source) { mutableStateOf(original?.sourceSha256) }
+    var region by remember(source) { mutableStateOf(original?.region) }
     var editingBounds by remember(source) { mutableStateOf(false) }
     var preview by remember(source) { mutableStateOf<FocusPreparation?>(null) }
     var working by remember(source) { mutableStateOf(false) }
@@ -615,7 +616,10 @@ private fun FocusRegionRevisionDialog(
         selected = next
     }
 
-    fun requestedRegion() = selected?.let { RegularFocusStack.ManualRegion(it, region) }
+    fun requestedRegion(): RegularFocusStack.ManualRegion? {
+        val bounds = region ?: return null
+        return selected?.let { RegularFocusStack.ManualRegion(it, bounds) }
+    }
 
     fun render() {
         val requested = requestedRegion()
@@ -645,26 +649,33 @@ private fun FocusRegionRevisionDialog(
         }
     }
 
+    val bounds = region
     if (editingBounds) {
-        RegularFocusPixelBoundsDialog(region, source.recipe.crop.width, source.recipe.crop.height,
+        val crop = source.recipe.crop
+        RegularFocusPixelBoundsDialog(bounds ?: RegularFocusStack.Region(0, 0, crop.width, crop.height),
+            crop.width, crop.height,
             onCancel = { editingBounds = false },
-            onApply = { bounds ->
-                if (bounds != region) {
+            onApply = { newBounds ->
+                if (newBounds != region) {
                     discardPreview()
                     status = null
-                    region = bounds
+                    region = newBounds
                 }
                 editingBounds = false
             })
         return
     }
-    RegularCompositeInspectionDialog("Revise focus region", "regular-focus-region-revision", onDismiss) {
+    val title = if (original == null) "Add focus region" else "Revise focus region"
+    RegularCompositeInspectionDialog(title, "regular-focus-region-revision", onDismiss) {
         if (selected != null) {
-            Text("Region · ${region.left}, ${region.top} to ${region.right}, ${region.bottom} px")
+            if (bounds != null) Text("Region · ${bounds.left}, ${bounds.top} to ${bounds.right}, ${bounds.bottom} px")
             TextButton(enabled = !working, onClick = { if (!working) editingBounds = true },
-                modifier = Modifier.testTag("regular-focus-region-revision-bounds")) { Text("Change region bounds…") }
+                modifier = Modifier.testTag("regular-focus-region-revision-bounds")) {
+                Text(if (bounds == null) "Set region bounds…" else "Change region bounds…")
+            }
         }
-        Text("Choose which retained photo supplies the region, or use automatic selection.")
+        Text(if (original == null) "Choose a retained photo and set the region bounds."
+            else "Choose which retained photo supplies the region, or use automatic selection.")
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(selected = selected == null, onClick = { select(null) }, enabled = !working,
                 label = { Text("Automatic selection") }, modifier = Modifier.testTag("regular-focus-region-revision-auto"))

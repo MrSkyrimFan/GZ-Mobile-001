@@ -99,19 +99,21 @@ internal object RegularFocusDevelop {
         return plan(RegularFocusSource.Recipe(crop, reference.identity.sha256, inputs, manual), slices, checkActive)
     }
 
-    fun editableRegion(recipe: RegularFocusSource.Recipe): RegularFocusStack.ManualRegion? =
-        recipe.manualRegion?.takeIf { manual ->
-            manual.region.right <= recipe.crop.width && manual.region.bottom <= recipe.crop.height &&
-                recipe.inputs.map { it.uri }.distinct().size == recipe.inputs.size &&
-                recipe.inputs.any { it.identity.sha256 == manual.sourceSha256 }
-        }
+    fun canReviseRegion(recipe: RegularFocusSource.Recipe): Boolean =
+        recipe.inputs.map { it.uri }.distinct().size == recipe.inputs.size &&
+            (recipe.manualRegion?.let { manual ->
+                manual.region.right <= recipe.crop.width && manual.region.bottom <= recipe.crop.height &&
+                    recipe.inputs.any { it.identity.sha256 == manual.sourceSha256 }
+            } ?: true)
 
     fun reviseRegion(
         retained: RegularFocusSource.Recipe, slices: List<Slice>,
         replacement: RegularFocusStack.ManualRegion?, checkActive: () -> Unit
     ): Prepared {
-        val previous = requireNotNull(editableRegion(retained)) { "This focus stack has no editable manual region." }
-        require(replacement != previous) { "Change the region, choose another focus photo or use automatic selection." }
+        require(canReviseRegion(retained)) { "This focus stack's retained inputs cannot be revised." }
+        require(replacement != retained.manualRegion) {
+            "Change the region, choose another focus photo or use automatic selection."
+        }
         require(replacement == null || (retained.inputs.any { it.identity.sha256 == replacement.sourceSha256 } &&
             replacement.region.right <= retained.crop.width && replacement.region.bottom <= retained.crop.height)) {
             "Choose a retained focus photo and a region within the aligned image."
