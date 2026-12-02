@@ -13,6 +13,7 @@ internal object RegularFocusStack {
     const val MAX_SIDE = 8_192
     const val MAX_PIXELS = 12_000_000L
     const val MAX_SOURCES = 7
+    const val MAX_MANUAL_REGIONS = 2
 
     private const val RGB_LIMIT = 64f
     private const val ALPHA_TOLERANCE = 1f / 256f
@@ -98,15 +99,21 @@ internal object RegularFocusStack {
         fun contains(x: Int, y: Int): Boolean = x >= left && x < right && y >= top && y < bottom
     }
 
-    data class ManualRegion(val sourceSha256: String, val region: Region)
+    /** The ID follows a region through edits. List order determines overlap precedence. */
+    data class ManualRegion(val sourceSha256: String, val region: Region, val id: Int = 1) {
+        init {
+            require(id in 1..MAX_MANUAL_REGIONS) { "Invalid manual focus region identity." }
+        }
+    }
 
     class Lineage internal constructor(
         val grid: Grid,
         sources: List<Source>,
         val referenceIndex: Int,
-        val manualRegion: ManualRegion?
+        manualRegions: List<ManualRegion>
     ) {
         val sources: List<Source> = Collections.unmodifiableList(sources.toList())
+        val manualRegions: List<ManualRegion> = Collections.unmodifiableList(manualRegions.toList())
     }
 
     class Summary internal constructor(val lineage: Lineage, private val counts: IntArray) {
@@ -118,7 +125,9 @@ internal object RegularFocusStack {
      * refer to that same pixel. The sink must copy borrowed rows if it needs to retain them and
      * publish its stage only after mergeRows returns successfully.
      */
-    class Plan internal constructor(val lineage: Lineage, private val images: List<Image>) {
+    class Plan internal constructor(
+        val lineage: Lineage, private val images: List<Image>, private val manualSources: IntArray
+    ) {
         fun mergeRows(
             checkActive: () -> Unit = {},
             writeRow: (y: Int, rgba: FloatArray, decisions: Array<Decision>, sourceIndices: IntArray) -> Unit
@@ -127,10 +136,6 @@ internal object RegularFocusStack {
             val (width, height) = lineage.grid
             val frames = images.map(::Frame)
             val reference = lineage.referenceIndex
-            val manual = lineage.manualRegion
-            val manualIndex = manual?.let { correction ->
-                lineage.sources.indexOfFirst { it.identity.sha256 == correction.sourceSha256 }
-            }
             val output = FloatArray(width * 4)
             val decisions = Array(width) { Decision.LOW_TEXTURE_REFERENCE }
             val indices = IntArray(width)
@@ -140,7 +145,8 @@ internal object RegularFocusStack {
                 for (x in 0 until width) {
                     if (x % 128 == 0) checkActive()
                     val offset = x * 4
-                    val decision = if (manual != null && manualIndex != null && manual.region.contains(x, y)) {
+                    val manualIndex = manualSourceAt(lineage.manualRegions, manualSources, x, y)
+                    val decision = if (manualIndex >= 0) {
                         require(frames[manualIndex].pixels(y)[offset + 3] == 1f) {
                             "The selected focus source has incomplete coverage in the manual region."
                         }
@@ -161,24 +167,45 @@ internal object RegularFocusStack {
         }
     }
 
-    fun plan(images: List<Image>, referenceSha256: String, manualRegion: ManualRegion? = null): Plan {
+    fun plan(images: List<Image>, referenceSha256: String, manualRegion: ManualRegion? = null): Plan =
+        plan(images, referenceSha256, listOfNotNull(manualRegion))
+
+    fun plan(images: List<Image>, referenceSha256: String, manualRegions: List<ManualRegion>): Plan {
         require(images.size in 2..MAX_SOURCES) { "Use two to seven focus sources." }
         val grid = images.first().grid
         require(images.all { it.grid == grid }) { "Focus sources must share a grid and linear color space." }
         val ordered = images.sortedBy { it.source.identity.sha256 }
-        val hashes = ordered.map { it.source.identity.sha256 }.toSet()
-        require(hashes.size == images.size && referenceSha256 in hashes) { "Focus sources or reference are invalid." }
-        val referenceIndex = ordered.indexOfFirst { it.source.identity.sha256 == referenceSha256 }
+        val hashes = ordered.map { it.source.identity.sha256 }
+        val referenceIndex = hashes.indexOf(referenceSha256)
+        require(hashes.distinct().size == images.size && referenceIndex >= 0) { "Focus sources or reference are invalid." }
         require(ordered[referenceIndex].source.exposureQuarterStops == 0) {
             "The focus reference defines zero exposure correction."
         }
-        if (manualRegion != null) {
-            require(manualRegion.sourceSha256 in hashes &&
-                manualRegion.region.right <= grid.width && manualRegion.region.bottom <= grid.height) {
+        val lineage = Lineage(grid, ordered.map(Image::source), referenceIndex, manualRegions)
+        val manualSources = validateManualSources(lineage.manualRegions, hashes, grid.width, grid.height)
+        return Plan(lineage, ordered, manualSources)
+    }
+
+    fun validateManualSources(regions: List<ManualRegion>, hashes: List<String>, width: Int, height: Int): IntArray {
+        require(regions.size <= MAX_MANUAL_REGIONS && regions.map(ManualRegion::id).distinct().size == regions.size) {
+            "Invalid manual focus region identities."
+        }
+        return IntArray(regions.size) { index ->
+            val manual = regions[index]
+            val source = hashes.indexOf(manual.sourceSha256)
+            require(source >= 0 && manual.region.right <= width && manual.region.bottom <= height) {
                 "The manual focus region or its source is outside the aligned work."
             }
+            source
         }
-        return Plan(Lineage(grid, ordered.map(Image::source), referenceIndex, manualRegion), ordered)
+    }
+
+    /** A later region takes precedence wherever two half-open regions overlap. */
+    fun manualSourceAt(regions: List<ManualRegion>, sources: IntArray, x: Int, y: Int): Int {
+        for (index in regions.lastIndex downTo 0) {
+            if (regions[index].region.contains(x, y)) return sources[index]
+        }
+        return -1
     }
 
     private fun choose(frames: List<Frame>, reference: Int, x: Int, y: Int, selected: IntArray): Decision {
