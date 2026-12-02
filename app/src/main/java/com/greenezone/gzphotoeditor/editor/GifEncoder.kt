@@ -167,24 +167,14 @@ object GifEncoder {
                 RectF((w - rw) / 2f, (h - rh) / 2f, (w + rw) / 2f, (h + rh) / 2f),
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             if (timedCaption != null) {
-                val y = when (timedCaption.placement) {
-                    GifCaptionPlacement.TOP -> .16f
-                    GifCaptionPlacement.CENTER -> .5f
-                    GifCaptionPlacement.BOTTOM -> .84f
-                }
+                val y = timedCaption.placement.centerY()
+                timedCaption.colorBarUnderText?.let { drawTimedBar(canvas, w, h, it, cancel) }
                 when (timedCaption.caption.kind) {
                     GifTimedOverlayKind.TEXT -> CreativeRaster.drawIntoCanvas(canvas,
                         CreativeDocument(text = listOf(TextOverlay(content = timedCaption.caption.text,
                             y = y, width = .9f, size = .075f, bold = true, outline = .14f,
                             color = timedCaption.tone.color))), w, h, cancel)
-                    GifTimedOverlayKind.COLOR_BAR -> {
-                        cancel?.invoke()
-                        val center = y * h
-                        val halfHeight = (h * .045f).coerceAtLeast(.5f)
-                        canvas.drawRect(w * .125f, (center - halfHeight).coerceAtLeast(0f),
-                            w * .875f, (center + halfHeight).coerceAtMost(h.toFloat()),
-                            Paint().apply { color = timedCaption.tone.color })
-                    }
+                    GifTimedOverlayKind.COLOR_BAR -> drawTimedBar(canvas, w, h, timedCaption, cancel)
                 }
             }
             return target
@@ -194,6 +184,22 @@ object GifEncoder {
         } finally {
             if (edited != null && edited !== source) edited.recycle()
         }
+    }
+
+    private fun GifCaptionPlacement.centerY(): Float = when (this) {
+        GifCaptionPlacement.TOP -> .16f
+        GifCaptionPlacement.CENTER -> .5f
+        GifCaptionPlacement.BOTTOM -> .84f
+    }
+
+    private fun drawTimedBar(canvas: Canvas, width: Int, height: Int, appearance: GifCaptionPresentation,
+                             cancel: (() -> Unit)?) {
+        cancel?.invoke()
+        val center = appearance.placement.centerY() * height
+        val halfHeight = (height * .045f).coerceAtLeast(.5f)
+        canvas.drawRect(width * .125f, (center - halfHeight).coerceAtLeast(0f),
+            width * .875f, (center + halfHeight).coerceAtMost(height.toFloat()),
+            Paint().apply { color = appearance.tone.color })
     }
 
     /** Caller owns output stream; loader transfers ownership of each temporary bitmap. */

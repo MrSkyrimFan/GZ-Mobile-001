@@ -68,8 +68,15 @@ class GifTimedCaptions(captions: List<GifTimedCaption>) {
     init {
         require(items.size in 1..LIMIT)
         require(items.map { it.id }.toSet().size == items.size)
-        require(items.zipWithNext().all { (left, right) -> left.end <= right.start })
+        require(items.zipWithNext().all { (left, right) -> left.start <= right.start })
+        for (kind in GifTimedOverlayKind.entries) {
+            require(items.filter { it.kind == kind }.zipWithNext().all { (left, right) ->
+                left.end <= right.start
+            })
+        }
     }
+
+    val hasOverlap: Boolean get() = items.zipWithNext().any { (left, right) -> left.end > right.start }
 
     override fun equals(other: Any?): Boolean = other is GifTimedCaptions && items == other.items
     override fun hashCode(): Int = items.hashCode()
@@ -82,8 +89,20 @@ class GifTimedCaptions(captions: List<GifTimedCaption>) {
 internal data class GifCaptionPresentation(
     val caption: GifTimedCaption,
     val placement: GifCaptionPlacement = caption.placement,
-    val tone: GifCaptionTone = GifCaptionTone.WHITE
-)
+    val tone: GifCaptionTone = GifCaptionTone.WHITE,
+    val colorBarUnderText: GifCaptionPresentation? = null
+) {
+    init {
+        require(colorBarUnderText == null || (caption.kind == GifTimedOverlayKind.TEXT &&
+            colorBarUnderText.caption.kind == GifTimedOverlayKind.COLOR_BAR &&
+            colorBarUnderText.colorBarUnderText == null))
+    }
+
+    fun hasCue(id: String): Boolean = caption.id == id || colorBarUnderText?.caption?.id == id
+
+    fun hasAppearance(expected: GifCaptionPresentation): Boolean =
+        copy(colorBarUnderText = null) == expected || colorBarUnderText == expected
+}
 
 /**
  * Applies a timed caption at legal GIF delay transitions without changing source
@@ -103,29 +122,40 @@ internal class GifCaptionSchedule(
     }
 
     private data class Event(val at: Long, val appearance: GifCaptionPresentation?)
+    private data class TrackEvent(val at: Long, val kind: GifTimedOverlayKind, val appearance: GifCaptionPresentation?)
 
     private val starts = LongArray(frameCount + 1).apply {
         for (index in 0 until frameCount) this[index + 1] = this[index] + toTicks(delayAt(index))
     }
     val duration: Long get() = starts.last()
 
-    private val events: List<Event> = buildList {
-        for (caption in track.items) {
-            add(Event(caption.start, GifCaptionPresentation(caption)))
-            caption.appearanceKeys?.items?.forEach { key ->
-                add(Event(caption.start + key.offset, GifCaptionPresentation(caption, key.placement, key.tone)))
+    private val events: List<Event> = run {
+        val requests = buildList {
+            for (caption in track.items) {
+                add(TrackEvent(caption.start, caption.kind, GifCaptionPresentation(caption)))
+                caption.appearanceKeys?.items?.forEach { key ->
+                    add(TrackEvent(caption.start + key.offset, caption.kind,
+                        GifCaptionPresentation(caption, key.placement, key.tone)))
+                }
+                add(TrackEvent(caption.end, caption.kind, null))
             }
-            add(Event(caption.end, null))
         }
-    }.fold(mutableListOf<Event>()) { accumulated, requested ->
-        val boundary = snap(requested.at)
-        val last = accumulated.lastOrNull()
-        val closeToLast = last != null && boundary - last.at == 1L &&
-            starts.binarySearch(boundary) < 0 && starts.binarySearch(last.at) < 0
-        val effective = if (closeToLast) requireNotNull(last).at else boundary
-        if (last?.at == effective) accumulated.removeAt(accumulated.lastIndex)
-        accumulated.add(Event(effective, requested.appearance))
-        accumulated
+        var activeText: GifCaptionPresentation? = null
+        var activeBar: GifCaptionPresentation? = null
+        requests.sortedBy { it.at }.fold(mutableListOf<Event>()) { accumulated, requested ->
+            val boundary = snap(requested.at)
+            val last = accumulated.lastOrNull()
+            val closeToLast = last != null && boundary - last.at == 1L &&
+                starts.binarySearch(boundary) < 0 && starts.binarySearch(last.at) < 0
+            val effective = if (closeToLast) requireNotNull(last).at else boundary
+            when (requested.kind) {
+                GifTimedOverlayKind.TEXT -> activeText = requested.appearance
+                GifTimedOverlayKind.COLOR_BAR -> activeBar = requested.appearance
+            }
+            if (last?.at == effective) accumulated.removeAt(accumulated.lastIndex)
+            accumulated.add(Event(effective, activeText?.copy(colorBarUnderText = activeBar) ?: activeBar))
+            accumulated
+        }
     }
 
     init {
@@ -166,13 +196,13 @@ internal class GifCaptionSchedule(
         return periodParts(frame).last { it.start <= tick }
     }
 
-    fun firstPartFor(captionId: String): Part? = events.firstOrNull { it.appearance?.caption?.id == captionId }?.let {
+    fun firstPartFor(captionId: String): Part? = events.firstOrNull { it.appearance?.hasCue(captionId) == true }?.let {
         partAt(it.at)
     }
 
     fun partForKey(caption: GifTimedCaption, key: GifCaptionAppearanceKey): Part? {
         val expected = GifCaptionPresentation(caption, key.placement, key.tone)
-        return partAt(snap(caption.start + key.offset))?.takeIf { it.appearance == expected }
+        return partAt(snap(caption.start + key.offset))?.takeIf { it.appearance?.hasAppearance(expected) == true }
     }
 
     private fun lastEventAt(tick: Long): Event? = events.lastOrNull { it.at <= tick }

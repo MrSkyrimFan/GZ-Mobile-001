@@ -2747,16 +2747,14 @@ internal fun ProWorkspaceScreenContent(
 
     fun invertCompoundSelection(layer: ProLayer, selection: ProCompoundSelection) {
         if (!ownsDocumentDeck() || section != ProSection.SELECT ||
-            compoundSelection !== selection || selection.operations.isEmpty() || selection.hasCoverageCombinations ||
-            layerEditOwner(layer) == null) return
-        if (selection.participatingOperations >= ProCompoundSelection.MAX_OPERATIONS) {
+            compoundSelection !== selection || layerEditOwner(layer) == null) return
+        val next = selection.invertStep()
+        if (next == null) {
             notice = "Undo a selection step before inverting."
             return
         }
         cancelGesture()
-        compoundSelection = ProCompoundSelection(
-            selection.operations + ProSelectionOperation.invertArtboard(afterRefinement = selection.refinement != null),
-            selection.refinement)
+        compoundSelection = next
     }
 
     fun beginPolygon(layer: ProLayer, selection: ProCompoundSelection) {
@@ -7948,8 +7946,7 @@ internal fun ProWorkspaceScreenContent(
                                         if (combined.operations.isNotEmpty()) {
                                             FlowRow(Modifier.fillMaxWidth()) {
                                                 TextButton(
-                                                    enabled = available && canEditLayer(selected) &&
-                                                        !combined.hasCoverageCombinations,
+                                                    enabled = available && canEditLayer(selected),
                                                     onClick = { invertCompoundSelection(active, combined) },
                                                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-selection-invert")
                                                 ) { Text("Invert selection") }

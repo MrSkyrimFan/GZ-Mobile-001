@@ -326,6 +326,102 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds() {
+        val suffix = UUID.randomUUID().toString()
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-overlap-source-$suffix.gif", "image/gif") { out ->
+            val fixture = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, fixture) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-overlap-output-$suffix.gif", "image/gif") {}
+        val name = "Overlap " + suffix.take(12)
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val caption = GifTimedCaption(UUID.randomUUID().toString(), "Hi", 30, 40, GifCaptionPlacement.TOP)
+            val original = VideoGifSource.document(context, source)
+                .copy(timedCaptions = GifTimedCaptions(listOf(caption)))
+            var latest = original
+            show(original, destination) { latest = it }
+            waitFrame(1)
+            val captionTab = hasText("Caption") and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(captionTab).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(captionTab).performScrollTo().performClick()
+            rule.onNodeWithTag("gif-add-timed-color-bar").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
+            rule.onNodeWithText("Top", substring = false).performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.20")
+            rule.onNodeWithTag("gif-key-tone-0-CYAN").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithText("Apply color bar").assertIsEnabled().performClick()
+            val authored = rule.runOnIdle { latest }
+            val track = requireNotNull(authored.timedCaptions)
+            assertTrue(track.hasOverlap)
+            assertEquals(caption, track.items.single { it.kind == GifTimedOverlayKind.TEXT })
+            assertTrue(GifStore.save(context, name, authored))
+            assertEquals(authored, requireNotNull(GifStore.loadNamed(context, name)).content)
+            val wire = org.json.JSONObject(GifStore.encode(authored))
+            assertEquals(17, wire.getInt("version"))
+            assertNull(GifStore.decode(wire.put("version", 16).toString()))
+            val legacy = authored.copy(timedCaptions =
+                GifTimedCaptions(track.items.filter { it.kind == GifTimedOverlayKind.COLOR_BAR }))
+            assertEquals(16, org.json.JSONObject(GifStore.encode(legacy)).getInt("version"))
+            assertEquals(legacy, GifStore.decode(GifStore.encode(legacy)))
+
+            exportGif()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            val bytes = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            val clip = requireNotNull(VideoGifSource.document(context, destination).video)
+            assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(clip))
+            assertEquals(600, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                fun sample(at: Int): Pair<Int, Int> {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(at)
+                    movie.draw(android.graphics.Canvas(frame), 0f, 0f)
+                    var textWhite = 0
+                    for (y in (frame.height * .08f).toInt() until (frame.height * .24f).toInt()) {
+                        for (x in (frame.width * .3f).toInt() until (frame.width * .7f).toInt()) {
+                            val color = frame.getPixel(x, y)
+                            if (Color.red(color) > 233 && Color.green(color) > 233 && Color.blue(color) > 233) textWhite++
+                        }
+                    }
+                    return frame.getPixel((frame.width * .16f).toInt(), (frame.height * .16f).toInt()) to textWhite
+                }
+                fun cyan(value: Int): Boolean =
+                    Color.red(value) in 119..167 && Color.green(value) >= 216 && Color.blue(value) >= 231
+
+                assertTrue(Color.red(sample(50).first) >= 231)
+                assertTrue(Color.blue(sample(150).first) >= 231)
+                val overlap = sample(350)
+                assertTrue("Bar must remain visible next to the text", cyan(overlap.first))
+                assertTrue("White caption must render above the cyan bar", overlap.second > 0)
+                val afterCaption = sample(450)
+                assertTrue("Ending the text must preserve the active bar", cyan(afterCaption.first))
+                assertEquals(0, afterCaption.second)
+                val afterBar = sample(550)
+                assertTrue(Color.red(afterBar.first) <= 24 && Color.blue(afterBar.first) >= 231)
+                assertEquals(0, afterBar.second)
+            } finally {
+                frame.recycle()
+            }
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            GifStore.deleteProject(context, name)
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)

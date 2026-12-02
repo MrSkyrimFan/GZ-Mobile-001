@@ -66,42 +66,67 @@ data class ProSelectionOperation(val mode: ProSelectionCombine, val shape: ProSe
     }
 }
 
-/** An ordered combination of two sampled grayscale coverages. */
-data class ProSelectionCoverageCombination(val mode: ProSelectionCombine, val operand: ProCompoundSelection) {
-    init {
-        require(mode.isSavedCombination && operand.operations.isNotEmpty() && !operand.hasCoverageCombinations)
-    }
+/** Operations over already sampled grayscale coverage. */
+sealed interface ProSelectionCoverageStep {
+    data object Invert : ProSelectionCoverageStep
+}
+
+data class ProSelectionCoverageCombination(
+    val mode: ProSelectionCombine, val operand: ProCompoundSelection
+) : ProSelectionCoverageStep {
+    init { require(mode.isSavedCombination && operand.operations.isNotEmpty()) }
 }
 
 /** Immutable ordered authoring recipe. An empty recipe selects none of the artboard. */
 class ProCompoundSelection(
     operations: List<ProSelectionOperation> = emptyList(),
     val refinement: ProAuthoredSelectionRefinement? = null,
-    coverageCombinations: List<ProSelectionCoverageCombination> = emptyList()
+    coverageSteps: List<ProSelectionCoverageStep> = emptyList()
 ) {
     init {
         require(operations.size <= MAX_OPERATIONS)
         require(refinement == null || operations.isNotEmpty())
-        require(coverageCombinations.size <= MAX_COVERAGE_COMBINATIONS)
-        if (coverageCombinations.isNotEmpty()) {
-            require(operations.isNotEmpty() && (refinement != null || coverageCombinations.first().operand.refinement != null))
+        require(coverageSteps.size <= MAX_COVERAGE_STEPS)
+        if (coverageSteps.isNotEmpty()) {
+            val first = requireNotNull(coverageSteps.first() as? ProSelectionCoverageCombination)
+            require(operations.isNotEmpty() && (refinement != null || first.operand.refinement != null ||
+                first.operand.hasCoverageCombinations))
         }
     }
 
     val operations: List<ProSelectionOperation> = Collections.unmodifiableList(ArrayList(operations))
-    val coverageCombinations: List<ProSelectionCoverageCombination> =
-        Collections.unmodifiableList(ArrayList(coverageCombinations))
-    internal val hasCoverageCombinations: Boolean get() = this.coverageCombinations.isNotEmpty()
+    val coverageSteps: List<ProSelectionCoverageStep> =
+        Collections.unmodifiableList(ArrayList(coverageSteps))
+    internal val hasCoverageCombinations: Boolean get() = this.coverageSteps.isNotEmpty()
+    internal val coverageDepth: Int = if (!hasCoverageCombinations) 0 else 1 +
+        (this.coverageSteps.maxOfOrNull { (it as? ProSelectionCoverageCombination)?.operand?.coverageDepth ?: 0 } ?: 0)
+    internal val hasExtendedCoverage: Boolean = this.coverageSteps.any {
+        it == ProSelectionCoverageStep.Invert ||
+            it is ProSelectionCoverageCombination && it.operand.hasCoverageCombinations
+    }
+    // Cancel adjacent inversions for rendering while retaining both authoring/undo steps.
+    private val sampledCoverageSteps: List<ProSelectionCoverageStep> = if (ProSelectionCoverageStep.Invert in this.coverageSteps) {
+        val steps = ArrayList<ProSelectionCoverageStep>(this.coverageSteps.size)
+        for (step in this.coverageSteps) {
+            if (step == ProSelectionCoverageStep.Invert && steps.lastOrNull() == step) steps.removeAt(steps.lastIndex)
+            else steps.add(step)
+        }
+        steps
+    } else this.coverageSteps
+    private val hasSampledCoverageInversion: Boolean = sampledCoverageSteps.any {
+        it == ProSelectionCoverageStep.Invert ||
+            it is ProSelectionCoverageCombination && it.operand.hasSampledCoverageInversion
+    }
     internal val participatingOperations: Int = this.operations.sumOf {
         1 + ((it.shape as? ProSelectionShape.Group)?.selection?.participatingOperations ?: 0)
-    } + this.coverageCombinations.sumOf { 1 + it.operand.participatingOperations }
+    } + this.coverageSteps.sumOf { 1 + ((it as? ProSelectionCoverageCombination)?.operand?.participatingOperations ?: 0) }
     internal val participatingLassoPoints: Int = this.operations.sumOf {
         when (val shape = it.shape) {
             is ProSelectionShape.Group -> shape.selection.participatingLassoPoints
             is ProSelectionShape.Lasso -> shape.points.size
             else -> 0
         }
-    } + this.coverageCombinations.sumOf { it.operand.participatingLassoPoints }
+    } + this.coverageSteps.sumOf { (it as? ProSelectionCoverageCombination)?.operand?.participatingLassoPoints ?: 0 }
     internal val hasGroups: Boolean = this.operations.any { it.shape is ProSelectionShape.Group }
     internal val canBeSavedOperand: Boolean
         get() = refinement == null && operations.isNotEmpty() && !hasGroups && !hasCoverageCombinations
@@ -113,6 +138,7 @@ class ProCompoundSelection(
         get() = if (refinedInversionStart < 0) operations else operations.subList(0, refinedInversionStart)
 
     init {
+        require(coverageDepth <= MAX_COVERAGE_DEPTH)
         require(participatingOperations <= MAX_OPERATIONS && participatingLassoPoints <= MAX_TOTAL_LASSO_POINTS)
         require(refinedInversionStart < 0 || (refinement != null && refinedInversionStart > 0 &&
             this.operations.subList(refinedInversionStart, this.operations.size)
@@ -122,11 +148,11 @@ class ProCompoundSelection(
     internal val hasInversion: Boolean get() = operations.any { it.mode == ProSelectionCombine.INVERT }
 
     private fun usesCoverageWith(operand: ProCompoundSelection): Boolean =
-        refinement != null || operand.refinement != null || hasCoverageCombinations
+        refinement != null || operand.refinement != null || hasCoverageCombinations || operand.hasCoverageCombinations
 
     internal fun acceptsSavedOperand(operand: ProCompoundSelection): Boolean =
         operations.isNotEmpty() && if (usesCoverageWith(operand)) {
-            operand.operations.isNotEmpty() && !operand.hasCoverageCombinations
+            operand.operations.isNotEmpty() && operand.coverageDepth < MAX_COVERAGE_DEPTH
         } else operand.canBeSavedOperand
 
     internal fun combineSaved(operand: ProCompoundSelection, mode: ProSelectionCombine): ProCompoundSelection? {
@@ -134,7 +160,7 @@ class ProCompoundSelection(
         return try {
             if (usesCoverageWith(operand)) {
                 ProCompoundSelection(operations, refinement,
-                    coverageCombinations + ProSelectionCoverageCombination(mode, operand))
+                    coverageSteps + ProSelectionCoverageCombination(mode, operand))
             } else {
                 val step = operand.operations.singleOrNull()
                 val shape = if (step != null &&
@@ -148,8 +174,18 @@ class ProCompoundSelection(
         }
     }
 
+    internal fun invertStep(): ProCompoundSelection? {
+        if (operations.isEmpty() || participatingOperations >= MAX_OPERATIONS) return null
+        if (hasCoverageCombinations) {
+            if (coverageSteps.size >= MAX_COVERAGE_STEPS) return null
+            return ProCompoundSelection(operations, refinement, coverageSteps + ProSelectionCoverageStep.Invert)
+        }
+        return ProCompoundSelection(
+            operations + ProSelectionOperation.invertArtboard(afterRefinement = refinement != null), refinement)
+    }
+
     internal fun undoStep(): ProCompoundSelection = when {
-        hasCoverageCombinations -> ProCompoundSelection(operations, refinement, coverageCombinations.dropLast(1))
+        hasCoverageCombinations -> ProCompoundSelection(operations, refinement, coverageSteps.dropLast(1))
         hasRefinedInversion -> ProCompoundSelection(operations.dropLast(1), refinement)
         refinement != null -> ProCompoundSelection(operations)
         else -> ProCompoundSelection(operations.dropLast(1))
@@ -158,15 +194,20 @@ class ProCompoundSelection(
     internal fun sampler(projection: ProSelectionProjection): ProCompoundSelectionSampler =
         ProCompoundSelectionSampler(this, projection)
 
-    private fun baseCoverageSampler(projection: ProSelectionProjection): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
-        val authored = refinement ?: return sampler(projection)::fill
-        return ProProjectedSelectionRefinement(this, authored, projection)::fill
+    internal fun coverageSampler(projection: ProSelectionProjection): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
+        val domain = if (hasSampledCoverageInversion) ProProjectedSelectionDomain(projection) else null
+        return coverageSampler(projection, domain)
     }
 
-    internal fun coverageSampler(projection: ProSelectionProjection): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
-        val base = baseCoverageSampler(projection)
-        if (!hasCoverageCombinations) return base
-        val stages = coverageCombinations.map { it.mode to it.operand.baseCoverageSampler(projection) }
+    private fun coverageSampler(
+        projection: ProSelectionProjection, domain: ProProjectedSelectionDomain?
+    ): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
+        val base = refinement?.let { ProProjectedSelectionRefinement(this, it, projection, domain)::fill }
+            ?: sampler(projection)::fill
+        if (sampledCoverageSteps.isEmpty()) return base
+        val operands = sampledCoverageSteps.map {
+            (it as? ProSelectionCoverageCombination)?.operand?.coverageSampler(projection, domain)
+        }
         var combined = ByteArray(0)
         var incoming = ByteArray(0)
         return { tile, output, checkActive ->
@@ -177,19 +218,20 @@ class ProCompoundSelection(
                 incoming = ByteArray(tile.size)
             }
             base(tile, combined, checkActive)
-            for ((mode, sample) in stages) {
-                sample(tile, incoming, checkActive)
-                for (index in 0 until tile.size) {
-                    val left = combined[index].toInt() and 255
-                    val right = incoming[index].toInt() and 255
-                    // These operations combine grayscale coverage, after the operand's authored
-                    // refinement and projection. Unrefined geometry still combines at subpixel resolution.
-                    combined[index] = when (mode) {
-                        ProSelectionCombine.ADD -> maxOf(left, right)
-                        ProSelectionCombine.SUBTRACT -> (left - right).coerceAtLeast(0)
-                        ProSelectionCombine.INTERSECT -> minOf(left, right)
-                        else -> error("Invalid coverage combination")
-                    }.toByte()
+            for ((index, step) in sampledCoverageSteps.withIndex()) {
+                when (step) {
+                    is ProSelectionCoverageCombination -> {
+                        requireNotNull(operands[index])(tile, incoming, checkActive)
+                        combineProjectedCoverage(tile, combined, incoming, step.mode)
+                    }
+                    ProSelectionCoverageStep.Invert -> {
+                        val artboard = requireNotNull(domain).coverage(tile, checkActive)
+                        for (offset in 0 until tile.size) {
+                            val bound = artboard[offset].toInt() and 255
+                            val selected = combined[offset].toInt() and 255
+                            combined[offset] = (bound - selected).coerceAtLeast(0).toByte()
+                        }
+                    }
                 }
             }
             checkActive()
@@ -198,19 +240,100 @@ class ProCompoundSelection(
     }
 
     override fun equals(other: Any?): Boolean = other is ProCompoundSelection &&
-        operations == other.operations && refinement == other.refinement && coverageCombinations == other.coverageCombinations
+        operations == other.operations && refinement == other.refinement && coverageSteps == other.coverageSteps
 
     override fun hashCode(): Int {
         val baseHash = 31 * operations.hashCode() + (refinement?.hashCode() ?: 0)
-        return if (hasCoverageCombinations) 31 * baseHash + coverageCombinations.hashCode() else baseHash
+        return if (hasCoverageCombinations) 31 * baseHash + coverageSteps.hashCode() else baseHash
     }
 
     companion object {
         const val MAX_OPERATIONS = 32
-        const val MAX_COVERAGE_COMBINATIONS = 4
+        const val MAX_COVERAGE_STEPS = 4
+        const val MAX_COVERAGE_DEPTH = 2
         const val MAX_LASSO_POINTS = 450
         const val MAX_TOTAL_LASSO_POINTS = 2_048
     }
+}
+
+private fun combineProjectedCoverage(
+    tile: ProSelectionTile, coverage: ByteArray, operand: ByteArray, mode: ProSelectionCombine
+) {
+    for (index in 0 until tile.size) {
+        val left = coverage[index].toInt() and 255
+        val right = operand[index].toInt() and 255
+        coverage[index] = when (mode) {
+            ProSelectionCombine.ADD -> maxOf(left, right)
+            ProSelectionCombine.SUBTRACT -> (left - right).coerceAtLeast(0)
+            ProSelectionCombine.INTERSECT -> minOf(left, right)
+            else -> error("Invalid coverage combination")
+        }.toByte()
+    }
+}
+
+internal const val PRO_SELECTION_SUBPIXELS = 8
+internal const val PRO_SELECTION_AREA_SAMPLES = PRO_SELECTION_SUBPIXELS * PRO_SELECTION_SUBPIXELS
+
+private fun selectionSpanBoundary(x: Double, firstSample: Double, columnCount: Int): Int =
+    (ceil(x * PRO_SELECTION_SUBPIXELS - .5) - firstSample).coerceIn(0.0, columnCount.toDouble()).toInt()
+
+/** Exact half-open geometric artboard footprint shared by the advanced expression's operands. */
+internal class ProProjectedSelectionDomain(projection: ProSelectionProjection) {
+    private val artboard = ProSelectionShape.Rectangle(0.0, 0.0, 1.0, 1.0).project(projection)
+    private val crossings = CrossingScratch()
+    private var prepared: ProSelectionTile? = null
+    private var alpha = ByteArray(0)
+    private var starts = IntArray(0)
+    private var ends = IntArray(0)
+
+    fun coverage(tile: ProSelectionTile, checkActive: () -> Unit): ByteArray {
+        if (prepared == tile) return alpha
+        prepared = null
+        val sampleRows = tile.height * PRO_SELECTION_SUBPIXELS
+        if (starts.size < sampleRows) {
+            starts = IntArray(sampleRows)
+            ends = IntArray(sampleRows)
+        } else {
+            starts.fill(0, toIndex = sampleRows)
+            ends.fill(0, toIndex = sampleRows)
+        }
+        if (alpha.size < tile.size) alpha = ByteArray(tile.size)
+        else alpha.fill(0, toIndex = tile.size)
+        val firstSample = tile.columnOffset.toDouble() * PRO_SELECTION_SUBPIXELS
+        val columns = tile.width * PRO_SELECTION_SUBPIXELS
+        for (row in 0 until tile.height) {
+            val globalRow = tile.rowOffset.toDouble() + row
+            for (subrow in 0 until PRO_SELECTION_SUBPIXELS) {
+                checkActive()
+                val sampleRow = row * PRO_SELECTION_SUBPIXELS + subrow
+                val y = globalRow + (subrow + .5) / PRO_SELECTION_SUBPIXELS
+                // The projected artboard is convex, so each subrow has at most one interval.
+                artboard.spans(y, crossings) { left, right ->
+                    val from = selectionSpanBoundary(left, firstSample, columns)
+                    val to = selectionSpanBoundary(right, firstSample, columns)
+                    starts[sampleRow] = from
+                    ends[sampleRow] = to
+                    if (from < to) {
+                        for (column in from / PRO_SELECTION_SUBPIXELS..(to - 1) / PRO_SELECTION_SUBPIXELS) {
+                            val first = column * PRO_SELECTION_SUBPIXELS
+                            val count = minOf(to, first + PRO_SELECTION_SUBPIXELS) - maxOf(from, first)
+                            val index = row * tile.width + column
+                            alpha[index] = (alpha[index] + count).toByte()
+                        }
+                    }
+                }
+            }
+        }
+        for (index in 0 until tile.size) {
+            alpha[index] = ((alpha[index] * 255 + PRO_SELECTION_AREA_SAMPLES / 2) / PRO_SELECTION_AREA_SAMPLES).toByte()
+        }
+        checkActive()
+        prepared = tile
+        return alpha
+    }
+
+    fun firstSample(sampleRow: Int): Int = starts[sampleRow]
+    fun pastLastSample(sampleRow: Int): Int = ends[sampleRow]
 }
 
 /**
@@ -233,6 +356,13 @@ internal data class ProSelectionProjection(
 
     fun projectX(x: Double, y: Double): Double = originX + x * xAxisX + y * yAxisX
     fun projectY(x: Double, y: Double): Double = originY + x * xAxisY + y * yAxisY
+
+    internal fun inverseCoefficients(): DoubleArray {
+        val determinant = xAxisX * yAxisY - yAxisX * xAxisY
+        require(determinant.isFinite() && determinant != 0.0)
+        return doubleArrayOf(yAxisY / determinant, -yAxisX / determinant,
+            -xAxisY / determinant, xAxisX / determinant).also { values -> require(values.all { it.isFinite() }) }
+    }
 
     companion object {
         const val MAX_AFFINE_MAGNITUDE = 1_000_000_000.0
@@ -330,8 +460,8 @@ internal class ProCompoundSelectionSampler internal constructor(
         val firstSample = tileLeft * SAMPLES
 
         fun spanFor(samples: LongArray): (Double, Double) -> Unit = { left, right ->
-            val first = (ceil(left * SAMPLES - .5) - firstSample).coerceIn(0.0, columns.toDouble()).toInt()
-            val pastLast = (ceil(right * SAMPLES - .5) - firstSample).coerceIn(0.0, columns.toDouble()).toInt()
+            val first = selectionSpanBoundary(left, firstSample, columns)
+            val pastLast = selectionSpanBoundary(right, firstSample, columns)
             markSamples(samples, first, pastLast)
         }
 
@@ -393,8 +523,8 @@ internal class ProCompoundSelectionSampler internal constructor(
     }
 
     private companion object {
-        const val SAMPLES = 8
-        const val AREA_SAMPLES = SAMPLES * SAMPLES
+        const val SAMPLES = PRO_SELECTION_SUBPIXELS
+        const val AREA_SAMPLES = PRO_SELECTION_AREA_SAMPLES
     }
 }
 

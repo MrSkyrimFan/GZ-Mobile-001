@@ -14,15 +14,22 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 
+internal data class NativeBatchFileIdentity(val device: Long, val inode: Long)
+
+internal fun nativeBatchFileIdentity(stat: StructStat): NativeBatchFileIdentity =
+    NativeBatchFileIdentity(stat.st_dev, stat.st_ino)
+
 /** The provider adapter must attest a newly created empty document before it allows a write. */
 internal interface RegularBatchDocuments {
     fun persistScope(tree: Uri)
     fun requireScope(tree: Uri)
     fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination
     fun write(target: RegularBatchExport.Destination): OutputStream
-    fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream =
+    fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream =
         throw IOException("This batch destination cannot protect a native original.")
     fun read(target: RegularBatchExport.Destination): InputStream
+    fun readNativeDelivery(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): InputStream =
+        throw IOException("This batch destination cannot distinguish native output from its original.")
 }
 
 internal class SafRegularBatchDocuments(private val resolver: ContentResolver) : RegularBatchDocuments {
@@ -97,19 +104,23 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
         return resolver.openOutputStream(uri, "wt") ?: throw IOException("The batch destination could not be opened.")
     }
 
-    override fun writeNativePng16(target: RegularBatchExport.Destination, original: StructStat): OutputStream {
+    override fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream {
         val uri = requireExactDestination(target)
         val info = documentInfo(uri)
         if (info.bytes != 0L || info.flags and Document.FLAG_SUPPORTS_WRITE == 0) {
             throw IOException("The new batch destination is no longer empty. It was left untouched.")
         }
-        return openEmptyNativePng16BatchDestination(resolver, uri, original)
+        return openEmptyNativePng16BatchDestination(resolver, uri, originals)
     }
 
     override fun read(target: RegularBatchExport.Destination): InputStream {
         val uri = requireExactDestination(target)
         return resolver.openInputStream(uri) ?: throw IOException("The batch destination could not be read back.")
     }
+
+    override fun readNativeDelivery(
+        target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+    ): InputStream = openDistinctNativeBatchReadback(resolver, requireExactDestination(target), originals)
 
     private fun requireExactDestination(target: RegularBatchExport.Destination): Uri {
         val tree = Uri.parse(target.scopeUri)
@@ -158,18 +169,12 @@ internal class SafRegularBatchDocuments(private val resolver: ContentResolver) :
 
 /** The same nontruncating descriptor is checked for aliases and used for the copy. */
 internal fun openEmptyNativePng16BatchDestination(
-    resolver: ContentResolver, uri: Uri, original: StructStat
+    resolver: ContentResolver, uri: Uri, originals: Set<NativeBatchFileIdentity>
 ): OutputStream {
     val writer = resolver.openFileDescriptor(uri, "rw")
         ?: throw IOException("The native batch destination could not be opened.")
     try {
-        val destination = Os.fstat(writer.fileDescriptor)
-        if (!OsConstants.S_ISREG(destination.st_mode)) {
-            throw IOException("Choose a regular destination document to protect the native original.")
-        }
-        if (destination.st_dev == original.st_dev && destination.st_ino == original.st_ino) {
-            throw IOException("The batch destination refers to the original. It was left untouched.")
-        }
+        val destination = requireDistinctNativeDestination(writer, originals)
         if (destination.st_size != 0L) {
             throw IOException("The batch destination is no longer empty. It was left untouched.")
         }
@@ -179,4 +184,32 @@ internal fun openEmptyNativePng16BatchDestination(
         try { writer.close() } catch (closeFailure: Throwable) { failure.addSuppressed(closeFailure) }
         throw failure
     }
+}
+
+/** Keep the checked read descriptor for the digest rather than asking the provider to reopen it. */
+internal fun openDistinctNativeBatchReadback(
+    resolver: ContentResolver, uri: Uri, originals: Set<NativeBatchFileIdentity>
+): InputStream {
+    val reader = resolver.openFileDescriptor(uri, "r")
+        ?: throw IOException("The native batch destination could not be read back.")
+    try {
+        requireDistinctNativeDestination(reader, originals)
+        return ParcelFileDescriptor.AutoCloseInputStream(reader)
+    } catch (failure: Throwable) {
+        try { reader.close() } catch (closeFailure: Throwable) { failure.addSuppressed(closeFailure) }
+        throw failure
+    }
+}
+
+private fun requireDistinctNativeDestination(
+    descriptor: ParcelFileDescriptor, originals: Set<NativeBatchFileIdentity>
+): StructStat {
+    val destination = Os.fstat(descriptor.fileDescriptor)
+    if (!OsConstants.S_ISREG(destination.st_mode)) {
+        throw IOException("Choose a regular destination document to protect the native original.")
+    }
+    if (nativeBatchFileIdentity(destination) in originals) {
+        throw IOException("The batch destination refers to the original. It was left untouched.")
+    }
+    return destination
 }
