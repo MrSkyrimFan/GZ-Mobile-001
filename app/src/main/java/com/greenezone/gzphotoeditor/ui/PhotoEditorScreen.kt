@@ -467,7 +467,8 @@ fun PhotoEditorScreen(
     recoverStandaloneRegular: Boolean = false,
     beforeNativeOpenPublication: suspend () -> Unit = {},
     restoredCollageChild: CollageChildPhotoState? = null,
-    onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null
+    onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null,
+    registerCollageChildCloseCheck: ((((String, Long) -> Boolean)?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -653,6 +654,21 @@ fun PhotoEditorScreen(
     var selectedProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var savedLooks by remember { mutableStateOf(SavedLooks.load(context)) }
     var savedProjects by remember { mutableStateOf(emptyList<SavedPhotoProjectMetadata>()) }
+
+    if (registerCollageChildCloseCheck != null) {
+        val canClose = remember(photoExport) {
+            { ownerId: String, settledRevision: Long ->
+                photoOwnerId == ownerId && contentRevision == settledRevision &&
+                    !busy && !photoExport.inProgress.value && !painting && !liveGesture &&
+                    gestureStart == null && pendingDeparture == null && !showTileExit &&
+                    !showTextDialog && !showSaveProject && !showSaveLook
+            }
+        }
+        DisposableEffect(registerCollageChildCloseCheck, canClose) {
+            registerCollageChildCloseCheck(canClose)
+            onDispose { registerCollageChildCloseCheck(null) }
+        }
+    }
 
     fun cancelDraft(): Boolean {
         val start = gestureStart ?: return false
