@@ -1,0 +1,83 @@
+name: Inspect the 500 bundled offline stickers
+on:
+  push:
+    branches: ["diag/prevideo-r16-sticker-visual-review"]
+
+permissions:
+  contents: read
+
+jobs:
+  review-artwork:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install the image reader
+        run: python -m pip install --disable-pip-version-check Pillow==11.3.0
+      - name: Verify and display the exact shipped artwork
+        run: |
+          test "$(git rev-parse HEAD^)" = "303b77d651a11df5a243218c1007cf86121feb73"
+          git diff --exit-code HEAD^ HEAD -- app/src/main/assets/regular/stickers/
+          python - <<'PY'
+          import hashlib
+          import io
+          import json
+          from pathlib import Path
+          from PIL import Image, ImageDraw
+
+          assets = Path('app/src/main/assets')
+          manifest = json.loads((assets / 'regular/stickers/index-v1.json').read_text())
+          out = Path('artwork-review')
+          out.mkdir()
+          pack = (assets / manifest['asset']).read_bytes()
+          sha = lambda value: hashlib.sha256(value).hexdigest()
+          assert sha(pack) == manifest['sha256'] and len(pack) == manifest['bytes']
+          assert sha((assets / manifest['licenseAsset']).read_bytes()) == manifest['source']['licenseSha256']
+          entries = manifest['artwork']
+          assert len(entries) == manifest['count'] == 500
+          assert len({x['id'] for x in entries}) == len(entries)
+          pixels = set()
+          reviewed = []
+          cell, cell_height, columns, page_size = 128, 122, 8, 100
+          for i, x in enumerate(entries):
+              data = pack[x['offset']:x['offset'] + x['length']]
+              assert len(data) == x['length'] and sha(data) == x['sha256'], x['id']
+              with Image.open(io.BytesIO(data)) as decoded:
+                  assert decoded.format == 'PNG' and decoded.size == (x['width'], x['height']), x['id']
+                  image = decoded.convert('RGBA')
+              alpha = image.getchannel('A')
+              assert alpha.getbbox(), x['id']
+              digest = sha(image.tobytes())
+              assert digest not in pixels, x['id']
+              pixels.add(digest)
+              reviewed.append({'index': i + 1, 'id': x['id'], 'name': x['name'], 'rgbaSha256': digest, 'alphaBounds': alpha.getbbox()})
+              slot = i % page_size
+              if slot == 0:
+                  page = Image.new('RGB', (columns * cell, 48 + ((page_size + columns - 1)//columns) * cell_height), '#181c24')
+                  draw = ImageDraw.Draw(page)
+                  draw.text((12, 13), f'GZ Editor Pro   Offline sticker artwork   {i+1:03d}-{i+page_size:03d} / {len(entries)}', fill='#f8fafc')
+              col, row = slot % columns, slot // columns
+              left, top = col * cell + 14, 48 + row * cell_height
+              for cy in range(0, 96, 12):
+                  for cx in range(0, 96, 12):
+                      shade = '#dce3ec' if (cx//12 + cy//12)%2 == 0 else '#b2bed0'
+                      draw.rectangle((left+cx, top+cy, left+cx+11, top+cy+11), fill=shade)
+              image.thumbnail((92, 92), Image.Resampling.LANCZOS)
+              page.paste(image, (left + (96-image.width)//2, top + (96-image.height)//2), image)
+              label = x['name'].encode('ascii', 'replace').decode('ascii')[:14]
+              draw.text((col*cell+5, top+100), f'{i+1:03d} {label}', fill='#f8fafc')
+              if slot == page_size-1:
+                  page.save(out / f'sheet-{(i+1)//page_size}.png', optimize=True)
+          (out/'artwork-index.json').write_text(json.dumps({'source': manifest['source'], 'packSha256': manifest['sha256'], 'items': reviewed}, ensure_ascii=False), encoding='utf-8')
+          print(f'Accepted {len(reviewed)} exact PNGs with independent unique decoded RGBA fingerprints.')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: r16-exact-artwork-review
+          path: artwork-review/
+          if-no-files-found: error
