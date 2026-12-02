@@ -1,10 +1,15 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ContentProvider
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.database.Cursor
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import android.system.Os
 import androidx.activity.result.ActivityResult
@@ -31,9 +36,11 @@ import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
@@ -161,6 +168,76 @@ class AndroidRegularPrecisionExportTest {
                 assertKnownOutput(fixture.read(albumOutput), renderingIntent = 0)
                 assertArrayEquals(sourceBytes, fixture.read(source))
                 assertNull(fixture.journal.read(ExportWorkspace.PHOTO))
+            }
+        }
+    }
+
+    @Test fun assignedExportRefusesDestinationWhenItsSourceUriRebindsToTheWriter() = runBlocking {
+        Fixture(context).use { fixture ->
+            val original = fixturePng(tagged = false)
+            val replacement = fixturePng(firstRed = 32_769, tagged = false)
+            assertEquals(original.size, replacement.size)
+            assertFalse(original.contentEquals(replacement))
+            val oldFile = fixture.localFile("old.png", original)
+            val newFile = fixture.localFile("replacement.png", replacement)
+            val freshFile = fixture.localFile("fresh.png", SENTINEL)
+            val provider = RebindingPngProvider(oldFile, newFile, freshFile)
+            assertNotEquals(Os.stat(oldFile.path).st_ino, Os.stat(newFile.path).st_ino)
+            val exportContext = object : ContextWrapper(context) {
+                override fun getContentResolver(): ContentResolver = provider.resolver
+            }
+            val assignment = RegularPrecisionSource.openForPicker(original.inputStream()) as
+                RegularPrecisionSource.OpenResult.AssignmentRequired
+            val proof = assignment.assign(RegularWorkingProfile.SRGB)
+            val nativeOwner = UUID.randomUUID().toString()
+
+            fixture.controller(exportContext = exportContext).use { live ->
+                val picking = withContext(Dispatchers.Main) {
+                    live.controller.requestPrecision(provider.source, proof, exposure, nativeOwnerId = nativeOwner)
+                    val pending = requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.PICKING, pending.phase)
+                    live.controller.onResult(pending, picked(provider.alias))
+                    pending
+                }
+                val outcome = live.await("Export failed:", "Saved ")
+                assertTrue(outcome, outcome.startsWith("Export failed:"))
+                assertEquals(listOf(oldFile, newFile), provider.sourceReads.toList())
+                assertEquals(listOf(provider.alias), provider.writers.toList())
+
+                val failed = requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                assertEquals(PendingExportPhase.RETRY, failed.phase)
+                assertEquals(picking.id, failed.id)
+                assertEquals(provider.alias.toString(), failed.destination)
+                assertEquals(picking.recipe, failed.recipe)
+                assertEquals(nativeOwner, failed.nativeOwnerId)
+                assertEquals(proof, PhotoExportRequest.decode(failed)?.precision)
+                assertArrayEquals(original, oldFile.readBytes())
+                assertArrayEquals(replacement, newFile.readBytes())
+                assertArrayEquals(replacement, requireNotNull(provider.resolver.openInputStream(provider.alias)).use {
+                    it.readBytes()
+                })
+                assertArrayEquals(SENTINEL, freshFile.readBytes())
+
+                val retry = withContext(Dispatchers.Main) {
+                    live.controller.retry(failed)
+                    val next = requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                    assertNotEquals(picking.id, next.id)
+                    assertEquals(picking.recipe, next.recipe)
+                    live.controller.onResult(next, picked(provider.fresh))
+                    next
+                }
+                val retryOutcome = live.await("Export failed:", "Saved ")
+                assertTrue(retryOutcome, retryOutcome.contains("source no longer matches"))
+                val retained = requireNotNull(fixture.journal.read(ExportWorkspace.PHOTO))
+                assertEquals(retry.id, retained.id)
+                assertEquals(PendingExportPhase.RETRY, retained.phase)
+                assertEquals(picking.recipe, retained.recipe)
+                assertEquals(nativeOwner, retained.nativeOwnerId)
+                assertEquals(listOf(oldFile, newFile, newFile), provider.sourceReads.toList())
+                assertEquals(listOf(provider.alias), provider.writers.toList())
+                assertArrayEquals(original, oldFile.readBytes())
+                assertArrayEquals(replacement, newFile.readBytes())
+                assertArrayEquals(SENTINEL, freshFile.readBytes())
             }
         }
     }
@@ -298,9 +375,14 @@ class AndroidRegularPrecisionExportTest {
         private val stages = mutableListOf<File>()
         val journal = PendingExportJournal(root)
 
-        suspend fun controller(restorePending: Boolean = false): Owner = withContext(Dispatchers.Main) {
-            Owner(context, PendingExportJournal(root), restorePending)
+        suspend fun controller(
+            restorePending: Boolean = false,
+            exportContext: Context = context
+        ): Owner = withContext(Dispatchers.Main) {
+            Owner(exportContext, PendingExportJournal(root), restorePending)
         }
+
+        fun localFile(name: String, bytes: ByteArray): File = File(root, name).apply { writeBytes(bytes) }
 
         fun create(role: String, bytes: ByteArray): Uri {
             val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
@@ -334,14 +416,71 @@ class AndroidRegularPrecisionExportTest {
         }
     }
 
+    private class RebindingPngProvider(
+        private val original: File,
+        private val replacement: File,
+        private val freshFile: File
+    ) : ContentProvider() {
+        val source: Uri = Uri.parse("content://gz-precision-rebind/source.png")
+        val alias: Uri = Uri.parse("content://gz-precision-rebind/alias.png")
+        val fresh: Uri = Uri.parse("content://gz-precision-rebind/fresh.png")
+        val sourceReads = CopyOnWriteArrayList<File>()
+        val writers = CopyOnWriteArrayList<Uri>()
+        val resolver: ContentResolver = ContentResolver.wrap(this)
+        @Volatile private var sourceFile = original
+
+        override fun onCreate() = true
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            val file = when (uri) {
+                source -> {
+                    if (mode != "r") throw FileNotFoundException("The source must be opened for reading")
+                    sourceFile.also { sourceReads += it }
+                }
+                alias -> {
+                    if (mode == "rw") {
+                        // The encoder has decoded the old inode. Return a writer for the newly bound original.
+                        sourceFile = replacement
+                        writers += uri
+                    }
+                    replacement
+                }
+                fresh -> {
+                    if (mode == "rw") writers += uri
+                    freshFile
+                }
+                else -> throw FileNotFoundException("Unknown PNG fixture URI")
+            }
+            val access = when (mode) {
+                "r" -> ParcelFileDescriptor.MODE_READ_ONLY
+                "rw" -> ParcelFileDescriptor.MODE_READ_WRITE
+                else -> throw FileNotFoundException("Unexpected PNG fixture mode $mode")
+            }
+            return ParcelFileDescriptor.open(file, access)
+        }
+
+        override fun getType(uri: Uri): String = "image/png"
+
+        override fun query(
+            uri: Uri, projection: Array<out String>?, selection: String?,
+            selectionArgs: Array<out String>?, sortOrder: String?
+        ): Cursor? = null
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = throw UnsupportedOperationException()
+        override fun update(uri: Uri, values: ContentValues?, selection: String?,
+            selectionArgs: Array<out String>?): Int = throw UnsupportedOperationException()
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+            throw UnsupportedOperationException()
+    }
+
     private class Owner(context: Context, journal: PendingExportJournal, restorePending: Boolean) : Closeable {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private val reports = Channel<String>(Channel.UNLIMITED)
         val controller = PhotoExportController(context, scope, journal, restorePending) { reports.trySend(it) }
 
-        suspend fun await(prefix: String): String = withTimeout(15_000) {
+        suspend fun await(vararg prefixes: String): String = withTimeout(15_000) {
             var report: String
-            do { report = reports.receive() } while (!report.startsWith(prefix))
+            do { report = reports.receive() } while (prefixes.none { report.startsWith(it) })
             report
         }
 
