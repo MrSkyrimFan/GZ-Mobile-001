@@ -885,7 +885,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     requireNotNull(runner(fixture.storage).active()).job
                 }
 
-                assertEquals("The batch destination is no longer empty. It was left untouched.", refusal.get())
+                assertEquals("The batch destination refers to the original. It was left untouched.", refusal.get())
                 for (index in sources.indices) assertArrayEquals(originals[index], fixture.read(sourceUris[index]))
                 assertEquals(0, fixture.read(outputUris[0]).size)
                 val frozen = itemIds.map { id -> paused.items.single { it.id == id } }
