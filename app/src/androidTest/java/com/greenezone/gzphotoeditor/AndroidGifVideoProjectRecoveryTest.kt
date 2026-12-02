@@ -44,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifVideoFrameHold
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
@@ -234,6 +235,7 @@ class AndroidGifVideoProjectRecoveryTest {
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
         val name = "Remembered animation"
+        var originalNamed: NamedProject<GifDocument>? = null
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -294,7 +296,7 @@ class AndroidGifVideoProjectRecoveryTest {
                 val digest = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())
                 val named = opened.copy(video = requireNotNull(opened.video).copy(fingerprint = digest))
                 assertTrue(GifStore.save(storage, name, named))
-                val stored = requireNotNull(GifStore.loadNamed(storage, name))
+                val stored = requireNotNull(GifStore.loadNamed(storage, name)).also { originalNamed = it }
 
                 option("Open project…")
                 waitText(name)
@@ -338,7 +340,8 @@ class AndroidGifVideoProjectRecoveryTest {
 
                 if (phase == "seed") {
                     val version = requireNotNull(recovery.read(storage).version)
-                    val receipt = listOf(Process.myPid().toString(), version, digest.sha256, stored.project.version)
+                    val receipt = listOf(Process.myPid().toString(), version, digest.sha256,
+                        stored.project.id, stored.project.version)
                     marker.outputStream().use { file ->
                         file.write(receipt.joinToString("\n").toByteArray(Charsets.UTF_8))
                         file.fd.sync()
@@ -350,6 +353,7 @@ class AndroidGifVideoProjectRecoveryTest {
             }
             val newUri = finalUri.toString()
             val stored = requireNotNull(GifStore.loadNamed(storage, name))
+            originalNamed?.let { assertEquals(it, stored) }
             val bytes = replacement.readBytes()
             val namedProof = requireNotNull(stored.content.video?.fingerprint)
             assertEquals(namedProof.sha256, NamedProjectIdentity.version(bytes))
@@ -361,7 +365,8 @@ class AndroidGifVideoProjectRecoveryTest {
                     assertNotEquals(it[0].toInt(), Process.myPid())
                     assertEquals(it[1], recovery.read(storage).version)
                     assertEquals(it[2], namedProof.sha256)
-                    assertEquals(it[3], stored.project.version)
+                    assertEquals(it[3], stored.project.id)
+                    assertEquals(it[4], stored.project.version)
                 }
             } else null
             option("Recover GIF project…")
