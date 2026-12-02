@@ -94,6 +94,18 @@ class RegularBatchExportTest {
         assertEquals(200, opened.items.flatMap { it.outputs }.map { it.plan.fileName }.toSet().size)
         assertEquals(EditDocument(grade = Grade(exposure = .99f)), opened.items.last().document())
         assertArrayEquals(encoded.bytes, wire(opened).bytes)
+
+        val sharedRecipe = job.items.first().recipe
+        val withSharedRecipe = job.items.toMutableList().apply {
+            this[1] = this[1].copy(recipe = sharedRecipe)
+        }
+        val shared = RegularBatchExport.adopt(job.snapshot.copy(items = withSharedRecipe))
+        assertEquals(List(2) { sharedRecipe }, shared.items.take(2).map { it.recipe })
+        withSharedRecipe[2] = withSharedRecipe[2].copy(recipe = sharedRecipe + "\n")
+        val invalid = assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.adopt(job.snapshot.copy(items = withSharedRecipe))
+        }
+        assertEquals("Invalid or noncanonical frozen edit recipe.", invalid.message)
     }
 
     @Test fun interruptionNeverReissuesACompletedOrAmbiguousProviderWrite() {

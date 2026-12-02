@@ -7,6 +7,8 @@ import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
@@ -22,6 +24,7 @@ internal object GifRootRecoveryStore {
     private const val FILE_NAME = "gz_gif_last_root"
     private const val MAX_BYTES = 12_000_000L
     private const val MAX_HISTORY = 30
+    private const val MAX_PHOTO_RELINKS = (2 + 2 * MAX_HISTORY) * GifMath.MAX_FRAMES
     private const val MAX_IDENTITIES = 1 + 4 * MAX_HISTORY
     private const val MAX_RECIPES = 1 + 2 * MAX_IDENTITIES + 2 * MAX_HISTORY
     private const val MAX_SOURCES = 240
@@ -168,8 +171,9 @@ internal object GifRootRecoveryStore {
             output[key] = prior ?: expected
             require(output.size <= MAX_SOURCES)
         }
-        for ((owner, document) in documents(capture)) {
-            val video = capture.session.identities.getValue(owner).readable(document).video
+        for ((owner, declared) in documents(capture)) {
+            val document = capture.session.identities.getValue(owner).readable(declared)
+            val video = document.video
             if (video != null) {
                 add(owner, video.uri, video.fingerprint?.let { Fingerprint(it.bytes, it.sha256) })
             } else {
@@ -267,7 +271,11 @@ internal object GifRootRecoveryStore {
             }
         }
         val storedIdentities = s.identities.values + (s.history.undo + s.history.redo).mapNotNull { it.identity }
-        val version = if (storedIdentities.any { it.videoRelink != null }) 2 else 1
+        val version = when {
+            storedIdentities.any { it.photoRelinks.isNotEmpty() } -> 3
+            storedIdentities.any { it.videoRelink != null } -> 2
+            else -> 1
+        }
         val root = JSONObject().put("version", version).put("revision", capture.revision)
             .put("active", recipe(capture.document)).put("owner", identity(checkNotNull(s.identity)))
             .put("route", checkNotNull(s.route).name).put("tool", s.photoTool.name).put("photo", s.photoIndex)
@@ -288,6 +296,16 @@ internal object GifRootRecoveryStore {
                 item.put("videoRelink", JSONObject().put("uri", binding.uri)
                     .put("sha256", binding.fingerprint.sha256).put("bytes", binding.fingerprint.bytes)
                     .put("gif", binding.isGif).put("replaced", JSONArray(binding.replaced.sorted())))
+            }
+            if (value.photoRelinks.isNotEmpty()) {
+                item.put("photoRelinks", JSONArray().apply {
+                    for ((frame, binding) in value.photoRelinks.toSortedMap()) {
+                        put(JSONObject().put("frame", frame).put("uri", binding.uri)
+                            .put("sha256", binding.source.sha256).put("bytes", binding.source.bytes)
+                            .put("width", binding.source.size.width).put("height", binding.source.size.height)
+                            .put("replaced", JSONArray(binding.replaced.sorted())))
+                    }
+                })
             }
             identityTable.put(item)
         }
@@ -316,10 +334,18 @@ internal object GifRootRecoveryStore {
         return bytes
     }
 
+    private fun decodeRelinkUris(value: JSONObject): Set<String> {
+        val replaced = value.getJSONArray("replaced")
+        require(replaced.length() in 1..64)
+        val uris = List(replaced.length()) { replaced.getString(it) }.toSet()
+        require(uris.size == replaced.length())
+        return uris
+    }
+
     private fun decode(bytes: ByteArray): Snapshot? {
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
         val version = root.getInt("version")
-        if (version !in 1..2) return null
+        if (version !in 1..3) return null
         if (root.has("retired")) {
             return if (version == 1 && root.length() == 2 && validId(root.getString("retired"))) Snapshot(null, null) else null
         }
@@ -335,20 +361,31 @@ internal object GifRootRecoveryStore {
             val item = raw.getJSONObject(i)
             val name = item.optString("name")
             val binding = if (item.has("videoRelink")) {
-                if (version != 2) return null
+                if (version < 2) return null
                 val value = item.getJSONObject("videoRelink")
-                val replaced = value.getJSONArray("replaced")
-                if (replaced.length() !in 1..64) return null
-                val uris = List(replaced.length()) { replaced.getString(it) }.toSet()
-                if (uris.size != replaced.length()) return null
                 GifVideoRelink(value.getString("uri"),
                     GifVideoFingerprint(value.getString("sha256"), value.getLong("bytes")),
-                    value.getBoolean("gif"), uris)
+                    value.getBoolean("gif"), decodeRelinkUris(value))
             } else null
+            val photos = if (item.has("photoRelinks")) {
+                if (version < 3) return null
+                val array = item.getJSONArray("photoRelinks")
+                if (array.length() !in 1..MAX_PHOTO_RELINKS) return null
+                val entries = List(array.length()) { index ->
+                    val value = array.getJSONObject(index)
+                    val frame = value.getString("frame")
+                    if (!validId(frame)) return null
+                    val source = ProMaskSourceRef(value.getString("sha256"), value.getLong("bytes"),
+                        ProPixelSize(value.getInt("width"), value.getInt("height")))
+                    frame to GifPhotoRelink(value.getString("uri"), source, decodeRelinkUris(value))
+                }.toMap()
+                if (entries.size != array.length()) return null
+                entries
+            } else emptyMap()
             GifDocumentIdentity(item.getString("id"), recipes[item.getInt("entry")],
                 if (name.isEmpty()) null else NamedProjectRef(ProjectKind.GIF,
                     item.getString("project"), name, item.getString("version")),
-                if (name.isEmpty()) null else recipes[item.getInt("saved")], binding)
+                if (name.isEmpty()) null else recipes[item.getInt("saved")], binding, photos)
         }
         val owner = identities[root.getInt("owner")]
         val keys = root.getJSONArray("owners")

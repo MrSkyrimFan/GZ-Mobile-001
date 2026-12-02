@@ -190,7 +190,7 @@ internal object ProGroupMaskCodec {
         json: JSONObject, expectedGroupId: String? = null, allowRefinement: Boolean = false,
         allowPressure: Boolean = false, allowFlow: Boolean = false, allowPixelBase: Boolean = false,
         allowInversion: Boolean = false, allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
-        allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false
+        allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false, allowCoverageGrowShrink: Boolean = false
     ): ProGroupMask {
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val hasOperations = json.has("operations")
@@ -216,14 +216,14 @@ internal object ProGroupMaskCodec {
         val operations = if (hasOperations) json.field<JSONArray>("operations") else null
         ProMaskStrokeCodec.validateBudget(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow)
         operations?.let {
-            ProCompoundMaskCodec.validateOperationBudget(it, allowInversion, allowRefinedInversion, allowGroup, allowCoverage, allowExtendedCoverage, allowCoverageFeather)
+            ProCompoundMaskCodec.validateOperationBudget(it, allowInversion, allowRefinedInversion, allowGroup, allowCoverage, allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink)
         }
         val pixelBase = if (hasPixelBase) pixelBaseRecord(json, metadata.artboard).let {
             ProGroupMaskPixelBase(it.left, it.top, ProImportedPixelMaskCodec.decodeAfterPreflight(it.plane, it.size))
         } else null
         return metadata.copy(
             selection = operations?.let {
-                ProCompoundMaskCodec.decodeOperations(it, refinement, allowInversion, allowRefinedInversion, allowGroup, allowCoverage, allowExtendedCoverage, allowCoverageFeather)
+                ProCompoundMaskCodec.decodeOperations(it, refinement, allowInversion, allowRefinedInversion, allowGroup, allowCoverage, allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink)
             },
             coverage = ProMaskStrokeCodec.decode(strokes, strictFields = true, allowPressure = pressured, allowFlow = flow),
             pixelBase = pixelBase

@@ -1,6 +1,8 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -8,14 +10,21 @@ import android.net.Uri
 import android.os.Process
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -24,12 +33,17 @@ import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.ui.GifDocumentIdentity
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
+import com.greenezone.gzphotoeditor.ui.GifPhotoRelink
+import com.greenezone.gzphotoeditor.ui.GifProjectSnapshot
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifTool
+import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -223,6 +237,117 @@ class AndroidGifProjectRecoveryTest {
         }
     }
 
+    @Test fun relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-photo-relink-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val sourceRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(sourceRoot.mkdirs() || sourceRoot.isDirectory)
+        val media = Files.createTempDirectory(sourceRoot.toPath(), "gif-photo-relink-sources-").toFile()
+        val red = png(Color.RED)
+        val old = File(media, "original.png")
+        val sibling = File(media, "sibling.png")
+        val replacement = File(media, "replacement.png")
+        fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+        val replacementUri = uri(replacement)
+        val mounted = mutableStateOf(false)
+        val epoch = mutableIntStateOf(0)
+        val displayed = mutableStateOf(GifDocument())
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.OpenDocument)
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(replacementUri))
+                }
+            }
+        }
+
+        fun remount() = rule.runOnIdle {
+            displayed.value = GifDocument()
+            epoch.intValue++
+        }
+
+        Closeable {
+            try {
+                if (mounted.value) {
+                    rule.runOnIdle { mounted.value = false }
+                    rule.waitForIdle()
+                }
+            } finally {
+                Closeable { check(folder.deleteRecursively()) }.use { check(media.deleteRecursively()) }
+            }
+        }.use {
+            listOf(old, sibling, replacement).forEach { it.writeBytes(red) }
+            val original = ProMaskSourceRef(NamedProjectIdentity.version(red), red.size.toLong(), ProPixelSize(48, 48))
+            val first = GifPhotoFrame(UUID.randomUUID().toString(), uri(old).toString(), 270, original)
+            val second = GifPhotoFrame(UUID.randomUUID().toString(), uri(sibling).toString(), 510, original)
+            val track = GifPhotoTrack(listOf(first, second))
+            verifyRetainedRelinksBeyondActiveFrameLimit(storage, first, replacementUri.toString())
+            val name = "Two independent photos"
+            assertTrue(GifStore.save(storage, name, GifDocument(frames = track.frames.map { it.uri }, photoTrack = track)))
+            val named = requireNotNull(GifStore.loadNamed(storage, name))
+
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    val work = remember { mutableStateOf(GifDocument()) }
+                    val session = remember { mutableStateOf(GifWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides picker) {
+                        GifMakerScreenContent(work.value, {
+                            work.value = it
+                            displayed.value = it
+                        }, {}, {}, session.value, { session.value = it })
+                    }
+                }
+            }
+            rule.runOnIdle { mounted.value = true }
+            option("Open project…")
+            waitText(name)
+            tapVisible(name)
+            waitText("Photo 2")
+            tapVisible("Photo 1")
+            tapVisible("Later →")
+            rule.waitUntil(24_000) {
+                recovery.read(storage).draft?.capture?.document?.photoTrack?.frames == listOf(second, first)
+            }
+            assertTrue(old.delete())
+            tapVisible("Relink original photo…")
+            waitText("Original photo relinked. Frame timing is kept.")
+            val rebound = first.copy(uri = replacementUri.toString())
+            rule.waitUntil(24_000) {
+                recovery.read(storage).draft?.capture?.document?.photoTrack?.frames == listOf(second, rebound)
+            }
+            val snapshot = requireNotNull(recovery.read(storage).draft)
+            assertEquals(setOf(rebound.uri, second.uri), snapshot.sources.keys.map { it.uri }.toSet())
+            assertEquals(setOf(first.id), snapshot.capture.session.identity?.photoRelinks?.keys)
+            assertEquals(named, GifStore.loadNamed(storage, name))
+
+            remount()
+            option("Recover GIF project…")
+            rule.waitUntil(24_000) { displayed.value.photoTrack?.frames == listOf(second, rebound) }
+            tapVisible("Photo 2")
+            rule.waitUntil(24_000) {
+                rule.onAllNodesWithContentDescription("Animated GIF frame preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            val preview = rule.onNodeWithContentDescription("Animated GIF frame preview").captureToImage().asAndroidBitmap()
+            assertEquals(Color.RED, preview.getPixel(preview.width / 2, preview.height / 2))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(listOf(rebound, second), displayed.value.photoTrack?.frames) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(listOf(second, rebound), displayed.value.photoTrack?.frames) }
+            assertEquals(named, GifStore.loadNamed(storage, name))
+            assertArrayEquals(red, replacement.readBytes())
+
+            remount()
+            sibling.writeBytes(png(Color.BLUE))
+            option("Recover GIF project…")
+            waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
+            rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
+            assertEquals(named, GifStore.loadNamed(storage, name))
+        }
+    }
+
     @Test fun partialLegacyPhotoHistoryCanBeReadWithoutAdmittingPartialNamedSaves() {
         val legacy = GifDocument(frames = listOf("content://gz.example/one"))
         val exactBytes = GifStore.encodeRecovery(legacy)
@@ -243,6 +368,34 @@ class AndroidGifProjectRecoveryTest {
         assertNull(emptied.photoPlayback())
         assertNull(GifStore.decode(typedEmptyBytes))
         assertThrows(IllegalArgumentException::class.java) { GifStore.encode(emptied) }
+    }
+
+    private fun verifyRetainedRelinksBeyondActiveFrameLimit(
+        storage: Context, original: GifPhotoFrame, replacement: String
+    ) {
+        val carrier = File(storage.filesDir, "retained-relinks").also { check(it.mkdir()) }
+        val context = object : ContextWrapper(storage) { override fun getFilesDir() = carrier }
+        val frames = List(21) { original.copy(id = UUID.randomUUID().toString()) }
+        val source = requireNotNull(original.sourceIdentity)
+        val aliases = frames.associate { it.id to GifPhotoRelink(replacement, source, setOf(original.uri)) }
+        fun document(frames: List<GifPhotoFrame>) =
+            GifDocument(frames = frames.map { it.uri }, photoTrack = GifPhotoTrack(frames))
+        val entry = document(frames.take(20))
+        val history = document(frames.drop(1))
+        val owner = GifDocumentIdentity(entryDocument = entry, photoRelinks = aliases)
+        val route = GifWorkspaceRoute.PHOTOS
+        val head = owner.readable(entry)
+        val session = GifWorkspaceSession(route = route, identity = owner, identities = mapOf(owner.ownerId to owner),
+            history = GifUndoStack(undo = listOf(GifProjectSnapshot(history, null, route, owner))),
+            contentRevision = 1L)
+        val capture = GifRootRecoveryStore.Capture(head, session, 1L)
+        val draft = recovery.bind(context, capture, null) {}
+        assertEquals(1, draft.sources.size)
+        recovery.publish(context, recovery.read(context), draft) {}
+        val restored = requireNotNull(recovery.read(context).draft)
+        assertEquals(21, restored.capture.session.identity?.photoRelinks?.size)
+        assertEquals(capture, restored.capture)
+        recovery.verify(context, restored) {}
     }
 
     private fun png(color: Int): ByteArray {

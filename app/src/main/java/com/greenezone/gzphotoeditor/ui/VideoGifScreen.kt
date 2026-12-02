@@ -295,7 +295,7 @@ internal fun VideoGifScreenContent(
             return false
         }
         val baseline = custody.identity.baseline
-        custody.discardVideoRelink()
+        custody.discardSourceRelinks()
         history = GifUndoStack()
         applySnapshot(snapshot(baseline), 0)
         return true

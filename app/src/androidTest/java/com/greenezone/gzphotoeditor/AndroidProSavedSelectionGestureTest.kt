@@ -1136,8 +1136,8 @@ class AndroidProSavedSelectionGestureTest {
             fun applyFeather() {
                 press("open")
                 control("feather").assertIsSelected()
-                control("grow").assertDoesNotExist()
-                control("shrink").assertDoesNotExist()
+                control("grow").assertIsEnabled()
+                control("shrink").assertIsEnabled()
                 radius(1)
                 preview()
                 press("apply")
@@ -1171,7 +1171,7 @@ class AndroidProSavedSelectionGestureTest {
             val combined = requireNotNull(left.combineSaved(right, ProSelectionCombine.SUBTRACT))
             val feathered = saved.document.savedSelections.channels.last().selection
             assertEquals(combined, feathered.undoStep())
-            assertEquals(radiusOne, feathered.terminalCoverageFeather)
+            assertEquals(radiusOne, feathered.terminalCoverageRefinement)
 
             fun assertCurrentWire(document: ProDocument): String {
                 val wire = ProStore.encode(document)
@@ -1240,6 +1240,172 @@ class AndroidProSavedSelectionGestureTest {
             for (y in 0 until EDGE) for (x in 0 until EDGE) {
                 assertEquals("Feathered combination alpha at ($x,$y)", tent(x, y, ::difference),
                     Color.alpha(pixels[y * EDGE + x]))
+            }
+            assertArrayEquals(original, bytes(work.photo))
+        }
+
+    @Test fun growsAndShrinksComposedSavedChannelsThroughNamedReopen() =
+        withWork(useOwnedPngs = true) { work ->
+            val original = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val feather = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1)
+            fun recipe(start: Int, end: Int) = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(start / 64.0, .125, end / 64.0, .875))
+            ), feather)
+            val left = recipe(8, 32)
+            val right = recipe(32, 56)
+            val first = requireNotNull(ProSavedSelections().save(UUID.randomUUID().toString(), "Soft left", left))
+            val channels = requireNotNull(first.save(UUID.randomUUID().toString(), "Soft right", right))
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Sibling", visible = false).withNewLayerId(), size)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Grow and Shrink target").withNewLayerId(), size)
+            val baseline = ProDocument(listOf(sibling, target), background = ProBackground.TRANSPARENT,
+                canvasSize = size, savedSelections = channels)
+            val combined = requireNotNull(left.combineSaved(right, ProSelectionCombine.SUBTRACT))
+            val oldRecipe = requireNotNull(combined.refineCoverage(feather))
+            val oldProject = baseline.copy(savedSelections = requireNotNull(
+                channels.save(UUID.randomUUID().toString(), "Earlier feather", oldRecipe)))
+            val oldWire = ProStore.encode(oldProject)
+            assertEquals(88, JSONObject(oldWire).getInt("version"))
+            assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+            assertNull(ProStore.decode(JSONObject(oldWire).put("version", 89).toString()))
+            assertTrue(ProStore.save(work.context, work.project, baseline))
+
+            fun open(expected: ProDocument) {
+                val named = requireNotNull(ProStore.loadNamed(work.context, work.project))
+                assertEquals(expected, named.content.document)
+                option("Open project…")
+                tap(work.project, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == named.project
+                }
+                waitForCanvas()
+                rule.openProTool("Layers")
+                rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.openProTool("Select")
+            }
+            fun selectChannel(name: String) {
+                tap("Saved selections", scroll = true)
+                tapChannel(name)
+            }
+            fun control(id: String) = rule.onNodeWithTag("pro-selection-refinement-$id")
+            fun press(id: String) = control(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            fun author(kind: ProAuthoredSelectionStep, name: String): ProCompoundSelection {
+                val before = snapshot(work)
+                selectChannel("Soft left")
+                tap("Recall", scroll = true)
+                selectChannel("Soft right")
+                tap("Subtract from selection", scroll = true)
+                press("open")
+                press(kind.name.lowercase())
+                control(kind.name.lowercase()).assertIsSelected()
+                control("radius").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                waitText("Radius 1 px on the 64 × 64 artboard")
+                press("preview")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag("pro-selection-refinement-apply") and isEnabled())
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                press("apply")
+                waitText("Selection refined.")
+                val draft = snapshot(work)
+                assertEquals(before.document, draft.document)
+                assertEquals(before.session.history, draft.session.history)
+                tap("Saved selections", scroll = true)
+                tap("Save current selection", scroll = true)
+                enterNameAndSave(name)
+                rule.waitUntil(15_000) { work.document.value.savedSelections.channels.any { it.name == name } }
+                val saved = snapshot(work)
+                assertCheckpoint(before, saved)
+                val selection = saved.document.savedSelections.channels.last().selection
+                assertEquals(feather.copy(step = kind), selection.terminalCoverageRefinement)
+                assertEquals(combined, selection.undoStep())
+                tap("Back to selection", scroll = true)
+                return selection
+            }
+
+            open(baseline)
+            val grown = author(ProAuthoredSelectionStep.GROW, "Grown difference")
+            val shrunk = author(ProAuthoredSelectionStep.SHRINK, "Shrunk difference")
+            val saved = snapshot(work)
+            assertEquals(channels.channels, saved.document.savedSelections.channels.take(2))
+            fun assertCurrentWire(document: ProDocument): String {
+                val wire = ProStore.encode(document)
+                assertEquals(89, JSONObject(wire).getInt("version"))
+                assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+                assertNull(ProStore.decode(JSONObject(wire).put("version", 88).toString()))
+                return wire
+            }
+            val wire = assertCurrentWire(saved.document)
+            val wrongMarker = JSONObject(wire)
+            wrongMarker.getJSONObject("savedSelections").getJSONArray("channels").getJSONObject(2)
+                .getJSONArray("operations").getJSONObject(2).put("mode", "FEATHER_COVERAGE")
+            assertNull(ProStore.decode(wrongMarker.toString()))
+            val groupId = UUID.randomUUID().toString()
+            val group = ProLayerNode.Group(groupId, "Refined group",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))),
+                mask = ProGroupMask(UUID.randomUUID().toString(), groupId, size, selection = shrunk))
+            assertCurrentWire(baseline.copy(layerTree = ProLayerTree(
+                listOf(ProLayerNode.Layer(requireNotNull(sibling.layerId)), group))))
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            open(saved.document)
+
+            fun exportChannel(name: String, selection: ProCompoundSelection, chooseFormat: Boolean): IntArray {
+                val before = snapshot(work)
+                selectChannel(name)
+                tap("Recall", scroll = true)
+                press("open")
+                val step = requireNotNull(selection.terminalCoverageRefinement).step
+                control(step.name.lowercase()).assertIsSelected()
+                waitText("Radius 1 px on the 64 × 64 artboard")
+                tap("Back to selection", scroll = true)
+                tap("Apply linked mask", scroll = true)
+                rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask?.selection == selection }
+                val result = snapshot(work)
+                assertCheckpoint(before, result)
+                assertEquals(sibling, result.document.layers[0])
+                assertEquals(target, result.document.layers[1].copy(compoundMask = null))
+                assertEquals(saved.document.savedSelections, result.document.savedSelections)
+                assertCurrentWire(result.document.copy(savedSelections = channels))
+                requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+                return exportPng(work, chooseFormat)
+            }
+            val growPng = exportChannel("Grown difference", grown, chooseFormat = true)
+            rule.openProTool("Select")
+            val shrinkPng = exportChannel("Shrunk difference", shrunk, chooseFormat = false)
+            fun initial(x: Int, y: Int, columns: IntRange): Int {
+                if (x !in 0 until EDGE || y !in 0 until EDGE) return 0
+                var weight = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    if (x + dx in columns && y + dy in 8..55) {
+                        weight += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+                    }
+                }
+                return (weight * 255 + 8) / 16
+            }
+            fun difference(x: Int, y: Int): Int =
+                (initial(x, y, 8..31) - initial(x, y, 32..55)).coerceAtLeast(0)
+            assertEquals(127, Color.alpha(growPng[32 * EDGE + 32]))
+            assertEquals(127, Color.alpha(shrinkPng[32 * EDGE + 30]))
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                val cross = listOf(difference(x, y), difference(x - 1, y), difference(x + 1, y),
+                    difference(x, y - 1), difference(x, y + 1))
+                val index = y * EDGE + x
+                assertEquals("Grown composition alpha at ($x,$y)", cross.max(), Color.alpha(growPng[index]))
+                assertEquals("Shrunk composition alpha at ($x,$y)", cross.min(), Color.alpha(shrinkPng[index]))
             }
             assertArrayEquals(original, bytes(work.photo))
         }

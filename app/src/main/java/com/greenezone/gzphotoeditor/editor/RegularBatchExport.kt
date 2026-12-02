@@ -343,6 +343,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             val idSet = hashSetOf(snapshot.jobId)
             fun claim(id: UUID) = require(validId(id) && idSet.add(id)) { "Duplicate or invalid batch identity." }
             var recipeBytes = 0L
+            val validatedRecipes = HashMap<String, Boolean>()
             for (item in snapshot.items) {
                 checkActive()
                 claim(item.id)
@@ -358,14 +359,17 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 require(item.recipe.length in 1..RegularCatalog.MAX_RECIPE_CHARS)
                 recipeBytes += item.recipe.toByteArray(Charsets.UTF_8).size
                 require(recipeBytes <= MAX_RECIPE_BYTES)
-                val doc = EditDocumentCodec.decode(item.recipe)
-                require(doc != null && EditDocumentCodec.encodeBounded(doc) == item.recipe) {
-                    "Invalid or noncanonical frozen edit recipe."
+                val compatibleRecipe = validatedRecipes.getOrPut(item.recipe) {
+                    val doc = EditDocumentCodec.decode(item.recipe)
+                    require(doc != null && EditDocumentCodec.encodeBounded(doc) == item.recipe) {
+                        "Invalid or noncanonical frozen edit recipe."
+                    }
+                    !nativePrecision || doc.supportsPrecisionRecipe()
                 }
                 require(item.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
                 if (nativePrecision) {
                     val expectedOutputs = if (pairedNative) 2 else 1
-                    require(source.precisionIdentity() != null && doc.supportsPrecisionRecipe() &&
+                    require(source.precisionIdentity() != null && compatibleRecipe &&
                         item.outputs.size == expectedOutputs) {
                         "Choose the same compatible original-size outputs for each native photo."
                     }

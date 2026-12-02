@@ -84,6 +84,7 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
+import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -245,12 +246,24 @@ class AndroidRegularStickerRouteTest {
         }
     }
 
-    @Test fun customAlphaStickerAppliesOnlyToSelectedDuplicateTileAndExportsAfterNamedReopen() {
+    @Test fun customAlphaStickerAppliesOnlyToSelectedDuplicateTileAndExportsAfterNamedReopen() =
+        verifyCustomStickerOnSelectedDuplicateTile()
+
+    @Test fun customLosslessWebpAppliesOnlyToSelectedDuplicateTileAndExportsAfterNamedReopen() {
+        // Fixed 32 × 24 VP8L image matching the PNG fixture’s transparent margin and half-alpha red center.
+        val artwork = Base64.getDecoder().decode(
+            "UklGRigAAABXRUJQVlA4TBsAAAAvH8AFEA8Q8x8DGAwxDaF/aa9JENH/CaDXWw4A"
+        )
+        assertEquals("WEBPVP8L", artwork.decodeToString(8, 16))
+        verifyCustomStickerOnSelectedDuplicateTile(losslessWebp = artwork)
+    }
+
+    private fun verifyCustomStickerOnSelectedDuplicateTile(losslessWebp: ByteArray? = null) {
         Fixture(target).use { fixture ->
             val providerRoot = File(target.filesDir, "collage-package-sources-v1")
             check(providerRoot.mkdirs() || providerRoot.isDirectory)
             val providerFolder = Files.createTempDirectory(providerRoot.toPath(), "gz-collage-sticker-").toFile()
-            fun ownedPng(name: String, bytes: ByteArray): Uri {
+            fun ownedFile(name: String, bytes: ByteArray): Uri {
                 val file = File(providerFolder, name).apply { writeBytes(bytes) }
                 return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
             }
@@ -269,13 +282,14 @@ class AndroidRegularStickerRouteTest {
                 val strip = Color.rgb(18, 80, 200)
                 val ink = Color.argb(128, 255, 0, 0)
                 val originalBytes = png(64, 64) { _, y -> if (y >= 48) strip else Color.TRANSPARENT }
-                val artwork = png(32, 24) { x, y ->
+                val artwork = losslessWebp ?: png(32, 24) { x, y ->
                     if (x in 8..23 && y in 6..17) ink else Color.TRANSPARENT
                 }
-                val source = ownedPng("shared-source.png", originalBytes)
-                val submittedArt = ownedPng("custom-art.png", artwork)
+                val source = ownedFile("shared-source.png", originalBytes)
+                val submittedArt = ownedFile(if (losslessWebp == null) "custom-art.png" else "custom-art.webp", artwork)
+                if (losslessWebp != null) assertEquals("image/webp", target.contentResolver.getType(submittedArt))
                 val marker = byteArrayOf(11, 29, 47)
-                val destination = ownedPng("export.png", marker)
+                val destination = ownedFile("export.png", marker)
                 assertEquals(3, setOf(source, submittedArt, destination).size)
 
                 val sourceIdentity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
