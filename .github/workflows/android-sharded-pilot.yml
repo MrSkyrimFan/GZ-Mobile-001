@@ -1,0 +1,111 @@
+name: Isolate Android 15 background indexing on the exact signed diagnostic pair
+
+on:
+  push:
+    branches: ["diag/prevideo-api35-background-comparison"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: e75eaf6f041c857cf9fe243016c59bcadee9009a
+  EXPECTED_APPLICATION_TREE: 172839b9653ad723f5db94373eb1c5c76a3a5cd7
+  EXPECTED_SOURCE_WRAPPER: 6e221d4972035cfc8e70b93fe2b29e20f7d705c7
+  EXPECTED_APP_APK: e938f01046a33e41c59bf474e32cee461ddee6e7502d0131bd9560b0c78fca64
+  EXPECTED_TEST_APK: fafa93794245b09e6817d366755c89bc39c7609f57f4dfd71a8a95008f6f0700
+
+jobs:
+  exact-api35-comparison:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GZ_SHARD_API: "35"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+          run-id: 46952275320
+          github-token: ${{ github.token }}
+      - name: Verify the exact previously signed app and test APK bytes
+        run: |
+          bash -n .github/scripts/android-api35-background-comparison.sh
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+          grep -Fx "$EXPECTED_SOURCE_WRAPPER" pilot-input/pilot-checkout.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(printf '%s\n%s\n' "$EXPECTED_APP_APK" "$EXPECTED_TEST_APK")
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/pilot-checkout.txt pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the same three mounted routes with the indexing package disabled
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/android-api35-background-comparison.sh
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify exact precheck identities
+        run: |
+          python3 - <<'PY'
+          import os
+          import runpy
+          from pathlib import Path
+
+          expected = Path("pilot-input/precheck-methods.csv").read_text().strip().split(",")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          receipts = Path("pilot-receipts")
+          inputs = Path("pilot-input")
+          shard_api = os.environ["GZ_SHARD_API"]
+          expected_heap = "256m" if shard_api == "29" else "192m"
+          if (receipts / "api-level.txt").read_text().strip() != shard_api or (receipts / "heap.txt").read_text().strip() != expected_heap:
+              raise SystemExit("Precheck guest API and heap do not match.")
+          for witness in ("ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt"):
+              if (receipts / witness).read_text().strip() != "0":
+                  raise SystemExit("Precheck launcher or capture failed: " + witness)
+          for witness, other in (("pilot-checkout.txt", "pilot-checkout.txt"), ("application-tree.txt", "application-tree.txt")):
+              if (receipts / witness).read_text() != (inputs / other).read_text():
+                  raise SystemExit("Precheck exact source stamp differs: " + witness)
+          if [line.split()[0] for line in (receipts / "apks.sha256").read_text().splitlines()] != [line.split()[0] for line in (inputs / "apks.sha256").read_text().splitlines()]:
+              raise SystemExit("Precheck signed APK byte identities differ from the build.")
+          observed = inventory["read_reports"](Path("pilot-receipts/ordinary"), require_passed=True)
+          if len(expected) != 3 or set(observed) != set(expected):
+              raise SystemExit("Expected every exact affected method, with zero skips or failures.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-api35-background-comparison
+          path: pilot-receipts/
+          if-no-files-found: error
+
