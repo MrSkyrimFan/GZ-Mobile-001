@@ -154,6 +154,41 @@ internal object GifRootRecoveryStore {
         }
     }.distinct()
 
+    private fun recoveryIdentities(capture: Capture): Map<String, GifDocumentIdentity> {
+        val session = capture.session
+        val active = checkNotNull(session.identity)
+        return session.identities + (active.ownerId to active.keepingCurrentLocators(capture.document))
+    }
+
+    /** Resolve historical locators only after cold recovery has verified its originals. */
+    fun forMount(capture: Capture): Capture {
+        val session = capture.session
+        val identities = recoveryIdentities(capture)
+        if (identities.values.none { it.videoRelink != null || it.photoRelinks.isNotEmpty() }) return capture
+        val head = GifProjectSnapshot(capture.document, session.savedName, checkNotNull(session.route), session.identity,
+            capture.document.photoTrack?.frames?.getOrNull(session.photoIndex)?.id)
+
+        fun resolveStack(entries: List<GifProjectSnapshot>): List<GifProjectSnapshot> = buildList {
+            var nearest = head
+            for (entry in entries.asReversed()) {
+                val owner = identities.getValue(checkNotNull(entry.identity).ownerId)
+                val resolved = entry.copy(document = owner.readable(entry.document))
+                // The old locator is already replaced in the mounted history. Keep each authored edit.
+                val transportOnly = resolved.document != entry.document && resolved.document == nearest.document &&
+                    entry.route == nearest.route && entry.identity?.ownerId == nearest.identity?.ownerId &&
+                    entry.savedName == nearest.savedName && entry.selectedPhotoId == nearest.selectedPhotoId
+                if (!transportOnly) {
+                    add(resolved)
+                    nearest = resolved
+                }
+            }
+        }.asReversed()
+
+        val history = session.history
+        return capture.copy(session = session.copy(history =
+            GifUndoStack(resolveStack(history.undo), resolveStack(history.redo))))
+    }
+
     private fun requirements(capture: Capture): Map<SourceKey, Fingerprint> {
         val active = capture.document
         val currentVideo = active.video
@@ -171,8 +206,9 @@ internal object GifRootRecoveryStore {
             output[key] = prior ?: expected
             require(output.size <= MAX_SOURCES)
         }
+        val identities = recoveryIdentities(capture)
         for ((owner, declared) in documents(capture)) {
-            val document = capture.session.identities.getValue(owner).readable(declared)
+            val document = identities.getValue(owner).readable(declared)
             val video = document.video
             if (video != null) {
                 add(owner, video.uri, video.fingerprint?.let { Fingerprint(it.bytes, it.sha256) })
@@ -231,7 +267,6 @@ internal object GifRootRecoveryStore {
         require(s.photoIndex in 0..GifMath.MAX_FRAMES && s.videoSeek >= 0 && s.videoPosition >= 0)
         val active = checkNotNull(s.identity)
         require(s.identities[active.ownerId] == active && active.project?.name == s.savedName)
-        require(active.readable(capture.document) == capture.document)
         require(s.history.undo.size <= MAX_HISTORY && s.history.redo.size <= MAX_HISTORY)
         require(s.identities.size <= 1 + 2 * MAX_HISTORY)
         for ((id, owner) in s.identities) {

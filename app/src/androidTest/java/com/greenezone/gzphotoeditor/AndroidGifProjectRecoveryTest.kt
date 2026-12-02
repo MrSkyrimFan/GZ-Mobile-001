@@ -321,6 +321,8 @@ class AndroidGifProjectRecoveryTest {
             val snapshot = requireNotNull(recovery.read(storage).draft)
             assertEquals(setOf(rebound.uri, second.uri), snapshot.sources.keys.map { it.uri }.toSet())
             assertEquals(setOf(first.id), snapshot.capture.session.identity?.photoRelinks?.keys)
+            assertEquals(listOf(second, first),
+                snapshot.capture.session.history.undo.last().document.photoTrack?.frames)
             assertEquals(named, GifStore.loadNamed(storage, name))
 
             remount()

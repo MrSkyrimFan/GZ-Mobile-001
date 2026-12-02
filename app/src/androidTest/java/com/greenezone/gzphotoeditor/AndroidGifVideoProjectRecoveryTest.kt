@@ -293,7 +293,9 @@ class AndroidGifVideoProjectRecoveryTest {
                 } == true
             }
             val rebound = requireNotNull(recovery.read(storage).draft)
-            assertEquals(beforeRelink.session.history, rebound.capture.session.history)
+            val recordedUndo = rebound.capture.session.history.undo
+            assertEquals(beforeRelink.session.history.undo, recordedUndo.dropLast(1))
+            assertEquals(beforeRelink.document, recordedUndo.last().document)
             assertEquals(stored.content, rebound.capture.session.identity?.savedDocument)
             assertEquals(stored, GifStore.loadNamed(storage, name))
             assertEquals(listOf(newUri), rebound.sources.keys.map { it.uri })

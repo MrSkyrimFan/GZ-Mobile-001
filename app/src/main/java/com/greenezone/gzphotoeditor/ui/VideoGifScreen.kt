@@ -522,10 +522,8 @@ internal fun VideoGifScreenContent(
                 if (!custody.matches(request) || custody.current !== captured) return@launch
                 val next = source.copy(uri = uri.toString(), fingerprint = identity)
                 if (next != source) {
-                    if (relink) {
-                        custody.rebindVideo(next, history)
-                        onDocument(custody.current)
-                    } else commit(captured.copy(video = next), position)
+                    if (relink) custody.rebindVideo(next, history)
+                    commit(captured.copy(video = next), position)
                     persistVideoSession()
                 }
                 notice = if (relink) "Original source relinked. Timing and edits are kept."

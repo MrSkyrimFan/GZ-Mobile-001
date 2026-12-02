@@ -124,6 +124,18 @@ internal data class GifDocumentIdentity(
         val frames = track.frames.map { photoRelinks[it.id]?.resolve(it) ?: it }
         return if (frames == track.frames) document else document.withPhotoTrack(GifPhotoTrack(frames))
     }
+
+    fun keepingCurrentLocators(document: GifDocument): GifDocumentIdentity {
+        if (readable(document) == document) return this
+        val retainedPhotos = photoRelinks.toMutableMap()
+        document.photoTrack?.frames?.forEach { frame ->
+            val binding = retainedPhotos[frame.id]
+            if (binding != null && binding.resolve(frame) != frame) retainedPhotos.remove(frame.id)
+        }
+        val clip = document.video
+        val retainedVideo = videoRelink?.takeIf { clip == null || it.resolve(clip) == clip }
+        return copy(videoRelink = retainedVideo, photoRelinks = retainedPhotos)
+    }
 }
 
 internal data class GifPhotoRelink(
@@ -217,7 +229,7 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
         val next = snapshot.identity ?: GifDocumentIdentity(entryDocument = snapshot.document)
         identity = identities[next.ownerId] ?: next
         identities = identities + (identity.ownerId to identity)
-        record(identity.readable(snapshot.document))
+        record(snapshot.document)
     }
 
     fun rebindVideo(next: GifVideoClip, history: GifUndoStack<GifProjectSnapshot>) {
@@ -235,7 +247,6 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
         }
         identity = identity.copy(videoRelink = binding)
         identities = identities + (identity.ownerId to identity)
-        record(current.copy(video = next))
     }
 
     fun rebindPhoto(before: GifPhotoFrame, next: GifDocument, history: GifUndoStack<GifProjectSnapshot>) {
@@ -254,7 +265,6 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
             else existing + (before.id to GifPhotoRelink(newFrame.uri, original, previousUris))
         identity = identity.copy(photoRelinks = bindings)
         identities = identities + (identity.ownerId to identity)
-        record(next)
     }
 
     private fun retainedDocuments(history: GifUndoStack<GifProjectSnapshot>) =
@@ -262,16 +272,7 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
             (history.undo + history.redo).filter { it.identity?.ownerId == identity.ownerId }.map { it.document }
 
     fun discardSourceRelinks() {
-        val baseline = identity.baseline
-        if (identity.readable(baseline) == baseline) return
-        val retainedPhotos = identity.photoRelinks.toMutableMap()
-        baseline.photoTrack?.frames?.forEach { frame ->
-            val binding = retainedPhotos[frame.id]
-            if (binding != null && binding.resolve(frame) != frame) retainedPhotos.remove(frame.id)
-        }
-        val oldVideo = baseline.video
-        val retainedVideo = identity.videoRelink?.takeIf { oldVideo == null || it.resolve(oldVideo) == oldVideo }
-        identity = identity.copy(videoRelink = retainedVideo, photoRelinks = retainedPhotos)
+        identity = identity.keepingCurrentLocators(identity.baseline)
         identities = identities + (identity.ownerId to identity)
     }
 
@@ -501,7 +502,7 @@ internal fun GifMakerScreenContent(
     LaunchedEffect(recovery) { recovery.run() }
     key(generation) {
         GifMakerRouteContent(document, onDocument, onBack, onSwitch, session, onSession, recovery) { snapshot ->
-            val capture = checkNotNull(snapshot.draft).capture
+            val capture = GifRootRecoveryStore.forMount(checkNotNull(snapshot.draft).capture)
             recovery.attach(snapshot)
             onDocument(capture.document)
             onSession(capture.session)
@@ -826,11 +827,8 @@ private fun GifMakerRouteContent(
                     ?: error("The checked photo no longer matches this frame")
                 if (updated != track) {
                     val next = captured.withPhotoTrack(updated)
-                    if (photoId == null) commit(next)
-                    else {
-                        custody.rebindPhoto(frame, next, history)
-                        onDocument(custody.current)
-                    }
+                    if (photoId != null) custody.rebindPhoto(frame, next, history)
+                    commit(next)
                     persistPhotoSession()
                 }
                 notice = if (expected == null) "Original photo verified."
