@@ -325,13 +325,19 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
             val precisionFormat = snapshot.items.first().source.precisionFormat
             val nativePrecision = precisionFormat != null
-            val firstPlan = snapshot.items.first().outputs.firstOrNull()?.plan
-            val nativeTiff16Profile = firstPlan?.nativeTiff16Profile
+            val firstOutputs = snapshot.items.first().outputs
+            val pairedNative = nativePrecision && firstOutputs.size == 2
+            val firstPlan = firstOutputs.firstOrNull()?.plan
+            val nativeTiff16Profile = (if (pairedNative) firstOutputs[1].plan else firstPlan)?.nativeTiff16Profile
             require(nativeTiff16Profile == null || precisionFormat == RegularPrecisionFormat.PNG16) {
                 "Choose native PNG16 Catalog originals for 16-bit TIFF."
             }
-            val nativeFormat = if (nativeTiff16Profile == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
             val nativeDisplayP3 = nativePrecision && firstPlan?.displayP3Png == true
+            if (pairedNative) {
+                val pairedProfile = if (nativeDisplayP3) PrecisionTiff16.ColorSpace.DISPLAY_P3
+                    else PrecisionTiff16.ColorSpace.SRGB
+                require(nativeTiff16Profile == pairedProfile) { "Use the same output profile for PNG16 and TIFF16." }
+            }
             val sources = HashMap<UUID, RegularCatalog.SourceAsset>()
             val itemIndex = HashMap<UUID, FrozenItem>()
             val idSet = hashSetOf(snapshot.jobId)
@@ -358,8 +364,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 }
                 require(item.outputs.size in 1..MAX_OUTPUTS_PER_ITEM)
                 if (nativePrecision) {
-                    require(source.precisionIdentity() != null && doc.supportsPrecisionRecipe() && item.outputs.size == 1) {
-                        "Choose compatible native recipes and one original-size output per photo."
+                    val expectedOutputs = if (pairedNative) 2 else 1
+                    require(source.precisionIdentity() != null && doc.supportsPrecisionRecipe() &&
+                        item.outputs.size == expectedOutputs) {
+                        "Choose the same compatible original-size outputs for each native photo."
                     }
                 }
             }
@@ -375,7 +383,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 checkActive()
                 verifyOrigin(item, itemIndex)
                 val numberedStem = snapshot.numberedNames?.stem(index + 1)
-                val outputs = item.outputs.map { output ->
+                val outputs = item.outputs.mapIndexed { outputIndex, output ->
                     checkActive()
                     val plan = output.plan
                     claim(plan.id)
@@ -388,12 +396,14 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(!plan.displayP3Png || plan.settings.format == ImageExportFormat.PNG) {
                         "Display P3 batch output requires PNG."
                     }
-                    require(plan.nativePng16 == (nativePrecision && nativeTiff16Profile == null) &&
-                        plan.nativeTiff16Profile == nativeTiff16Profile && (!nativePrecision ||
+                    val tiffProfile = nativeTiff16Profile.takeIf { !pairedNative || outputIndex == 1 }
+                    val nativeFormat = if (tiffProfile == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
+                    require(plan.nativePng16 == (nativePrecision && tiffProfile == null) &&
+                        plan.nativeTiff16Profile == tiffProfile && (!nativePrecision ||
                         (plan.settings == ExportSettings(format = nativeFormat) &&
-                            plan.displayP3Png == nativeDisplayP3 && credit == null &&
+                            plan.displayP3Png == (tiffProfile == null && nativeDisplayP3) && credit == null &&
                             (precisionFormat != RegularPrecisionFormat.DNG || !plan.displayP3Png)))) {
-                        "Choose one compatible, original-size 16-bit output for typed Catalog photos."
+                        "Choose compatible original-size PNG16 or TIFF16 output for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {

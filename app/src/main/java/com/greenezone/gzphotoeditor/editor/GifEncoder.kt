@@ -172,10 +172,20 @@ object GifEncoder {
                     GifCaptionPlacement.CENTER -> .5f
                     GifCaptionPlacement.BOTTOM -> .84f
                 }
-                CreativeRaster.drawIntoCanvas(canvas, CreativeDocument(text = listOf(
-                    TextOverlay(content = timedCaption.caption.text, y = y, width = .9f,
-                        size = .075f, bold = true, outline = .14f, color = timedCaption.tone.color)
-                )), w, h, cancel)
+                when (timedCaption.caption.kind) {
+                    GifTimedOverlayKind.TEXT -> CreativeRaster.drawIntoCanvas(canvas,
+                        CreativeDocument(text = listOf(TextOverlay(content = timedCaption.caption.text,
+                            y = y, width = .9f, size = .075f, bold = true, outline = .14f,
+                            color = timedCaption.tone.color))), w, h, cancel)
+                    GifTimedOverlayKind.COLOR_BAR -> {
+                        cancel?.invoke()
+                        val center = y * h
+                        val halfHeight = (h * .045f).coerceAtLeast(.5f)
+                        canvas.drawRect(w * .125f, (center - halfHeight).coerceAtLeast(0f),
+                            w * .875f, (center + halfHeight).coerceAtMost(h.toFloat()),
+                            Paint().apply { color = timedCaption.tone.color })
+                    }
+                }
             }
             return target
         } catch (failed: Throwable) {

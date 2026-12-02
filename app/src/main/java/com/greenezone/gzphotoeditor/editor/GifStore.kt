@@ -13,6 +13,7 @@ object GifStore {
     private const val MAX_FILES = 12
     private const val MAX_BYTES = 2_400_000
     private const val SHARED_COLOR_TABLE_VERSION = 15
+    private const val TIMED_GRAPHIC_VERSION = 16
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -36,6 +37,8 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.timedCaptions?.items?.any { it.kind == GifTimedOverlayKind.COLOR_BAR } == true ->
+                    TIMED_GRAPHIC_VERSION
                 doc.encodingPalette.sharedTable -> SHARED_COLOR_TABLE_VERSION
                 doc.video?.hasFrameHolds == true -> 14
                 doc.timedCaptions?.items?.any { it.appearanceKeys != null } == true -> 13
@@ -86,6 +89,7 @@ object GifStore {
                         captions.put(JSONObject().put("id", caption.id).put("text", caption.text)
                             .put("start", caption.start).put("end", caption.end).put("placement", caption.placement.name)
                             .apply {
+                                if (caption.kind == GifTimedOverlayKind.COLOR_BAR) put("kind", caption.kind.name)
                                 caption.appearanceKeys?.let { keys ->
                                     put("appearanceKeys", JSONArray().also { values ->
                                         keys.items.forEach { key ->
@@ -137,7 +141,7 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..SHARED_COLOR_TABLE_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..TIMED_GRAPHIC_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -238,8 +242,13 @@ object GifStore {
                 }
                 GifTimedCaptions(List(entries.length()) { index ->
                     val entry = entries.getJSONObject(index)
+                    val kind = if (entry.has("kind")) {
+                        require(version >= TIMED_GRAPHIC_VERSION && entry.get("kind") == GifTimedOverlayKind.COLOR_BAR.name)
+                        GifTimedOverlayKind.COLOR_BAR
+                    } else GifTimedOverlayKind.TEXT
+                    val baseFields = if (kind == GifTimedOverlayKind.COLOR_BAR) 6 else 5
                     val keys = if (entry.has("appearanceKeys")) {
-                        require(version >= 13 && entry.length() == 6)
+                        require(version >= 13 && entry.length() == baseFields + 1)
                         val values = entry.getJSONArray("appearanceKeys")
                         require(values.length() in 1..GifCaptionAppearanceKeys.LIMIT)
                         GifCaptionAppearanceKeys(List(values.length()) { position ->
@@ -250,23 +259,25 @@ object GifStore {
                                 GifCaptionTone.valueOf(value.get("tone") as String))
                         })
                     } else {
-                        require(entry.length() == 5)
+                        require(entry.length() == baseFields)
                         null
                     }
                     GifTimedCaption(entry.get("id") as String, entry.get("text") as String,
                         tick(entry.get("start")), tick(entry.get("end")),
-                        GifCaptionPlacement.valueOf(entry.get("placement") as String), keys)
+                        GifCaptionPlacement.valueOf(entry.get("placement") as String), keys, kind)
                 })
             } else null
             val encodingPalette = if (version == 9 || (version >= 10 && obj.has("encodingPalette"))) {
                 val values = obj.getJSONObject("encodingPalette")
-                val sharedTable = version == SHARED_COLOR_TABLE_VERSION
+                val sharedTable = values.has("sharedTable")
                 require(values.length() == if (sharedTable) 3 else 2)
-                require(!sharedTable || values.get("sharedTable") == true)
+                require(!sharedTable || (version >= SHARED_COLOR_TABLE_VERSION && values.get("sharedTable") == true))
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
                     values.get("orderedDither") as Boolean, sharedTable = sharedTable)
             } else GifEncodingPalette.DEFAULT
             if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null
+            if (version == TIMED_GRAPHIC_VERSION &&
+                captions?.items?.any { it.kind == GifTimedOverlayKind.COLOR_BAR } != true) return null
             val document = GifDocument(
                 frames = list, delayMs = obj.optInt("delayMs", 350),
                 size = find(GifSize.entries.toTypedArray(), "size", GifSize.MEDIUM),

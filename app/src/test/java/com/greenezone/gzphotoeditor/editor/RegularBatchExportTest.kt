@@ -589,6 +589,66 @@ class RegularBatchExportTest {
         }
     }
 
+    @Test fun pairedNativeBatchFreezesOnePngAndOneTiffPerSourceWithoutReinterpretingOlderWire() {
+        val srgb = asset(10, "pair-srgb").copy(png16Srgb = RegularCatalog.Png16Srgb(3, 2))
+        val p3 = asset(20, "pair-p3").copy(sha256 = "d".repeat(64), byteLength = 590,
+            png16DisplayP3 = RegularCatalog.Png16DisplayP3(4, 5))
+        val dng = asset(30, "pair-dng").copy(bayerDng = RegularCatalog.BayerDng(3, 2))
+        val catalog = imported(imported(imported(RegularCatalog.empty(), srgb, 11, 12, EditDocument()),
+            p3, 21, 22, EditDocument(grade = Grade(exposure = -1f))), dng, 31, 32, EditDocument())
+        fun pair(base: Int, profile: PrecisionTiff16.ColorSpace): Selection {
+            val png = request(200 + base).copy(nativePng16 = true,
+                displayP3Png = profile == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+            val tiff = request(300 + base, format = ImageExportFormat.TIFF).copy(nativeTiff16Profile = profile)
+            return Selection(id(base + 1), 1, id(base + 2), listOf(png, tiff))
+        }
+        for (profile in PrecisionTiff16.ColorSpace.entries) {
+            val srgbPair = pair(10, profile)
+            val p3Pair = pair(20, profile)
+            val job = RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair))
+            assertEquals(listOf(srgb, p3), job.items.map { it.source })
+            for (item in job.items) {
+                val (png, tiff) = item.outputs.map { it.plan }
+                assertEquals("image/png", png.mime)
+                assertTrue(png.nativePng16)
+                assertEquals(profile == PrecisionTiff16.ColorSpace.DISPLAY_P3, png.displayP3Png)
+                assertEquals("image/tiff", tiff.mime)
+                assertEquals(profile, tiff.nativeTiff16Profile)
+                assertFalse(tiff.displayP3Png)
+            }
+            val staged = accepted(job.stage(job.revision, id(310),
+                stage(400).copy(pixelSize = RegularBatchExport.StagePixelSize(3, 2))))
+            val encoded = wire(staged)
+            assertEquals(12, encoded.bytes[5].toInt())
+            val decoded = RegularBatchExportCodec.read(encoded.bytes.inputStream(), encoded.identity).job
+            assertEquals(staged.snapshot, decoded.snapshot)
+            assertArrayEquals(encoded.bytes, wire(decoded).bytes)
+            for (oldVersion in 6..11) {
+                val body = encoded.bytes.copyOf(encoded.bytes.size - 32)
+                body[5] = oldVersion.toByte()
+                val resealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+                assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+                    RegularBatchExportCodec.read(resealed.inputStream())
+                }
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair.copy(outputs = srgbPair.outputs.reversed())))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                RegularBatchExport.freeze(id(100), catalog,
+                    listOf(srgbPair, p3Pair.copy(outputs = p3Pair.outputs.take(1))))
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                RegularBatchExport.freeze(id(100), catalog, listOf(pair(30, profile)))
+            }
+        }
+        val srgbPair = pair(10, PrecisionTiff16.ColorSpace.SRGB)
+        val wrongProfile = srgbPair.outputs[1].copy(nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair.copy(outputs = listOf(srgbPair.outputs[0], wrongProfile))))
+        }
+    }
+
     @Test fun boundedEncodedHeaderUsesPngCrcAndJpegMarkerFrame() {
         val dimensions = com.greenezone.gzphotoeditor.ui.RegularBatchImageHeader
         val ihdr = ByteBuffer.allocate(17).put("IHDR".encodeToByteArray()).putInt(14).putInt(5)

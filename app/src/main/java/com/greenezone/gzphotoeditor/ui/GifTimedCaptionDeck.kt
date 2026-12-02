@@ -33,6 +33,7 @@ import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
 import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
+import com.greenezone.gzphotoeditor.editor.GifTimedOverlayKind
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -49,7 +50,8 @@ private data class GifCaptionDraft(
     val start: String,
     val end: String,
     val placement: GifCaptionPlacement,
-    val keys: List<GifCaptionKeyDraft> = emptyList()
+    val keys: List<GifCaptionKeyDraft> = emptyList(),
+    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -64,17 +66,25 @@ internal fun GifTimedCaptionDeck(
 ) {
     var draft by remember(track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
     val items = track?.items.orEmpty()
-    TextButton(enabled = enabled && duration >= 2 && items.size < GifTimedCaptions.LIMIT, onClick = {
+    fun add(kind: GifTimedOverlayKind) {
         val end = duration.coerceAtMost(GifTimedCaption.MAX_TIME)
         val after = items.lastOrNull()?.end?.takeIf { it + 2 <= end } ?: 0L
         draft = GifCaptionDraft(UUID.randomUUID().toString(), "", seconds(after),
-            seconds((after + 100).coerceAtMost(end)), GifCaptionPlacement.BOTTOM)
-    }, modifier = Modifier.testTag("gif-add-timed-caption")) {
+            seconds((after + 100).coerceAtMost(end)), GifCaptionPlacement.BOTTOM, kind = kind)
+    }
+    val canAdd = enabled && duration >= 2 && items.size < GifTimedCaptions.LIMIT
+    TextButton(enabled = canAdd, onClick = { add(GifTimedOverlayKind.TEXT) },
+        modifier = Modifier.testTag("gif-add-timed-caption")) {
         Text("Add timed caption")
+    }
+    TextButton(enabled = canAdd, onClick = { add(GifTimedOverlayKind.COLOR_BAR) },
+        modifier = Modifier.testTag("gif-add-timed-color-bar")) {
+        Text("Add timed color bar")
     }
     for (item in items) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(item.text, maxLines = 1, modifier = Modifier.weight(1f))
+            val label = if (item.kind == GifTimedOverlayKind.COLOR_BAR) "Color bar" else item.text
+            Text(label, maxLines = 1, modifier = Modifier.weight(1f))
             TextButton(enabled = enabled && item.start < duration, onClick = { onInspect(item, null) }) {
                 Text("Preview")
             }
@@ -83,7 +93,7 @@ internal fun GifTimedCaptionDeck(
                     item.appearanceKeys?.items.orEmpty().map { appearance ->
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
                             appearance.placement, appearance.tone)
-                    })
+                    }, item.kind)
             }) { Text("Edit") }
         }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
@@ -100,6 +110,7 @@ internal fun GifTimedCaptionDeck(
         }
     }
     val current = draft ?: return
+    val isBar = current.kind == GifTimedOverlayKind.COLOR_BAR
     val start = runCatching { parseSeconds(current.start) }.getOrNull()
     val end = runCatching { parseSeconds(current.end) }.getOrNull()
     val keys = runCatching {
@@ -109,7 +120,7 @@ internal fun GifTimedCaptionDeck(
     }
     val cue = runCatching {
         GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
-            current.placement, keys.getOrThrow())
+            current.placement, keys.getOrThrow(), current.kind)
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
@@ -123,15 +134,22 @@ internal fun GifTimedCaptionDeck(
     val removing = items.any { it.id == current.id }
     AlertDialog(
         onDismissRequest = { draft = null },
-        title = { Text(if (removing) "Edit timed caption" else "Timed caption") },
+        title = { Text(when {
+            isBar && removing -> "Edit timed color bar"
+            isBar -> "Timed color bar"
+            removing -> "Edit timed caption"
+            else -> "Timed caption"
+        }) },
         text = {
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                OutlinedTextField(current.text, { draft = current.copy(text = it.take(GifTimedCaption.MAX_TEXT)) },
-                    modifier = Modifier.fillMaxWidth().testTag("gif-timed-caption-text"),
-                    singleLine = true, label = { Text("Caption text") })
+                if (!isBar) {
+                    OutlinedTextField(current.text, { draft = current.copy(text = it.take(GifTimedCaption.MAX_TEXT)) },
+                        modifier = Modifier.fillMaxWidth().testTag("gif-timed-caption-text"),
+                        singleLine = true, label = { Text("Caption text") })
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(current.start, { draft = current.copy(start = it.take(9)) },
                         modifier = Modifier.weight(1f).testTag("gif-timed-caption-start"),
@@ -173,7 +191,8 @@ internal fun GifTimedCaptionDeck(
                     }) { Text("Remove key ${index + 1}") }
                 }
                 if (current.keys.isNotEmpty() && (keys.isFailure || keyOffsets.any { it > length - 2 })) {
-                    Text("Set unique key times at least 0.02 seconds apart and inside the caption.",
+                    Text(if (isBar) "Set unique key times at least 0.02 seconds apart and inside the color bar range."
+                        else "Set unique key times at least 0.02 seconds apart and inside the caption.",
                         color = MaterialTheme.colorScheme.error)
                 }
                 TextButton(enabled = enabled && keys.isSuccess && newKey != null &&
@@ -185,20 +204,25 @@ internal fun GifTimedCaptionDeck(
                 }, modifier = Modifier.testTag("gif-add-caption-appearance-key")) {
                     Text("Add appearance key")
                 }
-                if (cue != null && next == null) Text("Captions must have separate time ranges.",
-                    color = MaterialTheme.colorScheme.error)
+                if (cue != null && next == null) {
+                    Text(if (isBar || items.any { it.kind == GifTimedOverlayKind.COLOR_BAR })
+                        "Timed items must have separate ranges." else "Captions must have separate time ranges.",
+                        color = MaterialTheme.colorScheme.error)
+                }
                 if (removing) TextButton(enabled = enabled, onClick = {
                     val left = items.filterNot { it.id == current.id }
                     onCommit(left.takeIf { it.isNotEmpty() }?.let(::GifTimedCaptions))
                     draft = null
-                }) { Text("Remove timed caption") }
+                }) { Text(if (isBar) "Remove timed color bar" else "Remove timed caption") }
             }
         },
         confirmButton = {
             TextButton(enabled = enabled && next != null, onClick = {
                 next?.let(onCommit)
                 draft = null
-            }, modifier = Modifier.testTag("gif-timed-caption-apply")) { Text("Apply caption") }
+            }, modifier = Modifier.testTag("gif-timed-caption-apply")) {
+                Text(if (isBar) "Apply color bar" else "Apply caption")
+            }
         },
         dismissButton = { TextButton(onClick = { draft = null }) { Text("Cancel") } }
     )

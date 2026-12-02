@@ -51,6 +51,50 @@ class ProCompoundSelectionTest {
         assertNull(full.combineSaved(saved, ADD))
     }
 
+    @Test fun refinedSavedChannelsCombineExactFractionalCoverageInOrder() {
+        val size = ProPixelSize(64, 64)
+        val feather = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1)
+        val active = ProCompoundSelection(recipe(REPLACE to left).operations, feather)
+        val saved = ProCompoundSelection(recipe(REPLACE to right).operations, feather)
+        val projection = ProSelectionProjection.canvas(64, 64)
+        fun boundary(selection: ProCompoundSelection): List<Int> {
+            val tile = ProSelectionTile(2, 1, 31, 32)
+            val output = ByteArray(tile.size)
+            selection.coverageSampler(projection)(tile, output) {}
+            return output.map { it.toInt() and 255 }
+        }
+
+        // A radius-one tent gives complementary [191, 64] and [64, 191] on this seam.
+        assertEquals(listOf(191, 64), boundary(active))
+        assertEquals(listOf(64, 191), boundary(saved))
+        val add = requireNotNull(active.combineSaved(saved, ADD))
+        val subtract = requireNotNull(active.combineSaved(saved, SUBTRACT))
+        val intersect = requireNotNull(active.combineSaved(saved, INTERSECT))
+        assertEquals(listOf(191, 191), boundary(add))
+        assertEquals(listOf(127, 0), boundary(subtract))
+        assertEquals(listOf(64, 64), boundary(intersect))
+        assertEquals(3, subtract.participatingOperations)
+        assertEquals(active, subtract.undoStep())
+
+        val second = requireNotNull(subtract.combineSaved(saved, ADD))
+        assertEquals(listOf(127, 191), boundary(second))
+        assertEquals(subtract, second.undoStep())
+        assertNull(active.combineSaved(second, ADD))
+        val inverse = ProCompoundSelection(active.operations + ProSelectionOperation.invertArtboard(afterRefinement = true),
+            feather)
+        assertEquals(listOf(64, 191), boundary(requireNotNull(inverse.combineSaved(saved, INTERSECT))))
+
+        var bounded = active
+        repeat(ProCompoundSelection.MAX_COVERAGE_COMBINATIONS) {
+            bounded = requireNotNull(bounded.combineSaved(saved, ADD))
+        }
+        assertNull(bounded.combineSaved(saved, ADD))
+        val full = ProCompoundSelection(List(ProCompoundSelection.MAX_OPERATIONS - 1) {
+            ProSelectionOperation(ADD, left)
+        })
+        assertNull(full.combineSaved(saved, ADD))
+    }
+
     @Test fun emptyNegativeAndOutsideTilesHaveZeroCoverage() {
         assertEquals(0, pixel())
         assertEquals(0, pixel(SUBTRACT to square, INTERSECT to square))

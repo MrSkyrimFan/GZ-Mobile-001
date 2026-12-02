@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor.editor
 import java.util.Collections
 import java.util.UUID
 
+enum class GifTimedOverlayKind { TEXT, COLOR_BAR }
+
 enum class GifCaptionPlacement { TOP, CENTER, BOTTOM }
 
 enum class GifCaptionTone(val label: String, val color: Int) {
@@ -40,12 +42,16 @@ data class GifTimedCaption(
     val start: Long,
     val end: Long,
     val placement: GifCaptionPlacement = GifCaptionPlacement.BOTTOM,
-    val appearanceKeys: GifCaptionAppearanceKeys? = null
+    val appearanceKeys: GifCaptionAppearanceKeys? = null,
+    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT
 ) {
     init {
         require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
-        require(text.length in 1..MAX_TEXT && text == text.trim() &&
-            text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
+        when (kind) {
+            GifTimedOverlayKind.TEXT -> require(text.length in 1..MAX_TEXT && text == text.trim() &&
+                text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
+            GifTimedOverlayKind.COLOR_BAR -> require(text.isEmpty())
+        }
         require(start in 0 until end && end <= MAX_TIME && end - start >= 2)
         require(appearanceKeys == null || appearanceKeys.items.last().offset <= end - start - 2)
     }
