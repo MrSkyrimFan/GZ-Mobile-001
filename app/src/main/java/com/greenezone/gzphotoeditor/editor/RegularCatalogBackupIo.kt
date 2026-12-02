@@ -55,14 +55,23 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     }
 
     suspend fun prepareRestore(current: RegularCatalog, restore: Restore): RegularCatalog = io { check ->
-        val resolved = restore.links.map { link -> link to (link.uri ?: throw MissingSource(link.source.id)) }
+        val archive = restore.archive.catalog
+        val sourceIds = restore.links.mapTo(HashSet()) { it.source.id }
+        if (sourceIds.size != archive.sourceCount || sourceIds.size != restore.links.size) {
+            throw RegularCatalogBackup.Conflict()
+        }
+        val resolved = restore.links.map { link ->
+            if (archive.sourceAsset(link.source.id) != link.source) throw RegularCatalogBackup.Conflict()
+            link to (link.uri ?: throw MissingSource(link.source.id))
+        }
         val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
             .associate { (link, uri) -> link.source.id to uri.toString() }
-        val merged = RegularCatalogBackup.merge(current, restore.archive.catalog, relinks, check)
+        val merged = RegularCatalogBackup.merge(current, archive, relinks, check)
         val buffer = ByteArray(BUFFER_BYTES)
         val distinctSources = resolved.distinctBy { (link, uri) ->
             val source = link.source
-            Triple(uri, source.sha256 to source.byteLength, source.bayerDng to source.png16DisplayP3)
+            Triple(uri, source.sha256 to source.byteLength,
+                Triple(source.bayerDng, source.png16Srgb, source.png16DisplayP3))
         }
         for ((link, uri) in distinctSources) {
             if (!matches(link.source, uri, buffer, check)) throw MissingSource(link.source.id)
@@ -117,11 +126,11 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
                         val decoded = RegularDngSource.open(input, requireNotNull(source.precisionIdentity()), checkActive)
                         decoded.metadata.bayer != null
                     }
-                    source.png16DisplayP3 != null -> {
+                    source.png16Profile != null -> {
                         val decoded = RegularPrecisionSource.openCatalog(
                             input, requireNotNull(source.precisionIdentity()), checkActive
                         )
-                        decoded.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+                        decoded.colorSpace == source.png16Profile
                     }
                     else -> RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
                 }
