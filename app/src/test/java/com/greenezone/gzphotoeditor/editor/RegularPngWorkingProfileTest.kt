@@ -88,6 +88,16 @@ class RegularPngWorkingProfileTest {
         val managed = native(bytes)
         assertEquals(RegularWorkingProfile.SRGB, managed.inputWorkingProfile())
         assertEquals(managed.identity, legacy.identity)
+
+        val icc = "iCCP" to iccPayload(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB))
+        val embedded = previewPng(listOf(icc))
+        val catalog = RegularPrecisionSource.openCatalog(embedded.inputStream())
+        assertEquals(RegularWorkingProfile.SRGB, catalog.inputWorkingProfile())
+        assertEquals(native(embedded).identity, catalog.identity)
+        assertThrows(IOException::class.java) { RegularPrecisionSource.open(embedded.inputStream()) }
+        val conflict = previewPng(listOf(icc, "sRGB" to byteArrayOf(0)))
+        assertThrows(IOException::class.java) { RegularPrecisionSource.openCatalog(conflict.inputStream()) }
+
         for (ev in listOf(0f, -1f, 1f)) {
             val old = ByteArrayOutputStream().also { legacy.writePng(it, ev) }.toByteArray()
             val current = ByteArrayOutputStream().also { managed.writePng(it, ev) }.toByteArray()

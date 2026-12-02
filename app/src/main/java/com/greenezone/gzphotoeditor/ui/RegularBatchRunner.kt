@@ -387,13 +387,11 @@ internal class RegularBatchRunner(
                         RegularDngSource.open(it, identity) { active.ensureActive() }.also { raw ->
                             if (raw.metadata.bayer == null) throw IOException("Choose a supported RGB Bayer DNG original.")
                         }
-                    item.source.png16DisplayP3 != null ->
-                        RegularPrecisionSource.openCatalog(it, identity) { active.ensureActive() }.also { png ->
-                            if (png.colorSpace != PrecisionTiff16.ColorSpace.DISPLAY_P3) {
-                                throw IOException("The Catalog Display P3 original has a different profile.")
-                            }
+                    else -> RegularPrecisionSource.openCatalog(it, identity) { active.ensureActive() }.also { png ->
+                        if (png.colorSpace != item.source.png16Profile) {
+                            throw IOException("The Catalog PNG16 original has a different profile.")
                         }
-                    else -> RegularPrecisionSource.open(it, identity) { active.ensureActive() }
+                    }
                 }
             }
             var writtenSize: StagePixelSize? = null

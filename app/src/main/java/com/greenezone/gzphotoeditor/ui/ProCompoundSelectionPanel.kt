@@ -34,7 +34,7 @@ internal fun ProCompoundSelectionPanel(
     val hasShapes = selection.operations.isNotEmpty()
     Column(Modifier.fillMaxWidth()) {
         if (selection.hasCoverageCombinations) {
-            Text("Undo the channel combination before drawing shapes.",
+            Text("Drag a rectangle to edit the combined selection.",
                 color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
             if (!selection.canRefineCoverage) {
                 Text("Undo a selection step before refining this combination.",
@@ -48,17 +48,17 @@ internal fun ProCompoundSelectionPanel(
                     DockChip(option.label, option == kind, enabled) { onKind(option) }
                 }
             }
-            SelectionChoices {
-                ProSelectionCombine.entries.forEach { option ->
-                    val label = when (option) {
-                        ProSelectionCombine.REPLACE -> "Replace"
-                        ProSelectionCombine.ADD -> "Add"
-                        ProSelectionCombine.SUBTRACT -> "Subtract"
-                        ProSelectionCombine.INTERSECT -> "Intersect"
-                        ProSelectionCombine.INVERT, ProSelectionCombine.INVERT_REFINED -> return@forEach
-                    }
-                    DockChip(label, option == combine, enabled) { onCombine(option) }
+        }
+        SelectionChoices {
+            ProSelectionCombine.entries.forEach { option ->
+                val label = when (option) {
+                    ProSelectionCombine.REPLACE -> if (selection.hasCoverageCombinations) return@forEach else "Replace"
+                    ProSelectionCombine.ADD -> "Add"
+                    ProSelectionCombine.SUBTRACT -> "Subtract"
+                    ProSelectionCombine.INTERSECT -> "Intersect"
+                    ProSelectionCombine.INVERT, ProSelectionCombine.INVERT_REFINED -> return@forEach
                 }
+                DockChip(label, option == combine, enabled) { onCombine(option) }
             }
         }
         SelectionChoices {

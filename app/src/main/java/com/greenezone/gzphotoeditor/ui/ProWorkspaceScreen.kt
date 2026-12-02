@@ -922,9 +922,15 @@ internal fun ProWorkspaceScreenContent(
         contentRevision, ownerId, saveTarget.workId
     ) { Any() } else null
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
+    val composedSelection = compoundSelection
+    val drawsOnCombinedCoverage = composedSelection?.hasCoverageCombinations == true
+    val canvasSelectionKind = if (drawsOnCombinedCoverage) ProSelectionKind.RECTANGLE else selectionKind
+    val canvasSelectionCombine = if (drawsOnCombinedCoverage && selectionCombine == ProSelectionCombine.REPLACE) {
+        ProSelectionCombine.ADD
+    } else selectionCombine
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
-        ownerId, saveTarget.workId, contentRevision, selected, selectionKind, selectionCombine,
-        compoundSelection != null, polygonGestureOwner, showSavedColorRanges
+        ownerId, saveTarget.workId, contentRevision, selected, canvasSelectionKind, canvasSelectionCombine,
+        composedSelection, polygonGestureOwner, showSavedColorRanges
     ) { Any() } else null
     val composedTransform = transform
     val composedContentRevision = contentRevision
@@ -2330,13 +2336,22 @@ internal fun ProWorkspaceScreenContent(
     fun appendCompoundShape(selection: ProCompoundSelection, draft: ProSelection?) {
         val shape = draft?.let(::selectionShape)
         draftSelection = null
-        if (shape == null || selection.hasCoverageCombinations) return
-        val operations = selection.operations + ProSelectionOperation(selectionCombine, shape)
-        try {
-            compoundSelection = ProCompoundSelection(operations, selection.refinement)
-        } catch (_: IllegalArgumentException) {
-            notice = "Undo a selection step before adding another shape."
+        if (shape == null) return
+        val next = if (selection.hasCoverageCombinations) {
+            if (shape !is ProSelectionShape.Rectangle || selection !== composedSelection ||
+                showSavedSelections || showRefinement || !ownsDocumentDeck()) return
+            val operand = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape)))
+            selection.combineSaved(operand, canvasSelectionCombine)
+        } else {
+            try {
+                ProCompoundSelection(selection.operations + ProSelectionOperation(selectionCombine, shape),
+                    selection.refinement)
+            } catch (_: IllegalArgumentException) {
+                null
+            }
         }
+        if (next != null) compoundSelection = next
+        else notice = "Undo a selection step before adding another shape."
     }
 
     fun applyCompoundSelection(layer: ProLayer, width: Int, height: Int) {
@@ -6618,11 +6633,11 @@ internal fun ProWorkspaceScreenContent(
                                 section == ProSection.SELECT &&
                                     (showRefinement || showSavedColorRanges || colorRangeOwner != null || polygonSelection != null)
                             ) return@start
-                            if (section == ProSection.SELECT && compoundSelection?.hasCoverageCombinations == true) {
-                                notice = "Undo the channel combination before adding shapes."
-                                return@start
-                            }
-                            if (section == ProSection.SELECT && compoundSelection?.hasRefinedInversion == true) {
+                            if (section == ProSection.SELECT && drawsOnCombinedCoverage &&
+                                (compoundSelection !== composedSelection || showSavedSelections || !ownsDocumentDeck())
+                            ) return@start
+                            if (section == ProSection.SELECT && !drawsOnCombinedCoverage &&
+                                compoundSelection?.hasRefinedInversion == true) {
                                 notice = "Undo the inversion after refinement before adding shapes."
                                 return@start
                             }
@@ -6637,9 +6652,9 @@ internal fun ProWorkspaceScreenContent(
                                 } else active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.SHAPE)) {
                                 selectionBeforeDrag = draftSelection
                                 selectionStart = point
-                                draftSelection = if (selectionKind == ProSelectionKind.LASSO)
-                                    ProSelection(selectionKind, points = listOf(point))
-                                else ProToolMath.rectangle(point, point, selectionKind)
+                                draftSelection = if (canvasSelectionKind == ProSelectionKind.LASSO)
+                                    ProSelection(canvasSelectionKind, points = listOf(point))
+                                else ProToolMath.rectangle(point, point, canvasSelectionKind)
                             }
                         },
                         drag = drag@{ start, point, input ->
@@ -6686,11 +6701,11 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 }
                                 ProSection.SELECT -> if (selectionStart != null) {
-                                    draftSelection = if (selectionKind == ProSelectionKind.LASSO) {
+                                    draftSelection = if (canvasSelectionKind == ProSelectionKind.LASSO) {
                                         val points = draftSelection?.points.orEmpty()
-                                        ProSelection(selectionKind, points = ProStrokeSampling.append(
+                                        ProSelection(canvasSelectionKind, points = ProStrokeSampling.append(
                                             points, point, before.canvasAspectRatio, ProToolMath.MAX_LASSO_POINTS))
-                                    } else ProToolMath.rectangle(start, point, selectionKind)
+                                    } else ProToolMath.rectangle(start, point, canvasSelectionKind)
                                 }
                                 else -> Unit
                             }
@@ -7978,7 +7993,7 @@ internal fun ProWorkspaceScreenContent(
                                                 ) { Text("Refine selection") }
                                             }
                                         }
-                                        ProCompoundSelectionPanel(combined, selectionKind, selectionCombine,
+                                        ProCompoundSelectionPanel(combined, canvasSelectionKind, canvasSelectionCombine,
                                             enabled = available,
                                             onKind = { kind ->
                                                 if (ownsActiveDeck()) {

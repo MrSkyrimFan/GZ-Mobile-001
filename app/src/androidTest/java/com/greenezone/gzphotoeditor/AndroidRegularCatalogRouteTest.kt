@@ -1643,7 +1643,13 @@ class AndroidRegularCatalogRouteTest {
         verifyTypedCatalogPrecision(bayerDng = false, displayP3 = true)
     }
 
-    private fun verifyTypedCatalogPrecision(bayerDng: Boolean, displayP3: Boolean = false) {
+    @Test fun typedCatalogEmbeddedSrgbPng16RetainsProfileThroughNamedReopenExportAndRelink() {
+        verifyTypedCatalogPrecision(bayerDng = false, embeddedSrgb = true)
+    }
+
+    private fun verifyTypedCatalogPrecision(
+        bayerDng: Boolean, displayP3: Boolean = false, embeddedSrgb: Boolean = false
+    ) {
         val format = if (bayerDng) RegularPrecisionFormat.DNG else RegularPrecisionFormat.PNG16
         val extension = if (bayerDng) "dng" else "png"
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -1669,6 +1675,7 @@ class AndroidRegularCatalogRouteTest {
         val project = when {
             bayerDng -> "Named Catalog Bayer DNG"
             displayP3 -> "Catalog Display P3 PNG16"
+            embeddedSrgb -> "Catalog embedded sRGB16"
             else -> "Named Catalog PNG16"
         }
         try {
@@ -1678,10 +1685,20 @@ class AndroidRegularCatalogRouteTest {
                     if (p3Profile != null) assertEquals(
                         "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha256(p3Profile)
                     )
+                    val srgbProfile = if (embeddedSrgb) PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB)
+                        else null
+                    if (srgbProfile != null) assertEquals(
+                        "eb6cc98bea01536a45646fc1fbe57f0de8ae79440734fea099a9fe5672e2e262", sha256(srgbProfile)
+                    )
                     val originalBytes = when {
                         bayerDng -> listedPointBayerDngBytes()
                         p3Profile != null -> independentlyPackedDisplayP3Png16(p3Profile)
-                        else -> catalogSrgbPng16(32_768)
+                        else -> catalogSrgbPng16(32_768, srgbProfile)
+                    }
+                    if (srgbProfile != null) {
+                        val firstRow = independentCatalogPng16Rows(originalBytes, srgbProfile).first()
+                        assertEquals(32_768, firstRow[0])
+                        assertEquals(32_776, firstRow[3])
                     }
                     val source = document("$originalName.$extension", originalBytes)
                     val alias = escapedFileProviderAlias(context.contentResolver, source)
@@ -1923,13 +1940,24 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(format, reopened.precisionFormat)
                         assertEquals(edited, reopened.document)
                         assertEquals("regular-catalog:${asset.id}", reopened.sourceId)
-                        if (displayP3) {
+                        if (displayP3 || embeddedSrgb) {
                             compose.waitUntil(15_000) {
                                 compose.onAllNodesWithTag("regular-develop-tools").fetchSemanticsNodes().isNotEmpty()
                             }
-                            compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText("Color profile"))
+                            val tools = compose.onNodeWithTag("regular-develop-tools")
+                            tools.performScrollToNode(hasText("Color profile"))
                             tap("Color profile")
-                            awaitText("Source · Display P3   Interpreted · Display P3   Working · Display P3")
+                            val profile = if (displayP3) "Display P3" else "sRGB"
+                            awaitText("Source · $profile   Interpreted · $profile   Working · $profile")
+                            if (embeddedSrgb) {
+                                tools.performScrollToNode(hasText("Proof", substring = false))
+                                tap("Proof")
+                                tap("Display P3")
+                                awaitText("Output proof · Display P3")
+                                awaitNative(restored) {
+                                    it.ownerId == reopened.ownerId && it.document == edited && it.precision == native
+                                }
+                            }
                         }
                     }
                     Files.move(parked.toPath(), sourceFile.toPath())
@@ -1981,7 +2009,7 @@ class AndroidRegularCatalogRouteTest {
         MessageDigest.getInstance("SHA-256").digest(copyOfRange(0, footer)).copyInto(this, footer)
     }
 
-    private fun catalogSrgbPng16(firstRed: Int): ByteArray = ByteArrayOutputStream().also { result ->
+    private fun catalogSrgbPng16(firstRed: Int, icc: ByteArray? = null): ByteArray = ByteArrayOutputStream().also { result ->
         DataOutputStream(result).use { png ->
             png.writeLong(0x89504E470D0A1A0AUL.toLong())
             val header = ByteArrayOutputStream()
@@ -1991,7 +2019,13 @@ class AndroidRegularCatalogRouteTest {
                 it.write(byteArrayOf(16, 2, 0, 0, 0))
             }
             chunk(png, "IHDR", header.toByteArray())
-            chunk(png, "sRGB", byteArrayOf(0))
+            if (icc == null) {
+                chunk(png, "sRGB", byteArrayOf(0))
+            } else {
+                val compressedIcc = ByteArrayOutputStream()
+                DeflaterOutputStream(compressedIcc).use { it.write(icc) }
+                chunk(png, "iCCP", "Catalog sRGB".encodeToByteArray() + byteArrayOf(0, 0) + compressedIcc.toByteArray())
+            }
             val compressed = ByteArrayOutputStream()
             DataOutputStream(DeflaterOutputStream(compressed)).use { rows ->
                 repeat(2) {
@@ -2008,9 +2042,9 @@ class AndroidRegularCatalogRouteTest {
         }
     }.toByteArray()
 
-    private fun independentCatalogPng16Rows(bytes: ByteArray): List<IntArray> {
+    private fun independentCatalogPng16Rows(bytes: ByteArray, embeddedIcc: ByteArray? = null): List<IntArray> {
         val compressed = ByteArrayOutputStream()
-        var sawSrgb = false
+        var sawProfile = false
         DataInputStream(bytes.inputStream()).use { input ->
             assertEquals(0x89504E470D0A1A0AUL.toLong(), input.readLong())
             while (true) {
@@ -2026,8 +2060,19 @@ class AndroidRegularCatalogRouteTest {
                         assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
                     }
                     "sRGB" -> {
+                        assertNull(embeddedIcc)
                         assertArrayEquals(byteArrayOf(0), data)
-                        sawSrgb = true
+                        sawProfile = true
+                    }
+                    "iCCP" -> {
+                        assertFalse(sawProfile)
+                        val end = data.indexOf(0)
+                        assertEquals("Catalog sRGB", String(data, 0, end, Charsets.ISO_8859_1))
+                        assertEquals(0, data[end + 1].toInt())
+                        val actual = InflaterInputStream(data.inputStream(end + 2, data.size - end - 2))
+                            .use { it.readBytes() }
+                        assertArrayEquals(requireNotNull(embeddedIcc), actual)
+                        sawProfile = true
                     }
                     "IDAT" -> compressed.write(data)
                     "IEND" -> {
@@ -2037,7 +2082,7 @@ class AndroidRegularCatalogRouteTest {
                 }
             }
         }
-        assertTrue(sawSrgb)
+        assertTrue(sawProfile)
         return DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use {
             List(2) { _ ->
                 assertEquals(0, it.readUnsignedByte())
