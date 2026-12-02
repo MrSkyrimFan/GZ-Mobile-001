@@ -389,10 +389,8 @@ object ProMath {
         if (importedSamples > ProImportedPixelMask.MAX_DOCUMENT_SAMPLES) return false
         val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }
-        return recipes.sumOf { it.operations.size } <= MAX_COMPOUND_OPERATIONS &&
-            recipes.sumOf { recipe ->
-                recipe.operations.sumOf { (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0 }
-            } <= MAX_COMPOUND_POINTS
+        return recipes.sumOf { it.participatingOperations } <= MAX_COMPOUND_OPERATIONS &&
+            recipes.sumOf { it.participatingLassoPoints } <= MAX_COMPOUND_POINTS
     }
 
     private fun validEffectStacks(document: ProDocument): Boolean {

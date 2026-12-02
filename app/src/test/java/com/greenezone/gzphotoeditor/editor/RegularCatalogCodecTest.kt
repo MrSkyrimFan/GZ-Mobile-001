@@ -231,6 +231,38 @@ class RegularCatalogCodecTest {
         }
     }
 
+    @Test fun copyrightNoticeVersionImportsIndependentWireAndDistinguishesAbsenceFromClear() {
+        val legacyBytes = handWire(version = 7, description = "Existing description").sealed()
+        val legacy = RegularCatalogCodec.read(legacyBytes.inputStream()).catalog
+        val item = requireNotNull(legacy.item(id(20)))
+        assertNull(item.metadata.copyrightNotice)
+        val output = ByteArrayOutputStream()
+        RegularCatalogCodec.write(legacy, output)
+        assertArrayEquals(legacyBytes, output.toByteArray())
+
+        val notice = "  © Café & 山\nPress  "
+        for (expected in listOf(notice, "")) {
+            val bytes = handWire(version = 13, description = item.metadata.description, copyrightNotice = expected).sealed()
+            val current = RegularCatalogCodec.read(bytes.inputStream()).catalog
+            assertEquals(item.metadata.copy(copyrightNotice = expected), current.item(item.id)?.metadata)
+            output.reset()
+            RegularCatalogCodec.write(current, output)
+            assertArrayEquals(bytes, output.toByteArray())
+        }
+        val authored = accept(legacy.updateItem(item.id, item.version,
+            item.metadata.copy(copyrightNotice = "© Author\r\nCafé")))
+        assertEquals("© Author\nCafé", authored.item(item.id)?.metadata?.copyrightNotice)
+        val canonical = handWire(version = 13, copyrightNotice = notice)
+        for (invalid in listOf(
+            handWire(version = 13).sealed(),
+            handWire(version = 13, copyrightNotice = "Noncanonical\rnewline").sealed(),
+            canonical.sealed { put(canonical.at("copyrightPresence"), 3) },
+            canonical.sealed { putInt(canonical.at("copyrightLength"), 0) }
+        )) {
+            assertThrows(RegularCatalogCodec.Malformed::class.java) { RegularCatalogCodec.read(invalid.inputStream()) }
+        }
+    }
+
     @Test fun independentlyEncodedFavoritesVersionPreservesExistingMetadataAndSavedFilter() {
         val wire = handWire(version = 5, smart = true, favorite = true, favoritesRule = true)
         val input = wire.sealed()
@@ -427,7 +459,7 @@ class RegularCatalogCodecTest {
         name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
         version: Int = 2, copyParent: Long? = null, smart: Boolean = false,
         favorite: Boolean = false, favoritesRule: Boolean = false,
-        itemColor: Int = 0, ruleColor: Int = 0, description: String = ""
+        itemColor: Int = 0, ruleColor: Int = 0, description: String = "", copyrightNotice: String? = null
     ): HandWire {
         val buffer = ByteArrayOutputStream()
         val data = DataOutputStream(buffer)
@@ -454,6 +486,7 @@ class RegularCatalogCodecTest {
         data.write(uri)
         data.writeLong(789)
         data.write(ByteArray(32) { 0xbb.toByte() })
+        if (version >= 9) data.writeByte(0) // ordinary source
 
         data.writeInt(1)
         mark("itemId")
@@ -489,6 +522,19 @@ class RegularCatalogCodecTest {
             if (description.isNotEmpty()) {
                 mark("descriptionLength")
                 string(description)
+            }
+        }
+        if (version >= 8) data.writeByte(0) // no credit
+        if (version >= 13) {
+            mark("copyrightPresence")
+            when {
+                copyrightNotice == null -> data.writeByte(0)
+                copyrightNotice.isEmpty() -> data.writeByte(2)
+                else -> {
+                    data.writeByte(1)
+                    mark("copyrightLength")
+                    string(copyrightNotice)
+                }
             }
         }
         data.writeInt(2)
@@ -539,6 +585,7 @@ class RegularCatalogCodecTest {
             mark("smartTag")
             data.write("blue".toByteArray(Charsets.US_ASCII))
             string("city")
+            if (version >= 12) data.writeByte(0) // no saved search text
         }
 
         if (version >= 5) data.writeInt(0) // no stacks

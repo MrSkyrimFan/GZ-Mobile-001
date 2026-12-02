@@ -11,6 +11,7 @@ enum class ProSelectionCombine {
     REPLACE, ADD, SUBTRACT, INTERSECT, INVERT, INVERT_REFINED;
 
     internal val isInversion: Boolean get() = this == INVERT || this == INVERT_REFINED
+    internal val isSavedCombination: Boolean get() = this == ADD || this == SUBTRACT || this == INTERSECT
 }
 
 /** A normalized position in the selection's reference artboard. */
@@ -27,6 +28,11 @@ sealed interface ProSelectionShape {
 
     data class Ellipse(val left: Double, val top: Double, val right: Double, val bottom: Double) : ProSelectionShape {
         init { requireSelectionBounds(left, top, right, bottom) }
+    }
+
+    /** An immutable saved geometric recipe, evaluated as one Boolean operand. */
+    data class Group(val selection: ProCompoundSelection) : ProSelectionShape {
+        init { require(selection.canBeSavedOperand) }
     }
 
     /** The last vertex closes to the first. Self-crossings use the nonzero winding rule. */
@@ -48,6 +54,7 @@ private fun requireSelectionBounds(left: Double, top: Double, right: Double, bot
 data class ProSelectionOperation(val mode: ProSelectionCombine, val shape: ProSelectionShape) {
     init {
         require(!mode.isInversion || shape == ARTBOARD)
+        require(shape !is ProSelectionShape.Group || mode.isSavedCombination)
     }
 
     companion object {
@@ -70,6 +77,18 @@ class ProCompoundSelection(
     }
 
     val operations: List<ProSelectionOperation> = Collections.unmodifiableList(ArrayList(operations))
+    internal val participatingOperations: Int = this.operations.sumOf {
+        1 + ((it.shape as? ProSelectionShape.Group)?.selection?.participatingOperations ?: 0)
+    }
+    internal val participatingLassoPoints: Int = this.operations.sumOf {
+        when (val shape = it.shape) {
+            is ProSelectionShape.Group -> shape.selection.participatingLassoPoints
+            is ProSelectionShape.Lasso -> shape.points.size
+            else -> 0
+        }
+    }
+    internal val hasGroups: Boolean = this.operations.any { it.shape is ProSelectionShape.Group }
+    internal val canBeSavedOperand: Boolean get() = refinement == null && operations.isNotEmpty() && !hasGroups
     private val refinedInversionStart = this.operations.indexOfFirst { it.mode == ProSelectionCombine.INVERT_REFINED }
     internal val hasRefinedInversion: Boolean get() = refinedInversionStart >= 0
     internal val refinedInversionCount: Int
@@ -78,13 +97,26 @@ class ProCompoundSelection(
         get() = if (refinedInversionStart < 0) operations else operations.subList(0, refinedInversionStart)
 
     init {
-        require(this.operations.sumOf { (it.shape as? ProSelectionShape.Lasso)?.points?.size ?: 0 } <= MAX_TOTAL_LASSO_POINTS)
+        require(participatingOperations <= MAX_OPERATIONS && participatingLassoPoints <= MAX_TOTAL_LASSO_POINTS)
         require(refinedInversionStart < 0 || (refinement != null && refinedInversionStart > 0 &&
             this.operations.subList(refinedInversionStart, this.operations.size)
                 .all { it.mode == ProSelectionCombine.INVERT_REFINED }))
     }
 
     internal val hasInversion: Boolean get() = operations.any { it.mode == ProSelectionCombine.INVERT }
+
+    internal fun combineSaved(operand: ProCompoundSelection, mode: ProSelectionCombine): ProCompoundSelection? {
+        if (refinement != null || operations.isEmpty() || !operand.canBeSavedOperand || !mode.isSavedCombination) return null
+        val step = operand.operations.singleOrNull()
+        val shape = if (step != null && (step.mode == ProSelectionCombine.REPLACE || step.mode == ProSelectionCombine.ADD)) {
+            step.shape
+        } else ProSelectionShape.Group(operand)
+        return try {
+            ProCompoundSelection(operations + ProSelectionOperation(mode, shape))
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+    }
 
     internal fun sampler(projection: ProSelectionProjection): ProCompoundSelectionSampler =
         ProCompoundSelectionSampler(this, projection)
@@ -160,29 +192,45 @@ internal data class ProSelectionTile(
 /**
  * Evaluates the Boolean recipe before averaging 8 x 8 fixed subpixel centers per output pixel.
  * Its unsigned 0..255 result is a selection coverage, with 0 outside the transformed artboard.
- * Intervals are half-open at sample ties. A worker reuses at most 31,776 bytes of retained primitive
- * scratch, plus projected geometry. A call checks at most 2,228,224 candidate contour edges
+ * Intervals are half-open at sample ties. A worker reuses at most 35,872 bytes of retained primitive
+ * scratch, plus projected geometry. Grouped operands share one extra subpixel row. A call checks
+ * at most 2,228,224 candidate contour edges
  * over 1,024 subrows, before sorting crossing positions, and never allocates a full output.
  */
 internal class ProCompoundSelectionSampler internal constructor(
     recipe: ProCompoundSelection,
     projection: ProSelectionProjection
 ) {
-    private data class Step(val mode: ProSelectionCombine, val shape: ProjectedSelectionShape)
+    private sealed interface Operand {
+        data class Shape(val value: ProjectedSelectionShape) : Operand
+        data class Group(val steps: List<Step>) : Operand
+    }
 
-    private val steps: List<Step> = run {
-        val operations = recipe.geometricOperations
+    private data class Step(val mode: ProSelectionCombine, val operand: Operand)
+
+    private fun project(
+        operations: List<ProSelectionOperation>, projection: ProSelectionProjection
+    ): List<Step> {
         val replace = operations.indexOfLast { it.mode == ProSelectionCombine.REPLACE }
         val from = if (replace >= 0) replace else operations.indexOfFirst {
             it.mode == ProSelectionCombine.ADD || it.mode == ProSelectionCombine.INVERT
         }
-        if (from < 0) emptyList()
-        else operations.drop(from).map { Step(it.mode, it.shape.project(projection)) }
+        if (from < 0) return emptyList()
+        return operations.drop(from).map {
+            val operand = when (val shape = it.shape) {
+                is ProSelectionShape.Group -> Operand.Group(project(shape.selection.geometricOperations, projection))
+                else -> Operand.Shape(shape.project(projection))
+            }
+            Step(it.mode, operand)
+        }
     }
 
+    private val steps = project(recipe.geometricOperations, projection)
+    private val hasGroups = steps.any { it.operand is Operand.Group }
     private val crossings = CrossingScratch()
     private var selectedSamples = LongArray(0)
     private var shapeSamples = LongArray(0)
+    private var groupedShapeSamples = LongArray(0)
     private var coverage = ByteArray(0)
 
     /** Only the first tile.size bytes are published, once the entire tile completes. */
@@ -199,15 +247,53 @@ internal class ProCompoundSelectionSampler internal constructor(
             selectedSamples = LongArray(words)
             shapeSamples = LongArray(words)
         }
+        if (hasGroups && groupedShapeSamples.size < words) groupedShapeSamples = LongArray(words)
         if (coverage.size < tile.size) coverage = ByteArray(tile.size)
         else coverage.fill(0, toIndex = tile.size)
         val tileLeft = tile.columnOffset.toDouble()
         val tileRight = tileLeft + tile.width
         val firstSample = tileLeft * SAMPLES
-        val span: (Double, Double) -> Unit = { left, right ->
+
+        fun spanFor(samples: LongArray): (Double, Double) -> Unit = { left, right ->
             val first = (ceil(left * SAMPLES - .5) - firstSample).coerceIn(0.0, columns.toDouble()).toInt()
             val pastLast = (ceil(right * SAMPLES - .5) - firstSample).coerceIn(0.0, columns.toDouble()).toInt()
-            markSamples(shapeSamples, first, pastLast)
+            markSamples(samples, first, pastLast)
+        }
+
+        val span = spanFor(shapeSamples)
+        val groupSpan = groupedShapeSamples.takeIf { hasGroups }?.let(::spanFor)
+        fun evaluate(
+            program: List<Step>, y: Double, selected: LongArray, fresh: LongArray, emit: (Double, Double) -> Unit
+        ) {
+            selected.fill(0, toIndex = words)
+            for ((mode, operand) in program) {
+                when (operand) {
+                    is Operand.Shape -> {
+                        val shape = operand.value
+                        if (shape.right <= tileLeft || shape.left >= tileRight || y < shape.top || y >= shape.bottom) {
+                            if (mode == ProSelectionCombine.REPLACE || mode == ProSelectionCombine.INTERSECT ||
+                                mode == ProSelectionCombine.INVERT) selected.fill(0, toIndex = words)
+                            continue
+                        }
+                        fresh.fill(0, toIndex = words)
+                        shape.spans(y, crossings, emit)
+                    }
+                    is Operand.Group ->
+                        evaluate(operand.steps, y, fresh, groupedShapeSamples, requireNotNull(groupSpan))
+                }
+                for (word in 0 until words) {
+                    val old = selected[word]
+                    val added = fresh[word]
+                    selected[word] = when (mode) {
+                        ProSelectionCombine.REPLACE -> added
+                        ProSelectionCombine.ADD -> old or added
+                        ProSelectionCombine.SUBTRACT -> old and added.inv()
+                        ProSelectionCombine.INTERSECT -> old and added
+                        ProSelectionCombine.INVERT -> added and old.inv()
+                        ProSelectionCombine.INVERT_REFINED -> error("Refined inversion must follow coverage refinement")
+                    }
+                }
+            }
         }
 
         for (row in 0 until tile.height) {
@@ -216,28 +302,7 @@ internal class ProCompoundSelectionSampler internal constructor(
             for (sampleRow in 0 until SAMPLES) {
                 checkActive()
                 val y = globalRow + (sampleRow + .5) / SAMPLES
-                selectedSamples.fill(0, toIndex = words)
-                for ((mode, shape) in steps) {
-                    if (shape.right <= tileLeft || shape.left >= tileRight || y < shape.top || y >= shape.bottom) {
-                        if (mode == ProSelectionCombine.REPLACE || mode == ProSelectionCombine.INTERSECT ||
-                            mode == ProSelectionCombine.INVERT) selectedSamples.fill(0, toIndex = words)
-                        continue
-                    }
-                    shapeSamples.fill(0, toIndex = words)
-                    shape.spans(y, crossings, span)
-                    for (word in 0 until words) {
-                        val old = selectedSamples[word]
-                        val fresh = shapeSamples[word]
-                        selectedSamples[word] = when (mode) {
-                            ProSelectionCombine.REPLACE -> fresh
-                            ProSelectionCombine.ADD -> old or fresh
-                            ProSelectionCombine.SUBTRACT -> old and fresh.inv()
-                            ProSelectionCombine.INTERSECT -> old and fresh
-                            ProSelectionCombine.INVERT -> fresh and old.inv()
-                            ProSelectionCombine.INVERT_REFINED -> error("Refined inversion must follow coverage refinement")
-                        }
-                    }
-                }
+                evaluate(steps, y, selectedSamples, shapeSamples, span)
                 for (column in 0 until tile.width) {
                     val bits = selectedSamples[column / 8] ushr (column % 8 * SAMPLES)
                     val index = offset + column
@@ -385,6 +450,7 @@ private fun ProSelectionShape.project(projection: ProSelectionProjection): Proje
         is ProSelectionShape.Rectangle -> ProjectedContour(listOf(point(left, top), point(right, top),
             point(right, bottom), point(left, bottom)))
         is ProSelectionShape.Lasso -> ProjectedContour(points.map { point(it.x, it.y) })
+        is ProSelectionShape.Group -> error("Groups are projected as a selection recipe")
         is ProSelectionShape.Ellipse -> {
             val rx = (right - left) / 2.0
             val ry = (bottom - top) / 2.0

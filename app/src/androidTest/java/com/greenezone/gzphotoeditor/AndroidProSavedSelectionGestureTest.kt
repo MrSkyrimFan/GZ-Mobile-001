@@ -643,6 +643,149 @@ class AndroidProSavedSelectionGestureTest {
         assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
+    @Test fun combinesASavedChannelAsOneEditableOperandWithExactMaskPixelsAndNamedReopen() =
+        withWork(useOwnedPngs = true) { work ->
+            val originalBytes = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Selection target").withNewLayerId(), size)
+            val sibling = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Other photo", visible = false).withNewLayerId(), size)
+            val baseline = ProDocument(listOf(sibling, target), background = ProBackground.TRANSPARENT, canvasSize = size)
+            assertTrue(ProStore.save(work.context, work.project, baseline))
+            option("Open project…")
+            tap(work.project, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == baseline }
+            waitForCanvas()
+            rule.openProTool("Layers")
+            rule.onNodeWithTag("pro-layer-1").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.openProTool("Select")
+
+            tap("Combine shapes", scroll = true)
+            drawRectangle(.24f, .21f, .83f, .79f)
+            tap("Subtract", scroll = true)
+            drawRectangle(.42f, .39f, .61f, .61f)
+            tap("Saved selections", scroll = true)
+            tap("Save current selection", scroll = true)
+            enterNameAndSave("Ring channel")
+            rule.waitUntil(15_000) {
+                work.document.value.savedSelections.channels.singleOrNull()?.name == "Ring channel"
+            }
+            val saved = snapshot(work)
+            val channel = saved.document.savedSelections.channels.single()
+            assertEquals(listOf(ProSelectionCombine.REPLACE, ProSelectionCombine.SUBTRACT),
+                channel.selection.operations.map { it.mode })
+            tap("Back to selection", scroll = true)
+            tap("Replace", scroll = true)
+            drawRectangle(.10f, .13f, .68f, .71f)
+
+            fun combine(label: String) {
+                tap("Saved selections", scroll = true)
+                tapChannel("Ring channel")
+                tap(label, scroll = true)
+            }
+            fun expectOverlay(activeOnly: Boolean, channelOnly: Boolean, overlap: Boolean, hole: Boolean) {
+                rule.waitUntil(15_000) {
+                    val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                    val image = canvas.captureToImage()
+                    val pixels = image.toPixelMap()
+                    val edge = minOf(image.width, image.height) * viewport.zoom
+                    fun tinted(x: Float, y: Float): Boolean {
+                        val column = (image.width / 2f + (x - viewport.x) * edge).toInt()
+                        val row = (image.height / 2f + (y - viewport.y) * edge).toInt()
+                        return Color.red(pixels[column, row].toArgb()) > 15
+                    }
+                    tinted(.17f, .30f) == activeOnly && tinted(.75f, .30f) == channelOnly &&
+                        tinted(.32f, .30f) == overlap && tinted(.50f, .50f) == hole
+                }
+            }
+            expectOverlay(activeOnly = true, channelOnly = false, overlap = true, hole = true)
+            combine("Add to selection")
+            expectOverlay(activeOnly = true, channelOnly = true, overlap = true, hole = true)
+            tap("Undo selection step", scroll = true)
+            expectOverlay(activeOnly = true, channelOnly = false, overlap = true, hole = true)
+            combine("Subtract from selection")
+            expectOverlay(activeOnly = true, channelOnly = false, overlap = false, hole = true)
+            tap("Undo selection step", scroll = true)
+            expectOverlay(activeOnly = true, channelOnly = false, overlap = true, hole = true)
+            combine("Intersect selection")
+            expectOverlay(activeOnly = false, channelOnly = false, overlap = true, hole = false)
+            assertEquals(saved.document, snapshot(work).document)
+            assertEquals(saved.session.history, snapshot(work).session.history)
+
+            tap("Apply linked mask", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask != null }
+            val applied = snapshot(work)
+            assertCheckpoint(saved, applied)
+            assertEquals(sibling, applied.document.layers[0])
+            assertEquals(saved.document.savedSelections, applied.document.savedSelections)
+            val layer = applied.document.layers[1]
+            val mask = requireNotNull(layer.compoundMask)
+            assertEquals(target, layer.copy(compoundMask = null))
+            assertEquals(target.layerId, mask.attachment.layerId)
+            assertEquals(target.nativePlacementId, mask.attachment.placementId)
+            assertEquals(2, mask.selection.operations.size)
+            assertEquals(ProSelectionCombine.INTERSECT, mask.selection.operations.last().mode)
+            assertEquals(channel.selection, (mask.selection.operations.last().shape as ProSelectionShape.Group).selection)
+
+            val left = mask.selection.operations.first().shape as ProSelectionShape.Rectangle
+            val outer = channel.selection.operations.first().shape as ProSelectionShape.Rectangle
+            val hole = channel.selection.operations.last().shape as ProSelectionShape.Rectangle
+            val pixels = exportPng(work)
+            fun inside(rect: ProSelectionShape.Rectangle, u: Double, v: Double) =
+                u >= rect.left && u < rect.right && v >= rect.top && v < rect.bottom
+            for (y in 0 until EDGE) for (x in 0 until EDGE) {
+                var selected = 0
+                for (dy in 0..7) for (dx in 0..7) {
+                    val u = (x + (dx + .5) / 8) / EDGE
+                    val v = (y + (dy + .5) / 8) / EDGE
+                    if (inside(left, u, v) && inside(outer, u, v) && !inside(hole, u, v)) selected++
+                }
+                assertEquals("Grouped intersection alpha at ($x,$y)", (selected * 255 + 32) / 64,
+                    Color.alpha(pixels[y * EDGE + x]))
+            }
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val reopened = requireNotNull(ProStore.loadNamed(work.context, work.project))
+            assertEquals(applied.document, reopened.content.document)
+            val wire = ProStore.encode(reopened.content.document)
+            assertEquals(85, JSONObject(wire).getInt("version"))
+            assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 84).toString()))
+            assertNull(ProStore.decode(JSONObject(ProStore.encode(saved.document)).put("version", 85).toString()))
+            val nestedWire = JSONObject(wire)
+            val groupedStep = nestedWire.getJSONArray("layers").getJSONObject(1).getJSONObject("compoundMask")
+                .getJSONArray("operations").getJSONObject(1)
+            val operand = groupedStep.getJSONObject("shape").getJSONArray("operations")
+            operand.put(JSONObject(groupedStep.toString()))
+            assertNull(ProStore.decode(nestedWire.toString()))
+            val groupedChannel = requireNotNull(saved.document.savedSelections.save(
+                UUID.randomUUID().toString(), "Clipped ring", mask.selection))
+            val channelOnly = saved.document.copy(savedSelections = groupedChannel)
+            val channelWire = ProStore.encode(channelOnly)
+            assertEquals(85, JSONObject(channelWire).getInt("version"))
+            assertEquals(channelOnly, ProStore.decode(channelWire))
+            assertNull(ProStore.decode(JSONObject(channelWire).put("version", 84).toString()))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tap(work.project, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied.document && work.session.value.saveTarget.savedRef == reopened.project
+            }
+            waitForCanvas()
+            requireNotNull(resolver.openOutputStream(work.output, "wt")).use { it.write(1) }
+            assertArrayEquals(pixels, exportPng(work))
+            assertArrayEquals(originalBytes, bytes(work.photo))
+        }
+
     private fun snapshot(work: Work) = rule.runOnIdle { Snapshot(work.document.value, work.session.value) }
 
     private fun assertCheckpoint(before: Snapshot, after: Snapshot) {

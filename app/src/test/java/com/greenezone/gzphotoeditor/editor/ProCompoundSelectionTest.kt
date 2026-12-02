@@ -6,6 +6,7 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionCombine.REPLACE
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine.SUBTRACT
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,6 +27,28 @@ class ProCompoundSelectionTest {
         assertEquals(128, pixel(REPLACE to square, SUBTRACT to left, REPLACE to left))
         assertEquals(64, pixel(REPLACE to left,
             INTERSECT to ProSelectionShape.Rectangle(.25, 0.0, .75, 1.0)))
+    }
+
+    @Test fun savedOperandKeepsItsWholeBooleanRecipeAtSubpixelResolution() {
+        val middle = ProSelectionShape.Rectangle(.25, 0.0, .75, 1.0)
+        val active = recipe(REPLACE to middle)
+        val saved = recipe(REPLACE to square, SUBTRACT to middle)
+        val combined = listOf(ADD to 255, SUBTRACT to 128, INTERSECT to 0)
+        for ((mode, alpha) in combined) {
+            val result = requireNotNull(active.combineSaved(saved, mode))
+            assertEquals(2, result.operations.size)
+            assertEquals(4, result.participatingOperations)
+            assertEquals(saved, (result.operations.last().shape as ProSelectionShape.Group).selection)
+            val sampler = result.sampler(ProSelectionProjection.canvas(1, 1))
+            assertEquals(alpha, raster(sampler, ProSelectionTile(1, 1)).single().toInt() and 255)
+            assertNull(active.combineSaved(result, mode))
+        }
+        val one = recipe(REPLACE to left)
+        assertEquals(left, requireNotNull(active.combineSaved(one, ADD)).operations.last().shape)
+        val full = ProCompoundSelection(List(ProCompoundSelection.MAX_OPERATIONS - 2) {
+            ProSelectionOperation(ADD, left)
+        })
+        assertNull(full.combineSaved(saved, ADD))
     }
 
     @Test fun emptyNegativeAndOutsideTilesHaveZeroCoverage() {

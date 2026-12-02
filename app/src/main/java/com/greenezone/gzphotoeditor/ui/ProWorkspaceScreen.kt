@@ -7858,8 +7858,9 @@ internal fun ProWorkspaceScreenContent(
                                         onCancel = { if (polygonSelection === request) polygonSelection = null }
                                     )
                                 } else if (showSavedSelections) {
+                                    val activeSelection = currentSelectionRecipe()
                                     ProSavedSelectionsPanel(document.savedSelections,
-                                        canSave = currentSelectionRecipe() != null,
+                                        activeSelection = activeSelection,
                                         enabled = available,
                                         onBack = {
                                             if (canUseSavedSelections()) showSavedSelections = false
@@ -7875,6 +7876,19 @@ internal fun ProWorkspaceScreenContent(
                                                     showSavedSelections = false
                                                     notice = "Saved selection recalled."
                                                 }
+                                            }
+                                        },
+                                        onCombine = { channel, mode ->
+                                            if (activeSelection != null && canUseSavedSelections() &&
+                                                currentSelectionRecipe() == activeSelection &&
+                                                document.savedSelections.channels.any { it === channel } &&
+                                                !cancelGesture()) {
+                                                val next = activeSelection.combineSaved(channel.selection, mode)
+                                                if (next != null) {
+                                                    compoundSelection = next
+                                                    draftSelection = null
+                                                    showSavedSelections = false
+                                                } else notice = "Undo a selection step to make room for this channel."
                                             }
                                         },
                                         onRename = ::beginChannelEdit,

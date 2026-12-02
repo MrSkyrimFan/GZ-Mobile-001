@@ -30,15 +30,9 @@ class ProSavedSelections(channels: List<ProSavedSelectionChannel> = emptyList())
         var points = 0
         for (channel in this.channels) {
             require(ids.add(channel.id) && names.add(savedSelectionNameKey(channel.name)))
-            operations += channel.selection.operations.size
-            require(operations <= MAX_TOTAL_OPERATIONS)
-            for (operation in channel.selection.operations) {
-                val shape = operation.shape
-                if (shape is ProSelectionShape.Lasso) {
-                    points += shape.points.size
-                    require(points <= MAX_TOTAL_LASSO_POINTS)
-                }
-            }
+            operations += channel.selection.participatingOperations
+            points += channel.selection.participatingLassoPoints
+            require(operations <= MAX_TOTAL_OPERATIONS && points <= MAX_TOTAL_LASSO_POINTS)
         }
     }
 

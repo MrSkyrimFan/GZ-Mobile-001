@@ -62,9 +62,12 @@ internal fun RegularCatalogMetadataForm(
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var description by remember(initial) { mutableStateOf(initial.description) }
     var creditLine by remember(initial) { mutableStateOf(initial.creditLine.orEmpty()) }
+    var copyrightNotice by remember(initial) { mutableStateOf(initial.copyrightNotice.orEmpty()) }
     val parsed = checkedCatalogTags(tags)
     val parsedDescription = RegularCatalog.normalizeDescription(description)
     val parsedCredit = RegularCatalog.normalizeCreditLine(creditLine)
+    val parsedCopyright = RegularCatalog.normalizeCopyrightNotice(copyrightNotice)
+    val valid = parsed != null && parsedDescription != null && parsedCredit != null && parsedCopyright != null
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Photo details") },
@@ -107,18 +110,31 @@ internal fun RegularCatalogMetadataForm(
                     } else null,
                     modifier = Modifier.fillMaxWidth().testTag("regular-catalog-credit")
                 )
+                OutlinedTextField(
+                    value = copyrightNotice,
+                    onValueChange = { copyrightNotice = it },
+                    enabled = enabled,
+                    label = { Text("Copyright notice") },
+                    isError = parsedCopyright == null,
+                    supportingText = if (parsedCopyright == null) {
+                        { Text("Use up to 2,048 characters without unsupported control characters.") }
+                    } else null,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-catalog-copyright")
+                )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (parsed != null && parsedDescription != null && parsedCredit != null) {
+                    if (parsed != null && parsedDescription != null && parsedCredit != null && parsedCopyright != null) {
                         val credit = parsedCredit.takeIf { it.isNotEmpty() || initial.creditLine != null }
+                        val rights = parsedCopyright.takeIf { it.isNotEmpty() || initial.copyrightNotice != null }
                         onSave(initial.copy(rating = rating, flag = flag, tags = parsed, favorite = favorite,
-                            colorLabel = label, description = parsedDescription, creditLine = credit))
+                            colorLabel = label, description = parsedDescription, creditLine = credit, copyrightNotice = rights))
                     }
                 },
-                enabled = enabled && parsed != null && parsedDescription != null && parsedCredit != null,
+                enabled = enabled && valid,
                 modifier = Modifier.testTag("regular-catalog-save-details")
             ) { Text("Save details") }
         },
