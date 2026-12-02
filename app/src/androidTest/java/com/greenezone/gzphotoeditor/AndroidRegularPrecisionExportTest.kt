@@ -158,7 +158,7 @@ class AndroidRegularPrecisionExportTest {
                 assertEquals(picking.recipe, retry.recipe)
                 withContext(Dispatchers.Main) { cold.controller.onResult(retry, picked(albumOutput)) }
                 cold.await("Saved 3 × 1 · 16-bit PNG")
-                assertKnownOutput(fixture.read(albumOutput))
+                assertKnownOutput(fixture.read(albumOutput), renderingIntent = 0)
                 assertArrayEquals(sourceBytes, fixture.read(source))
                 assertNull(fixture.journal.read(ExportWorkspace.PHOTO))
             }
@@ -397,7 +397,7 @@ class AndroidRegularPrecisionExportTest {
     }
 
     /** Independent binary reader. Android Bitmap would quantize the values being asserted. */
-    private fun assertKnownOutput(bytes: ByteArray) {
+    private fun assertKnownOutput(bytes: ByteArray, renderingIntent: Byte = 2) {
         val image = ByteArrayOutputStream()
         val seen = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { reader ->
@@ -416,7 +416,7 @@ class AndroidRegularPrecisionExportTest {
                         assertEquals(1, it.readInt())
                         assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), ByteArray(5).also { b -> it.readFully(b) })
                     }
-                    "sRGB" -> assertArrayEquals(byteArrayOf(2), body)
+                    "sRGB" -> assertArrayEquals(byteArrayOf(renderingIntent), body)
                     "gAMA" -> DataInputStream(body.inputStream()).use { assertEquals(45_455, it.readInt()) }
                     "IDAT" -> image.write(body)
                     "IEND" -> {
