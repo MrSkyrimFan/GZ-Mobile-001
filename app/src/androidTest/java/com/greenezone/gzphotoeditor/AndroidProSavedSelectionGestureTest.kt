@@ -1456,6 +1456,14 @@ class AndroidProSavedSelectionGestureTest {
                 tapChannel(name)
             }
 
+            fun tapSelectionAction(label: String) {
+                val action = hasText(label, substring = false)
+                // Reveal the action row vertically before scrolling to its chip horizontally.
+                rule.onNode(hasScrollAction() and hasAnyDescendant(action) and
+                    hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo()
+                tap(label, scroll = true)
+            }
+
             open(baseline)
             val before = snapshot(work)
             selectChannel("Soft left")
@@ -1484,7 +1492,7 @@ class AndroidProSavedSelectionGestureTest {
             } else drawRectangle(.39f, .42f, .55f, .58f)
             tap("Intersect", scroll = true)
             drawRectangle(.65f, .65f, .69f, .69f)
-            tap("Undo selection step", scroll = true)
+            tapSelectionAction("Undo selection step")
             drawRectangle(.10f, .10f, .86f, .86f)
             val draft = snapshot(work)
             assertEquals(before.document, draft.document)
@@ -1550,7 +1558,7 @@ class AndroidProSavedSelectionGestureTest {
             val reopened = snapshot(work)
             selectChannel(recorded.name)
             tap("Recall", scroll = true)
-            tap("Apply linked mask", scroll = true)
+            tapSelectionAction("Apply linked mask")
             rule.waitUntil(15_000) { work.document.value.layers[1].compoundMask?.selection == recorded.selection }
             val masked = snapshot(work)
             assertCheckpoint(reopened, masked)
