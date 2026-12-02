@@ -93,6 +93,7 @@ private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val PROTECTED_CATALOG_PRECISION_FIELD = "protectCatalogOriginal"
 private const val DISPLAY_P3_PNG_SCHEMA = "display-p3-png16-v1"
+private const val DISPLAY_P3_SHARPENED_PNG_SCHEMA = "display-p3-png16-sharpen-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
 private const val NIKON_D1H_NEF_SCHEMA = "nikon-d1h-nef-to-srgb-png16-v1"
 private const val NIKON_D2H_NEF_SCHEMA = "nikon-d2h-nef-to-srgb-png16-v1"
@@ -152,7 +153,7 @@ internal data class PhotoExportRequest(
             "Output sharpening requires a verified SDR PNG export within the native sharpening size limit."
         }
         require(!displayP3Png || (precision != null && precisionFormat.supportsWorkingProfile() &&
-            tiffColorSpace == null && !hdrConversion && !sharpenPngOutput)) {
+            tiffColorSpace == null && !hdrConversion)) {
             "Display P3 PNG export requires a supported managed PNG or TIFF source."
         }
         require(!protectCatalogOriginal || (precision != null &&
@@ -222,6 +223,7 @@ internal data class PhotoExportRequest(
                 hdrPqOutput && precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 -> PQ_IMPORT_PQ_PNG_SCHEMA
                 hdrWhitePoint != null -> HDR_SDR_PNG_SCHEMA
                 hdrPqOutput -> HDR_PQ_PNG_SCHEMA
+                displayP3Png && sharpenPngOutput -> DISPLAY_P3_SHARPENED_PNG_SCHEMA
                 displayP3Png -> DISPLAY_P3_PNG_SCHEMA
                 sharpenTiffOutput -> TIFF_SHARPENED_SCHEMA
                 tiffColorSpace != null -> TIFF_PRECISION_SCHEMA
@@ -326,7 +328,8 @@ internal data class PhotoExportRequest(
 
         private fun decodePrecision(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
             val schema = photo.get("precisionSchema")
-            val displayP3Png = schema == DISPLAY_P3_PNG_SCHEMA
+            val sharpenedDisplayP3Png = schema == DISPLAY_P3_SHARPENED_PNG_SCHEMA
+            val displayP3Png = schema == DISPLAY_P3_PNG_SCHEMA || sharpenedDisplayP3Png
             val sharpenTiffOutput = schema == TIFF_SHARPENED_SCHEMA
             val isTiff = schema == TIFF_PRECISION_SCHEMA || sharpenTiffOutput
             val hdrPqOutput = schema == HDR_PQ_PNG_SCHEMA || schema == PQ_IMPORT_PQ_PNG_SCHEMA
@@ -336,8 +339,9 @@ internal data class PhotoExportRequest(
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
             val protectCatalogOriginal = photo.has(PROTECTED_CATALOG_PRECISION_FIELD)
             if (protectCatalogOriginal && photo.get(PROTECTED_CATALOG_PRECISION_FIELD) != true) return null
-            if (sharpenPngOutput && (isTiff || hdrWhitePoint != null || hdrPqOutput || displayP3Png ||
-                photo.get(OUTPUT_SHARPENING_FIELD) != LINEAR_LUMA_SHARPENING)) return null
+            if (sharpenedDisplayP3Png && !sharpenPngOutput) return null
+            if (sharpenPngOutput && (isTiff || hdrWhitePoint != null || hdrPqOutput ||
+                schema == DISPLAY_P3_PNG_SCHEMA || photo.get(OUTPUT_SHARPENING_FIELD) != LINEAR_LUMA_SHARPENING)) return null
             val lens = if (photo.has("lens")) {
                 RegularLensEdits.read(photo.get("lens") as String) ?: return null
             } else RegularLensEdits()
@@ -400,7 +404,7 @@ internal data class PhotoExportRequest(
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
                 HDR_SDR_PNG_SCHEMA, HDR_PQ_PNG_SCHEMA -> RegularPrecisionFormat.HDR_FLOAT
                 PQ_IMPORT_SDR_PNG_SCHEMA, PQ_IMPORT_PQ_PNG_SCHEMA -> RegularPrecisionFormat.REC2020_PQ_PNG16
-                TIFF_PRECISION_SCHEMA, TIFF_SHARPENED_SCHEMA, DISPLAY_P3_PNG_SCHEMA ->
+                TIFF_PRECISION_SCHEMA, TIFF_SHARPENED_SCHEMA, DISPLAY_P3_PNG_SCHEMA, DISPLAY_P3_SHARPENED_PNG_SCHEMA ->
                     RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
             }
@@ -541,9 +545,10 @@ internal class PhotoExportController(
 
     fun requestDisplayP3Png(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
-        nativeOwnerId: String, format: RegularPrecisionFormat
+        nativeOwnerId: String, format: RegularPrecisionFormat, sharpenOutput: Boolean = false
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, format, displayP3Png = true)
+        PhotoExportRequest(it, precisionExportSettings, document, identity, format,
+            displayP3Png = true, sharpenPngOutput = sharpenOutput)
     }
 
     fun requestHdrSdrPng(
@@ -789,7 +794,7 @@ internal class PhotoExportController(
                         stream, request.edits, context.cacheDir
                     ) { ensureActive() }
                     request.displayP3Png -> source.writeDevelopedDisplayP3Png(
-                        stream, request.edits, context.cacheDir
+                        stream, request.edits, context.cacheDir, request.sharpenPngOutput
                     ) { ensureActive() }
                     space != null -> source.writeDevelopedTiff(
                         stream, space, request.edits, context.cacheDir, request.sharpenTiffOutput
@@ -804,6 +809,7 @@ internal class PhotoExportController(
                 null -> when {
                     request.hdrPqOutput -> "HDR PQ · 16-bit PNG"
                     white != null -> "Tone-mapped SDR · 16-bit PNG"
+                    request.displayP3Png && request.sharpenPngOutput -> "16-bit PNG · Display P3 · sharpened"
                     request.displayP3Png -> "16-bit PNG · Display P3"
                     else -> "16-bit PNG"
                 }

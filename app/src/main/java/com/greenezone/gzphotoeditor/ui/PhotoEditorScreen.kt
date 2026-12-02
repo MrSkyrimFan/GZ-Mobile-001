@@ -3954,15 +3954,25 @@ fun PhotoEditorScreen(
                         })
                     }
                     if (hasPhoto && !child && precisionSource?.inputWorkingProfile() != null) {
-                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_DISPLAY_P3_PNG, "Export Display P3 16-bit PNG…") {
+                        fun exportDisplayP3Png(sharpenOutput: Boolean) {
                             val precision = precisionSource?.takeIf { it.inputWorkingProfile() != null }
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
-                                gestureStart == null && precision != null && !cancelDraft()) {
+                                gestureStart == null && precision != null && (!sharpenOutput || sharpenablePng) &&
+                                !cancelDraft()) {
                                 photoExport.requestDisplayP3Png(
-                                    sourceUri, precision.identity, document, photoOwnerId, precision.format
+                                    sourceUri, precision.identity, document, photoOwnerId, precision.format, sharpenOutput
                                 )
                             }
+                        }
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_DISPLAY_P3_PNG, "Export Display P3 16-bit PNG…") {
+                            exportDisplayP3Png(false)
                         })
+                        if (sharpenablePng) {
+                            add(WorkspaceCommand(
+                                WorkspaceCommandId.EXPORT_SHARPENED_DISPLAY_P3_PNG,
+                                "Export sharpened Display P3 16-bit PNG…"
+                            ) { exportDisplayP3Png(true) })
+                        }
                     }
                     add(WorkspaceCommand(WorkspaceCommandId.RESET, "Reset all edits…", hasPhoto,
                         if (hasPhoto) null else photoReason, onInvoke = { showPhotoReset = true }))

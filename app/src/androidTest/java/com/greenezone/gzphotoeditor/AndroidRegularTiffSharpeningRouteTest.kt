@@ -184,11 +184,27 @@ class AndroidRegularTiffSharpeningRouteTest {
     }
 
     @Test fun pngOutputSharpeningSurvivesNamedReopenAndColdRetryWithoutChangingTheSource() {
+        verifyPngOutputSharpening(displayP3 = false)
+        verifyPngOutputSharpening(displayP3 = true)
+    }
+
+    private fun verifyPngOutputSharpening(displayP3: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val original = fixturePng(23_000)
-        val legacy = ByteArrayOutputStream().also { output ->
+        val p3Profile = if (displayP3) PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3) else null
+        val original = fixturePng(23_000, p3Profile)
+        val legacy = if (displayP3) null else ByteArrayOutputStream().also { output ->
             PrecisionPng16.read(original.inputStream()).writePng(output, exposureEv = 0f)
         }.toByteArray()
+        val profileSchema = if (displayP3) "display-p3-png16-v1" else "srgb-png16-v1"
+        val sharpenSchema = if (displayP3) "display-p3-png16-sharpen-v1" else profileSchema
+        val plainNotice = "Saved 256 × 35 · 16-bit PNG" + if (displayP3) " · Display P3" else ""
+        val sharpenNotice = plainNotice + if (displayP3) " · sharpened" else ""
+        fun exportCommand(label: String) {
+            compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            compose.onNodeWithText(label, substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
         val root = File(context.filesDir, "regular-hdr-v1")
         check(root.mkdirs() || root.isDirectory)
         val folder = Files.createTempDirectory(root.toPath(), "gz-sharpened-png-").toFile()
@@ -209,6 +225,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 val journal = PendingExportJournal(fixture.storage.filesDir)
                 lateinit var master: NativeRegularState
                 lateinit var failed: PendingExport
+                lateinit var plainBytes: ByteArray
                 fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
                     assertArrayEquals(original, fixture.read(source))
                     editor.openPrecisionPng(source)
@@ -221,29 +238,50 @@ class AndroidRegularTiffSharpeningRouteTest {
                     master = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
                         it.uri == source && it.precision == saved.precision && it.document == saved.document }
 
-                    editor.sendExport(plain) {
+                    val checkPlain: () -> Unit = {
                         val pending = read(journal)
                         val request = requireNotNull(PhotoExportRequest.decode(pending))
-                        assertEquals("srgb-png16-v1", schema(pending))
+                        assertEquals(profileSchema, schema(pending))
+                        assertEquals(displayP3, request.displayP3Png)
                         assertFalse(request.sharpenPngOutput)
                         assertArrayEquals(SENTINEL, fixture.read(plain))
                     }
-                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    if (displayP3) {
+                        exportCommand("Export Display P3 16-bit PNG…")
+                        editor.deliverPngExport(plain, checkPlain)
+                    } else editor.sendExport(plain, checkPlain)
+                    editor.waitText(plainNotice, substring = true)
                     assertNull(journal.read(ExportWorkspace.PHOTO))
-                    assertArrayEquals(legacy, fixture.read(plain))
+                    plainBytes = fixture.read(plain)
+                    if (legacy != null) assertArrayEquals(legacy, plainBytes)
+                    else {
+                        val untouched = DeliveryPng(plainBytes, p3Profile)
+                        untouched.expect(128, 32, 41_000, 37_000, 30_000, 32_768)
+                        untouched.expect(129, 32, 65_000, 0)
+                        untouched.expect(127, 32, 23_000, 65_535)
+                    }
 
-                    compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
-                        .performTouchInput { click(center) }
-                    compose.onNodeWithText("Export sharpened 16-bit PNG…", substring = false).performScrollTo()
-                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val label = if (displayP3) "Export sharpened Display P3 16-bit PNG…" else "Export sharpened 16-bit PNG…"
+                    exportCommand(label)
                     editor.deliverPngExport(alias) {
                         val pending = read(journal)
                         val request = requireNotNull(PhotoExportRequest.decode(pending))
                         val image = requireNotNull(PendingImageRecipe.decode(pending.recipe))
                         val unknown = JSONObject(image.payload).put("outputSharpening", "unknown")
                         assertNull(PhotoExportRequest.decode(pending.copy(recipe = image.copy(payload = unknown.toString()).encode())))
-                        assertEquals("srgb-png16-v1", schema(pending))
+                        assertEquals(sharpenSchema, schema(pending))
                         assertEquals("linear-luma-v1", JSONObject(image.payload).getString("outputSharpening"))
+                        assertEquals(displayP3, request.displayP3Png)
+                        if (displayP3) {
+                            val oldWire = JSONObject(image.payload).put("precisionSchema", profileSchema)
+                            assertNull(PhotoExportRequest.decode(pending.copy(
+                                recipe = image.copy(payload = oldWire.toString()).encode()
+                            )))
+                            val missingFilter = JSONObject(image.payload).apply { remove("outputSharpening") }
+                            assertNull(PhotoExportRequest.decode(pending.copy(
+                                recipe = image.copy(payload = missingFilter.toString()).encode()
+                            )))
+                        }
                         assertTrue(request.sharpenPngOutput)
                         assertFalse(request.sharpenTiffOutput)
                         assertNull(request.tiffColorSpace)
@@ -265,11 +303,13 @@ class AndroidRegularTiffSharpeningRouteTest {
                         val pending = read(journal)
                         assertNotEquals(failed.id, pending.id)
                         assertEquals(failed.recipe, pending.recipe)
-                        assertTrue(requireNotNull(PhotoExportRequest.decode(pending)).sharpenPngOutput)
+                        val request = requireNotNull(PhotoExportRequest.decode(pending))
+                        assertTrue(request.sharpenPngOutput)
+                        assertEquals(displayP3, request.displayP3Png)
                         assertEquals(master.ownerId, pending.nativeOwnerId)
                         assertArrayEquals(SENTINEL, fixture.read(target))
                     }
-                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    editor.waitText(sharpenNotice, substring = true)
                     assertNull(journal.read(ExportWorkspace.PHOTO))
                     assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
                     val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PNG_PROJECT))
@@ -277,13 +317,20 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(master.document, named.content.document)
                 })
 
-                val sharpened = DeliveryPng(fixture.read(target))
-                // The alpha-weighted [1 2 1] kernel works in linear light before sRGB16 transfer.
-                sharpened.expect(128, 31, 22_001, 65_535)
-                sharpened.expect(127, 32, 22_070, 65_535)
-                sharpened.expect(128, 32, 46_091, 32_768)
+                val sharpened = DeliveryPng(fixture.read(target), p3Profile)
+                // Independent [1 2 1] coverage-weighted reference using linear light and each space's D65 luminance.
+                if (displayP3) {
+                    sharpened.expect(128, 31, 22_258, 65_535)
+                    sharpened.expect(127, 32, 22_308, 65_535)
+                    sharpened.expect(128, 32, 44_880, 41_365, 35_484, 32_768)
+                    sharpened.expect(128, 33, 22_258, 65_535)
+                } else {
+                    sharpened.expect(128, 31, 22_001, 65_535)
+                    sharpened.expect(127, 32, 22_070, 65_535)
+                    sharpened.expect(128, 32, 46_091, 32_768)
+                    sharpened.expect(128, 33, 22_001, 65_535)
+                }
                 sharpened.expect(129, 32, 65_000, 0)
-                sharpened.expect(128, 33, 22_001, 65_535)
                 sharpened.expect(130, 32, 23_000, 65_535)
                 sharpened.expect(128, 30, 23_000, 65_535)
                 for (y in 0 until HEIGHT) for (x in 0 until WIDTH) {
@@ -294,7 +341,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     }
                     assertEquals(expected, sharpened.channel(x, y, 3))
                 }
-                assertArrayEquals(legacy, fixture.read(plain))
+                assertArrayEquals(plainBytes, fixture.read(plain))
                 assertArrayEquals(original, fixture.read(source))
             }
         }
@@ -433,7 +480,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         return alias
     }
 
-    private class DeliveryPng(bytes: ByteArray) {
+    private class DeliveryPng(bytes: ByteArray, p3Profile: ByteArray? = null) {
         private val samples = IntArray(WIDTH * HEIGHT * 4)
 
         init {
@@ -458,6 +505,17 @@ class AndroidRegularTiffSharpeningRouteTest {
                         }
                         "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
                         "gAMA" -> assertEquals(45_455, DataInputStream(payload.inputStream()).readInt())
+                        "iCCP" -> {
+                            val prefix = "Display P3".encodeToByteArray() + byteArrayOf(0, 0)
+                            assertArrayEquals(prefix, payload.copyOf(prefix.size))
+                            val profile = InflaterInputStream(payload.inputStream(prefix.size, payload.size - prefix.size))
+                                .use { it.readBytes() }
+                            assertArrayEquals(requireNotNull(p3Profile), profile)
+                            val expected = "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436"
+                            val actual = java.security.MessageDigest.getInstance("SHA-256").digest(profile)
+                                .joinToString("") { "%02x".format(it.toInt() and 255) }
+                            assertEquals(expected, actual)
+                        }
                         "IDAT" -> compressed.write(payload)
                         "IEND" -> {
                             assertEquals(0, size)
@@ -468,7 +526,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                     }
                 }
             }
-            assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunks.distinct())
+            val expectedChunks = if (p3Profile == null) listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND")
+                else listOf("IHDR", "iCCP", "IDAT", "IEND")
+            assertEquals(expectedChunks, chunks.distinct())
             DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
                 repeat(HEIGHT) { y ->
                     assertEquals(0, rows.readUnsignedByte())
@@ -480,8 +540,10 @@ class AndroidRegularTiffSharpeningRouteTest {
 
         fun channel(x: Int, y: Int, channel: Int): Int = samples[(y * WIDTH + x) * 4 + channel]
 
-        fun expect(x: Int, y: Int, gray: Int, alpha: Int) {
-            assertArrayEquals("PNG16 at ($x, $y)", intArrayOf(gray, gray, gray, alpha),
+        fun expect(x: Int, y: Int, gray: Int, alpha: Int) = expect(x, y, gray, gray, gray, alpha)
+
+        fun expect(x: Int, y: Int, red: Int, green: Int, blue: Int, alpha: Int) {
+            assertArrayEquals("PNG16 at ($x, $y)", intArrayOf(red, green, blue, alpha),
                 IntArray(4) { channel(x, y, it) })
         }
     }
@@ -542,7 +604,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         private fun ushort(offset: Int) = data.getShort(offset).toInt() and 65_535
     }
 
-    private fun fixturePng(firstGray: Int): ByteArray {
+    private fun fixturePng(firstGray: Int, p3Profile: ByteArray? = null): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(WIDTH)
@@ -563,7 +625,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                             y == 32 && x == 129 -> 65_000
                             else -> 23_000
                         }
-                        repeat(3) { writer.writeShort(gray) }
+                        writer.writeShort(gray)
+                        if (p3Profile != null && y == 32 && x == 128) {
+                            writer.writeShort(37_000)
+                            writer.writeShort(30_000)
+                        } else repeat(2) { writer.writeShort(gray) }
                         writer.writeShort(when {
                             y == 32 && x == 128 -> 32_768
                             y == 32 && x == 129 -> 0
@@ -577,7 +643,13 @@ class AndroidRegularTiffSharpeningRouteTest {
             DataOutputStream(it).use { png ->
                 png.write(byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))
                 chunk(png, "IHDR", header.toByteArray())
-                chunk(png, "sRGB", byteArrayOf(0))
+                if (p3Profile == null) {
+                    chunk(png, "sRGB", byteArrayOf(0))
+                } else {
+                    val profile = ByteArrayOutputStream()
+                    DeflaterOutputStream(profile).use { it.write(p3Profile) }
+                    chunk(png, "iCCP", "Display P3".encodeToByteArray() + byteArrayOf(0, 0) + profile.toByteArray())
+                }
                 chunk(png, "IDAT", compressed.toByteArray())
                 chunk(png, "IEND", byteArrayOf())
             }
