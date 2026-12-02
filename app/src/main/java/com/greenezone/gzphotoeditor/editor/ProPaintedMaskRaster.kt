@@ -90,6 +90,8 @@ internal object ProPaintedMaskRaster {
         val subjectOpacity = matte?.opacity?.lookup()
         val sampled = painted?.colorRange
         val imported = painted?.importedPixelMask
+        val linked = painted?.linkedSelection?.let(projection::linkedSelectionSampler)
+        val linkedSamples = linked?.let { ByteArray(values.size) }
         val subjectScratch = subject?.let { IntArray(values.size) }
         val outsideAlpha = painted?.takeIf { it.attachment != null }?.detachedOutsideAlpha()
         val tile = Bitmap.createBitmap(tileWidth, tileHeight, Bitmap.Config.ARGB_8888)
@@ -103,6 +105,12 @@ internal object ProPaintedMaskRaster {
                     val width = minOf(tileWidth, bounds.right - left)
                     val region = projection.region(left, top, width, height)
                     when {
+                        linked != null -> {
+                            val samples = requireNotNull(linkedSamples)
+                            linked(ProSelectionTile(width, height, left, top), samples, checkActive)
+                            for (i in 0 until region.size) values[i] = samples[i].toInt() and 255
+                            sampler.apply(region, values, checkActive)
+                        }
                         imported != null -> {
                             imported.write(region, values, checkActive)
                             sampler.apply(region, values, checkActive)

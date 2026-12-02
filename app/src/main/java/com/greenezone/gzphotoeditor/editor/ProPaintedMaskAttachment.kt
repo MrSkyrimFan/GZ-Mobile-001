@@ -78,7 +78,7 @@ internal val ProPaintedMask.isLinkedToPhoto: Boolean get() = attachment?.linked 
 
 internal fun ProPaintedMask.detachedOutsideAlpha(): Int = when {
     importedPixelMask != null -> importedPixelMask.outside
-    subject != null || colorRange != null -> 0
+    subject != null || colorRange != null || linkedSelection != null -> 0
     else -> 255
 }
 

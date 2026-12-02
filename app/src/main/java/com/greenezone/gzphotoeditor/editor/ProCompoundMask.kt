@@ -111,12 +111,14 @@ data class ProCompoundMask(
      * Produce one global map shared by all output tiles. With passing layer ownership, viewport
      * zoom/pan remains the caller's artboard display transform after rendering.
      */
-    internal fun projectionFor(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): ProSelectionProjection? {
+    internal fun projectionFor(
+        layer: ProLayer, canvasWidth: Int, canvasHeight: Int, maskPose: ProMaskArtboardPose? = null
+    ): ProSelectionProjection? {
         if (attachment.layerId != layer.layerId || attachment.layerKind != layer.kind ||
             attachment.placementId != layer.nativePlacementId || attachment.orientedSourceSize != layer.sourceSize)
             return null
         return try {
-            val localToCanvas = layerFrame(layer, canvasWidth, canvasHeight) ?: return null
+            val localToCanvas = layerFrame(layer, canvasWidth, canvasHeight, maskPose) ?: return null
             localToCanvas.after(attachment.authoredToLocal).projection()
         } catch (_: IllegalArgumentException) { null }
     }
@@ -149,10 +151,13 @@ private val stableLayerId = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 private fun validLayerId(id: String): Boolean =
     id != "00000000-0000-0000-0000-000000000000" && stableLayerId.matches(id)
 
-private fun layerFrame(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): ProCompoundMaskAffine? {
+private fun layerFrame(
+    layer: ProLayer, canvasWidth: Int, canvasHeight: Int, maskPose: ProMaskArtboardPose? = null
+): ProCompoundMaskAffine? {
     if (canvasWidth <= 0 || canvasHeight <= 0 ||
         layer.x !in 0f..1f || layer.y !in 0f..1f || layer.scale !in .1f..2f ||
         layer.rotationDegrees !in -180f..180f || !ProMath.validSourceAspect(layer.aspect)) return null
+    if (maskPose != null && (layer.kind != ProLayerKind.IMAGE || layer.advancedPrecision != null)) return null
     if (layer.advancedPrecision != null) {
         if (layer.advancedPrecision.hasPerspective) return null
         if (layer.kind == ProLayerKind.IMAGE && !hasNeutralImageFrame(layer)) return null
@@ -160,12 +165,14 @@ private fun layerFrame(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): Pr
         val affine = projection.localToArtboard.matrixValues()
         return ProCompoundMaskAffine(affine[2], affine[5], affine[0], affine[3], affine[1], affine[4])
     }
-    val centerX = (layer.x * canvasWidth).toDouble()
-    val centerY = (layer.y * canvasHeight).toDouble()
+    val centerX = ((maskPose?.x ?: layer.x) * canvasWidth).toDouble()
+    val centerY = ((maskPose?.y ?: layer.y) * canvasHeight).toDouble()
+    val angle = maskPose?.rotationDegrees ?: layer.rotationDegrees
     val (left, top, width, height) = when (layer.kind) {
         ProLayerKind.IMAGE -> {
             if (!hasNeutralImageFrame(layer)) return null
-            val bounds = ProMath.bounds(layer, canvasWidth, canvasHeight)
+            val bounds = maskPose?.bounds(layer.aspect, canvasWidth, canvasHeight)
+                ?: ProMath.bounds(layer, canvasWidth, canvasHeight)
             RelativeFrame(bounds.left.toDouble() - centerX, bounds.top.toDouble() - centerY,
                 bounds.right.toDouble() - bounds.left, bounds.bottom.toDouble() - bounds.top)
         }
@@ -186,13 +193,13 @@ private fun layerFrame(layer: ProLayer, canvasWidth: Int, canvasHeight: Int): Pr
         else -> return null
     }
     if (width <= 0.0 || height <= 0.0) return null
-    val (c, s) = when (layer.rotationDegrees) {
+    val (c, s) = when (angle) {
         0f -> 1.0 to 0.0
         90f -> 0.0 to 1.0
         -90f -> 0.0 to -1.0
         180f, -180f -> -1.0 to 0.0
         else -> {
-            val radians = layer.rotationDegrees * PI / 180.0
+            val radians = angle * PI / 180.0
             cos(radians) to sin(radians)
         }
     }

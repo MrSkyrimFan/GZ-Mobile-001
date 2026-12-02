@@ -10,11 +10,11 @@ import kotlin.math.floor
 
 /** Links the source-space mask recipe to the same cropped image and layer pose that are drawn. */
 internal class ProPaintedMaskProjection(
-    layer: ProLayer,
-    canvasWidth: Int,
-    canvasHeight: Int,
+    private val layer: ProLayer,
+    private val canvasWidth: Int,
+    private val canvasHeight: Int,
     decodedSize: ProPixelSize = requireNotNull(layer.sourceSize),
-    attachedPose: ProMaskArtboardPose? = null
+    private val attachedPose: ProMaskArtboardPose? = null
 ) {
     private val edited = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(layer.edits))
     private val sourceX: DoubleArray
@@ -67,6 +67,13 @@ internal class ProPaintedMaskProjection(
             floor(projected.left).toInt(), floor(projected.top).toInt(),
             ceil(projected.right).toInt(), ceil(projected.bottom).toInt()
         ).apply { if (!intersect(0, 0, canvasWidth, canvasHeight)) setEmpty() }
+    }
+
+    fun linkedSelectionSampler(mask: ProCompoundMask): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
+        val basis = requireNotNull(mask.projectionFor(layer, canvasWidth, canvasHeight, attachedPose)) {
+            "The painted selection no longer matches its layer."
+        }
+        return mask.selection.coverageSampler(basis)
     }
 
     fun canvasBounds(): Rect = Rect(extent)

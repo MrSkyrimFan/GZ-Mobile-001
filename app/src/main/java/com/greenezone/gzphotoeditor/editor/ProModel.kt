@@ -52,7 +52,8 @@ data class ProPaintedMask(
     val colorRange: ProColorRangeMask? = null,
     val importedPixelMask: ProImportedPixelMask? = null,
     val attachment: ProPaintedMaskAttachment? = null,
-    val colorRangeRefinement: ProColorRangeRefinement? = null
+    val colorRangeRefinement: ProColorRangeRefinement? = null,
+    val linkedSelection: ProCompoundMask? = null
 ) {
     init {
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
@@ -61,11 +62,19 @@ data class ProPaintedMask(
             (subject == null && colorRange == null && importedPixelMask.size == source.size))
         require(colorRangeRefinement == null ||
             (colorRange != null && ProColorRangeRefinement.supports(colorRange.size)))
+        linkedSelection?.let { linked ->
+            require(subject == null && colorRange == null && importedPixelMask == null)
+            require(linked.selection.operations.isNotEmpty() &&
+                linked.attachment.layerKind == ProLayerKind.IMAGE &&
+                linked.attachment.layerId == layerId && linked.attachment.placementId == placementId &&
+                linked.attachment.orientedSourceSize == source.size)
+        }
         require(coverage.strokes.all { it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
     }
 
     internal val hasRasterCoverage: Boolean get() =
-        subject != null || colorRange != null || importedPixelMask != null || coverage.strokes.isNotEmpty()
+        subject != null || colorRange != null || importedPixelMask != null ||
+            linkedSelection != null || coverage.strokes.isNotEmpty()
 }
 
 data class ProLayer(
@@ -387,7 +396,9 @@ object ProMath {
         val importedSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L } +
             groups.sumOf { it.pixelBase?.plane?.size?.pixelCount ?: 0L }
         if (importedSamples > ProImportedPixelMask.MAX_DOCUMENT_SAMPLES) return false
-        val layerRecipes = document.layers.mapNotNull { it.compoundMask?.selection }
+        val layerRecipes = document.layers.mapNotNull {
+            (it.compoundMask ?: it.paintedMask?.linkedSelection)?.selection
+        }
         val recipes = layerRecipes + groups.mapNotNull { it.selection }
         return recipes.sumOf { it.participatingOperations } <= MAX_COMPOUND_OPERATIONS &&
             recipes.sumOf { it.participatingLassoPoints } <= MAX_COMPOUND_POINTS
@@ -517,7 +528,10 @@ object ProMath {
                         item.kind == ProLayerKind.IMAGE && item.mask == null &&
                             painted.layerId == item.layerId && painted.placementId == item.nativePlacementId &&
                             painted.source.size == item.sourceSize &&
-                            (painted.attachment?.belongsIn(item, document.canvasAspectRatio) != false)
+                            (painted.attachment?.belongsIn(item, document.canvasAspectRatio) != false) &&
+                            (painted.linkedSelection?.let { linked ->
+                                linked.projectionFor(item, 64, 64, painted.attachment?.resolve(item)) != null
+                            } != false)
                     } != false) &&
                     (item.compoundMask?.let { compound ->
                         item.mask == null && item.paintedMask == null && compound.selection.operations.isNotEmpty() &&

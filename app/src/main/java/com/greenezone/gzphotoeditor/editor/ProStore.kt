@@ -106,6 +106,7 @@ object ProStore {
     private const val EXTENDED_SELECTION_COVERAGE_VERSION = 87
     private const val FEATHER_SELECTION_COVERAGE_VERSION = 88
     private const val GROW_SHRINK_SELECTION_COVERAGE_VERSION = 89
+    private const val PAINTED_LINKED_SELECTION_VERSION = 90
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -134,6 +135,7 @@ object ProStore {
     private const val COMPOUND_MASK = "compoundMask"
     private const val LAYER_TREE = "layerTree"
     private const val PAINTED_MASK = "paintedMask"
+    private const val LINKED_SELECTION = "linkedSelection"
     private const val LAYER_ID = "layerId"
     private const val LEGACY_ASPECT_MIN = .1f
     private const val LEGACY_ASPECT_MAX = 10f
@@ -178,6 +180,7 @@ object ProStore {
             colorRange?.let { put(ProColorRangeCodec.FIELD, ProColorRangeCodec.encode(it)) }
             importedPixelMask?.let { put(ProImportedPixelMaskCodec.FIELD, ProImportedPixelMaskCodec.encode(it)) }
             attachment?.let { put(ProPaintedMaskAttachmentCodec.FIELD, ProPaintedMaskAttachmentCodec.encode(it)) }
+            linkedSelection?.let { put(LINKED_SELECTION, ProCompoundMaskCodec.encode(it)) }
             colorRangeRefinement?.let {
                 put(COLOR_RANGE_REFINEMENT, JSONObject().put("operation", it.operation.name).put("radiusPx", it.radiusPx))
             }
@@ -232,6 +235,7 @@ object ProStore {
         var hasColorRangeRefinement = false
         var hasLargeColorRangeRefinement = false
         var importedSamples = 0L
+        var hasLinkedSelection = false
 
         fun countPaint(
             strokes: JSONArray, strict: Boolean, allowOpacity: Boolean = false,
@@ -261,7 +265,7 @@ object ProStore {
             if (layer.has(PAINTED_MASK)) {
                 val mask = layer.getJSONObject(PAINTED_MASK)
                 val strokes = mask.getJSONArray("strokes")
-                countPaint(strokes, strict = false, allowOpacity = version >= PAINTED_STROKE_OPACITY_VERSION,
+                countPaint(strokes, strict = mask.has(LINKED_SELECTION), allowOpacity = version >= PAINTED_STROKE_OPACITY_VERSION,
                     allowPressure = version >= PAINTED_STROKE_PRESSURE_VERSION,
                     allowFlow = version >= PAINTED_STROKE_FLOW_VERSION)
                 if (ProMaskStrokeCodec.hasFlow(strokes)) {
@@ -280,6 +284,17 @@ object ProStore {
                     require(version >= PAINTED_ATTACHMENT_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
                     ProPaintedMaskAttachmentCodec.decode(mask.getJSONObject(ProPaintedMaskAttachmentCodec.FIELD))
                     hasAttachment = true
+                }
+                if (mask.has(LINKED_SELECTION)) {
+                    require(version >= PAINTED_LINKED_SELECTION_VERSION && !layer.has(COMPOUND_MASK))
+                    val attachmentFields = if (mask.has(ProPaintedMaskAttachmentCodec.FIELD)) 1 else 0
+                    require(mask.length() == 7 + attachmentFields)
+                    val source = mask.readPaintedSource()
+                    require(layer.get("kind") == ProLayerKind.IMAGE.name && layer.get(LAYER_ID) == mask.get("layer"))
+                    require(layer.getJSONObject("sourcePlacement").get("id") == mask.get("placement") &&
+                        layer.getJSONObject("sourceSize").readPaintedSourceSize() == source.size)
+                    countVector(mask.getJSONObject(LINKED_SELECTION))
+                    hasLinkedSelection = true
                 }
                 if (mask.has(ProSubjectMatteCodec.FIELD)) {
                     require(version >= SUBJECT_MASK_VERSION)
@@ -358,6 +373,7 @@ object ProStore {
             }
         }
 
+        if (version == PAINTED_LINKED_SELECTION_VERSION) require(hasLinkedSelection)
         if (version == SUBJECT_MASK_VERSION) require(subjectSamples > 0)
         if (version == SUBJECT_DEFRINGE_VERSION) require(hasSubjectDefringe)
         if (version == SUBJECT_OPACITY_VERSION) require(hasSubjectOpacity)
@@ -781,14 +797,13 @@ object ProStore {
             exactInteger(radius, 1L..ProColorRangeRefinement.MAX_RADIUS.toLong()).toInt())
     }
 
-    private fun JSONObject.readPaintedMask(
-        allowStrokeOpacity: Boolean, allowStrokePressure: Boolean, allowStrokeFlow: Boolean
-    ): ProPaintedMask {
+    private fun JSONObject.readPaintedMask(version: Int): ProPaintedMask {
         val source = readPaintedSource()
         val layer = get("layer") as String
         val placement = get("placement") as String
-        val coverage = ProMaskStrokeCodec.decode(getJSONArray("strokes"), allowOpacity = allowStrokeOpacity,
-            allowPressure = allowStrokePressure, allowFlow = allowStrokeFlow)
+        val coverage = ProMaskStrokeCodec.decode(getJSONArray("strokes"),
+            strictFields = has(LINKED_SELECTION), allowOpacity = version >= PAINTED_STROKE_OPACITY_VERSION,
+            allowPressure = version >= PAINTED_STROKE_PRESSURE_VERSION, allowFlow = version >= PAINTED_STROKE_FLOW_VERSION)
         val subject = if (has(ProSubjectMatteCodec.FIELD)) {
             ProSubjectMatteCodec.decodeAfterPreflight(getJSONObject(ProSubjectMatteCodec.FIELD),
                 ProSubjectBasis(layer, placement, source))
@@ -803,9 +818,24 @@ object ProStore {
         val colorRangeRefinement = if (has(COLOR_RANGE_REFINEMENT)) {
             getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
         } else null
+        val linked = if (has(LINKED_SELECTION)) {
+            require(version >= PAINTED_LINKED_SELECTION_VERSION)
+            getJSONObject(LINKED_SELECTION).readCompoundMask(version)
+        } else null
         return ProPaintedMask(get("id") as String, layer, placement, source, coverage, get("enabled") as Boolean,
-            subject, colorRange, imported, attachment, colorRangeRefinement)
+            subject, colorRange, imported, attachment, colorRangeRefinement, linked)
     }
+
+    private fun JSONObject.readCompoundMask(version: Int): ProCompoundMask =
+        ProCompoundMaskCodec.decode(this,
+            allowRefinement = version >= AUTHORED_REFINEMENT_VERSION,
+            allowInversion = version >= SELECTION_INVERSION_VERSION,
+            allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
+            allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION,
+            allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
+            allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
+            allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
+            allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION)
 
     private fun List<ProLayerNode>.toHierarchyJson(): JSONArray = JSONArray().also { encoded ->
         for (node in this) {
@@ -1099,6 +1129,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.paintedMask?.linkedSelection != null } -> PAINTED_LINKED_SELECTION_VERSION
                 document.hasGrowShrinkSelectionCoverage() -> GROW_SHRINK_SELECTION_COVERAGE_VERSION
                 document.hasRefinedSelectionCoverage() -> FEATHER_SELECTION_COVERAGE_VERSION
                 document.hasExtendedSelectionCoverage() -> EXTENDED_SELECTION_COVERAGE_VERSION
@@ -1355,7 +1386,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROW_SHRINK_SELECTION_COVERAGE_VERSION) return null
+            if (version !in 1..PAINTED_LINKED_SELECTION_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1479,8 +1510,7 @@ object ProStore {
                 }
                 val paintedMask = if (o.has(PAINTED_MASK)) {
                     if (version < PAINTED_MASK_VERSION) return null
-                    o.getJSONObject(PAINTED_MASK).readPaintedMask(version >= PAINTED_STROKE_OPACITY_VERSION,
-                        version >= PAINTED_STROKE_PRESSURE_VERSION, version >= PAINTED_STROKE_FLOW_VERSION)
+                    o.getJSONObject(PAINTED_MASK).readPaintedMask(version)
                 } else null
                 ProLayer(
                     uri = uri, edits = edits, name = o.optString("name", "").take(42),
@@ -1512,14 +1542,7 @@ object ProStore {
                     paintedMask = paintedMask,
                     compoundMask = if (o.has(COMPOUND_MASK)) {
                         require(version >= COMPOUND_MASK_VERSION)
-                        ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK), authoredRefinement,
-                            allowInversion = version >= SELECTION_INVERSION_VERSION,
-                            allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
-                            allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION,
-                            allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
-                            allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
-                            allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
-                            allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION)
+                        o.getJSONObject(COMPOUND_MASK).readCompoundMask(version)
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack(
                         allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
@@ -1654,7 +1677,8 @@ object ProStore {
                     it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() || it.usesBrushDynamicsWire() ||
                     it.usesBackdropGradientWire() || it.usesImportedPixelMaskWire() ||
                     it.usesSelectionInversionWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
-                    it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire()) return null
+                    it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
+                    it.usesPaintedLinkedSelectionWire()) return null
                 ProDocument(
                     aspect = value(it.optString("aspect"), ProAspect.SQUARE),
                     background = value(it.optString("background"), ProBackground.WHITE),
@@ -1671,7 +1695,7 @@ object ProStore {
                     it.usesBrushDynamicsWire() || it.usesBackdropGradientWire() ||
                     it.usesImportedPixelMaskWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
-                    it.usesSelectionInversionWire()
+                    it.usesSelectionInversionWire() || it.usesPaintedLinkedSelectionWire()
             } == true) return null
         // A legacy or unreadable optional baseline must never clear the user's saved work.
         return SavedProject(document, baseline ?: document)
@@ -2100,6 +2124,14 @@ object ProStore {
         }
     }
 
+    private fun JSONObject.usesPaintedLinkedSelectionWire(): Boolean =
+        optInt("version", -1) == PAINTED_LINKED_SELECTION_VERSION ||
+            optJSONArray("layers")?.let { layers ->
+                (0 until layers.length()).any { index ->
+                    layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.has(LINKED_SELECTION) == true
+                }
+            } == true
+
     private fun JSONObject.usesSelectionInversionWire(): Boolean {
         val version = optInt("version", -1)
         if (version in SELECTION_INVERSION_VERSION..REFINED_SELECTION_INVERSION_VERSION ||
@@ -2123,7 +2155,7 @@ object ProStore {
             usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesLocalToneWire() || usesMaskAttachmentWire() || usesBrushDynamicsWire() ||
             usesBackdropGradientWire() || usesImportedPixelMaskWire() || usesPaintedStrokeOpacityWire() ||
             usesOriginalIdentityWire() || usesSavedColorRangesWire() || usesPaintedStrokePressureWire() ||
-            usesMaskStrokeFlowWire() || usesSelectionInversionWire() ||
+            usesMaskStrokeFlowWire() || usesSelectionInversionWire() || usesPaintedLinkedSelectionWire() ||
             optInt("version", -1) in COMPOUND_MASK_VERSION..GROUP_MASK_VERSION
         val strict = root.requiresStrictWire() || root.optJSONObject(RESET_DOCUMENT)?.requiresStrictWire() == true
         if (strict && repeatedName) return null
