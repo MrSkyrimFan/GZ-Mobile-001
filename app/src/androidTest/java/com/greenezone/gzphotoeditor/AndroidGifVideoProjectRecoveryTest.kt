@@ -211,9 +211,12 @@ class AndroidGifVideoProjectRecoveryTest {
         val media = Files.createTempDirectory(sourceRoot.toPath(), "gif-root-relink-sources-").toFile()
         val original = File(media, "original.gif")
         val replacement = File(media, "replacement.gif")
+        val finalReplacement = File(media, "replacement-again.gif")
         fun uri(file: File) = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
         val originalUri = uri(original)
         val replacementUri = uri(replacement)
+        val finalUri = uri(finalReplacement)
+        var pickedUri = replacementUri
         val mounted = mutableStateOf(false)
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
@@ -224,7 +227,7 @@ class AndroidGifVideoProjectRecoveryTest {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                     input: I, options: ActivityOptionsCompat?) {
                     check(contract is ActivityResultContracts.OpenDocument)
-                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(replacementUri))
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(pickedUri))
                 }
             }
         }
@@ -253,6 +256,7 @@ class AndroidGifVideoProjectRecoveryTest {
             }
             val bytes = original.readBytes()
             replacement.writeBytes(bytes)
+            finalReplacement.writeBytes(bytes)
             val opened = VideoGifSource.document(activity, originalUri)
             val digest = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())
             val named = opened.copy(video = requireNotNull(opened.video).copy(fingerprint = digest))
@@ -284,7 +288,13 @@ class AndroidGifVideoProjectRecoveryTest {
             val beforeRelink = requireNotNull(recovery.read(storage).draft).capture
             option("Relink original media…")
             waitText("Original source relinked. Timing and edits are kept.")
-            val newUri = replacementUri.toString()
+            rule.waitUntil(24_000) { displayed.value.video?.uri == replacementUri.toString() }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.waitUntil(24_000) { displayed.value.video?.uri == originalUri.toString() }
+            rule.runOnIdle { pickedUri = finalUri }
+            option("Relink original media…")
+            val newUri = finalUri.toString()
+            rule.waitUntil(24_000) { displayed.value.video?.uri == newUri }
             rule.onNodeWithContentDescription("Scrub GIF frames")
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
             rule.waitUntil(30_000) {
@@ -322,9 +332,10 @@ class AndroidGifVideoProjectRecoveryTest {
             }
             assertEquals(stored, GifStore.loadNamed(storage, name))
             assertArrayEquals(bytes, replacement.readBytes())
+            assertArrayEquals(bytes, finalReplacement.readBytes())
 
             remount()
-            replacement.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
+            finalReplacement.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
             option("Recover GIF project…")
             waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
             rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }

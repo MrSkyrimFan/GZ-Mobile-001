@@ -236,9 +236,10 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
         val before = checkNotNull(current.video)
         val fingerprint = checkNotNull(before.fingerprint)
         require(next.copy(uri = before.uri) == before)
+        val currentBindings = identity.keepingCurrentLocators(current)
         val previousUris = retainedDocuments(history).mapNotNull { document ->
             val clip = document.video ?: return@mapNotNull null
-            val readable = identity.videoRelink?.resolve(clip) ?: clip
+            val readable = currentBindings.videoRelink?.resolve(clip) ?: clip
             clip.uri.takeIf { readable.uri == before.uri && readable.isGif == before.isGif &&
                 (readable.fingerprint == null || readable.fingerprint == fingerprint) }
         }.toSet() - next.uri
@@ -256,8 +257,9 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
         val retainedFrames = retainedDocuments(history).flatMap { it.photoTrack?.frames.orEmpty() }
         val retainedIds = retainedFrames.mapTo(HashSet()) { it.id }
         val existing = identity.photoRelinks.filterKeys { it in retainedIds }
+        val currentBinding = identity.keepingCurrentLocators(current).photoRelinks[before.id]
         val previousUris = retainedFrames.asSequence().filter { it.id == before.id }.mapNotNull { frame ->
-            val readable = existing[frame.id]?.resolve(frame) ?: frame
+            val readable = currentBinding?.resolve(frame) ?: frame
             frame.uri.takeIf { readable.uri == before.uri &&
                 (readable.sourceIdentity == null || readable.sourceIdentity == original) }
         }.toSet() - newFrame.uri
