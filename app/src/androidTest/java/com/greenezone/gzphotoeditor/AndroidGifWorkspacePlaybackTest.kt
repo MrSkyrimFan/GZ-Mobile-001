@@ -327,6 +327,134 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun pausedOutputFrameSetsCaptionRangeAtTheInspectedOverlayKey() {
+        val suffix = UUID.randomUUID().toString()
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        // Leave enough time to observe the keyed part and tap the real Pause control.
+        val sourceDelays = listOf(200, 3200, 200)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-range-source-$suffix.gif", "image/gif") { out ->
+            val fixture = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.writeFrames(out, fixture, colors.size, fixture.delayMs, delayAt = sourceDelays::get) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-range-output-$suffix.gif", "image/gif") {}
+        val name = "Overlay range " + suffix.take(10)
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val bar = GifTimedCaption(UUID.randomUUID().toString(), "", 5L, 350L, GifCaptionPlacement.TOP,
+                GifCaptionAppearanceKeys(listOf(GifCaptionAppearanceKey(25L, GifCaptionPlacement.TOP, GifCaptionTone.CYAN))),
+                GifTimedOverlayKind.COLOR_BAR)
+            val caption = GifTimedCaption(UUID.randomUUID().toString(), "Range", 10L, 360L)
+            val original = VideoGifSource.document(context, source)
+                .copy(timedCaptions = GifTimedCaptions(listOf(bar, caption)))
+            assertEquals(sourceDelays, GifVideoMath.frameDelaysMs(requireNotNull(original.video)))
+            var latest = original
+            show(original, destination) { latest = it }
+            waitFrame(1)
+            val captionTab = hasText("Caption") and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(captionTab).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(captionTab).performScrollTo().performClick()
+            val edit = rule.onNodeWithTag("gif-edit-timed-overlay-${caption.id}")
+            edit.performScrollTo().performClick()
+            rule.onNodeWithText("Use frame end").performScrollTo().assertIsEnabled().performTouchInput { click() }
+            rule.onNodeWithText("Apply caption").assertIsNotEnabled()
+            rule.onNodeWithText("Cancel", substring = false).performClick()
+            assertEquals(original, rule.runOnIdle { latest })
+
+            fun usePreviewRange() {
+                edit.performScrollTo().performClick()
+                val settledRange = hasText("Use frame start", substring = false) and isEnabled()
+                rule.waitUntil(15_000) { rule.onAllNodes(settledRange).fetchSemanticsNodes().isNotEmpty() }
+                rule.onNode(settledRange).performScrollTo().performTouchInput { click() }
+                rule.onNodeWithText("Use frame end").performScrollTo().assertIsEnabled().performTouchInput { click() }
+            }
+            fun assertDraftTime(field: String, expected: String) {
+                val config = rule.onNodeWithTag("gif-timed-caption-$field").fetchSemanticsNode().config
+                assertEquals(expected, config[SemanticsProperties.EditableText].text)
+            }
+
+            val secondFrame = hasContentDescription("GIF preview, frame 2", substring = false)
+            rule.onNodeWithText("Play", substring = false).performClick()
+            rule.waitUntil(15_000) {
+                if (rule.onAllNodes(secondFrame).fetchSemanticsNodes().isEmpty()) {
+                    false
+                } else {
+                    val image = rule.onNode(secondFrame).captureToImage().asAndroidBitmap()
+                    try {
+                        val edge = minOf(image.width, image.height)
+                        val y = (image.height - edge) / 2 + (edge * .16f).toInt()
+                        val pixel = image.getPixel(image.width / 2, y)
+                        Color.red(pixel) in 119..167 && Color.green(pixel) >= 216 && Color.blue(pixel) >= 231
+                    } finally {
+                        image.recycle()
+                    }
+                }
+            }
+            rule.onNodeWithText("Pause", substring = false).performTouchInput { click() }
+            usePreviewRange()
+            assertDraftTime("start", "0.3")
+            assertDraftTime("end", "3.4")
+            rule.onNodeWithText("Cancel", substring = false).performClick()
+
+            rule.onNodeWithText("Play", substring = false).performClick()
+            rule.waitUntil(15_000) { rule.onAllNodesWithText("Play", substring = false).fetchSemanticsNodes().isNotEmpty() }
+            waitFrame(3)
+            usePreviewRange()
+            assertDraftTime("start", "3.5")
+            assertDraftTime("end", "3.6")
+            rule.onNodeWithText("Cancel", substring = false).performClick()
+            assertEquals(original, rule.runOnIdle { latest })
+
+            rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().assertIsEnabled().performClick()
+            waitFrame(2)
+            usePreviewRange()
+            rule.onNodeWithText("Apply caption").assertIsEnabled().performClick()
+            val authored = rule.runOnIdle { latest }
+            val updated = caption.copy(start = 30L, end = 340L)
+            assertEquals(original.copy(timedCaptions = GifTimedCaptions(listOf(bar, updated))), authored)
+            assertTrue(GifStore.save(context, name, authored))
+            assertEquals(authored, requireNotNull(GifStore.loadNamed(context, name)).content)
+
+            exportGif()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            val exported = VideoGifSource.document(context, destination)
+            assertEquals(listOf(50, 150, 100, 3100, 100, 100), GifVideoMath.frameDelaysMs(requireNotNull(exported.video)))
+            val bytes = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            assertEquals(3600, movie.duration())
+            val bitmap = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                fun hasWhiteCaption(at: Int): Boolean {
+                    bitmap.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(at)
+                    movie.draw(android.graphics.Canvas(bitmap), 0f, 0f)
+                    return ((bitmap.height * .76f).toInt() until (bitmap.height * .92f).toInt()).any { y ->
+                        ((bitmap.width * .3f).toInt() until (bitmap.width * .7f).toInt()).any { x ->
+                            val pixel = bitmap.getPixel(x, y)
+                            Color.red(pixel) > 233 && Color.green(pixel) > 233 && Color.blue(pixel) > 233
+                        }
+                    }
+                }
+                assertFalse(hasWhiteCaption(250))
+                assertTrue(hasWhiteCaption(350))
+                assertFalse(hasWhiteCaption(3450))
+            } finally {
+                bitmap.recycle()
+            }
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            GifStore.deleteProject(context, name)
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun captionAndColorBarShareAnEncodedIntervalAndKeepIndependentEnds() {
         val suffix = UUID.randomUUID().toString()
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)

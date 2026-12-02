@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
 import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
@@ -60,11 +61,13 @@ internal fun GifTimedCaptionDeck(
     track: GifTimedCaptions?,
     duration: Long,
     enabled: Boolean,
+    ownerId: String,
+    playhead: GifCaptionSchedule.Part?,
     onCommit: (GifTimedCaptions?) -> Unit,
     canInspectKey: (GifTimedCaption, GifCaptionAppearanceKey) -> Boolean,
     onInspect: (GifTimedCaption, GifCaptionAppearanceKey?) -> Unit
 ) {
-    var draft by remember(track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
+    var draft by remember(ownerId, track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
     val items = track?.items.orEmpty()
     fun add(kind: GifTimedOverlayKind) {
         val end = duration.coerceAtMost(GifTimedCaption.MAX_TIME)
@@ -94,7 +97,7 @@ internal fun GifTimedCaptionDeck(
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
                             appearance.placement, appearance.tone)
                     }, item.kind)
-            }) { Text("Edit") }
+            }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
         }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
             FlowRow(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
@@ -157,6 +160,16 @@ internal fun GifTimedCaptionDeck(
                     OutlinedTextField(current.end, { draft = current.copy(end = it.take(9)) },
                         modifier = Modifier.weight(1f).testTag("gif-timed-caption-end"),
                         singleLine = true, label = { Text("End (s)") })
+                }
+                val frameStart = playhead?.start?.takeIf { it <= GifTimedCaption.MAX_TIME - 2 }
+                val frameEnd = playhead?.let { it.start + it.delay }?.takeIf { it in 2..GifTimedCaption.MAX_TIME }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(enabled = enabled && frameStart != null, onClick = {
+                        frameStart?.let { draft = draft?.copy(start = seconds(it)) }
+                    }) { Text("Use frame start") }
+                    TextButton(enabled = enabled && frameEnd != null, onClick = {
+                        frameEnd?.let { draft = draft?.copy(end = seconds(it)) }
+                    }) { Text("Use frame end") }
                 }
                 GifCaptionPlacementPicker(current.placement, enabled) {
                     draft = current.copy(placement = it)

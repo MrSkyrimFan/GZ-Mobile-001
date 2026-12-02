@@ -195,10 +195,14 @@ internal fun VideoGifScreenContent(
     var collapsed by remember { mutableStateOf(session.videoCollapsed) }
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(session.videoChromeVisible) }
-    var inspectedCaptionTick by remember(document) { mutableStateOf<Long?>(null) }
+    var inspectedCaptionTick by remember(document, custody.identity.ownerId) { mutableStateOf<Long?>(null) }
+    var playbackCaptionTick by remember(diagnosticOperation, document, custody.identity.ownerId, playing) {
+        mutableStateOf<Long?>(null)
+    }
 
-    fun pauseAt(frame: Int) {
-        inspectedCaptionTick = null
+    fun pauseAt(frame: Int, captionTick: Long? = null) {
+        inspectedCaptionTick = captionTick
+        playbackCaptionTick = null
         playing = false
         seek = frame
         position = frame
@@ -732,6 +736,11 @@ internal fun VideoGifScreenContent(
     val count = remember(clip) { clip?.let { GifVideoMath.frameCount(it) } ?: 0 }
     val time = remember(clip) { clip?.let { GifVideoMath.frameTimesMs(it) }.orEmpty() }
     val activeFrame = position.coerceIn(0, (count - 1).coerceAtLeast(0))
+    val previewSuspended = busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)
+    val previewOwner = custody.token()
+    var settledStill by remember(diagnosticOperation, document, playing, previewSuspended, verifiedPreview) {
+        mutableStateOf<Pair<Int, Long?>?>(null)
+    }
     val setEdits: (EditDocument) -> Unit = { commit(document.copy(edits = it)) }
     val slideEdits: (EditDocument) -> Unit = { slide(document.copy(edits = it)) }
 
@@ -821,7 +830,7 @@ internal fun VideoGifScreenContent(
                     Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
                 }
             } else {
-                if (busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
+                if (previewSuspended) {
                     // Suspend decoding, frame caches and thumbnail bitmaps while
                     // replacing the source or encoding output, particularly on
                     // low-memory Android 10 devices.
@@ -833,9 +842,23 @@ internal fun VideoGifScreenContent(
                     GifFramePreview(exactPreview, diagnosticOperation, playing, seek,
                         editedCodecFailed = editedCodecFailed, readerOwner = videoReaderOwner,
                         inspectedCaptionTick = inspectedCaptionTick,
-                        onFrame = { position = it },
-                        onEnd = { pauseAt(it) },
-                        onError = { playing = false; notice = "Preview unavailable. $it" },
+                        onPlaybackFrame = { frame, tick ->
+                            if (playing && custody.matches(previewOwner)) {
+                                position = frame
+                                playbackCaptionTick = tick
+                            }
+                        },
+                        onEnd = { frame ->
+                            if (playing && custody.matches(previewOwner)) {
+                                pauseAt(frame, playbackCaptionTick.takeIf { position == frame })
+                            }
+                        },
+                        onError = {
+                            settledStill = null
+                            playing = false
+                            notice = "Preview unavailable. $it"
+                        },
+                        onPausedFrameSettled = { frame, tick -> settledStill = frame to tick },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                             .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
                             .semantics {
@@ -854,7 +877,9 @@ internal fun VideoGifScreenContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             TextButton(enabled = enabled && count > 1 && (sourceFingerprint == null || verifiedPreview != null), onClick = {
-                                if (playing) pauseAt(position) else {
+                                if (playing) {
+                                    pauseAt(position, playbackCaptionTick.takeIf { custody.matches(previewOwner) })
+                                } else {
                                     seek = if (activeFrame == count - 1) 0 else activeFrame
                                     playing = true
                                 }
@@ -939,13 +964,14 @@ internal fun VideoGifScreenContent(
                                     VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
                                     VideoGifTab.CAPTION -> {
                                         GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
-                                        val schedule = remember(document) { document.captionSchedule() }
-                                        val duration = schedule?.duration ?: remember(clip) {
-                                            GifVideoMath.frameDelaysMs(clip).sumOf {
-                                                com.greenezone.gzphotoeditor.editor.GifCaptionSchedule.toTicks(it).toLong()
-                                            }
-                                        }
-                                        GifTimedCaptionDeck(document.timedCaptions, duration, enabled,
+                                        val schedule = remember(document) { document.captionSchedule(includeEmpty = true) }
+                                        val requestedStill = seek.coerceIn(0, (count - 1).coerceAtLeast(0))
+                                        // Seeking updates the requested cursor before the still is published.
+                                        val playhead = if (!playing && settledStill == (requestedStill to inspectedCaptionTick)) {
+                                            schedule?.previewPart(requestedStill, inspectedCaptionTick)
+                                        } else null
+                                        GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L, enabled,
+                                            ownerId = custody.identity.ownerId, playhead = playhead,
                                             onCommit = { next ->
                                                 if (custody.current === document) {
                                                     finishSlide()
@@ -960,8 +986,7 @@ internal fun VideoGifScreenContent(
                                                     if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
                                                 }
                                                 selection?.let { part ->
-                                                    pauseAt(part.sourceIndex)
-                                                    inspectedCaptionTick = part.start
+                                                    pauseAt(part.sourceIndex, part.start)
                                                 }
                                             })
                                     }

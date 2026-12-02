@@ -112,9 +112,9 @@ internal data class GifCaptionPresentation(
 internal class GifCaptionSchedule(
     frameCount: Int,
     delayAt: (Int) -> Int,
-    track: GifTimedCaptions
+    track: GifTimedCaptions?
 ) {
-    constructor(frameDelaysMs: List<Int>, track: GifTimedCaptions) :
+    constructor(frameDelaysMs: List<Int>, track: GifTimedCaptions?) :
         this(frameDelaysMs.size, frameDelaysMs::get, track)
 
     data class Part(val sourceIndex: Int, val start: Long, val delay: Int, val appearance: GifCaptionPresentation?) {
@@ -131,7 +131,7 @@ internal class GifCaptionSchedule(
 
     private val events: List<Event> = run {
         val requests = buildList {
-            for (caption in track.items) {
+            for (caption in track?.items.orEmpty()) {
                 add(TrackEvent(caption.start, caption.kind, GifCaptionPresentation(caption)))
                 caption.appearanceKeys?.items?.forEach { key ->
                     add(TrackEvent(caption.start + key.offset, caption.kind,
@@ -194,6 +194,12 @@ internal class GifCaptionSchedule(
         if (tick !in 0 until duration) return null
         val frame = frameAt(tick)
         return periodParts(frame).last { it.start <= tick }
+    }
+
+    fun previewPart(sourceIndex: Int, inspectedTick: Long? = null): Part? {
+        if (sourceIndex !in 0 until starts.lastIndex) return null
+        return inspectedTick?.let(::partAt)?.takeIf { it.sourceIndex == sourceIndex }
+            ?: periodParts(sourceIndex).first()
     }
 
     fun firstPartFor(captionId: String): Part? = events.firstOrNull { it.appearance?.hasCue(captionId) == true }?.let {

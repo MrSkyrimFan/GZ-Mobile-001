@@ -50,18 +50,21 @@ internal fun GifFramePreview(
     startFrame: Int,
     editedCodecFailed: AtomicBoolean,
     readerOwner: Mutex,
-    onFrame: (Int) -> Unit,
+    onFrame: (Int) -> Unit = {},
     onEnd: (Int) -> Unit,
     onError: (String) -> Unit,
     modifier: Modifier = Modifier,
-    inspectedCaptionTick: Long? = null
+    inspectedCaptionTick: Long? = null,
+    onPlaybackFrame: (Int, Long?) -> Unit = { frame, _ -> onFrame(frame) },
+    onPausedFrameSettled: (Int, Long?) -> Unit = { _, _ -> }
 ) {
     val clip = document.video ?: return
     val context = LocalContext.current
     var shown by remember(operationId, clip.uri) { mutableStateOf<PreviewFrame?>(null) }
     val requestedFrame by rememberUpdatedState(startFrame)
     val captionPlan = remember(document) { document.captionSchedule() }
-    val reportFrame by rememberUpdatedState(onFrame)
+    val reportFrame by rememberUpdatedState(onPlaybackFrame)
+    val reportPausedFrame by rememberUpdatedState(onPausedFrameSettled)
     val reportEnd by rememberUpdatedState(onEnd)
     val reportError by rememberUpdatedState(onError)
     val cache = remember(document) {
@@ -119,7 +122,7 @@ internal fun GifFramePreview(
                 GifPreviewDiagnostics.record(operationId, generation,
                     GifDiagnosticStage.G3_CONTINUOUS_PLAY, GifDiagnosticKind.FRAME_SETTLED,
                     route, frameIndex = frame, frameCount = frameCount)
-                reportFrame(frame)
+                reportFrame(frame, null)
             } else {
                 GifPreviewDiagnostics.record(operationId, generation,
                     GifDiagnosticStage.G3_CONTINUOUS_PLAY,
@@ -297,6 +300,7 @@ internal fun GifFramePreview(
                                     withContext(Dispatchers.Main.immediate) {
                                         if (requestedFrame == request && activeGeneration.get() == generation) {
                                             shown = frame
+                                            reportPausedFrame(frame.index, inspectedCaptionTick)
                                         } else {
                                             GifPreviewDiagnostics.record(operationId, generation,
                                                 GifDiagnosticStage.G4_SEEK,
@@ -307,17 +311,18 @@ internal fun GifFramePreview(
                                 }
                             )
                         } else {
-                            suspend fun present(frame: PreviewFrame) = withContext(Dispatchers.Main.immediate) {
-                                if (activeGeneration.get() == generation) {
-                                    shown = frame
-                                    reportFrame(frame.index)
-                                } else {
-                                    GifPreviewDiagnostics.record(operationId, generation,
-                                        GifDiagnosticStage.G3_CONTINUOUS_PLAY,
-                                        GifDiagnosticKind.STALE_FRAME_DISCARDED, bitmapRoute,
-                                        frameIndex = frame.index, frameCount = times.size)
+                            suspend fun present(frame: PreviewFrame, captionTick: Long? = null) =
+                                withContext(Dispatchers.Main.immediate) {
+                                    if (activeGeneration.get() == generation) {
+                                        shown = frame
+                                        reportFrame(frame.index, captionTick)
+                                    } else {
+                                        GifPreviewDiagnostics.record(operationId, generation,
+                                            GifDiagnosticStage.G3_CONTINUOUS_PLAY,
+                                            GifDiagnosticKind.STALE_FRAME_DISCARDED, bitmapRoute,
+                                            frameIndex = frame.index, frameCount = times.size)
+                                    }
                                 }
-                            }
                             val first = (resumeFrom ?: requestedFrame).coerceIn(times.indices)
                             if (captionPlan != null) {
                                 val period = captionPlan.duration * 10L
@@ -325,7 +330,7 @@ internal fun GifFramePreview(
                                     ?.takeIf { it.sourceIndex == first } ?: captionPlan.periodParts(first).first()
                                 var position = initial.start * 10L
                                 present(decode(first, warmDecoder = bitmapRoute == GifPreviewRoute.BITMAP_CODEC,
-                                    atTick = initial.start))
+                                    atTick = initial.start), initial.start)
                                 val origin = SystemClock.uptimeMillis() - position
                                 val end = if (document.loopCount == 0) Long.MAX_VALUE
                                     else period * (document.loopCount.coerceAtLeast(0) + 1L)
@@ -337,7 +342,7 @@ internal fun GifFramePreview(
                                     settled = requireNotNull(captionPlan.partAt(position % period / 10L))
                                     val frame = decode(settled.sourceIndex, atTick = settled.start)
                                     delay((origin + position - SystemClock.uptimeMillis()).coerceAtLeast(0))
-                                    present(frame)
+                                    present(frame, settled.start)
                                 }
                                 if (end != Long.MAX_VALUE) {
                                     delay((origin + end - SystemClock.uptimeMillis()).coerceAtLeast(0))

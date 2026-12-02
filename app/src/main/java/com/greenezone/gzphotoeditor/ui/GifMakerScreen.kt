@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
-import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
@@ -586,9 +585,12 @@ private fun GifMakerRouteContent(
         ))
     }
     var playing by remember { mutableStateOf(false) }
-    var captionTick by remember(document) { mutableStateOf<Long?>(null) }
+    var captionTick by remember(document.takeIf { it.timedCaptions != null }, document.frames,
+        document.delayMs, document.photoTrack, document.photoDirection, document.photoSpeedPercent) {
+        mutableStateOf<Long?>(null)
+    }
     var trimStartId by remember { mutableStateOf<String?>(null) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var photoPreview by remember { mutableStateOf<Pair<Any, Bitmap>?>(null) }
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -1082,13 +1084,15 @@ private fun GifMakerRouteContent(
             if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().appearance
         }
     }
-    LaunchedEffect(document.frames, document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity,
-        index, document.fit, document.aspect, document.size, displayedCue) {
-        if (index !in document.frames.indices) { preview = null; return@LaunchedEffect }
+    val previewIndex = index
+    val previewRequest = remember(document.frames, document.photoTrack?.frames?.getOrNull(previewIndex)?.sourceIdentity,
+        previewIndex, document.fit, document.aspect, document.size, displayedCue) { Any() }
+    LaunchedEffect(previewRequest) {
+        if (previewIndex !in document.frames.indices) { photoPreview = null; return@LaunchedEffect }
         try {
             val frame = withContext(Dispatchers.Default) {
                 val decoding = currentCoroutineContext()
-                val source = GifPhotoSource.decode(context, document, index,
+                val source = GifPhotoSource.decode(context, document, previewIndex,
                     document.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
                 try {
                     GifEncoder.renderCaptionFrame(source, document, appearance = displayedCue)
@@ -1096,15 +1100,15 @@ private fun GifMakerRouteContent(
                     if (!source.isRecycled) source.recycle()
                 }
             }
-            preview = frame
+            photoPreview = previewRequest to frame
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            preview = null
+            photoPreview = null
             playing = false
-            val verified = document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null
-            notice = if (verified) "Photo ${index + 1} unavailable. Relink its original source."
-                else "Photo ${index + 1} unavailable. Remove or replace it."
+            val verified = document.photoTrack?.frames?.getOrNull(previewIndex)?.sourceIdentity != null
+            notice = if (verified) "Photo ${previewIndex + 1} unavailable. Relink its original source."
+                else "Photo ${previewIndex + 1} unavailable. Remove or replace it."
         }
     }
     LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
@@ -1147,15 +1151,20 @@ private fun GifMakerRouteContent(
             val positions = track.frames.mapIndexed { position, frame -> frame.id to position }.toMap()
             val start = track.frames.getOrNull(index)?.id
             var occurrence = plan.indexOfFirst { it.frame.id == start }.coerceAtLeast(0)
+            var outputTick = plan.take(occurrence).sumOf { it.delayCentiseconds.toLong() }
             var remainingLoops = document.repeatCount ?: 0
             while (playing) {
                 val frame = plan[occurrence]
                 index = positions.getValue(frame.frame.id)
+                // Ping-pong can visit the same photo at more than one output time.
+                captionTick = outputTick
                 delay(frame.delayCentiseconds * 10L)
+                outputTick += frame.delayCentiseconds
                 occurrence++
                 if (occurrence == plan.size) {
                     if (document.forever || remainingLoops > 0) {
                         occurrence = 0
+                        outputTick = 0L
                         if (!document.forever) remainingLoops--
                     } else playing = false
                 }
@@ -1172,8 +1181,9 @@ private fun GifMakerRouteContent(
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF080B10)),
         contentAlignment = Alignment.Center) {
         val deckHeight = maxHeight * .38f
+        val preview = photoPreview?.second
         if (preview != null) {
-            Image(bitmap = preview!!.asImageBitmap(),
+            Image(bitmap = preview.asImageBitmap(),
                 contentDescription = "Animated GIF frame preview",
                 modifier = Modifier.fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
@@ -1422,10 +1432,17 @@ private fun GifMakerRouteContent(
                             }
                         }
                         GifTool.CAPTIONS -> {
-                            val duration = timed?.duration ?: (document.photoPlayback()
-                                ?.sumOf { it.delayCentiseconds.toLong() }
-                                ?: document.frames.size.toLong() * GifCaptionSchedule.toTicks(document.delayMs))
-                            GifTimedCaptionDeck(document.timedCaptions, duration, enabled && document.frames.size >= 2,
+                            val schedule = timed ?: remember(document) { document.captionSchedule(includeEmpty = true) }
+                            val playhead = if (!playing && photoPreview?.first === previewRequest) {
+                                schedule?.let {
+                                    val inspected = captionTick?.let(it::partAt)
+                                        ?.takeIf { part -> playbackPositions.getOrNull(part.sourceIndex) == previewIndex }
+                                    inspected ?: it.previewPart(playbackPositions.indexOf(previewIndex))
+                                }
+                            } else null
+                            GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L,
+                                enabled && document.frames.size >= 2, ownerId = custody.identity.ownerId,
+                                playhead = playhead,
                                 onCommit = {
                                     if (custody.current === document) {
                                         playing = false
