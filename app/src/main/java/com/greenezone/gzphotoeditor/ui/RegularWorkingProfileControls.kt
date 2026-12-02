@@ -24,13 +24,15 @@ internal fun RegularWorkingProfileControls(
     input: RegularWorkingProfile,
     edits: RegularProfileEdits,
     enabled: Boolean,
+    assignedSourceProfile: RegularWorkingProfile? = null,
     onChange: (RegularProfileEdits) -> Unit
 ) {
     var assigning by remember { mutableStateOf(true) }
     val interpreted = edits.interpretation(input)
     val workingLabel = if (edits.isNeutral) "Automatic" else edits.working(input).label
+    val sourceLabel = assignedSourceProfile?.let { "Untagged · Assigned " + it.label } ?: input.label
     Text(
-        "Source · " + input.label + "   Interpreted · " + interpreted.label + "   Working · " + workingLabel,
+        "Source · " + sourceLabel + "   Interpreted · " + interpreted.label + "   Working · " + workingLabel,
         style = MaterialTheme.typography.bodySmall,
         modifier = Modifier.padding(horizontal = 14.dp).testTag("regular-working-profile-state")
     )
@@ -55,6 +57,7 @@ internal fun RegularWorkingProfileControls(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         val fallback = when {
+            assigning && assignedSourceProfile != null -> "Use opening assignment"
             assigning -> "Use source profile"
             edits.assignedSource == null -> "Automatic working"
             else -> "Match interpretation"

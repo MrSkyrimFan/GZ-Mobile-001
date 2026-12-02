@@ -102,6 +102,14 @@ internal suspend fun prepareRegularPhoto(
     }
 }
 
+internal suspend fun openPrecisionPngForPicker(
+    context: Context, uri: Uri
+): RegularPrecisionSource.OpenResult = withContext(Dispatchers.IO) {
+    val job = currentCoroutineContext()
+    val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
+    stream.use { RegularPrecisionSource.openForPicker(it) { job.ensureActive() } }
+}
+
 internal suspend fun preparePrecisionPhoto(
     context: Context,
     uri: Uri,
@@ -109,15 +117,21 @@ internal suspend fun preparePrecisionPhoto(
     expected: RegularPrecisionSource.Identity? = null,
     format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
 ): PreparedRegularPhoto {
+    val source = withContext(Dispatchers.IO) {
+        val job = currentCoroutineContext()
+        val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
+        stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
+    }
+    return prepareDecodedPrecisionPhoto(context, source, edits)
+}
+
+internal suspend fun prepareDecodedPrecisionPhoto(
+    context: Context, source: RegularDevelopSource, edits: EditDocument?
+): PreparedRegularPhoto {
     var original: Bitmap? = null
     var preview: Bitmap? = null
     var transferred = false
     try {
-        val source = withContext(Dispatchers.IO) {
-            val job = currentCoroutineContext()
-            val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
-            stream.use { RegularDevelopSource.open(it, format, expected) { job.ensureActive() } }
-        }
         val recipe = edits ?: EditDocument()
         require(recipe.supportsPrecisionRecipe())
         withContext(Dispatchers.Default) {
