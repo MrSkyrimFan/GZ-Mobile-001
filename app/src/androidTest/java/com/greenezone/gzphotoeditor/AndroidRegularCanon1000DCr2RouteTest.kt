@@ -15,6 +15,7 @@ import com.greenezone.gzphotoeditor.editor.CanonCr2Layout
 import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -134,8 +135,35 @@ class AndroidRegularCanon1000DCr2RouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 witness.assertPng(resolver, png, fixture.storage.cacheDir, anchors)
 
-                editor.sendTiff("Display P3", tiff) { assertArrayEquals(sentinel, fixture.read(tiff)) }
-                waitForOutput("Saved 3888 × 2592 · 16-bit TIFF · Display P3", journal)
+                lateinit var tiffPicker: PendingExport
+                editor.sendTiff("Display P3", tiff) {
+                    tiffPicker = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.PICKING, tiffPicker.phase)
+                    assertEquals(reopened.ownerId, tiffPicker.nativeOwnerId)
+                    val request = requireNotNull(PhotoExportRequest.decode(tiffPicker))
+                    assertEquals(identity, request.precision)
+                    assertEquals(reopened.document, request.edits)
+                    assertArrayEquals(sentinel, fixture.read(tiff))
+                }
+                waitForOutput("Saved 3888 × 2592 · 16-bit TIFF · Display P3", journal) {
+                    val current = journal.read(ExportWorkspace.PHOTO)
+                    val destination = runCatching {
+                        requireNotNull(resolver.openAssetFileDescriptor(tiff, "r")).use { descriptor ->
+                            val length = descriptor.length
+                            val header = ByteArray(4)
+                            val count = descriptor.createInputStream().use { it.read(header) }.coerceAtLeast(0)
+                            "$length bytes, header=${header.copyOf(count).toHexString()}"
+                        }
+                    }.getOrElse { "unreadable (${it.javaClass.simpleName})" }
+                    val stages = fixture.storage.cacheDir.listFiles().orEmpty()
+                        .filter { it.name.startsWith("gz-image-") && it.extension == "tmp" }
+                        .map { it.length() }
+                    "TIFF picker=${tiffPicker.id}/${tiffPicker.nativeOwnerId}, " +
+                        "journal=${current?.id}/${current?.phase}/${current?.nativeOwnerId}, " +
+                        "sameRecipe=${current?.recipe == tiffPicker.recipe}, " +
+                        "sameDestination=${current?.destination == tiff.toString()}, " +
+                        "destination=$destination, stagingBytes=$stages"
+                }
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 witness.assertTiff(resolver, tiff, anchors)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
@@ -158,21 +186,38 @@ class AndroidRegularCanon1000DCr2RouteTest {
         }
     }
 
-    private fun waitForOutput(label: String, journal: PendingExportJournal) {
+    private fun waitForOutput(
+        label: String,
+        journal: PendingExportJournal,
+        failureDetails: (() -> String)? = null
+    ) {
         val failurePrefix = "Export failed:"
-        val notice = hasText(label, substring = true) or hasText(failurePrefix, substring = true)
+        val outcome = hasText(label, substring = true) or hasText(failurePrefix, substring = true)
+        val notice = if (failureDetails == null) outcome else outcome or
+            hasText("Exporting image…") or hasText("The export destination or recipe could not be restored.") or
+            hasText("Could not start the export", substring = true)
         val savedNotice = if (label.startsWith("Saved ")) "$label • Original unchanged" else label
-        compose.waitUntil(75_000) {
-            val mountedNotices = compose.onAllNodes(notice).fetchSemanticsNodes()
-                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
-                .map { it.text }.distinct()
-            val firstLines = mountedNotices.map { it.lineSequence().first() }
-            if (label in firstLines || savedNotice in firstLines) return@waitUntil true
-            if (firstLines.any { it.startsWith(failurePrefix) }) {
-                val phase = journal.read(ExportWorkspace.PHOTO)?.phase
-                throw AssertionError("Expected $label. Export phase is $phase. Displayed notices: $mountedNotices")
+        var lastNotices = emptyList<String>()
+        try {
+            compose.waitUntil(75_000) {
+                val mountedNotices = compose.onAllNodes(notice).fetchSemanticsNodes()
+                    .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                    .map { it.text }.distinct()
+                if (mountedNotices.isNotEmpty()) lastNotices = mountedNotices
+                val firstLines = mountedNotices.map { it.lineSequence().first() }
+                if (label in firstLines || savedNotice in firstLines) return@waitUntil true
+                if (firstLines.any { it.startsWith(failurePrefix) }) {
+                    val phase = journal.read(ExportWorkspace.PHOTO)?.phase
+                    throw AssertionError("Expected $label. Export phase is $phase. Displayed notices: $mountedNotices")
+                }
+                false
             }
-            false
+        } catch (timeout: ComposeTimeoutException) {
+            if (failureDetails != null) {
+                val details = runCatching(failureDetails).getOrElse { "Diagnostics unavailable: ${it.javaClass.simpleName}" }
+                timeout.addSuppressed(AssertionError("$details. Last export notices: $lastNotices"))
+            }
+            throw timeout
         }
     }
 

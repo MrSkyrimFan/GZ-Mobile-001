@@ -1039,6 +1039,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
     fun deliverDestination(uri: Uri) {
         val code = requireNotNull(destinationCode)
         destinationCode = null
-        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri))
+        check(activityResultRegistry.dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri))) {
+            "The fixture's export destination result was not accepted"
+        }
     }
 }
