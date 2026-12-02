@@ -232,8 +232,10 @@ class AndroidCollageInheritedDevelopTest {
     }
 
     private fun choose(tag: String, label: String) {
-        rule.onNodeWithTag(tag).performScrollToNode(hasText(label, substring = false))
-        tap(label)
+        val name = hasText(label, substring = false) and hasClickAction()
+        rule.onNodeWithTag(tag).performScrollToNode(name)
+        rule.onNode(name and hasAnyAncestor(hasTestTag(tag)))
+            .assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun dialogAction(label: String) =
