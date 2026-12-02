@@ -75,6 +75,7 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import com.greenezone.gzphotoeditor.editor.withPhotoLink
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
