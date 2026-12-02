@@ -1,0 +1,137 @@
+name: Verify the exact 909-method candidate receipt union
+
+on:
+  push:
+    branches: ["diag/prevideo-909-reconciled-candidate-parent"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 725e1889a125c5873a15612f3fc40f563f27daad
+  EXPECTED_APPLICATION_TREE: c8059346b9b8293f8ab00679ecdd9e79edad6bd6
+  ORIGINAL_WRAPPER: 6a2b4e633b7299ba47d4aa1a77ec26d9885c8adc
+  WITNESS_WRAPPER: 03afe1542159d08c227d2a83677e333dcb54adc9
+  ORIGINAL_JOB: "143334162883"
+  ORIGINAL_RUN: "46844700021"
+  WITNESS_RUN: "46851856866"
+
+jobs:
+
+  verify-union:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-original-plan-and-sha
+          path: pilot-input
+          run-id: 46851856866
+          github-token: ${{ github.token }}
+      - name: Record the original lane state and both artifact catalogs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-verification
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/$ORIGINAL_JOB" > pilot-verification/original-shard5-job.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ORIGINAL_RUN/artifacts?per_page=100" > pilot-verification/original-artifact-catalog.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$WITNESS_RUN/artifacts?per_page=100" > pilot-verification/witness-artifact-catalog.json
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          grep -Fx "$ORIGINAL_WRAPPER" pilot-input/pilot-checkout.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pilot-api-*-shard-*
+          path: pilot-results
+          run-id: 46844700021
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-api-35-shard-5
+          path: replay-results
+          run-id: 46851856866
+          github-token: ${{ github.token }}
+      - name: Verify exact per-API ordinary unions and recovery receipts
+        run: |
+          mkdir -p pilot-verification
+          original="pilot-results/pilot-api-35-shard-5"
+          python3 - "$original" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          original = Path(sys.argv[1])
+          for report in (original / "ordinary").glob("*.xml"):
+              root = ET.parse(report).getroot()
+              if any(node.tag in {"failure", "error", "skipped"} for node in root.iter()):
+                  raise SystemExit("The original Android 15 lane has a substantive result that requires review.")
+          raw = original / "ordinary.instrumentation.txt"
+          if raw.exists() and any(line.strip() in {"INSTRUMENTATION_STATUS_CODE: -2", "INSTRUMENTATION_STATUS_CODE: -1"} for line in raw.read_text().splitlines()):
+              raise SystemExit("The original Android 15 lane has a red instrumentation result that requires review.")
+          PY
+          status=0
+          for api in 29 35; do
+            dirs=()
+            verify_args=()
+            if [[ "$api" == "29" ]]; then expected_heap=256m; else expected_heap=192m; fi
+            for shard in 0 1 2 3 4 5; do
+              dir="pilot-results/pilot-api-$api-shard-$shard"
+              if [[ "$api" == "35" && "$shard" == "5" ]]; then
+                dir="replay-results"
+                grep -Fx "$WITNESS_WRAPPER" "$dir/checkout.txt" || status=1
+              else
+                cmp pilot-input/pilot-checkout.txt "$dir/checkout.txt" || status=1
+              fi
+              dirs+=("$dir")
+              verify_args+=("--shard$shard" "$dir/ordinary")
+              cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(cut -d ' ' -f 1 "$dir/apks.sha256") || status=1
+              cmp pilot-input/application-tree.txt "$dir/application-tree.txt" || status=1
+              grep -Fx "$api" "$dir/api-level.txt" || status=1
+              grep -Fxi "$expected_heap" "$dir/heap.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.exit-code.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.capture-exit-code.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.guest-exit-proof.txt" || status=1
+            done
+            python3 .github/scripts/android-shard-inventory.py verify \
+              --manifest "pilot-input/plan-$api/manifest.json" \
+              "${verify_args[@]}" \
+              --output "pilot-verification/api-$api.json" || status=1
+            first="${dirs[0]}"
+            recovery_reports=()
+            for phase in u1-native-process-seed u1-native-process-reopen \
+                r12-regular-process-standalone-seed r12-regular-process-standalone-reopen \
+                pro01-native-process-pro01-seed pro01-native-process-pro01-reopen; do
+              report="pilot-verification/api-$api-$phase.xml"
+              python3 .github/scripts/android-instrumentation-receipt.py \
+                --raw "$first/recovery/$phase.txt" --output "$report" || status=1
+              recovery_reports+=("$report")
+              for dir in "${dirs[@]:1}"; do
+                [[ ! -e "$dir/recovery/$phase.txt" ]] || status=1
+              done
+            done
+            python3 - "${recovery_reports[@]}" <<'PY' || status=1
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected = ("com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest", "verifyNativeRecovery")
+          for path in sys.argv[1:]:
+              suite = ET.parse(path).getroot()
+              cases = [(case.get("classname"), case.get("name")) for case in suite.iter("testcase")]
+              if cases != [expected] or any(suite.get(key) != "0" for key in ("errors", "failures", "skipped")):
+                  raise SystemExit(f"{path}: expected the exact successful external recovery method")
+          PY
+            grep -E '^external force-stop package=.+ before=[0-9]+ after=absent$' \
+              "$first/recovery/pro01-native-process-force-stop.txt" || status=1
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-exact-inventory-verification
+          path: pilot-verification/
+          if-no-files-found: error
