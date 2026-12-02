@@ -518,13 +518,7 @@ class AndroidProSavedSelectionGestureTest {
         val finish = rule.onNodeWithTag("pro-polygon-finish")
         val vertexCount = rule.onNodeWithTag("pro-polygon-vertex-count")
         fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
-        fun vertex(x: Float, y: Float) {
-            val frame = viewport()
-            canvas.performTouchInput {
-                val edge = minOf(width, height) * frame.zoom
-                click(center + Offset((x - frame.x) * edge, (y - frame.y) * edge))
-            }
-        }
+        fun vertex(x: Float, y: Float) = tapPolygonVertex(x, y)
         tap("Polygon", scroll = true)
         vertexCount.assertTextEquals("0 vertices")
         finish.assertIsNotEnabled()
@@ -1412,12 +1406,17 @@ class AndroidProSavedSelectionGestureTest {
         }
 
     @Test fun drawsOrderedRectanglesOnCombinedSavedCoverageAndReopensExactMask() =
-        verifyComposedShapes(useEllipseAndFreehand = false)
+        verifyComposedShapes(ComposedGeometry.RECTANGLES)
 
     @Test fun drawsEllipseAndFreehandOnCombinedSavedCoverageAndReopensExactMask() =
-        verifyComposedShapes(useEllipseAndFreehand = true)
+        verifyComposedShapes(ComposedGeometry.ELLIPSE_AND_FREEHAND)
 
-    private fun verifyComposedShapes(useEllipseAndFreehand: Boolean) =
+    @Test fun drawsOrderedConcavePolygonsOnCombinedSavedCoverageAndReopensExactMask() =
+        verifyComposedShapes(ComposedGeometry.POLYGONS)
+
+    private enum class ComposedGeometry { RECTANGLES, ELLIPSE_AND_FREEHAND, POLYGONS }
+
+    private fun verifyComposedShapes(geometry: ComposedGeometry) =
         withWork(useOwnedPngs = true) { work ->
             val original = bytes(work.photo)
             val size = ProPixelSize(EDGE, EDGE)
@@ -1473,28 +1472,43 @@ class AndroidProSavedSelectionGestureTest {
             tap("Subtract from selection", scroll = true)
             val freehandPath = listOf(.39f to .42f, .55f to .42f, .55f to .58f,
                 .47f to .58f, .47f to .49f, .39f to .49f)
-            if (useEllipseAndFreehand) tap("Ellipse", scroll = true)
-            tap("Add", scroll = true)
-            drawRectangle(.43f, .22f, .80f, .75f)
-            tap("Subtract", scroll = true)
-            if (useEllipseAndFreehand) {
-                tap("Freehand", scroll = true)
-                canvas.performTouchInput {
-                    val edge = minOf(width, height).toFloat()
-                    val points = freehandPath.map { (x, y) -> center + Offset((x - .5f) * edge, (y - .5f) * edge) }
-                    down(0, points.first())
-                    points.drop(1).forEach { point ->
-                        updatePointerTo(0, point)
-                        move()
-                    }
-                    up(0)
+            val polygonPaths = listOf(
+                listOf(.43f to .22f, .80f to .22f, .80f to .50f,
+                    .64f to .50f, .64f to .75f, .43f to .75f),
+                freehandPath,
+                listOf(.10f to .10f, .86f to .10f, .86f to .37f,
+                    .74f to .37f, .74f to .86f, .10f to .86f)
+            )
+            if (geometry == ComposedGeometry.POLYGONS) {
+                listOf("Add", "Subtract", "Intersect").zip(polygonPaths).forEach { (mode, points) ->
+                    tap(mode, scroll = true)
+                    drawPolygon(points)
                 }
-                tap("Rectangle", scroll = true)
-            } else drawRectangle(.39f, .42f, .55f, .58f)
-            tap("Intersect", scroll = true)
-            drawRectangle(.65f, .65f, .69f, .69f)
-            tapSelectionAction("Undo selection step")
-            drawRectangle(.10f, .10f, .86f, .86f)
+            } else {
+                val usesFreehand = geometry == ComposedGeometry.ELLIPSE_AND_FREEHAND
+                if (usesFreehand) tap("Ellipse", scroll = true)
+                tap("Add", scroll = true)
+                drawRectangle(.43f, .22f, .80f, .75f)
+                tap("Subtract", scroll = true)
+                if (usesFreehand) {
+                    tap("Freehand", scroll = true)
+                    canvas.performTouchInput {
+                        val edge = minOf(width, height).toFloat()
+                        val points = freehandPath.map { (x, y) -> center + Offset((x - .5f) * edge, (y - .5f) * edge) }
+                        down(0, points.first())
+                        points.drop(1).forEach { point ->
+                            updatePointerTo(0, point)
+                            move()
+                        }
+                        up(0)
+                    }
+                    tap("Rectangle", scroll = true)
+                } else drawRectangle(.39f, .42f, .55f, .58f)
+                tap("Intersect", scroll = true)
+                drawRectangle(.65f, .65f, .69f, .69f)
+                tapSelectionAction("Undo selection step")
+                drawRectangle(.10f, .10f, .86f, .86f)
+            }
             val draft = snapshot(work)
             assertEquals(before.document, draft.document)
             assertEquals(before.session.history, draft.session.history)
@@ -1502,7 +1516,8 @@ class AndroidProSavedSelectionGestureTest {
 
             tap("Saved selections", scroll = true)
             tap("Save current selection", scroll = true)
-            enterNameAndSave("Rectangle edits")
+            val channelName = if (geometry == ComposedGeometry.POLYGONS) "Polygon edits" else "Rectangle edits"
+            enterNameAndSave(channelName)
             rule.waitUntil(15_000) { work.document.value.savedSelections.channels.size == 3 }
             val saved = snapshot(work)
             assertCheckpoint(before, saved)
@@ -1528,21 +1543,35 @@ class AndroidProSavedSelectionGestureTest {
                 val rectangle = shape as ProSelectionShape.Rectangle
                 assertBounds(listOf(rectangle.left, rectangle.top, rectangle.right, rectangle.bottom), bounds)
             }
-            if (useEllipseAndFreehand) {
-                val ellipse = shapes[0] as ProSelectionShape.Ellipse
-                assertBounds(listOf(ellipse.left, ellipse.top, ellipse.right, ellipse.bottom), listOf(.43, .22, .80, .75))
-                val lasso = shapes[1] as ProSelectionShape.Lasso
-                assertTrue(lasso.points.size in freehandPath.size..ProCompoundSelection.MAX_LASSO_POINTS)
-                for ((x, y) in freehandPath) {
-                    assertTrue("Freehand vertex near ($x,$y)", lasso.points.any {
-                        kotlin.math.abs(it.x - x) < .03 && kotlin.math.abs(it.y - y) < .03
-                    })
+            when (geometry) {
+                ComposedGeometry.RECTANGLES -> {
+                    assertRectangle(shapes[0], listOf(.43, .22, .80, .75))
+                    assertRectangle(shapes[1], listOf(.39, .42, .55, .58))
+                    assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
                 }
-            } else {
-                assertRectangle(shapes[0], listOf(.43, .22, .80, .75))
-                assertRectangle(shapes[1], listOf(.39, .42, .55, .58))
+                ComposedGeometry.ELLIPSE_AND_FREEHAND -> {
+                    val ellipse = shapes[0] as ProSelectionShape.Ellipse
+                    assertBounds(listOf(ellipse.left, ellipse.top, ellipse.right, ellipse.bottom), listOf(.43, .22, .80, .75))
+                    val lasso = shapes[1] as ProSelectionShape.Lasso
+                    assertTrue(lasso.points.size in freehandPath.size..ProCompoundSelection.MAX_LASSO_POINTS)
+                    for ((x, y) in freehandPath) {
+                        assertTrue("Freehand vertex near ($x,$y)", lasso.points.any {
+                            kotlin.math.abs(it.x - x) < .03 && kotlin.math.abs(it.y - y) < .03
+                        })
+                    }
+                    assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
+                }
+                ComposedGeometry.POLYGONS -> {
+                    shapes.zip(polygonPaths).forEach { (shape, expected) ->
+                        val points = (shape as ProSelectionShape.Lasso).points
+                        assertEquals(expected.size, points.size)
+                        expected.zip(points).forEach { (wanted, actual) ->
+                            assertEquals(wanted.first.toDouble(), actual.x, .025)
+                            assertEquals(wanted.second.toDouble(), actual.y, .025)
+                        }
+                    }
+                }
             }
-            assertRectangle(shapes[2], listOf(.10, .10, .86, .86))
             val wire = ProStore.encode(saved.document)
             assertEquals(86, JSONObject(wire).getInt("version"))
             assertEquals(saved.document, ProStore.decode(wire))
@@ -1618,6 +1647,11 @@ class AndroidProSavedSelectionGestureTest {
             assertEquals(127, Color.alpha(png[11 * EDGE + 31]))
             assertEquals(255, Color.alpha(png[20 * EDGE + 44]))
             assertEquals(0, Color.alpha(png[32 * EDGE + 31]))
+            if (geometry == ComposedGeometry.POLYGONS) {
+                assertEquals("Concave Add notch stays clear", 0, Color.alpha(png[42 * EDGE + 44]))
+                assertEquals("Concave Subtract notch stays filled", 255, Color.alpha(png[35 * EDGE + 28]))
+                assertEquals("Concave Intersect clips the added arm", 0, Color.alpha(png[29 * EDGE + 50]))
+            }
             assertArrayEquals(original, bytes(work.photo))
         }
 
@@ -1793,6 +1827,25 @@ class AndroidProSavedSelectionGestureTest {
             val edge = minOf(width, height).toFloat()
             swipe(center + Offset((fromX - .5f) * edge, (fromY - .5f) * edge),
                 center + Offset((toX - .5f) * edge, (toY - .5f) * edge), durationMillis = 350)
+        }
+    }
+
+    private fun drawPolygon(points: List<Pair<Float, Float>>) {
+        waitForCanvas()
+        tap("Polygon", scroll = true)
+        val vertexCount = rule.onNodeWithTag("pro-polygon-vertex-count")
+        vertexCount.assertTextEquals("0 vertices")
+        points.forEach { (x, y) -> tapPolygonVertex(x, y) }
+        vertexCount.assertTextEquals("${points.size} vertices")
+        tap("Finish polygon", scroll = true)
+        rule.onNodeWithTag("pro-polygon-finish").assertDoesNotExist()
+    }
+
+    private fun tapPolygonVertex(x: Float, y: Float) {
+        val frame = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        canvas.performTouchInput {
+            val edge = minOf(width, height) * frame.zoom
+            click(center + Offset((x - frame.x) * edge, (y - frame.y) * edge))
         }
     }
 
