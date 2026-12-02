@@ -1960,11 +1960,21 @@ fun PhotoEditorScreen(
         selectAfter: UUID? = null,
         checkOwner: () -> Unit = {},
         selectCollectionAfter: UUID? = null,
+        selectedTarget: RegularCatalogItemTarget? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
+        fun ownsSelection(): Boolean {
+            val target = selectedTarget ?: return true
+            return showCatalog && pendingDeparture == null && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                catalogSelectedItem == target.itemId && target.matches(catalogSnapshot?.catalog?.item(target.itemId))
+        }
+        fun checkMutationOwner() {
+            checkOwner()
+            if (!ownsSelection()) throw CancellationException("The selected Catalog photo changed.")
+        }
         if (!showCatalog || catalogBusy || (catalogDuplicateJob != null && !catalogDuplicateCancelling) ||
-            busy || exporting || pendingDeparture != null) return
+            busy || exporting || pendingDeparture != null || !ownsSelection()) return
         catalogDuplicateReport = null
         catalogBusy = true
         catalogStatus = null
@@ -1972,18 +1982,19 @@ fun PhotoEditorScreen(
             catalogSnapshot = snapshot
             if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
                 catalogSelectedCollection = null
-            if (adopted && selectAfter != null) {
+            val maySelect = adopted && ownsSelection()
+            if (maySelect && selectAfter != null) {
                 catalogSelectedItem = selectAfter
                 catalogSelectedCollection = null
             }
-            if (adopted && selectCollectionAfter != null) {
+            if (maySelect && selectCollectionAfter != null) {
                 catalogSelectedItem = null
                 catalogSelectedCollection = selectCollectionAfter
             }
         }
         scope.launch {
             try {
-                checkOwner()
+                checkMutationOwner()
                 when (val update = change(expected.catalog)) {
                     is RegularCatalog.Update.Rejected -> catalogStatus = when (update.reason) {
                         RegularCatalog.Rejection.STALE, RegularCatalog.Rejection.MISSING ->
@@ -2002,7 +2013,7 @@ fun PhotoEditorScreen(
                             }
                             return@launch
                         }
-                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, checkOwner)) {
+                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, ::checkMutationOwner)) {
                             is RegularCatalogStore.Result.Ok -> {
                                 showSnapshot(committed.value, adopted = true)
                                 catalogStatus = success
@@ -3655,6 +3666,7 @@ fun PhotoEditorScreen(
                     mutation.success,
                     selectAfter = mutation.selectAfter,
                     selectCollectionAfter = mutation.selectCollectionAfter,
+                    selectedTarget = mutation.selectedTarget,
                     change = mutation.change
                 )
             }

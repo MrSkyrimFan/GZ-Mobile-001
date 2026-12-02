@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
 import kotlin.math.roundToInt
 
@@ -45,6 +46,10 @@ internal fun ProGroupMaskPanel(
     groupName: String,
     mask: ProGroupMask?,
     savedSelections: ProSavedSelections,
+    photoRanges: List<ProLayer>,
+    copyingPhotoRange: Boolean,
+    onCopyPhotoRange: (ProLayer) -> Unit,
+    onCancelPhotoRangeCopy: () -> Unit,
     enabled: Boolean,
     onCreateRevealed: () -> Unit,
     onApplySelection: (String) -> Unit,
@@ -66,6 +71,7 @@ internal fun ProGroupMaskPanel(
     val current = mask?.takeIf { it.groupId == groupId }
     val available = enabled && (mask == null || current != null)
     var pickingSelection by remember(groupId) { mutableStateOf(false) }
+    var pickingPhotoRange by remember(groupId) { mutableStateOf(false) }
     val channels = savedSelections.channels
 
     Column(
@@ -76,6 +82,9 @@ internal fun ProGroupMaskPanel(
             "$groupName · Group mask", color = EditorWhite, fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
         )
+        if (current?.pixelBase != null) {
+            Text("Base · Fixed to canvas", color = EditorMuted, fontSize = 12.sp)
+        }
         if (current != null) {
             TextButton(
                 onClick = onTogglePainting,
@@ -154,6 +163,34 @@ internal fun ProGroupMaskPanel(
                         stateDescription = if (pickingSelection) "Expanded" else "Collapsed"
                     }) {
                     Text(if (pickingSelection) "Hide saved selections" else "Use saved selection")
+                }
+            }
+        }
+
+        if (copyingPhotoRange) {
+            Text("Checking the photo and copying its refined range…", color = EditorMuted)
+            TextButton(onClick = onCancelPhotoRangeCopy, modifier = maskAction("photo-copy-cancel")) {
+                Text("Cancel copy")
+            }
+        } else if (photoRanges.isNotEmpty() && !painting) {
+            TextButton(onClick = { pickingPhotoRange = !pickingPhotoRange }, enabled = available,
+                modifier = maskAction("photo-ranges").semantics {
+                    stateDescription = if (pickingPhotoRange) "Expanded" else "Collapsed"
+                }) {
+                Text(if (pickingPhotoRange) "Hide photos" else "Copy refined photo range…")
+            }
+            if (pickingPhotoRange) {
+                for (photo in photoRanges) key(photo.layerId) {
+                    TextButton(
+                        onClick = {
+                            pickingPhotoRange = false
+                            onCopyPhotoRange(photo)
+                        },
+                        enabled = available,
+                        modifier = Modifier.fillMaxWidth().then(maskAction("photo-range-${photo.layerId}"))
+                    ) {
+                        Text(photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

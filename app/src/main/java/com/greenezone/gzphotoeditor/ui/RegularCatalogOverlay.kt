@@ -32,6 +32,7 @@ internal data class RegularCatalogMutation(
     val success: String,
     val selectAfter: UUID? = null,
     val selectCollectionAfter: UUID? = null,
+    val selectedTarget: RegularCatalogItemTarget? = null,
     val change: suspend (RegularCatalog) -> RegularCatalog.Update
 )
 
@@ -76,9 +77,10 @@ internal fun RegularCatalogOverlay(
         success: String,
         selectAfter: UUID? = null,
         selectCollectionAfter: UUID? = null,
+        selectedTarget: RegularCatalogItemTarget? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
-        onMutation(RegularCatalogMutation(success, selectAfter, selectCollectionAfter, change))
+        onMutation(RegularCatalogMutation(success, selectAfter, selectCollectionAfter, selectedTarget, change))
     }
 
     val scanningDuplicates = onCancelDuplicates != null
@@ -142,6 +144,28 @@ internal fun RegularCatalogOverlay(
                             RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
                         } else it.setMembership(collection.collectionId, collection.collectionVersion,
                             item.itemId, present = false)
+                    }
+                },
+                onAddToCollection = { target, collection ->
+                    mutateRegularCatalog("Photo added to the collection.", selectedTarget = target) { current ->
+                        if (!target.matches(current.item(target.itemId))) {
+                            RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                        } else current.setMembership(collection.collectionId, collection.collectionVersion,
+                            target.itemId, present = true)
+                    }
+                },
+                onCreateCollection = { target, name ->
+                    val id = UUID.randomUUID()
+                    mutateRegularCatalog("Collection created.", selectCollectionAfter = id, selectedTarget = target) { current ->
+                        if (!target.matches(current.item(target.itemId))) {
+                            RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
+                        } else when (val created = current.createCollection(id, name)) {
+                            is RegularCatalog.Update.Rejected -> created
+                            is RegularCatalog.Update.Accepted -> {
+                                val collection = checkNotNull(created.catalog.collection(id))
+                                created.catalog.setMembership(id, collection.version, target.itemId, present = true)
+                            }
+                        }
                     }
                 },
                 onAddCurrentPhoto = onAddCurrentPhoto,

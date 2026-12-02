@@ -766,6 +766,146 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun manualCollectionMembershipIsEditableFromCatalogAndSurvivesColdReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val firstBytes = png(8, 27)
+            val secondBytes = png(8, 54)
+            val firstUri = fixture.createMedia(firstBytes)
+            val secondUri = fixture.createMedia(secondBytes)
+            val firstId = UUID.randomUUID()
+            val secondId = UUID.randomUUID()
+            val smartId = UUID.randomUUID()
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                val first = accept(initial.importOriginal(asset(firstUri, firstBytes), firstId,
+                    UUID.randomUUID(), "First collection photo"))
+                val both = accept(first.importOriginal(asset(secondUri, secondBytes), secondId,
+                    UUID.randomUUID(), "Second collection photo"))
+                both.createSmartCollection(smartId, "Rule results", RegularCatalog.SmartRule(minimumRating = 1))
+            }
+            val initial = fixture.catalog().dehydrate()
+
+            fun showCollection(id: UUID?) {
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                list.performScrollToKey(Tags.collection(id))
+                panelAction(Tags.collection(id))
+            }
+
+            fun retainedClick(tag: String): () -> Boolean = requireNotNull(
+                compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action
+            )
+
+            lateinit var dirty: NativeRegularState
+            lateinit var manual: RegularCatalog.Collection
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(firstId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == firstUri }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+                openCatalog()
+                select(firstId)
+                panelAction(Tags.ADD_MEMBERSHIP)
+                awaitText("Add to collection")
+                awaitText("No manual collections yet.")
+                compose.onNodeWithTag(Tags.membershipCollection(smartId)).assertDoesNotExist()
+                panelAction(Tags.CREATE_COLLECTION)
+                compose.onNodeWithTag(Tags.SUBMIT_NAME).assertIsNotEnabled()
+                compose.onNodeWithTag(Tags.NAME).performTextReplacement("Canceled draft")
+                val canceledSubmit = retainedClick(Tags.SUBMIT_NAME)
+                panelAction(Tags.CANCEL_NAME)
+                assertEquals(initial, fixture.catalog().dehydrate())
+
+                panelAction(Tags.ADD_MEMBERSHIP)
+                panelAction(Tags.CREATE_COLLECTION)
+                compose.onNodeWithTag(Tags.NAME).performTextReplacement("Portfolio")
+                compose.runOnIdle { canceledSubmit() }
+                compose.onNodeWithTag(Tags.NAME).assertIsDisplayed()
+                assertEquals(initial, fixture.catalog().dehydrate())
+                panelAction(Tags.SUBMIT_NAME)
+                awaitText("Collection created.")
+                manual = fixture.catalog().collections().single { it.rule == null }
+                assertEquals("Portfolio", manual.name)
+                assertEquals(setOf(firstId), manual.itemIds)
+                assertEquals(dirty, fixture.native())
+
+                showCollection(null)
+                select(secondId)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(firstId))
+                val selectFirst = retainedClick(Tags.item(firstId))
+                panelAction(Tags.ADD_MEMBERSHIP)
+                val addFromOldSelection = retainedClick(Tags.membershipCollection(manual.id))
+                compose.runOnIdle {
+                    selectFirst()
+                    addFromOldSelection()
+                }
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(firstId))
+                compose.onNodeWithTag(Tags.item(firstId)).assertIsSelected()
+                compose.onNodeWithTag(Tags.CLOSE).assertIsEnabled()
+                assertEquals(manual, fixture.catalog().collection(manual.id))
+
+                select(secondId)
+                panelAction(Tags.ADD_MEMBERSHIP)
+                awaitText("Add to collection")
+                fixture.changeCatalog { it.renameCollection(manual.id, manual.version, "Renamed portfolio") }
+                panelAction(Tags.membershipCollection(manual.id))
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val renamed = requireNotNull(fixture.catalog().collection(manual.id))
+                assertEquals("Renamed portfolio", renamed.name)
+                assertEquals(manual.version + 1, renamed.version)
+                assertEquals(setOf(firstId), renamed.itemIds)
+
+                panelAction(Tags.ADD_MEMBERSHIP)
+                panelAction(Tags.membershipCollection(manual.id))
+                awaitText("Photo added to the collection.")
+                manual = requireNotNull(fixture.catalog().collection(manual.id))
+                assertEquals(renamed.version + 1, manual.version)
+                assertEquals(setOf(firstId, secondId), manual.itemIds)
+                assertEquals(dirty, fixture.native())
+            }
+
+            val added = fixture.catalog()
+            val archive = fixture.createMedia(byteArrayOf())
+            runBlocking {
+                RegularCatalogBackupIo(fixture.contextFor(context), 56L * 1024 * 1024)
+                    .publish(added, archive, editorSource = firstUri)
+            }
+            assertEquals(added.dehydrate(), RegularCatalogCodec.read(fixture.read(archive).inputStream()).catalog.dehydrate())
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                showCollection(manual.id)
+                select(secondId)
+                panelAction(Tags.ADD_MEMBERSHIP)
+                compose.onNodeWithTag(Tags.membershipCollection(manual.id)).assertIsNotEnabled()
+                compose.onNodeWithTag(Tags.membershipCollection(smartId)).assertDoesNotExist()
+                tap("Cancel")
+                panelAction(Tags.REMOVE_MEMBERSHIP)
+                awaitText("Photo removed from the collection.")
+                val retained = fixture.catalog().dehydrate()
+                val after = retained.collections.single { it.id == manual.id }
+                assertEquals(manual.version + 1, after.version)
+                assertEquals(setOf(firstId), after.itemIds)
+                assertEquals(initial.items, retained.items)
+                assertEquals(initial.sources, retained.sources)
+                assertEquals(initial.collections.single(), retained.collections.single { it.id == smartId })
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(firstBytes, fixture.read(firstUri))
+                assertArrayEquals(secondBytes, fixture.read(secondUri))
+            }
+        }
+    }
+
     @Test fun smartCollectionSurvivesColdNavigationAndTracksLiveDetailsWithoutTouchingCurrentEdits() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

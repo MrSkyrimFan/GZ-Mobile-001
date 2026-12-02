@@ -474,6 +474,8 @@ private data class ProGroupEdit(
     val revision: Long
 )
 
+private data class ProGroupMaskPhotoCopy(val owner: ProGroupEdit, val photoId: String)
+
 private data class ProGroupMaskStroke(
     val owner: ProGroupEdit,
     val mask: ProGroupMask,
@@ -725,6 +727,7 @@ internal fun ProWorkspaceScreenContent(
     var groupOpacityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Float>?>(null) }
     var groupDensityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Int>?>(null) }
     var groupMaskStroke by remember { mutableStateOf<ProGroupMaskStroke?>(null) }
+    var groupMaskPhotoCopy by remember { mutableStateOf<ProGroupMaskPhotoCopy?>(null) }
     var groupMaskPainting by remember { mutableStateOf(false) }
     var groupMaskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
     var subjectFrame by remember { mutableStateOf<ProSubjectFrame?>(null) }
@@ -1147,6 +1150,7 @@ internal fun ProWorkspaceScreenContent(
         groupOpacityEdit = null
         groupDensityEdit = null
         groupMaskStroke = null
+        groupMaskPhotoCopy = null
         groupMaskPainting = false
         layerEditDraft = null
         maskStroke = null
@@ -1208,6 +1212,7 @@ internal fun ProWorkspaceScreenContent(
             groupOpacityEdit = null
             groupDensityEdit = null
             groupMaskStroke = null
+            groupMaskPhotoCopy = null
             groupMaskPainting = false
             showSavedSelections = false
             polygonSelection = null
@@ -2440,7 +2445,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun updateGroupMask(group: ProLayerNode.Group, transform: (ProGroupMask?) -> ProGroupMask?) {
-        if (section != ProSection.MASK || activeGroup !== group) return
+        if (section != ProSection.MASK || activeGroup !== group || groupMaskPhotoCopy != null) return
         val target = groupEdit(group.id) ?: return
         groupDensityEdit = null
         groupMaskStroke = null
@@ -2449,6 +2454,49 @@ internal fun ProWorkspaceScreenContent(
         if (applyGroupEdit(target) { it.groupMask(group.id, mask) }) {
             if (mask?.enabled != true || mask.density == 0) groupMaskPainting = false
         } else notice = "This project cannot store another group mask edit."
+    }
+
+    fun copyPhotoRangeToGroup(group: ProLayerNode.Group, photo: ProLayer) {
+        if (section != ProSection.MASK || activeGroup !== group || groupMaskPhotoCopy != null ||
+            groupMaskPainting || groupMaskStroke != null || groupDensityEdit != null) return
+        val owner = groupEdit(group.id) ?: return
+        val photoId = photo.layerId ?: return
+        groupMaskPhotoCopy = ProGroupMaskPhotoCopy(owner, photoId)
+    }
+
+    fun ownsGroupMaskPhotoCopy(request: ProGroupMaskPhotoCopy): Boolean =
+        groupMaskPhotoCopy === request && section == ProSection.MASK && chrome && expanded &&
+            !finishedOutput && ownsGroupEdit(request.owner) && groupMaskStroke == null &&
+            groupDensityEdit == null && !groupMaskPainting
+
+    LaunchedEffect(groupMaskPhotoCopy) {
+        val request = groupMaskPhotoCopy ?: return@LaunchedEffect
+        val owner = request.owner
+        try {
+            if (!ownsGroupMaskPhotoCopy(request)) return@LaunchedEffect
+            val mask = withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                ProGroupMaskPhotoRange.prepare(context, owner.original, owner.id, request.photoId) {
+                    job.ensureActive()
+                }
+            }
+            if (!ownsGroupMaskPhotoCopy(request)) return@LaunchedEffect
+            notice = if (applyGroupEdit(owner) { it.groupMask(owner.id, mask) }) {
+                "Refined photo range copied to this group mask."
+            } else "This project cannot store another group mask edit."
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (declined: ProGroupMaskPhotoRange.Declined) {
+            if (ownsGroupMaskPhotoCopy(request)) notice = requireNotNull(declined.message)
+        } catch (_: ProStore.ProjectTooLarge) {
+            if (ownsGroupMaskPhotoCopy(request)) notice = "This project cannot store another group mask edit."
+        } catch (_: OutOfMemoryError) {
+            if (ownsGroupMaskPhotoCopy(request)) notice = "There is not enough memory to copy this mask."
+        } catch (_: Exception) {
+            if (ownsGroupMaskPhotoCopy(request)) notice = "The refined range could not be copied. The group mask was kept."
+        } finally {
+            if (groupMaskPhotoCopy === request) groupMaskPhotoCopy = null
+        }
     }
 
     fun publishGroupMaskStroke(draft: ProGroupMaskStroke) {
@@ -2747,6 +2795,7 @@ internal fun ProWorkspaceScreenContent(
     fun cancelGesture(): Boolean {
         val before = dragStart
         val hadDraft = groupOpacityEdit != null || groupDensityEdit != null || groupMaskStroke != null ||
+            groupMaskPhotoCopy != null ||
             subjectStroke != null || subjectTask != null || cubicGesture != null ||
             cloneGesture != null || cloneCapture != null || cloneDonorReview != null || fillReview != null ||
             effectMaskStroke != null ||
@@ -2779,6 +2828,7 @@ internal fun ProWorkspaceScreenContent(
         groupOpacityEdit = null
         groupDensityEdit = null
         groupMaskStroke = null
+        groupMaskPhotoCopy = null
         if (layerEditDraft?.owner !== liquifyState.retextureEdit?.owner) layerEditDraft = null
         maskStroke = null
         dragStart = null
@@ -7364,6 +7414,7 @@ internal fun ProWorkspaceScreenContent(
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
                                 if (activeGroup != null && section == ProSection.MASK) {
                                     val group = activeGroup
+                                    val displayedCopy = groupMaskPhotoCopy
                                     val unlocked = document.layerTree?.canEdit(group.id) == true
                                     fun newGroupMask() = ProGroupMask(
                                         java.util.UUID.randomUUID().toString(), group.id,
@@ -7371,7 +7422,17 @@ internal fun ProWorkspaceScreenContent(
                                     ProGroupMaskPanel(
                                         groupId = group.id, groupName = group.name, mask = group.mask,
                                         savedSelections = document.savedSelections,
-                                        enabled = available && unlocked,
+                                        photoRanges = remember(document, group.id) {
+                                            ProGroupMaskPhotoRange.sources(document, group.id)
+                                        },
+                                        copyingPhotoRange = displayedCopy != null,
+                                        onCopyPhotoRange = { photo -> copyPhotoRangeToGroup(group, photo) },
+                                        onCancelPhotoRangeCopy = {
+                                            if (displayedCopy != null && ownsGroupMaskPhotoCopy(displayedCopy)) {
+                                                groupMaskPhotoCopy = null
+                                            }
+                                        },
+                                        enabled = available && unlocked && displayedCopy == null,
                                         onCreateRevealed = { updateGroupMask(group) { it ?: newGroupMask() } },
                                         onApplySelection = { id ->
                                             val recipe = document.savedSelections.channels.firstOrNull { it.id == id }?.selection
@@ -7416,7 +7477,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         view = groupMaskView,
-                                        canInspect = available && groupMaskStroke == null,
+                                        canInspect = available && groupMaskStroke == null && displayedCopy == null,
                                         onView = { view ->
                                             if (ownsDocumentDeck() && section == ProSection.MASK && chrome &&
                                                 expanded && activeGroupId == group.id && groupMaskStroke == null &&
