@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -605,20 +606,31 @@ class AndroidGifWorkspacePlaybackTest {
             @Suppress("DEPRECATION")
             fun visibleDialogBounds(label: String, action: Boolean = false): Rect? {
                 val root = automation.rootInActiveWindow ?: return null
-                try {
-                    val nodes = root.findAccessibilityNodeInfosByText(label)
-                    try {
-                        return nodes.firstNotNullOfOrNull { node ->
-                            val exactLabel = node.text?.toString() == label ||
-                                node.contentDescription?.toString() == label
-                            if (!exactLabel || !node.isVisibleToUser ||
-                                node.packageName?.toString() != context.packageName ||
-                                (action && (!node.isEnabled || !node.isClickable))
-                            ) null else Rect().also(node::getBoundsInScreen).takeUnless { it.isEmpty }
+
+                fun search(node: AccessibilityNodeInfo, clickableAncestor: Rect?): Rect? {
+                    val bounds = Rect().also(node::getBoundsInScreen)
+                    val visible = node.isVisibleToUser && !bounds.isEmpty
+                    val clickableBounds = if (visible && node.isEnabled && node.isClickable) bounds
+                        else clickableAncestor
+                    val exactLabel = node.text?.toString() == label ||
+                        node.contentDescription?.toString() == label
+                    if (visible && exactLabel && (!action ||
+                            (clickableBounds != null && bounds.intersect(clickableBounds)))
+                    ) return bounds
+
+                    for (index in 0 until node.childCount) {
+                        val child = node.getChild(index) ?: continue
+                        try {
+                            search(child, clickableBounds)?.let { return it }
+                        } finally {
+                            child.recycle()
                         }
-                    } finally {
-                        nodes.forEach { it.recycle() }
                     }
+                    return null
+                }
+
+                return try {
+                    if (root.packageName?.toString() == context.packageName) search(root, null) else null
                 } finally {
                     root.recycle()
                 }
