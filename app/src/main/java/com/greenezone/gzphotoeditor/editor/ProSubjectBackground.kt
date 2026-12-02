@@ -12,13 +12,25 @@ internal object ProSubjectBackground {
         val unavailable: String?
     )
 
-    fun mask(layer: ProLayer): ProPaintedMask? = layer.paintedMask?.takeIf {
+    data class CutoutState(val layerId: String, val matteEnabled: Boolean?)
+
+    private fun paintedMatte(layer: ProLayer): ProPaintedMask? = layer.paintedMask?.takeIf {
         layer.kind == ProLayerKind.IMAGE && it.layerId == layer.layerId && it.subject?.atNativeResolution == true
+    }
+
+    fun cutoutState(layer: ProLayer): CutoutState? {
+        val id = layer.layerId?.takeIf { layer.kind == ProLayerKind.IMAGE } ?: return null
+        paintedMatte(layer)?.let { return CutoutState(id, it.enabled) }
+        val attachment = layer.compoundMask?.attachment ?: return null
+        return CutoutState(id, matteEnabled = null).takeIf {
+            attachment.layerId == id && attachment.layerKind == layer.kind &&
+                attachment.placementId == layer.nativePlacementId && attachment.orientedSourceSize == layer.sourceSize
+        }
     }
 
     fun target(document: ProDocument, subjectId: String): Target? {
         val subject = document.layers.getOrNull(document.indexOfLayerId(subjectId)) ?: return null
-        if (mask(subject) == null || document.layerTree?.canEdit(subjectId) == false) return null
+        if (cutoutState(subject) == null || document.layerTree?.canEdit(subjectId) == false) return null
         val id = UUID.nameUUIDFromBytes(("GZ Editor Pro subject background:" + subjectId).toByteArray(Charsets.UTF_8))
             .toString()
         val tree = document.layerTree
@@ -94,7 +106,7 @@ internal object ProSubjectBackground {
         if (document.layerTree?.canEdit(subjectId) == false) return null
         val index = document.indexOfLayerId(subjectId)
         val layer = document.layers.getOrNull(index) ?: return null
-        val painted = mask(layer) ?: return null
+        val painted = paintedMatte(layer) ?: return null
         if (painted.enabled == enabled) return document
         return document.copy(layers = document.layers.toMutableList().also {
             it[index] = layer.copy(paintedMask = painted.copy(enabled = enabled))

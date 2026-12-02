@@ -166,6 +166,122 @@ class AndroidProSubjectOutlineRouteTest {
     }
 
     @Test
+    fun linkedSubjectOutlineOwnsItsBackgroundThroughUndoAndNamedReopen() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-outline-background-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        var uri: Uri? = null
+        var mounted: Work? = null
+        try {
+            val photoUri = source().also { uri = it }
+            val original = bytes(photoUri)
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(photoUri.toString(), name = "Subject photo", layerId = id(1)), size, placementId = id(5))
+            val outline = listOf(ProGeometryPoint(.15, .15), ProGeometryPoint(.85, .15),
+                ProGeometryPoint(.85, .85), ProGeometryPoint(.15, .85)).mapIndexed { index, point ->
+                ProCubicNode(id(11 + index), point)
+            }
+            val guide = ProLayer("", name = "Tracing guide", kind = ProLayerKind.SHAPE, layerId = id(2),
+                cubicPath = ProCubicPath(id(3), id(2), size, listOf(ProCubicContour(id(4), true, outline)),
+                    ProVectorStyle(fillArgb = Color.BLUE)))
+            val initial = ProDocument(listOf(photo, guide), background = ProBackground.TRANSPARENT, canvasSize = size)
+            val work = Work(initial).also { mounted = it }
+            mount(work, storage)
+
+            rule.selectProLayer("Subject photo")
+            rule.openProTool("Subject")
+            waitEnabled("pro-subject-outline-open")
+            tag("pro-subject-outline-open")
+            tag("pro-subject-outline-guide-${id(2)}")
+            waitEnabled("pro-subject-outline-apply")
+            tag("pro-subject-outline-apply", scroll = false)
+            waitText("Linked outline mask applied.")
+            val (cutout, cutoutHistory) = rule.runOnIdle { work.document.value to work.session.value.history }
+            val subject = cutout.layers.first()
+            assertEquals(photo, subject.copy(compoundMask = null))
+            assertEquals(photo.nativePlacementId, subject.compoundMask?.attachment?.placementId)
+            assertEquals(guide.copy(visible = false), cutout.layers.last())
+            assertEquals(listOf(Color.TRANSPARENT, Color.GREEN), samples(storage, cutout))
+
+            tag("pro-subject-background-open")
+            rule.onNodeWithTag("pro-subject-background-cutout").assertDoesNotExist()
+            tag("pro-subject-background-solid")
+            tag("pro-subject-background-close")
+            rule.runOnIdle {
+                assertEquals(cutout, work.document.value)
+                assertEquals(cutoutHistory, work.session.value.history)
+            }
+
+            tag("pro-subject-background-open")
+            tag("pro-subject-background-solid")
+            rule.onNodeWithTag("pro-subject-background-colors").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithContentDescription("Blue", substring = false).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Background color set.")
+            val backed = rule.runOnIdle {
+                val document = work.document.value
+                assertEquals(cutout.layers, document.layers.drop(1))
+                assertEquals(subject.layerId, document.layers[work.session.value.selectedLayer].layerId)
+                assertEquals(cutoutHistory.undo.size + 1, work.session.value.history.undo.size)
+                assertEquals(cutout, work.session.value.history.undo.last().document)
+                document
+            }
+            val backedPixels = listOf(0xff368fff.toInt(), Color.GREEN)
+            assertEquals(backedPixels, samples(storage, backed))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == cutout }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == backed }
+
+            val project = "Outline with backdrop"
+            option("Save project")
+            rule.onNode(hasSetTextAction()).performTextReplacement(project)
+            touch("Save")
+            waitText("Editable Pro project saved")
+            assertEquals(backed, requireNotNull(ProStore.loadNamed(storage, project)).content.document)
+            assertEquals(backed, ProStore.decode(ProStore.encode(backed)))
+
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            option("Open project…")
+            touch(project, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == backed }
+            assertEquals(backedPixels, samples(storage, rule.runOnIdle { work.document.value }))
+
+            rule.selectProLayer("Tracing guide")
+            rule.openProTool("Subject")
+            rule.onNodeWithTag("pro-subject-background-open").assertDoesNotExist()
+            assertEquals(backed, rule.runOnIdle { work.document.value })
+            rule.selectProLayer("Subject photo")
+            rule.openProTool("Subject")
+            tag("pro-subject-background-open")
+            tag("pro-subject-background-remove")
+            waitText("Background layer removed.")
+            assertEquals(cutout, rule.runOnIdle { work.document.value })
+            assertEquals(listOf(Color.TRANSPARENT, Color.GREEN), samples(storage, cutout))
+
+            tag("pro-subject-background-close")
+            tag("pro-subject-outline-open")
+            tag("pro-subject-outline-guide-${id(2)}")
+            waitText("This outline is already applied.")
+            rule.onNodeWithTag("pro-subject-outline-apply").assertIsNotEnabled()
+            touch("Cancel")
+            assertArrayEquals(original, bytes(photoUri))
+        } finally {
+            mounted?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            uri?.let { resolver.delete(it, null, null) }
+            folder.deleteRecursively()
+        }
+    }
+
+    @Test
     fun nativeGuidedStrandSurvivesNamedReopenAndAnOwnedMaskCorrection() {
         val native = ProPixelSize(1200, 900)
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-native-guided-strand-").toFile()

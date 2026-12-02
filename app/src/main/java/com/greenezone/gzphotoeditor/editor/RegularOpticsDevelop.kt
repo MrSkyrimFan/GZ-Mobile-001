@@ -35,12 +35,18 @@ internal fun RegularDevelopSource.writeDevelopedPng(
 
 internal fun RegularDevelopSource.writeDevelopedDisplayP3Png(
     destination: OutputStream, document: EditDocument, scratchDirectory: File?, checkActive: () -> Unit
+): PrecisionPng16.Info = writeDevelopedDisplayP3Png(destination, document, scratchDirectory, false, checkActive)
+
+internal fun RegularDevelopSource.writeDevelopedDisplayP3Png(
+    destination: OutputStream, document: EditDocument, scratchDirectory: File?,
+    sharpenOutput: Boolean, checkActive: () -> Unit
 ): PrecisionPng16.Info {
     val colorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3
-    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { rows, width, height ->
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, width, height ->
+        val delivery = source.withDeliverySharpening(width, height, colorSpace, sharpenOutput, checkActive)
         PrecisionPng16.writeLinearRgb(
-            width, height, destination, hasAlpha = rows.hasAlpha, colorSpace = colorSpace,
-            exposureEv = document.grade.exposure, cancelCheck = checkActive, sourceFormat = format, fillRow = rows.read
+            width, height, destination, hasAlpha = delivery.hasAlpha, colorSpace = colorSpace,
+            exposureEv = document.grade.exposure, cancelCheck = checkActive, sourceFormat = format, fillRow = delivery.read
         )
     }
 }

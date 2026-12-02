@@ -5355,15 +5355,15 @@ internal fun ProWorkspaceScreenContent(
             notice = "Apply or clear the current subject guides before changing its background."
             return
         }
-        val mask = ProSubjectBackground.mask(layer) ?: return
+        val cutout = ProSubjectBackground.cutoutState(layer) ?: return
         layerEditOwner(layer) ?: return
-        subjectBackgroundLayerId = mask.layerId
-        subjectView = if (mask.enabled) ProSubjectPreview.AFTER else ProSubjectPreview.BEFORE
+        subjectBackgroundLayerId = cutout.layerId
+        subjectView = if (cutout.matteEnabled == false) ProSubjectPreview.BEFORE else ProSubjectPreview.AFTER
     }
 
     fun onSubjectBackgroundAction(layer: ProLayer, action: ProSubjectBackgroundAction) {
-        val mask = ProSubjectBackground.mask(layer) ?: return
-        val id = mask.layerId
+        val cutout = ProSubjectBackground.cutoutState(layer) ?: return
+        val id = cutout.layerId
         if (section != ProSection.SUBJECT || subjectBackgroundLayerId != id || !ownsDocumentDeck() ||
             addPickerOwner != null) return
         val owner = layerEditOwner(layer) ?: return
@@ -5381,10 +5381,12 @@ internal fun ProWorkspaceScreenContent(
             )
             ProSubjectBackgroundAction.Remove ->
                 commitSubjectBackground(ProSubjectBackground.remove(owner.document, id), id, "Background layer removed.")
-            is ProSubjectBackgroundAction.Cutout -> commitSubjectBackground(
-                ProSubjectBackground.cutout(owner.document, id, action.enabled), id,
-                if (action.enabled) "Subject cutout restored." else "Original photo shown."
-            )
+            is ProSubjectBackgroundAction.Cutout -> {
+                if (cutout.matteEnabled != null) commitSubjectBackground(
+                    ProSubjectBackground.cutout(owner.document, id, action.enabled), id,
+                    if (action.enabled) "Subject cutout restored." else "Original photo shown."
+                )
+            }
         }
     }
 
@@ -8201,7 +8203,7 @@ internal fun ProWorkspaceScreenContent(
                                 onFinish = { if (ownsActiveDeck()) finishSlider() }
                             )
                             ProSection.SUBJECT -> ProToolDeckContent {
-                                val cutout = ProSubjectBackground.mask(active)
+                                val cutout = ProSubjectBackground.cutoutState(active)
                                 val backdrop = cutout?.takeIf { it.layerId == subjectBackgroundLayerId }
                                     ?.let { ProSubjectBackground.target(document, it.layerId) }
                                 val edgeEdit = visibleSubjectDefringe
@@ -8209,7 +8211,7 @@ internal fun ProWorkspaceScreenContent(
                                 if (backdrop != null && cutout != null) {
                                     val gradientOwner = remember(document, ownerId, saveTarget.workId,
                                         composedContentRevision, session.contentRevision, active.layerId) { Any() }
-                                    ProSubjectBackgroundPanel(active.name, cutout.enabled, backdrop, gradientOwner, available) {
+                                    ProSubjectBackgroundPanel(active.name, cutout.matteEnabled, backdrop, gradientOwner, available) {
                                         onSubjectBackgroundAction(active, it)
                                     }
                                 } else if (detail?.refining == true) {
