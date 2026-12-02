@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
@@ -18,6 +19,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -38,8 +41,11 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.EditTab
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import org.junit.Assert.*
 import org.junit.Rule
@@ -117,6 +123,7 @@ class AndroidCollageInheritedDevelopTest {
 
             editSecondTile()
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
+            val editingCheckpoint = childCheckpoint(storage, separateEdit)
             saveProject("Save photo project", childName)
             waitText("Project saved on your phone")
             val separate = requireNotNull(ProjectStore.loadNamed(storage, childName))
@@ -125,11 +132,14 @@ class AndroidCollageInheritedDevelopTest {
             rule.runOnIdle { assertEquals(initial, document.value) }
 
             rule.onNodeWithContentDescription("Back", substring = false).performClick()
-            waitText("Apply tile changes?")
-            dialogAction("Cancel")
+            tileExitAction("Cancel")
             rule.onNodeWithContentDescription("Adjust Red • Mid", substring = false).assertIsDisplayed()
-            tap("Cancel")
-            awaitParent()
+
+            cancelMountedTile("Cancel after declining Back")
+            val retired = CollageChildRecoveryStore.read(storage)
+            assertNull(retired.draft)
+            assertNotEquals(editingCheckpoint.version, retired.version)
+            verifyMountedRetirement(storage, File(folder, "retirement-proof"), requireNotNull(editingCheckpoint.draft))
             rule.runOnIdle { assertEquals(initial, document.value) }
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
             assertEquals(separate, ProjectStore.loadNamed(storage, childName))
@@ -137,10 +147,9 @@ class AndroidCollageInheritedDevelopTest {
             editSecondTile()
             selectCurve("Blue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.3f)) }
             rule.onNodeWithContentDescription("Back", substring = false).performClick()
-            waitText("Apply tile changes?")
-            dialogAction("Apply to tile")
+            tileExitAction("Apply to tile")
             rule.waitUntil(30_000) { document.value == applied }
-            awaitParent()
+            awaitParent("Apply to tile")
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(initial, document.value) }
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
@@ -165,8 +174,7 @@ class AndroidCollageInheritedDevelopTest {
             editSecondTile()
             selectCurve("Blue").assertIsDisplayed()
             rule.onNodeWithText("+0.30", substring = false).assertIsDisplayed()
-            tap("Cancel")
-            awaitParent()
+            cancelMountedTile("Cancel reopened tile")
 
             option("Export image…")
             tap("JPEG · JPG  ▾")
@@ -219,9 +227,93 @@ class AndroidCollageInheritedDevelopTest {
         dialogAction("Save")
     }
 
-    private fun awaitParent() = rule.waitUntil(20_000) {
-        rule.onAllNodesWithTag("collage-sections").fetchSemanticsNodes().isNotEmpty() &&
-            rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty()
+    private fun childCheckpoint(storage: Context, edits: EditDocument): CollageChildRecoveryStore.Snapshot {
+        var checkpoint: CollageChildRecoveryStore.Snapshot? = null
+        rule.waitUntil(20_000) {
+            val current = CollageChildRecoveryStore.read(storage)
+            if (current.draft?.child?.edits == edits) checkpoint = current
+            checkpoint != null
+        }
+        return requireNotNull(checkpoint)
+    }
+
+    private fun verifyMountedRetirement(storage: Context, folder: File, draft: CollageChildRecoveryStore.Draft) {
+        check(folder.mkdir())
+        val isolated = object : ContextWrapper(storage) {
+            override fun getFilesDir(): File = folder
+        }
+        val store = CollageChildRecoveryStore
+        val anchor = draft.anchor
+        val editorOwner = draft.child.editorOwner
+        val revision = draft.child.revision + 1
+        fun retire(mount: CollageChildRecoveryStore.MountedCheckpoint, confirmed: Long = revision) =
+            store.retireMounted(isolated, mount, anchor.parentId, anchor.tileId, anchor.tileRevision, editorOwner, confirmed)
+
+        val emptyMount = CollageChildRecoveryStore.MountedCheckpoint(null)
+        assertNull(retire(emptyMount))
+        assertNull(store.publishMounted(isolated, emptyMount, null, draft) {})
+        assertNull(store.read(isolated).version)
+
+        val creatingMount = CollageChildRecoveryStore.MountedCheckpoint(null)
+        val first = requireNotNull(store.publishMounted(isolated, creatingMount, null, draft) {})
+        val winner = CollageChildRecoveryStore.MountedCheckpoint(first)
+        val competing = CollageChildRecoveryStore.MountedCheckpoint(first)
+        val advanced = draft.copy(child = draft.child.copy(tool = EditTab.COLOR.name, revision = revision))
+        val latest = requireNotNull(store.publishMounted(isolated, winner, first.version, advanced) {})
+        assertNotEquals(first.version, latest.version)
+        assertThrows(IOException::class.java) { retire(competing) }
+        assertThrows(IOException::class.java) { retire(winner, confirmed = revision - 1) }
+        store.undoMountedRetirement(isolated, winner, null)
+        assertEquals(latest, store.read(isolated))
+
+        val retirement = requireNotNull(retire(winner))
+        assertEquals(latest, retirement.previous)
+        assertNull(store.publishMounted(isolated, winner, latest.version, advanced) {})
+        assertEquals(CollageChildRecoveryStore.Snapshot(null, retirement.version), store.read(isolated))
+        store.undoMountedRetirement(isolated, winner, retirement)
+        assertEquals(latest, store.read(isolated))
+    }
+
+    private fun tileExitAction(label: String) {
+        val prompt = "Apply tile changes?"
+        val title = rule.onNodeWithText(prompt, substring = false)
+        rule.waitUntil(20_000) { title.isDisplayed() }
+        rule.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()) and hasClickAction())
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(20_000) { rule.onAllNodesWithText(prompt, substring = false).fetchSemanticsNodes().isEmpty() }
+    }
+
+    private fun cancelMountedTile(operation: String) {
+        val cancel = rule.onNode(hasText("Cancel", substring = false) and hasClickAction() and !hasAnyAncestor(isDialog()))
+        rule.waitUntil(20_000) {
+            cancel.isDisplayed() && rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+        }
+        cancel.assertIsEnabled().performTouchInput { click(center) }
+        awaitParent(operation)
+    }
+
+    private fun awaitParent(operation: String) {
+        val ready = rule.onNode(hasText("Edit selected", substring = false) and isEnabled() and
+            hasAnyAncestor(hasTestTag("collage-tile-actions")))
+        val conflict = rule.onNodeWithText("Work preserved", substring = false)
+        val child = rule.onAllNodesWithTag("photo-tools")
+        val dialogs = rule.onAllNodes(isDialog())
+        try {
+            rule.waitUntil(20_000) {
+                if (conflict.isDisplayed()) {
+                    val text = rule.onAllNodes(hasAnyAncestor(isDialog())).fetchSemanticsNodes()
+                        .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                        .joinToString(limit = 6) { it.text }
+                    throw AssertionError("$operation raised a preservation dialog. $text")
+                }
+                ready.isDisplayed() && child.fetchSemanticsNodes().isEmpty() && dialogs.fetchSemanticsNodes().isEmpty()
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            timeout.addSuppressed(AssertionError("$operation had no ready parent. " +
+                "Edit selected visible=${ready.isDisplayed()}, photo-tools=${child.fetchSemanticsNodes().size}, " +
+                "dialogs=${dialogs.fetchSemanticsNodes().size}."))
+            throw timeout
+        }
     }
 
     private fun option(label: String) {

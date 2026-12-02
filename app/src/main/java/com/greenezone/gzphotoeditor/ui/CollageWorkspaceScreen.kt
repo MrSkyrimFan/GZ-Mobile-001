@@ -165,6 +165,8 @@ internal data class CollageWorkspaceSession(
 private data class CollageTileEntry(
     val parentId: String, val tile: CollagePhoto, val sourceRevision: Long
 )
+private data class CollageChildRevision(val editorOwner: String, val revision: Long)
+
 private data class CollageChildChoice(
     val entry: CollageTileEntry, val saved: CollageChildRecoveryStore.Snapshot
 )
@@ -367,8 +369,11 @@ internal fun CollageWorkspaceScreenContent(
     var deleteWorkError by remember { mutableStateOf<String?>(null) }
     var editingTile by remember { mutableStateOf<CollageTileEntry?>(null) }
     var childWork by remember { mutableStateOf<CollageChildPhotoState?>(null) }
-    var observedChildOwner by remember { mutableStateOf<String?>(null) }
+    var observedChild by remember { mutableStateOf<CollageChildRevision?>(null) }
     var restoredChild by remember { mutableStateOf<CollageChildRecoveryStore.Snapshot?>(null) }
+    val mountedCheckpoint = remember(editingTile) {
+        editingTile?.let { CollageChildRecoveryStore.MountedCheckpoint(restoredChild) }
+    }
     var acknowledgedChild by remember { mutableStateOf<CollageChildRecoveryStore.Snapshot?>(null) }
     var childChoice by remember { mutableStateOf<CollageChildChoice?>(null) }
     var pendingDeparture by remember { mutableStateOf<CollageDeparture?>(null) }
@@ -549,7 +554,7 @@ internal fun CollageWorkspaceScreenContent(
         selected = next.photos.indexOfFirst { it.id == recoveredTileId }.coerceAtLeast(0)
         editingTile = null
         childWork = null
-        observedChildOwner = null
+        observedChild = null
         restoredChild = null
         acknowledgedChild = null
         layoutGestureStart = null
@@ -717,7 +722,7 @@ internal fun CollageWorkspaceScreenContent(
                 try {
                     if (discard || resolved == baseline()) {
                         departure.child?.let {
-                            retiredChild = retireMountedChild(it, acknowledgedChild, observedChildOwner)
+                            retiredChild = retireMountedChild(it, acknowledgedChild, observedChild?.editorOwner)
                         }
                     }
                     if (discard || destination is CollageDestination.Open || sourceRecovery) {
@@ -797,7 +802,7 @@ internal fun CollageWorkspaceScreenContent(
                     val tile = work.parent.document.photos.single { it.id == work.anchor.tileId }
                     restoredChild = destination.snapshot
                     acknowledgedChild = destination.snapshot
-                    observedChildOwner = work.child.editorOwner
+                    observedChild = CollageChildRevision(work.child.editorOwner, work.child.revision)
                     editingTile = CollageTileEntry(work.anchor.parentId, tile, work.anchor.tileRevision)
                 }
                 CollageDestination.Back, is CollageDestination.Switch -> {
@@ -808,7 +813,7 @@ internal fun CollageWorkspaceScreenContent(
                     onDocument(resolved)
                     editingTile = null
                     childWork = null
-                    observedChildOwner = null
+                    observedChild = null
                     restoredChild = null
                     acknowledgedChild = null
                     persistSession(resolved)
@@ -1142,7 +1147,7 @@ internal fun CollageWorkspaceScreenContent(
     fun startChild(entry: CollageTileEntry) {
         if (resolveTile(entry, null) == null) return
         childWork = null
-        observedChildOwner = null
+        observedChild = null
         restoredChild = null
         acknowledgedChild = null
         editingTile = entry
@@ -1396,41 +1401,41 @@ internal fun CollageWorkspaceScreenContent(
     fun finishChild() {
         editingTile = null
         childWork = null
-        observedChildOwner = null
+        observedChild = null
         restoredChild = null
         acknowledgedChild = null
     }
 
     fun closeChild(entry: CollageTileEntry) {
-        if (editingTile != entry || busy() || pendingDeparture != null) return
-        val original = acknowledgedChild
-        val editorOwner = observedChildOwner
-        if (original == null && editorOwner == null) {
+        if (editingTile !== entry || busy() || pendingDeparture != null) return
+        val confirmed = observedChild
+        if (confirmed == null) {
             finishChild()
             return
         }
+        val checkpointOwner = mountedCheckpoint ?: return
         recoveringTileEdit = true
         scope.launch {
             var retired: CollageChildRecoveryStore.Retirement? = null
             var committed = false
             try {
                 withContext(Dispatchers.IO) {
-                    retired = retireMountedChild(entry, original, editorOwner)
+                    retired = CollageChildRecoveryStore.retireMounted(context, checkpointOwner, entry.parentId,
+                        entry.tile.id, entry.sourceRevision, confirmed.editorOwner, confirmed.revision)
                 }
-                if (editingTile == entry && pendingDeparture == null) {
-                    finishChild()
-                    committed = true
+                if (editingTile === entry && pendingDeparture == null) {
+                    if (observedChild == confirmed) {
+                        finishChild()
+                        committed = true
+                    } else conflictNotice = "The tile changed while closing. Your edits are still open."
                 }
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) {
                 conflictNotice = "Could not close the tile draft. Your edits are still open."
             } finally {
                 try {
-                    val record = retired
-                    if (!committed && record != null) {
-                        withContext(NonCancellable + Dispatchers.IO) {
-                            runCatching { CollageChildRecoveryStore.undoRetirement(context, record) }
-                        }
+                    if (!committed) withContext(NonCancellable + Dispatchers.IO) {
+                        runCatching { CollageChildRecoveryStore.undoMountedRetirement(context, checkpointOwner, retired) }
                     }
                 } finally { recoveringTileEdit = false }
             }
@@ -1459,7 +1464,7 @@ internal fun CollageWorkspaceScreenContent(
         }
         val token = WorkspaceOperationToken(documentId, contentRevision)
         val original = acknowledgedChild
-        val editorOwner = observedChildOwner
+        val editorOwner = observedChild?.editorOwner
         publishingTileEdit = true
         scope.launch {
             var retired: CollageChildRecoveryStore.Retirement? = null
@@ -1511,7 +1516,7 @@ internal fun CollageWorkspaceScreenContent(
             onCollageChildCheckpoint = {
                 if (editingTile == entry) {
                     childWork = it
-                    if (it != null) observedChildOwner = it.editorOwner
+                    if (it != null) observedChild = CollageChildRevision(it.editorOwner, it.revision)
                 }
             },
             onDeleteCollageWork = { requestDeleteWork(entry) },
@@ -1746,7 +1751,7 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     val child = editingTile
-    if (child != null) {
+    if (child != null && mountedCheckpoint != null) {
         val recoveredParent = acknowledgedRoot?.takeIf { it.draft != null && it.draft == checkpoint }
             ?: restoredChild?.draft?.takeIf { checkpoint == it.parent }?.let {
                 CollageRootRecoveryStore.Snapshot(it.parent, it.anchor.parentVersion)
@@ -1754,7 +1759,7 @@ internal fun CollageWorkspaceScreenContent(
         KeepCollageChildCheckpoint(
             recoveredParent, child.parentId, child.tile.id, child.sourceRevision,
             childWork.takeIf { !publishingTileEdit && !recoveringTileEdit && pendingDeparture == null },
-            restoredChild
+            restoredChild, mountedCheckpoint
         ) { acknowledgedChild = it }
     }
 
