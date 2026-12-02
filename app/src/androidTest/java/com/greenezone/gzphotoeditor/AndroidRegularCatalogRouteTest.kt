@@ -2548,8 +2548,8 @@ class AndroidRegularCatalogRouteTest {
         val (correct, png16Uri) = sourceFor(catalogSrgbPng16(32_768))
         val wrongSize = correct.copy(id = UUID.randomUUID(), png16Srgb = RegularCatalog.Png16Srgb(2, 2))
         val inspected = inspect(correct, wrongSize)
-        assertEquals(png16Uri, inspected.links.first().uri)
-        assertNull(inspected.links.last().uri)
+        assertEquals(png16Uri, inspected.links.single { it.source.id == correct.id }.uri)
+        assertNull(inspected.links.single { it.source.id == wrongSize.id }.uri)
         // Supply both candidates to the final verifier. The URI and hash match, but only one crop is valid.
         val supplied = inspected.copy(links = inspected.links.map { link ->
             if (link.source.id == wrongSize.id) link.copy(uri = png16Uri, picked = true) else link
