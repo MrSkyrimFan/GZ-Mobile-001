@@ -255,6 +255,11 @@ private class ProEffectMaskEditor(
 
 private data class ProEffectMaskRequest(val owner: ProLayerEditOwner, val effectId: String)
 
+private class ProEffectMaskRangeCopy(
+    val editor: ProEffectMaskEditor, val owner: ProLayerEditOwner, val effect: ProEffectInstance,
+    val mask: ProPaintedEffectMask
+)
+
 private data class ProEffectMaskStroke(
     val editor: ProEffectMaskEditor, val owner: ProLayerEditOwner, val brush: ProEditableMaskBrush,
     val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>,
@@ -750,6 +755,7 @@ internal fun ProWorkspaceScreenContent(
     var insetBevelError by remember { mutableStateOf<String?>(null) }
     var effectMaskEditor by remember { mutableStateOf<ProEffectMaskEditor?>(null) }
     var effectMaskRequest by remember { mutableStateOf<ProEffectMaskRequest?>(null) }
+    var effectMaskRangeCopy by remember { mutableStateOf<ProEffectMaskRangeCopy?>(null) }
     var effectMaskStroke by remember { mutableStateOf<ProEffectMaskStroke?>(null) }
     var effectMaskBrush by remember { mutableStateOf(ProEditableMaskBrush(radius = .08f, softness = 0f)) }
     var pendingEffectSlider by remember {
@@ -1041,6 +1047,7 @@ internal fun ProWorkspaceScreenContent(
     fun closeEffectMask() {
         effectMaskEditor = null
         effectMaskRequest = null
+        effectMaskRangeCopy = null
         effectMaskStroke = null
     }
 
@@ -2096,9 +2103,8 @@ internal fun ProWorkspaceScreenContent(
             notice = "Color range needs an imported photo of up to 3 megapixels and 4,096 pixels per side."
             return
         }
-        val usedPixels = owner.document.layers.withIndex().sumOf {
-            if (it.index == owner.index) 0L else it.value.paintedMask?.colorRange?.size?.pixelCount ?: 0L
-        }
+        val usedPixels = owner.document.layers.sumOf(ProLayer::colorRangeMaskPixels) -
+            (layer.paintedMask?.colorRange?.size?.pixelCount ?: 0L)
         if (usedPixels + size.pixelCount > ProColorRangeMask.MAX_DOCUMENT_PIXELS) {
             notice = "This project has reached its Color range mask limit."
             return
@@ -3346,6 +3352,61 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun effectMaskRangeToCopy(layer: ProLayer, effect: ProEffectInstance): ProEffectMaskRange? {
+        if (effect.isSpatial) return null
+        val mask = effect.paintedMask?.takeIf { it.belongsTo(layer, effect) } ?: return null
+        val photoMask = layer.paintedMask?.takeIf {
+            it.layerId == mask.layerId && it.placementId == mask.placementId && it.source == mask.source
+        } ?: return null
+        val range = photoMask.colorRange ?: return null
+        val refinement = photoMask.colorRangeRefinement ?: return null
+        return ProEffectMaskRange(range, refinement).takeUnless { it == mask.refinedRange }
+    }
+
+    fun copyEffectMaskRange(editor: ProEffectMaskEditor, layer: ProLayer) {
+        if (!ownsDocumentDeck() || !ownsEffectMaskEditor(editor, layer) ||
+            effectMaskRangeCopy != null || effectMaskStroke != null) return
+        val owner = layerEditOwner(layer) ?: return
+        val effect = selectedEffectOn(layer) ?: return
+        val range = effectMaskRangeToCopy(layer, effect) ?: return
+        val changed = requireNotNull(effect.paintedMask).copy(refinedRange = range)
+        effectMaskRangeCopy = ProEffectMaskRangeCopy(editor, owner, effect, changed)
+    }
+
+    fun ownsEffectMaskRangeCopy(request: ProEffectMaskRangeCopy): Boolean =
+        effectMaskRangeCopy === request && chrome && expanded && !finishedOutput &&
+            ownsLayerEdit(request.owner) && ownsEffectMaskEditor(request.editor, request.owner.layer) &&
+            selectedEffectOn(request.owner.layer) === request.effect && effectMaskStroke == null
+
+    LaunchedEffect(effectMaskRangeCopy) {
+        val request = effectMaskRangeCopy ?: return@LaunchedEffect
+        val owner = request.owner
+        val layer = owner.layer
+        try {
+            withContext(Dispatchers.IO) {
+                val job = currentCoroutineContext()
+                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, request.mask.source) {
+                    job.ensureActive()
+                }
+                opened.bitmap.recycle()
+            }
+            if (!ownsEffectMaskRangeCopy(request)) return@LaunchedEffect
+            val stack = requireNotNull(layer.effectStack)
+            val next = stack.replace(request.effect.copy(paintedMask = request.mask)) ?: return@LaunchedEffect
+            notice = if (commit(withEditedLayer(owner, layer.copy(effectStack = next)))) {
+                "Refined photo range copied to this effect mask."
+            } else "This project cannot store another Color range mask."
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (ownsEffectMaskRangeCopy(request)) {
+                notice = "The original photo could not be verified. The effect mask was kept."
+            }
+        } finally {
+            if (effectMaskRangeCopy === request) effectMaskRangeCopy = null
+        }
+    }
+
     fun removeEffectMask(editor: ProEffectMaskEditor, layer: ProLayer) {
         if (!ownsEffectMaskEditor(editor, layer)) return
         val owner = layerEditOwner(layer) ?: return
@@ -3362,8 +3423,8 @@ internal fun ProWorkspaceScreenContent(
         layer: ProLayer?, point: BrushPoint, width: Int, height: Int, input: ProBrushInput
     ): Boolean {
         val editor = effectMaskEditor ?: return false
-        if (effectMaskStroke != null || layer == null || !layer.visible || layer.opacity <= 0f ||
-            !ownsEffectMaskEditor(editor, layer)) return false
+        if (effectMaskRangeCopy != null || effectMaskStroke != null ||
+            layer == null || !layer.visible || layer.opacity <= 0f || !ownsEffectMaskEditor(editor, layer)) return false
         val owner = layerEditOwner(layer) ?: return false
         val mask = selectedEffectOn(layer)?.paintedMask ?: return false
         if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
@@ -8789,6 +8850,10 @@ internal fun ProWorkspaceScreenContent(
                                             brush = effectMaskBrush, view = effectMaskView,
                                             inspectionReady = effectMaskInspection != null,
                                             enabled = available && effectMaskStroke == null,
+                                            hasRefinedRange = effect.paintedMask?.refinedRange != null,
+                                            canCopyRange = effectMaskRangeToCopy(active, effect) != null,
+                                            copyingRange = effectMaskRangeCopy?.editor === maskEditor,
+                                            onCopyRange = { copyEffectMaskRange(maskEditor, active) },
                                             onView = {
                                                 if (ownsDocumentDeck() && effectMaskStroke == null &&
                                                     ownsEffectMaskEditor(maskEditor, active)) effectMaskView = it

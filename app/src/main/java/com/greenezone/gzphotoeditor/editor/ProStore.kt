@@ -107,6 +107,7 @@ object ProStore {
     private const val FEATHER_SELECTION_COVERAGE_VERSION = 88
     private const val GROW_SHRINK_SELECTION_COVERAGE_VERSION = 89
     private const val PAINTED_LINKED_SELECTION_VERSION = 90
+    private const val FILTER_REFINED_RANGE_VERSION = 91
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -181,10 +182,11 @@ object ProStore {
             importedPixelMask?.let { put(ProImportedPixelMaskCodec.FIELD, ProImportedPixelMaskCodec.encode(it)) }
             attachment?.let { put(ProPaintedMaskAttachmentCodec.FIELD, ProPaintedMaskAttachmentCodec.encode(it)) }
             linkedSelection?.let { put(LINKED_SELECTION, ProCompoundMaskCodec.encode(it)) }
-            colorRangeRefinement?.let {
-                put(COLOR_RANGE_REFINEMENT, JSONObject().put("operation", it.operation.name).put("radiusPx", it.radiusPx))
-            }
+            colorRangeRefinement?.let { put(COLOR_RANGE_REFINEMENT, it.toJson()) }
         }
+
+    private fun ProColorRangeRefinement.toJson(): JSONObject =
+        JSONObject().put("operation", operation.name).put("radiusPx", radiusPx)
 
     private fun exactInteger(value: Any, allowed: LongRange): Long {
         val number = value as Number
@@ -236,6 +238,16 @@ object ProStore {
         var hasLargeColorRangeRefinement = false
         var importedSamples = 0L
         var hasLinkedSelection = false
+        var hasFilterRefinedRange = false
+
+        fun countColorRange(mask: JSONObject, size: ProPixelSize) {
+            val sampled = mask.getJSONObject(ProColorRangeCodec.FIELD)
+            sampledPixels += ProColorRangeCodec.validateBudget(sampled, size,
+                allowSetOperations = version >= COLOR_RANGE_SET_VERSION,
+                allowLargeSource = allowLargeColorRange)
+            hasColorRangeSetOperations = hasColorRangeSetOperations || ProColorRangeCodec.hasSetOperations(sampled)
+            require(sampledPixels <= maxSampledPixels)
+        }
 
         fun countPaint(
             strokes: JSONArray, strict: Boolean, allowOpacity: Boolean = false,
@@ -325,12 +337,7 @@ object ProStore {
                     require(layer.get("kind") == ProLayerKind.IMAGE.name && layer.get(LAYER_ID) == mask.get("layer"))
                     require(layer.getJSONObject("sourcePlacement").get("id") == mask.get("placement") &&
                         layer.getJSONObject("sourceSize").readPaintedSourceSize() == source.size)
-                    val sampled = mask.getJSONObject(ProColorRangeCodec.FIELD)
-                    sampledPixels += ProColorRangeCodec.validateBudget(sampled, source.size,
-                        allowSetOperations = version >= COLOR_RANGE_SET_VERSION,
-                        allowLargeSource = allowLargeColorRange)
-                    hasColorRangeSetOperations = hasColorRangeSetOperations || ProColorRangeCodec.hasSetOperations(sampled)
-                    require(sampledPixels <= maxSampledPixels)
+                    countColorRange(mask, source.size)
                 }
                 if (mask.has(COLOR_RANGE_REFINEMENT)) {
                     val size = mask.readPaintedSource().size
@@ -358,7 +365,13 @@ object ProStore {
                 for (position in 0 until instances.length()) {
                     val effect = instances.getJSONObject(position)
                     if (effect.has(FILTER_MASK)) {
-                        val strokes = effect.getJSONObject(FILTER_MASK).getJSONArray("strokes")
+                        val mask = effect.getJSONObject(FILTER_MASK)
+                        if (mask.has(ProColorRangeCodec.FIELD)) {
+                            countColorRange(mask, mask.readPaintedSource().size)
+                            mask.getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
+                            hasFilterRefinedRange = true
+                        }
+                        val strokes = mask.getJSONArray("strokes")
                         countPaint(strokes, strict = true, allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
                             allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION,
                             allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION)
@@ -373,6 +386,7 @@ object ProStore {
             }
         }
 
+        if (version == FILTER_REFINED_RANGE_VERSION) require(hasFilterRefinedRange)
         if (version == PAINTED_LINKED_SELECTION_VERSION) require(hasLinkedSelection)
         if (version == SUBJECT_MASK_VERSION) require(subjectSamples > 0)
         if (version == SUBJECT_DEFRINGE_VERSION) require(hasSubjectDefringe)
@@ -475,6 +489,12 @@ object ProStore {
         .put("id", id).put("effect", effectId).put("layer", layerId).put("placement", placementId)
         .put("source", source.size.toJson().put("sha256", source.sha256).put("bytes", source.bytes))
         .put("strokes", ProMaskStrokeCodec.encode(coverage, allowOpacity = true, allowPressure = true, allowFlow = true))
+        .apply {
+            refinedRange?.let {
+                put(ProColorRangeCodec.FIELD, ProColorRangeCodec.encode(it.selection))
+                put(COLOR_RANGE_REFINEMENT, it.refinement.toJson())
+            }
+        }
 
     private fun effectAmount(record: JSONObject): Float {
         val bits = exactInteger(record.get("amountBits"), Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong())
@@ -573,7 +593,11 @@ object ProStore {
                     require(version >= FILTER_MASK_VERSION && scope == ProEffectScope.LAYER_CONTENT)
                     val mask = record.getJSONObject(FILTER_MASK)
                     val keys = setOf("id", "effect", "layer", "placement", "source", "strokes")
-                    require(mask.keys().asSequence().toSet() == keys)
+                    val expectedKeys = if (mask.has(ProColorRangeCodec.FIELD)) {
+                        require(version >= FILTER_REFINED_RANGE_VERSION && !isSpatial)
+                        keys + ProColorRangeCodec.FIELD + COLOR_RANGE_REFINEMENT
+                    } else keys
+                    require(mask.keys().asSequence().toSet() == expectedKeys)
                     require(masks.add(readHierarchyId(mask.get("id"))))
                     require(mask.get("effect") == effectId && mask.get("layer") == id)
                     require(mask.get("placement") == layer.getJSONObject("sourcePlacement").get("id"))
@@ -742,17 +766,28 @@ object ProStore {
         return records
     }
 
-    private fun JSONObject.readEffectStack(allowOpacity: Boolean, allowPressure: Boolean, allowFlow: Boolean): ProEffectStack {
+    private fun JSONObject.readEffectStack(version: Int): ProEffectStack {
         val owner = ProEffectOwner(ProEffectScope.valueOf(get("scope") as String), get("owner") as String)
         val instances = getJSONArray("instances")
         val allowChannel = getInt("version") >= CHANNEL_EFFECT_RANGE_RECORD_VERSION
         return ProEffectStack(owner, List(instances.length()) { index ->
             val item = instances.getJSONObject(index)
             val mask = item.optJSONObject(FILTER_MASK)?.let {
+                val source = it.readPaintedSource()
+                val refinedRange = it.optJSONObject(ProColorRangeCodec.FIELD)?.let { sampled ->
+                    require(version >= FILTER_REFINED_RANGE_VERSION)
+                    ProEffectMaskRange(
+                        ProColorRangeCodec.decodeAfterPreflight(sampled, source.size),
+                        it.getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
+                    )
+                }
                 ProPaintedEffectMask(it.getString("id"), it.getString("effect"), it.getString("layer"),
-                    it.getString("placement"), it.readPaintedSource(),
+                    it.getString("placement"), source,
                     ProMaskStrokeCodec.decode(it.getJSONArray("strokes"), strictFields = true,
-                        allowOpacity = allowOpacity, allowPressure = allowPressure, allowFlow = allowFlow))
+                        allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
+                        allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION,
+                        allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION),
+                    refinedRange)
             }
             val kind = item.get("kind") as String
             val bevel = if (kind == INSET_BEVEL) item.getJSONObject(BEVEL_SOURCE).let {
@@ -1126,9 +1161,12 @@ object ProStore {
                     anchor.imageAspect !in legacyAspectRange))
         }
         val pixelGeometry = document.canvasSize != null || document.layers.any { it.sourceSize != null }
-        val colorRangePixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
+        val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.effectStack?.effects?.any { it.paintedMask?.refinedRange != null } == true
+                } -> FILTER_REFINED_RANGE_VERSION
                 document.layers.any { it.paintedMask?.linkedSelection != null } -> PAINTED_LINKED_SELECTION_VERSION
                 document.hasGrowShrinkSelectionCoverage() -> GROW_SHRINK_SELECTION_COVERAGE_VERSION
                 document.hasRefinedSelectionCoverage() -> FEATHER_SELECTION_COVERAGE_VERSION
@@ -1386,7 +1424,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PAINTED_LINKED_SELECTION_VERSION) return null
+            if (version !in 1..FILTER_REFINED_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1544,11 +1582,8 @@ object ProStore {
                         require(version >= COMPOUND_MASK_VERSION)
                         o.getJSONObject(COMPOUND_MASK).readCompoundMask(version)
                     } else null,
-                    effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack(
-                        allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
-                        allowPressure = version >= FILTER_STROKE_PRESSURE_VERSION,
-                        allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION
-                    ) else null,
+                    effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack(version)
+                        else null,
                     cubicPath = if (o.has(ProCubicPathCodec.FIELD)) {
                         ProCubicPathCodec.decode(o.getJSONObject(ProCubicPathCodec.FIELD), readHierarchyId(o.get(LAYER_ID)),
                             allowGradientFill = version >= CUBIC_GRADIENT_VERSION,
@@ -1997,7 +2032,7 @@ object ProStore {
         if (optInt("version", -1) in setOf(
                 EFFECT_STACK_VERSION, FILTER_MASK_VERSION, INSET_BEVEL_VERSION, CONDITIONAL_EFFECT_VERSION,
                 CHANNEL_EFFECT_RANGE_VERSION, FILTER_STROKE_PRESSURE_VERSION, FILTER_STROKE_OPACITY_VERSION,
-                DISPLACEMENT_VERSION
+                DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }

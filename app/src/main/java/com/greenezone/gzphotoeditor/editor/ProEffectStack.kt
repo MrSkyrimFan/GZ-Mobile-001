@@ -46,6 +46,7 @@ data class ProEffectInstance(
         require(brightnessRange == null || !isSpatial)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
+        require(!isSpatial || paintedMask?.refinedRange == null)
         require(spatialSource == null || paintedMask == null ||
             (paintedMask.source == spatialSource &&
                 paintedMask.placementId == (insetBevel?.placementId ?: displacement?.placementId)))

@@ -2,6 +2,12 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.graphics.Matrix
 
+/** Authored coverage and refinement copied from the filter's original photo. */
+data class ProEffectMaskRange(
+    val selection: ProColorRangeMask,
+    val refinement: ProColorRangeRefinement
+)
+
 /** Editable coverage belongs to one effect and one verified original Photo layer. */
 data class ProPaintedEffectMask(
     val id: String,
@@ -9,11 +15,13 @@ data class ProPaintedEffectMask(
     val layerId: String,
     val placementId: String,
     val source: ProMaskSourceRef,
-    val coverage: ProMaskCoverage = ProMaskCoverage()
+    val coverage: ProMaskCoverage = ProMaskCoverage(),
+    val refinedRange: ProEffectMaskRange? = null
 ) {
     init {
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
         require(id != effectId && placementId.isNotBlank() && placementId.length <= 80)
+        require(refinedRange == null || refinedRange.selection.size == source.size)
         require(coverage.strokes.all {
             it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS
         })
@@ -30,6 +38,11 @@ data class ProPaintedEffectMask(
 
 internal fun ProLayer.effectMaskSource(): ProMaskSourceRef? =
     effectStack?.effects?.firstNotNullOfOrNull { it.paintedMask?.source }
+
+internal fun ProLayer.colorRangeMaskPixels(): Long =
+    (paintedMask?.colorRange?.size?.pixelCount ?: 0L) + effectStack?.effects.orEmpty().sumOf {
+        it.paintedMask?.refinedRange?.selection?.size?.pixelCount ?: 0L
+    }
 
 internal fun ProLayer.insetBevelSource(): ProMaskSourceRef? =
     effectStack?.effects?.firstNotNullOfOrNull { it.insetBevel?.source }
@@ -60,7 +73,24 @@ internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     }))
 }
 
-/** Evaluates source-normalized mask strokes at the centers of already prepared image pixels. */
+/** Shares original-pixel range and stroke compositing between effect tiles and mask inspection. */
+internal class ProEffectMaskCoverageSampler(mask: ProPaintedEffectMask, checkActive: () -> Unit) {
+    private val strokes = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
+    private val base = mask.refinedRange?.let {
+        ProColorRangeRefinedCoverage.build(it.selection, it.refinement, checkActive)
+    }
+
+    fun write(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit) {
+        if (base == null) {
+            strokes.write(region, output, checkActive)
+        } else {
+            base.write(region, output, checkActive)
+            strokes.apply(region, output, checkActive)
+        }
+    }
+}
+
+/** Projects prepared image pixels into the filter mask's original photo coordinates. */
 internal class ProEffectImageMaskTiles(
     private val stack: ProEffectStack,
     layer: ProLayer,
@@ -70,7 +100,7 @@ internal class ProEffectImageMaskTiles(
     private val checkActive: () -> Unit
 ) : ProEffectMaskReader {
     private val masks = stack.effects.associateBy(ProEffectInstance::id)
-    private val samplers = mutableMapOf<String, ProMaskCoverageSampler>()
+    private val samplers = mutableMapOf<String, ProEffectMaskCoverageSampler>()
     private val sourceX: DoubleArray
     private val sourceY: DoubleArray
 
@@ -98,7 +128,7 @@ internal class ProEffectImageMaskTiles(
         val mask = masks[effectId]?.paintedMask ?: return false
         if (mask.id != maskId || mask.effectId != effectId) return false
         val sampler = samplers.getOrPut(maskId) {
-            mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
+            ProEffectMaskCoverageSampler(mask, checkActive)
         }
         val region = ProMaskRegion(tile.width, tile.height,
             sourceX[0] * .5 + sourceX[1] * .5 + sourceX[2],

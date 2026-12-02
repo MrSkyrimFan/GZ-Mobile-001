@@ -391,7 +391,7 @@ object ProMath {
         }
         if (legacySubjectSamples > MAX_SUBJECT_SAMPLES ||
             subjects.sumOf { it.mask.sampleSize.pixelCount } > ProSubjectNativeWire.MAX_PIXELS) return false
-        val sampledPixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
+        val sampledPixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         if (sampledPixels > ProColorRangeMask.MAX_DOCUMENT_PIXELS) return false
         val importedSamples = document.layers.sumOf { it.paintedMask?.importedPixelMask?.size?.pixelCount ?: 0L } +
             groups.sumOf { it.pixelBase?.plane?.size?.pixelCount ?: 0L }

@@ -30,6 +30,10 @@ internal fun ProEffectMaskPanel(
     view: ProEditableMaskView,
     inspectionReady: Boolean,
     enabled: Boolean,
+    hasRefinedRange: Boolean,
+    canCopyRange: Boolean,
+    copyingRange: Boolean,
+    onCopyRange: () -> Unit,
     onView: (ProEditableMaskView) -> Unit,
     onBrush: (ProEditableMaskBrush) -> Unit,
     onClose: () -> Unit,
@@ -45,6 +49,16 @@ internal fun ProEffectMaskPanel(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-remove")) {
                 Text("Remove effect mask")
             }
+        }
+        if (hasRefinedRange) {
+            Text("Base · Refined photo Color range", color = EditorMuted, fontSize = 13.sp)
+        }
+        if (canCopyRange || copyingRange) {
+            TextButton(
+                onClick = onCopyRange,
+                enabled = enabled && !copyingRange,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-copy-refined-range")
+            ) { Text(if (copyingRange) "Checking original photo…" else "Copy refined photo range") }
         }
         FlowRow(Modifier.fillMaxWidth()) {
             val reveal = ProEditableMaskBrushMode.REVEAL
