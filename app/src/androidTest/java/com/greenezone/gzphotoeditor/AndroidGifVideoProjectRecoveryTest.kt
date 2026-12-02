@@ -211,10 +211,12 @@ class AndroidGifVideoProjectRecoveryTest {
         val media = Files.createTempDirectory(sourceRoot.toPath(), "gif-root-relink-sources-").toFile()
         val original = File(media, "original.gif")
         val replacement = File(media, "replacement.gif")
-        val finalReplacement = File(media, "replacement-again.gif")
+        val secondReplacement = File(media, "replacement-again.gif")
+        val finalReplacement = File(media, "replacement-final.gif")
         fun uri(file: File) = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
         val originalUri = uri(original)
         val replacementUri = uri(replacement)
+        val secondUri = uri(secondReplacement)
         val finalUri = uri(finalReplacement)
         var pickedUri = replacementUri
         val mounted = mutableStateOf(false)
@@ -256,6 +258,7 @@ class AndroidGifVideoProjectRecoveryTest {
             }
             val bytes = original.readBytes()
             replacement.writeBytes(bytes)
+            secondReplacement.writeBytes(bytes)
             finalReplacement.writeBytes(bytes)
             val opened = VideoGifSource.document(activity, originalUri)
             val digest = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())
@@ -291,6 +294,10 @@ class AndroidGifVideoProjectRecoveryTest {
             rule.waitUntil(24_000) { displayed.value.video?.uri == replacementUri.toString() }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.waitUntil(24_000) { displayed.value.video?.uri == originalUri.toString() }
+            rule.runOnIdle { pickedUri = secondUri }
+            option("Relink original media…")
+            rule.waitUntil(24_000) { displayed.value.video?.uri == secondUri.toString() }
+            assertTrue(secondReplacement.delete())
             rule.runOnIdle { pickedUri = finalUri }
             option("Relink original media…")
             val newUri = finalUri.toString()
@@ -304,12 +311,14 @@ class AndroidGifVideoProjectRecoveryTest {
             }
             val rebound = requireNotNull(recovery.read(storage).draft)
             val recordedUndo = rebound.capture.session.history.undo
-            assertEquals(beforeRelink.session.history.undo, recordedUndo.dropLast(1))
-            assertEquals(beforeRelink.document, recordedUndo.last().document)
+            assertEquals(beforeRelink.session.history.undo, recordedUndo.dropLast(2))
+            assertEquals(beforeRelink.document, recordedUndo[recordedUndo.lastIndex - 1].document)
+            assertEquals(secondUri.toString(), recordedUndo.last().document.video?.uri)
             assertEquals(stored.content, rebound.capture.session.identity?.savedDocument)
             assertEquals(stored, GifStore.loadNamed(storage, name))
             assertEquals(listOf(newUri), rebound.sources.keys.map { it.uri })
-            assertEquals(setOf(originalUri.toString()), rebound.capture.session.identity?.videoRelink?.replaced)
+            assertEquals(setOf(originalUri.toString(), secondUri.toString()),
+                rebound.capture.session.identity?.videoRelink?.replaced)
 
             remount()
             option("Recover GIF project…")

@@ -242,7 +242,7 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
             val readable = currentBindings.videoRelink?.resolve(clip) ?: clip
             clip.uri.takeIf { readable.uri == before.uri && readable.isGif == before.isGif &&
                 (readable.fingerprint == null || readable.fingerprint == fingerprint) }
-        }.toSet() - next.uri
+        }.toSet() + before.uri - next.uri
         val binding = previousUris.takeIf { it.isNotEmpty() }?.let {
             GifVideoRelink(next.uri, fingerprint, before.isGif, it)
         }
@@ -262,7 +262,7 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
             val readable = currentBinding?.resolve(frame) ?: frame
             frame.uri.takeIf { readable.uri == before.uri &&
                 (readable.sourceIdentity == null || readable.sourceIdentity == original) }
-        }.toSet() - newFrame.uri
+        }.toSet() + before.uri - newFrame.uri
         val bindings = if (previousUris.isEmpty()) existing - before.id
             else existing + (before.id to GifPhotoRelink(newFrame.uri, original, previousUris))
         identity = identity.copy(photoRelinks = bindings)
