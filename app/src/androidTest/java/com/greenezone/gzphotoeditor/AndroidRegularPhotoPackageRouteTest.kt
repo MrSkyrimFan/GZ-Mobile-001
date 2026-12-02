@@ -121,10 +121,15 @@ class AndroidRegularPhotoPackageRouteTest {
                         val reopened = editor.awaitRegular {
                             it.ownerId != saved.ownerId && it.savedRef == saved.savedRef
                         }
-                        editor.exposureValue("-1.00")
                         assertEquals(mounted.uri, reopened.uri)
                         assertEquals(captured.document, reopened.document)
                         assertEquals(captured.precision, reopened.precision)
+                        // The native owner can be published before the editor releases the named Open lease.
+                        val readyHeader = hasContentDescription("Choose editing workspace", substring = false) and isEnabled()
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithText("Open project", substring = false).fetchSemanticsNodes().isEmpty() &&
+                                compose.onAllNodes(readyHeader).fetchSemanticsNodes().isNotEmpty()
+                        }
                         val alias = mounted.uri.buildUpon().appendQueryParameter("fixture", "same-private-original").build()
                         assertNotEquals(mounted.uri, alias)
                         assertArrayEquals(original, receiving.read(alias))
