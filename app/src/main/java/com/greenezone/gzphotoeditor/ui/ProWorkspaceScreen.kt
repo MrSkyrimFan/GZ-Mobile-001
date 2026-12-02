@@ -924,12 +924,11 @@ internal fun ProWorkspaceScreenContent(
     val polygonGestureOwner = polygonSelection?.owner?.takeIf { chrome && expanded }
     val composedSelection = compoundSelection
     val drawsOnCombinedCoverage = composedSelection?.hasCoverageCombinations == true
-    val canvasSelectionKind = if (drawsOnCombinedCoverage) ProSelectionKind.RECTANGLE else selectionKind
     val canvasSelectionCombine = if (drawsOnCombinedCoverage && selectionCombine == ProSelectionCombine.REPLACE) {
         ProSelectionCombine.ADD
     } else selectionCombine
     val selectionGestureOwner = if (section == ProSection.SELECT) remember(
-        ownerId, saveTarget.workId, contentRevision, selected, canvasSelectionKind, canvasSelectionCombine,
+        ownerId, saveTarget.workId, contentRevision, selected, selectionKind, canvasSelectionCombine,
         composedSelection, polygonGestureOwner, showSavedColorRanges
     ) { Any() } else null
     val composedTransform = transform
@@ -2338,8 +2337,8 @@ internal fun ProWorkspaceScreenContent(
         draftSelection = null
         if (shape == null) return
         val next = if (selection.hasCoverageCombinations) {
-            if (shape !is ProSelectionShape.Rectangle || selection !== composedSelection ||
-                showSavedSelections || showRefinement || !ownsDocumentDeck()) return
+            if (selection !== composedSelection || showSavedSelections || showRefinement ||
+                !ownsDocumentDeck()) return
             val operand = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape)))
             selection.combineSaved(operand, canvasSelectionCombine)
         } else {
@@ -6652,9 +6651,9 @@ internal fun ProWorkspaceScreenContent(
                                 } else active.kind == ProLayerKind.IMAGE || active.kind == ProLayerKind.SHAPE)) {
                                 selectionBeforeDrag = draftSelection
                                 selectionStart = point
-                                draftSelection = if (canvasSelectionKind == ProSelectionKind.LASSO)
-                                    ProSelection(canvasSelectionKind, points = listOf(point))
-                                else ProToolMath.rectangle(point, point, canvasSelectionKind)
+                                draftSelection = if (selectionKind == ProSelectionKind.LASSO)
+                                    ProSelection(selectionKind, points = listOf(point))
+                                else ProToolMath.rectangle(point, point, selectionKind)
                             }
                         },
                         drag = drag@{ start, point, input ->
@@ -6701,11 +6700,11 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 }
                                 ProSection.SELECT -> if (selectionStart != null) {
-                                    draftSelection = if (canvasSelectionKind == ProSelectionKind.LASSO) {
+                                    draftSelection = if (selectionKind == ProSelectionKind.LASSO) {
                                         val points = draftSelection?.points.orEmpty()
-                                        ProSelection(canvasSelectionKind, points = ProStrokeSampling.append(
+                                        ProSelection(selectionKind, points = ProStrokeSampling.append(
                                             points, point, before.canvasAspectRatio, ProToolMath.MAX_LASSO_POINTS))
-                                    } else ProToolMath.rectangle(start, point, canvasSelectionKind)
+                                    } else ProToolMath.rectangle(start, point, selectionKind)
                                 }
                                 else -> Unit
                             }
@@ -7993,7 +7992,7 @@ internal fun ProWorkspaceScreenContent(
                                                 ) { Text("Refine selection") }
                                             }
                                         }
-                                        ProCompoundSelectionPanel(combined, canvasSelectionKind, canvasSelectionCombine,
+                                        ProCompoundSelectionPanel(combined, selectionKind, canvasSelectionCombine,
                                             enabled = available,
                                             onKind = { kind ->
                                                 if (ownsActiveDeck()) {

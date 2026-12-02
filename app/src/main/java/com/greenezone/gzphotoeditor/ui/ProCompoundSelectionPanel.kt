@@ -33,20 +33,15 @@ internal fun ProCompoundSelectionPanel(
 ) {
     val hasShapes = selection.operations.isNotEmpty()
     Column(Modifier.fillMaxWidth()) {
-        if (selection.hasCoverageCombinations) {
-            Text("Drag a rectangle to edit the combined selection.",
+        if (selection.hasCoverageCombinations && !selection.canRefineCoverage) {
+            Text("Undo a selection step before refining this combination.",
                 color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-            if (!selection.canRefineCoverage) {
-                Text("Undo a selection step before refining this combination.",
-                    color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-            }
-        } else {
-            Text("Draw a shape, then choose how the next shape changes the selection.",
-                color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-            SelectionChoices {
-                ProSelectionKind.entries.forEach { option ->
-                    DockChip(option.label, option == kind, enabled) { onKind(option) }
-                }
+        }
+        Text("Draw a shape, then choose how the next shape changes the selection.",
+            color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
+        SelectionChoices {
+            ProSelectionKind.entries.forEach { option ->
+                DockChip(option.label, option == kind, enabled) { onKind(option) }
             }
         }
         SelectionChoices {
