@@ -2513,6 +2513,157 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+
+    @Test fun catalogCopyrightNoticeEditsAndRoundTripsDefaultXmpWithoutChangingThePhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val title = "Rights target"
+            val field = "regular-catalog-copyright"
+            val authored = "© Café & Co.\nEditorial rights"
+            val imported = "© Studio & <press> 山"
+            val dc = "http://purl.org/dc/elements/1.1/"
+            val rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            val xmlNamespace = "http://www.w3.org/XML/1998/namespace"
+            fun packet(alternatives: String, attributes: String = "") = """
+                <r:RDF xmlns:r="$rdf" xmlns:d="$dc" xmlns:x="http://ns.adobe.com/xap/1.0/">
+                    <r:Description r:about="" $attributes><d:rights><r:Alt>$alternatives</r:Alt></d:rights></r:Description>
+                </r:RDF>
+            """.trimIndent().toByteArray()
+            val sourceBytes = png(8, 52)
+            val source = fixture.createCatalogDownload("rights-source", sourceBytes)
+            val localized = "<r:li xml:lang=\"fr\">Notice locale</r:li>"
+            val keepBytes = packet(localized, "x:Rating=\"3\"")
+            val replaceBytes = packet("<r:li xml:lang=\"x-default\">© Studio &amp; &lt;press&gt; 山</r:li>$localized")
+            val clearBytes = packet("<r:li xml:lang=\"x-default\"/>")
+            val keep = fixture.createPrivateCatalogDocument("rights-keep.xmp", keepBytes)
+            val replace = fixture.createPrivateCatalogDocument("rights-replace.xmp", replaceBytes)
+            val clear = fixture.createPrivateCatalogDocument("rights-clear.xmp", clearBytes)
+            val published = fixture.createPrivateCatalogDocument("rights-export.xmp", byteArrayOf())
+            val clearedExport = fixture.createPrivateCatalogDocument("rights-export-clear.xmp", byteArrayOf())
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(),
+                sha256(sourceBytes), sourceBytes.size.toLong())
+            val itemId = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -.25f))
+            fixture.changeCatalog { it.importOriginal(asset, itemId, UUID.randomUUID(), title, recipe) }
+            val first = requireNotNull(fixture.catalog().item(itemId))
+            fixture.changeCatalog {
+                it.updateItem(itemId, first.version, first.metadata.copy(description = "Existing description",
+                    creditLine = "Existing credit", tags = setOf("editorial")))
+            }
+            val seed = requireNotNull(fixture.catalog().item(itemId))
+            assertNull(seed.metadata.copyrightNotice)
+            val mountedOptions = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+            val authoredItem = seed.copy(version = seed.version + 1, metadata = seed.metadata.copy(copyrightNotice = authored))
+            val working = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(itemId)
+                panelAction(Tags.OPEN_EDITS)
+                val owner = awaitNative(fixture) {
+                    it.uri == source && it.document == recipe && it.sourceId == "regular-catalog:" + asset.id
+                }
+                compose.waitUntil(15_000) { mountedOptions.isDisplayed() }
+                openCatalog()
+                select(itemId)
+                panelAction("regular-catalog-edit-details")
+                compose.onNodeWithTag(field).performScrollTo().performTextReplacement(authored)
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                assertEquals(authoredItem, fixture.catalog().item(itemId))
+                assertEquals(owner, fixture.native())
+                owner
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults(expectedXmpName = "$title.xmp")
+                mount(host, fixture, pickers)
+                compose.waitUntil(15_000) { mountedOptions.isDisplayed() }
+                assertEquals(working, awaitNative(fixture) { it.ownerId == working.ownerId && it.uri == source })
+                openCatalog()
+                select(itemId)
+                panelAction("regular-catalog-edit-details")
+                val reopened = compose.onNodeWithTag(field).performScrollTo()
+                assertEquals(authored, reopened.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                reopened.performTextReplacement("Unsaved notice")
+                compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                assertEquals(authoredItem, fixture.catalog().item(itemId))
+
+                fun openXmp() {
+                    select(itemId)
+                    panelAction(Tags.XMP_SIDECAR)
+                }
+                fun importXmp(input: Uri) {
+                    panelAction(CatalogXmpTags.IMPORT)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, input)
+                }
+                fun applyXmp() {
+                    panelAction(CatalogXmpTags.APPLY)
+                    awaitText("XMP metadata imported.")
+                }
+                fun exportNotice(destination: Uri, expected: String) {
+                    panelAction(CatalogXmpTags.EXPORT)
+                    deliver(pickers, ActivityResultContracts.CreateDocument::class.java, destination)
+                    awaitText("XMP sidecar verified.")
+                    val bytes = fixture.read(destination)
+                    val xml = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                        .newDocumentBuilder().parse(bytes.inputStream())
+                    val notices = xml.getElementsByTagNameNS(dc, "rights")
+                    assertEquals(1, notices.length)
+                    val notice = notices.item(0) as org.w3c.dom.Element
+                    val alternatives = notice.getElementsByTagNameNS(rdf, "Alt")
+                    assertEquals(1, alternatives.length)
+                    val values = (alternatives.item(0) as org.w3c.dom.Element).getElementsByTagNameNS(rdf, "li")
+                    assertEquals(1, values.length)
+                    val value = values.item(0) as org.w3c.dom.Element
+                    assertEquals("x-default", value.getAttributeNS(xmlNamespace, "lang"))
+                    assertEquals(expected, value.textContent)
+                }
+
+                openXmp()
+                importXmp(keep)
+                awaitText("Rating · 3 stars")
+                compose.onNodeWithText("Clear copyright notice").assertDoesNotExist()
+                compose.onNodeWithText("Copyright notice · Notice locale").assertDoesNotExist()
+                assertEquals(authoredItem, fixture.catalog().item(itemId))
+                applyXmp()
+                val keptItem = authoredItem.copy(version = authoredItem.version + 1,
+                    metadata = authoredItem.metadata.copy(rating = 3))
+                assertEquals(keptItem, fixture.catalog().item(itemId))
+
+                openXmp()
+                importXmp(replace)
+                awaitText("Copyright notice · $imported")
+                assertEquals(keptItem, fixture.catalog().item(itemId))
+                applyXmp()
+                val replacedItem = keptItem.copy(version = keptItem.version + 1,
+                    metadata = keptItem.metadata.copy(copyrightNotice = imported))
+                assertEquals(replacedItem, fixture.catalog().item(itemId))
+
+                openXmp()
+                exportNotice(published, imported)
+                importXmp(clear)
+                awaitText("Clear copyright notice")
+                panelAction(CatalogXmpTags.CANCEL)
+                assertEquals(replacedItem, fixture.catalog().item(itemId))
+                importXmp(clear)
+                awaitText("Clear copyright notice")
+                applyXmp()
+                val clearedItem = replacedItem.copy(version = replacedItem.version + 1,
+                    metadata = replacedItem.metadata.copy(copyrightNotice = ""))
+                assertEquals(clearedItem, fixture.catalog().item(itemId))
+                openXmp()
+                exportNotice(clearedExport, "")
+                assertEquals(clearedItem, fixture.catalog().item(itemId))
+                assertEquals(working, fixture.native())
+                assertEquals(asset, fixture.catalog().sourceAsset(asset.id))
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                assertArrayEquals(keepBytes, fixture.read(keep))
+                assertArrayEquals(replaceBytes, fixture.read(replace))
+                assertArrayEquals(clearBytes, fixture.read(clear))
+            }
+        }
+    }
+
     @Test fun photoStacksReopenInOrderAndKeepCatalogAndActivePhotoOwnershipIndependent() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

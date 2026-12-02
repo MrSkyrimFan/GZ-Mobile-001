@@ -31,6 +31,7 @@ internal object RegularCatalogCodec {
     private const val BAYER_DNG_SOURCE_VERSION = 10
     private const val DISPLAY_P3_PNG16_SOURCE_VERSION = 11
     private const val SMART_SEARCH_VERSION = 12
+    private const val COPYRIGHT_NOTICE_VERSION = 13
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -57,6 +58,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.items.any { it.metadata.copyrightNotice != null } -> COPYRIGHT_NOTICE_VERSION
             snapshot.collections.any { it.rule?.searchText?.isNotEmpty() == true } -> SMART_SEARCH_VERSION
             snapshot.sources.any { it.png16DisplayP3 != null } -> DISPLAY_P3_PNG16_SOURCE_VERSION
             snapshot.sources.any { it.bayerDng != null } -> BAYER_DNG_SOURCE_VERSION
@@ -143,6 +145,17 @@ internal object RegularCatalogCodec {
                     }
                 }
             }
+            if (version >= COPYRIGHT_NOTICE_VERSION) {
+                val notice = metadata.copyrightNotice
+                when {
+                    notice == null -> output.writeByte(0)
+                    notice.isEmpty() -> output.writeByte(2)
+                    else -> {
+                        output.writeByte(1)
+                        output.text(notice)
+                    }
+                }
+            }
             output.tags(metadata.tags)
             output.writeInt(item.undo.size)
             output.writeInt(item.redo.size)
@@ -217,7 +230,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..SMART_SEARCH_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..COPYRIGHT_NOTICE_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -311,6 +324,9 @@ internal object RegularCatalogCodec {
             if (version == CREDIT_VERSION) {
                 require(items.any { it.metadata.creditLine != null }) { "Catalog credit version has no credit field." }
             }
+            require(version != COPYRIGHT_NOTICE_VERSION || items.any { it.metadata.copyrightNotice != null }) {
+                "Catalog copyright version has no copyright field."
+            }
             val stacks = if (version >= PHOTO_STACK_VERSION) {
                 val stackCount = count(RegularCatalog.MAX_STACKS)
                 require(version != PHOTO_STACK_VERSION || stackCount > 0) { "Catalog stack version has no saved stack." }
@@ -362,13 +378,23 @@ internal object RegularCatalogCodec {
                     else -> throw Malformed("Invalid catalog credit presence.")
                 }
             } else null
+            val copyright = if (version >= COPYRIGHT_NOTICE_VERSION) {
+                when (input.readUnsignedByte()) {
+                    0 -> null
+                    1 -> text(RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS).also {
+                        require(it.isNotEmpty()) { "A cleared copyright notice must use the empty marker." }
+                    }
+                    2 -> ""
+                    else -> throw Malformed("Invalid catalog copyright notice presence.")
+                }
+            } else null
             val tags = tags()
             val undo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - 1)
             val redo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - undo - 1)
             val head = revision()
             return RegularCatalog.Item(
                 id, source, itemVersion,
-                RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel, description, creditLine),
+                RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel, description, creditLine, copyright),
                 head,
                 List(undo) { revision() }, List(redo) { revision() }, origin
             )

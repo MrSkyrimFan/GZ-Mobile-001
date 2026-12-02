@@ -137,7 +137,7 @@ internal fun RegularCatalogXmpDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(selection.item.metadata.name, style = MaterialTheme.typography.titleSmall)
                 Text(status ?: if (busy) "Checking XMP sidecar…" else
-                    "XMP transfers the catalog title, description, credit line, whole-star rating, keywords and supported named color labels.",
+                    "XMP transfers title, description, credit line, default copyright notice, whole-star rating, keywords and supported color labels.",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {
                     TextButton(onClick = {
@@ -164,6 +164,9 @@ internal fun RegularCatalogXmpDialog(
                     }
                     preview.description?.let { Text(if (it.isEmpty()) "Clear description" else "Description · $it") }
                     preview.creditLine?.let { Text(if (it.isEmpty()) "Clear credit" else "Credit · $it") }
+                    preview.copyrightNotice?.let {
+                        Text(if (it.isEmpty()) "Clear copyright notice" else "Copyright notice · $it")
+                    }
                 }
             }
         },

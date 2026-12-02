@@ -65,7 +65,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val favorite: Boolean = false,
         val colorLabel: ColorLabel? = null,
         val description: String = "",
-        val creditLine: String? = null
+        val creditLine: String? = null,
+        val copyrightNotice: String? = null
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -439,6 +440,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         const val MAX_ALLOCATED_IDS = 32_768
         const val MAX_NAME_CHARS = 120
         const val MAX_DESCRIPTION_CHARS = 2_048
+        const val MAX_COPYRIGHT_NOTICE_CHARS = 2_048
         const val MAX_TAG_CHARS = 48
         const val MAX_URI_CHARS = 4096
         private val sha256Pattern = Regex("[a-f0-9]{64}")
@@ -566,7 +568,9 @@ internal class RegularCatalog private constructor(private val state: State) {
             val tags = normalizeTags(metadata.tags) ?: return null
             val description = normalizeDescription(metadata.description) ?: return null
             val creditLine = metadata.creditLine?.let { normalizeCreditLine(it) ?: return null }
-            return metadata.copy(name = name, tags = tags, description = description, creditLine = creditLine)
+            val copyright = metadata.copyrightNotice?.let { normalizeCopyrightNotice(it) ?: return null }
+            return metadata.copy(name = name, tags = tags, description = description, creditLine = creditLine,
+                copyrightNotice = copyright)
         }
 
         private fun normalizedRule(rule: SmartRule): SmartRule? {
@@ -578,8 +582,13 @@ internal class RegularCatalog private constructor(private val state: State) {
             return rule.copy(requiredTags = tags, searchText = search.trim())
         }
 
-        internal fun normalizeDescription(raw: String): String? {
-            if (raw.length > MAX_DESCRIPTION_CHARS) return null
+        internal fun normalizeDescription(raw: String): String? = normalizeMultilineMetadata(raw, MAX_DESCRIPTION_CHARS)
+
+        internal fun normalizeCopyrightNotice(raw: String): String? =
+            normalizeMultilineMetadata(raw, MAX_COPYRIGHT_NOTICE_CHARS)
+
+        private fun normalizeMultilineMetadata(raw: String, maxChars: Int): String? {
+            if (raw.length > maxChars) return null
             val text = raw.replace("\r\n", "\n").replace('\r', '\n')
             return text.takeIf {
                 it.none { char ->

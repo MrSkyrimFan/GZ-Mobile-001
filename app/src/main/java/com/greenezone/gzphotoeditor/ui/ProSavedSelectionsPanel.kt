@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -19,22 +21,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProSavedSelectionChannel
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProSavedSelectionsPanel(
     saved: ProSavedSelections,
-    canSave: Boolean,
+    activeSelection: ProCompoundSelection?,
     enabled: Boolean,
     onBack: () -> Unit,
     onSave: () -> Unit,
     onRecall: (String) -> Unit,
+    onCombine: (ProSavedSelectionChannel, ProSelectionCombine) -> Unit,
     onRename: (String) -> Unit,
     onReplace: (String) -> Unit,
     onDelete: (String) -> Unit
 ) {
     var selectionId by remember { mutableStateOf<String?>(null) }
     val selected = saved.channels.firstOrNull { it.id == selectionId }
+    val canSave = activeSelection != null
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
             TextButton(onClick = onBack, enabled = enabled) { Text("Back to selection") }
@@ -62,6 +70,26 @@ internal fun ProSavedSelectionsPanel(
                     Text("Replace from current selection")
                 }
                 TextButton(onClick = { onDelete(selected.id) }, enabled = enabled) { Text("Delete selection") }
+            }
+            val unavailable = when {
+                activeSelection == null -> "Draw an active selection before combining."
+                activeSelection.refinement != null -> "Use an active selection without edge refinement to combine."
+                !selected.selection.canBeSavedOperand ->
+                    "Recall this channel to use its refinement or saved combinations."
+                else -> null
+            }
+            if (unavailable != null) {
+                Text(unavailable, color = EditorMuted, fontSize = 12.sp,
+                    modifier = Modifier.padding(horizontal = 8.dp))
+            } else {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { onCombine(selected, ProSelectionCombine.ADD) }, enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Add to selection") }
+                    TextButton(onClick = { onCombine(selected, ProSelectionCombine.SUBTRACT) }, enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Subtract from selection") }
+                    TextButton(onClick = { onCombine(selected, ProSelectionCombine.INTERSECT) }, enabled = enabled,
+                        modifier = Modifier.heightIn(min = 48.dp)) { Text("Intersect selection") }
+                }
             }
         }
     }

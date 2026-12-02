@@ -59,6 +59,39 @@ class RegularCatalogXmpTest {
         assertThrows(RegularCatalogXmp.Malformed::class.java) { read(packet(localizedOnly)) }
     }
 
+    @Test fun copyrightNoticeUsesOnlyTheDefaultAlternativeAndKeepsExplicitClear() {
+        val before = RegularCatalog.Metadata("Photo", rating = 2, description = "Description", creditLine = "Credit",
+            copyrightNotice = "© Author")
+        val localized = "<r:li xml:lang=\"de\">Lokaler Hinweis</r:li>"
+        fun rights(items: String) = "<c:rights><r:Alt>$items</r:Alt></c:rights>"
+        val empty = "<r:li xml:lang=\"x-default\"/>"
+        val populated = "<r:li xml:lang=\"x-default\">  © A &amp; &lt;山&gt;&#10;Café  </r:li>"
+        val changed = before.copy(copyrightNotice = "  © A & <山>\nCafé  ")
+        assertEquals(changed, read(packet(rights(populated + localized))).applyTo(before))
+        val output = RegularCatalogXmp.write(changed).toString(Charsets.UTF_8)
+        assertTrue(output.contains("<dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">"))
+        assertFalse(output.contains("Lokaler Hinweis"))
+        assertEquals(changed.copyrightNotice, read(output).copyrightNotice)
+        assertEquals(before.copy(rating = 3), read(packet("<x:Rating>3</x:Rating>" + rights(localized))).applyTo(before))
+        assertThrows(RegularCatalogXmp.Malformed::class.java) { read(packet(rights(localized))) }
+
+        val clear = read(packet(rights(empty)))
+        assertEquals(before.copy(copyrightNotice = ""), clear.applyTo(before))
+        assertEquals("", read(RegularCatalogXmp.write(clear.applyTo(before)).toString(Charsets.UTF_8)).copyrightNotice)
+        val absent = RegularCatalogXmp.write(before.copy(copyrightNotice = null)).toString(Charsets.UTF_8)
+        assertFalse(absent.contains("<dc:rights>"))
+        assertNull(read(absent).copyrightNotice)
+        val malformed = listOf(
+            packet("", "c:rights=\"Not an Alt\""),
+            packet(rights(empty) + rights(populated)),
+            packet(rights(empty + "<r:li xml:lang=\"X-DEFAULT\">Duplicate</r:li>")),
+            packet("<c:rights><r:Seq>$empty</r:Seq></c:rights>"),
+            packet(rights("<r:li xml:lang=\"x-default\">" +
+                "x".repeat(RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS + 1) + "</r:li>"))
+        )
+        for (xml in malformed) assertThrows(RegularCatalogXmp.Malformed::class.java) { read(xml) }
+    }
+
     @Test fun malformedDuplicateOversizedAndDtdPacketsCannotReturnAPatch() {
         val duplicate = packet("<x:Rating>5</x:Rating>", "x:Rating=\"3\"")
         val properties = listOf(

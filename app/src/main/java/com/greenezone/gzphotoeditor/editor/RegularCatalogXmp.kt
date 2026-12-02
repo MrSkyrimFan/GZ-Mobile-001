@@ -37,6 +37,7 @@ internal object RegularCatalogXmp {
     private val rating = Name(XMP, "Rating")
     private val title = Name(DC, "title")
     private val caption = Name(DC, "description")
+    private val copyright = Name(DC, "rights")
     private val keywords = Name(DC, "subject")
     private val colorLabel = Name(PHOTOSHOP, "LabelColor")
     private val credit = Name(PHOTOSHOP, "Credit")
@@ -46,12 +47,13 @@ internal object RegularCatalogXmp {
 
     data class Patch(
         val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null,
-        val description: String? = null, val creditLine: String? = null
+        val description: String? = null, val creditLine: String? = null, val copyrightNotice: String? = null
     ) {
         fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
             metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating,
                 tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel,
-                description = description ?: metadata.description, creditLine = creditLine ?: metadata.creditLine)
+                description = description ?: metadata.description, creditLine = creditLine ?: metadata.creditLine,
+                copyrightNotice = copyrightNotice ?: metadata.copyrightNotice)
     }
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -120,6 +122,10 @@ internal object RegularCatalogXmp {
             }
             metadata.creditLine?.let { line ->
                 appendLine("      <photoshop:Credit xmlns:photoshop=\"$PHOTOSHOP\">${xmlText(safeCredit(line))}</photoshop:Credit>")
+            }
+            metadata.copyrightNotice?.let { notice ->
+                val text = xmlText(safeCopyrightNotice(notice), allowNewline = true, allowTab = true)
+                appendLine("      <dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">$text</rdf:li></rdf:Alt></dc:rights>")
             }
             appendLine("      <dc:subject><rdf:Bag>")
             for (tag in tags) appendLine("        <rdf:li>${xmlText(tag)}</rdf:li>")
@@ -210,9 +216,10 @@ internal object RegularCatalogXmp {
         var ratingAttribute: String? = null
         var colorAttribute: String? = null
         var creditAttribute: String? = null
-        val known = setOf(rating, title, caption, keywords, colorLabel, credit)
+        val known = setOf(rating, title, caption, keywords, colorLabel, credit, copyright)
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
+            if (copyright in entry.attributes) throw Malformed("XMP copyright notices require language alternatives.")
             val nodes = entry.children.filter { it.name in known }
             val rawRating = entry.attributes[rating]
             val rawColor = entry.attributes[colorLabel]
@@ -250,16 +257,18 @@ internal object RegularCatalogXmp {
         }
         val name = fields[title]?.let { readDefaultAlternative(it, "title", ::safeName) }
         val description = fields[caption]?.let { readDefaultAlternative(it, "description", ::safeDescription) }
+        val copyrightNotice = fields[copyright]?.let { readDefaultAlternative(it, "copyright notice", ::safeCopyrightNotice) }
         val tags = fields[keywords]?.let(::readKeywords)
         val colorText = (colorAttribute ?: fields[colorLabel]?.plainText())?.trim()
         val color = colorText?.let { text ->
             RegularCatalog.ColorLabel.entries.firstOrNull { it.label.equals(text, ignoreCase = true) }
         }
         val creditLine = (creditAttribute ?: fields[credit]?.plainText())?.let(::safeCredit)
-        if (name == null && stars == null && tags == null && color == null && description == null && creditLine == null) {
+        if (name == null && stars == null && tags == null && color == null && description == null &&
+            creditLine == null && copyrightNotice == null) {
             throw Malformed("No supported photo metadata was found.")
         }
-        return Patch(name, stars, tags, color, description, creditLine)
+        return Patch(name, stars, tags, color, description, creditLine, copyrightNotice)
     }
 
     private fun readDefaultAlternative(node: Element, property: String, validate: (String) -> String): String? {
@@ -296,6 +305,9 @@ internal object RegularCatalogXmp {
 
     private fun safeDescription(value: String): String = RegularCatalog.normalizeDescription(value)
         ?: throw Malformed("Invalid XMP description text.")
+
+    private fun safeCopyrightNotice(value: String): String = RegularCatalog.normalizeCopyrightNotice(value)
+        ?: throw Malformed("Invalid XMP copyright notice.")
 
     private fun safeCredit(value: String): String = RegularCatalog.normalizeCreditLine(value)
         ?: throw Malformed("Invalid XMP credit line.")

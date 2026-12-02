@@ -8,6 +8,9 @@ internal object ProCompoundMaskCodec {
     private const val RECTANGLE = "RECTANGLE"
     private const val ELLIPSE = "ELLIPSE"
     private const val LASSO = "LASSO"
+    private const val GROUP = "GROUP"
+
+    data class OperationBudget(val operations: Int, val lassoPoints: Int)
     private val doubleBits = Regex("[0-9a-f]{16}")
 
     fun encode(mask: ProCompoundMask): JSONObject {
@@ -29,13 +32,13 @@ internal object ProCompoundMaskCodec {
 
     fun decode(
         json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false,
-        allowRefinedInversion: Boolean = false
+        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false
     ): ProCompoundMask {
         val version = json.field<Number>("version").toDouble()
         require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
         val kind = ProLayerKind.valueOf(json.field<String>("kind"))
         val operations = json.field<JSONArray>("operations")
-        validateOperationBudget(operations, allowInversion, allowRefinedInversion)
+        validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup)
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val extra = if (refinement == null) 0 else 1
         val (placement, size) = when (kind) {
@@ -74,9 +77,9 @@ internal object ProCompoundMaskCodec {
 
     fun decodeOperations(
         operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null, allowInversion: Boolean = false,
-        allowRefinedInversion: Boolean = false
+        allowRefinedInversion: Boolean = false, allowGroup: Boolean = false
     ): ProCompoundSelection {
-        validateOperationBudget(operations, allowInversion, allowRefinedInversion)
+        validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup)
         return readOperations(operations, refinement)
     }
 
@@ -98,6 +101,7 @@ internal object ProCompoundMaskCodec {
             is ProSelectionShape.Lasso -> put("kind", LASSO).put("points", JSONArray().also { points ->
                 shape.points.forEach { points.put(encodeDoubles(it.x, it.y)) }
             })
+            is ProSelectionShape.Group -> put("kind", GROUP).put("operations", encodeOperations(shape.selection))
         }
     }
 
@@ -106,12 +110,14 @@ internal object ProCompoundMaskCodec {
         mode == ProSelectionCombine.INVERT.name || mode == ProSelectionCombine.INVERT_REFINED.name
     }
 
-    /** Preflight raw operation/shape counts and return the total lasso points before typed allocations. */
+    /** Preflight participating operations and points before typed allocations. */
     fun validateOperationBudget(
-        operations: JSONArray, allowInversion: Boolean = false, allowRefinedInversion: Boolean = false
-    ): Int {
-        require(operations.length() <= ProCompoundSelection.MAX_OPERATIONS)
-        var total = 0
+        operations: JSONArray, allowInversion: Boolean = false, allowRefinedInversion: Boolean = false,
+        allowGroup: Boolean = false
+    ): OperationBudget {
+        var operationCount = operations.length()
+        require(operationCount <= ProCompoundSelection.MAX_OPERATIONS)
+        var points = 0
         for (index in 0 until operations.length()) {
             val operation = operations.item<JSONObject>(index)
             val mode = ProSelectionCombine.valueOf(operation.field("mode"))
@@ -128,17 +134,27 @@ internal object ProCompoundMaskCodec {
                 LASSO -> {
                     val count = shape.field<JSONArray>("points").length()
                     require(count in 3..ProCompoundSelection.MAX_LASSO_POINTS)
-                    total += count
-                    require(total <= ProCompoundSelection.MAX_TOTAL_LASSO_POINTS)
+                    points += count
+                }
+                GROUP -> {
+                    require(allowGroup && mode.isSavedCombination)
+                    val nested = shape.field<JSONArray>("operations")
+                    require(nested.length() > 0)
+                    val budget = validateOperationBudget(nested, allowInversion = allowInversion)
+                    operationCount += budget.operations
+                    points += budget.lassoPoints
                 }
                 else -> throw IllegalArgumentException("Unsupported compound-mask shape")
             }
+            require(operationCount <= ProCompoundSelection.MAX_OPERATIONS &&
+                points <= ProCompoundSelection.MAX_TOTAL_LASSO_POINTS)
         }
-        return total
+        return OperationBudget(operationCount, points)
     }
 
     private fun decodeShape(shape: JSONObject): ProSelectionShape {
         val kind = shape.field<String>("kind")
+        if (kind == GROUP) return ProSelectionShape.Group(readOperations(shape.field("operations"), null))
         if (kind == LASSO) {
             val points = shape.field<JSONArray>("points")
             return ProSelectionShape.Lasso(List(points.length()) { index ->

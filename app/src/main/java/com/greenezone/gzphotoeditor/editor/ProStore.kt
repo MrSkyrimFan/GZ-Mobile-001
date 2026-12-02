@@ -101,6 +101,7 @@ object ProStore {
     private const val CUBIC_BOOLEAN_GRADIENT_VERSION = 82
     private const val LARGE_COLOR_RANGE_VERSION = 83
     private const val LARGE_COLOR_RANGE_REFINEMENT_VERSION = 84
+    private const val GROUPED_SAVED_SELECTION_VERSION = 85
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -238,12 +239,13 @@ object ProStore {
 
         fun countVector(mask: JSONObject) {
             val operations = mask.getJSONArray("operations")
-            vectorOperations += operations.length()
-            require(vectorOperations <= ProMath.MAX_COMPOUND_OPERATIONS)
-            vectorPoints += ProCompoundMaskCodec.validateOperationBudget(
+            val budget = ProCompoundMaskCodec.validateOperationBudget(
                 operations, allowInversion = version >= SELECTION_INVERSION_VERSION,
-                allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION)
-            require(vectorPoints <= ProMath.MAX_COMPOUND_POINTS)
+                allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
+                allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION)
+            vectorOperations += budget.operations
+            vectorPoints += budget.lassoPoints
+            require(vectorOperations <= ProMath.MAX_COMPOUND_OPERATIONS && vectorPoints <= ProMath.MAX_COMPOUND_POINTS)
         }
 
         for (index in 0 until layers.length()) {
@@ -953,7 +955,8 @@ object ProStore {
                             allowFlow = version >= GROUP_FILTER_STROKE_FLOW_VERSION,
                             allowPixelBase = version >= GROUP_PIXEL_BASE_VERSION,
                             allowInversion = version >= SELECTION_INVERSION_VERSION,
-                            allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION
+                            allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
+                            allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -1084,6 +1087,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         return JSONObject().apply {
             put("version", when {
+                document.hasGroupedSavedSelection() -> GROUPED_SAVED_SELECTION_VERSION
                 document.layers.any { layer -> layer.paintedMask?.let { mask ->
                     mask.colorRangeRefinement != null &&
                         mask.source.size.pixelCount > ProColorRangeRefinement.LEGACY_MAX_SOURCE_PIXELS
@@ -1245,6 +1249,11 @@ object ProStore {
             allowPerspective = layerPose && version >= VECTOR_PERSPECTIVE_VERSION)
     }
 
+    private fun ProDocument.hasGroupedSavedSelection(): Boolean =
+        layers.any { it.compoundMask?.selection?.hasGroups == true } ||
+            layerTree?.groupMasks?.any { it.selection?.hasGroups == true } == true ||
+            savedSelections.channels.any { it.selection.hasGroups }
+
     private fun ProDocument.hasRefinedSelectionInversion(): Boolean =
         layers.any { it.compoundMask?.selection?.hasRefinedInversion == true } ||
             layerTree?.groupMasks?.any { it.selection?.hasRefinedInversion == true } == true ||
@@ -1310,7 +1319,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..LARGE_COLOR_RANGE_REFINEMENT_VERSION) return null
+            if (version !in 1..GROUPED_SAVED_SELECTION_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1469,7 +1478,8 @@ object ProStore {
                         require(version >= COMPOUND_MASK_VERSION)
                         ProCompoundMaskCodec.decode(o.getJSONObject(COMPOUND_MASK), authoredRefinement,
                             allowInversion = version >= SELECTION_INVERSION_VERSION,
-                            allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION)
+                            allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
+                            allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION)
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack(
                         allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
@@ -1513,7 +1523,8 @@ object ProStore {
                 (version >= GROUP_MASK_VERSION && obj.has(SAVED_SELECTIONS))) {
                 ProSavedSelectionsCodec.decode(obj.getJSONObject(SAVED_SELECTIONS), authoredRefinement,
                     allowInversion = version >= SELECTION_INVERSION_VERSION,
-                    allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION).also {
+                    allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
+                    allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION).also {
                     require(it.channels.isNotEmpty())
                 }
             } else {
@@ -1534,6 +1545,7 @@ object ProStore {
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
                 }.orEmpty(), tree, savedSelections, savedColorRanges)
                 .takeIf { ProMath.valid(it) &&
+                    (version != GROUPED_SAVED_SELECTION_VERSION || it.hasGroupedSavedSelection()) &&
                     (version != REFINED_SELECTION_INVERSION_VERSION || it.hasRefinedSelectionInversion()) &&
                     (version != SELECTION_INVERSION_VERSION || it.hasSelectionInversion()) &&
                     (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) &&
@@ -2041,7 +2053,9 @@ object ProStore {
     }
 
     private fun JSONObject.usesSelectionInversionWire(): Boolean {
-        if (optInt("version", -1) in SELECTION_INVERSION_VERSION..REFINED_SELECTION_INVERSION_VERSION) return true
+        val version = optInt("version", -1)
+        if (version in SELECTION_INVERSION_VERSION..REFINED_SELECTION_INVERSION_VERSION ||
+            version == GROUPED_SAVED_SELECTION_VERSION) return true
         fun JSONObject?.hasInversion(): Boolean =
             this?.optJSONArray("operations")?.let(ProCompoundMaskCodec::hasInversion) == true
         val channels = optJSONObject(SAVED_SELECTIONS)?.optJSONArray("channels")
