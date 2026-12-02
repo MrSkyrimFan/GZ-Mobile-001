@@ -53,7 +53,7 @@ private data class GifCaptionDraft(
     val placement: GifCaptionPlacement,
     val keys: List<GifCaptionKeyDraft> = emptyList(),
     val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
-    val aboveCaption: Boolean = false
+    val inFront: Boolean = false
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -72,7 +72,8 @@ internal fun GifTimedCaptionDeck(
     val items = track?.items.orEmpty()
     fun add(kind: GifTimedOverlayKind) {
         val end = duration.coerceAtMost(GifTimedCaption.MAX_TIME)
-        val after = items.lastOrNull { it.kind == kind }?.end?.takeIf { it + 2 <= end } ?: 0L
+        val after = items.lastOrNull { it.kind == kind && !it.frontTextLayer }
+            ?.end?.takeIf { it + 2 <= end } ?: 0L
         draft = GifCaptionDraft(UUID.randomUUID().toString(), "", seconds(after),
             seconds((after + 100).coerceAtMost(end)), GifCaptionPlacement.BOTTOM, kind = kind)
     }
@@ -97,7 +98,7 @@ internal fun GifTimedCaptionDeck(
                     item.appearanceKeys?.items.orEmpty().map { appearance ->
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
                             appearance.placement, appearance.tone)
-                    }, item.kind, item.aboveCaption)
+                    }, item.kind, item.aboveCaption || item.frontTextLayer)
             }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
         }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
@@ -124,17 +125,31 @@ internal fun GifTimedCaptionDeck(
     }
     val cue = runCatching {
         GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
-            current.placement, keys.getOrThrow(), current.kind, current.aboveCaption)
+            current.placement, keys.getOrThrow(), current.kind,
+            aboveCaption = isBar && current.inFront, frontTextLayer = !isBar && current.inFront)
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
-    val removing = items.any { it.id == current.id }
+    val previous = items.firstOrNull { it.id == current.id }
+    val removing = previous != null
+    val overlappingText = if (!isBar && start != null && end != null) items.filter { item ->
+        item.id != current.id && item.kind == GifTimedOverlayKind.TEXT &&
+            maxOf(start, item.start) < minOf(end, item.end)
+    } else emptyList()
+    val swapWith = if (previous != null && previous.frontTextLayer != current.inFront) {
+        overlappingText.singleOrNull { it.frontTextLayer == current.inFront }
+    } else null
     val next = cue?.let { authored ->
         runCatching {
-            val updated = if (removing) items.map { if (it.id == authored.id) authored else it }
-                else items + authored
+            val updated = if (removing) items.map { item ->
+                when (item.id) {
+                    authored.id -> authored
+                    swapWith?.id -> item.copy(frontTextLayer = !authored.frontTextLayer)
+                    else -> item
+                }
+            } else items + authored
             GifTimedCaptions(updated.sortedBy { it.start })
         }.getOrNull()
     }
@@ -180,17 +195,25 @@ internal fun GifTimedCaptionDeck(
                 GifCaptionPlacementPicker(current.placement, enabled) {
                     draft = current.copy(placement = it)
                 }
-                if (isBar && removing && (overlapsCaption || current.aboveCaption)) {
+                val showBarOrder = isBar && removing && (overlapsCaption || current.inFront)
+                val showTextOrder = !isBar && (overlappingText.isNotEmpty() || current.inFront)
+                if (showBarOrder || showTextOrder) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (above in listOf(false, true)) {
-                            FilterChip(selected = current.aboveCaption == above, enabled = enabled,
+                        for (front in listOf(false, true)) {
+                            FilterChip(selected = current.inFront == front, enabled = enabled,
                                 onClick = {
                                     val live = draft
-                                    if (live?.id == current.id) draft = live.copy(aboveCaption = above)
+                                    if (live?.id == current.id) draft = live.copy(inFront = front)
                                 },
-                                label = { Text(if (above) "In front of captions" else "Behind captions") })
+                                label = { Text(when {
+                                    isBar && front -> "In front of captions"
+                                    isBar -> "Behind captions"
+                                    front -> "Front caption layer"
+                                    else -> "Back caption layer"
+                                }) })
                         }
                     }
+                    if (swapWith != null && next != null) Text("Swaps layers with “${swapWith.text}”.")
                 }
                 for ((index, appearance) in current.keys.withIndex()) key(appearance.id) {
                     Text("Appearance key ${index + 1}", style = MaterialTheme.typography.titleSmall)
@@ -236,9 +259,8 @@ internal fun GifTimedCaptionDeck(
                     Text("Add appearance key")
                 }
                 if (cue != null && next == null) {
-                    Text(if (isBar || items.any { it.kind == GifTimedOverlayKind.COLOR_BAR })
-                        "Captions cannot overlap other captions. Color bars cannot overlap other color bars."
-                        else "Captions must have separate time ranges.",
+                    Text(if (isBar) "Color bars must have separate time ranges."
+                        else "Captions on the same layer must have separate time ranges.",
                         color = MaterialTheme.colorScheme.error)
                 }
                 if (removing) TextButton(enabled = enabled, onClick = {

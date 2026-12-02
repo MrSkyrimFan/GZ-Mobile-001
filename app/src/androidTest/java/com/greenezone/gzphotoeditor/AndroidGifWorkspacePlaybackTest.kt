@@ -713,6 +713,183 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun overlappingTextLayersKeepIndependentKeysAndDecodedOrder() {
+        val suffix = UUID.randomUUID().toString()
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-text-layer-source-$suffix.gif", "image/gif") { out ->
+            val fixture = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 200, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, fixture) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val sentinel = byteArrayOf(17, 33, 49)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-text-layer-output-$suffix.gif", "image/gif") { it.write(sentinel) }
+        val name = "Caption layers " + suffix.take(8)
+        val journal = PendingExportJournal(context.filesDir)
+        fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+
+        fun tab(label: String) {
+            val action = hasText(label, substring = false) and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(action).performScrollTo().performClick()
+        }
+
+        fun cyan(color: Int): Boolean =
+            Color.red(color) in 105..188 && Color.green(color) >= 210 && Color.blue(color) >= 224
+
+        fun white(color: Int): Boolean =
+            Color.red(color) > 233 && Color.green(color) > 233 && Color.blue(color) > 233
+
+        fun hasColor(bitmap: Bitmap, from: Float, to: Float, match: (Int) -> Boolean): Boolean {
+            val xs = (bitmap.width * .3f).toInt() until (bitmap.width * .7f).toInt()
+            val ys = (bitmap.height * from).toInt() until (bitmap.height * to).toInt()
+            return ys.any { y -> xs.any { x -> match(bitmap.getPixel(x, y)) } }
+        }
+
+        fun stage(expected: GifDocument): ByteArray {
+            tab("Output colors")
+            rule.onNodeWithText("Preview encoded GIF", substring = false)
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithTag("staged-gif-encoded-preview").assertIsDisplayed()
+            assertArrayEquals(sentinel, bytes(destination))
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+            return File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+        }
+
+        fun verifyDecoded(encoded: ByteArray, cyanInFront: Boolean) {
+            val metadata = GifSourceMetadata.read(encoded.inputStream(), "content://test/text-layers")
+            assertEquals(listOf(100, 100, 100, 100, 100, 100), GifVideoMath.frameDelaysMs(metadata))
+            val movie = requireNotNull(Movie.decodeByteArray(encoded, 0, encoded.size))
+            assertEquals(600, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(frame)
+            try {
+                fun sample(at: Int) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(at)
+                    movie.draw(canvas, 0f, 0f)
+                }
+                sample(50)
+                assertTrue(hasColor(frame, .08f, .24f, ::white))
+                sample(250)
+                val topCenter = if (cyanInFront) ::cyan else ::white
+                assertTrue("The front text must cover the same glyph", hasColor(frame, .08f, .24f, topCenter))
+                if (cyanInFront) assertFalse(hasColor(frame, .08f, .24f, ::white))
+                sample(350)
+                assertTrue("The back caption must remain after the front caption moves", hasColor(frame, .08f, .24f, ::white))
+                assertTrue(hasColor(frame, .76f, .92f, ::cyan))
+                sample(450)
+                assertFalse(hasColor(frame, .08f, .24f, ::white))
+                assertTrue("The second caption keeps its own end time", hasColor(frame, .76f, .92f, ::cyan))
+                sample(550)
+                assertFalse(hasColor(frame, .76f, .92f, ::cyan))
+            } finally {
+                frame.recycle()
+            }
+        }
+
+        try {
+            val sourceBytes = bytes(source)
+            val back = GifTimedCaption(UUID.randomUUID().toString(), "Hi", 0L, 40L, GifCaptionPlacement.TOP)
+            val original = VideoGifSource.document(context, source).copy(timedCaptions = GifTimedCaptions(listOf(back)))
+            var latest = original
+            show(original, destination) { latest = it }
+            waitFrame(1)
+            tab("Caption")
+            rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("Hi")
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsNotEnabled()
+            rule.onNodeWithText("Front caption layer", substring = false)
+                .performScrollTo().assertIsEnabled().performTouchInput { click() }
+            rule.onNodeWithText("Top", substring = false).performScrollTo().performClick()
+            for ((index, time) in listOf("0.10", "0.20").withIndex()) {
+                rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
+                rule.onNodeWithTag("gif-appearance-key-time-$index").performScrollTo().performTextReplacement(time)
+                rule.onNodeWithTag("gif-key-tone-$index-CYAN").performScrollTo().performClick()
+            }
+            rule.onNodeWithTag("gif-key-1-BOTTOM").performScrollTo().performTouchInput { click() }
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+            val authored = rule.runOnIdle { latest }
+            val items = requireNotNull(authored.timedCaptions).items
+            val front = items.single { it.frontTextLayer }
+            assertEquals(listOf(back, front), items)
+            assertEquals(10L, front.start)
+            assertEquals(50L, front.end)
+            assertEquals(listOf(
+                GifCaptionAppearanceKey(10, GifCaptionPlacement.TOP, GifCaptionTone.CYAN),
+                GifCaptionAppearanceKey(20, GifCaptionPlacement.BOTTOM, GifCaptionTone.CYAN)
+            ), front.appearanceKeys?.items)
+            rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().performClick()
+            waitFrame(2)
+            rule.waitUntil(15_000) {
+                val frame = rule.onNodeWithTag("gif-frame").captureToImage().asAndroidBitmap()
+                hasColor(frame, 0f, .55f, ::cyan)
+            }
+
+            verifyDecoded(stage(authored), cyanInFront = true)
+            rule.onNodeWithText("Close preview", substring = false).performClick()
+            rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null }
+            tab("Caption")
+            rule.onNodeWithTag("gif-edit-timed-overlay-${back.id}").performScrollTo().performClick()
+            rule.onNodeWithText("Front caption layer", substring = false)
+                .performScrollTo().assertIsEnabled().performTouchInput { click() }
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+            val swapped = authored.copy(timedCaptions = GifTimedCaptions(
+                listOf(back.copy(frontTextLayer = true), front.copy(frontTextLayer = false))))
+            assertEquals(swapped, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            assertEquals(authored, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            assertEquals(swapped, rule.runOnIdle { latest })
+
+            val wire = GifStore.encode(swapped)
+            assertEquals(19, JSONObject(wire).getInt("version"))
+            assertEquals(swapped, GifStore.decode(wire))
+            assertEquals(swapped, GifStore.decodeRecovery(GifStore.encodeRecovery(swapped)))
+            assertEquals(wire, GifStore.encode(requireNotNull(GifStore.decode(wire))))
+            assertNull(GifStore.decode(JSONObject(wire).put("version", 18).toString()))
+            assertNull(GifStore.decode(JSONObject(GifStore.encode(original)).put("version", 19).toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply {
+                getJSONArray("timedCaptions").getJSONObject(0).put("frontTextLayer", false)
+            }.toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply {
+                getJSONArray("timedCaptions").getJSONObject(1).put("frontTextLayer", true)
+            }.toString()))
+
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { GifStore.loadNamed(context, name)?.content == swapped }
+
+            val staged = stage(swapped)
+            verifyDecoded(staged, cyanInFront = false)
+            rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertArrayEquals(staged, bytes(destination))
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
+            GifStore.deleteProject(context, name)
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)

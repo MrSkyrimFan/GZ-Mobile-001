@@ -760,6 +760,26 @@ class AndroidGifDepartureContractTest {
         rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().performClick()
         rule.waitUntil(15_000) { previewGoldPixels() > 20 }
 
+        val autoAdvance = rule.mainClock.autoAdvance
+        try {
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithText("▶ Play", substring = false).performClick()
+            // Pause before either the initial 100 ms part or the inspected 150 ms part can end.
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithText("Pause", substring = false).performClick()
+            rule.mainClock.advanceTimeByFrame()
+        } finally {
+            rule.mainClock.autoAdvance = autoAdvance
+        }
+        rule.onNodeWithTag("gif-edit-timed-overlay-${caption.id}").performScrollTo().performClick()
+        val startGuide = hasText("Use frame start", substring = false) and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(startGuide).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(startGuide).performScrollTo().performClick()
+        val guidedStart = rule.onNodeWithTag("gif-timed-caption-start").fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText].text
+        assertEquals("Play must start at the inspected part of the held photo", "0.2", guidedStart)
+        rule.onNodeWithText("Cancel", substring = false).performClick()
+
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput("Caption appearance keys")
         rule.onNodeWithText("Save", substring = false).performClick()

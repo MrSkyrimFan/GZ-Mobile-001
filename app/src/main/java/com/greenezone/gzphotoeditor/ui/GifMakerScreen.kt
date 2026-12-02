@@ -1115,15 +1115,19 @@ private fun GifMakerRouteContent(
         document.photoTrack, document.photoDirection, document.photoSpeedPercent, document.repeatCount, timed) {
         if (!playing || document.frames.size < 2) return@LaunchedEffect
         if (timed != null) {
-            var occurrence = timed.partAt(captionTick ?: -1L)?.sourceIndex
-                ?: playbackPositions.indexOf(index).coerceAtLeast(0)
+            val selectedPart = captionTick?.let(timed::partAt)
+                ?.takeIf { playbackPositions.getOrNull(it.sourceIndex) == index }
+            var occurrence = selectedPart?.sourceIndex ?: playbackPositions.indexOf(index).coerceAtLeast(0)
+            var firstPartTick = selectedPart?.start ?: 0L
             var remainingLoops = document.repeatCount ?: 0
             while (playing) {
                 index = playbackPositions[occurrence]
                 for (part in timed.periodParts(occurrence)) {
+                    if (part.start < firstPartTick) continue
                     captionTick = part.start
                     delay(part.delay * 10L)
                 }
+                firstPartTick = 0L
                 occurrence++
                 if (occurrence == playbackPositions.size) {
                     if (document.forever || remainingLoops > 0) {

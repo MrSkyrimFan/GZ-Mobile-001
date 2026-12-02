@@ -64,9 +64,9 @@ class GifTimedCaptionsTest {
         assertEquals(listOf(3, 5, 2, 4, 10, 6), parts.map { it.delay })
         assertEquals(listOf(null, title, title, title, title, null), parts.map { it.caption })
         assertEquals(listOf(null, GifCaptionTone.WHITE, GifCaptionTone.GOLD,
-            GifCaptionTone.GOLD, GifCaptionTone.CYAN, null), parts.map { it.appearance?.tone })
-        assertEquals(GifCaptionPlacement.TOP, parts[2].appearance?.placement)
-        assertEquals(GifCaptionPlacement.CENTER, parts[4].appearance?.placement)
+            GifCaptionTone.GOLD, GifCaptionTone.CYAN, null), parts.map { it.appearance?.primary?.tone })
+        assertEquals(GifCaptionPlacement.TOP, parts[2].appearance?.primary?.placement)
+        assertEquals(GifCaptionPlacement.CENTER, parts[4].appearance?.primary?.placement)
         assertEquals(parts[2], schedule.partForKey(title, title.appearanceKeys!!.items[0]))
         assertEquals(6, schedule.outputFrameCount)
         assertEquals(30L, schedule.duration)
@@ -97,8 +97,8 @@ class GifTimedCaptionsTest {
         assertNull(schedule.partForKey(caption, earlier))
         val part = requireNotNull(schedule.partForKey(caption, later))
         assertEquals(10L, part.start)
-        assertEquals(GifCaptionTone.CYAN, part.appearance?.tone)
-        assertEquals(GifCaptionPlacement.CENTER, part.appearance?.placement)
+        assertEquals(GifCaptionTone.CYAN, part.appearance?.primary?.tone)
+        assertEquals(GifCaptionPlacement.CENTER, part.appearance?.primary?.placement)
     }
 
     @Test fun overlappingCaptionAndBarMergeSimultaneousKeysWithoutLosingEitherTrack() {
@@ -115,18 +115,75 @@ class GifTimedCaptionsTest {
         assertEquals(List(6) { 10 }, parts.map { it.delay })
         assertEquals(listOf(null, bar, bar, title, bar, null), parts.map { it.caption })
         val together = parts[3]
-        assertEquals(GifCaptionTone.CYAN, together.appearance?.colorBarUnderText?.tone)
+        assertEquals(listOf(bar, title), together.appearance?.layers?.map { it.caption })
+        assertEquals(GifCaptionTone.CYAN, together.appearance?.layers?.first()?.tone)
         assertEquals(together, schedule.firstPartFor(title.id))
         assertEquals(together, schedule.partForKey(bar, key))
         assertEquals(bar, schedule.firstPartFor(bar.id)?.caption)
-        assertNull(parts[4].appearance?.colorBarUnderText)
+        assertEquals(listOf(bar), parts[4].appearance?.layers?.map { it.caption })
 
         val nearTitle = title.copy(start = 31)
         val mergedTick = GifCaptionSchedule(listOf(200, 200, 200), GifTimedCaptions(listOf(bar, nearTitle)))
         val mergedPart = requireNotNull(mergedTick.firstPartFor(nearTitle.id))
         assertEquals(30L, mergedPart.start)
-        assertEquals(GifCaptionTone.CYAN, mergedPart.appearance?.colorBarUnderText?.tone)
+        assertEquals(listOf(bar, nearTitle), mergedPart.appearance?.layers?.map { it.caption })
+        assertEquals(GifCaptionTone.CYAN, mergedPart.appearance?.layers?.first()?.tone)
         assertEquals(mergedPart, mergedTick.partForKey(bar, key))
+    }
+
+    @Test fun twoTextLayersKeepIndependentKeysAndEndingsUnderTheExistingBarOrder() {
+        val backKey = GifCaptionAppearanceKey(8, GifCaptionPlacement.TOP, GifCaptionTone.GOLD)
+        val frontKey = GifCaptionAppearanceKey(4, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+        val moveFront = GifCaptionAppearanceKey(22, GifCaptionPlacement.BOTTOM, GifCaptionTone.CYAN)
+        val back = cue("Back", 4, 38).copy(appearanceKeys = GifCaptionAppearanceKeys(listOf(backKey)))
+        val front = cue("Front", 8, 44).copy(frontTextLayer = true,
+            appearanceKeys = GifCaptionAppearanceKeys(listOf(frontKey, moveFront)))
+        val bar = GifTimedCaption(UUID.randomUUID().toString(), "", 2, 48, GifCaptionPlacement.TOP,
+            kind = GifTimedOverlayKind.COLOR_BAR, aboveCaption = true)
+        val track = GifTimedCaptions(listOf(bar, back, front))
+        val delays = listOf(200, 200, 200)
+        val schedule = GifCaptionSchedule(delays, track)
+        val parts = delays.indices.flatMap(schedule::periodParts)
+
+        assertEquals(listOf(0L, 2L, 4L, 8L, 12L, 20L, 30L, 38L, 40L, 44L, 48L), parts.map { it.start })
+        assertEquals(listOf(2, 2, 4, 4, 8, 10, 8, 2, 4, 4, 12), parts.map { it.delay })
+        assertEquals(parts.size, schedule.outputFrameCount)
+        assertEquals(60L, schedule.duration)
+        assertEquals(parts[2], schedule.firstPartFor(back.id))
+        assertEquals(parts[3], schedule.firstPartFor(front.id))
+        assertEquals(parts[4], schedule.partForKey(back, backKey))
+        assertEquals(parts[4], schedule.partForKey(front, frontKey))
+        assertEquals(parts[6], schedule.partForKey(front, moveFront))
+        val together = requireNotNull(parts[4].appearance).layers
+        assertEquals(listOf(back, front, bar), together.map { it.caption })
+        assertEquals(listOf(GifCaptionTone.GOLD, GifCaptionTone.CYAN, GifCaptionTone.WHITE), together.map { it.tone })
+        assertEquals(listOf(front, bar), parts[7].appearance?.layers?.map { it.caption })
+        assertEquals(listOf(bar), parts[9].appearance?.layers?.map { it.caption })
+        assertNull(parts[10].appearance)
+
+        val behind = bar.copy(aboveCaption = false)
+        val barBehind = GifCaptionSchedule(delays, GifTimedCaptions(listOf(behind, back, front)))
+        assertEquals(listOf(behind, back, front), barBehind.partAt(12)?.appearance?.layers?.map { it.caption })
+    }
+
+    @Test fun captionLayersKeepTheirOwnRangeAndShareTheTwelveCueLimit() {
+        val back = cue("Back", 0, 20)
+        val front = cue("Front", 0, 20).copy(frontTextLayer = true)
+        val text = (1..5).flatMap { index ->
+            val start = index * 20L
+            listOf(cue("Back ${index}", start, start + 20),
+                cue("Front ${index}", start, start + 20).copy(frontTextLayer = true))
+        }
+        assertEquals(12, GifTimedCaptions(listOf(back, front) + text).items.size)
+        assertThrows(IllegalArgumentException::class.java) {
+            GifTimedCaptions(listOf(back, front, cue("Third", 10, 20)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GifTimedCaptions(listOf(back, front, cue("Third", 10, 20).copy(frontTextLayer = true)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            GifTimedCaptions(listOf(back, front) + text + cue("Thirteenth", 120, 140))
+        }
     }
 
     private fun cue(text: String, start: Long, end: Long) = GifTimedCaption(UUID.randomUUID().toString(), text, start, end)
