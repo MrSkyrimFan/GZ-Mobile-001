@@ -104,6 +104,8 @@ object ProStore {
     private const val GROUPED_SAVED_SELECTION_VERSION = 85
     private const val SAVED_SELECTION_COVERAGE_VERSION = 86
     private const val EXTENDED_SELECTION_COVERAGE_VERSION = 87
+    private const val FEATHER_SELECTION_COVERAGE_VERSION = 88
+    private const val GROW_SHRINK_SELECTION_COVERAGE_VERSION = 89
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
     private const val BACKDROP_GRADIENT = "backdropGradient"
@@ -246,7 +248,9 @@ object ProStore {
                 allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
                 allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION,
                 allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
-                allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION)
+                allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
+                allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
+                allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION)
             vectorOperations += budget.operations
             vectorPoints += budget.lassoPoints
             require(vectorOperations <= ProMath.MAX_COMPOUND_OPERATIONS && vectorPoints <= ProMath.MAX_COMPOUND_POINTS)
@@ -962,7 +966,9 @@ object ProStore {
                             allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
                             allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION,
                             allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
-                            allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION
+                            allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
+                            allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
+                            allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -1093,6 +1099,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf { it.paintedMask?.colorRange?.size?.pixelCount ?: 0L }
         return JSONObject().apply {
             put("version", when {
+                document.hasGrowShrinkSelectionCoverage() -> GROW_SHRINK_SELECTION_COVERAGE_VERSION
+                document.hasRefinedSelectionCoverage() -> FEATHER_SELECTION_COVERAGE_VERSION
                 document.hasExtendedSelectionCoverage() -> EXTENDED_SELECTION_COVERAGE_VERSION
                 document.hasSavedSelectionCoverage() -> SAVED_SELECTION_COVERAGE_VERSION
                 document.hasGroupedSavedSelection() -> GROUPED_SAVED_SELECTION_VERSION
@@ -1257,6 +1265,16 @@ object ProStore {
             allowPerspective = layerPose && version >= VECTOR_PERSPECTIVE_VERSION)
     }
 
+    private fun ProDocument.hasGrowShrinkSelectionCoverage(): Boolean =
+        layers.any { it.compoundMask?.selection?.hasCoverageGrowShrink == true } ||
+            layerTree?.groupMasks?.any { it.selection?.hasCoverageGrowShrink == true } == true ||
+            savedSelections.channels.any { it.selection.hasCoverageGrowShrink }
+
+    private fun ProDocument.hasRefinedSelectionCoverage(): Boolean =
+        layers.any { it.compoundMask?.selection?.hasCoverageRefinement == true } ||
+            layerTree?.groupMasks?.any { it.selection?.hasCoverageRefinement == true } == true ||
+            savedSelections.channels.any { it.selection.hasCoverageRefinement }
+
     private fun ProDocument.hasExtendedSelectionCoverage(): Boolean =
         layers.any { it.compoundMask?.selection?.hasExtendedCoverage == true } ||
             layerTree?.groupMasks?.any { it.selection?.hasExtendedCoverage == true } == true ||
@@ -1337,7 +1355,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..EXTENDED_SELECTION_COVERAGE_VERSION) return null
+            if (version !in 1..GROW_SHRINK_SELECTION_COVERAGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1499,7 +1517,9 @@ object ProStore {
                             allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
                             allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION,
                             allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
-                            allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION)
+                            allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
+                            allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
+                            allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION)
                     } else null,
                     effectStack = if (o.has(EFFECT_STACK)) o.getJSONObject(EFFECT_STACK).readEffectStack(
                         allowOpacity = version >= FILTER_STROKE_OPACITY_VERSION,
@@ -1546,7 +1566,9 @@ object ProStore {
                     allowRefinedInversion = version >= REFINED_SELECTION_INVERSION_VERSION,
                     allowGroup = version >= GROUPED_SAVED_SELECTION_VERSION,
                     allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
-                    allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION).also {
+                    allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
+                    allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
+                    allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION).also {
                     require(it.channels.isNotEmpty())
                 }
             } else {
@@ -1567,6 +1589,8 @@ object ProStore {
                     List(items.length()) { NativeWorkCodec.decodeFinish(items.getJSONObject(it)) }
                 }.orEmpty(), tree, savedSelections, savedColorRanges)
                 .takeIf { ProMath.valid(it) &&
+                    (version != GROW_SHRINK_SELECTION_COVERAGE_VERSION || it.hasGrowShrinkSelectionCoverage()) &&
+                    (version != FEATHER_SELECTION_COVERAGE_VERSION || it.hasRefinedSelectionCoverage()) &&
                     (version != EXTENDED_SELECTION_COVERAGE_VERSION || it.hasExtendedSelectionCoverage()) &&
                     (version != SAVED_SELECTION_COVERAGE_VERSION || it.hasSavedSelectionCoverage()) &&
                     (version != GROUPED_SAVED_SELECTION_VERSION || it.hasGroupedSavedSelection()) &&
@@ -2079,7 +2103,7 @@ object ProStore {
     private fun JSONObject.usesSelectionInversionWire(): Boolean {
         val version = optInt("version", -1)
         if (version in SELECTION_INVERSION_VERSION..REFINED_SELECTION_INVERSION_VERSION ||
-            version in GROUPED_SAVED_SELECTION_VERSION..EXTENDED_SELECTION_COVERAGE_VERSION) return true
+            version in GROUPED_SAVED_SELECTION_VERSION..GROW_SHRINK_SELECTION_COVERAGE_VERSION) return true
         fun JSONObject?.hasInversion(): Boolean =
             this?.optJSONArray("operations")?.let(ProCompoundMaskCodec::hasInversion) == true
         val channels = optJSONObject(SAVED_SELECTIONS)?.optJSONArray("channels")

@@ -73,9 +73,13 @@ import com.greenezone.gzphotoeditor.editor.GifFit
 import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.adoptLinkedGifSources
 import com.greenezone.gzphotoeditor.editor.GifSize
+import com.greenezone.gzphotoeditor.editor.GifVideoClip
+import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
+import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoSource
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
@@ -103,9 +107,71 @@ internal data class GifDocumentIdentity(
     val ownerId: String = java.util.UUID.randomUUID().toString(),
     val entryDocument: GifDocument,
     val project: NamedProjectRef? = null,
-    val savedDocument: GifDocument? = null
+    val savedDocument: GifDocument? = null,
+    val videoRelink: GifVideoRelink? = null,
+    val photoRelinks: Map<String, GifPhotoRelink> = emptyMap()
 ) {
     val baseline: GifDocument get() = savedDocument ?: entryDocument
+
+    fun readable(document: GifDocument): GifDocument {
+        val clip = document.video
+        if (clip != null) {
+            val rebound = videoRelink?.resolve(clip) ?: clip
+            return if (rebound == clip) document else document.copy(video = rebound)
+        }
+        val track = document.photoTrack ?: return document
+        if (photoRelinks.isEmpty()) return document
+        val frames = track.frames.map { photoRelinks[it.id]?.resolve(it) ?: it }
+        return if (frames == track.frames) document else document.withPhotoTrack(GifPhotoTrack(frames))
+    }
+
+    fun keepingCurrentLocators(document: GifDocument): GifDocumentIdentity {
+        if (readable(document) == document) return this
+        val retainedPhotos = photoRelinks.toMutableMap()
+        document.photoTrack?.frames?.forEach { frame ->
+            val binding = retainedPhotos[frame.id]
+            if (binding != null && binding.resolve(frame) != frame) retainedPhotos.remove(frame.id)
+        }
+        val clip = document.video
+        val retainedVideo = videoRelink?.takeIf { clip == null || it.resolve(clip) == clip }
+        return copy(videoRelink = retainedVideo, photoRelinks = retainedPhotos)
+    }
+}
+
+internal data class GifPhotoRelink(
+    val uri: String,
+    val source: ProMaskSourceRef,
+    val replaced: Set<String>
+) {
+    init {
+        require(uri.startsWith("content://") && uri.length in 11..4096 && uri !in replaced)
+        require(replaced.isNotEmpty() && replaced.size <= 64 &&
+            replaced.all { it.startsWith("content://") && it.length in 11..4096 })
+    }
+
+    fun resolve(frame: GifPhotoFrame): GifPhotoFrame {
+        if (frame.uri !in replaced || (frame.sourceIdentity != null && frame.sourceIdentity != source)) return frame
+        return frame.copy(uri = uri, sourceIdentity = source)
+    }
+}
+
+internal data class GifVideoRelink(
+    val uri: String,
+    val fingerprint: GifVideoFingerprint,
+    val isGif: Boolean,
+    val replaced: Set<String>
+) {
+    init {
+        require(uri.startsWith("content://") && uri.length <= 4096 && uri !in replaced)
+        require(replaced.isNotEmpty() && replaced.size <= 64 &&
+            replaced.all { it.startsWith("content://") && it.length <= 4096 })
+    }
+
+    fun resolve(clip: GifVideoClip): GifVideoClip {
+        if (clip.uri !in replaced || clip.isGif != isGif ||
+            (clip.fingerprint != null && clip.fingerprint != fingerprint)) return clip
+        return clip.copy(uri = uri, fingerprint = fingerprint)
+    }
 }
 
 internal data class GifProjectSnapshot(
@@ -165,6 +231,53 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
         identities = identities + (identity.ownerId to identity)
         record(snapshot.document)
     }
+
+    fun rebindVideo(next: GifVideoClip, history: GifUndoStack<GifProjectSnapshot>) {
+        val before = checkNotNull(current.video)
+        val fingerprint = checkNotNull(before.fingerprint)
+        require(next.copy(uri = before.uri) == before)
+        val currentBindings = identity.keepingCurrentLocators(current)
+        val previousUris = retainedDocuments(history).mapNotNull { document ->
+            val clip = document.video ?: return@mapNotNull null
+            val readable = currentBindings.videoRelink?.resolve(clip) ?: clip
+            clip.uri.takeIf { readable.uri == before.uri && readable.isGif == before.isGif &&
+                (readable.fingerprint == null || readable.fingerprint == fingerprint) }
+        }.toSet() + before.uri - next.uri
+        val binding = previousUris.takeIf { it.isNotEmpty() }?.let {
+            GifVideoRelink(next.uri, fingerprint, before.isGif, it)
+        }
+        identity = identity.copy(videoRelink = binding)
+        identities = identities + (identity.ownerId to identity)
+    }
+
+    fun rebindPhoto(before: GifPhotoFrame, next: GifDocument, history: GifUndoStack<GifProjectSnapshot>) {
+        val newFrame = checkNotNull(next.photoTrack?.frames?.firstOrNull { it.id == before.id })
+        val original = checkNotNull(before.sourceIdentity)
+        require(newFrame.copy(uri = before.uri) == before)
+        val retainedFrames = retainedDocuments(history).flatMap { it.photoTrack?.frames.orEmpty() }
+        val retainedIds = retainedFrames.mapTo(HashSet()) { it.id }
+        val existing = identity.photoRelinks.filterKeys { it in retainedIds }
+        val currentBinding = identity.keepingCurrentLocators(current).photoRelinks[before.id]
+        val previousUris = retainedFrames.asSequence().filter { it.id == before.id }.mapNotNull { frame ->
+            val readable = currentBinding?.resolve(frame) ?: frame
+            frame.uri.takeIf { readable.uri == before.uri &&
+                (readable.sourceIdentity == null || readable.sourceIdentity == original) }
+        }.toSet() + before.uri - newFrame.uri
+        val bindings = if (previousUris.isEmpty()) existing - before.id
+            else existing + (before.id to GifPhotoRelink(newFrame.uri, original, previousUris))
+        identity = identity.copy(photoRelinks = bindings)
+        identities = identities + (identity.ownerId to identity)
+    }
+
+    private fun retainedDocuments(history: GifUndoStack<GifProjectSnapshot>) =
+        listOfNotNull(identity.entryDocument, identity.savedDocument) +
+            (history.undo + history.redo).filter { it.identity?.ownerId == identity.ownerId }.map { it.document }
+
+    fun discardSourceRelinks() {
+        identity = identity.keepingCurrentLocators(identity.baseline)
+        identities = identities + (identity.ownerId to identity)
+    }
+
     fun fresh(document: GifDocument, project: NamedProjectRef? = null): GifDocumentIdentity =
         GifDocumentIdentity(entryDocument = document, project = project,
             savedDocument = document.takeIf { project != null })
@@ -391,7 +504,7 @@ internal fun GifMakerScreenContent(
     LaunchedEffect(recovery) { recovery.run() }
     key(generation) {
         GifMakerRouteContent(document, onDocument, onBack, onSwitch, session, onSession, recovery) { snapshot ->
-            val capture = checkNotNull(snapshot.draft).capture
+            val capture = GifRootRecoveryStore.forMount(checkNotNull(snapshot.draft).capture)
             recovery.attach(snapshot)
             onDocument(capture.document)
             onSession(capture.session)
@@ -559,10 +672,11 @@ private fun GifMakerRouteContent(
         timingStart = null
         timingLatest = null
         custody.restore(next)
-        onDocument(next.document)
-        val frames = next.document.photoTrack?.frames
+        val restored = custody.current
+        onDocument(restored)
+        val frames = restored.photoTrack?.frames
         val selected = next.selectedPhotoId?.let { id -> frames?.indexOfFirst { it.id == id } } ?: -1
-        index = selected.takeIf { it >= 0 } ?: index.coerceAtMost(next.document.frames.lastIndex).coerceAtLeast(0)
+        index = selected.takeIf { it >= 0 } ?: index.coerceAtMost(restored.frames.lastIndex).coerceAtLeast(0)
         trimStartId = trimStartId?.takeIf { id -> frames?.any { it.id == id } == true }
         if (next.route == GifWorkspaceRoute.VIDEO) {
             playing = false
@@ -714,7 +828,9 @@ private fun GifMakerRouteContent(
                 val updated = track.withVerifiedSource(frame.id, uri.toString(), identity)
                     ?: error("The checked photo no longer matches this frame")
                 if (updated != track) {
-                    commit(captured.withPhotoTrack(updated))
+                    val next = captured.withPhotoTrack(updated)
+                    if (photoId != null) custody.rebindPhoto(frame, next, history)
+                    commit(next)
                     persistPhotoSession()
                 }
                 notice = if (expected == null) "Original photo verified."
@@ -753,6 +869,7 @@ private fun GifMakerRouteContent(
             notice = "Could not update local GIF recovery. Your edits are still open."
             return false
         }
+        custody.discardSourceRelinks()
         history = GifUndoStack()
         applySnapshot(snapshot(custody.identity.baseline))
         return true

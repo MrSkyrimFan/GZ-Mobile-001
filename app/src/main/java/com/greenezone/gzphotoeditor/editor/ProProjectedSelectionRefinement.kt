@@ -19,16 +19,22 @@ enum class ProAuthoredSelectionStep { GROW, SHRINK, FEATHER }
 
 /** A shared inverse maps every preview or export tile into the same authored coverage grid. */
 internal class ProProjectedSelectionRefinement(
-    source: ProCompoundSelection,
     private val refinement: ProAuthoredSelectionRefinement,
     private val projection: ProSelectionProjection,
-    private val domain: ProProjectedSelectionDomain? = null
+    private val domain: ProProjectedSelectionDomain?,
+    private val raw: (ProSelectionTile, ByteArray, () -> Unit) -> Unit,
+    private val invertRefined: Boolean = false
 ) {
+    constructor(
+        source: ProCompoundSelection, refinement: ProAuthoredSelectionRefinement,
+        projection: ProSelectionProjection, domain: ProProjectedSelectionDomain? = null
+    ) : this(refinement, projection, domain,
+        source.sampler(ProSelectionProjection.canvas(refinement.artboard.width, refinement.artboard.height))::fill,
+        source.refinedInversionCount % 2 == 1)
+
     private val width = refinement.artboard.width
     private val height = refinement.artboard.height
     private val bounds = ProSelectionBounds(width, height)
-    private val raw = source.sampler(ProSelectionProjection.canvas(width, height))
-    private val invertRefined = source.refinedInversionCount % 2 == 1
     private val inverse = projection.inverseCoefficients()
     private val columns = (width + TILE_WIDTH - 1) / TILE_WIDTH
     private val refined = object : LinkedHashMap<Int, ByteArray>(MAX_TILES, .75f, true) {
@@ -122,7 +128,7 @@ internal class ProProjectedSelectionRefinement(
                 ProAuthoredSelectionStep.FEATHER -> ProSelectionRefinementKind.FEATHER
             }
             ProSelectionRefinement.fill(kind, refinement.radiusPx, native, bounds, working, checkActive) { tile, data ->
-                raw.fill(tile, data, checkActive)
+                raw(tile, data, checkActive)
             }
             working
         }.also {

@@ -11,6 +11,8 @@ internal object ProCompoundMaskCodec {
     private const val GROUP = "GROUP"
     private const val COVERAGE = "COVERAGE"
     private const val INVERT_COVERAGE = "INVERT_COVERAGE"
+    private const val FEATHER_COVERAGE = "FEATHER_COVERAGE"
+    private const val GROW_SHRINK_COVERAGE = "GROW_SHRINK_COVERAGE"
 
     data class OperationBudget(val operations: Int, val lassoPoints: Int)
     private val doubleBits = Regex("[0-9a-f]{16}")
@@ -35,14 +37,14 @@ internal object ProCompoundMaskCodec {
     fun decode(
         json: JSONObject, allowRefinement: Boolean = false, allowInversion: Boolean = false,
         allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
-        allowExtendedCoverage: Boolean = false
+        allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false, allowCoverageGrowShrink: Boolean = false
     ): ProCompoundMask {
         val version = json.field<Number>("version").toDouble()
         require(version == ProCompoundMaskAttachment.VERSION.toDouble()) { "Unsupported compound-mask version" }
         val kind = ProLayerKind.valueOf(json.field<String>("kind"))
         val operations = json.field<JSONArray>("operations")
         validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage,
-            allowExtendedCoverage)
+            allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink)
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val extra = if (refinement == null) 0 else 1
         val (placement, size) = when (kind) {
@@ -88,6 +90,12 @@ internal object ProCompoundMaskCodec {
                     operations.put(JSONObject().put("mode", step.mode.name).put("shape", shape))
                 }
                 ProSelectionCoverageStep.Invert -> operations.put(JSONObject().put("mode", INVERT_COVERAGE))
+                is ProSelectionCoverageStep.Refinement -> {
+                    val mode = if (step.refinement.step == ProAuthoredSelectionStep.FEATHER) FEATHER_COVERAGE
+                        else GROW_SHRINK_COVERAGE
+                    operations.put(JSONObject().put("mode", mode)
+                        .put(ProAuthoredRefinementCodec.FIELD, ProAuthoredRefinementCodec.encode(step.refinement)))
+                }
             }
         }
     }
@@ -95,10 +103,10 @@ internal object ProCompoundMaskCodec {
     fun decodeOperations(
         operations: JSONArray, refinement: ProAuthoredSelectionRefinement? = null, allowInversion: Boolean = false,
         allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
-        allowExtendedCoverage: Boolean = false
+        allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false, allowCoverageGrowShrink: Boolean = false
     ): ProCompoundSelection {
         validateOperationBudget(operations, allowInversion, allowRefinedInversion, allowGroup, allowCoverage,
-            allowExtendedCoverage)
+            allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink)
         return readOperations(operations, refinement)
     }
 
@@ -110,9 +118,15 @@ internal object ProCompoundMaskCodec {
         for (index in 0 until operations.length()) {
             val entry = operations.item<JSONObject>(index)
             val name = entry.field<String>("mode")
-            if (name == INVERT_COVERAGE) {
-                coverage.add(ProSelectionCoverageStep.Invert)
-                continue
+            when (name) {
+                INVERT_COVERAGE -> {
+                    coverage.add(ProSelectionCoverageStep.Invert)
+                    continue
+                }
+                FEATHER_COVERAGE, GROW_SHRINK_COVERAGE -> {
+                    coverage.add(ProSelectionCoverageStep.Refinement(readCoverageRefinement(entry, name)))
+                    continue
+                }
             }
             val mode = ProSelectionCombine.valueOf(name)
             if (mode.isInversion) {
@@ -128,6 +142,11 @@ internal object ProCompoundMaskCodec {
         }
         return ProCompoundSelection(geometric, refinement, coverage)
     }
+
+    private fun readCoverageRefinement(record: JSONObject, mode: String): ProAuthoredSelectionRefinement =
+        requireNotNull(ProAuthoredRefinementCodec.optional(record, allowed = true)).also {
+            require((it.step == ProAuthoredSelectionStep.FEATHER) == (mode == FEATHER_COVERAGE))
+        }
 
     private fun encodeShape(shape: ProSelectionShape): JSONObject = JSONObject().apply {
         when (shape) {
@@ -151,7 +170,7 @@ internal object ProCompoundMaskCodec {
     /** Preflight participating operations and points before typed allocations. */
     fun validateOperationBudget(
         operations: JSONArray, allowInversion: Boolean = false, allowRefinedInversion: Boolean = false,
-        allowGroup: Boolean = false, allowCoverage: Boolean = false, allowExtendedCoverage: Boolean = false
+        allowGroup: Boolean = false, allowCoverage: Boolean = false, allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false, allowCoverageGrowShrink: Boolean = false
     ): OperationBudget {
         val coverageDepth = when {
             !allowCoverage -> 0
@@ -159,23 +178,34 @@ internal object ProCompoundMaskCodec {
             else -> 1
         }
         return preflightOperations(operations, allowInversion, allowRefinedInversion, allowGroup, allowExtendedCoverage,
-            coverageDepth)
+            allowCoverageFeather, allowCoverageGrowShrink, coverageDepth)
     }
 
     private fun preflightOperations(
         operations: JSONArray, allowInversion: Boolean, allowRefinedInversion: Boolean, allowGroup: Boolean,
-        allowExtendedCoverage: Boolean, coverageDepth: Int
+        allowExtendedCoverage: Boolean, allowCoverageFeather: Boolean, allowCoverageGrowShrink: Boolean,
+        coverageDepth: Int
     ): OperationBudget {
         var operationCount = operations.length()
         require(operationCount <= ProCompoundSelection.MAX_OPERATIONS)
         var points = 0
         var coverageCount = 0
+        var sawCoverageRefinement = false
         for (index in 0 until operations.length()) {
             val operation = operations.item<JSONObject>(index)
             val name = operation.field<String>("mode")
             if (name == INVERT_COVERAGE) {
                 require(allowExtendedCoverage && coverageDepth > 0 && coverageCount > 0 && operation.length() == 1)
                 require(++coverageCount <= ProCompoundSelection.MAX_COVERAGE_STEPS)
+                continue
+            }
+            if (name == FEATHER_COVERAGE || name == GROW_SHRINK_COVERAGE) {
+                val allowed = if (name == FEATHER_COVERAGE) allowCoverageFeather else allowCoverageGrowShrink
+                require(allowed && coverageDepth > 0 && coverageCount > 0 && !sawCoverageRefinement &&
+                    operation.length() == 2)
+                require(++coverageCount <= ProCompoundSelection.MAX_COVERAGE_STEPS)
+                readCoverageRefinement(operation, name)
+                sawCoverageRefinement = true
                 continue
             }
             val mode = ProSelectionCombine.valueOf(name)
@@ -195,7 +225,7 @@ internal object ProCompoundMaskCodec {
                 val nested = shape.field<JSONArray>("operations")
                 require(nested.length() > 0)
                 val budget = preflightOperations(nested, allowInversion, allowRefinedInversion, allowGroup,
-                    allowExtendedCoverage, coverageDepth - 1)
+                    allowExtendedCoverage, allowCoverageFeather, allowCoverageGrowShrink, coverageDepth - 1)
                 operationCount += budget.operations
                 points += budget.lassoPoints
             } else {

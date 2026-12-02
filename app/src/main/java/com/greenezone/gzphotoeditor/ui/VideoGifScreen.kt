@@ -241,8 +241,8 @@ internal fun VideoGifScreenContent(
         custody.restore(next)
         if (next.route == GifWorkspaceRoute.PHOTOS) {
             persistVideoSession(next.route)
-            onOpenLegacyPhotoProject(next.document)
-        } else onDocument(next.document)
+            onOpenLegacyPhotoProject(custody.current)
+        } else onDocument(custody.current)
     }
 
     fun commit(next: GifDocument, frame: Int = position, nextName: String? = custody.savedName,
@@ -295,6 +295,7 @@ internal fun VideoGifScreenContent(
             return false
         }
         val baseline = custody.identity.baseline
+        custody.discardSourceRelinks()
         history = GifUndoStack()
         applySnapshot(snapshot(baseline), 0)
         return true
@@ -521,6 +522,7 @@ internal fun VideoGifScreenContent(
                 if (!custody.matches(request) || custody.current !== captured) return@launch
                 val next = source.copy(uri = uri.toString(), fingerprint = identity)
                 if (next != source) {
+                    if (relink) custody.rebindVideo(next, history)
                     commit(captured.copy(video = next), position)
                     persistVideoSession()
                 }

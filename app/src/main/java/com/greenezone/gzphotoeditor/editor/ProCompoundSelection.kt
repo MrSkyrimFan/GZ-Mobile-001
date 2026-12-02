@@ -69,6 +69,8 @@ data class ProSelectionOperation(val mode: ProSelectionCombine, val shape: ProSe
 /** Operations over already sampled grayscale coverage. */
 sealed interface ProSelectionCoverageStep {
     data object Invert : ProSelectionCoverageStep
+
+    data class Refinement(val refinement: ProAuthoredSelectionRefinement) : ProSelectionCoverageStep
 }
 
 data class ProSelectionCoverageCombination(
@@ -87,6 +89,7 @@ class ProCompoundSelection(
         require(operations.size <= MAX_OPERATIONS)
         require(refinement == null || operations.isNotEmpty())
         require(coverageSteps.size <= MAX_COVERAGE_STEPS)
+        require(coverageSteps.count { it is ProSelectionCoverageStep.Refinement } <= 1)
         if (coverageSteps.isNotEmpty()) {
             val first = requireNotNull(coverageSteps.first() as? ProSelectionCoverageCombination)
             require(operations.isNotEmpty() && (refinement != null || first.operand.refinement != null ||
@@ -104,6 +107,20 @@ class ProCompoundSelection(
         it == ProSelectionCoverageStep.Invert ||
             it is ProSelectionCoverageCombination && it.operand.hasCoverageCombinations
     }
+    internal val hasCoverageRefinement: Boolean = this.coverageSteps.any {
+        it is ProSelectionCoverageStep.Refinement ||
+            it is ProSelectionCoverageCombination && it.operand.hasCoverageRefinement
+    }
+    internal val hasCoverageGrowShrink: Boolean = this.coverageSteps.any {
+        it is ProSelectionCoverageStep.Refinement && it.refinement.step != ProAuthoredSelectionStep.FEATHER ||
+            it is ProSelectionCoverageCombination && it.operand.hasCoverageGrowShrink
+    }
+    internal val terminalCoverageRefinement: ProAuthoredSelectionRefinement?
+        get() = (coverageSteps.lastOrNull() as? ProSelectionCoverageStep.Refinement)?.refinement
+    internal val canRefineCoverage: Boolean
+        get() = hasCoverageCombinations && (terminalCoverageRefinement != null ||
+            coverageSteps.size < MAX_COVERAGE_STEPS && participatingOperations < MAX_OPERATIONS &&
+            coverageSteps.none { it is ProSelectionCoverageStep.Refinement })
     // Cancel adjacent inversions for rendering while retaining both authoring/undo steps.
     private val sampledCoverageSteps: List<ProSelectionCoverageStep> = if (ProSelectionCoverageStep.Invert in this.coverageSteps) {
         val steps = ArrayList<ProSelectionCoverageStep>(this.coverageSteps.size)
@@ -184,6 +201,12 @@ class ProCompoundSelection(
             operations + ProSelectionOperation.invertArtboard(afterRefinement = refinement != null), refinement)
     }
 
+    internal fun refineCoverage(spec: ProAuthoredSelectionRefinement): ProCompoundSelection? {
+        if (!canRefineCoverage) return null
+        val prefix = if (terminalCoverageRefinement == null) coverageSteps else coverageSteps.dropLast(1)
+        return ProCompoundSelection(operations, refinement, prefix + ProSelectionCoverageStep.Refinement(spec))
+    }
+
     internal fun undoStep(): ProCompoundSelection = when {
         hasCoverageCombinations -> ProCompoundSelection(operations, refinement, coverageSteps.dropLast(1))
         hasRefinedInversion -> ProCompoundSelection(operations.dropLast(1), refinement)
@@ -195,17 +218,31 @@ class ProCompoundSelection(
         ProCompoundSelectionSampler(this, projection)
 
     internal fun coverageSampler(projection: ProSelectionProjection): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
-        val domain = if (hasSampledCoverageInversion) ProProjectedSelectionDomain(projection) else null
+        val domain = if (hasSampledCoverageInversion || hasCoverageRefinement) ProProjectedSelectionDomain(projection)
+            else null
         return coverageSampler(projection, domain)
     }
 
     private fun coverageSampler(
-        projection: ProSelectionProjection, domain: ProProjectedSelectionDomain?
+        projection: ProSelectionProjection, domain: ProProjectedSelectionDomain?,
+        steps: List<ProSelectionCoverageStep> = sampledCoverageSteps
     ): (ProSelectionTile, ByteArray, () -> Unit) -> Unit {
-        val base = refinement?.let { ProProjectedSelectionRefinement(this, it, projection, domain)::fill }
+        val refinementIndex = steps.indexOfFirst { it is ProSelectionCoverageStep.Refinement }
+        val base = if (refinementIndex >= 0) {
+            val spec = (steps[refinementIndex] as ProSelectionCoverageStep.Refinement).refinement
+            val artboard = ProSelectionProjection.canvas(spec.artboard.width, spec.artboard.height)
+            val prefix = steps.subList(0, refinementIndex)
+            val precedingDomain = if (prefix.any {
+                it == ProSelectionCoverageStep.Invert || it is ProSelectionCoverageCombination &&
+                    (it.operand.hasSampledCoverageInversion || it.operand.hasCoverageRefinement)
+            }) ProProjectedSelectionDomain(artboard) else null
+            val preceding = coverageSampler(artboard, precedingDomain, prefix)
+            ProProjectedSelectionRefinement(spec, projection, domain, preceding)::fill
+        } else refinement?.let { ProProjectedSelectionRefinement(this, it, projection, domain)::fill }
             ?: sampler(projection)::fill
-        if (sampledCoverageSteps.isEmpty()) return base
-        val operands = sampledCoverageSteps.map {
+        val tail = steps.subList(refinementIndex + 1, steps.size)
+        if (tail.isEmpty()) return base
+        val operands = tail.map {
             (it as? ProSelectionCoverageCombination)?.operand?.coverageSampler(projection, domain)
         }
         var combined = ByteArray(0)
@@ -218,12 +255,13 @@ class ProCompoundSelection(
                 incoming = ByteArray(tile.size)
             }
             base(tile, combined, checkActive)
-            for ((index, step) in sampledCoverageSteps.withIndex()) {
+            for ((index, step) in tail.withIndex()) {
                 when (step) {
                     is ProSelectionCoverageCombination -> {
                         requireNotNull(operands[index])(tile, incoming, checkActive)
                         combineProjectedCoverage(tile, combined, incoming, step.mode)
                     }
+                    is ProSelectionCoverageStep.Refinement -> error("A coverage refinement must precede this tail")
                     ProSelectionCoverageStep.Invert -> {
                         val artboard = requireNotNull(domain).coverage(tile, checkActive)
                         for (offset in 0 until tile.size) {
