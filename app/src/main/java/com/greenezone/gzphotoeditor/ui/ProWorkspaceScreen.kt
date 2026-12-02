@@ -1251,7 +1251,8 @@ internal fun ProWorkspaceScreenContent(
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
             next.savedColorRanges.ranges.isNotEmpty() ||
-            next.layers.any { it.compoundMask != null || it.paintedMask?.subject != null ||
+            next.layers.any { it.compoundMask != null || it.paintedMask?.linkedSelection != null ||
+                it.paintedMask?.subject != null ||
                 it.effectStack != null || it.cubicPath != null || it.authoredClone != null || it.authoredHeal != null ||
                     it.advancedPrecision != null || it.mask?.anchor?.precision != null ||
                     it.paintedMask?.colorRange != null || it.effectMaskSource() != null || it.liquify != null ||
@@ -2083,7 +2084,7 @@ internal fun ProWorkspaceScreenContent(
             return
         }
         if (layer.mask != null || layer.compoundMask != null || layer.paintedMask?.subject != null ||
-            layer.paintedMask?.importedPixelMask != null) {
+            layer.paintedMask?.linkedSelection != null || layer.paintedMask?.importedPixelMask != null) {
             notice = if (layer.paintedMask?.importedPixelMask != null) {
                 "Use Mask to edit the imported PSD pixel mask."
             } else "Remove the existing selection mask before applying Color range."
@@ -2992,9 +2993,10 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun beginEditableMask(layer: ProLayer) {
+    fun beginEditableMask(layer: ProLayer, linkedSelection: ProCompoundMask? = null) {
         if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
-            layer.paintedMask != null || layer.compoundMask != null || layer.kind != ProLayerKind.IMAGE) return
+            layer.paintedMask != null || layer.compoundMask !== linkedSelection || layer.kind != ProLayerKind.IMAGE) return
+        if (linkedSelection != null && (!layer.visible || layer.opacity <= 0f)) return
         if (layer.liquify != null) {
             notice = "Clear this photo’s Liquify strokes before creating a painted mask."
             return
@@ -3017,13 +3019,20 @@ internal fun ProWorkspaceScreenContent(
                     return@launch
                 }
                 val identified = if (layer.layerId == null) layer.withNewLayerId() else layer
-                val bound = if (identified.nativePlacementId == null) {
-                    ProImageGeometry.recordImport(identified, reference.size)
-                } else ProImageGeometry.bind(identified, reference.size)
+                val bound = when {
+                    linkedSelection != null -> identified
+                    identified.nativePlacementId == null -> ProImageGeometry.recordImport(identified, reference.size)
+                    else -> ProImageGeometry.bind(identified, reference.size)
+                }
                 val painted = ProPaintedMask(java.util.UUID.randomUUID().toString(),
-                    requireNotNull(bound.layerId), requireNotNull(bound.nativePlacementId), reference)
-                val next = withEditedLayer(owner, bound.copy(paintedMask = painted))
-                if (ProMath.valid(next) && commit(next)) {
+                    requireNotNull(bound.layerId), requireNotNull(bound.nativePlacementId), reference,
+                    linkedSelection = linkedSelection)
+                val next = withEditedLayer(owner, bound.copy(compoundMask = null, paintedMask = painted))
+                if (!ProMath.valid(next)) {
+                    if (linkedSelection != null) notice = "The linked mask could not be prepared for painting."
+                    return@launch
+                }
+                if (commit(next)) {
                     maskTarget = ProEditableMaskTarget.MASK
                     maskView = ProEditableMaskView.COMPOSITE
                 }
@@ -5123,7 +5132,7 @@ internal fun ProWorkspaceScreenContent(
         section == ProSection.SUBJECT && !liquifyState.showLiquify && it.liquify == null &&
             it.kind == ProLayerKind.IMAGE && it.layerId != null && it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
             it.mask == null && it.compoundMask == null && it.paintedMask?.colorRange == null &&
-            it.paintedMask?.importedPixelMask == null && canEditLayer(selected)
+            it.paintedMask?.linkedSelection == null && it.paintedMask?.importedPixelMask == null && canEditLayer(selected)
     }
     LaunchedEffect(subjectSourceLayer, composedContentRevision, ownerId, saveTarget.workId) {
         clearSubjectDraft()
@@ -7207,7 +7216,8 @@ internal fun ProWorkspaceScreenContent(
                                                 }) { Text("Rename") }
                                                 if (active.kind == ProLayerKind.IMAGE) {
                                                     val linked = active.originalIdentity != null
-                                                    val canBind = if (linked) !linkedPortableLineage else active.compoundMask == null
+                                                    val canBind = if (linked) !linkedPortableLineage else
+                                                        active.compoundMask == null && active.paintedMask?.linkedSelection == null
                                                     TextButton(enabled = available && canBind, onClick = {
                                                         withListTarget {
                                                             val original = it.layer.originalIdentity
@@ -8132,6 +8142,13 @@ internal fun ProWorkspaceScreenContent(
                                 ProMaskViewChoices(linkedMaskView, available && linkedMaskLayer === active) { view ->
                                     if (ownsLinkedMaskInspection(active)) linkedMaskView = view
                                 }
+                                if (active.kind == ProLayerKind.IMAGE) {
+                                    TextButton(
+                                        enabled = available && maskPreparation == null && active.visible && active.opacity > 0f,
+                                        onClick = { beginEditableMask(active, active.compoundMask) },
+                                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-compound-mask-paint")
+                                    ) { Text(if (maskPreparation == null) "Paint mask" else "Verifying source photo…") }
+                                }
                                 TextButton(enabled = available, onClick = {
                                     if (ownsDocumentDeck()) changeLayer { it.copy(compoundMask = null) }
                                 }, modifier = Modifier.testTag("pro-compound-mask-remove")) { Text("Remove linked mask") }
@@ -8456,7 +8473,8 @@ internal fun ProWorkspaceScreenContent(
                                             active.liquify != null -> "Clear this photo’s Liquify strokes before extracting its subject."
                                             active.paintedMask?.importedPixelMask != null ->
                                                 "Use Mask to edit the imported PSD pixel mask."
-                                            active.mask != null || active.compoundMask != null ->
+                                            active.mask != null || active.compoundMask != null ||
+                                                active.paintedMask?.linkedSelection != null ->
                                                 "Remove the current selection mask before extracting the subject."
                                             !active.visible || active.opacity == 0f -> "Show this photo layer first."
                                             frame == null -> subjectMessage ?: "Verifying the photo for cutout…"

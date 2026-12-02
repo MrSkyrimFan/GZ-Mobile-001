@@ -1,6 +1,15 @@
 package com.greenezone.gzphotoeditor
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Color
+import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.compose.ui.geometry.Rect as ComposeRect
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -75,6 +84,82 @@ class ProNamedSaveTest {
     private fun saveAs(name: String) {
         rule.onNode(hasSetTextAction()).performTextReplacement(name)
         click("Save")
+    }
+
+    private data class SavePlacement(
+        val button: ComposeRect,
+        val keyboard: Rect,
+        val visibleFrame: Rect
+    )
+
+    private fun tapSaveWithVisibleKeyboard(name: String) {
+        val dialog = hasAnyAncestor(isDialog())
+        val field = rule.onNode(hasSetTextAction() and dialog)
+        val fieldNode = field.assertIsDisplayed().fetchSemanticsNode()
+        val view = (checkNotNull(fieldNode.root) as ViewRootForTest).view
+        rule.waitUntil("the focused Save dialog window", 5_000) {
+            rule.runOnUiThread { view.isAttachedToWindow && view.hasWindowFocus() }
+        }
+        field.performTouchInput { click(center) }
+        field.assertIsFocused().performTextReplacement(name)
+        field.assert(hasText(name, substring = false))
+        val button = rule.onNode(hasText("Save", substring = false) and dialog)
+            .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode()
+
+        // The platform reports the keyboard window even when a floating dialog
+        // has already moved clear of the keyboard and no IME inset overlaps it.
+        val automation = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation)
+        val serviceInfo = checkNotNull(automation.serviceInfo)
+        val originalFlags = serviceInfo.flags
+        serviceInfo.flags = originalFlags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        automation.serviceInfo = serviceInfo
+        try {
+            var settled: SavePlacement? = null
+            var settledSince = 0L
+            rule.waitUntil("a settled visible keyboard and tappable Save", 5_000) {
+                val keyboard = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+                    ?.let { Rect().also(it::getBoundsInScreen) }
+                val placement = rule.runOnUiThread {
+                    if (keyboard == null || keyboard.isEmpty || !view.isAttachedToWindow ||
+                        !view.hasWindowFocus() || !view.isLaidOut || view.isLayoutRequested
+                    ) return@runOnUiThread null
+
+                    val origin = IntArray(2).also(view::getLocationOnScreen)
+                    val bounds = button.boundsInRoot.translate(origin[0].toFloat(), origin[1].toFloat())
+                    val frame = Rect().also(view::getWindowVisibleDisplayFrame)
+                    val x = bounds.center.x.toInt()
+                    val y = bounds.center.y.toInt()
+                    if (bounds.isEmpty || !frame.contains(x, y) || keyboard.contains(x, y)) {
+                        return@runOnUiThread null
+                    }
+                    SavePlacement(bounds, keyboard, frame)
+                }
+                val now = SystemClock.uptimeMillis()
+                if (placement != settled) {
+                    settled = placement
+                    settledSince = now
+                }
+                placement != null && now - settledSince >= 300L
+            }
+
+            // Tap in display coordinates through Android's window input routing.
+            val placement = checkNotNull(settled)
+            val center = placement.button.center
+            Log.i("GzSaveKeyboard", "Settled keyboard=${placement.keyboard}, target=$center, frame=${placement.visibleFrame}")
+            val downTime = SystemClock.uptimeMillis()
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, center.x, center.y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try {
+                    assertTrue("Android rejected the Save pointer event", automation.injectInputEvent(event, true))
+                } finally {
+                    event.recycle()
+                }
+            }
+        } finally {
+            serviceInfo.flags = originalFlags
+            automation.serviceInfo = serviceInfo
+        }
     }
 
     private fun assertSaveTarget(name: String) {
@@ -164,11 +249,18 @@ class ProNamedSaveTest {
             assertSaveTarget(nameB)
 
             openSaveAs()
-            saveAs(nameC)
-            waitForDialogToClose("Save Pro project")
+            assertNull(ProStore.loadNamed(context, nameC))
+            tapSaveWithVisibleKeyboard(nameC)
+            val savedNotice = rule.onNodeWithText("Editable Pro project saved", substring = false)
+            rule.waitUntil("Save acknowledgement and the exact saved Pro copy", 15_000) {
+                savedNotice.isDisplayed() &&
+                    rule.onAllNodesWithText("Save Pro project", substring = false).fetchSemanticsNodes().isEmpty() &&
+                    ProStore.loadNamed(context, nameC)?.content?.document == b
+            }
             assertProject(nameC, b, Color.BLUE)
 
             val savedCopy = requireNotNull(ProStore.loadNamed(context, nameC)).project
+            assertEquals(nameC, savedCopy.name)
             switchTo("Photo editing")
             click("Discard")
             rule.waitUntil(15_000) {

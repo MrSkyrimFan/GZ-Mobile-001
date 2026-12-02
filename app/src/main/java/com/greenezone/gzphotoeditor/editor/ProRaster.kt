@@ -626,9 +626,12 @@ object ProRaster {
                 } else null
                 val projection = if (inspectThis) {
                     ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose).also {
-                        val inspectionBounds = if (contentGeometry == null) null
-                            else if (onlyMask) Rect(0, 0, width, height)
-                            else contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
+                        val inspectionBounds = when {
+                            mask?.linkedSelection != null -> Rect(0, 0, width, height)
+                            contentGeometry == null -> null
+                            onlyMask -> Rect(0, 0, width, height)
+                            else -> contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
+                        }
                         inspectProjection = InspectPaintedMask(it, requireNotNull(mask), inspectionBounds, refinedColorRange)
                     }
                 } else null
@@ -651,7 +654,8 @@ object ProRaster {
                 val painted = mask?.takeIf { it.enabled && it.hasRasterCoverage }
                 if (painted != null) {
                     val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose)
-                    val bounds = (contentGeometry ?: geometry).canvasBounds()
+                    val bounds = if (painted.linkedSelection != null && attachment == null) Rect(0, 0, width, height)
+                        else (contentGeometry ?: geometry).canvasBounds()
                     if (!bounds.isEmpty) {
                         val isolated = canvas.saveLayer(RectF(bounds), paint)
                         try {

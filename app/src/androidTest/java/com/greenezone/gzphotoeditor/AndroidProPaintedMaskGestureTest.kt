@@ -49,20 +49,34 @@ import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
+import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProColorRangeMask
 import com.greenezone.gzphotoeditor.editor.ProColorRangeOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangePick
 import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinement
 import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinementOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangeSettings
+import com.greenezone.gzphotoeditor.editor.ProCompoundMask
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
+import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
-import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.editor.withNewLayerId
+import com.greenezone.gzphotoeditor.editor.withPhotoLink
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.Closeable
@@ -222,6 +236,175 @@ class AndroidProPaintedMaskGestureTest {
             assertEquals(96f, Color.alpha(bitmap.getPixel(44, 44)).toFloat(), 1f)
             assertEquals(Color.BLUE, bitmap.getPixel(13, 47))
         }
+    }
+
+    @Test fun paintsARecalledBooleanLinkedMaskAndReopensItsExactPixels() = withFixture { fixture ->
+        val size = ProPixelSize(64, 64)
+        val original = bytes(fixture.source)
+        val siblingUri = media("gz-boolean-mask-sibling") { output ->
+            val image = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(Color.RED)
+                check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally {
+                image.recycle()
+            }
+        }.also { fixture.additionalMedia += it }
+        val siblingBytes = bytes(siblingUri)
+        val sibling = ProImageGeometry.recordImport(
+            ProLayer(siblingUri.toString(), name = "Sibling", visible = false).withNewLayerId(), size)
+        val target = ProImageGeometry.recordImport(
+            ProLayer(fixture.source.toString(), name = "Paint target").withNewLayerId(), size)
+        val feather = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1)
+        fun selection(left: Double, right: Double) = ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(left, .125, right, .875))
+        ), feather)
+        val combined = requireNotNull(selection(.125, .5).combineSaved(selection(.5, .875), ProSelectionCombine.SUBTRACT))
+        val channel = "Feathered channel difference"
+        val channels = requireNotNull(ProSavedSelections().save(UUID.randomUUID().toString(), channel, combined))
+        val baseline = ProDocument(listOf(sibling, target), background = ProBackground.TRANSPARENT,
+            canvasSize = size, savedSelections = channels)
+        assertTrue(ProStore.save(fixture.context, fixture.name, baseline))
+
+        fun openNamed(expected: ProDocument) {
+            val named = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+            assertEquals(expected, named.content.document)
+            option("Open project…")
+            tapText(fixture.name, scroll = true)
+            rule.waitUntil(15_000) {
+                fixture.document.value == expected && fixture.session.value.saveTarget.savedRef == named.project
+            }
+            waitForEditableCanvas()
+        }
+
+        fun exportPixels(choosePng: Boolean, fresh: Boolean): IntArray {
+            if (fresh) {
+                val output = media("gz-boolean-mask-output") { it.write(byteArrayOf(31, 47, 59, 71)) }
+                    .also { fixture.additionalMedia += it }
+                rule.runOnIdle { fixture.nextOutput = output }
+            }
+            var pixels = IntArray(0)
+            exportPng(fixture, choosePng = choosePng, awaitPublication = true) { pixels = bitmapPixels(it) }
+            return pixels
+        }
+
+        fun alpha(pixels: IntArray, x: Int, y: Int) = Color.alpha(pixels[y * size.width + x])
+        fun feathered(x: Int, y: Int, columns: IntRange): Int {
+            var weight = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                if (x + dx in columns && y + dy in 8..55) {
+                    weight += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy))
+                }
+            }
+            return (weight * 255 + 8) / 16
+        }
+
+        openNamed(baseline)
+        rule.openProTool("Layers")
+        tapTag("pro-layer-1")
+        rule.openProTool("Select")
+        tapText("Saved selections", scroll = true)
+        rule.onNode(hasText(channel, substring = false) and hasClickAction()).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        tapText("Recall", scroll = true)
+        val apply = hasText("Apply linked mask", substring = false)
+        rule.onNode(hasScrollAction() and hasAnyDescendant(apply) and
+            hasAnyAncestor(hasTestTag("pro-active-deck"))).performScrollTo()
+        tapText("Apply linked mask", scroll = true)
+        rule.waitUntil(15_000) { fixture.document.value.layers[1].compoundMask?.selection == combined }
+        val linked = rule.runOnIdle { requireNotNull(fixture.document.value.layers[1].compoundMask) }
+
+        val before = exportPixels(choosePng = true, fresh = false)
+        for (y in 0 until size.height) for (x in 0 until size.width) {
+            val expected = (feathered(x, y, 8..31) - feathered(x, y, 32..55)).coerceAtLeast(0)
+            assertEquals("Unpainted Boolean source alpha at ($x,$y)", expected, alpha(before, x, y))
+        }
+        assertEquals(127, alpha(before, 31, 32))
+        assertEquals(255, alpha(before, 16, 32))
+        assertEquals(0, alpha(before, 48, 32))
+
+        rule.openProTool("Mask")
+        tapText("Paint mask", scroll = true)
+        rule.waitUntil(15_000) { fixture.document.value.layers[1].paintedMask?.linkedSelection == linked }
+        val converted = rule.runOnIdle { fixture.document.value }
+        val painted = requireNotNull(converted.layers[1].paintedMask)
+        assertNull(converted.layers[1].compoundMask)
+        assertEquals(target.layerId, painted.layerId)
+        assertEquals(target.nativePlacementId, painted.placementId)
+        assertEquals(size, painted.source.size)
+        assertTrue(painted.coverage.strokes.isEmpty())
+        rule.onNodeWithTag("pro-mask-target-mask").assertIsSelected()
+        assertArrayEquals(before, exportPixels(choosePng = false, fresh = true))
+
+        // The original photo frame spans x=16..48. The authored selection includes x=12.
+        val smaller = target.copy(scale = .5f)
+        val overhanging = requireNotNull(ProCompoundMask.attach(combined, smaller, size.width, size.height))
+        val fixed = requireNotNull(painted.copy(linkedSelection = overhanging)
+            .withPhotoLink(smaller, baseline.canvasAspectRatio, linked = false))
+        val moved = smaller.copy(x = .25f, paintedMask = fixed)
+        val movedDocument = ProDocument(listOf(moved), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val fixedOutput = ProRaster.renderOutput(fixture.context, movedDocument, size, preview = false)
+        try {
+            assertEquals("Original exterior reappears under the moved photo", Color.BLUE, fixedOutput.getPixel(12, 32))
+            assertEquals("Fixed coverage stays at its authored position", Color.BLUE, fixedOutput.getPixel(24, 32))
+            assertEquals("Outside the authored coverage stays clear", 0, Color.alpha(fixedOutput.getPixel(4, 32)))
+        } finally {
+            fixedOutput.recycle()
+        }
+
+        rule.onNodeWithTag("pro-mask-target-mask").assertIsSelected()
+        setProgress("pro-mask-brush-radius", .075f)
+        tapTag("pro-mask-adjust-softness")
+        setProgress("pro-mask-brush-softness", 0f)
+        tapTag("pro-mask-brush-mode-conceal")
+        dab(.25f, .5f)
+        rule.waitUntil(15_000) { fixture.document.value.layers[1].paintedMask?.coverage?.strokes?.size == 1 }
+        val concealed = rule.runOnIdle { fixture.document.value }
+        tapTag("pro-mask-brush-mode-reveal")
+        dab(.75f, .5f)
+        rule.waitUntil(15_000) { fixture.document.value.layers[1].paintedMask?.coverage?.strokes?.size == 2 }
+        val edited = rule.runOnIdle { fixture.document.value }
+        val editedMask = requireNotNull(edited.layers[1].paintedMask)
+        assertEquals(painted.id, editedMask.id)
+        assertEquals(linked, editedMask.linkedSelection)
+        assertEquals(listOf(0, 255), editedMask.coverage.strokes.map { it.target })
+        assertEquals(sibling, edited.layers[0])
+        assertEquals(target.uri, edited.layers[1].uri)
+        assertEquals(channels, edited.savedSelections)
+        val wire = ProStore.encode(edited)
+        assertEquals(90, JSONObject(wire).getInt("version"))
+        assertEquals(edited, ProStore.decode(wire))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 89).toString()))
+
+        fun history(action: String, expected: ProDocument) {
+            rule.onNodeWithContentDescription(action, substring = false)
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { fixture.document.value == expected }
+        }
+        history("Undo", concealed)
+        history("Undo", converted)
+        history("Redo", concealed)
+        history("Redo", edited)
+
+        val paintedPixels = exportPixels(choosePng = false, fresh = true)
+        assertEquals(0, alpha(paintedPixels, 16, 32))
+        assertEquals(Color.BLUE, paintedPixels[32 * size.width + 48])
+        assertEquals(127, alpha(paintedPixels, 31, 32))
+        assertEquals(before[16 * size.width + 16], paintedPixels[16 * size.width + 16])
+        assertEquals(before[16 * size.width + 48], paintedPixels[16 * size.width + 48])
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        rule.runOnIdle {
+            fixture.document.value = ProDocument()
+            fixture.session.value = ProWorkspaceSession()
+            fixture.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        openNamed(edited)
+        assertArrayEquals(paintedPixels, exportPixels(choosePng = true, fresh = true))
+        assertArrayEquals(original, bytes(fixture.source))
+        assertArrayEquals(siblingBytes, bytes(siblingUri))
     }
 
     @Test fun photoMaskBrushOpacityIsIndependentOfTargetAndSurvivesNamedOpen() =
