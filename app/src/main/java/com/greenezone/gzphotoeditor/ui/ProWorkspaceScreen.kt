@@ -6143,7 +6143,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
     val selectionForRefinement = compoundSelection?.takeIf {
-        it.operations.isNotEmpty() && (!it.hasCoverageCombinations || it.canFeatherCoverage)
+        it.operations.isNotEmpty() && (!it.hasCoverageCombinations || it.canRefineCoverage)
     }
     val composedRefinementEpoch = refinementEpoch
     val nativeArtboardSize = ProMath.intendedCanvasSize(document)
@@ -7823,11 +7823,8 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         enabled = available,
                                         unavailable = if (target == null) "Select a shape on this artboard first." else null,
-                                        featherOnly = base?.hasCoverageCombinations == true,
                                         onChange = { request, spec ->
-                                            if (ownsRefinement(request) && refinementSpec != spec &&
-                                                (base?.hasCoverageCombinations != true ||
-                                                    spec.kind == ProSelectionRefinementKind.FEATHER)) {
+                                            if (ownsRefinement(request) && refinementSpec != spec) {
                                                 refinementPreview = null
                                                 refinementSpec = spec
                                             }
@@ -7836,7 +7833,7 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsRefinement(request) && refinementSpec == spec && base != null) {
                                                 val authored = ProAuthoredSelectionRefinement(request.artboard,
                                                     ProAuthoredSelectionStep.valueOf(spec.kind.name), spec.radiusPx)
-                                                val recipe = if (base.hasCoverageCombinations) base.featherCoverage(authored)
+                                                val recipe = if (base.hasCoverageCombinations) base.refineCoverage(authored)
                                                     else ProCompoundSelection(base.operations, authored)
                                                 if (recipe != null) {
                                                     refinementPreview = ProRefinementPreview(request, spec, base, recipe)
@@ -7966,13 +7963,15 @@ internal fun ProWorkspaceScreenContent(
                                                             cancelGesture()
                                                             refinementEpoch++
                                                             refinementPreview = null
-                                                            refinementSpec = if (combined.hasCoverageCombinations) {
-                                                                ProSelectionRefinementSpec(ProSelectionRefinementKind.FEATHER,
-                                                                    combined.terminalCoverageFeather?.radiusPx ?: 4)
-                                                            } else combined.refinement?.let {
+                                                            val existing = if (combined.hasCoverageCombinations) {
+                                                                combined.terminalCoverageRefinement
+                                                            } else combined.refinement
+                                                            refinementSpec = existing?.let {
                                                                 ProSelectionRefinementSpec(
                                                                     ProSelectionRefinementKind.valueOf(it.step.name), it.radiusPx)
-                                                            } ?: ProSelectionRefinementSpec()
+                                                            } ?: if (combined.hasCoverageCombinations) {
+                                                                ProSelectionRefinementSpec(ProSelectionRefinementKind.FEATHER)
+                                                            } else ProSelectionRefinementSpec()
                                                             showRefinement = true
                                                         }
                                                     }, modifier = Modifier.testTag("pro-selection-refinement-open")

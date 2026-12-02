@@ -36,7 +36,7 @@ internal fun ProCompoundSelectionPanel(
         if (selection.hasCoverageCombinations) {
             Text("Undo the channel combination before drawing shapes.",
                 color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
-            if (!selection.canFeatherCoverage) {
+            if (!selection.canRefineCoverage) {
                 Text("Undo a selection step before refining this combination.",
                     color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp))
             }
