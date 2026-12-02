@@ -27,6 +27,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -54,7 +55,10 @@ class AndroidRegularCanon1000DCr2RouteTest {
         assertTrue(anchors.any { !it.srgb.contentEquals(it.p3) })
         val witness = CanonCr2Rgb16Witness(WIDTH, HEIGHT)
         val sentinel = byteArrayOf(63, 71, 91, 107)
-        withOwnedOriginal(context, original) { fixture, source ->
+        val preparedAt = AtomicLong()
+        withOwnedOriginal(context, original, beforePublication = {
+            preparedAt.set(SystemClock.elapsedRealtime())
+        }) { fixture, source ->
             val alias = escapedFileProviderAlias(resolver, source)
             val differentCamera = assets.open("raw_samples/canon_400d_raw_pixls_1764.cr2").use {
                 fixture.cr2("canon-1000d-wrong-camera", it.readBytes())
@@ -92,9 +96,32 @@ class AndroidRegularCanon1000DCr2RouteTest {
                 compose.onNodeWithText(PROJECT, substring = false).performScrollTo().assertIsDisplayed()
                     .performTouchInput { click(center) }
                 editor.waitText("Open project")
+                preparedAt.set(0L)
+                val reopenStarted = SystemClock.elapsedRealtime()
                 compose.onNodeWithText("Open project", substring = false).assertIsDisplayed()
                     .assertIsEnabled().performTouchInput { click(center) }
-                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
+                var observed: NativeRegularState? = null
+                val reopened = try {
+                    editor.awaitRegular {
+                        observed = it
+                        it.ownerId != saved.ownerId && it.savedRef == saved.savedRef
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val prepared = preparedAt.get().takeIf { it >= reopenStarted }?.minus(reopenStarted)
+                    val openStatus = hasAnyAncestor(isDialog()) or
+                        hasText("Could not open that project.", substring = true)
+                    val mounted = runCatching {
+                        compose.onAllNodes(openStatus).fetchSemanticsNodes()
+                            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                            .map { it.text }.distinct().take(16)
+                    }.getOrElse { listOf("Unavailable (${it.javaClass.simpleName})") }
+                    val message = "Named Open prepublicationMs=$prepared, savedOwner=${saved.ownerId}, " +
+                        "savedRef=${saved.savedRef}, observedOwner=${observed?.ownerId}, " +
+                        "observedRef=${observed?.savedRef}, mounted=$mounted"
+                    Log.i("GzCanon1000dRestore", message)
+                    timeout.addSuppressed(AssertionError(message))
+                    throw timeout
+                }
                 assertEquals(source, reopened.uri)
                 assertEquals(saved.document, reopened.document)
                 assertEquals(saved.history, reopened.history)
@@ -174,7 +201,10 @@ class AndroidRegularCanon1000DCr2RouteTest {
     }
 
     private fun withOwnedOriginal(
-        context: Context, bytes: ByteArray, run: (RegularDngWorkspace, Uri) -> Unit
+        context: Context,
+        bytes: ByteArray,
+        beforePublication: () -> Unit,
+        run: (RegularDngWorkspace, Uri) -> Unit
     ) {
         val root = File(context.filesDir, "regular-hdr-v1")
         check(root.mkdirs() || root.isDirectory)
@@ -182,7 +212,9 @@ class AndroidRegularCanon1000DCr2RouteTest {
         Closeable { check(file.delete()) }.use {
             file.outputStream().use { it.write(bytes) }
             val uri = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file)
-            RegularDngWorkspace(context).use { fixture -> run(fixture, uri) }
+            RegularDngWorkspace(context, beforeNativeOpenPublication = { beforePublication() }).use { fixture ->
+                run(fixture, uri)
+            }
         }
     }
 
