@@ -6,10 +6,13 @@ import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Movie
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -596,14 +599,53 @@ class AndroidGifWorkspacePlaybackTest {
                 rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
                 rule.onNode(action).performScrollTo().performClick()
             }
+            val automation = checkNotNull(instrument.uiAutomation)
+            // The playing platform Drawable can keep the Compose dialog's layout busy.
+            // Observe the active window without asking the animated layout to become idle.
+            @Suppress("DEPRECATION")
+            fun visibleDialogBounds(label: String, action: Boolean = false): Rect? {
+                val root = automation.rootInActiveWindow ?: return null
+                try {
+                    val nodes = root.findAccessibilityNodeInfosByText(label)
+                    try {
+                        return nodes.firstNotNullOfOrNull { node ->
+                            val exactLabel = node.text?.toString() == label ||
+                                node.contentDescription?.toString() == label
+                            if (!exactLabel || !node.isVisibleToUser ||
+                                node.packageName?.toString() != context.packageName ||
+                                (action && (!node.isEnabled || !node.isClickable))
+                            ) null else Rect().also(node::getBoundsInScreen).takeUnless { it.isEmpty }
+                        }
+                    } finally {
+                        nodes.forEach { it.recycle() }
+                    }
+                } finally {
+                    root.recycle()
+                }
+            }
+
+            fun tapDialogAction(label: String) {
+                val bounds = requireNotNull(visibleDialogBounds(label, action = true)) {
+                    "No visible, enabled dialog action: $label"
+                }
+                val downTime = SystemClock.uptimeMillis()
+                for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                    val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
+                        bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                    try {
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        assertTrue("Could not touch $label", automation.injectInputEvent(event, true))
+                    } finally {
+                        event.recycle()
+                    }
+                }
+            }
+
             fun stage(expected: GifDocument): ByteArray {
                 tab("Output colors")
                 rule.onNodeWithText("Preview encoded GIF", substring = false)
                     .performScrollTo().assertIsEnabled().performClick()
-                rule.waitUntil(25_000) {
-                    rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
-                }
-                rule.onNodeWithTag("staged-gif-encoded-preview").assertIsDisplayed()
+                rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
                 assertArrayEquals(sentinel, bytes(destination))
                 val request = requireNotNull(journal.read(ExportWorkspace.GIF))
                 assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
@@ -650,7 +692,7 @@ class AndroidGifWorkspacePlaybackTest {
             }
 
             val oldStage = stage(original)
-            rule.onNodeWithText("Close preview", substring = false).performClick()
+            tapDialogAction("Close preview")
             rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null }
             verifyDecoded(oldStage, captionInFront = true)
             tab("Caption")
@@ -697,7 +739,7 @@ class AndroidGifWorkspacePlaybackTest {
 
             val frontStage = stage(front)
             verifyDecoded(frontStage, captionInFront = false)
-            rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+            tapDialogAction("Save this GIF")
             rule.waitUntil(25_000) {
                 rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
             }
