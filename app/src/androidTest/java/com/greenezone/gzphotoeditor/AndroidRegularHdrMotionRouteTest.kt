@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,8 +20,13 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
@@ -112,8 +118,32 @@ class AndroidRegularHdrMotionRouteTest {
                         assertEquals(RegularHdrMerge.MotionProtection.STRONG, actual.recipe.motionProtection)
                         assertSamples(actual, .40f)
                         enterBracket(editor, selection)
-                        compose.onNodeWithTag("regular-hdr-merge-cancel")
-                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        val ime = WindowInsetsCompat.Type.ime()
+                        val decor = compose.runOnIdle {
+                            val activity = ActivityLifecycleMonitorRegistry.getInstance()
+                                .getActivitiesInStage(Stage.RESUMED).filterIsInstance<MainActivity>().single()
+                            val window = activity.window
+                            window.decorView.also { WindowCompat.getInsetsController(window, it).hide(ime) }
+                        }
+                        val cancel = compose.onNodeWithTag("regular-hdr-merge-cancel")
+                        var keyboardVisible: Boolean? = null
+                        var cancelDisplayed = false
+                        try {
+                            compose.waitUntil(5_000) {
+                                keyboardVisible = compose.runOnUiThread {
+                                    ViewCompat.getRootWindowInsets(decor)?.isVisible(ime)
+                                }
+                                cancelDisplayed = cancel.isDisplayed()
+                                keyboardVisible == false && cancelDisplayed
+                            }
+                        } catch (timeout: ComposeTimeoutException) {
+                            throw AssertionError(
+                                "HDR Cancel was not ready after dismissing the exposure keyboard. " +
+                                    "Keyboard visible: $keyboardVisible. Cancel displayed: $cancelDisplayed.",
+                                timeout
+                            )
+                        }
+                        cancel.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                         val afterCancel = editor.awaitRegular { it.ownerId == reopened.ownerId && it.uri == reopened.uri }
                         assertEquals(reopened, afterCancel)
                     }

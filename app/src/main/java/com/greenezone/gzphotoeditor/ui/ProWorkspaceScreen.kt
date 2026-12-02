@@ -6142,8 +6142,9 @@ internal fun ProWorkspaceScreenContent(
             groupMaskView = ProEditableMaskView.COMPOSITE
         }
     }
-    val selectionForRefinement =
-        compoundSelection?.takeIf { it.operations.isNotEmpty() && !it.hasCoverageCombinations }
+    val selectionForRefinement = compoundSelection?.takeIf {
+        it.operations.isNotEmpty() && (!it.hasCoverageCombinations || it.canFeatherCoverage)
+    }
     val composedRefinementEpoch = refinementEpoch
     val nativeArtboardSize = ProMath.intendedCanvasSize(document)
     val authoredArtboard = nativeArtboardSize.takeIf { it.edge <= ProMath.MAX_EXPORT_EDGE }
@@ -7822,18 +7823,24 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         enabled = available,
                                         unavailable = if (target == null) "Select a shape on this artboard first." else null,
+                                        featherOnly = base?.hasCoverageCombinations == true,
                                         onChange = { request, spec ->
-                                            if (ownsRefinement(request) && refinementSpec != spec) {
+                                            if (ownsRefinement(request) && refinementSpec != spec &&
+                                                (base?.hasCoverageCombinations != true ||
+                                                    spec.kind == ProSelectionRefinementKind.FEATHER)) {
                                                 refinementPreview = null
                                                 refinementSpec = spec
                                             }
                                         },
                                         onPreview = { request, spec ->
                                             if (ownsRefinement(request) && refinementSpec == spec && base != null) {
-                                                val recipe = ProCompoundSelection(base.operations,
-                                                    ProAuthoredSelectionRefinement(request.artboard,
-                                                        ProAuthoredSelectionStep.valueOf(spec.kind.name), spec.radiusPx))
-                                                refinementPreview = ProRefinementPreview(request, spec, base, recipe)
+                                                val authored = ProAuthoredSelectionRefinement(request.artboard,
+                                                    ProAuthoredSelectionStep.valueOf(spec.kind.name), spec.radiusPx)
+                                                val recipe = if (base.hasCoverageCombinations) base.featherCoverage(authored)
+                                                    else ProCompoundSelection(base.operations, authored)
+                                                if (recipe != null) {
+                                                    refinementPreview = ProRefinementPreview(request, spec, base, recipe)
+                                                }
                                             }
                                         },
                                         onApply = { request, spec ->
@@ -7952,14 +7959,17 @@ internal fun ProWorkspaceScreenContent(
                                                 ) { Text("Invert selection") }
                                                 TextButton(
                                                     enabled = available && authoredArtboard != null &&
-                                                        active.layerId != null && !combined.hasCoverageCombinations,
+                                                        active.layerId != null && selectionForRefinement === combined,
                                                     onClick = {
                                                         if (ownsDocumentDeck() && compoundSelection === combined &&
-                                                            !combined.hasCoverageCombinations) {
+                                                            selectionForRefinement === combined) {
                                                             cancelGesture()
                                                             refinementEpoch++
                                                             refinementPreview = null
-                                                            refinementSpec = combined.refinement?.let {
+                                                            refinementSpec = if (combined.hasCoverageCombinations) {
+                                                                ProSelectionRefinementSpec(ProSelectionRefinementKind.FEATHER,
+                                                                    combined.terminalCoverageFeather?.radiusPx ?: 4)
+                                                            } else combined.refinement?.let {
                                                                 ProSelectionRefinementSpec(
                                                                     ProSelectionRefinementKind.valueOf(it.step.name), it.radiusPx)
                                                             } ?: ProSelectionRefinementSpec()

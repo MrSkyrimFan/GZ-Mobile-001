@@ -77,7 +77,8 @@ internal fun ProSelectionRefinementPanel(
     onChange: (ProSelectionRefinementTarget, ProSelectionRefinementSpec) -> Unit,
     onPreview: (ProSelectionRefinementTarget, ProSelectionRefinementSpec) -> Unit,
     onApply: (ProSelectionRefinementTarget, ProSelectionRefinementSpec) -> Unit,
-    onRevert: (ProSelectionRefinementTarget) -> Unit
+    onRevert: (ProSelectionRefinementTarget) -> Unit,
+    featherOnly: Boolean = false
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-selection-refinement-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -96,7 +97,8 @@ internal fun ProSelectionRefinementPanel(
             maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("pro-selection-refinement-target")
         )
         Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ProSelectionRefinementKind.entries.forEach { kind ->
+            val kinds = if (featherOnly) listOf(ProSelectionRefinementKind.FEATHER) else ProSelectionRefinementKind.entries
+            kinds.forEach { kind ->
                 RefinementChoice(kind, spec.kind == kind, available, Modifier.weight(1f)) {
                     if (kind != spec.kind) onChange(target, spec.copy(kind = kind))
                 }

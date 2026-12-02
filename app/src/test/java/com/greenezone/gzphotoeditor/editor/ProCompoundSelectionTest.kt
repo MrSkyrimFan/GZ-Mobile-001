@@ -194,6 +194,64 @@ class ProCompoundSelectionTest {
         assertEquals(6, projected(requireNotNull(intervening.invertStep()))[edge].toInt() and 255)
     }
 
+    @Test fun featherAfterSoftCompositionUsesTheCombinedNativeCoverage() {
+        val size = ProPixelSize(64, 64)
+        val authored = ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1)
+        val a = ProCompoundSelection(recipe(REPLACE to left).operations, authored)
+        val b = ProCompoundSelection(recipe(REPLACE to right).operations, authored)
+        val combined = requireNotNull(a.combineSaved(b, SUBTRACT))
+        val feathered = requireNotNull(combined.featherCoverage(authored))
+        val inverted = requireNotNull(feathered.invertStep())
+        val nested = requireNotNull(b.combineSaved(feathered, INTERSECT))
+        assertEquals(authored, feathered.terminalCoverageFeather)
+        assertEquals(combined, feathered.undoStep())
+        val edited = requireNotNull(feathered.featherCoverage(authored.copy(radiusPx = 2)))
+        assertEquals(combined, edited.undoStep())
+        assertEquals(2, edited.terminalCoverageFeather?.radiusPx)
+        assertNull(inverted.featherCoverage(authored))
+        assertTrue(nested.hasCoverageFeather)
+        assertEquals(2, nested.coverageDepth)
+
+        fun sample(selection: ProCompoundSelection, projection: ProSelectionProjection, tile: ProSelectionTile) =
+            ByteArray(tile.size).also { selection.coverageSampler(projection)(tile, it) {} }
+        fun tent(x: Int, y: Int, alpha: (Int, Int) -> Int): Int {
+            if (x !in 0 until 64 || y !in 0 until 64) return 0
+            var sum = 0
+            for (dy in -1..1) for (dx in -1..1) {
+                sum += (2 - kotlin.math.abs(dx)) * (2 - kotlin.math.abs(dy)) * alpha(x + dx, y + dy)
+            }
+            return (sum + 8) / 16
+        }
+        fun rightAt(x: Int, y: Int): Int =
+            tent(x, y) { px, py -> if (px in 32..63 && py in 0..63) 255 else 0 }
+        fun beforeAt(x: Int, y: Int): Int =
+            (tent(x, y) { px, py -> if (px in 0..31 && py in 0..63) 255 else 0 } - rightAt(x, y))
+                .coerceAtLeast(0)
+
+        val projection = ProSelectionProjection.canvas(64, 64)
+        val tile = ProSelectionTile(64, 64)
+        val before = sample(combined, projection, tile)
+        val after = sample(feathered, projection, tile)
+        val inverse = sample(inverted, projection, tile)
+        val nestedPixels = sample(nested, projection, tile)
+        for (y in 0 until 64) for (x in 0 until 64) {
+            val index = y * 64 + x
+            val expected = tent(x, y, ::beforeAt)
+            assertEquals("Original combination at ($x,$y)", beforeAt(x, y), before[index].toInt() and 255)
+            assertEquals("Post-composition Feather at ($x,$y)", expected, after[index].toInt() and 255)
+            assertEquals("Feather followed by Invert at ($x,$y)", 255 - expected, inverse[index].toInt() and 255)
+            assertEquals("Nested Feather operand at ($x,$y)", minOf(rightAt(x, y), expected),
+                nestedPixels[index].toInt() and 255)
+        }
+        assertEquals(listOf(255, 223, 127, 32, 0), (29..33).map { after[32 * 64 + it].toInt() and 255 })
+        // Half a translated output pixel covers the first authored column. Its refined edge 159
+        // contributes the rounded samples 89, 109, 129, 149, with four exterior samples at zero.
+        val shifted = ProSelectionProjection(.5, 0.0, 64.0, 0.0, 0.0, 64.0)
+        val boundary = ProSelectionTile(1, 1, 0, 32)
+        assertEquals(96, sample(combined, shifted, boundary).single().toInt() and 255)
+        assertEquals(60, sample(feathered, shifted, boundary).single().toInt() and 255)
+    }
+
     @Test fun emptyNegativeAndOutsideTilesHaveZeroCoverage() {
         assertEquals(0, pixel())
         assertEquals(0, pixel(SUBTRACT to square, INTERSECT to square))

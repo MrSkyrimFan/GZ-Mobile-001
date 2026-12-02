@@ -202,6 +202,134 @@ class AndroidGifVideoProjectRecoveryTest {
         }
     }
 
+    @Test fun verifiedRelinkRecoversTimelineFromARevokedLocatorAndKeepsNamedSource() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-root-relink-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val sourceRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(sourceRoot.isDirectory || sourceRoot.mkdirs())
+        val media = Files.createTempDirectory(sourceRoot.toPath(), "gif-root-relink-sources-").toFile()
+        val original = File(media, "original.gif")
+        val replacement = File(media, "replacement.gif")
+        fun uri(file: File) = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
+        val originalUri = uri(original)
+        val replacementUri = uri(replacement)
+        val mounted = mutableStateOf(false)
+        val epoch = mutableIntStateOf(0)
+        val displayed = mutableStateOf(GifDocument())
+        val name = "Remembered animation"
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.OpenDocument)
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(replacementUri))
+                }
+            }
+        }
+
+        fun remount() = rule.runOnIdle {
+            displayed.value = GifDocument()
+            epoch.intValue++
+        }
+
+        Closeable {
+            Closeable { check(folder.deleteRecursively()) }.use {
+                Closeable { check(media.deleteRecursively()) }.use {
+                    if (mounted.value) {
+                        rule.runOnIdle { mounted.value = false }
+                        rule.waitForIdle()
+                    }
+                }
+            }
+        }.use {
+            original.outputStream().use { output ->
+                GifEncoder.write(output, GifDocument(
+                    frames = colors.indices.map { "content://gz.example/relink/$it" }, delayMs = 350
+                )) { index ->
+                    Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+                }
+            }
+            val bytes = original.readBytes()
+            replacement.writeBytes(bytes)
+            val opened = VideoGifSource.document(activity, originalUri)
+            val digest = GifVideoFingerprint(NamedProjectIdentity.version(bytes), bytes.size.toLong())
+            val named = opened.copy(video = requireNotNull(opened.video).copy(fingerprint = digest))
+            assertTrue(GifStore.save(storage, name, named))
+            val stored = requireNotNull(GifStore.loadNamed(storage, name))
+
+            rule.setContent {
+                if (mounted.value) key(epoch.intValue) {
+                    val work = remember { mutableStateOf(GifDocument()) }
+                    val session = remember { mutableStateOf(GifWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides picker) {
+                        GifMakerScreenContent(work.value, {
+                            work.value = it
+                            displayed.value = it
+                        }, {}, {}, session.value, { session.value = it })
+                    }
+                }
+            }
+            rule.runOnIdle { mounted.value = true }
+            option("Open project…")
+            waitText(name)
+            tap(name)
+            waitText("Frame 1 of 3")
+            tap("Reverse")
+            rule.waitUntil(30_000) { recovery.read(storage).draft?.capture?.document?.video?.reverse == true }
+
+            assertTrue(original.delete())
+            val beforeRelink = requireNotNull(recovery.read(storage).draft).capture
+            option("Relink original media…")
+            waitText("Original source relinked. Timing and edits are kept.")
+            val newUri = replacementUri.toString()
+            rule.onNodeWithContentDescription("Scrub GIF frames")
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+            rule.waitUntil(30_000) {
+                recovery.read(storage).draft?.capture?.let {
+                    it.document.video?.uri == newUri && it.session.videoPosition == 1
+                } == true
+            }
+            val rebound = requireNotNull(recovery.read(storage).draft)
+            assertEquals(beforeRelink.session.history, rebound.capture.session.history)
+            assertEquals(stored.content, rebound.capture.session.identity?.savedDocument)
+            assertEquals(stored, GifStore.loadNamed(storage, name))
+            assertEquals(listOf(newUri), rebound.sources.keys.map { it.uri })
+            assertEquals(setOf(originalUri.toString()), rebound.capture.session.identity?.videoRelink?.replaced)
+
+            remount()
+            option("Recover GIF project…")
+            waitText("Frame 2 of 3")
+            rule.waitUntil(24_000) {
+                rule.onAllNodesWithContentDescription("GIF preview, frame 2").fetchSemanticsNodes().isNotEmpty()
+            }
+            val preview = rule.onNodeWithTag("gif-frame").captureToImage().asAndroidBitmap()
+            assertEquals(Color.GREEN, preview.getPixel(preview.width / 2, preview.height / 2))
+
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(false, displayed.value.video?.reverse)
+                assertEquals(newUri, displayed.value.video?.uri)
+            }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(true, displayed.value.video?.reverse)
+                assertEquals(newUri, displayed.value.video?.uri)
+            }
+            assertEquals(stored, GifStore.loadNamed(storage, name))
+            assertArrayEquals(bytes, replacement.readBytes())
+
+            remount()
+            replacement.writeBytes(bytes.copyOf().also { it[it.lastIndex] = 0 })
+            option("Recover GIF project…")
+            waitText("The recovery copy, a named project or an original source changed. Your GIF is still open.")
+            rule.runOnIdle { assertEquals(GifDocument(), displayed.value) }
+            assertEquals(stored, GifStore.loadNamed(storage, name))
+        }
+    }
+
     @Test fun heldAnimatedFrameSurvivesSplitReorderNamedReopenAndDecodedExport() {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-frame-hold-").toFile()
