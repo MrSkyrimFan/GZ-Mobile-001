@@ -1,0 +1,216 @@
+name: Recover the exact PR109 Android 15 lane after the emulator disconnected
+
+on:
+  push:
+    branches: ["diag/prevideo-909-exact-api35-shard0-offline"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 303b77d651a11df5a243218c1007cf86121feb73
+  EXPECTED_APPLICATION_TREE: c8059346b9b8293f8ab00679ecdd9e79edad6bd6
+
+jobs:
+  shards:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.api == 29 && 105 || 110 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [35]
+        shard: [0]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      PILOT_SHARD: ${{ matrix.shard }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+          run-id: 46856899375
+          github-token: ${{ github.token }}
+      - name: Verify the exact shared app and test APK bytes
+        run: |
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+          grep -Fx '58c2615304628f0a6decc8c63f6b0ce3cec7697e' pilot-input/pilot-checkout.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(printf '%s\n%s\n' 'c2f19039facc2859e4a47a2ebbc4991a850a49078c6dea87a4ef0a4bc269ae2f' '12e369f73a57e02d416d68b8d17dcd61a7079b34f51a90632471d2a1a08504e8')
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact assigned Android classes
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            timeout --signal=TERM --kill-after=20s 48m bash .github/scripts/android-shard-runner.sh
+            --classes "pilot-input/plan-$GZ_SHARD_API/shard-$PILOT_SHARD.classes"
+            --receipts pilot-receipts
+            --with-recovery "${{ matrix.shard == 0 && 'true' || 'false' }}"
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify the same assigned clean Android identities
+        run: |
+          python3 - <<'PY'
+          import json
+          import runpy
+          from pathlib import Path
+          inventory = runpy.run_path('.github/scripts/android-shard-inventory.py')
+          root = Path('pilot-receipts')
+          manifest = json.loads(Path('pilot-input/plan-35/manifest.json').read_text())
+          full, assigned = inventory['validate_plan'](manifest)
+          if len(full) != 909 or inventory['digest'](full) != 'e84fcfae5dfc088ba85078db841ad76976c5781dac6a445db1686df55fed811c':
+              raise SystemExit('Original exact app method plan did not match')
+          observed = inventory['read_reports'](root / 'ordinary', require_passed=True)
+          if set(observed) != set(assigned[0]):
+              raise SystemExit('Clean-host check did not execute the original exact shard methods')
+          for name in ('ordinary.exit-code.txt','ordinary.capture-exit-code.txt','ordinary.guest-exit-proof.txt'):
+              if (root / name).read_text().strip() != '0':
+                  raise SystemExit('Clean-host check lacks a normal terminal receipt: '+name)
+          if (root / 'api-level.txt').read_text().strip() != '35' or (root / 'heap.txt').read_text().strip() != '192m':
+              raise SystemExit('Clean-host runtime does not match original tier')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-api-${{ matrix.api }}-shard-${{ matrix.shard }}
+          path: pilot-receipts/
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-original-plan-and-sha
+          path: |
+            pilot-input/plan-29/manifest.json
+            pilot-input/plan-35/manifest.json
+            pilot-input/apks.sha256
+            pilot-input/application-tree.txt
+            pilot-input/pilot-checkout.txt
+          if-no-files-found: error
+
+  verify-union:
+    needs: [shards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    env:
+      SHARD_JOBS: ${{ needs.shards.result }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exact-original-plan-and-sha
+          path: pilot-input
+      - name: Wait for the other original exact shards to publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run watch 46856899375 --repo "$GITHUB_REPOSITORY" --interval 30
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pilot-api-*-shard-*
+          path: pilot-results
+          run-id: 46856899375
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: pilot-api-35-shard-0
+          path: replay-results
+      - name: Verify exact per-API ordinary unions and recovery receipts
+        run: |
+          mkdir -p pilot-verification
+          status=0
+          for api in 29 35; do
+            dirs=()
+            verify_args=()
+            if [[ "$api" == "29" ]]; then expected_heap=256m; else expected_heap=192m; fi
+            for shard in 0 1 2 3 4 5; do
+              dir="pilot-results/pilot-api-$api-shard-$shard"
+              if [[ "$api" == "35" && "$shard" == "0" ]]; then
+                dir="replay-results"
+                grep -Fx "$GITHUB_SHA" "$dir/checkout.txt" || status=1
+              else
+                cmp pilot-input/pilot-checkout.txt "$dir/checkout.txt" || status=1
+              fi
+              dirs+=("$dir")
+              verify_args+=("--shard$shard" "$dir/ordinary")
+              cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(cut -d ' ' -f 1 "$dir/apks.sha256") || status=1
+              cmp pilot-input/application-tree.txt "$dir/application-tree.txt" || status=1
+              grep -Fx "$api" "$dir/api-level.txt" || status=1
+              grep -Fxi "$expected_heap" "$dir/heap.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.exit-code.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.capture-exit-code.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.guest-exit-proof.txt" || status=1
+            done
+            python3 .github/scripts/android-shard-inventory.py verify \
+              --manifest "pilot-input/plan-$api/manifest.json" \
+              "${verify_args[@]}" \
+              --output "pilot-verification/api-$api.json" || status=1
+            first="${dirs[0]}"
+            recovery_reports=()
+            for phase in u1-native-process-seed u1-native-process-reopen \
+                r12-regular-process-standalone-seed r12-regular-process-standalone-reopen \
+                pro01-native-process-pro01-seed pro01-native-process-pro01-reopen; do
+              report="pilot-verification/api-$api-$phase.xml"
+              python3 .github/scripts/android-instrumentation-receipt.py \
+                --raw "$first/recovery/$phase.txt" --output "$report" || status=1
+              recovery_reports+=("$report")
+              for dir in "${dirs[@]:1}"; do
+                [[ ! -e "$dir/recovery/$phase.txt" ]] || status=1
+              done
+            done
+            python3 - "${recovery_reports[@]}" <<'PY' || status=1
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected = ("com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest", "verifyNativeRecovery")
+          for path in sys.argv[1:]:
+              suite = ET.parse(path).getroot()
+              cases = [(case.get("classname"), case.get("name")) for case in suite.iter("testcase")]
+              if cases != [expected] or any(suite.get(key) != "0" for key in ("errors", "failures", "skipped")):
+                  raise SystemExit(f"{path}: expected the exact successful external recovery method")
+          PY
+            grep -E '^external force-stop package=.+ before=[0-9]+ after=absent$' \
+              "$first/recovery/pro01-native-process-force-stop.txt" || status=1
+          done
+          [[ "$SHARD_JOBS" == "success" ]] || status=1
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pilot-exact-inventory-verification
+          path: pilot-verification/
+          if-no-files-found: error
