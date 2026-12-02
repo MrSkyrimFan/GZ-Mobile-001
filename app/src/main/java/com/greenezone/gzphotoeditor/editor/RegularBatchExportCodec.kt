@@ -44,6 +44,7 @@ internal object RegularBatchExportCodec {
     private const val BAYER_DNG_PNG16_VERSION = 8
     private const val DISPLAY_P3_INPUT_PNG16_VERSION = 9
     private const val MIXED_INPUT_PNG16_VERSION = 10
+    private const val NATIVE_TIFF16_VERSION = 11
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -74,17 +75,19 @@ internal object RegularBatchExportCodec {
         val hasCredit = snapshot.items.any { item -> item.outputs.any { it.plan.jpegCreditLine != null } }
         val hasDisplayP3 = snapshot.items.any { item -> item.outputs.any { it.plan.displayP3Png } }
         val firstSource = snapshot.items.first().source
-        val nativePng16 = firstSource.precisionFormat != null
+        val nativePrecision = firstSource.precisionFormat != null
+        val nativeTiff16 = snapshot.items.first().outputs.first().plan.nativeTiff16Profile != null
         val bayerDng = firstSource.bayerDng != null
         val p3Input = firstSource.png16DisplayP3 != null
         val mixedPng16Input = firstSource.precisionFormat == RegularPrecisionFormat.PNG16 &&
             snapshot.items.any { it.source.png16Profile != firstSource.png16Profile }
         val version = when {
+            nativeTiff16 -> NATIVE_TIFF16_VERSION
             mixedPng16Input -> MIXED_INPUT_PNG16_VERSION
             p3Input -> DISPLAY_P3_INPUT_PNG16_VERSION
             bayerDng -> BAYER_DNG_PNG16_VERSION
-            nativePng16 && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
-            nativePng16 -> NATIVE_PNG16_VERSION
+            nativePrecision && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
+            nativePrecision -> NATIVE_PNG16_VERSION
             hasDisplayP3 -> DISPLAY_P3_PNG_VERSION
             hasCredit -> JPEG_CREDIT_VERSION
             hasSizes -> STAGE_DIMENSIONS_VERSION
@@ -97,6 +100,9 @@ internal object RegularBatchExportCodec {
         out.text(snapshot.status.name)
         out.text(snapshot.rendering.name)
         val wireHasSizes = version >= STAGE_DIMENSIONS_VERSION
+        val wireHasInputProfile = version == MIXED_INPUT_PNG16_VERSION || nativeTiff16
+        val wireHasPngOutputProfile = version in DISPLAY_P3_INPUT_PNG16_VERSION..MIXED_INPUT_PNG16_VERSION ||
+            version == DISPLAY_P3_PNG_VERSION
         if (wireHasSizes) out.writeByte(if (names == null) 0 else 1)
         if (names != null) out.text(names.prefix)
         out.writeInt(snapshot.items.size)
@@ -118,8 +124,8 @@ internal object RegularBatchExportCodec {
             out.text(source.uri)
             out.sha(source.sha256)
             out.writeLong(source.byteLength)
-            if (nativePng16) {
-                if (mixedPng16Input) out.writeByte(if (source.png16DisplayP3 != null) 1 else 0)
+            if (nativePrecision) {
+                if (wireHasInputProfile) out.writeByte(if (source.png16DisplayP3 != null) 1 else 0)
                 val dimensions = requireNotNull(source.precisionIdentity())
                 out.writeInt(dimensions.width)
                 out.writeInt(dimensions.height)
@@ -128,8 +134,7 @@ internal object RegularBatchExportCodec {
             out.writeInt(item.outputs.size)
             for (output in item.outputs) {
                 checkActive()
-                out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION,
-                    version == DISPLAY_P3_PNG_VERSION || p3Input || mixedPng16Input)
+                out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, wireHasPngOutputProfile, nativeTiff16)
             }
         }
         checkActive()
@@ -154,13 +159,15 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..MIXED_INPUT_PNG16_VERSION) { "Unsupported batch journal." }
+        require(version in LEGACY_NAMES_VERSION..NATIVE_TIFF16_VERSION) { "Unsupported batch journal." }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val p3Input = version == DISPLAY_P3_INPUT_PNG16_VERSION
         val mixedPng16Input = version == MIXED_INPUT_PNG16_VERSION
+        val nativeTiff16 = version == NATIVE_TIFF16_VERSION
         val hasDisplayP3Flag = version == DISPLAY_P3_PNG_VERSION || p3Input || mixedPng16Input
-        val nativePng16 = version >= NATIVE_PNG16_VERSION
+        val nativePrecision = version >= NATIVE_PNG16_VERSION
+        val nativePng16 = nativePrecision && !nativeTiff16
         val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
         val bayerDng = version == BAYER_DNG_PNG16_VERSION
         val jobId = input.uuid()
@@ -189,13 +196,14 @@ internal object RegularBatchExportCodec {
             val sourceUri = input.uri()
             val sourceSha = input.sha()
             val sourceLength = input.readLong()
-            val sourceDisplayP3 = p3Input || (mixedPng16Input && input.readFlag("source Display P3 PNG16"))
+            val sourceDisplayP3 = p3Input || ((mixedPng16Input || nativeTiff16) &&
+                input.readFlag("source Display P3 PNG16"))
             val asset = when {
                 sourceDisplayP3 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                 bayerDng -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     bayerDng = RegularCatalog.BayerDng(input.readInt(), input.readInt()))
-                nativePng16 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                nativePrecision -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16Srgb = RegularCatalog.Png16Srgb(input.readInt(), input.readInt()))
                 else -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength)
             }
@@ -206,7 +214,7 @@ internal object RegularBatchExportCodec {
             val recipe = decodeText(encodedRecipe)
             val outputs = List(input.boundedInt(1, RegularBatchExport.MAX_OUTPUTS_PER_ITEM)) {
                 checkActive()
-                input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3)
+                input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3, nativeTiff16)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -239,7 +247,9 @@ internal object RegularBatchExportCodec {
         throw Malformed(error.message ?: "Invalid batch journal.", error)
     }
 
-    private fun DataOutputStream.output(output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean) {
+    private fun DataOutputStream.output(
+        output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean, nativeTiff16: Boolean
+    ) {
         val plan = output.plan
         uuid(plan.id)
         text(plan.stem)
@@ -256,6 +266,7 @@ internal object RegularBatchExportCodec {
             if (credit != null) text(credit)
         }
         if (hasDisplayP3) writeByte(if (plan.displayP3Png) 1 else 0)
+        if (nativeTiff16) text(requireNotNull(plan.nativeTiff16Profile).name)
         text(output.phase.name)
         writeByte(if (output.stage == null) 0 else 1)
         output.stage?.let {
@@ -294,7 +305,7 @@ internal object RegularBatchExportCodec {
 
     private fun DataInputStream.output(
         numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
-        nativePng16: Boolean, nativeDisplayP3: Boolean
+        nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -308,6 +319,7 @@ internal object RegularBatchExportCodec {
         )
         val credit = if (hasCredit && readFlag("JPEG credit")) text(MAX_JPEG_CREDIT_BYTES) else null
         val displayP3Png = nativeDisplayP3 || (hasDisplayP3 && readFlag("Display P3 PNG"))
+        val tiffProfile = if (nativeTiff16) enumeration<PrecisionTiff16.ColorSpace>() else null
         val phase = enumeration<Phase>()
         val stage = when (readUnsignedByte()) {
             0 -> null
@@ -329,7 +341,7 @@ internal object RegularBatchExportCodec {
             Publication(uuid(), target.destination, bytes())
         } else null
         val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
-        return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, nativePng16),
+        return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, nativePng16, tiffProfile),
             phase, stage, attempts, receipt, failure)
     }
 

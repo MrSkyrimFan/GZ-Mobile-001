@@ -1,5 +1,8 @@
 package com.greenezone.gzphotoeditor
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -241,6 +244,7 @@ class AndroidRegularNefRouteTest {
                 assertEquals(RegularPrecisionFormat.NIKON_D1H_NEF, reopened.precisionFormat)
                 assertEquals(identity, reopened.precision)
                 val journal = PendingExportJournal(fixture.storage.filesDir)
+                lateinit var pickingId: String
                 editor.openMountedPhotoOption("Export image…")
                 editor.deliverPngExport(destination) {
                     val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
@@ -250,19 +254,54 @@ class AndroidRegularNefRouteTest {
                     assertEquals(identity, request.precision)
                     assertEquals(reopened.document, request.edits)
                     assertArrayEquals(sentinel, fixture.read(destination))
-                }
-                compose.waitUntil(60_000) {
-                    compose.onAllNodesWithText("Saved 2000 × 1312 · 16-bit PNG", substring = true)
-                        .fetchSemanticsNodes().isNotEmpty()
+                    pickingId = pending.id
                 }
                 // The independent pinhole map fixes (999,653), pulls (1500,500) at (1492,503),
                 // and samples above the source at (0,0). RGB values come from the existing
                 // independent +0.50 EV witness for this exact original.
-                assertPixels(fixture.read(destination), listOf(
+                val mappedPixels = listOf(
                     Pixel(999, 653, intArrayOf(58240, 45336, 35021)),
                     Pixel(1492, 503, intArrayOf(65535, 64042, 58767)),
                     Pixel(0, 0, intArrayOf(0, 0, 0))
-                ))
+                )
+                try {
+                    compose.waitUntil(60_000) {
+                        compose.onAllNodesWithText("Saved 2000 × 1312 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty()
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val journalState = runCatching {
+                        journal.read(ExportWorkspace.PHOTO)?.let {
+                            "phase=${it.phase}, picker ID matches=${it.id == pickingId}"
+                        } ?: "cleared"
+                    }.getOrElse { "unreadable (${it.javaClass.simpleName})" }
+                    val destinationState = runCatching {
+                        val bytes = fixture.read(destination)
+                        when {
+                            bytes.contentEquals(sentinel) -> "original sentinel (${bytes.size} bytes)"
+                            bytes.isEmpty() -> "empty"
+                            else -> {
+                                val result = runCatching { assertPixels(bytes, mappedPixels) }
+                                if (result.isSuccess) "verified mapped 16-bit PNG (${bytes.size} bytes)"
+                                else "unverified output (${bytes.size} bytes, readback=${result.exceptionOrNull()?.javaClass?.simpleName})"
+                            }
+                        }
+                    }.getOrElse { "unreadable (${it.javaClass.simpleName})" }
+                    val notices = runCatching {
+                        compose.onAllNodes(
+                            hasText("export", substring = true, ignoreCase = true) or
+                                hasText("Saved ", substring = true) or hasText("Choose another destination"),
+                            useUnmergedTree = true
+                        ).fetchSemanticsNodes().flatMap {
+                            it.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                        }.map { it.text.take(140) }.distinct().take(6)
+                    }.getOrElse { listOf("unavailable (${it.javaClass.simpleName})") }
+                    timeout.addSuppressed(AssertionError(
+                        "D1H export at timeout: journal=$journalState, destination=$destinationState, notices=$notices"
+                    ))
+                    throw timeout
+                }
+                assertPixels(fixture.read(destination), mappedPixels)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             }

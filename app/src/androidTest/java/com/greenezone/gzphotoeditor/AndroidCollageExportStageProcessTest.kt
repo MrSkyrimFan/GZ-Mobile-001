@@ -42,7 +42,9 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
@@ -79,7 +81,18 @@ class AndroidCollageExportStageProcessTest {
                 CollageStore.encode(CollageDocument(listOf(CollagePhoto("content://collage-fixture/red"))))).encode()
             val initial = store.begin(ExportWorkspace.COLLAGE, "image/png", "Collage.png", frozen)
             val claimed = requireNotNull(store.claim(initial, FAILED_PROVIDER))
-            store.copying(claimed)
+            val stageStore = CollageExportStages(folder, store)
+            val expected = png(Color.RED)
+            val stage = stageStore.write(claimed, 32, 32, {}) {
+                it.write(expected)
+                true
+            }
+            val unconfirmed = ByteArrayOutputStream()
+            val failure = runCatching {
+                stageStore.publishToDestination(claimed, stage, { unconfirmed }, { null }, {})
+            }.exceptionOrNull()
+            assertTrue(failure is IOException && failure.message?.contains("could not be reopened") == true)
+            assertArrayEquals(expected, unconfirmed.toByteArray())
             val failed = requireNotNull(store.failed(claimed))
             assertEquals(PendingExportPhase.DESTINATION_UNCERTAIN, failed.phase)
             val retry = PendingExportJournal(folder).retry(failed)
@@ -90,6 +103,18 @@ class AndroidCollageExportStageProcessTest {
             assertEquals(listOf(FAILED_PROVIDER.toString()), retry.uncertainDestinations)
             assertEquals(retry, PendingExportJournal(folder).read(ExportWorkspace.COLLAGE))
             assertNull(store.claim(failed, FAILED_PROVIDER))
+            val retained = requireNotNull(stageStore.read(retry) {})
+            assertEquals(stage.sha256, retained.sha256)
+            assertArrayEquals(expected, retained.file.readBytes())
+
+            val confirmed = requireNotNull(store.claim(retry, Uri.parse("content://collage-fixture/confirmed")))
+            val received = ByteArrayOutputStream()
+            stageStore.publishToDestination(confirmed, retained, { received }, {
+                received.toByteArray().inputStream()
+            }, {})
+            assertArrayEquals(expected, received.toByteArray())
+            assertNull(store.read(ExportWorkspace.COLLAGE))
+            assertFalse(retained.file.exists())
         } finally {
             folder.deleteRecursively()
         }
@@ -335,7 +360,7 @@ class AndroidCollageExportStageProcessTest {
         val image = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
         return try {
             image.eraseColor(color)
-            java.io.ByteArrayOutputStream().use { stream ->
+            ByteArrayOutputStream().use { stream ->
                 check(image.compress(Bitmap.CompressFormat.PNG, 100, stream))
                 stream.toByteArray()
             }

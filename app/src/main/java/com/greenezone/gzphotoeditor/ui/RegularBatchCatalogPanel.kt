@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
@@ -60,20 +61,24 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class BatchFormatChoice(
-    val label: String, val formats: List<ImageExportFormat>, val nativePng16: Boolean = false
+    val label: String, val formats: List<ImageExportFormat>, val nativePng16: Boolean = false,
+    val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null
 ) {
     PNG("PNG", listOf(ImageExportFormat.PNG)),
     JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
     BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)),
     PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
-    PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true)
+    PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
+    TIFF16("16-bit sRGB TIFF", listOf(ImageExportFormat.TIFF), nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB),
+    TIFF16_P3("16-bit Display P3 TIFF", listOf(ImageExportFormat.TIFF),
+        nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
 }
 
 private sealed interface BatchFolderRequest {
     data class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
         val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean, val displayP3Png: Boolean,
-        val nativePng16: Boolean
+        val nativePng16: Boolean, val nativeTiff16Profile: PrecisionTiff16.ColorSpace?
     ) : BatchFolderRequest
     data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -113,10 +118,10 @@ internal fun RegularBatchCatalogPanel(
     val selectedShown = selectedItems.size
     val png16Count = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Profile != null }
     val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
-    val nativePng16 = format.nativePng16
+    val nativePrecision = format.nativePng16 || format.nativeTiff16Profile != null
     val compatible = when (format) {
         BatchFormatChoice.PNG16 -> png16Count == selectedShown || bayerCount == selectedShown
-        BatchFormatChoice.PNG16_P3 -> png16Count == selectedShown
+        BatchFormatChoice.PNG16_P3, BatchFormatChoice.TIFF16, BatchFormatChoice.TIFF16_P3 -> png16Count == selectedShown
         else -> png16Count == 0 && bayerCount == 0
     }
     var loading by remember { mutableStateOf(true) }
@@ -191,7 +196,7 @@ internal fun RegularBatchCatalogPanel(
                     val started = runner.startWithSettings(
                         catalogStore, request.items, uri, request.settings, request.numberedNames,
                         embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png,
-                        nativePng16 = request.nativePng16
+                        nativePng16 = request.nativePng16, nativeTiff16Profile = request.nativeTiff16Profile
                     )
                     report(started)
                     embedCatalogCredit = false
@@ -254,8 +259,9 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
-                        if (choice == BatchFormatChoice.PNG16 && png16Count + bayerCount == 0 && !nativePng16) continue
-                        if (choice == BatchFormatChoice.PNG16_P3 && png16Count == 0 && format != choice) continue
+                        if (choice == BatchFormatChoice.PNG16 && png16Count + bayerCount == 0 && !format.nativePng16) continue
+                        if ((choice == BatchFormatChoice.PNG16_P3 || choice.nativeTiff16Profile != null) &&
+                            png16Count == 0 && format != choice) continue
                         FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
                     }
                     if (ImageExportFormat.JPEG in format.formats) {
@@ -267,7 +273,7 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                     }
-                    if (!nativePng16 && ImageExportFormat.PNG in format.formats) {
+                    if (!nativePrecision && ImageExportFormat.PNG in format.formats) {
                         FilterChip(
                             selected = displayP3Png,
                             onClick = { displayP3Png = !displayP3Png },
@@ -279,7 +285,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = format.formats.map {
-                    ExportSettings(format = it, preset = if (nativePng16) SocialPreset.ORIGINAL
+                    ExportSettings(format = it, preset = if (nativePrecision) SocialPreset.ORIGINAL
                         else deliverySizes[it] ?: SocialPreset.ORIGINAL)
                 }
                 val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL }) "Original size"
@@ -310,7 +316,7 @@ internal fun RegularBatchCatalogPanel(
                         val label = if (numberedNames == null) "Naming · Catalog names" else "Naming · Numbered prefix"
                         Text(label)
                     }
-                    TextButton(onClick = { if (!busy) showSizes = true }, enabled = !busy && !nativePng16,
+                    TextButton(onClick = { if (!busy) showSizes = true }, enabled = !busy && !nativePrecision,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-output-sizes")) {
                         Text("Output sizes…")
                     }
@@ -319,8 +325,8 @@ internal fun RegularBatchCatalogPanel(
                     Text(when {
                         bayerCount > 0 && bayerCount != selectedShown -> "Select Bayer DNG photos separately for Batch export."
                         bayerCount > 0 -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
-                        nativePng16 -> "Select only 16-bit Catalog photos for this format."
-                        else -> "Choose a 16-bit PNG profile for native Catalog photos."
+                        nativePrecision -> "Select only 16-bit Catalog photos for this format."
+                        else -> "Choose a 16-bit output profile for native Catalog photos."
                     })
                 }
                 Button(
@@ -332,10 +338,10 @@ internal fun RegularBatchCatalogPanel(
                         if (targets.isNotEmpty() && !busy && compatible) {
                             folder = BatchFolderRequest.New(
                                 targets, outputSettings, numberedNames,
-                                embedCatalogCredit && !nativePng16 && ImageExportFormat.JPEG in format.formats,
+                                embedCatalogCredit && !nativePrecision && ImageExportFormat.JPEG in format.formats,
                                 format == BatchFormatChoice.PNG16_P3 ||
-                                    (displayP3Png && !nativePng16 && ImageExportFormat.PNG in format.formats),
-                                nativePng16
+                                    (displayP3Png && !nativePrecision && ImageExportFormat.PNG in format.formats),
+                                format.nativePng16, format.nativeTiff16Profile
                             )
                             chooseFolder.launch(null)
                         }
@@ -407,6 +413,8 @@ internal fun RegularBatchCatalogPanel(
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             output.plan.jpegCreditLine?.let { Text("Credit · $it", style = MaterialTheme.typography.bodySmall) }
                             val profileLabel = when {
+                                output.plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.DISPLAY_P3 -> BatchFormatChoice.TIFF16_P3.label
+                                output.plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.SRGB -> BatchFormatChoice.TIFF16.label
                                 output.plan.nativePng16 && output.plan.displayP3Png -> BatchFormatChoice.PNG16_P3.label
                                 output.plan.nativePng16 -> BatchFormatChoice.PNG16.label
                                 output.plan.displayP3Png -> "Display P3 PNG · 8-bit"

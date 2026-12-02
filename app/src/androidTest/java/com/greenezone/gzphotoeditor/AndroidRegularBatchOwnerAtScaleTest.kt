@@ -71,6 +71,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -955,10 +956,18 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun nativeCatalogBatchTiff16KeepsProfileAndFrozenPixelsThroughProtectedColdRetry() = runBlocking {
+        nativeCatalogBatchRefusalAndColdRetry(displayP3 = true, tiffOutput = true)
+    }
+
     private suspend fun nativeCatalogBatchRefusalAndColdRetry(
-        displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false
+        displayP3: Boolean, bayerDng: Boolean = false, p3Original: Boolean = false, tiffOutput: Boolean = false
     ) {
-        val profileLabel = if (displayP3) "16-bit Display P3 PNG" else "16-bit sRGB PNG"
+        val profileLabel = if (tiffOutput) "16-bit Display P3 TIFF"
+            else if (displayP3) "16-bit Display P3 PNG" else "16-bit sRGB PNG"
+        val tiffProfile = if (tiffOutput) PrecisionTiff16.ColorSpace.DISPLAY_P3 else null
+        val outputFormat = if (tiffOutput) ImageExportFormat.TIFF else ImageExportFormat.PNG
+        val outputMime = if (tiffOutput) "image/tiff" else "image/png"
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -982,7 +991,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val authority = context.packageName + ".hdrmerge"
                 val extension = if (bayerDng) "dng" else "png"
                 val sourceFile = File(folder, "sample.$extension").apply { writeBytes(originalBytes) }
-                val outputFile = File(folder, "new.png").apply { check(createNewFile()) }
+                val outputFile = File(folder, "new.${outputFormat.extension}").apply { check(createNewFile()) }
                 val sourceUri = FileProvider.getUriForFile(context, authority, sourceFile)
                 val alias = escapedFileProviderAlias(fixture.resolver, sourceUri)
                 val outputUri = FileProvider.getUriForFile(context, authority, outputFile)
@@ -1000,8 +1009,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
                         val tree = Uri.parse(plan.scopeUri)
                         requireScope(tree)
-                        check(plan.nativePng16 && plan.displayP3Png == (displayP3 && tree != conversionFolder) &&
-                            plan.mime == "image/png")
+                        check(plan.nativePng16 == !tiffOutput && plan.nativeTiff16Profile == tiffProfile &&
+                            plan.displayP3Png == (!tiffOutput && displayP3 && tree != conversionFolder) &&
+                            plan.mime == outputMime && plan.settings.format == outputFormat)
                         beforeCreate()
                         val target = when (tree) {
                             firstFolder -> alias
@@ -1047,7 +1057,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     tap("Select all shown")
                     compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
                     val precision = await(profileLabel)
-                    if (!precision.isDisplayed()) precision.performScrollTo()
+                    if (tiffOutput || !precision.isDisplayed()) precision.performScrollTo()
                     precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     if (bayerDng) compose.onNodeWithText("16-bit Display P3 PNG").assertDoesNotExist()
                     compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
@@ -1063,8 +1073,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val attempted = frozen.outputs.single()
                 assertEquals(recipe, frozen.document())
                 assertEquals(source, frozen.source)
-                assertTrue(attempted.plan.nativePng16)
-                assertEquals(displayP3, attempted.plan.displayP3Png)
+                assertEquals(!tiffOutput, attempted.plan.nativePng16)
+                assertEquals(tiffProfile, attempted.plan.nativeTiff16Profile)
+                assertEquals(!tiffOutput && displayP3, attempted.plan.displayP3Png)
                 assertEquals(Phase.UNCERTAIN, attempted.phase)
                 assertEquals(alias.toString(), requireNotNull(attempted.currentAttempt).destination.uri)
                 val stage = requireNotNull(attempted.stage)
@@ -1075,6 +1086,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 DataInputStream(journal.inputStream()).use { wire ->
                     assertEquals(0x475a424a, wire.readInt())
                     assertEquals(when {
+                        tiffOutput -> 11
                         p3Original -> 9
                         bayerDng -> 8
                         displayP3 -> 7
@@ -1159,6 +1171,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     val srgb = independentlyReadProfilePng16(delivered)
                     assertNativeP3InputFirstSample(srgb, intArrayOf(36133, 15062, 5154))
                     assertArrayEquals(output, fixture.read(outputUri))
+                } else if (tiffOutput) {
+                    assertNativeBatchTiff16Delivery(output)
                 } else assertNativeBatchPng16Delivery(output, displayP3, bayerDng)
                 assertArrayEquals(originalBytes, fixture.read(sourceUri))
             }
@@ -1196,6 +1210,61 @@ class AndroidRegularBatchOwnerAtScaleTest {
             png.chunk("IEND", byteArrayOf())
         }
     }.toByteArray()
+
+    private fun assertNativeBatchTiff16Delivery(bytes: ByteArray) {
+        val tiff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        fun short(at: Int) = tiff.getShort(at).toInt() and 0xffff
+        assertEquals(0x4949, short(0))
+        assertEquals(42, short(2))
+        val directory = tiff.getInt(4)
+        val count = short(directory)
+        val entries = (0 until count).associate { index ->
+            val at = directory + 2 + index * 12
+            short(at) to at
+        }
+        assertEquals(count, entries.size)
+        assertEquals(0, tiff.getInt(directory + 2 + count * 12))
+        fun entry(tag: Int) = requireNotNull(entries[tag])
+        fun scalar(tag: Int): Int {
+            val at = entry(tag)
+            assertEquals(1, tiff.getInt(at + 4))
+            return when (short(at + 2)) {
+                3 -> short(at + 8)
+                4 -> tiff.getInt(at + 8)
+                else -> error("Unexpected TIFF field type")
+            }
+        }
+        assertEquals(3, scalar(256))
+        assertEquals(2, scalar(257))
+        assertEquals(1, scalar(259)) // Uncompressed.
+        assertEquals(2, scalar(262)) // RGB.
+        assertEquals(4, scalar(277))
+        assertEquals(2, scalar(278))
+        assertEquals(1, scalar(284))
+        assertEquals(2, scalar(338)) // Straight alpha.
+        val depth = entry(258)
+        assertEquals(3, short(depth + 2))
+        assertEquals(4, tiff.getInt(depth + 4))
+        assertArrayEquals(intArrayOf(16, 16, 16, 16), IntArray(4) { short(tiff.getInt(depth + 8) + 2 * it) })
+        val icc = entry(34_675)
+        assertEquals(7, short(icc + 2))
+        assertEquals(588, tiff.getInt(icc + 4))
+        val start = tiff.getInt(icc + 8)
+        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
+            sha256(bytes.copyOfRange(start, start + 588)))
+        val strip = scalar(273)
+        assertEquals(48, scalar(279))
+        assertEquals(bytes.size, strip + 48)
+        // The same sRGB fixture and independent D65/IEC oracle as the managed PNG16 route.
+        val rgb = intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+        repeat(2) { row ->
+            val rgba = IntArray(12) { short(strip + row * 24 + it * 2) }
+            for (i in rgb.indices) {
+                assertEquals("Display P3 TIFF16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
+            }
+            assertArrayEquals(intArrayOf(0x8123, 0xffff, 0x1234), intArrayOf(rgba[3], rgba[7], rgba[11]))
+        }
+    }
 
     private fun assertNativeBatchPng16Delivery(bytes: ByteArray, displayP3: Boolean, bayerDng: Boolean) {
         val compressed = ByteArrayOutputStream()

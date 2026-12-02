@@ -1729,7 +1729,7 @@ class AndroidRegularCatalogRouteTest {
                         tap("Batch export…")
                         awaitText(when {
                             bayerDng -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
-                            else -> "Choose a 16-bit PNG profile for native Catalog photos."
+                            else -> "Choose a 16-bit output profile for native Catalog photos."
                         })
                         compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
                         if (bayerDng) {
