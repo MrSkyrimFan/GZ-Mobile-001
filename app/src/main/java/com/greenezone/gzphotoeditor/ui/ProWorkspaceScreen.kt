@@ -279,7 +279,9 @@ private data class ProRefinementPreview(
     val recipe: ProCompoundSelection
 )
 
-private data class ProCanvasSizeEdit(val document: ProDocument, val workId: Long, val revision: Long)
+private data class ProCanvasSizeEdit(
+    val document: ProDocument, val workId: Long, val revision: Long, val resample: Boolean = false
+)
 
 private const val SUBJECT_GUIDE_RADIUS = .035f
 
@@ -7348,6 +7350,16 @@ internal fun ProWorkspaceScreenContent(
                                         Text("Canvas extent · ${size.width} × ${size.height}")
                                     }
                                 }
+                                if (ProImageSize.canDownsample(document, exportPixelBudget)) {
+                                    val size = requireNotNull(document.canvasSize)
+                                    TextButton(onClick = {
+                                        if (ownsDocumentDeck()) canvasSizeEdit =
+                                            ProCanvasSizeEdit(document, saveTarget.workId, contentRevision, resample = true)
+                                    }, enabled = available, modifier = Modifier.heightIn(min = 48.dp)
+                                        .testTag("pro-image-size")) {
+                                        Text("Image size · ${size.width} × ${size.height}")
+                                    }
+                                }
                             }
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
                                 if (activeGroup != null && section == ProSection.MASK) {
@@ -9238,13 +9250,18 @@ internal fun ProWorkspaceScreenContent(
         val blank = ProMath.sizedBlankCanvas(edit.document)
         ProCanvasSizeDialog(
             size = requireNotNull(edit.document.canvasSize),
-            detail = if (blank) null else
-                "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.",
+            detail = when {
+                edit.resample -> "Downsample the full photo composition for export. Pro keeps its proportions and originals."
+                blank -> null
+                else -> "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges."
+            },
+            resample = edit.resample,
             onDismiss = { if (canvasSizeEdit === edit) canvasSizeEdit = null },
             onApply = applySize@{ size ->
                 if (canvasSizeEdit !== edit || section != ProSection.CANVAS || latestDocument !== edit.document ||
                     edit.workId != saveTarget.workId || edit.revision != contentRevision || !canEditDocument()) {
-                    return@applySize "The canvas changed. Reopen Canvas size to try again."
+                    return@applySize if (edit.resample) "The project changed. Reopen Image size to try again."
+                    else "The canvas changed. Reopen Canvas size to try again."
                 }
                 if (blank) {
                     canvasSizeEdit = null
@@ -9254,14 +9271,19 @@ internal fun ProWorkspaceScreenContent(
                     }
                     return@applySize null
                 }
-                when (val change = ProCanvasExtent.resizePhotos(edit.document, size, exportPixelBudget)) {
+                val change = if (edit.resample) ProImageSize.downsample(edit.document, size, exportPixelBudget)
+                    else ProCanvasExtent.resizePhotos(edit.document, size, exportPixelBudget)
+                when (change) {
                     is ProCanvasExtentChange.Declined -> change.reason
                     ProCanvasExtentChange.Unchanged -> {
                         canvasSizeEdit = null
                         null
                     }
                     is ProCanvasExtentChange.Changed -> {
-                        if (!commit(change.document)) return@applySize "Could not change the canvas size."
+                        if (!commit(change.document)) {
+                            return@applySize if (edit.resample) "Could not change the image size."
+                            else "Could not change the canvas size."
+                        }
                         canvasSizeEdit = null
                         null
                     }
