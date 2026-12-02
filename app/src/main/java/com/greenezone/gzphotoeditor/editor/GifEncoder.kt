@@ -176,6 +176,7 @@ object GifEncoder {
                             color = timedCaption.tone.color))), w, h, cancel)
                     GifTimedOverlayKind.COLOR_BAR -> drawTimedBar(canvas, w, h, timedCaption, cancel)
                 }
+                timedCaption.colorBarAboveText?.let { drawTimedBar(canvas, w, h, it, cancel) }
             }
             return target
         } catch (failed: Throwable) {

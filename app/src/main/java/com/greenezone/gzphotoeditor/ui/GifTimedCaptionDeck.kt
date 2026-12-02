@@ -52,7 +52,8 @@ private data class GifCaptionDraft(
     val end: String,
     val placement: GifCaptionPlacement,
     val keys: List<GifCaptionKeyDraft> = emptyList(),
-    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT
+    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
+    val aboveCaption: Boolean = false
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -96,7 +97,7 @@ internal fun GifTimedCaptionDeck(
                     item.appearanceKeys?.items.orEmpty().map { appearance ->
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
                             appearance.placement, appearance.tone)
-                    }, item.kind)
+                    }, item.kind, item.aboveCaption)
             }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
         }
         item.appearanceKeys?.items?.takeIf { it.isNotEmpty() }?.let { appearances ->
@@ -123,18 +124,23 @@ internal fun GifTimedCaptionDeck(
     }
     val cue = runCatching {
         GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
-            current.placement, keys.getOrThrow(), current.kind)
+            current.placement, keys.getOrThrow(), current.kind, current.aboveCaption)
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
+    val removing = items.any { it.id == current.id }
     val next = cue?.let { authored ->
         runCatching {
-            GifTimedCaptions((items.filterNot { it.id == authored.id } + authored).sortedBy { it.start })
+            val updated = if (removing) items.map { if (it.id == authored.id) authored else it }
+                else items + authored
+            GifTimedCaptions(updated.sortedBy { it.start })
         }.getOrNull()
     }
-    val removing = items.any { it.id == current.id }
+    val overlapsCaption = isBar && start != null && end != null && items.any { item ->
+        item.kind == GifTimedOverlayKind.TEXT && maxOf(start, item.start) < minOf(end, item.end, duration)
+    }
     AlertDialog(
         onDismissRequest = { draft = null },
         title = { Text(when {
@@ -173,6 +179,18 @@ internal fun GifTimedCaptionDeck(
                 }
                 GifCaptionPlacementPicker(current.placement, enabled) {
                     draft = current.copy(placement = it)
+                }
+                if (isBar && removing && (overlapsCaption || current.aboveCaption)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (above in listOf(false, true)) {
+                            FilterChip(selected = current.aboveCaption == above, enabled = enabled,
+                                onClick = {
+                                    val live = draft
+                                    if (live?.id == current.id) draft = live.copy(aboveCaption = above)
+                                },
+                                label = { Text(if (above) "In front of captions" else "Behind captions") })
+                        }
+                    }
                 }
                 for ((index, appearance) in current.keys.withIndex()) key(appearance.id) {
                     Text("Appearance key ${index + 1}", style = MaterialTheme.typography.titleSmall)

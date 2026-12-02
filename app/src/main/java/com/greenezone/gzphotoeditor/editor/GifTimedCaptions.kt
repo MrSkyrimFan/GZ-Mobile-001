@@ -43,10 +43,12 @@ data class GifTimedCaption(
     val end: Long,
     val placement: GifCaptionPlacement = GifCaptionPlacement.BOTTOM,
     val appearanceKeys: GifCaptionAppearanceKeys? = null,
-    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT
+    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
+    val aboveCaption: Boolean = false
 ) {
     init {
         require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
+        require(!aboveCaption || kind == GifTimedOverlayKind.COLOR_BAR)
         when (kind) {
             GifTimedOverlayKind.TEXT -> require(text.length in 1..MAX_TEXT && text == text.trim() &&
                 text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
@@ -90,18 +92,20 @@ internal data class GifCaptionPresentation(
     val caption: GifTimedCaption,
     val placement: GifCaptionPlacement = caption.placement,
     val tone: GifCaptionTone = GifCaptionTone.WHITE,
-    val colorBarUnderText: GifCaptionPresentation? = null
+    val colorBar: GifCaptionPresentation? = null
 ) {
     init {
-        require(colorBarUnderText == null || (caption.kind == GifTimedOverlayKind.TEXT &&
-            colorBarUnderText.caption.kind == GifTimedOverlayKind.COLOR_BAR &&
-            colorBarUnderText.colorBarUnderText == null))
+        require(colorBar == null || (caption.kind == GifTimedOverlayKind.TEXT &&
+            colorBar.caption.kind == GifTimedOverlayKind.COLOR_BAR && colorBar.colorBar == null))
     }
 
-    fun hasCue(id: String): Boolean = caption.id == id || colorBarUnderText?.caption?.id == id
+    val colorBarUnderText: GifCaptionPresentation? get() = colorBar?.takeUnless { it.caption.aboveCaption }
+    val colorBarAboveText: GifCaptionPresentation? get() = colorBar?.takeIf { it.caption.aboveCaption }
+
+    fun hasCue(id: String): Boolean = caption.id == id || colorBar?.caption?.id == id
 
     fun hasAppearance(expected: GifCaptionPresentation): Boolean =
-        copy(colorBarUnderText = null) == expected || colorBarUnderText == expected
+        copy(colorBar = null) == expected || colorBar == expected
 }
 
 /**
@@ -153,7 +157,7 @@ internal class GifCaptionSchedule(
                 GifTimedOverlayKind.COLOR_BAR -> activeBar = requested.appearance
             }
             if (last?.at == effective) accumulated.removeAt(accumulated.lastIndex)
-            accumulated.add(Event(effective, activeText?.copy(colorBarUnderText = activeBar) ?: activeBar))
+            accumulated.add(Event(effective, activeText?.copy(colorBar = activeBar) ?: activeBar))
             accumulated
         }
     }
