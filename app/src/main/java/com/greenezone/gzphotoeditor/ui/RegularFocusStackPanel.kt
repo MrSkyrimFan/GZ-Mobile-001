@@ -833,9 +833,16 @@ private fun FocusRegionRevisionDialog(
                         modifier = Modifier.testTag("regular-focus-region-revision-slot-${draft.id}"))
                 }
             }
-            key(selected.id) {
+            val displayedDrafts = drafts
+            val displayedPreview = preview
+            key(selected.id, displayedDrafts, displayedPreview?.staged, working) {
+                val priorityScope = rememberCoroutineScope()
                 TextButton(
-                    onClick = { prioritize(selected) }, enabled = canPrioritize(selected),
+                    onClick = {
+                        if (priorityScope.isActive && drafts === displayedDrafts && preview === displayedPreview) {
+                            prioritize(selected)
+                        }
+                    }, enabled = canPrioritize(selected),
                     modifier = Modifier.testTag("regular-focus-region-revision-priority")
                 ) { Text("Give region priority") }
             }

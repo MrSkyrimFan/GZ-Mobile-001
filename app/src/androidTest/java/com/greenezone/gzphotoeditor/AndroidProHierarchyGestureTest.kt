@@ -1068,7 +1068,8 @@ class AndroidProHierarchyGestureTest {
         assertEquals(source.savedSelections, applied.document.savedSelections)
         val clipped = exportPng(work, owned, chooseFormat = false)
         assertEquals(128, Color.alpha(clipped[32 * 64 + 16]))
-        assertEquals(64, Color.alpha(clipped[32 * 64 + 48]))
+        // The fixed mask leaves 127 coverage. Canvas applies the group's half alpha in premultiplied space.
+        assertEquals(63, Color.alpha(clipped[32 * 64 + 48]))
         assertEquals(255, Color.blue(clipped[32 * 64 + 48]))
         rule.onNodeWithContentDescription("Undo", substring = false)
             .assertIsEnabled().performTouchInput { click(center) }
