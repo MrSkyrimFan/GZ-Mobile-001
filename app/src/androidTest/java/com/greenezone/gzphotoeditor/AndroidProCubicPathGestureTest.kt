@@ -526,17 +526,21 @@ class AndroidProCubicPathGestureTest {
         assertEquals(92, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
         assertEquals(sourceNative, ProStore.encode(requireNotNull(ProStore.loadNamed(work.context, sourceName)).content.document))
 
-        rule.runOnIdle {
-            work.document.value = ProDocument()
-            work.session.value = ProWorkspaceSession()
-            work.generation.intValue++
+        fun reopen(document: ProDocument, project: NamedProjectRef) {
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            waitText(project.name)
+            text(project.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == document && work.session.value.saveTarget.savedRef == project
+            }
         }
-        waitText("Open a photo or create a canvas from Options.")
-        option("Open project…")
-        text(work.name, scroll = true)
-        rule.waitUntil(15_000) {
-            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
-        }
+        reopen(authored.document, saved.project)
         assertArrayEquals(png, export(work, owned, chooseFormat = true))
         rule.openProTool("Shapes")
         val reopened = snapshot(work)
@@ -546,6 +550,68 @@ class AndroidProCubicPathGestureTest {
         tag("pro-cubic-stroke-cancel")
         assertEquals(reopened.document, snapshot(work).document)
         assertEquals(reopened.session.history, snapshot(work).session.history)
+
+        tag("pro-cubic-difference-clear")
+        val separate = snapshot(work)
+        assertCheckpoint(reopened, separate)
+        assertNull(separate.path.booleanOperation)
+        assertEquals(listOf(outer, extended), separate.path.contours)
+        assertEquals(expected.style, separate.path.style)
+
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-vertical")
+        tag("pro-gradient-end")
+        tag("pro-gradient-color")
+        text("Mix color", scroll = true)
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("0000FF")
+        text("Use color")
+        tag("pro-gradient-apply")
+        val styled = snapshot(work)
+        assertCheckpoint(separate, styled)
+        val style = expected.style.copy(fillArgb = null, gradientFill = ProBackdropGradient(Color.RED, Color.BLUE, 90))
+        assertEquals(separate.path.withStyle(style), styled.path)
+
+        tag("pro-cubic-difference-open")
+        tag("pro-cubic-boolean-intersect")
+        assertEquals(styled.document, snapshot(work).document)
+        assertEquals(styled.session.history, snapshot(work).session.history)
+        tag("pro-cubic-difference-apply")
+        val intersection = snapshot(work)
+        assertCheckpoint(styled, intersection)
+        val operation = ProCubicBoolean(ProCubicBooleanKind.INTERSECT, outer.id, extended.id)
+        val result = ProCubicPath(path.id, path.layerId, path.referenceSize, listOf(outer, extended), style, operation)
+        assertEquals(styled.document.copy(layers = listOf(styled.layer.copy(cubicPath = result))), intersection.document)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == styled.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == intersection.document }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val updated = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(saved.project.id, updated.project.id)
+        assertNotEquals(saved.project.version, updated.project.version)
+        assertEquals(intersection.document, updated.content.document)
+        assertEquals(92, JSONObject(ProStore.encode(updated.content.document)).getInt("version"))
+        assertEquals(sourceNative, ProStore.encode(requireNotNull(ProStore.loadNamed(work.context, sourceName)).content.document))
+        reopen(intersection.document, updated.project)
+
+        // At native scale the rectangles overlap at x=48..112, y=48..80. The vertical
+        // ramp spans just those 32 pixels. The green stroke is centered on that boundary.
+        val overlap = export(work, owned, chooseFormat = true)
+        for ((y, red, blue) in listOf(Triple(52, 219, 36), Triple(64, 124, 131), Triple(76, 28, 227))) {
+            val actual = overlap[y * EDGE + 72]
+            assertEquals(255, Color.alpha(actual))
+            assertTrue("Intersection red at y=$y", kotlin.math.abs(Color.red(actual) - red) <= 2)
+            assertEquals(0, Color.green(actual))
+            assertTrue("Intersection blue at y=$y", kotlin.math.abs(Color.blue(actual) - blue) <= 2)
+        }
+        assertEquals(0, overlap[64 * EDGE + 32])
+        assertEquals(0, overlap[64 * EDGE + 116])
+        assertEquals(0, overlap[28 * EDGE + 72])
+        val overlapEdge = (52..108).map { x -> overlap[47 * EDGE + x] }
+        assertTrue("Green dashes on the intersection", overlapEdge.count { it == Color.GREEN } >= 20)
+        assertTrue("Transparent gaps on the intersection", overlapEdge.count { it == 0 } >= 10)
     }
 
     @Test fun subtractingTwoRectanglesMakesAnEditableHoleAndKeepsUnrelatedLayers() = withWork { work, owned ->
@@ -935,6 +1001,132 @@ class AndroidProCubicPathGestureTest {
         assertEquals(node.anchor.y + .06, revised.contours.last().nodes[1].anchor.y, .03)
         assertEquals(initial, ProStore.loadNamed(work.context, sourceName)?.content?.document)
         assertEquals(applied.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+        val addBefore = snapshot(work)
+        fun captureAdd(): () -> Boolean {
+            lateinit var action: () -> Boolean
+            rule.onNodeWithTag("pro-cubic-difference-add").performSemanticsAction(SemanticsActions.OnClick) {
+                action = it
+            }
+            return action
+        }
+        fun assertAddWasIgnored() {
+            rule.onNodeWithTag("pro-cubic-difference-apply").assertDoesNotExist()
+            assertEquals(addBefore.session.history, snapshot(work).session.history)
+            assertEquals(addBefore.document, snapshot(work).document)
+        }
+        val styleCoveredAdd = captureAdd()
+        tag("pro-cubic-stroke-style")
+        rule.runOnIdle { styleCoveredAdd() }
+        tag("pro-cubic-stroke-cancel")
+        assertAddWasIgnored()
+        val exportCoveredAdd = captureAdd()
+        option("Export image…")
+        val closeExport = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+        closeExport.assertIsDisplayed()
+        rule.runOnIdle { exportCoveredAdd() }
+        closeExport.performTouchInput { click(center) }
+        assertAddWasIgnored()
+        val cancelledAdd = captureAdd()
+        tag("pro-cubic-difference-add")
+        rule.onNodeWithTag("pro-cubic-boolean-union").assertIsSelected()
+        tag("pro-cubic-difference-cancel")
+        rule.runOnIdle { cancelledAdd() }
+        assertAddWasIgnored()
+        tag("pro-cubic-difference-add")
+        tag("pro-cubic-difference-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath?.contours?.size == 3 }
+        val addedState = snapshot(work)
+        assertCheckpoint(addBefore, addedState)
+        val addedPath = requireNotNull(addedState.document.layers.last().cubicPath)
+        assertEquals(union.contours, addedPath.contours.take(2))
+        assertEquals(union.booleanOperation, addedPath.booleanOperation)
+        assertTrue(addedPath.contours.last().closed)
+        assertEquals(4, addedPath.contours.last().nodes.size)
+        assertEquals(96, JSONObject(ProStore.encode(addedState.document)).getInt("version"))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+
+        fun rectangle(number: Int, left: Int, top: Int, right: Int, bottom: Int): ProCubicContour =
+            ProCubicContour(id(number), true, listOf(left to top, right to top, right to bottom, left to bottom)
+                .mapIndexed { index, (x, y) -> ProCubicNode(id(number + index + 1), point(x / EDGE.toDouble(), y / EDGE.toDouble())) })
+        val contours = listOf(rectangle(30, 16, 24, 64, 64), rectangle(40, 48, 16, 96, 56), rectangle(50, 40, 48, 88, 96))
+        val three = ProCubicPath(path.id, path.layerId, size, contours, ProVectorStyle(fillArgb = Color.RED))
+        val originalThree = initial.copy(layers = listOf(bystander, target.copy(cubicPath = three)))
+        val threeSource = "Three source outlines"
+        assertTrue(ProStore.save(work.context, threeSource, originalThree))
+        option("Open project…")
+        text(threeSource, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == originalThree && work.session.value.saveTarget.savedRef?.name == threeSource
+        }
+        selectPath()
+        val beforeThree = snapshot(work)
+        stageUnion()
+        tag("pro-cubic-difference-apply")
+        rule.waitUntil(15_000) {
+            work.document.value.layers[1].cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.UNION
+        }
+        val united = snapshot(work)
+        assertCheckpoint(beforeThree, united)
+        val unitedPath = requireNotNull(united.document.layers.last().cubicPath)
+        assertEquals(contours, unitedPath.contours)
+        assertEquals(three.style, unitedPath.style)
+        assertEquals(bystander, united.document.layers.first())
+        assertEquals(96, JSONObject(ProStore.encode(united.document)).getInt("version"))
+        // The centered layer maps each path-local pixel p to artboard pixel 22.4 + 0.65p.
+        val onlyOne = listOf(38 to 48, 77 to 42, 69 to 74)
+        val common = 59 to 56
+        val unionPixels = export(work, owned, chooseFormat = false)
+        for ((x, y) in onlyOne + common) assertEquals(Color.RED, unionPixels[y * EDGE + x])
+        assertEquals(0, unionPixels[90 * EDGE + 110])
+
+        tag("pro-cubic-difference-open")
+        tag("pro-cubic-boolean-intersect")
+        tag("pro-cubic-difference-apply")
+        rule.waitUntil(15_000) {
+            work.document.value.layers.last().cubicPath?.booleanOperation?.kind == ProCubicBooleanKind.INTERSECT
+        }
+        val intersection = snapshot(work)
+        assertCheckpoint(united, intersection)
+        assertEquals(contours, intersection.document.layers.last().cubicPath?.contours)
+        val intersectedPixels = export(work, owned, chooseFormat = false)
+        assertEquals(Color.RED, intersectedPixels[common.second * EDGE + common.first])
+        for ((x, y) in onlyOne) assertEquals(0, intersectedPixels[y * EDGE + x])
+        assertEquals(Color.BLUE, intersectedPixels[16 * EDGE + 16])
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == united.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == intersection.document }
+
+        val resultName = "Three outline result"
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == resultName }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, resultName))
+        assertEquals(intersection.document, saved.content.document)
+        val multiWire = JSONObject(ProStore.encode(saved.content.document))
+        assertEquals(96, multiWire.getInt("version"))
+        val vector = multiWire.getJSONArray("layers").getJSONObject(1).getJSONObject("cubicPath")
+        assertEquals(8, vector.getInt("version"))
+        assertNull(ProStore.decode(JSONObject(multiWire.toString()).put("version", 92).toString()))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(resultName, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == intersection.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(intersectedPixels, export(work, owned, chooseFormat = true))
+        assertEquals(originalThree, ProStore.loadNamed(work.context, threeSource)?.content?.document)
     }
 
     @Test fun intersectingDisjointCubicOutlinesReopensAsAStillEditableTransparentLayer() =

@@ -42,6 +42,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 private data class PreviewFrame(val index: Int, val bitmap: Bitmap)
 
+// Recovery tests can hold a decoded still before it is installed without replacing the reader.
+internal val LocalGifPausedFramePresentationGate = staticCompositionLocalOf<(suspend (Int) -> Unit)?> { null }
+
 @Composable
 internal fun GifFramePreview(
     document: GifDocument,
@@ -65,6 +68,7 @@ internal fun GifFramePreview(
     val captionPlan = remember(document) { document.captionSchedule() }
     val reportFrame by rememberUpdatedState(onPlaybackFrame)
     val reportPausedFrame by rememberUpdatedState(onPausedFrameSettled)
+    val beforePausedPresentation = LocalGifPausedFramePresentationGate.current
     val reportEnd by rememberUpdatedState(onEnd)
     val reportError by rememberUpdatedState(onError)
     val cache = remember(document) {
@@ -297,6 +301,7 @@ internal fun GifFramePreview(
                                     }
                                 },
                                 onFrame = { request, frame ->
+                                    beforePausedPresentation?.invoke(frame.index)
                                     withContext(Dispatchers.Main.immediate) {
                                         if (requestedFrame == request && activeGeneration.get() == generation) {
                                             shown = frame

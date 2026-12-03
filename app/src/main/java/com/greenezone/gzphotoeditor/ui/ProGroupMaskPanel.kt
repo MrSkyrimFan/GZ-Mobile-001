@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -33,13 +36,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
+
+private class GroupMaskPositionRequest(val mask: ProGroupMask, val ownsForeground: () -> Boolean)
 
 /** Inline group-mask controls. The workspace deck owns vertical scrolling and all writes. */
 @Composable
@@ -55,6 +62,8 @@ internal fun ProGroupMaskPanel(
     enabled: Boolean,
     onCreateRevealed: () -> Unit,
     onApplySelection: (String) -> Unit,
+    ownsBasePosition: () -> Boolean,
+    onSetBasePosition: (ProGroupMask, Int, Int) -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onInvert: () -> Unit,
     onDensityChange: (Int) -> Unit,
@@ -72,12 +81,20 @@ internal fun ProGroupMaskPanel(
 ) {
     val current = mask?.takeIf { it.groupId == groupId }
     val available = enabled && (mask == null || current != null)
-    var pickingSelection by remember(groupId) { mutableStateOf(false) }
+    var selectionPicker by remember(groupId) { mutableStateOf<Any?>(null) }
+    val visibleSelectionPicker = selectionPicker
+    val canChooseSelection by rememberUpdatedState(available)
+    val liveSavedSelections by rememberUpdatedState(savedSelections.channels)
     var photoRangePicker by remember(groupId) { mutableStateOf<Any?>(null) }
     val visiblePhotoRangePicker = photoRangePicker
     val livePhotoRanges by rememberUpdatedState(photoRanges)
     val canChoosePhotoRange by rememberUpdatedState(available && !painting && !copyingPhotoRange)
     val channels = savedSelections.channels
+    var positionRequest by remember(groupId) { mutableStateOf<GroupMaskPositionRequest?>(null) }
+    val liveMask by rememberUpdatedState(current)
+    val canPosition by rememberUpdatedState(
+        available && !painting && !copyingPhotoRange && current?.pixelBase != null && ownsBasePosition()
+    )
 
     Column(
         Modifier.fillMaxWidth().testTag("pro-group-mask-panel").padding(horizontal = 12.dp, vertical = 4.dp),
@@ -163,11 +180,14 @@ internal fun ProGroupMaskPanel(
                 }
             }
             if (channels.isNotEmpty()) {
-                TextButton(onClick = { pickingSelection = !pickingSelection }, enabled = available,
-                    modifier = maskAction("channels").semantics {
-                        stateDescription = if (pickingSelection) "Expanded" else "Collapsed"
-                    }) {
-                    Text(if (pickingSelection) "Hide saved selections" else "Use saved selection")
+                TextButton(onClick = {
+                    if (canChooseSelection && selectionPicker === visibleSelectionPicker) {
+                        selectionPicker = if (visibleSelectionPicker == null) Any() else null
+                    }
+                }, enabled = available, modifier = maskAction("channels").semantics {
+                    stateDescription = if (visibleSelectionPicker != null) "Expanded" else "Collapsed"
+                }) {
+                    Text(if (visibleSelectionPicker != null) "Hide saved selections" else "Use saved selection")
                 }
             }
         }
@@ -213,13 +233,21 @@ internal fun ProGroupMaskPanel(
 
         if (current?.enabled == true) GroupMaskViews(view, canInspect, onView)
 
-        if (pickingSelection && channels.isNotEmpty()) {
+        if (visibleSelectionPicker != null && channels.isNotEmpty()) {
+            DisposableEffect(visibleSelectionPicker) {
+                onDispose {
+                    if (selectionPicker === visibleSelectionPicker) selectionPicker = null
+                }
+            }
             Column(Modifier.fillMaxWidth().testTag("pro-group-mask-channel-list")) {
                 for (channel in channels) key(channel.id) {
                     TextButton(
                         onClick = {
-                            onApplySelection(channel.id)
-                            pickingSelection = false
+                            if (canChooseSelection && selectionPicker === visibleSelectionPicker &&
+                                channel in liveSavedSelections) {
+                                selectionPicker = null
+                                onApplySelection(channel.id)
+                            }
                         },
                         enabled = available,
                         modifier = Modifier.fillMaxWidth().then(maskAction("channel-${channel.id}"))
@@ -232,6 +260,25 @@ internal fun ProGroupMaskPanel(
         }
 
         if (current != null) {
+            if (current.pixelBase != null) key(current, ownsBasePosition, canPosition) {
+                val mounted = remember { AtomicBoolean(true) }
+                DisposableEffect(mounted) {
+                    onDispose {
+                        mounted.set(false)
+                        if (positionRequest?.ownsForeground === ownsBasePosition) positionRequest = null
+                    }
+                }
+                TextButton(
+                    onClick = {
+                        if (mounted.get() && canPosition && liveMask === current && positionRequest == null &&
+                            ownsBasePosition()) {
+                            positionRequest = GroupMaskPositionRequest(current, ownsBasePosition)
+                        }
+                    },
+                    enabled = canPosition,
+                    modifier = maskAction("base-position")
+                ) { Text("Position mask base…") }
+            }
             val density = (densityDraft ?: current.density).coerceIn(0, 255)
             val value = "${(density * 100f / 255).roundToInt()}%"
             Text("Mask density · $value", color = EditorWhite, fontSize = 13.sp)
@@ -252,6 +299,70 @@ internal fun ProGroupMaskPanel(
             }
         }
     }
+
+    val positioned = positionRequest
+    if (positioned != null && current === positioned.mask && canPosition &&
+        positioned.ownsForeground === ownsBasePosition) {
+        key(positioned) {
+            DisposableEffect(positioned) {
+                onDispose {
+                    if (positionRequest === positioned) positionRequest = null
+                }
+            }
+            GroupMaskPositionDialog(positioned.mask, onDismiss = {
+                if (positionRequest === positioned) positionRequest = null
+            }) { left, top ->
+                if (positionRequest === positioned && liveMask === positioned.mask && canPosition &&
+                    positioned.ownsForeground()) {
+                    positionRequest = null
+                    onSetBasePosition(positioned.mask, left, top)
+                }
+            }
+        }
+    }
+}
+
+private class GroupMaskPositionInput(val left: String, val top: String)
+
+@Composable
+private fun GroupMaskPositionDialog(mask: ProGroupMask, onDismiss: () -> Unit, onApply: (Int, Int) -> Unit) {
+    val base = requireNotNull(mask.pixelBase)
+    val maximumLeft = mask.artboard.width - base.plane.size.width
+    val maximumTop = mask.artboard.height - base.plane.size.height
+    var input by remember { mutableStateOf(GroupMaskPositionInput(base.left.toString(), base.top.toString())) }
+    fun updateInput(left: String = input.left, top: String = input.top) {
+        val nextLeft = left.take(6)
+        val nextTop = top.take(6)
+        if (input.left != nextLeft || input.top != nextTop) input = GroupMaskPositionInput(nextLeft, nextTop)
+    }
+    val displayed = input
+    val x = displayed.left.toIntOrNull()
+    val y = displayed.top.toIntOrNull()
+    val canApply = x != null && y != null && x in 0..maximumLeft && y in 0..maximumTop &&
+        (x != base.left || y != base.top)
+    val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Position mask base") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(displayed.left, { updateInput(left = it) }, label = { Text("Left (px)") },
+                    supportingText = { Text("0–$maximumLeft") }, singleLine = true, keyboardOptions = keyboard,
+                    modifier = Modifier.fillMaxWidth().testTag("pro-group-mask-base-left"))
+                OutlinedTextField(displayed.top, { updateInput(top = it) }, label = { Text("Top (px)") },
+                    supportingText = { Text("0–$maximumTop") }, singleLine = true, keyboardOptions = keyboard,
+                    modifier = Modifier.fillMaxWidth().testTag("pro-group-mask-base-top"))
+            }
+        },
+        confirmButton = {
+            key(displayed) {
+                TextButton(enabled = canApply, onClick = {
+                    if (input === displayed && canApply) onApply(requireNotNull(x), requireNotNull(y))
+                }, modifier = maskAction("base-apply")) { Text("Apply position") }
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

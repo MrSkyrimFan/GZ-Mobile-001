@@ -141,7 +141,11 @@ class AndroidU1CollageGifCommandTest {
                 rule.waitUntil(15_000) { picker.mediaCodes.size == 1 }
                 rule.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos"))
                 tapText("Photos")
-                rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected"))
+                val tileActions = rule.onNodeWithTag("collage-tile-actions")
+                tileActions.performScrollToNode(hasText("Remove", substring = false))
+                rule.onNodeWithText("Remove", substring = false).assertIsNotEnabled()
+                assertEquals(edited, current.value)
+                tileActions.performScrollToNode(hasText("Edit selected"))
                 tapText("Edit selected")
                 waitText("Done")
                 option("reset")

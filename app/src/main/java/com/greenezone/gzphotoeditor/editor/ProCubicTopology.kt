@@ -57,8 +57,9 @@ internal fun ProCubicPath.reverseClosedContour(contourId: String): ProCubicPath?
 
 /** Seed one editable cutout by fitting an oval inside the source anchor box. */
 internal fun ProCubicPath.newCutoutOutline(): ProCubicContour? {
-    val original = contours.singleOrNull()?.takeIf { it.closed } ?: return null
-    if (original.nodes.size + 4 > ProCubicPath.MAX_BOOLEAN_NODES) return null
+    if (contours.size >= ProCubicPath.MAX_CONTOURS || contours.any { !it.closed } ||
+        contours.sumOf { it.nodes.size } + 4 > ProCubicPath.MAX_BOOLEAN_NODES) return null
+    val original = contours.last()
     val left = original.nodes.minOf { it.anchor.x }
     val right = original.nodes.maxOf { it.anchor.x }
     val top = original.nodes.minOf { it.anchor.y }
@@ -83,7 +84,7 @@ internal fun ProCubicPath.newCutoutOutline(): ProCubicContour? {
 
 /** Place only a new staged companion across the source edge with more room. */
 internal fun ProCubicPath.placeUnionOutline(added: ProCubicContour): ProCubicContour {
-    val source = contours.single()
+    val source = contours.last()
     val left = source.nodes.minOf { it.anchor.x }
     val right = source.nodes.maxOf { it.anchor.x }
     val addedLeft = added.nodes.minOf { it.anchor.x }

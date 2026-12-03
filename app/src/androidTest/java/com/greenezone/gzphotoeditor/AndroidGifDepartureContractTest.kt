@@ -39,6 +39,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifEncoder
+import com.greenezone.gzphotoeditor.editor.GifEncodingPalette
+import com.greenezone.gzphotoeditor.editor.GifPaletteStyle
+import com.greenezone.gzphotoeditor.editor.GifColorBarSize
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.GifDocument
@@ -49,6 +52,7 @@ import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
+import com.greenezone.gzphotoeditor.editor.GifTimedOverlayKind
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
@@ -1312,6 +1316,109 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalGray, bytes(gray))
         assertArrayEquals(originalBlue, bytes(blue))
         assertEquals(edited, current)
+    }
+
+    @Test fun sharedGrayscalePreservesEncodedPixelsAndTimingThroughProjectSaveAndProviderCopy() = isolated { context ->
+        val gray = photo("gz-shared-gray.png", Color.rgb(128, 128, 128))
+        val blue = photo("gz-shared-gray-blue.png", Color.BLUE)
+        val grayBytes = bytes(gray)
+        val blueBytes = bytes(blue)
+        val original = GifDocument(frames = listOf(gray.toString(), blue.toString()), size = GifSize.SMALL)
+        val sentinel = byteArrayOf(26, 52, 79)
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-shared-gray.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val journal = PendingExportJournal(context.filesDir)
+        val picker = DelayedPicker()
+        mount(context.filesDir, original, picker)
+
+        fun chooseColor(label: String) =
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
+
+        fun stagePreview(expected: GifDocument): Pair<File, ByteArray> {
+            chooseColor("Preview encoded GIF")
+            rule.waitUntil(30_000) {
+                rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertTrue(picker.exportCodes.isEmpty())
+            assertArrayEquals(sentinel, bytes(destination))
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+            val stage = File(target.cacheDir, "gz-gif-export/${request.stageKey}.gif")
+            return stage to stage.readBytes()
+        }
+
+        fun assertGrayAnimation(data: ByteArray) {
+            assertEquals(listOf(35, 35), readGifDelays(data))
+            val movie = requireNotNull(Movie.decodeByteArray(data, 0, data.size))
+            assertEquals(700, movie.duration())
+            assertEquals(320, movie.width())
+            assertEquals(320, movie.height())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(frame)
+                val pixels = IntArray(frame.width * frame.height)
+                for ((time, grayLevel) in listOf(50 to 128, 400 to 19)) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(time)
+                    movie.draw(canvas, 0f, 0f)
+                    frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
+                    val expectedColor = Color.rgb(grayLevel, grayLevel, grayLevel)
+                    assertTrue("Every pixel should be gray $grayLevel at ${time}ms",
+                        pixels.all { it == expectedColor })
+                }
+            } finally { frame.recycle() }
+        }
+
+        chooseColor("Output colors")
+        chooseColor("Grayscale")
+        val local = original.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE))
+        rule.runOnIdle { assertEquals(local, current) }
+        rule.onNodeWithText("Per frame", substring = false).performScrollTo().assertIsSelected()
+        val (localStage, localBytes) = stagePreview(local)
+        assertGrayAnimation(localBytes)
+        rule.onNodeWithText("Close preview", substring = false).performClick()
+        rule.waitUntil(15_000) { !localStage.exists() && journal.read(ExportWorkspace.GIF) == null }
+
+        chooseColor("Shared · 256 entries")
+        val shared = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true))
+        rule.runOnIdle { assertEquals(shared, current) }
+        val wire = GifStore.encode(shared)
+        assertTrue(wire.startsWith("{\"version\":22,"))
+        assertEquals(shared, GifStore.decode(wire))
+        assertNull(GifStore.decode(GifStore.encode(local).replaceFirst("\"version\":9", "\"version\":22")))
+        assertNull(GifStore.decode(wire.replaceFirst("\"version\":22", "\"version\":21")))
+        val sizedBar = GifTimedCaptions(listOf(GifTimedCaption(
+            "00000000-0000-0000-0000-000000000022", "", 0, 20,
+            kind = GifTimedOverlayKind.COLOR_BAR, colorBarSize = GifColorBarSize(80, 12)
+        )))
+        val withBar = shared.copy(timedCaptions = sizedBar)
+        assertEquals(withBar, GifStore.decode(GifStore.encode(withBar)))
+
+        val name = "Shared grayscale"
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput(name)
+        rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, name)?.content == shared && retained.identity?.project?.name == name
+        }
+
+        val (sharedStage, sharedBytes) = stagePreview(shared)
+        assertEquals(0xf0, localBytes[10].toInt() and 255)
+        assertEquals(0xf7, sharedBytes[10].toInt() and 255)
+        assertEquals(774, localBytes.size - sharedBytes.size)
+        assertGrayAnimation(sharedBytes)
+        rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sharedBytes, sharedStage.readBytes())
+        assertArrayEquals(sentinel, bytes(destination))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), destination) }
+        rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null && !sharedStage.exists() }
+        assertArrayEquals(sharedBytes, bytes(destination))
+        assertArrayEquals(grayBytes, bytes(gray))
+        assertArrayEquals(blueBytes, bytes(blue))
+        assertEquals(shared, GifStore.loadNamed(context, name)?.content)
+        assertEquals(shared, current)
     }
 
     private fun ByteArray.startsWithGif(): Boolean =

@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import org.junit.Assert.*
 import org.junit.Test
+import java.io.IOException
 
 class ProGifProductionMathTest {
     private val first = "content://example/photo-1"
@@ -56,6 +57,22 @@ class ProGifProductionMathTest {
             GifVideoMath.fitsFrameBudget(clip, 30))
         assertFalse(GifVideoMath.valid(clip.copy(fps = 30)))
         assertTrue(GifVideoMath.valid(clip.copy(fps = 10)))
+    }
+
+    @Test fun declaredVideoAspectRejectsAnOversizedDisplayWithoutLosingTheCodedFallback() {
+        assertEquals(180 to 144,
+            GifVideoMath.resolveDisplaySize(180, 144, aspect = null, sideways = false))
+        assertEquals(144 to 180,
+            GifVideoMath.resolveDisplaySize(180, 144, aspect = null, sideways = true))
+        assertEquals(144 to 256,
+            GifVideoMath.resolveDisplaySize(180, 144, aspect = 64.0 to 45.0, sideways = true))
+        assertEquals(65_535 to 144,
+            GifVideoMath.resolveDisplaySize(255, 144, aspect = 257.0 to 1.0, sideways = false))
+
+        val error = assertThrows(IOException::class.java) {
+            GifVideoMath.resolveDisplaySize(256, 144, aspect = 256.0 to 1.0, sideways = true)
+        }
+        assertTrue(error.message.orEmpty().contains("65,535 pixels per side"))
     }
 
     @Test fun sourceDurationAndVariableFrameHoldsSurviveTrimReverseAndSpeed() {

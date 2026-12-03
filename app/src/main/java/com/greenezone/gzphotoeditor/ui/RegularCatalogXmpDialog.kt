@@ -5,24 +5,30 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -54,6 +60,50 @@ internal data class RegularCatalogXmpSelection(
 
 private enum class XmpPicker { READ, WRITE }
 
+private enum class XmpField { TITLE, RATING, COLOR, KEYWORDS, DESCRIPTION, CREDIT, COPYRIGHT, CREATORS }
+
+private class XmpFieldSelection(val included: Set<XmpField>)
+
+private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
+    val fields = buildMap {
+        patch.name?.let { put(XmpField.TITLE, "Title · $it") }
+        patch.rating?.let { put(XmpField.RATING, "Rating · ${ratingLabel(it)}") }
+        patch.color?.let { put(XmpField.COLOR, "Color label · ${it.label}") }
+        patch.tags?.let {
+            put(XmpField.KEYWORDS, if (it.isEmpty()) "Clear keywords" else "Keywords · " + it.sorted().joinToString(", "))
+        }
+        patch.description?.let {
+            put(XmpField.DESCRIPTION, if (it.isEmpty()) "Clear description" else "Description · $it")
+        }
+        patch.creditLine?.let { put(XmpField.CREDIT, if (it.isEmpty()) "Clear credit" else "Credit · $it") }
+        patch.copyrightNotice?.let {
+            put(XmpField.COPYRIGHT, if (it.isEmpty()) "Clear copyright notice" else "Copyright notice · $it")
+        }
+        patch.creators?.let {
+            put(XmpField.CREATORS, if (it.isEmpty()) "Clear creators" else "Creators\n" + it.joinToString("\n"))
+        }
+    }
+    var selection by mutableStateOf(XmpFieldSelection(fields.keys.toSet()))
+        private set
+
+    fun setIncluded(field: XmpField, displayed: Boolean, include: Boolean) {
+        val current = selection.included
+        if (displayed != (field in current) || displayed == include) return
+        selection = XmpFieldSelection(if (include) current + field else current - field)
+    }
+
+    fun selectedPatch(selection: Set<XmpField>): RegularCatalogXmp.Patch = patch.copy(
+        name = patch.name.takeIf { XmpField.TITLE in selection },
+        rating = patch.rating.takeIf { XmpField.RATING in selection },
+        color = patch.color.takeIf { XmpField.COLOR in selection },
+        tags = patch.tags.takeIf { XmpField.KEYWORDS in selection },
+        description = patch.description.takeIf { XmpField.DESCRIPTION in selection },
+        creditLine = patch.creditLine.takeIf { XmpField.CREDIT in selection },
+        copyrightNotice = patch.copyrightNotice.takeIf { XmpField.COPYRIGHT in selection },
+        creators = patch.creators.takeIf { XmpField.CREATORS in selection }
+    )
+}
+
 @Composable
 internal fun RegularCatalogXmpDialog(
     selection: RegularCatalogXmpSelection,
@@ -66,7 +116,7 @@ internal fun RegularCatalogXmpDialog(
     val scope = rememberCoroutineScope()
     var picker by remember(selection) { mutableStateOf<XmpPicker?>(null) }
     var checking by remember(selection) { mutableStateOf(false) }
-    var patch by remember(selection) { mutableStateOf<RegularCatalogXmp.Patch?>(null) }
+    var draft by remember(selection) { mutableStateOf<XmpImportPreview?>(null) }
     var status by remember(selection) { mutableStateOf<String?>(null) }
     val busy = checking || picker != null
 
@@ -78,12 +128,13 @@ internal fun RegularCatalogXmpDialog(
                 scope.launch {
                     try {
                         val coroutine = currentCoroutineContext()
-                        patch = runInterruptible(Dispatchers.IO) {
+                        val imported = runInterruptible(Dispatchers.IO) {
                             require(uri.scheme == "content")
                             val source = context.contentResolver.openInputStream(uri)
                                 ?: throw IOException("The XMP sidecar is unavailable.")
                             source.use { RegularCatalogXmp.read(it) { coroutine.ensureActive() } }
                         }
+                        draft = XmpImportPreview(imported)
                     } catch (canceled: CancellationException) { throw canceled }
                     catch (unsupported: RegularCatalogXmp.Malformed) { status = unsupported.message }
                     catch (_: Exception) { status = "Could not read the XMP sidecar." }
@@ -131,11 +182,14 @@ internal fun RegularCatalogXmpDialog(
 
     fun closeDialog() {
         if (!scope.isActive || checking || picker != null) return
-        patch = null
+        draft = null
         onClose()
     }
 
-    val preview = patch
+    fun ownsPreview(preview: XmpImportPreview): Boolean =
+        scope.isActive && draft === preview && !checking && picker == null
+
+    val preview = draft
     AlertDialog(
         onDismissRequest = ::closeDialog,
         title = { Text("XMP sidecar") },
@@ -143,9 +197,11 @@ internal fun RegularCatalogXmpDialog(
             Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(selection.item.metadata.name, style = MaterialTheme.typography.titleSmall)
-                Text(status ?: if (busy) "Checking XMP sidecar…" else
-                    "XMP transfers title, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels.",
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                Text(status ?: when {
+                    busy -> "Checking XMP sidecar…"
+                    preview != null -> "Choose which metadata to apply."
+                    else -> "XMP transfers title, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."
+                }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {
                     TextButton(onClick = {
                         status = null
@@ -163,19 +219,22 @@ internal fun RegularCatalogXmpDialog(
                         Text("Export XMP…")
                     }
                 } else {
-                    preview.name?.let { Text("Title · $it") }
-                    preview.rating?.let { Text("Rating · ${ratingLabel(it)}") }
-                    preview.color?.let { Text("Color label · ${it.label}") }
-                    preview.tags?.let {
-                        Text(if (it.isEmpty()) "Clear keywords" else "Keywords · " + it.sorted().joinToString(", "))
-                    }
-                    preview.description?.let { Text(if (it.isEmpty()) "Clear description" else "Description · $it") }
-                    preview.creditLine?.let { Text(if (it.isEmpty()) "Clear credit" else "Credit · $it") }
-                    preview.copyrightNotice?.let {
-                        Text(if (it.isEmpty()) "Clear copyright notice" else "Copyright notice · $it")
-                    }
-                    preview.creators?.let {
-                        Text(if (it.isEmpty()) "Clear creators" else "Creators\n" + it.joinToString("\n"))
+                    key(preview) {
+                        for ((field, label) in preview.fields) {
+                            val checked = field in preview.selection.included
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("regular-catalog-xmp-field-${field.name.lowercase()}")
+                                    .toggleable(value = checked, enabled = !busy, role = Role.Checkbox) { include ->
+                                        if (ownsPreview(preview)) preview.setIncluded(field, checked, include)
+                                    },
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked, onCheckedChange = null, enabled = !busy)
+                                Text(label, modifier = Modifier.weight(1f))
+                            }
+                        }
                     }
                 }
             }
@@ -186,19 +245,27 @@ internal fun RegularCatalogXmpDialog(
                     Text("Close")
                 }
             } else {
-                TextButton(onClick = {
-                    if (scope.isActive && patch === preview && !checking && picker == null) {
-                        patch = null
-                        onApply(preview)
+                val displayed = preview.selection
+                val included = displayed.included
+                key(preview, displayed) {
+                    TextButton(onClick = {
+                        if (ownsPreview(preview) && included.isNotEmpty() && preview.selection === displayed) {
+                            draft = null
+                            onApply(preview.selectedPatch(included))
+                        }
+                    }, enabled = !busy && included.isNotEmpty(), modifier = Modifier.testTag(CatalogXmpTags.APPLY)) {
+                        Text("Apply metadata")
                     }
-                }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.APPLY)) {
-                    Text("Apply metadata")
                 }
             }
         },
         dismissButton = {
-            if (preview != null) TextButton(onClick = { patch = null }, enabled = !busy,
-                modifier = Modifier.testTag(CatalogXmpTags.CANCEL)) { Text("Cancel import") }
+            if (preview != null) {
+                key(preview) {
+                    TextButton(onClick = { if (ownsPreview(preview)) draft = null }, enabled = !busy,
+                        modifier = Modifier.testTag(CatalogXmpTags.CANCEL)) { Text("Cancel import") }
+                }
+            }
         }
     )
 }

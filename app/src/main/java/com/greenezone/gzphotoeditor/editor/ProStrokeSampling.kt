@@ -1,8 +1,17 @@
 package com.greenezone.gzphotoeditor.editor
 
+import kotlin.math.roundToInt
+
 /** Bounded stroke capture preserves the start, sharp bends, and newest endpoint. */
 internal object ProStrokeSampling {
     const val MAX_POINTS = 500
+    private const val PAINT_SUBPIXEL_STEPS = 262_144f
+
+    /** Remove viewport projection roundoff when recording a new dynamics sample. */
+    fun paintPoint(point: BrushPoint): BrushPoint {
+        fun normalized(value: Float): Float = (value * PAINT_SUBPIXEL_STEPS).roundToInt() / PAINT_SUBPIXEL_STEPS
+        return BrushPoint(normalized(point.x), normalized(point.y))
+    }
 
     fun append(
         points: List<BrushPoint>, point: BrushPoint, aspect: Float, maxPoints: Int = MAX_POINTS

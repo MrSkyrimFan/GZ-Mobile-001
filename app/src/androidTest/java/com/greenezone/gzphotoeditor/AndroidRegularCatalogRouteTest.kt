@@ -1177,25 +1177,67 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(smart.id)).map { it.id })
                 assertEquals(changed, fixture.catalog().item(originalId))
 
-                panelAction(Tags.EDIT_SMART)
-                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("Stale local name")
-                fixture.changeCatalog {
-                    it.updateSmartCollection(editedRule.id, editedRule.version, "Independent nights",
-                        requireNotNull(editedRule.rule))
+                val list = compose.onNodeWithTag(Tags.LIST)
+                val nameField = compose.onNodeWithTag("regular-catalog-smart-name")
+                val saveTag = "regular-catalog-smart-save"
+                val confirmDeleteTag = "regular-catalog-smart-confirm-delete"
+                fun retainedClick(tag: String): () -> Boolean = requireNotNull(compose.onNodeWithTag(tag)
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                fun openSmartEditor() {
+                    list.performScrollToKey(Tags.EDIT_SMART)
+                    panelAction(Tags.EDIT_SMART)
                 }
-                panelAction("regular-catalog-smart-save")
+
+                openSmartEditor()
+                nameField.performTextReplacement("Canceled nights")
+                val canceledSave = retainedClick(saveTag)
+                tap("Cancel")
+                openSmartEditor()
+                nameField.performTextReplacement("Renamed nights")
+                compose.runOnIdle { assertTrue(canceledSave()) }
+                nameField.assertIsDisplayed().assertTextContains("Renamed nights")
+                assertEquals(editedRule, fixture.catalog().collection(smart.id))
+                panelAction(saveTag)
+                awaitText("Smart collection saved.")
+                val renamed = editedRule.copy(name = "Renamed nights", version = editedRule.version + 1)
+                assertEquals(renamed, fixture.catalog().collection(smart.id))
+                assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(smart.id)).map { it.id })
+                assertEquals(changed, fixture.catalog().item(originalId))
+
+                openSmartEditor()
+                nameField.performTextReplacement("Stale local name")
+                fixture.changeCatalog {
+                    it.updateSmartCollection(renamed.id, renamed.version, "Independent nights",
+                        requireNotNull(renamed.rule))
+                }
+                panelAction(saveTag)
                 awaitText("The catalog changed. Check the refreshed entries before trying again.")
-                val independent = requireNotNull(fixture.catalog().collection(smart.id))
-                assertEquals("Independent nights", independent.name)
-                assertEquals(editedRule.version + 1, independent.version)
+                val independent = renamed.copy(name = "Independent nights", version = renamed.version + 1)
+                assertEquals(independent, fixture.catalog().collection(smart.id))
                 assertEquals(dirty, fixture.native())
 
-                panelAction(Tags.EDIT_SMART)
-                panelAction("regular-catalog-smart-delete")
-                panelAction("regular-catalog-smart-confirm-delete")
+                fun requestRemove() {
+                    openSmartEditor()
+                    panelAction("regular-catalog-smart-delete")
+                }
+                requestRemove()
+                val canceledDelete = retainedClick(confirmDeleteTag)
+                compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithTag(confirmDeleteTag).assertDoesNotExist()
+                requestRemove()
+                compose.runOnIdle { assertTrue(canceledDelete()) }
+                val confirmDelete = compose.onNodeWithTag(confirmDeleteTag).assertIsDisplayed().assertIsEnabled()
+                assertEquals(independent, fixture.catalog().collection(smart.id))
+                assertEquals(dirty, fixture.native())
+                confirmDelete.performTouchInput { click(center) }
                 awaitText("Smart collection deleted.")
+                list.performScrollToKey(Tags.FILTER)
+                compose.onNodeWithTag(Tags.FILTER).assertTextEquals("All photos")
                 val final = fixture.catalog()
                 assertNull(final.collection(smart.id))
+                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.ID_COLLISION),
+                    final.createSmartCollection(smart.id, "Reused ID", requireNotNull(independent.rule)))
                 assertEquals(setOf(otherId), final.collection(manualId)?.itemIds)
                 assertEquals(changed, final.item(originalId))
                 assertEquals(otherItem, final.item(otherId))
@@ -1591,9 +1633,11 @@ class AndroidRegularCatalogRouteTest {
             val sourceGrade = Grade(exposure = .42f, contrast = .23f, fade = .14f, saturation = .35f,
                 temperature = .27f, sharpen = .2f, vignette = .2f,
                 redCurve = CurvePoints().change(1, .35f), masterCurve = CurvePoints().change(2, .63f))
-            val source = EditDocument(grade = sourceGrade, mirrored = true,
-                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)),
-                privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f)))
+            val sourceGeometry = EditDocument(grade = sourceGrade, mirrored = true,
+                crop = CropRatio.FREE, cropFrame = CropFrame(.16f, .08f, .84f, .92f),
+                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)))
+            val source = sourceGeometry.copy(privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f,
+                authoringGeometry = PhotoGeometry.from(sourceGeometry))))
 
             fun target(shift: Float, turns: Int, text: String): EditDocument {
                 val geometry = EditDocument(
@@ -1647,6 +1691,22 @@ class AndroidRegularCatalogRouteTest {
                 }
 
                 chooseSync()
+                val applySync = compose.onNodeWithTag(CatalogSyncTags.APPLY)
+                val canceledApply = requireNotNull(applySync.assertIsEnabled().fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val cancelSync = compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                cancelSync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                applySync.assertDoesNotExist()
+                compose.onNodeWithTag(Tags.SYNC).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                applySync.assertIsNotEnabled()
+                compose.runOnIdle { canceledApply() }
+                applySync.assertIsNotEnabled()
+                assertEquals(before, fixture.catalog().query().associateBy { it.id })
+                assertEquals(dirty, fixture.native())
+                cancelSync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+                chooseSync()
                 val external = before.getValue(ids[2])
                 fixture.changeCatalog {
                     it.updateItem(external.id, external.version, external.metadata.copy(name = "Independently renamed"))
@@ -1661,7 +1721,7 @@ class AndroidRegularCatalogRouteTest {
 
                 select(ids[0])
                 chooseSync()
-                panelAction(CatalogSyncTags.APPLY)
+                applySync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 awaitText("Adjustments synced.")
                 val after = fixture.catalog().query().associateBy { it.id }
                 assertEquals(before.getValue(ids[0]), after.getValue(ids[0]))
@@ -2572,6 +2632,7 @@ class AndroidRegularCatalogRouteTest {
             val missingUri = fixture.createMedia(missingBytes)
             val linkedUri = fixture.createMedia(linkedBytes)
             val replacement = fixture.createMedia(originalBytes)
+            val missingReplacement = fixture.createMedia(missingBytes)
             fun source(uri: Uri, bytes: ByteArray) =
                 RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
             val originalSource = source(originalUri, originalBytes)
@@ -2579,17 +2640,20 @@ class AndroidRegularCatalogRouteTest {
             val linkedSource = source(linkedUri, linkedBytes)
             val originalId = UUID.randomUUID()
             val copyId = UUID.randomUUID()
+            val missingId = UUID.randomUUID()
             val linkedId = UUID.randomUUID()
             val collectionId = UUID.randomUUID()
             val originalRecipe = EditDocument(grade = Grade(exposure = .25f))
             val copyRecipe = EditDocument(grade = Grade(exposure = -.5f))
+            val missingRecipe = EditDocument(grade = Grade(exposure = .75f))
             fun accept(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
             fixture.changeCatalog { initial ->
                 val original = accept(initial.importOriginal(originalSource, originalId, UUID.randomUUID(),
                     "Original with edits", originalRecipe))
                 val copy = accept(original.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Independent copy"))
                 val edited = accept(copy.edit(copyId, 1, UUID.randomUUID(), copyRecipe))
-                val missing = accept(edited.importOriginal(missingSource, UUID.randomUUID(), UUID.randomUUID(), "Unlocated photo"))
+                val missing = accept(edited.importOriginal(missingSource, missingId, UUID.randomUUID(),
+                    "Unlocated photo", missingRecipe))
                 val linked = accept(missing.importOriginal(linkedSource, linkedId, UUID.randomUUID(), "Available photo"))
                 val collection = accept(linked.createCollection(collectionId, "Portfolio"))
                 accept(collection.setMembership(collectionId, 1, copyId, present = true))
@@ -2599,8 +2663,12 @@ class AndroidRegularCatalogRouteTest {
             val published = fixture.contextFor(context).filesDir.resolve(RegularCatalogStore.DIRECTORY_NAME)
                 .resolve(RegularCatalogStore.PUBLISHED_FILE_NAME)
             val catalogBytes = published.readBytes()
+            val backup = fixture.createMedia(catalogBytes)
             val expected = seed.copy(sources = seed.sources.map {
                 if (it.id == originalSource.id) it.copy(uri = replacement.toString()) else it
+            })
+            val fullyRestored = expected.copy(sources = expected.sources.map {
+                if (it.id == missingSource.id) it.copy(uri = missingReplacement.toString()) else it
             })
             fixture.replace(originalUri, linkedBytes)
             fixture.removeMedia(missingUri)
@@ -2646,24 +2714,24 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithTag(CatalogBackupTags.link(missingSource.id)).assertIsDisplayed()
                     apply.assertIsNotEnabled()
                 }
-                fun chooseOriginal(uri: Uri?) {
-                    val tag = CatalogBackupTags.link(originalSource.id)
+                fun chooseSource(sourceId: UUID, uri: Uri?) {
+                    val tag = CatalogBackupTags.link(sourceId)
                     backupList.performScrollToKey(tag)
                     touch(tag)
                     deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
                 }
                 fun verifyReplacement() {
-                    chooseOriginal(replacement)
+                    chooseSource(originalSource.id, replacement)
                     awaitText("Original photo verified.")
                     awaitText("One replacement verified and ready to apply.")
                     apply.assertIsEnabled()
                 }
 
                 scan()
-                chooseOriginal(null)
+                chooseSource(originalSource.id, null)
                 apply.assertIsNotEnabled()
                 assertUnchanged()
-                chooseOriginal(linkedUri)
+                chooseSource(originalSource.id, linkedUri)
                 awaitText("The selected photo does not match the catalog original.")
                 apply.assertIsNotEnabled()
                 assertUnchanged()
@@ -2701,6 +2769,23 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(expected, fixture.catalog().dehydrate())
                 assertEquals(dirty, fixture.native())
                 assertMedia()
+
+                // A backup from before the repair can still see the old location.
+                touch(CatalogBackupTags.CANCEL)
+                fixture.replace(originalUri, originalBytes)
+                backupList.performScrollToKey(CatalogBackupTags.READ)
+                touch(CatalogBackupTags.READ)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, backup)
+                awaitText("One original photo needs relinking.")
+                val restore = compose.onNodeWithTag(CatalogBackupTags.RESTORE)
+                restore.assertIsNotEnabled()
+                chooseSource(missingSource.id, missingReplacement)
+                awaitText("Original photo verified.")
+                touch(CatalogBackupTags.RESTORE)
+                awaitText("Catalog backup restored.")
+                assertEquals(fullyRestored, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertMedia(originalAtUri = originalBytes)
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
@@ -2720,8 +2805,28 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(Tags.OPEN_EDITS)
                 val copy = awaitNative(fixture) { it.ownerId != original.ownerId && it.uri == replacement && it.document == copyRecipe }
                 assertEquals(original.sourceId, copy.sourceId)
-                assertEquals(expected, fixture.catalog().dehydrate())
-                assertMedia()
+
+                openCatalog()
+                select(missingId)
+                panelAction(Tags.OPEN_EDITS)
+                val recovered = awaitNative(fixture) {
+                    it.ownerId != copy.ownerId && it.uri == missingReplacement && it.document == missingRecipe
+                }
+                assertEquals("regular-catalog:${missingSource.id}", recovered.sourceId)
+                assertEquals(fullyRestored, fixture.catalog().dehydrate())
+                assertMedia(originalAtUri = originalBytes)
+                assertArrayEquals(catalogBytes, fixture.read(backup))
+                val external = fixture.read(recovered.uri)
+                assertArrayEquals(missingBytes, external)
+                val pixels = requireNotNull(BitmapFactory.decodeByteArray(external, 0, external.size))
+                try {
+                    assertEquals(3, pixels.width)
+                    assertEquals(2, pixels.height)
+                    assertEquals(0xff295e93.toInt(), pixels.getPixel(0, 0))
+                    assertEquals(0xff5287bc.toInt(), pixels.getPixel(2, 1))
+                } finally {
+                    pixels.recycle()
+                }
             }
         }
     }
@@ -2915,6 +3020,8 @@ class AndroidRegularCatalogRouteTest {
             val sentinel = "Existing sidecar".toByteArray()
             val occupied = fixture.createCatalogDownload("description-occupied", sentinel, xmp = true)
             val localDescription = "Catalog note\nCafé by the pier"
+            val localCredit = "Existing catalog credit"
+            val photoshop = "http://ns.adobe.com/photoshop/1.0/"
             val sidecarDescription = "  Market & <morning> 山\nCafé by the quay  "
             val descriptionTag = "regular-catalog-description"
             val good = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
@@ -2922,7 +3029,8 @@ class AndroidRegularCatalogRouteTest {
                 <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
                 <r:Description r:about="" xmlns:m="http://ns.adobe.com/xap/1.0/"
                     xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:ex="http://ns.adobe.com/exif/1.0/"
-                    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" m:Rating="4.0">
+                    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:p="$photoshop"
+                    m:Rating="4.0" p:Credit="">
                     <d:title><r:Alt><r:li xml:lang="x-default">Café &amp; 山</r:li>
                         <r:li xml:lang="es">Título alternativo</r:li></r:Alt></d:title>
                     <d:description><r:Alt><r:li xml:lang="x-default">  Market &amp; &lt;morning&gt; 山&#10;Café by the quay  </r:li>
@@ -2948,7 +3056,8 @@ class AndroidRegularCatalogRouteTest {
                 var current = accept(initial.importOriginal(targetAsset, targetId, UUID.randomUUID(), "Target photo", photoEdits))
                 current = accept(current.importOriginal(otherAsset, otherId, UUID.randomUUID(), "Other photo"))
                 current.updateItem(targetId, 1,
-                    RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old")))
+                    RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old"),
+                        creditLine = localCredit))
             }
             val seed = requireNotNull(fixture.catalog().item(targetId))
             val untouched = requireNotNull(fixture.catalog().item(otherId))
@@ -2986,6 +3095,7 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("Rating · 4 stars")
                     awaitText("Keywords · niño, 東京")
                     awaitText("Description · $sidecarDescription")
+                    awaitText("Clear credit")
                 }
 
                 openXmp()
@@ -3015,11 +3125,23 @@ class AndroidRegularCatalogRouteTest {
                 openXmp()
                 importXmp(sidecar)
                 awaitPreview()
-                panelAction(CatalogXmpTags.APPLY)
+                val credit = compose.onNodeWithTag("regular-catalog-xmp-field-credit").performScrollTo()
+                credit.assertIsDisplayed().assertIsEnabled().assertIsOn().performTouchInput { click(center) }
+                credit.assertIsOff()
+                val apply = compose.onNodeWithTag(CatalogXmpTags.APPLY)
+                val staleApply = requireNotNull(apply.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                credit.performTouchInput { click(center) }
+                credit.assertIsOn().performTouchInput { click(center) }
+                credit.assertIsOff()
+                compose.runOnIdle { staleApply() }
+                apply.assertIsDisplayed().assertIsEnabled()
+                assertEquals(external, fixture.catalog().item(targetId))
+                apply.performTouchInput { click(center) }
                 awaitText("XMP metadata imported.")
                 val imported = requireNotNull(fixture.catalog().item(targetId))
                 assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京"),
-                    description = sidecarDescription), imported.metadata)
+                    description = sidecarDescription, creditLine = localCredit), imported.metadata)
                 assertEquals(external.version + 1, imported.version)
                 assertEquals(external.copy(version = imported.version, metadata = imported.metadata), imported)
                 assertEquals(untouched, fixture.catalog().item(otherId))
@@ -3044,6 +3166,9 @@ class AndroidRegularCatalogRouteTest {
                 val dc = "http://purl.org/dc/elements/1.1/"
                 assertEquals("4", document.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/", "Rating").item(0).textContent)
                 assertEquals("Café & 山", document.getElementsByTagNameNS(dc, "title").item(0).textContent.trim())
+                val exportedCredit = document.getElementsByTagNameNS(photoshop, "Credit")
+                assertEquals(1, exportedCredit.length)
+                assertEquals(localCredit, exportedCredit.item(0).textContent)
                 val description = document.getElementsByTagNameNS(dc, "description").item(0) as org.w3c.dom.Element
                 val alternatives = description.getElementsByTagNameNS(rdf, "li")
                 assertEquals(1, alternatives.length)
@@ -3072,6 +3197,8 @@ class AndroidRegularCatalogRouteTest {
                 val reopenedDescription = compose.onNodeWithTag(descriptionTag).performScrollTo()
                 assertEquals(sidecarDescription,
                     reopenedDescription.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                val reopenedCredit = compose.onNodeWithTag("regular-catalog-credit").performScrollTo()
+                assertEquals(localCredit, reopenedCredit.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                 assertEquals(imported, fixture.catalog().item(targetId))
                 assertEquals(untouched, fixture.catalog().item(otherId))
                 assertEquals(dirty, fixture.native())

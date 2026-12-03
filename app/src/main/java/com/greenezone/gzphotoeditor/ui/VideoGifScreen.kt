@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -71,6 +72,9 @@ fun VideoGifScreen(
 }
 
 private data class GifVideoCaptionView(val owner: WorkspaceOperationToken, val frame: Int, val tick: Long)
+
+// A frame occurrence is stable within its exact owner and document revision, including repeated source times.
+private data class GifVideoPausedView(val owner: WorkspaceOperationToken, val frame: Int, val captionTick: Long?)
 
 @Composable
 internal fun VideoGifScreenContent(
@@ -166,8 +170,10 @@ internal fun VideoGifScreenContent(
             notice = "The remembered source is unavailable. Relink it from Options."
         } finally {
             if (verifiedPreview === owned) verifiedPreview = null
-            owned?.close()
             verificationVisible = false
+            // Export cancels this verifier on the UI path. Retire its private file without
+            // blocking the progress frame, and do not let cancellation skip cleanup.
+            if (owned != null) withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
         }
     }
     val custody = remember { GifDocumentCustody(document, session) }
@@ -206,7 +212,16 @@ internal fun VideoGifScreenContent(
         }?.let { GifVideoCaptionView(custody.token(), session.videoSeek, it) }
     }
     var inspectedCaption by remember { mutableStateOf(recoveredCaptionView) }
-    var acknowledgedCaption by remember { mutableStateOf(recoveredCaptionView) }
+    var acknowledgedVideoView by remember {
+        val savedFrame = session.videoSeek
+        val recovered = document.video?.takeIf {
+            it.fingerprint != null && session.route == GifWorkspaceRoute.VIDEO &&
+                session.identity?.ownerId == custody.identity.ownerId &&
+                session.contentRevision == custody.revision && session.videoPosition == savedFrame &&
+                savedFrame in it.schedule.times.indices
+        }?.let { GifVideoPausedView(custody.token(), savedFrame, recoveredCaptionView?.tick) }
+        mutableStateOf(recovered)
+    }
     var playbackCaptionTick by remember(diagnosticOperation, document, custody.identity.ownerId, playing) {
         mutableStateOf<Long?>(null)
     }
@@ -231,17 +246,21 @@ internal fun VideoGifScreenContent(
             GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
     ) = GifProjectSnapshot(current, name, route, custody.identity)
 
-    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO): GifWorkspaceSession {
-        // Keep the last settled keyed view while a new frame is being decoded.
-        val view = acknowledgedCaption?.takeIf {
-            route == GifWorkspaceRoute.VIDEO && custody.matches(it.owner) && custody.current === document
+    fun captureVideoSession(
+        route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO,
+        forRecovery: Boolean = false
+    ): GifWorkspaceSession {
+        // Recovery retains the last settled occurrence while a new seek is being decoded.
+        val view = acknowledgedVideoView?.takeIf {
+            route == GifWorkspaceRoute.VIDEO && (forRecovery || it.captionTick != null) &&
+                custody.matches(it.owner) && custody.current === document
         }
         return custody.retain(session.copy(
             route = route,
             videoTab = tab,
             videoSeek = view?.frame ?: seek,
             videoPosition = view?.frame ?: position,
-            videoCaptionTick = view?.tick,
+            videoCaptionTick = view?.captionTick,
             history = history,
             savedName = custody.savedName,
             videoCollapsed = collapsed,
@@ -256,7 +275,7 @@ internal fun VideoGifScreenContent(
     if (rootRecovery != null) {
         val rootCheckpoint = if (enabled && dragStart == null && !playing && custody.revision > 0 &&
             custody.current.video != null && GifMath.valid(custody.current)) {
-            GifRootRecoveryStore.Capture(custody.current, captureVideoSession(), custody.revision)
+            GifRootRecoveryStore.Capture(custody.current, captureVideoSession(forRecovery = true), custody.revision)
         } else null
         SideEffect { rootRecovery.offer(rootCheckpoint) }
     }
@@ -661,6 +680,38 @@ internal fun VideoGifScreenContent(
         persistVideoSession()
     }
 
+    fun editSourceFrame(action: GifSourceFrameAction, captured: GifDocument, owner: WorkspaceOperationToken, frame: Int) {
+        if (!enabled || !custody.matches(owner) || custody.current !== captured) return
+        val original = captured.video ?: return
+        val updated = when (action) {
+            GifSourceFrameAction.DUPLICATE -> original.withDuplicatedGifFrame(frame)
+            GifSourceFrameAction.REMOVE -> original.withoutSourceFrame(frame)
+        }
+        if (updated == null) {
+            notice = when (action) {
+                GifSourceFrameAction.DUPLICATE -> "This frame cannot be duplicated at the current timing or segment limits."
+                GifSourceFrameAction.REMOVE -> "Removing this frame would change the remaining timing or exceed the segment limits."
+            }
+            return
+        }
+        val edited = captured.copy(video = updated)
+        if (action == GifSourceFrameAction.REMOVE && captured.timedCaptions != null) {
+            val before = requireNotNull(captured.captionSchedule())
+            val after = requireNotNull(edited.captionSchedule())
+            if (!before.preservesSurvivingAppearances(frame, after)) {
+                notice = "Removing this frame would change a timed overlay on a remaining frame."
+                return
+            }
+        }
+        val nextFrame = when (action) {
+            GifSourceFrameAction.DUPLICATE -> frame + 1
+            GifSourceFrameAction.REMOVE -> frame.coerceAtMost(updated.schedule.times.lastIndex)
+        }
+        finishSlide()
+        commit(edited, nextFrame)
+        persistVideoSession()
+    }
+
     fun trimTimeline(ownerId: String, requestedMs: Long, movingEnd: Boolean) {
         if (!enabled || custody.identity.ownerId != ownerId || tab != VideoGifTab.TIMELINE) return
         val live = custody.current
@@ -713,7 +764,7 @@ internal fun VideoGifScreenContent(
     fun finishVideoRouteExit() {
         finishSlide()
         val frameCount = document.video?.let { GifVideoMath.frameCount(it) } ?: 0
-        acknowledgedCaption = null
+        acknowledgedVideoView = null
         pauseAt(position.coerceIn(0, (frameCount - 1).coerceAtLeast(0)))
         GifPreviewDiagnostics.record(diagnosticOperation,
             stage = GifDiagnosticStage.G7_LIFECYCLE,
@@ -773,12 +824,12 @@ internal fun VideoGifScreenContent(
     val time = remember(clip) { clip?.let { GifVideoMath.frameTimesMs(it) }.orEmpty() }
     val activeFrame = position.coerceIn(0, (count - 1).coerceAtLeast(0))
     val previewSuspended = busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)
-    val previewOwner = custody.token()
+    val previewOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
     var settledStill by remember(diagnosticOperation, document, custody.identity.ownerId, custody.revision,
         playing, previewSuspended, verifiedPreview) {
         mutableStateOf<Pair<Int, Long?>?>(null)
     }
-    fun canTrimSelectedSegment(frame: Int): Boolean =
+    fun canEditSettledTimelineFrame(frame: Int): Boolean =
         tab == VideoGifTab.TIMELINE && chromeVisible && !collapsed && !playing && frame == position &&
             frame == seek && settledStill == (frame to currentCaptionTick()) && editingAvailable() &&
             dragStart == null && !gifExport.active && !(gifExport.recoveryOpen && gifExport.request != null) &&
@@ -908,9 +959,11 @@ internal fun VideoGifScreenContent(
                                 custody.matches(previewOwner) && custody.current === document &&
                                 frame == requested && tick == currentCaptionTick()) {
                                 settledStill = frame to tick
-                                acknowledgedCaption = inspectedCaption?.takeIf { view ->
-                                    verified && tick == view.tick && frame == view.frame &&
-                                        GifRootRecoveryStore.isInteriorVideoCaptionTick(document, frame, view.tick)
+                                if (verified) {
+                                    val captionTick = tick?.takeIf {
+                                        GifRootRecoveryStore.isInteriorVideoCaptionTick(document, frame, it)
+                                    }
+                                    acknowledgedVideoView = GifVideoPausedView(previewOwner, frame, captionTick)
                                 }
                             }
                         },
@@ -975,12 +1028,17 @@ internal fun VideoGifScreenContent(
                                         // Replace input nodes when the project owner changes, even if the timeline looks identical.
                                         key(timelineOwner) {
                                             GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
-                                                canTrimSegment = canTrimSelectedSegment(activeFrame),
+                                                canEditSettledFrame = canEditSettledTimelineFrame(activeFrame),
+                                                onSourceFrameAction = { action, frame ->
+                                                    if (canEditSettledTimelineFrame(frame)) {
+                                                        editSourceFrame(action, document, segmentOwner, frame)
+                                                    }
+                                                },
                                                 onSeek = { if (custody.identity.ownerId == timelineOwner) pauseAt(it) },
                                                 onTrim = { requested, end -> trimTimeline(timelineOwner, requested, end) },
                                                 onFinish = { if (custody.identity.ownerId == timelineOwner) finishSlide() },
                                                 onSegmentAction = { action, frame, segment ->
-                                                    if (!action.trimsSegment || canTrimSelectedSegment(frame)) {
+                                                    if (!action.trimsSegment || canEditSettledTimelineFrame(frame)) {
                                                         editSegment(action, document, segmentOwner, frame, segment)
                                                     }
                                                 })
@@ -1295,6 +1353,8 @@ private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit,
     }
 }
 
+private enum class GifSourceFrameAction { DUPLICATE, REMOVE }
+
 private enum class GifSegmentAction {
     SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD, TRIM_START, TRIM_END;
 
@@ -1308,7 +1368,8 @@ private fun GifVideoClip.isReturnVisit(frame: Int): Boolean {
 
 @Composable
 private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boolean, canEditSegments: Boolean,
-    canTrimSegment: Boolean, onSeek: (Int) -> Unit, onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
+    canEditSettledFrame: Boolean, onSourceFrameAction: (GifSourceFrameAction, Int) -> Unit, onSeek: (Int) -> Unit,
+    onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
     onSegmentAction: (GifSegmentAction, Int, String?) -> Unit) {
     fun label(value: String): Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .semantics { contentDescription = value }
@@ -1327,8 +1388,27 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
             Text(if (hold == null) "Hold frame +${GifVideoFrameHolds.DEFAULT_TICKS * 10} ms" else "Clear frame hold")
         }
     }
+    if (clip.canDuplicateGifFrame || clip.canRemoveSourceFrame) key(clip, index) {
+        val mounted = remember { AtomicBoolean() }
+        DisposableEffect(mounted) {
+            mounted.set(true)
+            onDispose { mounted.set(false) }
+        }
+        GifOptions {
+            if (clip.canDuplicateGifFrame) {
+                TextButton(enabled = enabled && canEditSettledFrame, onClick = {
+                    if (mounted.get()) onSourceFrameAction(GifSourceFrameAction.DUPLICATE, index)
+                }) { Text("Duplicate frame") }
+            }
+            if (clip.canRemoveSourceFrame) {
+                TextButton(enabled = enabled && canEditSettledFrame && count > 1, onClick = {
+                    if (mounted.get() && count > 1) onSourceFrameAction(GifSourceFrameAction.REMOVE, index)
+                }) { Text("Remove frame") }
+            }
+        }
+    }
     if (track != null) {
-        GifSegmentDeck(clip, track, index, enabled, canEditSegments, canTrimSegment, onSeek, onSegmentAction)
+        GifSegmentDeck(clip, track, index, enabled, canEditSegments, canEditSettledFrame, onSeek, onSegmentAction)
         return
     }
     Text("Trim  ${timeLabel(clip.startMs)} – ${timeLabel(clip.endMs)}", Modifier.padding(start = 14.dp),

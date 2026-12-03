@@ -1,7 +1,12 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -10,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -19,13 +25,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.CreativeRaster
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ShapeKind
+import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import java.util.Collections
 
 private enum class ShapeAction(val label: String, val tag: String) {
     DUPLICATE("Duplicate shape", "duplicate"),
     FORWARD("Bring forward", "forward"),
     BACKWARD("Send backward", "backward"),
-    PRECISE("Precise placement…", "precise")
+    PRECISE("Precise placement…", "precise"),
+    CHANGE_KIND("Change shape…", "change-kind")
 }
 
 private class ShapeActionTarget(val document: EditDocument, val index: Int, val enabled: Boolean) {
@@ -44,7 +53,13 @@ private class ShapeActionTarget(val document: EditDocument, val index: Int, val 
         ShapeAction.DUPLICATE -> size < CreativeRaster.MAX_SHAPES
         ShapeAction.FORWARD -> index < size - 1
         ShapeAction.BACKWARD -> index > 0
-        ShapeAction.PRECISE -> index in 0 until size
+        ShapeAction.PRECISE, ShapeAction.CHANGE_KIND -> index in 0 until size
+    }
+
+    fun withShape(shape: ShapeOverlay): EditDocument {
+        val shapes = document.creative.shapes.toMutableList()
+        shapes[index] = shape
+        return document.copy(creative = document.creative.copy(shapes = shapes))
     }
 }
 
@@ -58,23 +73,28 @@ internal fun RegularShapeActionsMenu(
     val commit by rememberUpdatedState(onCommit)
     var opened by remember { mutableStateOf<ShapeActionRequest?>(null) }
     var placement by remember { mutableStateOf<ShapeActionRequest?>(null) }
+    var kindChange by remember { mutableStateOf<ShapeActionRequest?>(null) }
     var mounted by remember { mutableStateOf(true) }
     DisposableEffect(Unit) {
         onDispose {
             mounted = false
             opened = null
             placement = null
+            kindChange = null
         }
     }
     SideEffect {
         if (opened?.target?.matches(current) == false) opened = null
         if (placement?.target?.matches(current) == false) placement = null
+        if (kindChange?.target?.matches(current) == false) kindChange = null
     }
 
     Box {
         TextButton(onClick = {
             val target = current
-            if (mounted && target.enabled && placement == null) opened = ShapeActionRequest(target)
+            if (mounted && target.enabled && placement == null && kindChange == null) {
+                opened = ShapeActionRequest(target)
+            }
         }, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("regular-shape-actions")) {
             Text("Shape actions…")
         }
@@ -108,6 +128,10 @@ internal fun RegularShapeActionsMenu(
                                 placement = request
                                 return@click
                             }
+                            ShapeAction.CHANGE_KIND -> {
+                                kindChange = request
+                                return@click
+                            }
                         }
                         commit(original.copy(creative = original.creative.copy(shapes = shapes)), next)
                     }
@@ -118,8 +142,7 @@ internal fun RegularShapeActionsMenu(
     val request = placement
     val target = request?.target
     if (request != null && target != null && target.matches(current)) {
-        val original = target.document
-        val shape = original.creative.shapes[target.index]
+        val shape = target.document.creative.shapes[target.index]
         RegularShapePlacementDialog(
             shape = shape,
             onDismiss = { if (placement === request) placement = null },
@@ -127,11 +150,46 @@ internal fun RegularShapeActionsMenu(
                 if (!mounted || placement !== request || !target.matches(current)) return@apply
                 placement = null
                 if (updated == shape) return@apply
-                val shapes = original.creative.shapes.toMutableList()
-                shapes[target.index] = updated
-                commit(original.copy(creative = original.creative.copy(shapes = shapes)), target.index)
+                commit(target.withShape(updated), target.index)
             }
         )
+    }
+
+    val kindRequest = kindChange
+    val kindTarget = kindRequest?.target
+    if (kindRequest != null && kindTarget != null && kindTarget.matches(current)) {
+        val shape = kindTarget.document.creative.shapes[kindTarget.index]
+        fun dismiss() {
+            if (kindChange === kindRequest) kindChange = null
+        }
+        key(kindRequest) {
+            AlertDialog(
+                onDismissRequest = ::dismiss,
+                title = { Text("Change shape") },
+                text = {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        for (kind in ShapeKind.entries) {
+                            TextButton(
+                                onClick = choose@{
+                                    if (!mounted || kindChange !== kindRequest || !kindTarget.matches(current) ||
+                                        kind == shape.kind) return@choose
+                                    kindChange = null
+                                    commit(kindTarget.withShape(shape.copy(kind = kind)), kindTarget.index)
+                                },
+                                enabled = kind != shape.kind,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .testTag("regular-shape-kind-${kind.name}")
+                            ) { Text(kind.label) }
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = ::dismiss, modifier = Modifier.testTag("regular-shape-kind-cancel")) {
+                        Text("Cancel")
+                    }
+                }
+            )
+        }
     }
 }
 

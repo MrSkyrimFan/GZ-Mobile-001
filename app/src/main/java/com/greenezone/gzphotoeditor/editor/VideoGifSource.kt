@@ -54,6 +54,7 @@ data class GifVideoClip(
 internal data class GifSchedule(val times: List<Long>, val delays: List<Int>, val segments: List<String>? = null)
 
 object GifVideoMath {
+    private const val MAX_VIDEO_EDGE = 65_535
     const val MAX_CLIP_MS = 86_400_000L
     const val MAX_OUTPUT_FRAMES = 150_000
     val FRAME_RATES = listOf(0, 4, 6, 8, 10, 12, 15, 20, 24, 30)
@@ -144,14 +145,25 @@ object GifVideoMath {
         return withEndpoint(original + direction * allowed)
     }
 
+    internal fun resolveDisplaySize(
+        width: Int, height: Int, aspect: Pair<Double, Double>?, sideways: Boolean
+    ): Pair<Int, Int> {
+        val displayWidth = if (aspect == null) width.toDouble() else width * aspect.first / aspect.second
+        if (displayWidth > MAX_VIDEO_EDGE || height > MAX_VIDEO_EDGE) {
+            throw IOException("This video's display dimensions exceed the GIF limit of 65,535 pixels per side.")
+        }
+        val rasterWidth = displayWidth.roundToInt().coerceAtLeast(1)
+        return if (sideways) height to rasterWidth else rasterWidth to height
+    }
+
     fun valid(clip: GifVideoClip): Boolean =
         clip.uri.startsWith("content://") && clip.uri.length <= 4096 &&
         clip.durationMs in 1..MAX_CLIP_MS && clip.startMs in 0 until clip.endMs &&
         clip.endMs <= clip.durationMs && clip.fps in FRAME_RATES && clip.speedPercent in SPEEDS &&
-        clip.width in 1..65535 && clip.height in 1..65535 &&
+        clip.width in 1..MAX_VIDEO_EDGE && clip.height in 1..MAX_VIDEO_EDGE &&
         ((clip.displayWidth == null && clip.displayHeight == null) ||
-            (clip.displayWidth != null && clip.displayWidth in 1..65535 &&
-                clip.displayHeight != null && clip.displayHeight in 1..65535)) &&
+            (clip.displayWidth != null && clip.displayWidth in 1..MAX_VIDEO_EDGE &&
+                clip.displayHeight != null && clip.displayHeight in 1..MAX_VIDEO_EDGE)) &&
         clip.sourceTimesMs.size <= MAX_OUTPUT_FRAMES && clip.loopCount in -1..65535 &&
         fitsFrameBudget(clip)
 
@@ -375,7 +387,7 @@ object VideoGifSource {
                 val trackHeight = format.integer(MediaFormat.KEY_HEIGHT)?.takeIf { it > 0 } ?: h
                 val coded = if (sideways) trackHeight to trackWidth else trackWidth to trackHeight
                 val display = displaySize(context, uri, format, trackWidth, trackHeight, sideways)
-                    ?.takeUnless { it == coded }
+                    .takeUnless { it == coded }
                 GifVideoClip(uri.toString(), duration, width = coded.first, height = coded.second,
                     sourceTimesMs = sampleTimes(extractor, duration),
                     displayWidth = display?.first, displayHeight = display?.second)
@@ -432,7 +444,7 @@ object VideoGifSource {
         width: Int,
         height: Int,
         sideways: Boolean
-    ): Pair<Int, Int>? {
+    ): Pair<Int, Int> {
         // Read the string keys on API 29, where the Java MediaFormat constants are unavailable.
         val sarWidth = format.integer("sar-width")
         val sarHeight = format.integer("sar-height")
@@ -440,11 +452,7 @@ object VideoGifSource {
             sarWidth.toDouble() to sarHeight.toDouble() else Mp4VideoAspect.read(context, uri)
         val cropWidth = croppedSize(format.integer("crop-left"), format.integer("crop-right"), width)
         val cropHeight = croppedSize(format.integer("crop-top"), format.integer("crop-bottom"), height)
-        val displayWidth = if (aspect == null) cropWidth.toDouble()
-            else cropWidth * aspect.first / aspect.second
-        if (displayWidth > 65535 || cropHeight > 65535) return null
-        val rasterWidth = displayWidth.roundToInt().coerceAtLeast(1)
-        return if (sideways) cropHeight to rasterWidth else rasterWidth to cropHeight
+        return GifVideoMath.resolveDisplaySize(cropWidth, cropHeight, aspect, sideways)
     }
 
     // MediaMetadataRetriever reports the longest track in the container, including audio.

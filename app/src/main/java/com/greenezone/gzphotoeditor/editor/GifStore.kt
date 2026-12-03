@@ -19,6 +19,7 @@ object GifStore {
     private const val TIMED_TEXT_LAYER_VERSION = 19
     private const val TIMED_OVERLAY_ORDER_VERSION = 20
     private const val TIMED_COLOR_BAR_SIZE_VERSION = 21
+    private const val SHARED_GRAYSCALE_VERSION = 22
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -42,6 +43,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.encodingPalette.sharedGrayscale -> SHARED_GRAYSCALE_VERSION
                 doc.timedCaptions?.items?.any { it.colorBarSize != null } == true -> TIMED_COLOR_BAR_SIZE_VERSION
                 doc.timedCaptions?.stackOrder != null -> TIMED_OVERLAY_ORDER_VERSION
                 doc.timedCaptions?.items?.any { it.frontTextLayer } == true -> TIMED_TEXT_LAYER_VERSION
@@ -159,7 +161,7 @@ object GifStore {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
             val hasOverlayOrder = obj.has("timedOverlayOrder")
-            if (version !in 1..TIMED_COLOR_BAR_SIZE_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..SHARED_GRAYSCALE_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version == TIMED_OVERLAY_ORDER_VERSION && !hasOverlayOrder) ||
                 (version < TIMED_OVERLAY_ORDER_VERSION && hasOverlayOrder) ||
                 (version < 7 && obj.has("timedCaptions")) ||
@@ -278,7 +280,7 @@ object GifStore {
                     if (frontTextLayer) require(version >= TIMED_TEXT_LAYER_VERSION &&
                         kind == GifTimedOverlayKind.TEXT && entry.get("frontTextLayer") == true)
                     val size = if (entry.has("colorBarSize")) {
-                        require(version == TIMED_COLOR_BAR_SIZE_VERSION && kind == GifTimedOverlayKind.COLOR_BAR)
+                        require(version >= TIMED_COLOR_BAR_SIZE_VERSION && kind == GifTimedOverlayKind.COLOR_BAR)
                         val value = entry.getJSONObject("colorBarSize")
                         require(value.length() == 2)
                         GifColorBarSize(value.get("width") as Int, value.get("height") as Int)
@@ -318,6 +320,7 @@ object GifStore {
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
                     values.get("orderedDither") as Boolean, sharedTable = sharedTable)
             } else GifEncodingPalette.DEFAULT
+            if ((version == SHARED_GRAYSCALE_VERSION) != encodingPalette.sharedGrayscale) return null
             if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null
             if (version == TIMED_GRAPHIC_VERSION &&
                 captions?.items?.any { it.kind == GifTimedOverlayKind.COLOR_BAR } != true) return null

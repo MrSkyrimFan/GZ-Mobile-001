@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -45,6 +48,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -121,6 +125,8 @@ internal fun RegularBatchCatalogPanel(
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
     }
     var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
+    var jpegQuality by remember { mutableStateOf(ExportSettings().quality) }
+    var jpegQualityMenu by remember { mutableStateOf<Any?>(null) }
     var embedCatalogCredit by remember { mutableStateOf(false) }
     var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
@@ -289,17 +295,32 @@ internal fun RegularBatchCatalogPanel(
                 Text("Reading the batch journal…")
             } else if (displayed == null || newPlan) {
                 val displayedFormat = format
+                val displayedJpegQuality = jpegQuality
                 val displayedSizes = deliverySizes
                 val displayedNames = numberedNames
                 val displayedCredit = embedCatalogCredit
                 val displayedP3 = displayP3Png
+
+                fun canChooseJpegQuality() =
+                    mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
+                        current === displayed && (displayed == null || newPlan) &&
+                        format == displayedFormat && jpegQuality == displayedJpegQuality
+
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
                         if (choice == BatchFormatChoice.PNG16 && png16Count + bayerCount == 0 && !format.nativePng16) continue
                         if ((choice == BatchFormatChoice.PNG16_P3 || choice.nativeTiff16Profile != null) &&
                             png16Count == 0 && format != choice) continue
-                        FilterChip(format == choice, { format = choice }, { Text(choice.label) }, enabled = !busy)
+                        FilterChip(
+                            selected = format == choice,
+                            onClick = {
+                                if (format != choice) jpegQualityMenu = null
+                                format = choice
+                            },
+                            label = { Text(choice.label) },
+                            enabled = !busy
+                        )
                     }
                     if (ImageExportFormat.JPEG in format.formats) {
                         FilterChip(
@@ -319,15 +340,52 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                     }
+                    if (ImageExportFormat.JPEG in displayedFormat.formats) {
+                        Box {
+                            TextButton(
+                                onClick = {
+                                    if (jpegQualityMenu == null && canChooseJpegQuality()) jpegQualityMenu = Any()
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.testTag("regular-batch-jpeg-quality")
+                            ) { Text("JPEG quality · $displayedJpegQuality") }
+                            jpegQualityMenu?.let { menu ->
+                                key(menu) {
+                                    DropdownMenu(
+                                        expanded = true,
+                                        onDismissRequest = {
+                                            if (jpegQualityMenu === menu) jpegQualityMenu = null
+                                        }
+                                    ) {
+                                        for (quality in listOf(80, 90, 95, 100)) {
+                                            DropdownMenuItem(
+                                                text = { Text("$quality") },
+                                                onClick = {
+                                                    if (jpegQualityMenu === menu) {
+                                                        jpegQualityMenu = null
+                                                        if (canChooseJpegQuality()) jpegQuality = quality
+                                                    }
+                                                },
+                                                modifier = Modifier.testTag("regular-batch-jpeg-quality-$quality")
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = displayedFormat.formats.map { outputFormat ->
                     val size = if (nativePrecision) null else displayedSizes[outputFormat]
-                    ExportSettings(
+                    val defaults = ExportSettings(
                         format = outputFormat,
                         preset = size?.preset ?: SocialPreset.ORIGINAL,
-                        placement = size?.placement ?: ExportPlacement.FIT
+                        placement = size?.placement ?: ExportPlacement.FIT,
+                        background = size?.background ?: ExportBackground.BLACK
                     )
+                    if (outputFormat == ImageExportFormat.JPEG) defaults.copy(quality = displayedJpegQuality)
+                    else defaults
                 }
                 val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL }) "Original size"
                     else outputSettings.joinToString(" · ") {
@@ -355,7 +413,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (visible.isEmpty()) Text("There are no photos in this catalog view.")
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { if (!busy) showNames = true }, enabled = !busy,
+                    TextButton(onClick = { if (!busy && jpegQualityMenu == null) showNames = true }, enabled = !busy,
                         modifier = Modifier.heightIn(min = 48.dp).weight(1f).testTag("regular-batch-naming")) {
                         val label = if (numberedNames == null) "Naming · Catalog names" else "Naming · Numbered prefix"
                         Text(label)
@@ -363,7 +421,7 @@ internal fun RegularBatchCatalogPanel(
                     TextButton(
                         onClick = {
                             if (mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
-                                current === displayed && (displayed == null || newPlan) &&
+                                jpegQualityMenu == null && current === displayed && (displayed == null || newPlan) &&
                                 format == displayedFormat && !nativePrecision) {
                                 sizeDialog = BatchSizeDialog(displayedFormat)
                             }
@@ -382,29 +440,33 @@ internal fun RegularBatchCatalogPanel(
                         else -> "Choose a 16-bit output profile for native Catalog photos."
                     })
                 }
-                Button(
-                    enabled = !busy && selectedShown > 0 && compatible,
-                    onClick = chooseOutputFolder@{
-                        if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
-                            current !== displayed || (displayed != null && !newPlan) ||
-                            selected != displayedSelection || format != displayedFormat ||
-                            deliverySizes != displayedSizes || numberedNames != displayedNames ||
-                            embedCatalogCredit != displayedCredit || displayP3Png != displayedP3 ||
-                            selectedItems.isEmpty() || !compatible) return@chooseOutputFolder
-                        val targets = selectedItems.map {
-                            RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
-                        }
-                        folder = BatchFolderRequest.New(
-                            targets, outputSettings, displayedNames,
-                            displayedCredit && !nativePrecision && ImageExportFormat.JPEG in displayedFormat.formats,
-                            displayedFormat.nativeP3Png16 ||
-                                (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
-                            displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile
-                        )
-                        chooseFolder.launch(null)
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Choose output folder…") }
+                // Keep retained button actions bound to the output settings they displayed.
+                key(outputSettings) {
+                    Button(
+                        enabled = !busy && selectedShown > 0 && compatible,
+                        onClick = chooseOutputFolder@{
+                            if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
+                                jpegQualityMenu != null || current !== displayed || (displayed != null && !newPlan) ||
+                                selected != displayedSelection || format != displayedFormat ||
+                                jpegQuality != displayedJpegQuality || deliverySizes != displayedSizes ||
+                                numberedNames != displayedNames ||
+                                embedCatalogCredit != displayedCredit || displayP3Png != displayedP3 ||
+                                selectedItems.isEmpty() || !compatible) return@chooseOutputFolder
+                            val targets = selectedItems.map {
+                                RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
+                            }
+                            folder = BatchFolderRequest.New(
+                                targets, outputSettings, displayedNames,
+                                displayedCredit && !nativePrecision && ImageExportFormat.JPEG in displayedFormat.formats,
+                                displayedFormat.nativeP3Png16 ||
+                                    (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
+                                displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile
+                            )
+                            chooseFolder.launch(null)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Choose output folder…") }
+                }
                 status?.let { BatchStatus(it) }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     items(visible, key = { it.id }) { item ->
@@ -479,8 +541,15 @@ internal fun RegularBatchCatalogPanel(
                             }
                             if (profileLabel != null) Text(profileLabel, style = MaterialTheme.typography.bodySmall)
                             val settings = output.plan.settings
+                            if (settings.format == ImageExportFormat.JPEG) {
+                                Text("JPEG quality · ${settings.quality}", style = MaterialTheme.typography.bodySmall)
+                            }
                             if (settings.preset != SocialPreset.ORIGINAL) {
                                 Text(settings.placement.label, style = MaterialTheme.typography.bodySmall)
+                                if (settings.background != ExportBackground.BLACK) {
+                                    Text("Background · ${settings.background.label}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)

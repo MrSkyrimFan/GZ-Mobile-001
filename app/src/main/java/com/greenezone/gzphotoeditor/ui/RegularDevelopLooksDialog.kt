@@ -1,12 +1,16 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -25,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLook
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
 import com.greenezone.gzphotoeditor.editor.RegularLookFile
@@ -37,7 +42,7 @@ internal class RegularDevelopLookAccess(
     val inputProfile: RegularWorkingProfile,
     val document: EditDocument,
     val isCurrent: () -> Boolean,
-    val apply: (RegularDevelopLook) -> Boolean
+    val apply: (RegularDevelopLook, Set<RegularCatalogAdjustments.Scope>) -> Boolean
 )
 
 internal object RegularDevelopLookTags {
@@ -46,8 +51,10 @@ internal object RegularDevelopLookTags {
     const val SAVE = "regular-develop-look-save"
     const val APPLY = "regular-develop-look-apply"
     fun look(name: String) = "regular-develop-look-$name"
+    fun scope(scope: RegularCatalogAdjustments.Scope) = "regular-develop-look-scope-${scope.name.lowercase()}"
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClose: () -> Unit) {
     val context = LocalContext.current
@@ -58,6 +65,9 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     var draftName by remember(session) { mutableStateOf<String?>(null) }
     var status by remember(session) { mutableStateOf("Loading looks…") }
     var busy by remember(session) { mutableStateOf(true) }
+    val choice = selected
+    val scopeOptions = RegularCatalogAdjustments.Scope.entries
+    var selectedScopes by remember(session, choice) { mutableStateOf(scopeOptions.toSet()) }
     LaunchedEffect(session, context) {
         when (val result = RegularDevelopLooks.load(context)) {
             is RegularDevelopLooks.Result.Ready -> {
@@ -96,7 +106,6 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
         return
     }
     val name = draftName
-    val choice = selected
     val matches = choice?.matches(session.inputProfile, session.document) == true
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
@@ -149,12 +158,31 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                 if (status.isNotEmpty()) item { Text(status, style = MaterialTheme.typography.bodyMedium) }
                 items(looks.orEmpty(), key = { it.name }) { look ->
                     val compatible = look.matches(session.inputProfile, session.document)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = choice == look, onClick = { selected = look },
-                            enabled = !busy && name == null, modifier = Modifier.testTag(RegularDevelopLookTags.look(look.name)))
-                        TextButton(onClick = { selected = look }, enabled = !busy && name == null,
-                            modifier = Modifier.weight(1f)) {
-                            Text(if (compatible) look.name else "${look.name} · Different profile")
+                    Column(Modifier.fillMaxWidth()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = choice == look, onClick = { selected = look },
+                                enabled = !busy && name == null, modifier = Modifier.testTag(RegularDevelopLookTags.look(look.name)))
+                            TextButton(onClick = { selected = look }, enabled = !busy && name == null,
+                                modifier = Modifier.weight(1f)) {
+                                Text(if (compatible) look.name else "${look.name} · Different profile")
+                            }
+                        }
+                        if (choice == look && compatible && name == null) {
+                            Text("Adjustments to apply", style = MaterialTheme.typography.bodyMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                scopeOptions.forEach { scope ->
+                                    FilterChip(
+                                        selected = scope in selectedScopes,
+                                        onClick = {
+                                            selectedScopes = if (scope in selectedScopes) selectedScopes - scope
+                                                else selectedScopes + scope
+                                        },
+                                        enabled = !busy,
+                                        label = { Text(scope.label) },
+                                        modifier = Modifier.testTag(RegularDevelopLookTags.scope(scope))
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -169,9 +197,10 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
         },
         confirmButton = {
             TextButton(onClick = {
-                if (choice != null && session.isCurrent() && session.apply(choice)) onClose()
+                if (selectedScopes.isEmpty()) return@TextButton
+                if (choice != null && session.isCurrent() && session.apply(choice, selectedScopes)) onClose()
                 else status = "The current photo changed. Open Develop looks again."
-            }, enabled = !busy && name == null && matches,
+            }, enabled = !busy && name == null && matches && selectedScopes.isNotEmpty(),
                 modifier = Modifier.testTag(RegularDevelopLookTags.APPLY)) { Text("Apply look") }
         },
         dismissButton = { TextButton(onClick = onClose, enabled = !busy) { Text("Close") } }

@@ -131,7 +131,7 @@ internal fun RegularCatalogBackupDialog(
             preparing = true
             scope.launch {
                 try {
-                    val inspected = io.inspect(uri)
+                    val inspected = io.inspect(uri, request.catalog)
                     review = CatalogLinkReview(request, inspected.archive, inspected.links)
                     status = null
                 } catch (canceled: CancellationException) { throw canceled }

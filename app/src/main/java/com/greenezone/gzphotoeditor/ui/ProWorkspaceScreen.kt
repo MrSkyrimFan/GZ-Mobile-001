@@ -418,7 +418,9 @@ private data class ProHierarchySelection(
     val original: ProDocument,
     val editable: ProDocument,
     val targets: Set<ProHierarchyTarget> = emptySet()
-)
+) {
+    val visibilityActionOwner = Any()
+}
 
 private data class ProArrangementRequest(
     val selection: ProHierarchySelection, val history: ProHistory, val workId: Long,
@@ -2998,20 +3000,27 @@ internal fun ProWorkspaceScreenContent(
         else changeLayer { it.copy(cubicPath = revised) }
     }
 
-    fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String) {
+    fun additionalOutlineInForeground() = !finishedOutput &&
+        !showFile && !showHelp && !showProjects && !showSave && !showExport && !showExportRecovery &&
+        !showAdd && !confirmDelete && pendingSavedDelete == null && pendingReplace == null &&
+        linkedOriginalsRequest == null && addPickerOwner == null
+
+    fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String, addOutline: Boolean) {
         if (!ownsDocumentDeck() || section != ProSection.STYLE || layer.cubicPath !== path ||
             cubicGesture != null || cubicBooleanDraft?.let(::ownsCubicBoolean) == true) return
+        if (addOutline && !additionalOutlineInForeground()) return
         val owner = layerEditOwner(layer) ?: return
         val operation = path.booleanOperation
         val kind = operation?.kind ?: ProCubicBooleanKind.DIFFERENCE
         val keepId = operation?.takeIf { it.kind == ProCubicBooleanKind.DIFFERENCE }?.firstContourId ?: selectedContourId
-        val added = if (path.contours.size == 1) path.newCutoutOutline() ?: return else null
+        val added = if (path.contours.size == 1 || addOutline) path.newCutoutOutline() ?: return else null
         if (path.withBoolean(kind, keepId, added) == null) return
         cubicBooleanDraft = ProCubicBooleanDraft(owner, path, added, keepId, kind)
     }
 
     fun applyCubicBoolean(draft: ProCubicBooleanDraft) {
         if (!ownsDocumentDeck() || !ownsCubicBoolean(draft)) return
+        if (draft.added != null && draft.source.contours.size > 1 && !additionalOutlineInForeground()) return
         val added = if (draft.kind == ProCubicBooleanKind.UNION) draft.added?.let { draft.source.placeUnionOutline(it) }
             else draft.added
         val revised = draft.source.withBoolean(draft.kind, draft.keepId, added)
@@ -3060,6 +3069,31 @@ internal fun ProWorkspaceScreenContent(
         cancelGesture()
         showArrangement = false
         grouping = ProHierarchySelection(document, editableHierarchy(document))
+    }
+
+    fun setSelectedVisibility(selection: ProHierarchySelection, visible: Boolean) {
+        if (!ownsDocumentDeck() || section != ProSection.LAYERS || showArrangement ||
+            grouping !== selection || selection.original !== latestDocument ||
+            showFile || showHelp || showProjects || showSave || showExport ||
+            showExportRecovery || confirmDelete || pendingSavedDelete != null || pendingReplace != null) return
+        val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
+        val edited = selection.editable.withSelectedVisibility(ids, visible) ?: return
+        if (edited == selection.editable) return
+        if (cancelGesture()) return
+        val next = if (selection.original.layerTree != null) edited else {
+            val layers = selection.original.layers.zip(edited.layers) { original, updated ->
+                if (original.visible == updated.visible) original else original.copy(visible = updated.visible)
+            }
+            selection.original.copy(layers = layers)
+        }
+        if (!ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
+            notice = "The selected layers would exceed the group rendering budget."
+            return
+        }
+        if (commit(next)) {
+            grouping = selection.copy(original = next, editable = edited)
+            finishedOutput = false
+        }
     }
 
     fun editLayerTopology(
@@ -3839,7 +3873,11 @@ internal fun ProWorkspaceScreenContent(
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
-        val opacityCapture = group?.let { ProEffectActions.captureGroupOpacity(document, it.id) }
+        val opacityCapture = when {
+            group != null -> ProEffectActions.captureGroupOpacity(document, group.id)
+            hierarchy == null -> ProEffectActions.capturePhotoOpacity(document, ids.single())
+            else -> null
+        }
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
         val initial = ProEffectActionDialogModel(
             capture = capture, opacityCapture = opacityCapture, targetNames = names, groupTarget = groupTargets
@@ -3878,7 +3916,7 @@ internal fun ProWorkspaceScreenContent(
                 val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
                 if (dialog.saveDraft != null || dialog.removal != null) return
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
-                val mode = if (action?.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                val mode = if (action?.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                 update(dialog.copy(selection = entry.id, error = null, mode = mode, preflight = action?.let {
                     ProEffectActions.preflight(target.document, target.ids, it, mode)
                 }))
@@ -3907,7 +3945,7 @@ internal fun ProWorkspaceScreenContent(
                     val action = actionLibrary.save(draft.name, draft.pattern)
                     val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
                         .sortedBy { ProEffectAction.nameKey(it.name) }
-                    val mode = if (action.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                    val mode = if (action.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                     dialog.copy(entries = entries, selection = action.id, saveDraft = null, error = null, mode = mode,
                         preflight = ProEffectActions.preflight(target.document, target.ids, action, mode))
                 }
@@ -6678,9 +6716,10 @@ internal fun ProWorkspaceScreenContent(
                 listOf(ProBrushDynamics.pressureByte(brushSettings, input.pressure)),
                 if (input.tilt == ProStylusTilt.NEUTRAL) emptyList() else listOf(input.tilt))
         } else null
+        val capturedPoint = if (dynamics == null) point else ProStrokeSampling.paintPoint(point)
         nextBrushId += 1
         return ProBrushDraft(nextBrushId, selected,
-            InkStroke(listOf(point), color = brushColor, thickness = brushSize,
+            InkStroke(listOf(capturedPoint), color = brushColor, thickness = brushSize,
                 opacity = brushOpacity, erase = eraserMode), dynamics)
     }
 
@@ -7123,8 +7162,9 @@ internal fun ProWorkspaceScreenContent(
                                     if (draft.layer == selected) {
                                         val dynamics = draft.dynamics
                                         if (dynamics != null) {
+                                            val capturedPoint = ProStrokeSampling.paintPoint(point)
                                             val (nextStroke, nextDynamics) = ProStrokeSampling.appendStyled(
-                                                stroke, dynamics, point, input.pressure, before.canvasAspectRatio, input.tilt)
+                                                stroke, dynamics, capturedPoint, input.pressure, before.canvasAspectRatio, input.tilt)
                                             activeStroke = draft.copy(stroke = nextStroke, dynamics = nextDynamics)
                                         } else if (stroke.points.last() != point) {
                                             val points = ProStrokeSampling.append(stroke.points, point, before.canvasAspectRatio)
@@ -7485,6 +7525,7 @@ internal fun ProWorkspaceScreenContent(
                                         document = selection?.editable ?: document,
                                         selected = selectedTarget,
                                         groupingSelection = selection?.targets,
+                                        visibilityActionOwner = selection?.visibilityActionOwner,
                                         enabled = available,
                                         onSelect = ::selectHierarchy,
                                         onStartGrouping = ::startGrouping,
@@ -7493,6 +7534,9 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsDocumentDeck() && grouping?.original === document) grouping = null
                                         },
                                         onGroupSelected = ::createGroup,
+                                        onSetSelectedVisibility = { visible ->
+                                            selection?.let { setSelectedVisibility(it, visible) }
+                                        },
                                         onArrangeSelection = {
                                             if (ownsDocumentDeck() && grouping === selection &&
                                                 selection?.targets?.size?.let { it >= 2 } == true) {
@@ -7676,8 +7720,19 @@ internal fun ProWorkspaceScreenContent(
                             }
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
                                 if (activeGroup != null && section == ProSection.MASK) {
+                                    val positionTarget = ProGroupEdit(document, activeGroup.id, saveTarget.workId, contentRevision)
+                                    val ownsBasePosition = remember(sliderControl, activeGroup.id, ownerId) {
+                                        {
+                                            section == ProSection.MASK && ownsDocumentDeck() && ownsGroupEdit(positionTarget) &&
+                                                !finishedOutput && !groupMaskPainting && groupMaskStroke == null &&
+                                                groupDensityEdit == null && groupMaskCopy.request == null &&
+                                                !showFile && !showHelp && !showProjects && !showSave && !showExport &&
+                                                !showExportRecovery && !confirmDelete && pendingSavedDelete == null &&
+                                                pendingReplace == null && linkedOriginalsRequest == null && addPickerOwner == null
+                                        }
+                                    }
                                     ProGroupMaskWorkspace(activeGroup, document, artboardSize, available,
-                                        groupMaskCopy, groupMaskControls(activeGroup))
+                                        groupMaskCopy, groupMaskControls(activeGroup), ownsBasePosition)
                                 } else if (activeGroup != null && section == ProSection.PIXEL) {
                                     val group = activeGroup
                                     val groupTarget = ProGroupEdit(document, group.id, saveTarget.workId, contentRevision)
@@ -8007,7 +8062,10 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         booleanDraft = composedCubicBoolean,
-                                        onBeginBoolean = { beginCubicBoolean(active, vector, it) },
+                                        additionalOutlineForeground = additionalOutlineInForeground(),
+                                        onBeginBoolean = { contourId, addOutline ->
+                                            beginCubicBoolean(active, vector, contourId, addOutline)
+                                        },
                                         onChooseBoolean = { draft, kind ->
                                             if (ownsCubicBoolean(draft) && draft.kind != kind) {
                                                 cubicBooleanDraft = draft.copy(kind = kind)

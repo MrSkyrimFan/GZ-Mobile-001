@@ -144,7 +144,7 @@ private suspend fun prepareHdr(
                 }
                 val prepared = if (retained == null) {
                     RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
-                } else RegularHdrDevelop.reviseMotion(retained, sources.map { it.source }, motionProtection, ::ensureActive)
+                } else RegularHdrDevelop.revise(retained, sources, motionProtection, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzhdr")
                 var ownsFinal = false
@@ -187,10 +187,11 @@ private suspend fun prepareHdr(
 }
 
 internal suspend fun prepareHdrMotionRevision(
-    context: Context, source: RegularHdrSource, motionProtection: MotionProtection
+    context: Context, source: RegularHdrSource, motionProtection: MotionProtection, stops: List<Double>
 ): HdrMotionPreview {
     val recipe = source.recipe
-    val selected = recipe.inputs.map { Uri.parse(it.uri) to it.stops }
+    require(stops.size == recipe.inputs.size)
+    val selected = recipe.inputs.zip(stops) { input, value -> Uri.parse(input.uri) to value }
     val reference = recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 }
     val prepared = prepareHdr(context, selected, reference, motionProtection, recipe)
     return HdrMotionPreview(prepared.stage, requireNotNull(prepared.image))
@@ -252,15 +253,7 @@ internal fun RegularHdrMergePanel(
                         try {
                             val chosen = withContext(Dispatchers.IO) {
                                 uris.mapIndexed { i, uri ->
-                                    val name = try {
-                                        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME),
-                                            null, null, null)?.use { cursor ->
-                                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                                        }
-                                    } catch (_: Exception) {
-                                        null
-                                    }
-                                    ChosenBracket(uri, name?.take(100)?.takeIf(String::isNotBlank) ?: "Photo " + (i + 1))
+                                    ChosenBracket(uri, hdrBracketName(context, uri, i))
                                 }
                             }
                             if (selection == choice) {
@@ -386,5 +379,16 @@ internal fun RegularHdrMergePanel(
     }
 }
 
-private fun parseBracketStops(text: String): Double? =
+internal fun parseBracketStops(text: String): Double? =
     text.trim().toDoubleOrNull()?.takeIf { it.isFinite() && it in -12.0..12.0 }
+
+internal fun hdrBracketName(context: Context, uri: Uri, index: Int): String {
+    val name = try {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+    } catch (_: Exception) {
+        null
+    }
+    return name?.take(100)?.takeIf(String::isNotBlank) ?: "Photo ${index + 1}"
+}

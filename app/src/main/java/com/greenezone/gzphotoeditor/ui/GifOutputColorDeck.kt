@@ -26,7 +26,7 @@ internal fun GifOutputColorDeck(
                 }
             }
         }
-        if (colors.style == GifPaletteStyle.STABLE_RGB) {
+        if (colors.style != GifPaletteStyle.ADAPTIVE) {
             Text("Color table", color = EditorWhite)
             GifOptions {
                 DockChip("Per frame", !colors.sharedTable, enabled) {
@@ -36,6 +36,8 @@ internal fun GifOutputColorDeck(
                     if (!colors.sharedTable) onColors(colors.copy(sharedTable = true))
                 }
             }
+        }
+        if (colors.style == GifPaletteStyle.STABLE_RGB) {
             Text("Dither", color = EditorWhite)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 DockChip("Off", !colors.orderedDither, enabled) {

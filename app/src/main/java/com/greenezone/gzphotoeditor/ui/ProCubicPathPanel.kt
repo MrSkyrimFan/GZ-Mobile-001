@@ -25,7 +25,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProVectorFillRule
 import com.greenezone.gzphotoeditor.editor.ProVectorStroke
 import com.greenezone.gzphotoeditor.editor.cubicProjection
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 internal enum class ProCubicPointPart(val label: String) {
@@ -103,7 +106,8 @@ internal fun ProCubicPathPanel(
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
     booleanDraft: ProCubicBooleanDraft?,
-    onBeginBoolean: (String) -> Unit,
+    additionalOutlineForeground: Boolean,
+    onBeginBoolean: (String, Boolean) -> Unit,
     onChooseBoolean: (ProCubicBooleanDraft, ProCubicBooleanKind) -> Unit,
     onChooseBooleanKeep: (ProCubicBooleanDraft, String) -> Unit,
     onApplyBoolean: (ProCubicBooleanDraft) -> Unit,
@@ -159,11 +163,16 @@ internal fun ProCubicPathPanel(
                     onChooseBoolean(booleanDraft, ProCubicBooleanKind.XOR)
                 }
             }
+            val multiple = booleanDraft.operands.size > 2
             val instruction = when (booleanDraft.kind) {
-                ProCubicBooleanKind.DIFFERENCE -> "Choose the outline to keep. The other cuts away the overlap."
-                ProCubicBooleanKind.UNION -> "Keep the areas covered by either outline."
+                ProCubicBooleanKind.DIFFERENCE -> if (multiple) {
+                    "Choose the outline to keep. Every other outline cuts away its overlap."
+                } else "Choose the outline to keep. The other cuts away the overlap."
+                ProCubicBooleanKind.UNION -> if (multiple) "Keep the areas covered by any outline."
+                    else "Keep the areas covered by either outline."
                 ProCubicBooleanKind.INTERSECT -> "Keep only the overlap. This layer is transparent when there is no overlap."
-                ProCubicBooleanKind.XOR -> "Keep the areas covered by exactly one outline."
+                ProCubicBooleanKind.XOR -> if (multiple) "Keep the areas covered by an odd number of outlines."
+                    else "Keep the areas covered by exactly one outline."
             }
             Text(instruction, color = EditorMuted, fontSize = 12.sp)
             if (booleanDraft.kind == ProCubicBooleanKind.DIFFERENCE) {
@@ -190,9 +199,11 @@ internal fun ProCubicPathPanel(
     val possibleFill = path.contours.any { it.closed }
     val nodeCount = path.contours.sumOf { it.nodes.size }
     val nodeLimit = if (path.booleanOperation == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_BOOLEAN_NODES
-    val canBeginBoolean = path.contours.size in 1..2 && path.contours.all { it.closed } &&
+    val canBeginBoolean = path.contours.all { it.closed } &&
         nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES &&
-        (path.booleanOperation != null || (path.style.gradientFill == null && path.style.stroke?.dash == null))
+        (path.contours.size > 1 || (path.style.gradientFill == null && path.style.stroke?.dash == null))
+    val canAddBooleanOutline = canBeginBoolean && path.contours.size in 2 until ProCubicPath.MAX_CONTOURS &&
+        nodeCount + 4 <= ProCubicPath.MAX_BOOLEAN_NODES
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -200,7 +211,7 @@ internal fun ProCubicPathPanel(
         Text(layer.name, color = EditorWhite, fontSize = 13.sp)
         if (canBeginBoolean) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id) },
+                TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id, false) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-open")) {
                     Text(when (path.booleanOperation?.kind) {
                         ProCubicBooleanKind.DIFFERENCE -> "Edit cutout…"
@@ -220,6 +231,19 @@ internal fun ProCubicPathPanel(
                         })
                     }
                 }
+            }
+        }
+        if (canAddBooleanOutline) key(path, styleOwner, contour.id, enabled, additionalOutlineForeground) {
+            val mounted = remember { AtomicBoolean(true) }
+            DisposableEffect(mounted) {
+                onDispose { mounted.set(false) }
+            }
+            TextButton(enabled = enabled && additionalOutlineForeground,
+                onClick = {
+                    if (mounted.get() && enabled && additionalOutlineForeground) onBeginBoolean(contour.id, true)
+                },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-add")) {
+                Text("Add another outline…")
             }
         }
         TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-edit-nodes"),

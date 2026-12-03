@@ -33,7 +33,9 @@ import com.greenezone.gzphotoeditor.editor.ProEffectActionPlan
 import com.greenezone.gzphotoeditor.editor.ProEffectActionTarget
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionPattern
-import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionTarget
+import com.greenezone.gzphotoeditor.editor.ProOpacityActionPattern
+import com.greenezone.gzphotoeditor.editor.ProOpacityActionTarget
+import com.greenezone.gzphotoeditor.editor.ProPhotoOpacityActionPattern
 
 internal data class ProActionSaveDraft(
     val pattern: ProActionPattern, val name: String = "", val identity: Any = Any()
@@ -45,7 +47,7 @@ internal data class ProEffectActionDialogModel(
     val entries: List<ProActionLibraryEntry> = emptyList(),
     val selection: String? = null,
     val capture: ProActionCapture? = null,
-    val opacityCapture: ProGroupOpacityActionPattern? = null,
+    val opacityCapture: ProOpacityActionPattern? = null,
     val targetNames: List<String> = emptyList(),
     val preflight: ProActionPreflight? = null,
     val saveDraft: ProActionSaveDraft? = null,
@@ -87,6 +89,7 @@ internal fun ProEffectActionDialog(
     val dismiss = removal?.let { ProEffectActionEvent.CancelRemove(it) } ?: ProEffectActionEvent.Back
     val title = when {
         draft?.pattern is ProGroupOpacityActionPattern -> "Save group opacity action"
+        draft?.pattern is ProPhotoOpacityActionPattern -> "Save photo opacity action"
         draft != null -> "Save effect action"
         removal != null -> "Remove saved action"
         else -> "Saved actions"
@@ -105,6 +108,7 @@ internal fun ProEffectActionDialog(
                     draft != null -> {
                         Text(when (val pattern = draft.pattern) {
                             is ProGroupOpacityActionPattern -> "Group opacity · ${opacityLabel(pattern.opacity)}"
+                            is ProPhotoOpacityActionPattern -> "Photo opacity · ${opacityLabel(pattern.opacity)}"
                             is ProEffectActionPattern -> if (model.groupTarget)
                                 "Save the group's ordered point effects for use in other isolated groups."
                             else "Save the ordered effect settings for use in other compatible Pro documents."
@@ -137,11 +141,12 @@ internal fun ProEffectActionDialog(
                             if (model.capture is ProActionCapture.Declined) Text(model.capture.message)
                         }
                         model.opacityCapture?.let { pattern ->
+                            val target = if (pattern is ProGroupOpacityActionPattern) "group" else "photo"
                             TextButton(
                                 onClick = { onEvent(ProEffectActionEvent.StartSave(pattern)) },
                                 enabled = !model.busy && model.entries.size < ProActionLibrary.MAX_ACTIONS,
-                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-opacity-action-save-open")
-                            ) { Text("Save group opacity…") }
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-$target-opacity-action-save-open")
+                            ) { Text("Save $target opacity…") }
                         }
                         when (selection) {
                             is ProActionLibraryEntry.Available -> {
@@ -149,6 +154,8 @@ internal fun ProEffectActionDialog(
                                 when (val pattern = selection.action.pattern) {
                                     is ProGroupOpacityActionPattern ->
                                         Text("Isolated group opacity · ${opacityLabel(pattern.opacity)}")
+                                    is ProPhotoOpacityActionPattern ->
+                                        Text("Photo opacity · ${opacityLabel(pattern.opacity)}")
                                     is ProEffectActionPattern -> {
                                         if (pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
                                         Text(pattern.effects.joinToString(" → ") { effect ->
@@ -245,7 +252,7 @@ private fun ProEffectActionReview(
         is ProActionPreflight.Ready -> {
             val plan = preflight.plan
             when (pattern) {
-                is ProGroupOpacityActionPattern -> GroupOpacityActionReview(plan)
+                is ProOpacityActionPattern -> OpacityActionReview(plan, pattern is ProGroupOpacityActionPattern)
                 is ProEffectActionPattern -> {
                     val targetType = if (model.groupTarget) "groups" else "layers"
                     val oneGroup = model.groupTarget && plan.targets.size == 1
@@ -268,15 +275,16 @@ private fun ProEffectActionReview(
 }
 
 @Composable
-private fun GroupOpacityActionReview(plan: ProEffectActionPlan) {
+private fun OpacityActionReview(plan: ProEffectActionPlan, group: Boolean) {
     val single = plan.targets.size == 1
+    val targetName = if (group) "group" else "photo"
     Text(when {
-        plan.changedCount == 0 && single -> "This group already uses this opacity."
-        plan.changedCount == 0 -> "These groups already use this opacity."
-        single -> "Set opacity on the selected group."
-        else -> "Set opacity on ${plan.changedCount} of ${plan.targets.size} selected groups."
+        plan.changedCount == 0 && single -> "This $targetName already uses this opacity."
+        plan.changedCount == 0 -> "These ${targetName}s already use this opacity."
+        single -> "Set opacity on the selected $targetName."
+        else -> "Set opacity on ${plan.changedCount} of ${plan.targets.size} selected ${targetName}s."
     })
-    for (target in plan.targets.filterIsInstance<ProGroupOpacityActionTarget>()) {
+    for (target in plan.targets.filterIsInstance<ProOpacityActionTarget>()) {
         Text("${target.name} · ${opacityLabel(target.existingOpacity)} → ${opacityLabel(target.resultingOpacity)}")
     }
 }

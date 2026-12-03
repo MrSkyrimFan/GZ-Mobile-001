@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
 import java.util.Collections
+import java.util.UUID
 
 data class GifVideoFrameHold(val sourceTimeMs: Long, val extraTicks: Int) {
     init {
@@ -131,4 +132,93 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
         const val LIMIT = 16
         internal const val MIN_SPAN_MS = 40L
     }
+}
+
+internal val GifVideoClip.canDuplicateGifFrame: Boolean
+    get() = isGif && fps == 0 && !reverse && !pingPong
+
+/** Duplicate one source-timed visit only when the existing segment wire keeps every delay exact. */
+internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
+    if (!canDuplicateGifFrame) return null
+    val before = schedule
+    val frameStart = before.times.getOrNull(frame) ?: return null
+    val segmentId = before.segments?.getOrNull(frame)
+    val originalTrack = segments
+    val segment = if (originalTrack == null) {
+        if (endMs - startMs < GifVideoSegments.MIN_SPAN_MS) return null
+        GifVideoSegment(UUID.randomUUID().toString(), startMs, endMs, frameHolds)
+    } else originalTrack.items.firstOrNull { it.id == segmentId } ?: return null
+    val frameEnd = before.times.getOrNull(frame + 1)
+        ?.takeIf { before.segments?.getOrNull(frame + 1) == segmentId } ?: segment.endMs
+    if (frameEnd - frameStart < GifVideoSegments.MIN_SPAN_MS) return null
+
+    var track = originalTrack ?: GifVideoSegments(listOf(segment))
+    var visitId = segment.id
+    if (frameStart > segment.startMs) {
+        val rightId = UUID.randomUUID().toString()
+        track = track.split(visitId, frameStart, rightId) ?: return null
+        visitId = rightId
+    }
+    if (frameEnd < segment.endMs) {
+        track = track.split(visitId, frameEnd, UUID.randomUUID().toString()) ?: return null
+    }
+    val duplicateId = UUID.randomUUID().toString()
+    val next = copy(segments = track.duplicate(visitId, duplicateId) ?: return null, frameHolds = null)
+    if (!GifVideoMath.valid(next)) return null
+
+    val after = next.schedule
+    if (after.times.size != before.times.size + 1 || after.segments?.getOrNull(frame + 1) != duplicateId) return null
+    for (position in after.times.indices) {
+        val previous = if (position <= frame) position else position - 1
+        if (after.times[position] != before.times[previous] || after.delays[position] != before.delays[previous]) return null
+    }
+    return next
+}
+
+internal val GifVideoClip.canRemoveSourceFrame: Boolean
+    get() = sourceTimesMs.isNotEmpty() && fps == 0 && !reverse && !pingPong
+
+/** Remove a visit only when its surviving source times and delays can stay exact. */
+internal fun GifVideoClip.withoutSourceFrame(frame: Int): GifVideoClip? {
+    if (!canRemoveSourceFrame) return null
+    val before = schedule
+    if (before.times.size <= 1) return null
+    val cutStart = before.times.getOrNull(frame) ?: return null
+    val selectedId = before.segments?.getOrNull(frame)
+    val originalTrack = segments
+    val selected = originalTrack?.let { track -> track.items.firstOrNull { it.id == selectedId } ?: return null }
+    val spanEnd = selected?.endMs ?: endMs
+    val cutEnd = before.times.getOrNull(frame + 1)
+        ?.takeIf { before.segments?.getOrNull(frame + 1) == selectedId } ?: spanEnd
+
+    val next = if (originalTrack == null && (cutStart == startMs || cutEnd == endMs)) {
+        val newStart = if (cutStart == startMs) cutEnd else startMs
+        val newEnd = if (cutEnd == endMs) cutStart else endMs
+        copy(startMs = newStart, endMs = newEnd, frameHolds = frameHolds?.inRange(newStart, newEnd))
+    } else {
+        val segment = selected ?: run {
+            if (endMs - startMs < GifVideoSegments.MIN_SPAN_MS) return null
+            GifVideoSegment(UUID.randomUUID().toString(), startMs, endMs, frameHolds)
+        }
+        val track = originalTrack ?: GifVideoSegments(listOf(segment))
+        val remaining = when {
+            cutStart == segment.startMs && cutEnd == segment.endMs -> track.remove(segment.id)
+            cutStart == segment.startMs -> track.trim(segment.id, cutEnd, segment.endMs)
+            cutEnd == segment.endMs -> track.trim(segment.id, segment.startMs, cutStart)
+            else -> {
+                val rightId = UUID.randomUUID().toString()
+                track.split(segment.id, cutStart, rightId)?.trim(rightId, cutEnd, segment.endMs)
+            }
+        } ?: return null
+        copy(segments = remaining, frameHolds = null)
+    }
+    if (!GifVideoMath.valid(next)) return null
+
+    val after = next.schedule
+    if (after.times.size != before.times.size - 1) return null
+    for (position in after.times.indices) {
+        val previous = if (position < frame) position else position + 1
+        if (after.times[position] != before.times[previous] || after.delays[position] != before.delays[previous]) return null
+    }
+    return next
 }

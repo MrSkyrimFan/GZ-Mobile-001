@@ -22,12 +22,17 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProCanvasFrame
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -231,7 +236,46 @@ class AndroidProBrushTipTest {
             val expected = String.format(Locale.getDefault(), "Diameter %.1f px at full pressure", 6.144)
             rule.onNodeWithTag("pro-brush-tip-diameter").assertTextEquals(expected)
             val canvas = rule.onNodeWithTag("pro-canvas")
-            if (tip == ProBrushTip.BRISTLES) {
+            fun drawSourceStroke(eventSpacingMs: Long, lift: Boolean = true) {
+                val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                canvas.performTouchInput {
+                    val frame = ProCanvasFrame(width.toFloat(), height.toFloat(),
+                        this@AndroidProBrushTipTest.size.width, this@AndroidProBrushTipTest.size.height, viewport)
+                    val start = frame.screen(208f, 256f)
+                    down(start)
+                    moveTo(frame.screen(256f, 240f), delayMillis = eventSpacingMs)
+                    moveTo(frame.screen(280f, 272f), delayMillis = eventSpacingMs)
+                    moveTo(frame.screen(304f, 256f), delayMillis = eventSpacingMs)
+                    if (lift) up()
+                }
+            }
+            fun visibleStrokeStart(): IntArray {
+                val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                val image = canvas.captureToImage().toPixelMap()
+                val frame = ProCanvasFrame(image.width.toFloat(), image.height.toFloat(), size.width, size.height, viewport)
+                val start = frame.screen(208f, 256f)
+                return IntArray(21 * 21) { index ->
+                    image[start.x.toInt() + index % 21 - 10, start.y.toInt() + index / 21 - 10].toArgb()
+                }
+            }
+            val bristleSettings = ProBrushSettings(flow = .45f, hardness = .6f, spacing = .36f,
+                stabilization = .5f, tip = ProBrushTip.BRISTLES)
+            val normalBristleStroke = if (tip == ProBrushTip.BRISTLES) {
+                for ((setting, value) in listOf("Flow" to 45f, "Hardness" to 60f, "Spacing" to 36f,
+                    "Stabilization" to 50f)) {
+                    rule.onNodeWithContentDescription("Adjust $setting").performScrollTo().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { setProgress ->
+                            assertTrue(setProgress(value))
+                        }
+                }
+                assertEquals(1f, canvas.fetchSemanticsNode().config[ProViewportSemanticsKey].zoom, .001f)
+                drawSourceStroke(eventSpacingMs = 16L)
+                rule.waitUntil(15_000) { live.value.layers.single().brushDynamics.size == 1 }
+                val normal = rule.runOnIdle { live.value }
+                assertEquals(bristleSettings, normal.layers.single().brushDynamics.single().dynamics.settings)
+                tapHistory("Undo")
+                rule.waitUntil(15_000) { live.value == baseline }
+
                 canvas.performTouchInput {
                     val span = minOf(width, height) * .13f
                     down(0, center - Offset(span, 0f))
@@ -242,9 +286,21 @@ class AndroidProBrushTipTest {
                     up(0)
                     up(1)
                 }
-                rule.runOnIdle { assertEquals(baseline, live.value) }
-            }
-            canvas.performTouchInput {
+                assertEquals(2f, canvas.fetchSemanticsNode().config[ProViewportSemanticsKey].zoom, .02f)
+                val untouched = visibleStrokeStart()
+                val historyBeforeCancel = rule.runOnIdle { session.value.history }
+                drawSourceStroke(eventSpacingMs = 57L, lift = false)
+                rule.waitUntil(15_000) { !untouched.contentEquals(visibleStrokeStart()) }
+                canvas.performTouchInput { cancel() }
+                rule.waitUntil(15_000) { untouched.contentEquals(visibleStrokeStart()) }
+                rule.runOnIdle {
+                    assertEquals(baseline, live.value)
+                    assertEquals(historyBeforeCancel, session.value.history)
+                }
+                normal
+            } else null
+            if (normalBristleStroke != null) drawSourceStroke(eventSpacingMs = 57L)
+            else canvas.performTouchInput {
                 val span = minOf(width, height) * .19f
                 swipe(center - Offset(span, 0f), center + Offset(span, 0f))
             }
@@ -257,9 +313,20 @@ class AndroidProBrushTipTest {
                 assertEquals(tip, brush.settings.tip)
                 val authored = layer.edits.creative.strokes.single().points
                 assertEquals(authored.size, brush.pressures.size)
-                if (tip == ProBrushTip.BRISTLES) {
-                    val sourceSpan = authored.last().x - authored.first().x
-                    assertTrue("Source-space gesture span at 2× zoom was $sourceSpan", sourceSpan in .15f.. .23f)
+                if (normalBristleStroke != null) {
+                    val normalLayer = normalBristleStroke.layers.single()
+                    val normalStroke = normalLayer.edits.creative.strokes.single()
+                    val normalPoints = normalStroke.points
+                    assertEquals(normalLayer.brushDynamics, layer.brushDynamics)
+                    assertEquals(normalStroke, layer.edits.creative.strokes.single())
+                    val expectedPoints = listOf(208f to 256f, 256f to 240f, 280f to 272f, 304f to 256f)
+                    for (points in listOf(normalPoints, authored)) {
+                        assertEquals(expectedPoints.size, points.size)
+                        for ((point, expectedPoint) in points.zip(expectedPoints)) {
+                            assertEquals(expectedPoint.first / size.width, point.x, .0001f)
+                            assertEquals(expectedPoint.second / size.height, point.y, .0001f)
+                        }
+                    }
                 }
                 assertTrue(brush.pressures.all { it == 255 })
                 document
@@ -281,6 +348,11 @@ class AndroidProBrushTipTest {
             try {
                 val decoded = pixels(png)
                 assertArrayEquals(pixels(direct), decoded)
+                if (normalBristleStroke != null) {
+                    val normalOutput = render(normalBristleStroke)
+                    try { assertArrayEquals(pixels(normalOutput), decoded) }
+                    finally { normalOutput.recycle() }
+                }
                 assertTrue(decoded.any { it ushr 24 > 0 })
                 assertEquals(0, png.getPixel(0, 0))
             } finally {
