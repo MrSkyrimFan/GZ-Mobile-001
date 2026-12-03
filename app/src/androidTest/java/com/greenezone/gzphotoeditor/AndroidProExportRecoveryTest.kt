@@ -133,7 +133,7 @@ class AndroidProExportRecoveryTest {
             assertNotNull(originalIdentity.fileKey)
             assertEquals(originalIdentity.fileKey, aliasIdentity.fileKey)
             rule.runOnIdle { picker.deliver(Activity.RESULT_OK, alias) }
-            waitForNotice("Export cannot overwrite an original image.")
+            waitForNotice("Export failed: Export cannot overwrite an original image.")
             rule.waitUntil(15_000) {
                 journal.read(ExportWorkspace.PRO)?.let { it.id == second.id && it.phase == PendingExportPhase.RETRY } == true &&
                     discard.isDisplayed()
