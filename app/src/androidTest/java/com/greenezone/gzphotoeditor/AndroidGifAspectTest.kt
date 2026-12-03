@@ -148,12 +148,8 @@ class AndroidGifAspectTest {
             assertFalse(fallback.video!!.hasCorrectedGeometry)
 
             val sideways = fixtureBytes("gif_aspect_anamorphic.mp4")
-            val header = atomTag(sideways, "tkhd") + 4
-            assertEquals(0, sideways[header].toInt())
-            val transform = ByteBuffer.wrap(sideways).apply { position(header + 40) }
-            // ISO BMFF track presentation matrix with a 90-degree rotation.
-            intArrayOf(0, 1 shl 16, 0, -(1 shl 16), 0, 0, 144 shl 16, 0, 1 shl 30)
-                .forEach { transform.putInt(it) }
+            setTrackMatrix(sideways,
+                intArrayOf(0, 1 shl 16, 0, -(1 shl 16), 0, 0, 144 shl 16, 0, 1 shl 30))
             val rotated = loadFixture(folder, "gz-anamorphic-rotated.mp4", sideways)
             assertEquals(144 to 256, GifMath.dimensions(rotated))
             assertEquals(180 to 320, GifMath.dimensions(rotated.copy(size = GifSize.SMALL)))
@@ -169,7 +165,60 @@ class AndroidGifAspectTest {
             EditedVideoPreviewReader.open(context, clip, filterDownscaling = true) {}.use { reader ->
                 assertRaster(reader.frame(0, 128), 72 to 128)
             }
+
+            // Rotate the same compressed samples in the opposite direction.
+            setTrackMatrix(sideways,
+                intArrayOf(0, -(1 shl 16), 0, 1 shl 16, 0, 0, 0, 180 shl 16, 1 shl 30))
+            val counterClockwise = loadFixture(folder, "gz-anamorphic-270.mp4", sideways)
+            assertEquals(144 to 256, GifMath.dimensions(counterClockwise))
+            val oppositeClip = requireNotNull(counterClockwise.video)
+            assertEquals(GifVideoMath.frameTimesMs(clip), GifVideoMath.frameTimesMs(oppositeClip))
+            assertEquals(GifVideoMath.frameDelaysMs(clip), GifVideoMath.frameDelaysMs(oppositeClip))
+            val lastTime = GifVideoMath.frameTimesMs(oppositeClip).last()
+            VideoGifSource.open(context, oppositeClip).use { reader ->
+                assertCounterClockwiseMotion(assertRaster(reader.frame(0, 480), 144 to 256),
+                    assertRaster(reader.frame(lastTime, 480), 144 to 256), 144, 256)
+            }
+            EditedVideoPreviewReader.open(context, oppositeClip) {}.use { reader ->
+                assertCounterClockwiseMotion(assertRaster(reader.frame(0, 480), 144 to 256),
+                    assertRaster(reader.frame(lastTime, 480), 144 to 256), 144, 256)
+            }
+
+            val exported = counterClockwise.copy(size = GifSize.SMALL)
+            val bytes = ByteArrayOutputStream().also { VideoGifSource.write(context, exported, it) }.toByteArray()
+            val independent = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            assertEquals(180, independent.width())
+            assertEquals(320, independent.height())
+            assertEquals(2_000, independent.duration())
+            val canvas = Bitmap.createBitmap(180, 320, Bitmap.Config.ARGB_8888)
+            try {
+                independent.setTime(0)
+                independent.draw(Canvas(canvas), 0f, 0f)
+                val first = marker(canvas)
+                independent.setTime(independent.duration() - 1)
+                independent.draw(Canvas(canvas), 0f, 0f)
+                assertCounterClockwiseMotion(first, marker(canvas), 180, 320)
+            } finally {
+                canvas.recycle()
+            }
+            assertArrayEquals(sideways,
+                requireNotNull(resolver.openInputStream(Uri.parse(oppositeClip.uri))).use { it.readBytes() })
         }
+    }
+
+    private fun setTrackMatrix(bytes: ByteArray, matrix: IntArray) {
+        val header = atomTag(bytes, "tkhd") + 4
+        assertEquals(0, bytes[header].toInt())
+        val transform = ByteBuffer.wrap(bytes).apply { position(header + 40) }
+        matrix.forEach { transform.putInt(it) }
+    }
+
+    private fun assertCounterClockwiseMotion(first: Rect, last: Rect, width: Int, height: Int) {
+        // The source circle goes from x=72 to x=164 at y=72 in its 256 x 144 display raster.
+        assertEquals("First marker x", width / 2.0, first.centerX().toDouble(), 3.0)
+        assertEquals("Last marker x", width / 2.0, last.centerX().toDouble(), 3.0)
+        assertEquals("First marker y", 184.0 * height / 256, first.centerY().toDouble(), 3.0)
+        assertEquals("Last marker y", 92.0 * height / 256, last.centerY().toDouble(), 3.0)
     }
 
     private fun atomTag(bytes: ByteArray, type: String): Int {
@@ -212,15 +261,15 @@ class AndroidGifAspectTest {
         return bounds
     }
 
-    private fun assertRaster(bitmap: Bitmap, expected: Pair<Int, Int>) {
+    private fun assertRaster(bitmap: Bitmap, expected: Pair<Int, Int>): Rect =
         try {
             assertEquals(expected, bitmap.width to bitmap.height)
             val bounds = marker(bitmap)
             assertTrue("Round decoded marker: $bounds", abs(bounds.width() - bounds.height()) <= 3)
+            bounds
         } finally {
             bitmap.recycle()
         }
-    }
 
     private fun marker(bitmap: Bitmap): Rect {
         val row = IntArray(bitmap.width)
