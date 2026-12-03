@@ -919,6 +919,33 @@ class AndroidProHierarchyGestureTest {
             assertEquals(Color.RED, at(straight, 62, 34))
 
             openGroupMask()
+            val beforeMove = snapshot(work)
+            tapTag("pro-group-mask-base-position")
+            waitText("Position mask base")
+            val left = rule.onNodeWithTag("pro-group-mask-base-left")
+            val applyPosition = rule.onNodeWithTag("pro-group-mask-base-apply")
+            left.performTextReplacement("33")
+            applyPosition.assertIsNotEnabled()
+            assertEquals(beforeMove.document, snapshot(work).document)
+            left.performTextReplacement("16")
+            applyPosition.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { currentMask()?.pixelBase?.left == 16 }
+            val moved = snapshot(work)
+            val movedMask = requireNotNull(rule.runOnIdle(::currentMask))
+            assertCheckpoint(beforeMove, moved)
+            assertEquals(copiedMask.copy(pixelBase = base.copy(left = 16)), movedMask)
+            assertEquals(beforeMove.document.layers, moved.document.layers)
+            assertEquals(moved.document, ProStore.decode(ProStore.encode(moved.document)))
+            val translated = exportPng(work, owned, chooseFormat = false)
+            assertEquals(255, Color.alpha(at(straight, 12, 20)))
+            assertEquals(0, Color.alpha(at(translated, 12, 20)))
+            assertEquals(0, Color.alpha(at(straight, 44, 20)))
+            assertEquals(Color.RED, at(translated, 44, 20))
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value == beforeMove.document }
+
+            openGroupMask()
             val beforePaint = snapshot(work)
             tapTag("pro-group-mask-paint")
             tapTag("pro-group-mask-paint-conceal")
