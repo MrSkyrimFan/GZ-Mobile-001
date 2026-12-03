@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.DngBadPixels
 import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -240,7 +241,45 @@ class AndroidRegularDngDefaultCropTest {
         val listed = verifyStageOneBadPixel(constantMarker = false)
         val marked = verifyStageOneBadPixel(constantMarker = true)
         assertArrayEquals(listed, marked)
+        verifyStageOneRectangleRounding()
         verifyStageOneBadPixelRectangle()
+    }
+
+    private fun verifyStageOneRectangleRounding() {
+        val width = 29
+        fun repair(height: Int, defects: List<Pair<Int, Int>>, sample: (Int, Int) -> Int): Map<Int, Int> {
+            val data = ByteBuffer.allocate(32 + defects.size * 16).order(ByteOrder.BIG_ENDIAN)
+            data.putInt(1).putInt(5).putInt(0x01030000).putInt(0).putInt(data.capacity() - 20)
+                .putInt(0).putInt(0).putInt(defects.size)
+            defects.forEach { (x, y) -> data.putInt(y).putInt(x).putInt(y + 1).putInt(x + 1) }
+            val repair = DngBadPixels.read(data.array(), 0x01070100, DngSensor.BayerPattern.RGGB, width, 16,
+                DngSensor.ActiveArea(0, 0, height, width)) {}
+            return repair.estimate(sample) {}
+        }
+
+        val midpoint = repair(3, (2..26 step 2).map { it to 1 }) { x, y ->
+            assertEquals(1, y)
+            when (x) {
+                0 -> 16
+                28 -> 469
+                else -> error("The midpoint needs both known-good endpoints.")
+            }
+        }
+        assertEquals(243, midpoint.getValue(width + 14))
+
+        val crossed = (2..26 step 2).map { it to 4 } + listOf(14 to 2, 14 to 6, 14 to 8)
+        val combined = repair(11, crossed) { x, y ->
+            check((x to y) !in crossed)
+            when (x to y) {
+                0 to 4 -> 16
+                28 to 4 -> 469
+                14 to 0 -> 240
+                14 to 10 -> 246
+                else -> 300
+            }
+        }
+        // 242.5 from the row and 242.4 from the column give 242.45 before rounding.
+        assertEquals(242, combined.getValue(4 * width + 14))
     }
 
     private fun verifyStageOneBadPixelRectangle() {
@@ -331,7 +370,7 @@ class AndroidRegularDngDefaultCropTest {
                     }
                 }
                 assertNull(journal.read(ExportWorkspace.PHOTO))
-                editor.openDng(insufficient)
+                editor.openMountedDng(insufficient)
                 editor.waitText("This DNG is unsupported or unreadable. Your current work is unchanged.")
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
                 assertArrayEquals(delivered, fixture.read(output))

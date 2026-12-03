@@ -3,7 +3,6 @@ package com.greenezone.gzphotoeditor.editor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /** Stage 1 repair for Bayer defects in the active sensor area. */
 internal class DngBadPixels private constructor(
@@ -49,6 +48,16 @@ internal class DngBadPixels private constructor(
         }
     }
 
+    private data class BracketEstimate(val numerator: Long, val denominator: Long) {
+        fun rounded(other: BracketEstimate? = null): Int {
+            if (other == null) return ((numerator + denominator / 2) / denominator).toInt()
+            // Sixteen-bit codes and at most 700 same-phase intervals per sensor axis keep this sum in Long.
+            val divisor = 2L * denominator * other.denominator
+            val total = numerator * other.denominator + other.numerator * denominator
+            return ((total + divisor / 2) / divisor).toInt()
+        }
+    }
+
     private fun estimateRectangular(
         selection: Selection.Rectangular, sample: (Int, Int) -> Int, checkActive: () -> Unit
     ): Map<Int, Int> {
@@ -59,9 +68,8 @@ internal class DngBadPixels private constructor(
             val alongRow = horizontal[point]
             val alongColumn = vertical[point]
             when {
-                alongRow != null && alongColumn != null -> ((alongRow + alongColumn) / 2).roundToInt()
-                alongRow != null -> alongRow.roundToInt()
-                alongColumn != null -> alongColumn.roundToInt()
+                alongRow != null -> alongRow.rounded(alongColumn)
+                alongColumn != null -> alongColumn.rounded()
                 else -> throw DngSensor.Unsupported("A DNG Stage 1 rectangle has no complete same-phase sensor neighborhood.")
             }
         }
@@ -70,13 +78,13 @@ internal class DngBadPixels private constructor(
     private fun bracketedEstimates(
         selection: Selection.Rectangular, dx: Int, dy: Int,
         sample: (Int, Int) -> Int, checkActive: () -> Unit
-    ): Map<Int, Double> {
+    ): Map<Int, BracketEstimate> {
         val active = selection.active
         val defects = selection.defects
         val stride = dy * width + dx
         fun inActive(x: Int, y: Int) = x in active.left until active.right && y in active.top until active.bottom
 
-        val estimates = HashMap<Int, Double>()
+        val estimates = HashMap<Int, BracketEstimate>()
         for (point in defects) {
             checkActive()
             val x = point % width
@@ -97,11 +105,14 @@ internal class DngBadPixels private constructor(
             }
             if (!inActive(endX, endY)) continue
 
-            val before = sample(x - dx, y - dy)
-            val slope = (sample(endX, endY) - before).toDouble() / spacing
+            val before = sample(x - dx, y - dy).toLong()
+            val after = sample(endX, endY).toLong()
+            val denominator = spacing.toLong()
             for (offset in 0 until spacing - 1) {
                 checkActive()
-                estimates[point + offset * stride] = before + slope * (offset + 1)
+                val distance = offset + 1
+                val numerator = before * (spacing - distance) + after * distance
+                estimates[point + offset * stride] = BracketEstimate(numerator, denominator)
             }
         }
         return estimates
