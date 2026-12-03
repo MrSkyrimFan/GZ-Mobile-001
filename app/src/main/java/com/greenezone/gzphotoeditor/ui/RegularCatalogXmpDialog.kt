@@ -56,7 +56,7 @@ internal object CatalogXmpTags {
     const val CANCEL = "regular-catalog-xmp-cancel"
 }
 
-internal data class RegularCatalogXmpSelection(
+internal class RegularCatalogXmpSelection(
     val snapshot: RegularCatalogStore.Snapshot,
     val item: RegularCatalog.Item,
     val fromOriginalIptc: Boolean = false

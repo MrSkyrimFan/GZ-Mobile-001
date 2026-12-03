@@ -3796,7 +3796,15 @@ fun PhotoEditorScreen(
                 if (catalogSelectedCollection?.let(latest.catalog::collection) == null) selectRegularCatalogCollection(null)
                 catalogStatus = null
             },
-            onSelectXmp = { catalogXmpSelection = it },
+            onSelectXmp = selectMetadata@{ selection ->
+                if (catalogXmpSelection != null) return@selectMetadata
+                if (selection.fromOriginalIptc && (catalogSelectedItem != selection.item.id ||
+                        catalogSnapshot?.identity != selection.snapshot.identity)) return@selectMetadata
+                catalogXmpSelection = selection
+            },
+            onCloseXmp = { selection ->
+                if (catalogXmpSelection === selection) catalogXmpSelection = null
+            },
             onApplyXmp = applyXmp@{ selection, patch ->
                 val target = selection.item.target()
                 if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp

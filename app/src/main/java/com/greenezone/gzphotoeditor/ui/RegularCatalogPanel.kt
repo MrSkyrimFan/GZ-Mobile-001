@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -787,9 +788,13 @@ private fun CatalogItem(
                 }
             }
             actions.onReadOriginalIptc?.let { read ->
-                CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
-                    if (liveMetadataTarget == target) read(target)
-                })
+                key(target) {
+                    var mounted by remember { mutableStateOf(true) }
+                    DisposableEffect(Unit) { onDispose { mounted = false } }
+                    CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                        if (mounted && liveMetadataTarget == target) read(target)
+                    })
+                }
             }
         }
     }

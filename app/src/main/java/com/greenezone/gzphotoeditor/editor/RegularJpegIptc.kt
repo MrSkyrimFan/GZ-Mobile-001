@@ -101,7 +101,8 @@ internal object RegularJpegIptc {
             RegularCatalog.normalizeCreditLine(decode(it)) ?: throw Malformed("The IPTC credit line is invalid.")
         }
         return if (caption == null && credit == null) null
-        else RegularCatalogXmp.Patch(description = caption, creditLine = credit)
+        else RegularCatalogXmp.Patch(name = null, rating = null, tags = null,
+            description = caption, creditLine = credit)
     }
 
     private fun datasetLength(input: ByteBuffer): Int {

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -68,7 +69,8 @@ internal fun RegularCatalogOverlay(
     onOpenBackup: () -> Unit,
     onCloseBackup: () -> Unit,
     onRestoreSnapshot: (RegularCatalogStore.Snapshot) -> Unit,
-    onSelectXmp: (RegularCatalogXmpSelection?) -> Unit,
+    onSelectXmp: (RegularCatalogXmpSelection) -> Unit,
+    onCloseXmp: (RegularCatalogXmpSelection) -> Unit,
     onApplyXmp: (RegularCatalogXmpSelection, RegularCatalogXmp.Patch) -> Unit,
     onFilterChange: (RegularCatalog, RegularCatalogFilters) -> Unit,
     onMutation: (RegularCatalogMutation) -> Unit,
@@ -263,13 +265,15 @@ internal fun RegularCatalogOverlay(
             onClose = onCloseBackup
         )
         xmpSelection?.let { selection ->
-            RegularCatalogXmpDialog(
-                selection = selection,
-                editorSource = editorSource,
-                store = catalogStore,
-                onApply = { onApplyXmp(selection, it) },
-                onClose = { onSelectXmp(null) }
-            )
+            key(selection) {
+                RegularCatalogXmpDialog(
+                    selection = selection,
+                    editorSource = editorSource,
+                    store = catalogStore,
+                    onApply = { onApplyXmp(selection, it) },
+                    onClose = { onCloseXmp(selection) }
+                )
+            }
         }
     }
 }

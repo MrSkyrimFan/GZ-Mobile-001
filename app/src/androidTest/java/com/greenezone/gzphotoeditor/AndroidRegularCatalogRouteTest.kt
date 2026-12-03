@@ -3250,6 +3250,13 @@ class AndroidRegularCatalogRouteTest {
                 val initial = requireNotNull(fixture.catalog().item(itemId))
                 assertNull(initial.metadata.creditLine)
 
+                fun retainedClick(tag: String): () -> Boolean {
+                    val button = compose.onNodeWithTag(tag)
+                    if (!button.isDisplayed()) button.performScrollTo()
+                    return requireNotNull(button.assertIsDisplayed().assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                }
+
                 ActivityScenario.launch(MainActivity::class.java).use { host ->
                     mount(host, fixture, PickerResults())
                     openCatalog()
@@ -3310,9 +3317,18 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(expected, RegularCatalogXmp.read(bytes.inputStream()).creditLine)
                     }
 
-                    openXmp()
+                    val iptcWhileXmpOpens = retainedClick(Tags.IPTC_ORIGINAL)
+                    panelAction(Tags.XMP_SIDECAR)
                     importXmp(keep)
                     awaitText("Rating · 3 stars")
+                    val rating = compose.onNodeWithTag("regular-catalog-xmp-field-rating")
+                    rating.assertIsOn().performTouchInput { click() }.assertIsOff()
+                    compose.runOnIdle { iptcWhileXmpOpens() }
+                    compose.onNodeWithText("XMP sidecar").assertIsDisplayed()
+                    compose.onNodeWithText("Rating · 3 stars").assertIsDisplayed()
+                    rating.assertIsOff()
+                    compose.onNodeWithTag(CatalogXmpTags.APPLY).assertIsNotEnabled()
+                    rating.performTouchInput { click() }.assertIsOn()
                     compose.onNodeWithText("Clear credit").assertDoesNotExist()
                     assertEquals(authoredItem, fixture.catalog().item(itemId))
                     applyXmp()
@@ -3384,6 +3400,11 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals("", neutral.metadata.description)
                     assertNull(neutral.metadata.creditLine)
                     select(neutral.id)
+                    val retiredIptc = retainedClick(Tags.IPTC_ORIGINAL)
+                    select(itemId)
+                    select(neutral.id)
+                    compose.runOnIdle { retiredIptc() }
+                    compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
 
                     fun previewIptc() {
                         touch(Tags.IPTC_ORIGINAL)
@@ -3394,10 +3415,13 @@ class AndroidRegularCatalogRouteTest {
                     }
 
                     previewIptc()
+                    val retiredCancel = retainedClick(CatalogXmpTags.CANCEL)
                     touch(CatalogXmpTags.CANCEL)
                     assertEquals(neutral, fixture.catalog().item(neutral.id))
 
                     previewIptc()
+                    compose.runOnIdle { retiredCancel() }
+                    compose.onNodeWithText("Description · $caption").assertIsDisplayed()
                     try {
                         val replacement = jpegBytes.copyOf().apply {
                             this[lastIndex - 2] = (this[lastIndex - 2].toInt() xor 1).toByte()
@@ -3425,10 +3449,15 @@ class AndroidRegularCatalogRouteTest {
 
                     touch(Tags.IPTC_ORIGINAL)
                     awaitText("Credit · $credit")
-                    touch(CatalogXmpTags.APPLY)
-                    awaitText("IPTC metadata imported.")
                     val withBoth = withCaption.copy(version = withCaption.version + 1,
                         metadata = withCaption.metadata.copy(creditLine = credit))
+                    touch(CatalogXmpTags.APPLY)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("IPTC from original JPEG").fetchSemanticsNodes().isEmpty() &&
+                            fixture.catalog().item(neutral.id) == withBoth &&
+                            compose.onAllNodesWithText("IPTC metadata imported.").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithText("IPTC metadata imported.").assertIsDisplayed()
                     assertEquals(withBoth, fixture.catalog().item(neutral.id))
                     assertEquals(priorItem, fixture.catalog().item(itemId))
                     assertEquals(priorPhoto, fixture.native())
