@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import org.junit.Assert.*
@@ -322,7 +323,7 @@ class AndroidCollagePickerOwnershipTest {
         try {
             rule.onNodeWithContentDescription("Undo").performClick()
             rule.waitUntil(15_000) { current == initial }
-            assertTrue("Undo began publishing its recovery revision", publisher.awaitEntered())
+            assertTrue("The Collage recovery publisher is in flight", publisher.awaitEntered())
             option("Open project…")
             rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
             rule.onNodeWithText(name, substring = false).performClick()
@@ -343,9 +344,15 @@ class AndroidCollagePickerOwnershipTest {
         } finally {
             publisher.release()
         }
-        rule.waitUntil(15_000) {
-            current == relocated && rule.onNodeWithText("Saved collage opened", substring = false).isDisplayed()
+        val opened = rule.onNodeWithText("Saved collage opened", substring = false)
+        try {
+            rule.waitUntil(15_000) { current == relocated && opened.isDisplayed() }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Named Collage reopen: exactDocument=${current == relocated}, " +
+                "savedNotice=${opened.isDisplayed()}, workPreserved=" +
+                rule.onNodeWithText("Work preserved", substring = false).isDisplayed(), timeout)
         }
+        assertNull("The previous recovery revision was retired", CollageRootRecoveryStore.read(storage).draft)
 
         val destination = photo("gz-readable-tile-export.png", Color.WHITE)
         option("Export image…")
