@@ -264,6 +264,7 @@ internal fun GifTimedCaptionDeck(
     val overlapsCaption = isBar && start != null && end != null && items.any { item ->
         item.kind == GifTimedOverlayKind.TEXT && maxOf(start, item.start) < minOf(end, item.end, duration)
     }
+    val draftScroll = key(current.instance) { rememberScrollState() }
     AlertDialog(
         onDismissRequest = ::dismissDraft,
         title = { Text(when {
@@ -274,7 +275,7 @@ internal fun GifTimedCaptionDeck(
         }) },
         text = {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth().heightIn(max = 300.dp).verticalScroll(draftScroll),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (!isBar) {
@@ -392,12 +393,22 @@ internal fun GifTimedCaptionDeck(
                         else "Captions on the same layer must have separate time ranges.",
                         color = MaterialTheme.colorScheme.error)
                 }
-                if (removing) TextButton(enabled = enabled, onClick = {
-                    val left = items.filterNot { it.id == current.id }
-                    commitDraft(left.takeIf { it.isNotEmpty() }?.let {
-                        GifTimedCaptions(it, stackOrder?.filterNot { id -> id == current.id })
-                    })
-                }) { Text(if (isBar) "Remove timed color bar" else "Remove timed caption") }
+                if (removing) {
+                    val canDuplicate = enabled && cue != null && items.size < GifTimedCaptions.LIMIT
+                    TextButton(enabled = canDuplicate, onClick = {
+                        if (canDuplicate && isActive() && draft === current) {
+                            draft = current.copy(id = UUID.randomUUID().toString(), instance = Any())
+                        }
+                    }, modifier = Modifier.testTag("gif-duplicate-timed-overlay")) {
+                        Text(if (isBar) "Duplicate color bar" else "Duplicate caption")
+                    }
+                    TextButton(enabled = enabled, onClick = {
+                        val left = items.filterNot { it.id == current.id }
+                        commitDraft(left.takeIf { it.isNotEmpty() }?.let {
+                            GifTimedCaptions(it, stackOrder?.filterNot { id -> id == current.id })
+                        })
+                    }) { Text(if (isBar) "Remove timed color bar" else "Remove timed caption") }
+                }
             }
         },
         confirmButton = {
