@@ -866,6 +866,22 @@ class AndroidRegularFocusPreviewRouteTest {
                     touchTag("regular-focus-alignment-x-minus", scroll = true)
                     touchTag("regular-focus-alignment-x-minus", scroll = true)
                     waitText("X offset: 1 px")
+                    val retiredAxis = requireNotNull(compose.onNodeWithTag("regular-focus-alignment-x-plus")
+                        .performScrollTo().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    val retiredPreview = requireNotNull(compose.onNodeWithTag(previewTag)
+                        .performScrollTo().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    touchTag("regular-focus-alignment-x-plus", scroll = true)
+                    waitText("X offset: 2 px")
+                    touchTag("regular-focus-alignment-x-minus", scroll = true)
+                    waitText("X offset: 1 px")
+                    compose.runOnIdle { retiredAxis() }
+                    compose.onNodeWithText("X offset: 1 px").performScrollTo().assertIsDisplayed()
+                    compose.runOnIdle { retiredPreview() }
+                    compose.onNodeWithTag("regular-focus-alignment").assertIsDisplayed()
+                    compose.onNodeWithTag("regular-focus-alignment-revision").assertDoesNotExist()
+                    assertEquals(kept, stages())
+                    assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+
                     touchTag(previewTag, scroll = true)
                     waitText("Aligned focus preview · 62 × 63")
                     compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()

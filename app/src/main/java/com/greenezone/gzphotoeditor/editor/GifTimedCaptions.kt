@@ -305,7 +305,7 @@ internal class GifCaptionSchedule(
     }
 
     fun preservesAdjacentMove(firstFrame: Int, replacement: GifCaptionSchedule): Boolean {
-        if (firstFrame !in 0 until (frameCount - 1) || replacement.frameCount != frameCount ||
+        if (firstFrame !in 0 until (starts.lastIndex - 1) || replacement.starts.size != starts.size ||
             replacement.duration != duration) return false
         val start = starts[firstFrame]
         val firstEnd = starts[firstFrame + 1]
