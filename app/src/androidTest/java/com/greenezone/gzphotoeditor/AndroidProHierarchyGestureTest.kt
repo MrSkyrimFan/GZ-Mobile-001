@@ -515,6 +515,36 @@ class AndroidProHierarchyGestureTest {
         toggle(pass, true)
         assertEquals(initial, work.document.value)
         assertArrayEquals(visible, exportPng(work, owned, chooseFormat = false))
+
+        val beforeBulk = snapshot(work)
+        tapTag("pro-group-select")
+        tapTag("pro-group-${pass.id}")
+        tapTag("pro-group-${isolated.id}")
+        val hideTag = "pro-selected-layers-hide"
+        val showTag = "pro-selected-layers-show"
+        val retiredHide = requireNotNull(rule.onNodeWithTag(hideTag).performScrollTo().assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tapTag("pro-group-${isolated.id}")
+        tapTag("pro-group-${isolated.id}")
+        rule.runOnIdle { retiredHide() }
+        val afterStaleHide = snapshot(work)
+        assertEquals(beforeBulk.document, afterStaleHide.document)
+        assertEquals(beforeBulk.session.history, afterStaleHide.session.history)
+        assertEquals(beforeBulk.session.contentRevision, afterStaleHide.session.contentRevision)
+
+        tapTag(hideTag)
+        rule.waitUntil(15_000) { work.document.value == bothHidden.document }
+        val bulkHidden = snapshot(work)
+        assertCheckpoint(beforeBulk, bulkHidden)
+        assertArrayEquals(hiddenPixels, exportPng(work, owned, chooseFormat = false))
+        tapTag(showTag)
+        rule.waitUntil(15_000) { work.document.value == initial }
+        val bulkShown = snapshot(work)
+        assertCheckpoint(bulkHidden, bulkShown)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == bothHidden.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == initial }
         assertEquals(initial, ProStore.loadNamed(work.context, sourceName)?.content?.document)
     }
 
