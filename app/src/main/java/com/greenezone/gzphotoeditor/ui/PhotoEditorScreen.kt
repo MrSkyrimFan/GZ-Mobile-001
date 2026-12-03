@@ -4376,6 +4376,8 @@ fun PhotoEditorScreen(
                 val dockOwner = photoOwnerId
                 val dockRevision = contentRevision
                 val dockDocument = document
+                val dockTab = selectedTab
+                val shapeSelection = creativeTools.shapeIndex
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
                 val captionGesture = gestureEpoch
@@ -4470,7 +4472,12 @@ fun PhotoEditorScreen(
                         },
                         onAddSticker = ::openStickerBrowser,
                         onHistogram = {},
-                        onCommitAndSelect = { next, selected ->
+                        onCommitAndSelect = commitAndSelect@{ next, selected ->
+                            if (dockTab == EditTab.SHAPES &&
+                                (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                    document !== dockDocument || selectedTab != dockTab ||
+                                    creativeTools.shapeIndex != shapeSelection)
+                            ) return@commitAndSelect
                             if (commit(next)) {
                                 activeLook = "custom"
                                 creativeTools = selected

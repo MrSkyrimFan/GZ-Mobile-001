@@ -21,6 +21,7 @@ import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -360,6 +361,23 @@ class AndroidRegularShapeActionsRouteTest {
                 }
                 editor.waitText("Saved 384 × 288", substring = true)
                 assertMirroredArrow(fixture.read(originalPlacement), headX = 140, clearX = 243)
+
+                val siblingChip = compose.onNodeWithText("Ellipse 2", substring = false)
+                compose.onNodeWithTag("regular-shape-layers")
+                    .performScrollToNode(hasText("Ellipse 2", substring = false))
+                val selectSibling = requireNotNull(siblingChip.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                selectShape("Arrow 1")
+                openShapeActions()
+                val mirrorAction = compose.onNodeWithTag("regular-shape-action-mirror-placement")
+                val staleAfterSelection = requireNotNull(mirrorAction.performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    assertTrue(selectSibling())
+                    assertTrue(staleAfterSelection())
+                }
+                siblingChip.assertIsDisplayed().assertIsSelected()
+                assertEquals(before, editor.awaitRegular { it.ownerId == opened.ownerId })
 
                 selectShape("Arrow 1")
                 openShapeActions()
