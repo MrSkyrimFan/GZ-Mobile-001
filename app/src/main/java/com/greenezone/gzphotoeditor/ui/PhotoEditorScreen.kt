@@ -1060,52 +1060,45 @@ fun PhotoEditorScreen(
             else PhotoDepartureKind.CLOSE, null, null)
     }
 
-    fun autoTone() {
-        if (cancelDraft()) return
-        val bitmap = original ?: return
-        scope.launch {
-            busy = true
-            try {
-                val correction = withContext(Dispatchers.Default) {
-                    AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(bitmap))
-                }
-                commit(document.copy(grade = document.grade.copy(
-                    exposure = correction.exposure,
-                    contrast = correction.contrast,
-                    shadows = correction.shadows,
-                    highlights = correction.highlights
-                )))
-                activeLook = "custom"
-                notice = "Auto tone applied"
-            } catch (error: Exception) {
-                notice = "Auto tone failed: " + (error.message ?: "unknown error")
-            } finally { busy = false }
-        }
-    }
+    fun autoAdjust(
+        tab: EditTab, owner: String, revision: Long, bitmap: Bitmap, captured: EditDocument,
+        isMounted: () -> Boolean
+    ) {
+        val whiteBalance = tab == EditTab.COLOR
+        val label = if (whiteBalance) "Auto white balance" else "Auto tone"
+        val errorLabel = if (whiteBalance) "Auto WB" else label
+        fun ownsResult() = isMounted() && photoOwnerId == owner && contentRevision == revision &&
+            original === bitmap && document === captured && selectedTab == tab &&
+            photoToolsExpanded && chromeVisible && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+            !exporting && !optionsExpanded && pendingDeparture == null && switchRequest == null &&
+            !showCatalog && !showProjects && !showSaveProject && !showSaveLook && !showTextDialog &&
+            !showTileExit && !showRegularExit && !showPhotoHelp && !showPhotoReset && !showPhotoDelete &&
+            !photoExport.dialogVisible && !photoExport.recoveryVisible
 
-    fun autoWB(owner: String, revision: Long, bitmap: Bitmap, captured: EditDocument) {
-        fun ownsResult() = photoOwnerId == owner && contentRevision == revision &&
-            original === bitmap && document === captured
-
-        if (busy || exporting || !ownsResult() || cancelDraft()) return
+        if (busy || !ownsResult() || cancelDraft()) return
         busy = true
         scope.launch {
             try {
-                val correction = withContext(Dispatchers.Default) {
-                    AutoEnhanceMath.whiteBalance(bitmap)
+                val grade = withContext(Dispatchers.Default) {
+                    if (whiteBalance) {
+                        val correction = AutoEnhanceMath.whiteBalance(bitmap)
+                        captured.grade.copy(temperature = correction.temperature, tint = correction.tint)
+                    } else {
+                        val correction = AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(bitmap))
+                        captured.grade.copy(
+                            exposure = correction.exposure, contrast = correction.contrast,
+                            shadows = correction.shadows, highlights = correction.highlights
+                        )
+                    }
                 }
-                if (!ownsResult()) return@launch
-                if (commit(captured.copy(grade = captured.grade.copy(
-                    temperature = correction.temperature,
-                    tint = correction.tint
-                )))) {
+                if (ownsResult() && commit(captured.copy(grade = grade))) {
                     activeLook = "custom"
-                    notice = "Auto white balance applied"
+                    notice = "$label applied"
                 }
             } catch (canceled: CancellationException) {
                 throw canceled
             } catch (error: Exception) {
-                if (ownsResult()) notice = "Auto WB failed: " + (error.message ?: "unknown error")
+                if (ownsResult()) notice = "$errorLabel failed: " + (error.message ?: "unknown error")
             } finally { busy = false }
         }
     }
@@ -4397,9 +4390,11 @@ fun PhotoEditorScreen(
                         onSlide = ::slide,
                         onSlideFinished = ::finishSlide,
                         onSelectLook = ::applyLook,
-                        onAutoTone = ::autoTone,
-                        onAutoWB = {
-                            dockSource?.let { autoWB(dockOwner, dockRevision, it, dockDocument) }
+                        onAutoTone = { isMounted ->
+                            dockSource?.let { autoAdjust(EditTab.LIGHT, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                        },
+                        onAutoWB = { isMounted ->
+                            dockSource?.let { autoAdjust(EditTab.COLOR, dockOwner, dockRevision, it, dockDocument, isMounted) }
                         },
                         onSaveLook = ::saveLook,
                         onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
