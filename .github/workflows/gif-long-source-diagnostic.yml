@@ -5,6 +5,7 @@ on:
     branches: [diag/g08-api35-fixed-fixture]
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -16,11 +17,10 @@ jobs:
       G08_SOURCE_TREE: 83339ed387afb65b6890ce93737eac58f34f1b70
       G08_RECEIPTS: ${{ github.workspace }}/g08-receipts
       GZ_SHARD_API: "35"
-      ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 3
+          fetch-depth: 4
       - name: Verify frozen application and diagnostic-only source delta
         run: |
           mkdir -p "$G08_RECEIPTS/inputs"
@@ -48,16 +48,27 @@ jobs:
           distribution: temurin
           java-version: "17"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Restore the frozen diagnostic APK pair
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
-          gradle-version: "9.6.0"
-      - name: Build one signed diagnostic pair and prepare trace reading
+          name: g08-api35-fixed-fixture
+          run-id: 47028555065
+          github-token: ${{ github.token }}
+          path: recovered-g08
+      - name: Verify the unchanged diagnostic APK pair and prepare trace reading
         run: |
-          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
           input="$G08_RECEIPTS/inputs"
-          cp app/build/outputs/apk/debug/app-debug.apk "$input/app.apk"
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$input/test.apk"
+          cp recovered-g08/inputs/app.apk "$input/app.apk"
+          cp recovered-g08/inputs/test.apk "$input/test.apk"
+          printf '%s  %s\n' \
+            '7e6763d43fdbc9cf9aad3189935dcf99fd0892cb10f0ec97dc2f367e0d498b85' app.apk \
+            'b9e6456c09d8a53217f6298e0ce7f73a2398d873bea64d637bb451f296c9d730' test.apk \
+            > "$input/apks.sha256"
+          (cd "$input" && sha256sum --check --strict apks.sha256)
+          printf 'run=%s\nartifact=%s\nzip_sha256=%s\n' 47028555065 15683750474 \
+            5015c711e0d5717f28927f3d56a32d90877d2fcfb6254b126851667d2f8345f6 \
+            > "$input/signed-input-receipt.txt"
           unzip -Z1 "$input/test.apk" > "$input/test-apk-entries.txt"
           grep -Fxq assets/gif_portrait_motion_fixture.mp4 "$input/test-apk-entries.txt"
           grep -Fxq assets/gif_aspect_anamorphic.mp4 "$input/test-apk-entries.txt"
@@ -74,7 +85,6 @@ jobs:
           app_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$input/app-signature.txt")"
           test_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$input/test-signature.txt")"
           [[ "$app_cert" =~ ^[0-9a-f]{64}$ && "$app_cert" == "$test_cert" ]]
-          (cd "$input" && sha256sum app.apk test.apk > apks.sha256)
           python3 -m venv "$RUNNER_TEMP/g08-perfetto"
           "$RUNNER_TEMP/g08-perfetto/bin/pip" install perfetto==0.57.1
           trace_processor="$RUNNER_TEMP/g08-perfetto/trace_processor_shell"

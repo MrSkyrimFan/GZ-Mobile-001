@@ -42,6 +42,60 @@ g08_prepare_capture() {
   [[ "$g08_trace_pid" =~ ^[1-9][0-9]*$ ]] || fail "Perfetto did not report an active trace PID."
 }
 
+g08_run_guest_instrumentation() {
+  local remote="/data/local/tmp/g08-$G08_DIAGNOSTIC_ARM" dispatch_status=0 completed=false
+  local deadline=$((SECONDS + 215))
+  timeout 10s adb shell -T -n "mkdir '$remote' && command -v setsid && command -v am" \
+    > "$receipts/guest-launch-readiness.txt" 2>&1 || return 1
+
+  cat > "$receipts/guest-instrumentation.sh" <<'GUEST'
+#!/system/bin/sh
+set -u
+folder=${0%/*}
+mkdir "$folder/claimed" || exit 1
+{
+  printf 'GZ_SHARD_INSTRUMENTATION_START\n'
+  /system/bin/am instrument -w -r "$@"
+  result=$?
+  printf '\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\n' "$result"
+} > "$folder/ordinary.instrumentation.txt" 2> "$folder/ordinary.launch.stderr.txt"
+printf '%s\n' "$result" > "$folder/terminal.partial" && mv "$folder/terminal.partial" "$folder/terminal.txt"
+GUEST
+  timeout 15s adb push "$receipts/guest-instrumentation.sh" "$remote/instrument.sh" \
+    > "$receipts/guest-script-push.txt" 2>&1 || return 1
+
+  # Launch once. An ambiguous ADB acknowledgement cannot authorize a second invocation.
+  timeout 10s adb shell -T -n \
+    "setsid /system/bin/sh '$remote/instrument.sh' -e class '$selector_csv'$g08_extra_args '$runner' </dev/null >'$remote/launcher.txt' 2>&1 &" \
+    > "$receipts/guest-dispatch.txt" 2>&1 || dispatch_status=$?
+  printf '%s\n' "$dispatch_status" > "$receipts/guest-dispatch.exit-code.txt"
+
+  while ((SECONDS < deadline)); do
+    if timeout 6s adb shell -T -n "test -s '$remote/terminal.txt'" >/dev/null 2>&1; then
+      completed=true
+      break
+    fi
+    sleep 4
+  done
+
+  timeout 15s adb exec-out cat "$remote/ordinary.instrumentation.txt" \
+    2> "$receipts/guest-stdout-retrieval.stderr.txt" | tee "$receipts/ordinary.instrumentation.txt"
+  pipeline_status=("${PIPESTATUS[@]}")
+  timeout 10s adb exec-out cat "$remote/ordinary.launch.stderr.txt" \
+    > "$receipts/ordinary.launch.stderr.txt" 2> "$receipts/guest-stderr-retrieval.stderr.txt" || pipeline_status[1]=1
+  timeout 8s adb exec-out cat "$remote/launcher.txt" > "$receipts/guest-launcher.txt" 2>&1 || true
+  timeout 8s adb logcat -d -b main -b system -b crash -v threadtime -t 1500 \
+    > "$receipts/ordinary.logcat-tail.txt" 2> "$receipts/ordinary.logcat-tail.stderr.txt" || true
+
+  if [[ "$completed" == true ]] && timeout 8s adb exec-out cat "$remote/terminal.txt" \
+      > "$receipts/guest-terminal.txt" 2> "$receipts/guest-terminal-retrieval.stderr.txt" &&
+      grep -Fxq 0 "$receipts/guest-terminal.txt"; then
+    return 0
+  fi
+  pipeline_status[1]=1
+  return 1
+}
+
 g08_stop_capture() {
   [[ -n "${g08_trace_pid:-}" ]] || return 0
   local pid="$g08_trace_pid" attempt

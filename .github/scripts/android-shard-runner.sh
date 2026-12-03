@@ -220,7 +220,11 @@ if [[ "$api" == "35" ]]; then
   expected_legacy="$(printf 'GZ_SHARD_PROBE\n%s\nGZ_SHARD_PROBE_EXIT=0' "$installed_user")"
   [[ "$legacy_witness" == "$expected_legacy" ]] || fail "The no-PTY legacy shell did not prove guest ActivityManager readiness."
 fi
-adb logcat -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
+logcat_start=()
+if [[ -n "${G08_DIAGNOSTIC_ARM:-}" ]]; then
+  logcat_start=(-T 1 -b main -b system -b crash)
+fi
+adb logcat "${logcat_start[@]}" -v threadtime > "$receipts/ordinary.logcat.txt" 2> "$receipts/ordinary.logcat.stderr.txt" &
 logcat_pid=$!
 stop_logcat() {
   if [[ -n "$logcat_pid" ]]; then
@@ -247,11 +251,14 @@ fi
 # AndroidJUnitRunner can exit normally even when a testcase is red. Preserve
 # the raw Android protocol and independently retain the adb and capture codes.
 set +e
-if [[ "$api" == "35" ]]; then
+if [[ -n "${G08_DIAGNOSTIC_ARM:-}" ]]; then
+  pipeline_status=(1 1)
+  g08_run_guest_instrumentation
+elif [[ "$api" == "35" ]]; then
   # The SDK legacy protocol keeps one stream. The guest markers preserve
   # actual launch and command status independently of the host ADB exit.
   adb shell -T -x -n \
-    "printf 'GZ_SHARD_INSTRUMENTATION_START\\n'; am instrument -w -r -e class '$selector_csv'$g08_extra_args '$runner'; status=\$?; printf '\\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\\n' \"\$status\"" \
+    "printf 'GZ_SHARD_INSTRUMENTATION_START\\n'; am instrument -w -r -e class '$selector_csv' '$runner'; status=\$?; printf '\\nGZ_SHARD_INSTRUMENTATION_EXIT=%s\\n' \"\$status\"" \
     2> "$receipts/ordinary.launch.stderr.txt" | tee "$receipts/ordinary.instrumentation.txt"
   pipeline_status=("${PIPESTATUS[@]}")
 else
