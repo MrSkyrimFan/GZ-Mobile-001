@@ -1591,9 +1591,11 @@ class AndroidRegularCatalogRouteTest {
             val sourceGrade = Grade(exposure = .42f, contrast = .23f, fade = .14f, saturation = .35f,
                 temperature = .27f, sharpen = .2f, vignette = .2f,
                 redCurve = CurvePoints().change(1, .35f), masterCurve = CurvePoints().change(2, .63f))
-            val source = EditDocument(grade = sourceGrade, mirrored = true,
-                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)),
-                privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f)))
+            val sourceGeometry = EditDocument(grade = sourceGrade, mirrored = true,
+                crop = CropRatio.FREE, cropFrame = CropFrame(.16f, .08f, .84f, .92f),
+                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)))
+            val source = sourceGeometry.copy(privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f,
+                authoringGeometry = PhotoGeometry.from(sourceGeometry))))
 
             fun target(shift: Float, turns: Int, text: String): EditDocument {
                 val geometry = EditDocument(
@@ -1647,6 +1649,22 @@ class AndroidRegularCatalogRouteTest {
                 }
 
                 chooseSync()
+                val applySync = compose.onNodeWithTag(CatalogSyncTags.APPLY)
+                val canceledApply = requireNotNull(applySync.assertIsEnabled().fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val cancelSync = compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                cancelSync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                applySync.assertDoesNotExist()
+                compose.onNodeWithTag(Tags.SYNC).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                applySync.assertIsNotEnabled()
+                compose.runOnIdle { canceledApply() }
+                applySync.assertIsNotEnabled()
+                assertEquals(before, fixture.catalog().query().associateBy { it.id })
+                assertEquals(dirty, fixture.native())
+                cancelSync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+                chooseSync()
                 val external = before.getValue(ids[2])
                 fixture.changeCatalog {
                     it.updateItem(external.id, external.version, external.metadata.copy(name = "Independently renamed"))
@@ -1661,7 +1679,7 @@ class AndroidRegularCatalogRouteTest {
 
                 select(ids[0])
                 chooseSync()
-                panelAction(CatalogSyncTags.APPLY)
+                applySync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 awaitText("Adjustments synced.")
                 val after = fixture.catalog().query().associateBy { it.id }
                 assertEquals(before.getValue(ids[0]), after.getValue(ids[0]))

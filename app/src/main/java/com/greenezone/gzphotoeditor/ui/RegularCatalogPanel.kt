@@ -161,11 +161,13 @@ internal fun RegularCatalogPanel(
             membershipDraft = null
             nameDraft = null
             manualCollectionDraft = null
+            syncDraft = null
         }
     }
     LaunchedEffect(selectedTarget) {
         if (nameDraft?.target != selectedTarget) nameDraft = null
         if (membershipDraft?.target != selectedTarget) membershipDraft = null
+        if (syncDraft?.target != selectedTarget) syncDraft = null
     }
     val startMembership: ((RegularCatalogItemTarget) -> Unit)? =
         if (actions.onAddToCollection != null && actions.onCreateCollection != null) ({ target ->
@@ -173,7 +175,9 @@ internal fun RegularCatalogPanel(
         }) else null
     val startSync = if (actions.onSyncAdjustments != null && catalog.itemCount > 1) ({
         item: RegularCatalog.Item ->
-        syncDraft = CatalogSyncDraft(item, catalog)
+        if (liveActionsEnabled && syncDraft == null && liveSelectedTarget == item.target()) {
+            syncDraft = CatalogSyncDraft(item, catalog)
+        }
     }) else null
     val collections = remember(catalog) { catalog.collections() }
     val activeCollection = selectedCollectionId?.let(catalog::collection)
@@ -448,10 +452,15 @@ internal fun RegularCatalogPanel(
             }
         )
     }
-    syncDraft?.let { draft ->
-        RegularCatalogSyncDialog(draft.source, draft.catalog, !busy, { syncDraft = null }) { targets, scopes ->
-            syncDraft = null
-            actions.onSyncAdjustments?.invoke(RegularCatalogAdjustments.Anchor.of(draft.source), targets, scopes)
+    syncDraft?.takeIf { it.target == selectedTarget }?.let { draft ->
+        fun ownsDraft() = syncDraft === draft && liveSelectedTarget == draft.target && liveActionsEnabled
+        RegularCatalogSyncDialog(draft.source, draft.catalog, !busy, onCancel = {
+            if (ownsDraft()) syncDraft = null
+        }) { targets, scopes ->
+            if (ownsDraft()) {
+                syncDraft = null
+                actions.onSyncAdjustments?.invoke(RegularCatalogAdjustments.Anchor.of(draft.source), targets, scopes)
+            }
         }
     }
     smartDraft?.let { draft ->
@@ -483,7 +492,9 @@ internal fun RegularCatalogPanel(
     }
 }
 
-private data class CatalogSyncDraft(val source: RegularCatalog.Item, val catalog: RegularCatalog)
+private data class CatalogSyncDraft(val source: RegularCatalog.Item, val catalog: RegularCatalog) {
+    val target = source.target()
+}
 
 private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null)
 
