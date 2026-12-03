@@ -519,11 +519,18 @@ class AndroidProPaintedMaskGestureTest {
         assertEquals(255, originalMask.density)
         assertEquals(48, JSONObject(ProStore.encode(before)).getInt("version"))
         val slider = rule.onNodeWithTag("pro-mask-density")
+        fun showDensity() {
+            if (rule.onAllNodesWithTag("pro-mask-density").fetchSemanticsNodes().isEmpty()) {
+                tapTag("pro-mask-density-open")
+            }
+        }
+        showDensity()
         val oldSet = requireNotNull(slider.performScrollTo().fetchSemanticsNode()
             .config[SemanticsActions.SetProgress].action)
         tapTag("pro-mask-target-content")
         slider.assertDoesNotExist()
         tapTag("pro-mask-target-mask")
+        showDensity()
         rule.runOnIdle { oldSet(84f) }
         rule.runOnIdle {
             assertEquals(before, fixture.document.value)
@@ -559,6 +566,7 @@ class AndroidProPaintedMaskGestureTest {
         rule.onNodeWithContentDescription("Undo", substring = false).performTouchInput { click(center) }
         rule.waitUntil(15_000) { fixture.document.value == before }
         tapTag("pro-mask-target-mask")
+        showDensity()
         setProgress("pro-mask-density", 0f)
         rule.waitUntil(15_000) { mask(fixture) == originalMask.copy(density = 0) }
         val revealed = rule.runOnIdle { fixture.document.value }

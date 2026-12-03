@@ -164,17 +164,7 @@ internal fun ProEditableMaskPanel(
         if (reason != null) Text(reason, color = EditorMuted, fontSize = 13.sp)
         if (target != ProEditableMaskTarget.MASK) return@Column
         if (mask.enabled) {
-            if (onDensity != null) {
-                val mounted = rememberProDialogMount(densityOwner)
-                val sendDensity by rememberUpdatedState(onDensity)
-                val finish: () -> Unit = remember(mounted) { { if (mounted.get()) sendDensity(null) } }
-                val density = densityDraft ?: mask.density
-                val label = "${(density * 100f / 255).roundToInt()}%"
-                MaskAdjustment("Mask density", label, "pro-mask-density", density.toFloat(), 0f..255f, enabled,
-                    onFinished = finish) {
-                    if (mounted.get()) sendDensity(it.roundToInt())
-                }
-            }
+            var editingDensity by remember(mask.id) { mutableStateOf(false) }
             val canPaint = reason == null
 
             MaskChoiceRow {
@@ -192,12 +182,29 @@ internal fun ProEditableMaskPanel(
                     .filter { hasPartial || it != ProMaskBrushAdjustment.COVERAGE }
                     .forEach { item ->
                         MaskChoice(item.label, "pro-mask-adjust-" + item.name.lowercase(),
-                            selected = item == activeAdjustment, enabled = canPaint, onClick = { adjustment = item })
+                            selected = !editingDensity && item == activeAdjustment, enabled = canPaint, onClick = {
+                                adjustment = item
+                                editingDensity = false
+                            })
                     }
+                if (onDensity != null) {
+                    MaskChoice("Mask density", "pro-mask-density-open", selected = editingDensity, enabled = enabled,
+                        onClick = { editingDensity = true })
+                }
             }
 
             val percent = remember { NumberFormat.getPercentInstance().apply { maximumFractionDigits = 1 } }
-            when (activeAdjustment) {
+            if (editingDensity && onDensity != null) {
+                val mounted = rememberProDialogMount(densityOwner)
+                val sendDensity by rememberUpdatedState(onDensity)
+                val finish: () -> Unit = remember(mounted) { { if (mounted.get()) sendDensity(null) } }
+                val density = densityDraft ?: mask.density
+                val label = "${(density * 100f / 255).roundToInt()}%"
+                MaskAdjustment("Mask density", label, "pro-mask-density", density.toFloat(), 0f..255f, enabled,
+                    onFinished = finish) {
+                    if (mounted.get()) sendDensity(it.roundToInt())
+                }
+            } else when (activeAdjustment) {
                 ProMaskBrushAdjustment.SIZE -> {
                     val diameter = brush.radius * 2f
                     val display = percent.format(diameter)
