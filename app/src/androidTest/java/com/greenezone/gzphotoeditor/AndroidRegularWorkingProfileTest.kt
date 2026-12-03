@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -31,12 +32,15 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -258,6 +262,41 @@ class AndroidRegularWorkingProfileTest {
                 assertTiffSamples(fixture.read(convertedOutput), PrecisionTiff16.ColorSpace.SRGB,
                     intArrayOf(46_252, 26_825, 17_388, 23_593), intArrayOf(65_535, 0, 0, 53_083))
             })
+            val recipe = RegularPortablePhotoRecipe(converted, EditDocument(),
+                EditHistory(undo = listOf(EditDocument())), RegularPrecisionFormat.TIFF16,
+                identity.width, identity.height, identity.assignedSourceProfile)
+            val recipeBytes = recipe.encode {}
+            DataInputStream(recipeBytes.inputStream()).use { encoded ->
+                assertEquals("TIFF16_ASSIGNED_V1", encoded.readUTF())
+                assertEquals(RegularWorkingProfile.DISPLAY_P3.token, encoded.readUTF())
+            }
+            assertEquals(recipe, RegularPortablePhotoRecipe.decode(recipeBytes) {})
+            val fingerprint = RegularPortablePhotoFile.Fingerprint(identity.sha256, identity.byteLength)
+            for (withOriginal in listOf(true, false)) {
+                val archive = fixture.photoPackage(if (withOriginal) "assigned-tiff-embedded" else "assigned-tiff-linked")
+                RegularPortablePhotoFile.create(fixture.storage, input, recipe, fingerprint, withOriginal) {}.use {
+                    it.write(fixture.storage, archive) {}
+                }
+                val imported = if (withOriginal) {
+                    RegularPortablePhotoFile.open(fixture.storage, archive) {}
+                } else {
+                    val missing = assertThrows(RegularPortablePhotoFile.LinkedOriginalRequired::class.java) {
+                        RegularPortablePhotoFile.open(fixture.storage, archive) {}
+                    }
+                    assertEquals(fingerprint, missing.link.original)
+                    assertThrows(RegularPortablePhotoFile.LinkedOriginalMismatch::class.java) {
+                        RegularPortablePhotoFile.openLinked(fixture.storage, archive, tagged, missing.link) {}.close()
+                    }
+                    RegularPortablePhotoFile.openLinked(fixture.storage, archive, input, missing.link) {}
+                }
+                imported.use {
+                    assertEquals(recipe, it.recipe)
+                    assertEquals(identity, it.precision)
+                    assertNotEquals(input, it.uri)
+                    assertArrayEquals(untaggedBytes, fixture.read(it.uri))
+                    assertEquals(identity, recipe.nativeState("tiff-package", it.uri, 1, it.precision).precision)
+                }
+            }
             assertArrayEquals(taggedBytes, fixture.read(tagged))
             assertArrayEquals(malformedIcc, fixture.read(invalid))
             assertArrayEquals(untaggedBytes, fixture.read(input))
