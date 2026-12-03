@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -327,6 +328,7 @@ class AndroidRegularTextParagraphRouteTest {
                 tap("Save")
                 editor.waitText("Project saved on your phone")
                 val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, afterName))
+                assertEquals("Bottom aligned paragraph pro", named.project.name)
                 assertEquals(input, named.content.image)
                 assertEquals(bottom.document, named.content.document)
                 assertTrue(EditDocumentCodec.encode(named.content.document).lineSequence().contains("version=23"))
@@ -337,7 +339,15 @@ class AndroidRegularTextParagraphRouteTest {
 
             fixture.withEditor(compose) { editor ->
                 val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.uri == input && it.savedRef == saved.savedRef }
-                editor.openProject(afterName, restoredPhoto = true)
+                val projectName = requireNotNull(saved.savedRef).name
+                val inDialog = hasAnyAncestor(isDialog())
+                editor.openMountedPhotoOption("Open project…")
+                editor.waitText(projectName)
+                compose.onNode(hasText(projectName, substring = false) and inDialog)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Open project")
+                compose.onNode(hasText("Open project", substring = false) and inDialog)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 val reopened = editor.awaitRegular {
                     it.ownerId != cold.ownerId && it.uri == input && it.savedRef == cold.savedRef &&
                         it.document == saved.document && it.clean == saved.clean
