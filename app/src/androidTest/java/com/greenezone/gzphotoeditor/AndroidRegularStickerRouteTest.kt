@@ -86,6 +86,7 @@ import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
 import java.util.Base64
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
@@ -149,6 +150,7 @@ class AndroidRegularStickerRouteTest {
                 layerList.performScrollToIndex(2)
                 tap("Sticker 2")
                 val staleMove = moveRightAction()
+                val staleResize = stickerTransformAction("Make sticker larger")
                 fun selectStickerAction(index: Int): () -> Boolean {
                     layerList.performScrollToIndex(index)
                     return requireNotNull(compose.onNode(hasText("Sticker $index", substring = false) and isEnabled())
@@ -160,6 +162,7 @@ class AndroidRegularStickerRouteTest {
                     assertTrue(selectOther())
                     assertTrue(selectAvocado())
                     assertFalse(staleMove())
+                    assertFalse(staleResize())
                 }
                 val freshMove = moveRightAction()
                 compose.runOnIdle { assertTrue(freshMove()) }
@@ -593,6 +596,42 @@ class AndroidRegularStickerRouteTest {
                 awaitRegular(fixture) { it.document == rotated.document }
                 pressHistory("Redo")
                 awaitRegular(fixture) { it.document == sized.document }
+
+                val grow = stickerTransformAction("Make sticker larger")
+                compose.runOnIdle {
+                    assertTrue(grow())
+                    assertFalse(grow())
+                }
+                val larger = awaitRegular(fixture) {
+                    it.ownerId == placed.ownerId && it.document.creative.stickers.single().width > enlarged.width
+                }
+                val largerLayer = larger.document.creative.stickers.single()
+                assertEquals(enlarged.width * 1.1f, largerLayer.width, .0001f)
+                assertEquals(enlarged.height * 1.1f, largerLayer.height, .0001f)
+                assertEquals(enlarged, largerLayer.copy(width = enlarged.width, height = enlarged.height))
+                assertEquals(sized.history.undo + sized.document, larger.history.undo)
+                val spokenSize = stickerCanvas().fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+                val expectedSize = String.format(Locale.getDefault(), "%.1f%% wide, %.1f%% high.",
+                    largerLayer.width * 100, largerLayer.height * 100)
+                assertTrue(spokenSize.endsWith(expectedSize))
+
+                val shrink = stickerTransformAction("Make sticker smaller")
+                compose.runOnIdle { assertTrue(shrink()) }
+                val smaller = awaitRegular(fixture) {
+                    it.ownerId == placed.ownerId && it.document.creative.stickers.single().width < largerLayer.width
+                }
+                val smallerLayer = smaller.document.creative.stickers.single()
+                assertEquals(enlarged.width, smallerLayer.width, .0001f)
+                assertEquals(enlarged.height, smallerLayer.height, .0001f)
+                assertEquals(larger.history.undo + larger.document, smaller.history.undo)
+                pressHistory("Undo")
+                awaitRegular(fixture) { it.document == larger.document }
+                pressHistory("Redo")
+                awaitRegular(fixture) { it.document == smaller.document }
+                pressHistory("Undo")
+                awaitRegular(fixture) { it.document == larger.document }
+                pressHistory("Undo")
+                awaitRegular(fixture) { it.document == sized.document }
                 finished = sized.document
                 assertEquals(placed.document.copy(creative = sized.document.creative), sized.document)
 
@@ -671,20 +710,22 @@ class AndroidRegularStickerRouteTest {
         }
     }
 
-    private fun moveRightAction(): () -> Boolean =
-        stickerCanvas().fetchSemanticsNode().config[SemanticsActions.CustomActions]
-            .single { it.label == "Move sticker right" }.action
+    private fun moveRightAction(): () -> Boolean = stickerTransformAction("Move sticker right")
+
+    private fun stickerTransformAction(label: String): () -> Boolean =
+        stickerCanvas().fetchSemanticsNode().config[SemanticsActions.CustomActions].single { it.label == label }.action
 
     private fun verifyStickerMoveActions() {
         fun assertHorizontalPosition(percent: Int) {
             val semantics = stickerCanvas().fetchSemanticsNode().config
-            assertEquals("$percent% from left, 50% from top", semantics[SemanticsProperties.StateDescription])
+            assertEquals("$percent% from left, 50% from top",
+                semantics[SemanticsProperties.StateDescription].substringBefore('.'))
         }
 
         assertHorizontalPosition(50)
         val actions = stickerCanvas().fetchSemanticsNode().config[SemanticsActions.CustomActions]
-        assertEquals(listOf("Move sticker left", "Move sticker right", "Move sticker up", "Move sticker down"),
-            actions.map { it.label })
+        assertEquals(listOf("Move sticker left", "Move sticker right", "Move sticker up", "Move sticker down",
+            "Make sticker smaller", "Make sticker larger"), actions.map { it.label })
         val moveRight = actions.single { it.label == "Move sticker right" }
         compose.runOnIdle {
             assertTrue(moveRight.action())
