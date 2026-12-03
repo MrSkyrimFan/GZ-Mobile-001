@@ -9,7 +9,10 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.InputDevice
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -25,12 +28,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.text.AnnotatedString
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.*
@@ -945,8 +950,29 @@ class AndroidProPaintedEffectMaskGestureTest {
                         bounds.left >= deck.left - 1f && bounds.top >= deck.top - 1f &&
                         bounds.right <= deck.right + 1f && bounds.bottom <= deck.bottom + 1f
                     assertTrue("Position button is clipped after scroll. button=$bounds deck=$deck", full)
+                    val view = (checkNotNull(node.root) as ViewRootForTest).view
+                    val automation = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation)
+                    val screenCenter = rule.runOnUiThread {
+                        assertTrue("The Position host view is detached.", view.isAttachedToWindow)
+                        assertTrue("The Position host window is unfocused.", view.hasWindowFocus())
+                        val screenOrigin = IntArray(2).also(view::getLocationOnScreen)
+                        bounds.center + Offset(screenOrigin[0].toFloat(), screenOrigin[1].toFloat())
+                    }
+                    val downTime = SystemClock.uptimeMillis()
+                    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                        val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
+                            screenCenter.x, screenCenter.y, 0)
+                        try {
+                            event.source = InputDevice.SOURCE_TOUCHSCREEN
+                            assertTrue("Android rejected the Position pointer event.",
+                                automation.injectInputEvent(event, true))
+                        } finally {
+                            event.recycle()
+                        }
+                    }
+                } else {
+                    button.performTouchInput { click(center) }
                 }
-                button.performTouchInput { click(center) }
                 waitText("Position filter mask base")
                 if (setX) {
                     rule.onNodeWithTag("$position-x").assertIsDisplayed().performTextReplacement("62.5")
