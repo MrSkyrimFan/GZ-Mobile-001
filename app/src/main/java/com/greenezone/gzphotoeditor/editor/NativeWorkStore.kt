@@ -24,6 +24,16 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+internal data class NativeProNamedOpen(val named: NamedProjectRef, val discardedOwnerId: String?)
+
+internal fun ProSaveTarget.withNativeOwner(owner: String): ProSaveTarget =
+    copy(nativeOwnerId = "$owner/$workId")
+
+internal fun ProHistory.withNativeOwner(owner: String): ProHistory {
+    fun entry(value: ProHistoryEntry) = value.copy(saveTarget = value.saveTarget.withNativeOwner(owner))
+    return ProHistory(undo.map(::entry), redo.map(::entry))
+}
+
 /** Only the verified catalog publishes working roots. Immutable file preparation has no route effects. */
 internal class NativeWorkStore(context: Context) {
     private val context = context
@@ -80,13 +90,10 @@ internal class NativeWorkStore(context: Context) {
         }
         val pro = state.pro?.let { old ->
             val owner = newId()
-            fun target(saved: ProSaveTarget): ProSaveTarget =
-                saved.copy(nativeOwnerId = "$owner/${saved.workId}")
-            fun entry(value: ProHistoryEntry): ProHistoryEntry = value.copy(saveTarget = target(value.saveTarget))
-            val active = target(old.saveTarget).let {
+            val active = old.saveTarget.withNativeOwner(owner).let {
                 if (photo) it else it.copy(name = namedRef.name, savedRef = namedRef)
             }
-            val history = ProHistory(old.history.undo.map(::entry), old.history.redo.map(::entry))
+            val history = old.history.withNativeOwner(owner)
             old.copy(ownerId = owner, saveTarget = active,
                 history = if (photo) history else history.bindSavedProject(active),
                 baselines = if (!photo || state.link != null) old.baselines + (active.workId to
@@ -134,7 +141,8 @@ internal class NativeWorkStore(context: Context) {
         active: NativeWorkPrepared?,
         displaced: NativeWorkPrepared? = null,
         resume: NativeWorkRef? = null,
-        route: NativeWorkMode? = active?.state?.mode
+        route: NativeWorkMode? = active?.state?.mode,
+        openedPro: NativeProNamedOpen? = null
     ): NativeWorkResult<NativeWorkCatalog> = locked {
         val budget = Budget(10_000L, 128L * 1024 * 1024)
         val current = readCatalog()
@@ -142,17 +150,23 @@ internal class NativeWorkStore(context: Context) {
         if (resume != null && current.drafts.none { it.summary.ref == resume }) throw StaleWork()
         require(active == null || route == active.state.mode)
         require(active == null || displaced == null || active.state.id != displaced.state.id)
+        openedPro?.let {
+            require(route == NativeWorkMode.PRO && active?.state?.link == null &&
+                active?.state?.regular == null && active?.state?.pro?.saveTarget?.savedRef == it.named)
+        }
+        val retired = openedPro?.discardedOwnerId?.let { current.retired + NativeWorkCodec.checkedKey(it) }
+            ?: current.retired
         val revision = nextRevision(current.revision)
-        val activeRow = active?.let { row(it, revision, current.retired) }
-        val displacedRow = displaced?.let { row(it, revision, current.retired) }
+        val activeRow = active?.let { row(it, revision, retired) }
+        val displacedRow = displaced?.let { row(it, revision, retired) }
         val drafts = current.drafts.filter { entry ->
             entry.summary.ref != resume && entry.summary.ref.id != activeRow?.summary?.ref?.id &&
                 entry.summary.ref.id != displacedRow?.summary?.ref?.id
         } + listOfNotNull(displacedRow)
         if (drafts.size > NativeWorkFiles.MAX_DRAFTS) throw NativeWorkLimit()
-        val next = Catalog(revision, activeRow, drafts, current.retired, route)
+        val next = Catalog(revision, activeRow, drafts, retired, route)
         budget.check()
-        publish(next)
+        publish(next, openedPro?.named)
         active?.let { staged().remove(it) }
         displaced?.let { staged().remove(it) }
         next.public
@@ -331,7 +345,7 @@ internal class NativeWorkStore(context: Context) {
         return result?.content ?: if (!hasRecoveryRecord()) Catalog() else throw NativeWorkUnavailable()
     }
 
-    private suspend fun publish(catalog: Catalog) {
+    private suspend fun publish(catalog: Catalog, openedPro: NamedProjectRef? = null) {
         val body = JSONObject().put("version", 1).put("revision", catalog.revision)
             .put("drafts", JSONArray(catalog.drafts.map(::encodeRow)))
             .put("retired", JSONArray(catalog.retired.sorted())).apply {
@@ -341,10 +355,18 @@ internal class NativeWorkStore(context: Context) {
         if (body.size > NativeWorkFiles.MAX_INDEX_BYTES) throw NativeWorkLimit()
         currentCoroutineContext().ensureActive()
         withContext(NonCancellable) {
-            NativeWorkFiles.mkdir(files.root)
-            NamedProjectIdentity.publish(files.catalog, body, NativeWorkFiles.MAX_INDEX_BYTES) { path, expected, max ->
-                NamedProjectIdentity.verify(path, expected, max)
-                NativeWorkFiles.syncDirectory(files.root)
+            fun writeCatalog() {
+                NativeWorkFiles.mkdir(files.root)
+                NamedProjectIdentity.publish(files.catalog, body, NativeWorkFiles.MAX_INDEX_BYTES) { path, expected, max ->
+                    NamedProjectIdentity.verify(path, expected, max)
+                    NativeWorkFiles.syncDirectory(files.root)
+                }
+            }
+            if (openedPro == null) writeCatalog()
+            else synchronized(ProStore) {
+                // The native catalog lock is already held, as during named Save.
+                if (ProStore.deletionTarget(context, openedPro.name) != openedPro) throw StaleWork()
+                writeCatalog()
             }
         }
     }

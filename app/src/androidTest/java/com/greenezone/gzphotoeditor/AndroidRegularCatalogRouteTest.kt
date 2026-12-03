@@ -3033,6 +3033,210 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogCreatorKeepsVirtualCopyOwnershipAndOrderedXmpAcrossReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val title = "Creator virtual copy"
+            val field = "regular-catalog-creators"
+            val authored = listOf("東京 🦊", "Zoë, Studio")
+            val imported = listOf("山, Press", "Café & <Editorial>")
+            val rdf = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+            val dc = "http://purl.org/dc/elements/1.1/"
+            fun packet(body: String) = """
+                <r:RDF xmlns:r="$rdf" xmlns:d="$dc" xmlns:x="http://ns.adobe.com/xap/1.0/">
+                    <r:Description r:about="">$body</r:Description>
+                </r:RDF>
+            """.trimIndent().toByteArray()
+            val keepBytes = packet("<x:Rating>3</x:Rating>")
+            val replaceBytes = packet("<d:creator><r:Seq><r:li>山, Press</r:li>" +
+                "<r:li>Café &amp; &lt;Editorial&gt;</r:li></r:Seq></d:creator>")
+            val clearProperty = "<d:creator><r:Seq/></d:creator>"
+            val clearBytes = packet(clearProperty)
+            val duplicateBytes = packet("<x:Rating>5</x:Rating>$clearProperty$clearProperty")
+            val keep = fixture.createPrivateCatalogDocument("creators-keep.xmp", keepBytes)
+            val replace = fixture.createPrivateCatalogDocument("creators-replace.xmp", replaceBytes)
+            val clear = fixture.createPrivateCatalogDocument("creators-clear.xmp", clearBytes)
+            val duplicate = fixture.createPrivateCatalogDocument("creators-invalid.xmp", duplicateBytes)
+            val exported = fixture.createPrivateCatalogDocument("creators-export.xmp", byteArrayOf())
+            val clearedExport = fixture.createPrivateCatalogDocument("creators-export-clear.xmp", byteArrayOf())
+
+            val sourceBytes = png(8, 46)
+            val source = fixture.createCatalogDownload("creators-original", sourceBytes)
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(), sha256(sourceBytes),
+                sourceBytes.size.toLong())
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -.3f))
+            fixture.changeCatalog { catalog ->
+                val original = (catalog.importOriginal(asset, originalId, UUID.randomUUID(), "Creator original",
+                    EditDocument()) as RegularCatalog.Update.Accepted).catalog
+                original.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), title, recipe)
+            }
+            val original = requireNotNull(fixture.catalog().item(originalId))
+            val initial = requireNotNull(fixture.catalog().item(copyId))
+            assertNull(initial.metadata.creators)
+            assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(originalId), initial.origin)
+            val authoredItem = initial.copy(version = initial.version + 1, metadata = initial.metadata.copy(creators = authored))
+            val mountedOptions = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+            val working = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(copyId)
+                panelAction(Tags.OPEN_EDITS)
+                val owner = awaitNative(fixture) {
+                    it.uri == source && it.document == recipe && it.sourceId == "regular-catalog:" + asset.id
+                }
+                compose.waitUntil(15_000) { mountedOptions.isDisplayed() }
+                openCatalog()
+                select(copyId)
+                panelAction("regular-catalog-edit-details")
+                compose.onNodeWithTag(field).performScrollTo().performTextReplacement(authored.joinToString("\n"))
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                assertEquals(authoredItem, fixture.catalog().item(copyId))
+                assertEquals(original, fixture.catalog().item(originalId))
+                assertEquals(owner, fixture.native())
+                owner
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults(expectedXmpName = "$title.xmp")
+                mount(host, fixture, pickers)
+                compose.waitUntil(15_000) { mountedOptions.isDisplayed() }
+                assertEquals(working, awaitNative(fixture) { it.ownerId == working.ownerId && it.uri == source })
+                openCatalog()
+                select(copyId)
+                panelAction("regular-catalog-edit-details")
+                fun retainClick(tag: String): () -> Boolean {
+                    val node = compose.onNodeWithTag(tag)
+                    if (!node.isDisplayed()) node.performScrollTo()
+                    return requireNotNull(node.assertIsDisplayed().assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                }
+                fun cancelDetails() {
+                    compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+                }
+
+                val names = compose.onNodeWithTag(field).performScrollTo()
+                assertEquals(authored.joinToString("\n"), names.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                names.performTextReplacement("Canceled creator")
+                val retainedSave = retainClick("regular-catalog-save-details")
+                cancelDetails()
+                panelAction("regular-catalog-edit-details")
+                val freshNames = compose.onNodeWithTag(field).performScrollTo()
+                compose.runOnIdle { assertTrue(retainedSave()) }
+                assertEquals(authored.joinToString("\n"),
+                    freshNames.assertIsDisplayed().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                assertEquals(authoredItem, fixture.catalog().item(copyId))
+                assertEquals(original, fixture.catalog().item(originalId))
+                cancelDetails()
+                compose.onNodeWithTag(Tags.item(copyId)).assertIsSelected()
+
+                fun openXmp() {
+                    select(copyId)
+                    panelAction(Tags.XMP_SIDECAR)
+                }
+                fun importXmp(input: Uri) {
+                    panelAction(CatalogXmpTags.IMPORT)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, input)
+                }
+                fun applyXmp() {
+                    panelAction(CatalogXmpTags.APPLY)
+                    awaitText("XMP metadata imported.")
+                }
+                fun exportCreators(destination: Uri, expected: List<String>) {
+                    panelAction(CatalogXmpTags.EXPORT)
+                    deliver(pickers, ActivityResultContracts.CreateDocument::class.java, destination)
+                    awaitText("XMP sidecar verified.")
+                    val xml = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
+                        .newDocumentBuilder().parse(fixture.read(destination).inputStream())
+                    val properties = xml.getElementsByTagNameNS(dc, "creator")
+                    assertEquals(1, properties.length)
+                    val sequences = (properties.item(0) as org.w3c.dom.Element).getElementsByTagNameNS(rdf, "Seq")
+                    assertEquals(1, sequences.length)
+                    val names = (sequences.item(0) as org.w3c.dom.Element).getElementsByTagNameNS(rdf, "li")
+                    assertEquals(expected, List(names.length) { names.item(it).textContent })
+                }
+
+                openXmp()
+                importXmp(keep)
+                awaitText("Rating · 3 stars")
+                assertEquals(authoredItem, fixture.catalog().item(copyId))
+                applyXmp()
+                val kept = authoredItem.copy(version = authoredItem.version + 1, metadata = authoredItem.metadata.copy(rating = 3))
+                assertEquals(kept, fixture.catalog().item(copyId))
+
+                openXmp()
+                importXmp(replace)
+                awaitText("Creators\n" + imported.joinToString("\n"))
+                assertEquals(kept, fixture.catalog().item(copyId))
+                applyXmp()
+                val replaced = kept.copy(version = kept.version + 1, metadata = kept.metadata.copy(creators = imported))
+                assertEquals(replaced, fixture.catalog().item(copyId))
+
+                openXmp()
+                exportCreators(exported, imported)
+                importXmp(clear)
+                awaitText("Clear creators")
+                val retainedApply = requireNotNull(compose.onNodeWithTag(CatalogXmpTags.APPLY)
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                panelAction(CatalogXmpTags.CANCEL)
+                assertEquals(replaced, fixture.catalog().item(copyId))
+                importXmp(duplicate)
+                awaitText("An XMP field occurs more than once.")
+                compose.onNodeWithTag(CatalogXmpTags.APPLY).assertDoesNotExist()
+                compose.runOnIdle { assertTrue(retainedApply()) }
+                assertEquals(replaced, fixture.catalog().item(copyId))
+                importXmp(clear)
+                awaitText("Clear creators")
+                applyXmp()
+                val cleared = replaced.copy(version = replaced.version + 1, metadata = replaced.metadata.copy(creators = emptyList()))
+                assertEquals(cleared, fixture.catalog().item(copyId))
+                openXmp()
+                exportCreators(clearedExport, emptyList())
+                panelAction(CatalogXmpTags.CANCEL)
+                select(originalId)
+                val selectOriginal = retainClick(Tags.item(originalId))
+                val openOriginalSidecar = retainClick(Tags.XMP_SIDECAR)
+
+                fun rejectApplyFromCopy(openNewDialog: Boolean) {
+                    openXmp()
+                    importXmp(replace)
+                    awaitText("Creators\n" + imported.joinToString("\n"))
+                    val applyFromCopy = retainClick(CatalogXmpTags.APPLY)
+                    compose.runOnIdle {
+                        assertTrue(selectOriginal())
+                        if (openNewDialog) assertTrue(openOriginalSidecar())
+                        assertTrue(applyFromCopy())
+                    }
+                    compose.waitForIdle()
+                    assertEquals(cleared, fixture.catalog().item(copyId))
+                    assertEquals(original, fixture.catalog().item(originalId))
+                }
+                rejectApplyFromCopy(openNewDialog = false)
+                panelAction(CatalogXmpTags.CANCEL)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(originalId))
+                compose.onNodeWithTag(Tags.item(originalId)).assertIsSelected()
+                rejectApplyFromCopy(openNewDialog = true)
+                compose.onNode(hasText(original.metadata.name, substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed()
+                importXmp(replace)
+                awaitText("Creators\n" + imported.joinToString("\n"))
+                applyXmp()
+                val updatedOriginal = original.copy(version = original.version + 1,
+                    metadata = original.metadata.copy(creators = imported))
+                assertEquals(updatedOriginal, fixture.catalog().item(originalId))
+                assertEquals(cleared, fixture.catalog().item(copyId))
+                assertEquals(asset, fixture.catalog().sourceAsset(asset.id))
+                assertEquals(working, fixture.native())
+                assertArrayEquals(sourceBytes, fixture.read(source))
+                for ((uri, bytes) in listOf(keep to keepBytes, replace to replaceBytes, clear to clearBytes, duplicate to duplicateBytes)) {
+                    assertArrayEquals(bytes, fixture.read(uri))
+                }
+            }
+        }
+    }
+
     @Test fun photoStacksReopenInOrderAndKeepCatalogAndActivePhotoOwnershipIndependent() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

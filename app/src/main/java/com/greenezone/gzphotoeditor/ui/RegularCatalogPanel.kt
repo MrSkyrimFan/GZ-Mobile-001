@@ -437,6 +437,8 @@ private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? 
 
 private class CatalogMembershipDraft(val target: RegularCatalogItemTarget)
 
+private class CatalogMetadataDraft(val target: RegularCatalogItemTarget)
+
 private enum class NameAction { RENAME, COPY, COPY_CURRENT, CREATE_COLLECTION }
 
 @Composable
@@ -549,8 +551,12 @@ private fun CatalogItem(
     startMembership: ((RegularCatalogItemTarget) -> Unit)? = null,
     onNameRequested: (NameDraft) -> Unit
 ) {
-    var editMetadata by remember(item.id, item.version, selected) { mutableStateOf(false) }
     val target = item.target()
+    var metadataDraft by remember(target, selected) { mutableStateOf<CatalogMetadataDraft?>(null) }
+    val liveMetadataTarget by rememberUpdatedState(target.takeIf { selected && !busy })
+    DisposableEffect(target, selected) {
+        onDispose { metadataDraft = null }
+    }
     val provenance = when (item.origin) {
         RegularCatalog.ItemOrigin.Original -> "Original item"
         is RegularCatalog.ItemOrigin.VirtualCopy -> if (sourceName == null) "Virtual copy"
@@ -579,11 +585,11 @@ private fun CatalogItem(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CatalogAction("Rename", RegularCatalogPanelTags.RENAME, !busy,
                     {
-                        editMetadata = false
+                        metadataDraft = null
                         onNameRequested(NameDraft(target, NameAction.RENAME, item.metadata.name))
                     }, Modifier.weight(1f))
                 CatalogAction("Create virtual copy", RegularCatalogPanelTags.COPY, !busy, {
-                    editMetadata = false
+                    metadataDraft = null
                     onNameRequested(NameDraft(target, NameAction.COPY, copyName))
                 }, Modifier.weight(1f))
             }
@@ -592,7 +598,7 @@ private fun CatalogItem(
             }
             actions.offerCurrentEditsCopy(target)?.let { offer ->
                 CatalogAction("Copy current edits", RegularCatalogPanelTags.COPY_CURRENT_EDITS, !busy, {
-                    editMetadata = false
+                    metadataDraft = null
                     onNameRequested(NameDraft(target, NameAction.COPY_CURRENT, copyName, offer))
                 })
             }
@@ -609,12 +615,16 @@ private fun CatalogItem(
             }
             actions.onEditMetadata?.let { save ->
                 CatalogAction("Edit photo details", "regular-catalog-edit-details", !busy, {
-                    editMetadata = !editMetadata
+                    if (liveMetadataTarget == target && metadataDraft == null) metadataDraft = CatalogMetadataDraft(target)
                 })
-                if (editMetadata) {
-                    RegularCatalogMetadataForm(item.metadata, !busy, { editMetadata = false }) { metadata ->
-                        editMetadata = false
-                        save(target, metadata)
+                metadataDraft?.let { draft ->
+                    fun consumeDraft(): Boolean {
+                        if (metadataDraft !== draft || liveMetadataTarget != draft.target) return false
+                        metadataDraft = null
+                        return true
+                    }
+                    RegularCatalogMetadataForm(item.metadata, !busy, { consumeDraft() }) { metadata ->
+                        if (consumeDraft()) save(draft.target, metadata)
                     }
                 }
             }

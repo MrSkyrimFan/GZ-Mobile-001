@@ -66,7 +66,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val colorLabel: ColorLabel? = null,
         val description: String = "",
         val creditLine: String? = null,
-        val copyrightNotice: String? = null
+        val copyrightNotice: String? = null,
+        val creators: List<String>? = null
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -441,6 +442,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         const val MAX_NAME_CHARS = 120
         const val MAX_DESCRIPTION_CHARS = 2_048
         const val MAX_COPYRIGHT_NOTICE_CHARS = 2_048
+        const val MAX_CREATORS_PER_ITEM = 16
+        const val MAX_CREATOR_CHARS = 120
         const val MAX_TAG_CHARS = 48
         const val MAX_URI_CHARS = 4096
         private val sha256Pattern = Regex("[a-f0-9]{64}")
@@ -569,8 +572,9 @@ internal class RegularCatalog private constructor(private val state: State) {
             val description = normalizeDescription(metadata.description) ?: return null
             val creditLine = metadata.creditLine?.let { normalizeCreditLine(it) ?: return null }
             val copyright = metadata.copyrightNotice?.let { normalizeCopyrightNotice(it) ?: return null }
+            val creators = metadata.creators?.let { normalizeCreators(it) ?: return null }
             return metadata.copy(name = name, tags = tags, description = description, creditLine = creditLine,
-                copyrightNotice = copyright)
+                copyrightNotice = copyright, creators = creators)
         }
 
         private fun normalizedRule(rule: SmartRule): SmartRule? {
@@ -599,6 +603,19 @@ internal class RegularCatalog private constructor(private val state: State) {
 
         internal fun normalizeCreditLine(raw: String): String? =
             raw.trim().takeIf { it.isEmpty() || RegularJpegRights.validCredit(it) }
+
+        internal fun normalizeCreators(creators: List<String>): List<String>? {
+            if (creators.size > MAX_CREATORS_PER_ITEM) return null
+            val seen = HashSet<String>()
+            return freeze(creators.map { raw ->
+                if (raw.length > MAX_CREATOR_CHARS || raw.any { it.isISOControl() || it == '\uFFFE' || it == '\uFFFF' }) {
+                    return null
+                }
+                val name = normalizeLabel(raw, MAX_CREATOR_CHARS) ?: return null
+                if (!seen.add(name)) return null
+                name
+            })
+        }
 
         internal fun normalizeTags(tags: Set<String>): Set<String>? {
             if (tags.size > MAX_TAGS_PER_ITEM) return null

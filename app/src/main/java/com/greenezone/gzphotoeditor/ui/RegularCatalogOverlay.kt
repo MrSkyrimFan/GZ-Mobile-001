@@ -178,7 +178,7 @@ internal fun RegularCatalogOverlay(
                     }
                 },
                 onEditMetadata = { target, metadata ->
-                    mutateRegularCatalog("Photo details saved.") { current ->
+                    mutateRegularCatalog("Photo details saved.", selectedTarget = target) { current ->
                         if (!target.matches(current.item(target.itemId))) {
                             RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
                         } else current.updateItem(target.itemId, target.itemVersion, metadata)

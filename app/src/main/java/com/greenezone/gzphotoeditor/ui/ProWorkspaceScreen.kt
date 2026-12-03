@@ -604,7 +604,8 @@ internal data class ProWorkspaceSession(
     val brushSettings: ProBrushSettings = ProBrushSettings(),
     val brushStylusTilt: Boolean = false,
     val moveGuideSnap: Boolean = false,
-    val artboardRulers: Boolean = false
+    val artboardRulers: Boolean = false,
+    val initialNotice: String? = null
 )
 
 internal data class ProInlineSaveAcknowledgement(
@@ -694,7 +695,10 @@ internal fun ProWorkspaceScreenContent(
     linkedDraftDirty: Boolean = false,
     inlineSaveAcknowledgement: ProInlineSaveAcknowledgement? = null,
     onInlineSaveAcknowledged: (ProInlineSaveAcknowledgement) -> Unit = {},
-    linkedPortableLineage: Boolean = false
+    linkedPortableLineage: Boolean = false,
+    openStandaloneNamedProject: (suspend (
+        NamedProject<ProStore.SavedProject>, ProStandaloneOpenSource, () -> Boolean
+    ) -> NativeWorkFailure?)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -875,7 +879,7 @@ internal fun ProWorkspaceScreenContent(
     var rendering by remember(showingFinishedOutput) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf("") }
+    var notice by remember { mutableStateOf(session.initialNotice.orEmpty()) }
     var showExport by remember { mutableStateOf(false) }
     var exportSettings by remember { mutableStateOf(ExportSettings()) }
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
@@ -4718,15 +4722,24 @@ internal fun ProWorkspaceScreenContent(
                                 NamedProject(it.project, ProImageGeometry.recover(resolver, it.content))
                             }
                         }
+                        fun ownsOpen() = pendingDeparture?.token == request.token && owns(request.token) &&
+                            latestDocument == request.document
                         if (loaded == null) {
                             cancelDeparture()
                             openError = "Project unreadable or unavailable. Current work kept."
                             showProjects = true
-                        } else if (pendingDeparture?.token != request.token || !owns(request.token) ||
-                            latestDocument != request.document) {
+                        } else if (!ownsOpen()) {
                             cancelDeparture()
                             openError = "The work changed. Choose Open project again."
                             showProjects = true
+                        } else if (loaded.content.linkedWork == null && openStandaloneNamedProject != null) {
+                            val source = ProStandaloneOpenSource(request.document, request.session, request.discard)
+                            val failure = openStandaloneNamedProject(loaded, source, ::ownsOpen)
+                            if (failure != null && ownsOpen()) {
+                                cancelDeparture()
+                                openError = nativeWorkMessage(failure)
+                                showProjects = true
+                            }
                         } else if (prepareOpenedNamedProject?.invoke(loaded) == false) {
                             cancelDeparture()
                             openError = "Could not reopen the project's working history. Current work kept."

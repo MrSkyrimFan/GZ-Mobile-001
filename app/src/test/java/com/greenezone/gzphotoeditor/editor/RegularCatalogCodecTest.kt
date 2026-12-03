@@ -263,6 +263,45 @@ class RegularCatalogCodecTest {
         }
     }
 
+    @Test fun creatorVersionPreservesOrderedNamesAndDistinguishesOmissionFromExplicitClear() {
+        val rights = "Legacy rights"
+        val legacyBytes = handWire(version = 13, copyrightNotice = rights).sealed()
+        val legacy = RegularCatalogCodec.read(legacyBytes.inputStream()).catalog
+        val item = requireNotNull(legacy.item(id(20)))
+        assertNull(item.metadata.creators)
+        val output = ByteArrayOutputStream()
+        RegularCatalogCodec.write(legacy, output)
+        assertArrayEquals(legacyBytes, output.toByteArray())
+
+        val names = listOf("東京 🦊", "Café & <Press>, Á")
+        for (expected in listOf(names, emptyList())) {
+            val bytes = handWire(version = 14, copyrightNotice = rights, creators = expected).sealed()
+            val decoded = RegularCatalogCodec.read(bytes.inputStream()).catalog
+            assertEquals(item.metadata.copy(creators = expected), decoded.item(item.id)?.metadata)
+            output.reset()
+            RegularCatalogCodec.write(decoded, output)
+            assertArrayEquals(bytes, output.toByteArray())
+        }
+        val authored = accept(legacy.updateItem(item.id, item.version,
+            item.metadata.copy(creators = listOf("  東京 🦊 ", "Café & <Press>, Á"))))
+        assertEquals(names, authored.item(item.id)?.metadata?.creators)
+        assertEquals(legacy.sourceAsset(item.sourceAssetId), authored.sourceAsset(item.sourceAssetId))
+        assertEquals(item.head, authored.item(item.id)?.head)
+
+        val canonical = handWire(version = 14, creators = names)
+        for (malformed in listOf(
+            handWire(version = 14).sealed(),
+            handWire(version = 14, creators = listOf("Repetition", "Repetition")).sealed(),
+            handWire(version = 14, creators = listOf(" Noncanonical ")).sealed(),
+            handWire(version = 14, creators = listOf("A".repeat(121))).sealed(),
+            canonical.sealed { put(canonical.at("creatorsPresence"), 3) },
+            canonical.sealed { putInt(canonical.at("creatorCount"), 0) },
+            canonical.sealed { putInt(canonical.at("creatorCount"), 17) }
+        )) {
+            assertThrows(RegularCatalogCodec.Malformed::class.java) { RegularCatalogCodec.read(malformed.inputStream()) }
+        }
+    }
+
     @Test fun independentlyEncodedFavoritesVersionPreservesExistingMetadataAndSavedFilter() {
         val wire = handWire(version = 5, smart = true, favorite = true, favoritesRule = true)
         val input = wire.sealed()
@@ -459,7 +498,8 @@ class RegularCatalogCodecTest {
         name: String = "Fixture", recipe: String = EditDocumentCodec.encode(EditDocument()),
         version: Int = 2, copyParent: Long? = null, smart: Boolean = false,
         favorite: Boolean = false, favoritesRule: Boolean = false,
-        itemColor: Int = 0, ruleColor: Int = 0, description: String = "", copyrightNotice: String? = null
+        itemColor: Int = 0, ruleColor: Int = 0, description: String = "", copyrightNotice: String? = null,
+        creators: List<String>? = null
     ): HandWire {
         val buffer = ByteArrayOutputStream()
         val data = DataOutputStream(buffer)
@@ -534,6 +574,19 @@ class RegularCatalogCodecTest {
                     data.writeByte(1)
                     mark("copyrightLength")
                     string(copyrightNotice)
+                }
+            }
+        }
+        if (version >= 14) {
+            mark("creatorsPresence")
+            when {
+                creators == null -> data.writeByte(0)
+                creators.isEmpty() -> data.writeByte(2)
+                else -> {
+                    data.writeByte(1)
+                    mark("creatorCount")
+                    data.writeInt(creators.size)
+                    creators.forEach(::string)
                 }
             }
         }

@@ -1564,6 +1564,23 @@ fun PhotoEditorScreen(
         return true
     }
 
+    suspend fun reconcileRetiredProExport(retiredOwners: Set<String>) {
+        if (retiredOwners.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            try {
+                val owner = startupJournal.read(ExportWorkspace.PRO)
+                    ?.takeIf { it.restoreNativeDraft }?.let { it.nativeOwnerId ?: it.id }
+                if (owner != null && owner in retiredOwners) {
+                    startupJournal.suppressNativeRestores(listOf(ExportWorkspace.PRO to owner))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The native catalog still forbids restoration; the frozen export remains available.
+            }
+        }
+    }
+
     suspend fun commitStandaloneRoot(
         expectedRootId: String?,
         stillOwned: () -> Boolean,
@@ -2314,6 +2331,17 @@ fun PhotoEditorScreen(
             allowUnverifiedFallback = retained == null)
     }
 
+    fun applyNativeProWork(pro: NativeProState?, initialNotice: String? = null) {
+        proDocument = pro?.document ?: ProDocument()
+        proSession = if (pro == null) ProWorkspaceSession() else ProWorkspaceSession(
+            documentEstablished = pro.documentEstablished, selectedLayer = pro.selectedLayer,
+            history = pro.history, resetDocument = pro.reset, saveTarget = pro.saveTarget,
+            nextWorkId = pro.nextWorkId, entryDocument = pro.entry, baselines = pro.baselines,
+            ownerId = pro.ownerId, contentRevision = pro.contentRevision, sourceRevision = pro.sourceRevision,
+            initialNotice = initialNotice
+        )
+    }
+
     fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
         val regular = state.regular
         if (regular == null) {
@@ -2330,15 +2358,7 @@ fun PhotoEditorScreen(
             photoEntryDocument = regular.entry
             history = regular.history
         }
-        if (preserveIndependentPro) return
-        val pro = state.pro
-        proDocument = pro?.document ?: ProDocument()
-        proSession = if (pro == null) ProWorkspaceSession() else ProWorkspaceSession(
-            documentEstablished = pro.documentEstablished, selectedLayer = pro.selectedLayer,
-            history = pro.history, resetDocument = pro.reset, saveTarget = pro.saveTarget,
-            nextWorkId = pro.nextWorkId, entryDocument = pro.entry, baselines = pro.baselines,
-            ownerId = pro.ownerId, contentRevision = pro.contentRevision, sourceRevision = pro.sourceRevision
-        )
+        if (!preserveIndependentPro) applyNativeProWork(state.pro)
     }
 
     fun markLinkedProClean(expected: NativeProState?) {
@@ -3000,13 +3020,14 @@ fun PhotoEditorScreen(
             val startupProOwner = coldExport?.takeIf { it.workspace == ExportWorkspace.PRO }
                 ?.let { it.nativeOwnerId ?: it.id }
             val startupProRetired = startupProOwner != null && startupProOwner in catalog.retiredOwnerIds
+            reconcileRetiredProExport(catalog.retiredOwnerIds)
             if (active == null) {
                 if (route != null) {
                     proDocument = ProDocument()
                     proSession = ProWorkspaceSession()
                     closeCurrentPhoto(recoveryResolved = true)
                     workspaceNavigation = WorkspaceNavigation(current = route.workspace())
-                } else if (recoverStandaloneRegular && startupProRetired) {
+                } else if (startupProRetired) {
                     proDocument = ProDocument()
                     proSession = ProWorkspaceSession()
                     recoveredPhotoHandled = true
@@ -3448,11 +3469,52 @@ fun PhotoEditorScreen(
                     proSession = session
                     openWorkingDraft(id, NativeWorkMode.PRO)
                 },
+                openStandaloneNamedProject = open@{ named, source, ownsRequest ->
+                    val outgoing = nativeActive
+                    val previousPro = source.session
+                    val previousPhotoOwner = photoOwnerId
+                    val previousPhotoRevision = contentRevision
+                    fun stillOwned() = ownsRequest() && workspaceNavigation.current == WorkspaceMode.PRO &&
+                        proSession.ownerId == previousPro.ownerId && proSession.saveTarget == previousPro.saveTarget &&
+                        proSession.contentRevision == previousPro.contentRevision &&
+                        proSession.sourceRevision == previousPro.sourceRevision && proDocument == source.document &&
+                        photoOwnerId == previousPhotoOwner && contentRevision == previousPhotoRevision
+
+                    if (busy || switchBusy || switchRequest != null || !stillOwned()) {
+                        return@open NativeWorkFailure.STALE
+                    }
+                    busy = true
+                    try {
+                        stageStandaloneProNamedOpen(nativeStore, named, source, outgoing) { work, parked, claim ->
+                            beforeNativeOpenPublication()
+                            commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
+                                write = { catalog ->
+                                    if (catalog.active?.ref != outgoing?.ref) {
+                                        NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                                    } else {
+                                        val published = nativeStore.acknowledge(
+                                            catalog.revision, work, displaced = parked, openedPro = claim
+                                        )
+                                        if (published is NativeWorkResult.Ok) {
+                                            claim.discardedOwnerId?.let { reconcileRetiredProExport(setOf(it)) }
+                                        }
+                                        published
+                                    }
+                                },
+                                onCommitted = { catalog ->
+                                    nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, work.state)
+                                    applyNativeProWork(work.state.pro, initialNotice = "Pro project opened")
+                                })
+                        }
+                    } finally {
+                        busy = false
+                    }
+                },
                 prepareOpenedNamedProject = { loaded ->
                     stagedNamedPro?.photo?.discard()
                     stagedNamedPro = null
                     val manifest = loaded.content.linkedWork
-                    if (manifest == null) true else {
+                    if (manifest == null) false else {
                         val owner = proSession.nativeOwnerKey()
                         val revision = proSession.contentRevision
                         val catalog = when (val current = nativeStore.recover()) {
@@ -3643,13 +3705,15 @@ fun PhotoEditorScreen(
                 catalogStatus = null
             },
             onSelectXmp = { catalogXmpSelection = it },
-            onApplyXmp = { selection, patch ->
+            onApplyXmp = applyXmp@{ selection, patch ->
+                val target = selection.item.target()
+                if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp
                 catalogXmpSelection = null
                 if (catalogSnapshot?.identity != selection.snapshot.identity) {
                     catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
                 } else {
-                    mutateRegularCatalog("XMP metadata imported.") { current ->
-                        val item = current.item(selection.item.id)
+                    mutateRegularCatalog("XMP metadata imported.", selectedTarget = target) { current ->
+                        val item = current.item(target.itemId)
                         if (item == null || item != selection.item)
                             RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
                         else current.updateItem(item.id, item.version, patch.applyTo(item.metadata))
