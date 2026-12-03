@@ -3,8 +3,9 @@ package com.greenezone.gzphotoeditor.editor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-/** Stage 1 repair for isolated bad pixels with a full active-area neighborhood. */
+/** Stage 1 repair for Bayer defects in the active sensor area. */
 internal class DngBadPixels private constructor(
     private val pattern: DngSensor.BayerPattern,
     private val width: Int,
@@ -12,12 +13,14 @@ internal class DngBadPixels private constructor(
 ) {
     private sealed interface Selection {
         data class Listed(val points: Set<Int>) : Selection
+        data class Rectangular(val defects: Set<Int>, val active: DngSensor.ActiveArea) : Selection
         data class Marked(val code: Int, val active: DngSensor.ActiveArea) : Selection
     }
 
     fun estimate(sample: (Int, Int) -> Int, checkActive: () -> Unit): Map<Int, Int> {
         val points = when (val selected = selection) {
             is Selection.Listed -> selected.points
+            is Selection.Rectangular -> return estimateRectangular(selected, sample, checkActive)
             is Selection.Marked -> findMarkedPixels(selected, sample, checkActive)
         }
         return points.associateWith { point ->
@@ -46,6 +49,64 @@ internal class DngBadPixels private constructor(
         }
     }
 
+    private fun estimateRectangular(
+        selection: Selection.Rectangular, sample: (Int, Int) -> Int, checkActive: () -> Unit
+    ): Map<Int, Int> {
+        val horizontal = bracketedEstimates(selection, dx = 2, dy = 0, sample, checkActive)
+        val vertical = bracketedEstimates(selection, dx = 0, dy = 2, sample, checkActive)
+        return selection.defects.associateWith { point ->
+            checkActive()
+            val alongRow = horizontal[point]
+            val alongColumn = vertical[point]
+            when {
+                alongRow != null && alongColumn != null -> ((alongRow + alongColumn) / 2).roundToInt()
+                alongRow != null -> alongRow.roundToInt()
+                alongColumn != null -> alongColumn.roundToInt()
+                else -> throw DngSensor.Unsupported("A DNG Stage 1 rectangle has no complete same-phase sensor neighborhood.")
+            }
+        }
+    }
+
+    private fun bracketedEstimates(
+        selection: Selection.Rectangular, dx: Int, dy: Int,
+        sample: (Int, Int) -> Int, checkActive: () -> Unit
+    ): Map<Int, Double> {
+        val active = selection.active
+        val defects = selection.defects
+        val stride = dy * width + dx
+        fun inActive(x: Int, y: Int) = x in active.left until active.right && y in active.top until active.bottom
+
+        val estimates = HashMap<Int, Double>()
+        for (point in defects) {
+            checkActive()
+            val x = point % width
+            val y = point / width
+            if (!inActive(x - dx, y - dy) || point - stride in defects) continue
+
+            // Walk each run once on a single Bayer phase. Both donors are original samples.
+            var endX = x + dx
+            var endY = y + dy
+            var endPoint = point + stride
+            var spacing = 2
+            while (inActive(endX, endY) && endPoint in defects) {
+                checkActive()
+                endX += dx
+                endY += dy
+                endPoint += stride
+                spacing++
+            }
+            if (!inActive(endX, endY)) continue
+
+            val before = sample(x - dx, y - dy)
+            val slope = (sample(endX, endY) - before).toDouble() / spacing
+            for (offset in 0 until spacing - 1) {
+                checkActive()
+                estimates[point + offset * stride] = before + slope * (offset + 1)
+            }
+        }
+        return estimates
+    }
+
     private fun findMarkedPixels(
         marker: Selection.Marked, sample: (Int, Int) -> Int, checkActive: () -> Unit
     ): Set<Int> {
@@ -57,7 +118,7 @@ internal class DngBadPixels private constructor(
                 if (x and 1023 == 0) checkActive()
                 if (sample(x, y) != marker.code) continue
                 requireNeighborhood(x, y, active, "A marked bad pixel has no complete active sensor neighborhood.")
-                if (points.size == MAX_MARKED_POINTS) {
+                if (points.size == MAX_REPAIRED_PIXELS) {
                     throw DngSensor.Unsupported("Too many DNG Stage 1 constant-marked pixels.")
                 }
                 points.add(y * width + x)
@@ -69,8 +130,8 @@ internal class DngBadPixels private constructor(
 
     companion object {
         const val MAX_LIST_BYTES = 128 * 1024
-        // Constant discovery has the same coordinate budget as an explicit point list.
-        private const val MAX_MARKED_POINTS = (MAX_LIST_BYTES - 32) / 8
+        // A point list already bounds the number of repair sites. Rectangle expansion shares that budget.
+        private const val MAX_REPAIRED_PIXELS = (MAX_LIST_BYTES - 32) / 8
         private const val FIX_BAD_PIXELS_CONSTANT = 4
         private const val FIX_BAD_PIXELS_LIST = 5
         private const val REQUIRED_VERSION = 0x01030000
@@ -138,19 +199,48 @@ internal class DngBadPixels private constructor(
             val rectangleCount = bytes.int
             malformedUnless(pointCount >= 0 && rectangleCount >= 0 &&
                 12L + pointCount * 8L + rectangleCount * 16L == length.toLong())
-            if (phase != rawPhase || rectangleCount != 0 || pointCount == 0) {
-                throw DngSensor.Unsupported("DNG Stage 1 repair needs an isolated Bayer point list with the matching phase.")
+            if (phase != rawPhase || (rectangleCount == 0 && pointCount == 0)) {
+                throw DngSensor.Unsupported("DNG Stage 1 repair needs a Bayer defect list with the matching phase.")
             }
             val points = mutableSetOf<Int>()
             repeat(pointCount) {
                 checkActive()
                 val y = bytes.int
                 val x = bytes.int
-                requireNeighborhood(x, y, active, "A listed bad pixel has no complete active sensor neighborhood.")
+                if (rectangleCount == 0) {
+                    requireNeighborhood(x, y, active, "A listed bad pixel has no complete active sensor neighborhood.")
+                } else if (x !in active.left until active.right || y !in active.top until active.bottom) {
+                    throw DngSensor.Unsupported("A listed bad pixel is outside the active sensor area.")
+                }
                 malformedUnless(points.add(y * width + x))
             }
-            requireIsolated(points, width, checkActive)
-            return DngBadPixels(storedPattern, width, Selection.Listed(points))
+            if (rectangleCount == 0) {
+                requireIsolated(points, width, checkActive)
+                return DngBadPixels(storedPattern, width, Selection.Listed(points))
+            }
+
+            var declaredPixels = pointCount.toLong()
+            repeat(rectangleCount) {
+                checkActive()
+                val top = bytes.int
+                val left = bytes.int
+                val bottom = bytes.int
+                val right = bytes.int
+                malformedUnless(top >= 0 && left >= 0 && bottom > top && right > left)
+                if (top < active.top || left < active.left || bottom > active.bottom || right > active.right) {
+                    throw DngSensor.Unsupported("A DNG Stage 1 rectangle is outside the active sensor area.")
+                }
+                declaredPixels += (bottom - top).toLong() * (right - left)
+                if (declaredPixels > MAX_REPAIRED_PIXELS) {
+                    throw DngSensor.Unsupported("Too many DNG Stage 1 rectangular defect pixels.")
+                }
+                // Bound the expansion even when declarations overlap, then repair the union.
+                for (y in top until bottom) {
+                    checkActive()
+                    for (x in left until right) points.add(y * width + x)
+                }
+            }
+            return DngBadPixels(storedPattern, width, Selection.Rectangular(points, active))
         }
 
         private fun requireNeighborhood(x: Int, y: Int, active: DngSensor.ActiveArea, message: String) {
