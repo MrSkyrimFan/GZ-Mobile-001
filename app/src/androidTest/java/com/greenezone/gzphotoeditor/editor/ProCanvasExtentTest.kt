@@ -53,9 +53,10 @@ class ProCanvasExtentTest {
 
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Group",
             document.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
-        val grouped = document.copy(layerTree = ProLayerTree(listOf(group)))
-        assertFalse(ProCanvasExtent.supportsPhotos(grouped))
-        assertTrue(ProCanvasExtent.resizePhotos(grouped, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+        val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
+        val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
+        assertFalse(ProCanvasExtent.supportsPhotos(masked))
+        assertTrue(ProCanvasExtent.resizePhotos(masked, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
     }
 
     private fun composition(): ProDocument {

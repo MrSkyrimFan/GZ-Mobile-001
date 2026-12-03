@@ -1306,7 +1306,10 @@ class AndroidProAdvancedTransformTest {
             ProLayer(smallSource.toString(), name = "Neighbor", x = .84375f, y = .75f,
                 scale = .1875f, rotationDegrees = 90f).withNewLayerId(), ProPixelSize(12, 8)
         )
-        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Photo pair",
+            listOf(main, neighbor).map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base),
+            layerTree = ProLayerTree(listOf(group)))
         val neutral = requireNotNull(ProImageGeometry.reset(initial))
         val seedName = "Extent source"
         assertTrue(ProStore.save(work.context, seedName, initial, neutral))
@@ -1342,6 +1345,7 @@ class AndroidProAdvancedTransformTest {
         assertEquals(initial, resized.session.history.undo.last().document)
         assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
         assertEquals(initial.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+        assertEquals(initial.layerTree, resized.document.layerTree)
         assertEquals(initial.layers, resized.document.layers.mapIndexed { index, layer ->
             val previous = initial.layers[index]
             layer.copy(x = previous.x, y = previous.y, scale = previous.scale)
@@ -1379,6 +1383,7 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) {
             work.document.value == resized.document && work.session.value.saveTarget.savedRef == saved.project
         }
+        assertEquals(listOf(group), work.document.value.layerTree?.roots)
         option("Reset all edits")
         rule.waitUntil(15_000) { work.document.value == neutral }
         history("Undo")
