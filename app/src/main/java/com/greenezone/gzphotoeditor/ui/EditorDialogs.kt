@@ -73,7 +73,8 @@ fun ExportDialog(
     onDismiss: () -> Unit,
     originalOutput: String = "Original edited image dimensions",
     customPixelLimit: Long? = null,
-    jpegMetadataControl: (@Composable () -> Unit)? = null
+    jpegMetadataControl: (@Composable () -> Unit)? = null,
+    pngOutputControl: (@Composable () -> Unit)? = null
 ) {
     var custom by remember(customPixelLimit) {
         mutableStateOf(customPixelLimit != null && settings.customSize != null)
@@ -169,6 +170,7 @@ fun ExportDialog(
                     Text("Lossless WebP uses fixed compression on this device.", color = EditorMuted, fontSize = 12.sp)
                 }
                 if (settings.format == ImageExportFormat.JPEG) jpegMetadataControl?.invoke()
+                if (settings.format == ImageExportFormat.PNG) pngOutputControl?.invoke()
                 Text(
                     "New file only. No watermark. JPEG, BMP, TIFF and PDF flatten " +
                         "transparency over white. Some photo apps cannot display TIFF or BMP.",

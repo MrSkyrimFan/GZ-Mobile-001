@@ -110,6 +110,7 @@ private const val CANON_20D_CR2_SCHEMA = "canon-20d-cr2-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val OUTPUT_SHARPENING_FIELD = "outputSharpening"
+private const val SDR_PNG_OUTPUT_FIELD = "sdrPngOutputSharpening"
 private const val LINEAR_LUMA_SHARPENING = "linear-luma-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
@@ -140,7 +141,8 @@ internal data class PhotoExportRequest(
     val hdrPqOutput: Boolean = false,
     val displayP3Png: Boolean = false,
     val protectCatalogOriginal: Boolean = false,
-    val hdrSdrColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+    val hdrSdrColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+    val sharpenSdrPng: Boolean = false
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
@@ -189,6 +191,10 @@ internal data class PhotoExportRequest(
             edits.precisionPerspective.isNeutral && edits.precisionWhiteBalance.isNeutral &&
             edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral &&
             edits.precisionComponentCurves.isNeutral && edits.precisionColorMixer.isNeutral))
+        require(!sharpenSdrPng || (precision == null && settings.format == ImageExportFormat.PNG &&
+            source.scheme == "content" && !source.authority.isNullOrEmpty())) {
+            "Ordinary output sharpening requires an SDR PNG export."
+        }
         if (catalogIdentity != null) {
             require(precision == null && source.scheme == "content" && !source.authority.isNullOrEmpty()) {
                 "Verified catalog export requires an ordinary content source."
@@ -229,6 +235,7 @@ internal data class PhotoExportRequest(
                 put("jpegMetadataSchema", JPEG_METADATA_SCHEMA)
                 put("jpegMetadata", selection.encode())
             }
+            if (sharpenSdrPng) put(SDR_PNG_OUTPUT_FIELD, LINEAR_LUMA_SHARPENING)
         } else JSONObject().apply {
             put("precisionSchema", when {
                 hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3 ->
@@ -296,7 +303,11 @@ internal data class PhotoExportRequest(
             val image = PendingImageRecipe.decode(pending.recipe) ?: return null
             return try {
                 val photo = JSONObject(image.payload)
-                if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
+                if (photo.has(SDR_PNG_OUTPUT_FIELD)) {
+                    decodeSdrPngOutput(photo, image.settings)?.takeIf {
+                        it.mime == pending.mime && it.encode() == pending.recipe
+                    }
+                } else if (photo.has("precisionSchema") || photo.has("precisionSource") || photo.has("exposureBits") ||
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
                     photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone") ||
                     photo.has("masterCurve") || photo.has("saturation") || photo.has("componentCurves") ||
@@ -326,6 +337,16 @@ internal data class PhotoExportRequest(
             val selection = RegularJpegMetadata.Selection.decode(photo.getJSONObject("jpegMetadata"))
             return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
                 catalogIdentity = catalog, jpegMetadata = selection)
+        }
+
+        private fun decodeSdrPngOutput(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
+            val hasCatalog = photo.has("catalogSchema") || photo.has("catalogSource")
+            if (photo.length() != (if (hasCatalog) 5 else 3) ||
+                photo.get(SDR_PNG_OUTPUT_FIELD) != LINEAR_LUMA_SHARPENING) return null
+            val catalog = if (hasCatalog) decodeCatalogIdentity(photo) ?: return null else null
+            val edits = EditDocumentCodec.decode(photo.get("edits") as String) ?: return null
+            return PhotoExportRequest(Uri.parse(photo.get("source") as String), settings, edits,
+                catalogIdentity = catalog, sharpenSdrPng = true)
         }
 
         private fun decodeCatalog(photo: JSONObject, settings: ExportSettings): PhotoExportRequest? {
@@ -515,13 +536,14 @@ internal class PhotoExportController(
         private set
     var recoveryVisible by mutableStateOf(initial != null)
         private set
-    var dialogVisible by mutableStateOf(false)
+    var dialogId by mutableStateOf<Any?>(null)
         private set
+    val dialogVisible: Boolean get() = dialogId != null
     var settings by mutableStateOf(recoveredRequest?.takeIf { it.precision == null }?.settings ?: ExportSettings())
         private set
 
-    fun openDialog() { dialogVisible = true }
-    fun closeDialog() { dialogVisible = false }
+    fun openDialog() { if (dialogId == null) dialogId = Any() }
+    fun closeDialog() { dialogId = null }
     fun updateSettings(next: ExportSettings) { settings = next }
     fun hideRecovery() { recoveryVisible = false }
 
@@ -566,9 +588,11 @@ internal class PhotoExportController(
         document: EditDocument,
         nativeOwnerId: String? = null,
         catalogIdentity: CatalogMediaIdentity? = null,
-        jpegMetadata: RegularJpegMetadata.Selection? = null
+        jpegMetadata: RegularJpegMetadata.Selection? = null,
+        sharpenSdrPng: Boolean = false
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, settings, document, catalogIdentity = catalogIdentity, jpegMetadata = jpegMetadata)
+        PhotoExportRequest(it, settings, document, catalogIdentity = catalogIdentity,
+            jpegMetadata = jpegMetadata, sharpenSdrPng = sharpenSdrPng)
     }
 
     fun requestPrecision(
@@ -997,7 +1021,14 @@ internal class PhotoExportController(
                     if (metadata == null) {
                         writeStagedImage(context.cacheDir, openDestination = openDestination,
                             checkActive = { ensureActive() }) { stream ->
-                            ImageExportWriter.write(photo, request.settings, stream)
+                            if (request.sharpenSdrPng) {
+                                PrecisionPng16.writeSharpenedSdr8(
+                                    photo.width, photo.height, stream, photo.hasAlpha(), { ensureActive() }
+                                ) { y, row ->
+                                    photo.getPixels(row, 0, photo.width, 0, y, photo.width, 1)
+                                }
+                                true
+                            } else ImageExportWriter.write(photo, request.settings, stream)
                         }
                     } else {
                         RegularJpegMetadata.writeStaged(context.cacheDir, photo, request.settings, metadata,
@@ -1083,12 +1114,16 @@ internal fun PhotoExportDialogs(
             onDismiss = owner::hideRecovery
         )
     }
-    if (owner.dialogVisible) {
-        var metadata by remember(source, nativeOwnerId, catalogIdentity) {
-            mutableStateOf<RegularJpegMetadata.Selection?>(null)
-        }
-        var editingMetadata by remember(source, nativeOwnerId, catalogIdentity) { mutableStateOf(false) }
-        val jpeg = owner.settings.format == ImageExportFormat.JPEG
+    val dialogId = owner.dialogId
+    val photo = Triple(source, nativeOwnerId, catalogIdentity)
+    val livePhoto by rememberUpdatedState(photo)
+    if (dialogId != null) {
+        fun ownsDialog() = owner.dialogId === dialogId && livePhoto == photo
+        var metadata by remember(dialogId, photo) { mutableStateOf<RegularJpegMetadata.Selection?>(null) }
+        var editingMetadata by remember(dialogId, photo) { mutableStateOf(false) }
+        var sharpenSdrPng by remember(dialogId, photo) { mutableStateOf(false) }
+        val format = owner.settings.format
+        val jpeg = format == ImageExportFormat.JPEG
         if (editingMetadata && source != null && jpeg) {
             RegularJpegMetadataDialog(
                 uri = source,
@@ -1100,15 +1135,31 @@ internal fun PhotoExportDialogs(
         } else {
             ExportDialog(
                 settings = owner.settings,
-                onSettings = owner::updateSettings,
-                onSave = { owner.request(source, document, nativeOwnerId, catalogIdentity, metadata.takeIf { jpeg }) },
-                onDismiss = owner::closeDialog,
+                onSettings = { if (ownsDialog()) owner.updateSettings(it) },
+                onSave = {
+                    if (ownsDialog() && owner.settings.format == format) {
+                        owner.request(source, document, nativeOwnerId, catalogIdentity,
+                            metadata.takeIf { jpeg }, sharpenSdrPng && format == ImageExportFormat.PNG)
+                    }
+                },
+                onDismiss = { if (ownsDialog()) owner.closeDialog() },
                 originalOutput = owner.originalOutput(sourceSize, document),
                 customPixelLimit = owner.customExportPixelLimit,
                 jpegMetadataControl = if (source == null) null else {
                     {
                         TextButton(onClick = { editingMetadata = true }) {
                             Text(if (metadata == null) "JPEG metadata…" else "JPEG metadata · Selected")
+                        }
+                    }
+                },
+                pngOutputControl = if (source == null) null else {
+                    {
+                        TextButton(onClick = {
+                            if (ownsDialog() && owner.settings.format == ImageExportFormat.PNG) {
+                                sharpenSdrPng = !sharpenSdrPng
+                            }
+                        }) {
+                            Text(if (sharpenSdrPng) "Output sharpening · On" else "Output sharpening · Off")
                         }
                     }
                 }
