@@ -299,6 +299,43 @@ class AndroidCollageInheritedDevelopTest {
             val movedFile = File(folder, "reordered-collage.png").apply { writeBytes(sentinel) }
             rule.runOnIdle { destination = uri(movedFile) }
             verifyPng(movedFile, editedColor, inputColor)
+
+            val remove = hasText("Remove", substring = false) and hasClickAction()
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(remove)
+            val staleRemove = requireNotNull(rule.onNode(remove).assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            for (tile in listOf("Photo 2", "Photo 1")) {
+                tap(tile)
+                rule.runOnIdle {
+                    staleRemove()
+                    assertEquals("A stale Remove must leave both tile owners intact", moved, document.value)
+                }
+                rule.onNodeWithText(tile, substring = false).assertIsSelected()
+            }
+
+            tap("Photo 2")
+            choose("collage-tile-actions", "Remove")
+            val remaining = moved.copy(photos = listOf(moved.photos.first()))
+            rule.runOnIdle { assertEquals(remaining, document.value) }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(moved, document.value) }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(remaining, document.value) }
+
+            val remainingName = "Remaining Collage RGB curve"
+            saveProject("Save project as…", remainingName)
+            waitText("Collage project saved")
+            val savedRemaining = requireNotNull(CollageStore.loadNamed(storage, remainingName))
+            assertEquals(remaining, savedRemaining.content)
+            remountAndOpen(remainingName)
+            rule.runOnIdle { assertEquals(remaining, document.value) }
+            val remainingFile = File(folder, "remaining-collage.png").apply { writeBytes(sentinel) }
+            rule.runOnIdle { destination = uri(remainingFile) }
+            verifyPng(remainingFile, editedColor, editedColor)
+            assertEquals(savedRemaining, CollageStore.loadNamed(storage, remainingName))
+
             assertEquals(separate, ProjectStore.loadNamed(storage, childName))
             assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))
             assertEquals(savedMoved, CollageStore.loadNamed(storage, movedName))
