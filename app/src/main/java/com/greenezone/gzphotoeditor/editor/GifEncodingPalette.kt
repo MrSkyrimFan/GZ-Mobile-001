@@ -12,8 +12,11 @@ data class GifEncodingPalette(
     val sharedTable: Boolean = false
 ) {
     init {
-        require((!orderedDither && !sharedTable) || style == GifPaletteStyle.STABLE_RGB)
+        require(!orderedDither || style == GifPaletteStyle.STABLE_RGB)
+        require(!sharedTable || style != GifPaletteStyle.ADAPTIVE)
     }
+
+    internal val sharedGrayscale get() = sharedTable && style == GifPaletteStyle.GRAYSCALE
 
     companion object {
         val DEFAULT = GifEncodingPalette()

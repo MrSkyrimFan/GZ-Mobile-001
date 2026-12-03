@@ -4299,8 +4299,8 @@ fun PhotoEditorScreen(
                             val ownsLookInput = {
                                 ownsDevelopInput() && gestureStart == null && switchRequest == null
                             }
-                            RegularDevelopLookAccess(profile, document, ownsLookInput) { look ->
-                                ownsLookInput() && look.matches(profile, document) && commit(look.applyTo(document))
+                            RegularDevelopLookAccess(profile, document, ownsLookInput) { look, scopes ->
+                                ownsLookInput() && look.matches(profile, document) && commit(look.applyTo(document, scopes))
                             }
                         },
                         onProofChange = { if (ownsVisibleProofHost()) outputProof = it },
