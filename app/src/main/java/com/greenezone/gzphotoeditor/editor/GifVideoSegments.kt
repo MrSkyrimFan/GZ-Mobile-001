@@ -154,18 +154,10 @@ internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
         ?.takeIf { before.segments?.getOrNull(followingSourceFrame) == segmentId } ?: segment.endMs
     if (frameEnd - frameStart < GifVideoSegments.MIN_SPAN_MS) return null
 
-    var track = originalTrack ?: GifVideoSegments(listOf(segment))
-    var visitId = segment.id
-    if (frameStart > segment.startMs) {
-        val rightId = UUID.randomUUID().toString()
-        track = track.split(visitId, frameStart, rightId) ?: return null
-        visitId = rightId
-    }
-    if (frameEnd < segment.endMs) {
-        track = track.split(visitId, frameEnd, UUID.randomUUID().toString()) ?: return null
-    }
+    val track = originalTrack ?: GifVideoSegments(listOf(segment))
+    val isolated = track.isolateSourceVisit(GifSourceVisit(segment.id, frameStart, frameEnd)) ?: return null
     val duplicateId = UUID.randomUUID().toString()
-    val duplicated = track.duplicate(visitId, duplicateId, insertBefore = reverse) ?: return null
+    val duplicated = isolated.track.duplicate(isolated.id, duplicateId, insertBefore = reverse) ?: return null
     val next = copy(segments = duplicated, frameHolds = null)
     if (!GifVideoMath.valid(next)) return null
 
@@ -225,4 +217,72 @@ internal fun GifVideoClip.withoutSourceFrame(frame: Int): GifVideoClip? {
         if (after.times[position] != before.times[previous] || after.delays[position] != before.delays[previous]) return null
     }
     return next
+}
+
+/** Exchange adjacent visits when every original source sample and rounded delay can stay exact. */
+internal fun GifVideoClip.withMovedSourceFrame(frame: Int, offset: Int): GifVideoClip? {
+    if (!canRemoveSourceFrame || (offset != -1 && offset != 1)) return null
+    val before = schedule
+    val destination = frame + offset
+    if (frame !in before.times.indices || destination !in before.times.indices) return null
+    val track = segments ?: run {
+        if (endMs - startMs < GifVideoSegments.MIN_SPAN_MS) return null
+        GifVideoSegments(listOf(GifVideoSegment(UUID.randomUUID().toString(), startMs, endMs, frameHolds)))
+    }
+
+    fun sourceVisit(index: Int): GifSourceVisit? {
+        val id = before.segments?.getOrNull(index) ?: track.items.singleOrNull()?.id ?: return null
+        val segment = track.items.firstOrNull { it.id == id } ?: return null
+        val following = if (reverse) index - 1 else index + 1
+        val end = before.times.getOrNull(following)
+            ?.takeIf { before.segments?.getOrNull(following) == before.segments?.getOrNull(index) }
+            ?: segment.endMs
+        return GifSourceVisit(id, before.times[index], end)
+    }
+
+    val selected = sourceVisit(frame) ?: return null
+    val neighbor = sourceVisit(destination) ?: return null
+    val sourceOffset = if (reverse) -offset else offset
+    // Isolate the later source visit first so an earlier visit in the same segment retains its ID.
+    val later = track.isolateSourceVisit(if (sourceOffset > 0) neighbor else selected) ?: return null
+    val earlier = later.track.isolateSourceVisit(if (sourceOffset > 0) selected else neighbor) ?: return null
+    val selectedId = if (sourceOffset > 0) earlier.id else later.id
+    val neighborId = if (sourceOffset > 0) later.id else earlier.id
+    val selectedIndex = earlier.track.items.indexOfFirst { it.id == selectedId }
+    if (earlier.track.items.getOrNull(selectedIndex + sourceOffset)?.id != neighborId) return null
+    val moved = earlier.track.move(selectedId, sourceOffset) ?: return null
+    val next = copy(segments = moved, frameHolds = null)
+    if (!GifVideoMath.valid(next)) return null
+
+    val after = next.schedule
+    if (after.times.size != before.times.size || after.segments?.getOrNull(destination) != selectedId) return null
+    for (index in after.times.indices) {
+        val previous = when (index) {
+            frame -> destination
+            destination -> frame
+            else -> index
+        }
+        if (after.times[index] != before.times[previous] || after.delays[index] != before.delays[previous]) return null
+    }
+    return next
+}
+
+private data class GifSourceVisit(val segmentId: String, val startMs: Long, val endMs: Long)
+private data class IsolatedGifSourceVisit(val track: GifVideoSegments, val id: String)
+
+private fun GifVideoSegments.isolateSourceVisit(visit: GifSourceVisit): IsolatedGifSourceVisit? {
+    val segment = items.firstOrNull { it.id == visit.segmentId } ?: return null
+    if (visit.startMs < segment.startMs || visit.endMs > segment.endMs ||
+        visit.endMs - visit.startMs < GifVideoSegments.MIN_SPAN_MS) return null
+    var result = this
+    var id = segment.id
+    if (visit.startMs > segment.startMs) {
+        val splitId = UUID.randomUUID().toString()
+        result = result.split(id, visit.startMs, splitId) ?: return null
+        id = splitId
+    }
+    if (visit.endMs < segment.endMs) {
+        result = result.split(id, visit.endMs, UUID.randomUUID().toString()) ?: return null
+    }
+    return IsolatedGifSourceVisit(result, id)
 }

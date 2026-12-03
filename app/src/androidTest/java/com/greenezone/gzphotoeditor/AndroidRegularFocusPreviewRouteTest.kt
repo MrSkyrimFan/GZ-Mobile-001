@@ -52,6 +52,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusStack
+import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
@@ -706,10 +707,12 @@ class AndroidRegularFocusPreviewRouteTest {
                 val sentinel = byteArrayOf(17, 23, 69)
                 val beforeOutput = fixture.png("focus-exposure-before", sentinel)
                 val afterOutput = fixture.png("focus-exposure-after", sentinel)
+                val alignedOutput = fixture.png("focus-alignment-after", sentinel)
                 val reference = sha(firstBytes)
                 val donor = sha(secondBytes)
                 val originalName = "Focus before donor exposure"
                 val revisedName = "Focus with darker donor"
+                val alignedName = "Focus with revised alignment"
                 lateinit var original: NativeRegularState
                 lateinit var revised: NativeRegularState
                 lateinit var originalBytes: ByteArray
@@ -842,6 +845,90 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertTrue(after[0] < beforeSamples[0])
                     assertEquals(beforeSamples[1], after[1])
 
+                    val retained = RegularFocusSource.open(revisedBytes.inputStream(), reopened.precision).recipe
+                    val donorIndex = retained.inputs.indexOfFirst { it.identity.sha256 == donor }
+                    val referenceIndex = retained.inputs.indexOfFirst { it.identity.sha256 == reference }
+                    assertEquals(RegularHdrAlignment.Offset(2, -1), retained.inputs[donorIndex].offset)
+                    val kept = stages()
+                    command("focus_map")
+                    compose.onNodeWithTag("regular-focus-alignment-revise-$referenceIndex").assertDoesNotExist()
+                    touchTag("regular-focus-alignment-revise-$donorIndex", scroll = true)
+                    waitText("X offset: 2 px")
+                    waitText("Y offset: -1 px")
+                    val previewTag = "regular-focus-alignment-preview"
+                    touchTag("regular-focus-alignment-x-plus", scroll = true)
+                    waitText("X offset: 3 px")
+                    waitText("This alignment would leave part of the saved crop uncovered.")
+                    compose.onNodeWithTag(previewTag).assertIsNotEnabled()
+                    assertEquals(kept, stages())
+                    assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+
+                    touchTag("regular-focus-alignment-x-minus", scroll = true)
+                    touchTag("regular-focus-alignment-x-minus", scroll = true)
+                    waitText("X offset: 1 px")
+                    val retiredAxis = requireNotNull(compose.onNodeWithTag("regular-focus-alignment-x-plus")
+                        .performScrollTo().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    val retiredPreview = requireNotNull(compose.onNodeWithTag(previewTag)
+                        .performScrollTo().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    touchTag("regular-focus-alignment-x-plus", scroll = true)
+                    waitText("X offset: 2 px")
+                    touchTag("regular-focus-alignment-x-minus", scroll = true)
+                    waitText("X offset: 1 px")
+                    compose.runOnIdle { retiredAxis() }
+                    compose.onNodeWithText("X offset: 1 px").performScrollTo().assertIsDisplayed()
+                    compose.runOnIdle { retiredPreview() }
+                    compose.onNodeWithTag("regular-focus-alignment").assertIsDisplayed()
+                    compose.onNodeWithTag("regular-focus-alignment-revision").assertDoesNotExist()
+                    assertEquals(kept, stages())
+                    assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+
+                    touchTag(previewTag, scroll = true)
+                    waitText("Aligned focus preview · 62 × 63")
+                    compose.onNodeWithTag("regular-focus-preview-composite").performScrollTo().assertIsDisplayed()
+                    val alignedStage = (stages() - kept).single().readBytes()
+                    touchTag("regular-focus-alignment-revision-adopt", scroll = true)
+                    waitText("Revised focus copy opened. Previous focus stack kept in working drafts.")
+                    val alignedCopy = awaitRegular(fixture.store) {
+                        it.ownerId != reopened.ownerId && it.uri != reopened.uri
+                    }
+                    assertEquals(reopened.document, alignedCopy.document)
+                    assertEquals(null, alignedCopy.savedRef)
+                    val alignedBytes = fixture.read(alignedCopy.uri)
+                    assertArrayEquals(alignedStage, alignedBytes)
+                    assertEquals(5, alignedBytes[5].toInt())
+                    val alignedSource = RegularFocusSource.open(alignedBytes.inputStream(), alignedCopy.precision)
+                    assertEquals(retained.crop, alignedSource.recipe.crop)
+                    assertEquals(reference, alignedSource.recipe.referenceSha256)
+                    assertEquals(retained.manualRegions, alignedSource.recipe.manualRegions)
+                    assertEquals(retained.inputs.map {
+                        if (it.identity.sha256 == donor) it.copy(offset = RegularHdrAlignment.Offset(1, -1)) else it
+                    }, alignedSource.recipe.inputs)
+                    assertEquals(RegularFocusStack.Decision.MANUAL, alignedSource.contribution(16, 21).decision)
+                    assertEquals(donor, alignedSource.contribution(16, 21).source.identity.sha256)
+                    assertEquals(reference, alignedSource.contribution(26, 21).source.identity.sha256)
+
+                    save(alignedName)
+                    val namedAlignment = awaitRegular(fixture.store) {
+                        it.ownerId == alignedCopy.ownerId && it.savedRef != null
+                    }
+                    openNamed(alignedName)
+                    val reopenedAlignment = awaitRegular(fixture.store) {
+                        it.ownerId != namedAlignment.ownerId && it.savedRef == namedAlignment.savedRef &&
+                            it.uri == namedAlignment.uri
+                    }
+                    assertArrayEquals(alignedBytes, fixture.read(reopenedAlignment.uri))
+                    command("export")
+                    assertArrayEquals(sentinel, fixture.read(alignedOutput))
+                    deliver(pickers, Pick.PNG, alignedOutput)
+                    waitText("Saved 62 × 63 · 16-bit PNG", substring = true)
+                    val aligned = pngSamples(fixture.read(alignedOutput))
+                    assertTrue(abs(aligned[0] - srgb(scene(15, 22) * .5f, 65_535)) <= 1)
+                    assertNotEquals(after[0], aligned[0])
+                    assertEquals(after[1], aligned[1])
+
+                    openNamed(revisedName)
+                    val previousExposure = awaitRegular(fixture.store) { it.savedRef == revised.savedRef && it.uri == revised.uri }
+                    assertArrayEquals(revisedBytes, fixture.read(previousExposure.uri))
                     openNamed(originalName)
                     val previous = awaitRegular(fixture.store) { it.savedRef == original.savedRef && it.uri == original.uri }
                     assertArrayEquals(originalBytes, fixture.read(previous.uri))

@@ -160,7 +160,9 @@ class AndroidGifWorkspacePlaybackTest {
                 rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().size == 1 }
                 assertEquals(offset,
                     scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
-                rule.onNode(action).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+                val button = rule.onNode(action)
+                button.onParent().performScrollTo()
+                button.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             }
 
             val reversed = rule.runOnIdle { latest }
@@ -180,6 +182,12 @@ class AndroidGifWorkspacePlaybackTest {
             editFrame(0, "Duplicate frame")
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithText("Duplicating this frame would change a timed overlay's frame appearance.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertSame(captioned, rule.runOnIdle { latest })
+            editFrame(0, "Move frame later")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Moving this frame would change a timed overlay's frame appearance.")
                     .fetchSemanticsNodes().isNotEmpty()
             }
             assertSame(captioned, rule.runOnIdle { latest })
@@ -208,6 +216,18 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(duplicated, rule.runOnIdle { latest })
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             assertEquals(edited, rule.runOnIdle { latest })
+
+            editFrame(2, "Move frame earlier")
+            val movedTimes = listOf(700L, 0L, 700L)
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == movedTimes } }
+            waitFrame(2)
+            val moved = rule.runOnIdle { latest }
+            assertEquals(List(3) { 350 }, requireNotNull(moved.video).schedule.delays)
+            assertEquals(moved, GifStore.decode(GifStore.encode(moved)))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(edited, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(moved, rule.runOnIdle { latest })
 
             rule.onNodeWithText("Looks").performScrollTo().performClick()
             rule.onNodeWithText("B&W").performScrollTo().performClick()
@@ -245,8 +265,8 @@ class AndroidGifWorkspacePlaybackTest {
                     movie.draw(canvas, 0f, 0f)
                     sample.getPixel(2, 2)
                 }
-                assertEquals(displayed[0], displayed[1])
-                assertTrue(Color.red(displayed[2]) - Color.red(displayed[0]) > 20)
+                assertEquals(displayed[0], displayed[2])
+                assertTrue(Color.red(displayed[1]) - Color.red(displayed[0]) > 20)
             } finally { sample.recycle() }
             assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             // Reopen the bytes written by the actual Save GIF action.
