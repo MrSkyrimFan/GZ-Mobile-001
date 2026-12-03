@@ -33,6 +33,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -182,6 +183,7 @@ class AndroidRegularPrecisionSaturationRouteTest {
             val target = fixture.png("develop-look-target", targetBytes)
             val incompatible = fixture.png("develop-look-p3", incompatibleBytes)
             val output = fixture.png("develop-look-output", journalOutput)
+            val colorOnlyOutput = fixture.png("develop-look-color-output", journalOutput)
             val donorProject = "Develop look donor"
             lateinit var savedDonor: NativeRegularState
 
@@ -230,8 +232,8 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 val baseline = editor.awaitRegular { it.uri == target && it.precision != null }
                 openLooks()
                 chooseLook()
-                compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled()
-                    .performTouchInput { click(center) }
+                val apply = compose.onNodeWithTag(RegularDevelopLookTags.APPLY)
+                apply.assertIsEnabled().performTouchInput { click(center) }
                 val applied = editor.awaitRegular { it.ownerId == baseline.ownerId &&
                     it.document.precisionSaturation == saturation }
                 assertEquals(baseline.document.copy(precisionSaturation = saturation), applied.document)
@@ -248,6 +250,42 @@ class AndroidRegularPrecisionSaturationRouteTest {
                     30999, 31001, 31003, 45000, 0, 2971, 9545, 65535,
                     64000, 59000, 45000, 0, 65535, 65535, 65535, 22222
                 ))
+                editor.undo()
+                editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == baseline.document }
+
+                editor.setExposure(-1f, "-1.00")
+                val exposed = editor.awaitRegular { it.ownerId == baseline.ownerId && it.document.grade.exposure == -1f }
+                openLooks()
+                chooseLook()
+                fun toggleScope(scope: Scope) {
+                    compose.onNodeWithTag(RegularDevelopLookTags.scope(scope)).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                }
+                toggleScope(Scope.LIGHT)
+                toggleScope(Scope.CURVES)
+                toggleScope(Scope.COLOR)
+                apply.assertIsNotEnabled()
+                assertEquals(exposed, editor.awaitRegular { it.ownerId == exposed.ownerId })
+                toggleScope(Scope.COLOR)
+                apply.assertIsEnabled().performTouchInput { click(center) }
+
+                val colorOnly = editor.awaitRegular { it.ownerId == exposed.ownerId &&
+                    it.document.precisionSaturation == saturation }
+                assertEquals(exposed.document.copy(precisionSaturation = saturation), colorOnly.document)
+                assertEquals(exposed.history.undo + exposed.document, colorOnly.history.undo)
+                assertEquals(exposed.precision, colorOnly.precision)
+                assertEquals(exposed.sourceId, colorOnly.sourceId)
+
+                editor.sendExport(colorOnlyOutput) { assertArrayEquals(journalOutput, fixture.read(colorOnlyOutput)) }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                // Independent D65 saturation with half the prior linear light. Alpha is unchanged.
+                assertRows(fixture.read(colorOnlyOutput), intArrayOf(
+                    47280, 18718, 0, 20001, 0, 28554, 47849, 65535,
+                    22319, 22320, 22322, 45000, 0, 1494, 6246, 65535,
+                    47042, 43296, 32808, 0, 48192, 48192, 48192, 22222
+                ))
+                editor.undo()
+                editor.awaitRegular { it.ownerId == exposed.ownerId && it.document == exposed.document }
                 editor.undo()
                 editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == baseline.document }
 

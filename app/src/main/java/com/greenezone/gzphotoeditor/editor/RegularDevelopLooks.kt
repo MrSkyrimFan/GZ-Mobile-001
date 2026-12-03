@@ -29,7 +29,10 @@ internal data class RegularDevelopLook(
     fun matches(input: RegularWorkingProfile, target: EditDocument): Boolean =
         inputProfile == input && profileEdits == target.precisionProfile
 
-    fun applyTo(target: EditDocument): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target)
+    fun applyTo(
+        target: EditDocument,
+        scopes: Set<RegularCatalogAdjustments.Scope> = RegularCatalogAdjustments.Scope.entries.toSet()
+    ): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target, scopes)
 
     internal fun recipe(): String {
         require(adjustments == applyTo(EditDocument()))
