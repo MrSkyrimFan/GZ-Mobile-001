@@ -8,6 +8,7 @@ import android.net.Uri
 import android.util.Half
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -232,7 +233,33 @@ class AndroidRegularWidePreviewTest {
                     compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText(label, substring = false))
                     proofAction(label)
                 }
+                fun workingRangeClick(): () -> Boolean = requireNotNull(
+                    compose.onNodeWithText("Working range", substring = false).assertIsDisplayed().assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                )
                 selectTool("Proof")
+                val staleWorkingRange = workingRangeClick()
+                val developTools = compose.onNodeWithTag("regular-develop-tools")
+                compose.onNodeWithContentDescription("Collapse tools").assertIsEnabled().performTouchInput { click() }
+                developTools.assertDoesNotExist()
+                compose.onNodeWithContentDescription("Expand tools").assertIsEnabled().performTouchInput { click() }
+                selectTool("Proof")
+                val proofState = compose.onNodeWithTag("regular-output-proof-state")
+                compose.runOnIdle { assertTrue(staleWorkingRange()) }
+                proofState.assertDoesNotExist()
+
+                val currentWorkingRange = workingRangeClick()
+                val canvas = compose.onNodeWithContentDescription("Photo editing canvas. Tap to hide or show tools.")
+                val toggleChrome = requireNotNull(canvas.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    assertTrue(toggleChrome())
+                    assertTrue(currentWorkingRange())
+                }
+                developTools.assertDoesNotExist()
+                canvas.assertIsDisplayed().performTouchInput { click() }
+                selectTool("Proof")
+                proofState.assertDoesNotExist()
+
                 proofAction("Working range")
                 editor.waitText("Working range · sRGB")
                 expectPreviewBands(expectedBands(0, 1, 2))

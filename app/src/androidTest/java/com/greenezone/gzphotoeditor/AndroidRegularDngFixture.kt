@@ -729,11 +729,20 @@ internal class RegularDngEditor(
     }
 
     fun sendOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) {
-        option("Export image…")
-        tap("JPEG · JPG  ▾")
-        tap("PNG · Lossless")
+        option("Export image…", scrollToCommand = true)
+        val jpegFormat = compose.onNodeWithText("JPEG · JPG  ▾", substring = false)
+        val pngFormat = compose.onNodeWithText("PNG · Lossless  ▾", substring = false)
+        compose.waitUntil(15_000) { jpegFormat.isDisplayed() || pngFormat.isDisplayed() }
+        if (jpegFormat.isDisplayed()) {
+            jpegFormat.assertIsEnabled().performTouchInput { click(center) }
+            val pngChoice = compose.onNodeWithText("PNG · Lossless", substring = false)
+            compose.waitUntil(15_000) { pngChoice.isDisplayed() }
+            pngChoice.assertIsEnabled().performTouchInput { click(center) }
+        }
+        val save = compose.onNodeWithText("Save PNG", substring = false)
+        compose.waitUntil(15_000) { save.isDisplayed() }
         compose.runOnIdle { pickers.expectOrdinaryDestination = true }
-        tap("Save PNG")
+        save.assertIsEnabled().performTouchInput { click(center) }
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }

@@ -4276,6 +4276,9 @@ fun PhotoEditorScreen(
                         contentRevision == developRevision && gestureEpoch == developEpoch &&
                         photoToolsExpanded && !busy && !exporting && pendingDeparture == null &&
                         !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
+                fun ownsVisibleProofHost(): Boolean =
+                    ownsDevelopInput() && chromeVisible && original != null && !optionsExpanded && switchRequest == null &&
+                        !photoExport.dialogVisible && !photoExport.recoveryVisible
                 key(developOwner) {
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
@@ -4291,7 +4294,7 @@ fun PhotoEditorScreen(
                                 ownsLookInput() && look.matches(profile, document) && commit(look.applyTo(document))
                             }
                         },
-                        onProofChange = { if (ownsDevelopInput()) outputProof = it },
+                        onProofChange = { if (ownsVisibleProofHost()) outputProof = it },
                         onCancel = { if (ownsDevelopInput()) cancelDraft() },
                         onCommit = { if (ownsDevelopInput()) commit(it) },
                         onSlide = { if (ownsDevelopInput()) slide(it) },
@@ -4308,7 +4311,7 @@ fun PhotoEditorScreen(
                         widePreviewActive = widePreviewActive,
                         widePreviewReady = widePreviewReady,
                         widePreviewBefore = wideBefore,
-                        onWidePreviewChange = { if (ownsDevelopInput()) widePreviewRequested = it },
+                        onWidePreviewChange = { if (ownsVisibleProofHost()) widePreviewRequested = it },
                         onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
                             {
                                 if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
