@@ -60,9 +60,13 @@ internal class RegularCatalogXmpSelection(
     val snapshot: RegularCatalogStore.Snapshot,
     val item: RegularCatalog.Item,
     val fromOriginalIptc: Boolean = false
-)
+) {
+    var picker by mutableStateOf<XmpPicker?>(null)
+    var checking by mutableStateOf(fromOriginalIptc)
+    val isWorking: Boolean get() = checking || picker != null
+}
 
-private enum class XmpPicker { READ, WRITE }
+internal enum class XmpPicker { READ, WRITE }
 
 private enum class XmpField { TITLE, RATING, COLOR, KEYWORDS, DESCRIPTION, CREDIT, COPYRIGHT, CREATORS }
 
@@ -118,11 +122,9 @@ internal fun RegularCatalogXmpDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var picker by remember(selection) { mutableStateOf<XmpPicker?>(null) }
-    var checking by remember(selection) { mutableStateOf(selection.fromOriginalIptc) }
     var draft by remember(selection) { mutableStateOf<XmpImportPreview?>(null) }
     var status by remember(selection) { mutableStateOf<String?>(null) }
-    val busy = checking || picker != null
+    val busy = selection.isWorking
     val original = selection.snapshot.catalog.sourceAsset(selection.item.sourceAssetId)
 
     LaunchedEffect(selection) {
@@ -140,14 +142,14 @@ internal fun RegularCatalogXmpDialog(
         catch (invalid: RegularJpegIptc.Malformed) { status = invalid.message }
         catch (error: IOException) { status = error.message ?: "Could not read IPTC from the catalog original." }
         catch (_: Exception) { status = "Could not read IPTC from the catalog original." }
-        finally { checking = false }
+        finally { selection.checking = false }
     }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (picker == XmpPicker.READ) {
-            picker = null
+        if (selection.picker == XmpPicker.READ) {
+            selection.picker = null
             if (uri != null) {
-                checking = true
+                selection.checking = true
                 scope.launch {
                     try {
                         val coroutine = currentCoroutineContext()
@@ -161,16 +163,16 @@ internal fun RegularCatalogXmpDialog(
                     } catch (canceled: CancellationException) { throw canceled }
                     catch (unsupported: RegularCatalogXmp.Malformed) { status = unsupported.message }
                     catch (_: Exception) { status = "Could not read the XMP sidecar." }
-                    finally { checking = false }
+                    finally { selection.checking = false }
                 }
             }
         }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(RegularCatalogXmp.MIME)) { uri ->
-        if (picker == XmpPicker.WRITE) {
-            picker = null
+        if (selection.picker == XmpPicker.WRITE) {
+            selection.picker = null
             if (uri != null) {
-                checking = true
+                selection.checking = true
                 val openPhoto = editorSource
                 scope.launch {
                     try {
@@ -197,20 +199,20 @@ internal fun RegularCatalogXmpDialog(
                         status = "XMP output could not be verified. Choose a new file to retry."
                     } catch (_: Exception) {
                         status = "Could not write the XMP sidecar."
-                    } finally { checking = false }
+                    } finally { selection.checking = false }
                 }
             }
         }
     }
 
     fun closeDialog() {
-        if (!scope.isActive || checking || picker != null) return
+        if (!scope.isActive || selection.isWorking) return
         draft = null
         onClose()
     }
 
     fun ownsPreview(preview: XmpImportPreview): Boolean =
-        scope.isActive && draft === preview && !checking && picker == null
+        scope.isActive && draft === preview && !selection.isWorking
 
     fun applyPreview(preview: XmpImportPreview, displayed: XmpFieldSelection) {
         val included = displayed.included
@@ -223,7 +225,7 @@ internal fun RegularCatalogXmpDialog(
         }
 
         val source = original ?: return
-        checking = true
+        selection.checking = true
         scope.launch {
             try {
                 val coroutine = currentCoroutineContext()
@@ -245,7 +247,7 @@ internal fun RegularCatalogXmpDialog(
                     draft = null
                     status = "The catalog original changed or became unavailable."
                 }
-            } finally { checking = false }
+            } finally { selection.checking = false }
         }
     }
 
@@ -267,7 +269,7 @@ internal fun RegularCatalogXmpDialog(
                     if (!selection.fromOriginalIptc) {
                         TextButton(onClick = {
                             status = null
-                            picker = XmpPicker.READ
+                            selection.picker = XmpPicker.READ
                             importer.launch(arrayOf(RegularCatalogXmp.MIME, "application/xmp+xml", "application/xml",
                                 "text/xml", "application/octet-stream"))
                         }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.IMPORT).heightIn(min = 48.dp)) {
@@ -275,7 +277,7 @@ internal fun RegularCatalogXmpDialog(
                         }
                         TextButton(onClick = {
                             status = null
-                            picker = XmpPicker.WRITE
+                            selection.picker = XmpPicker.WRITE
                             exporter.launch(suggestedXmpName(selection.item.metadata.name))
                         }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.EXPORT).heightIn(min = 48.dp)) {
                             Text("Export XMP…")

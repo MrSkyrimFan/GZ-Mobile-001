@@ -3806,9 +3806,9 @@ fun PhotoEditorScreen(
                 if (catalogSelectedItem != selection.item.id ||
                     catalogSnapshot?.identity != selection.snapshot.identity) return@selectMetadata
                 val previous = catalogXmpSelection
-                // An explicit XMP action can retarget the review after the selected row changes.
-                if (previous != null && (previous.fromOriginalIptc || selection.fromOriginalIptc ||
-                        previous.item.id == selection.item.id)) return@selectMetadata
+                // An idle XMP review can retarget after the selected row changes.
+                if (previous != null && (previous.isWorking || previous.fromOriginalIptc ||
+                        selection.fromOriginalIptc || previous.item.id == selection.item.id)) return@selectMetadata
                 if (selection.fromOriginalIptc &&
                     (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
                         pendingDeparture != null || showRegularBatch || showRegularCatalogBackup ||

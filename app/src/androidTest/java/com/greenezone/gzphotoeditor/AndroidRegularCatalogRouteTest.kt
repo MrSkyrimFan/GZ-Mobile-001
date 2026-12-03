@@ -3809,9 +3809,13 @@ class AndroidRegularCatalogRouteTest {
                     panelAction(CatalogXmpTags.APPLY)
                     awaitText("XMP metadata imported.")
                 }
-                fun exportCreators(destination: Uri, expected: List<String>) {
+                fun exportCreators(destination: Uri, expected: List<String>, whilePickerPending: () -> Unit = {}) {
                     panelAction(CatalogXmpTags.EXPORT)
-                    deliver(pickers, ActivityResultContracts.CreateDocument::class.java, destination)
+                    compose.waitUntil(15_000) {
+                        pickers.pendingContract == ActivityResultContracts.CreateDocument::class.java
+                    }
+                    whilePickerPending()
+                    compose.runOnIdle { pickers.deliver(destination) }
                     awaitText("XMP sidecar verified.")
                     val xml = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
                         .newDocumentBuilder().parse(fixture.read(destination).inputStream())
@@ -3857,12 +3861,27 @@ class AndroidRegularCatalogRouteTest {
                 applyXmp()
                 val cleared = replaced.copy(version = replaced.version + 1, metadata = replaced.metadata.copy(creators = emptyList()))
                 assertEquals(cleared, fixture.catalog().item(copyId))
-                openXmp()
-                exportCreators(clearedExport, emptyList())
-                panelAction(CatalogXmpTags.CANCEL)
                 select(originalId)
                 val selectOriginal = retainClick(Tags.item(originalId))
                 val openOriginalSidecar = retainClick(Tags.XMP_SIDECAR)
+                openXmp()
+                exportCreators(clearedExport, emptyList()) {
+                    compose.runOnIdle {
+                        assertTrue(selectOriginal())
+                        assertTrue(openOriginalSidecar())
+                    }
+                    compose.onNode(hasText(title, substring = false) and hasAnyAncestor(isDialog()))
+                        .performScrollTo().assertIsDisplayed()
+                    compose.onNode(hasText(original.metadata.name, substring = false) and hasAnyAncestor(isDialog()))
+                        .assertDoesNotExist()
+                    assertEquals(cleared, fixture.catalog().item(copyId))
+                    assertEquals(original, fixture.catalog().item(originalId))
+                    assertEquals(working, fixture.native())
+                    assertArrayEquals(byteArrayOf(), fixture.read(clearedExport))
+                }
+                panelAction(CatalogXmpTags.CANCEL)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(originalId))
+                compose.onNodeWithTag(Tags.item(originalId)).assertIsSelected()
 
                 fun rejectApplyFromCopy(openNewDialog: Boolean) {
                     openXmp()
