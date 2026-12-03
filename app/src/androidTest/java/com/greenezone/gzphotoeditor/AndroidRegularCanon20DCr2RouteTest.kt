@@ -88,7 +88,7 @@ class AndroidRegularCanon20DCr2RouteTest {
                 editor.setExposure(.5f, "+0.50")
                 val exposed = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == .5f }
                 assertEquals(opened.document, exposed.history.undo.last())
-                editor.saveProject(PROJECT)
+                editor.saveProject(PROJECT, scrollToCommand = true)
                 saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef != null && it.clean == exposed.document }
             }, afterRecreate = { editor ->
                 assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
