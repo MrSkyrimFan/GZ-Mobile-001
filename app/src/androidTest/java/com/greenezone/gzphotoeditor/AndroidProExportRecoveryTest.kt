@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -125,7 +126,14 @@ class AndroidProExportRecoveryTest {
             val second = requireNotNull(journal.read(ExportWorkspace.PRO))
             assertNotEquals(first.id, second.id)
             assertEquals(first.recipe, second.recipe)
-            rule.runOnIdle { picker.deliver(Activity.RESULT_OK, source) }
+            val alias = source.buildUpon().fragment("different-uri-same-original").build()
+            val originalIdentity = inspectExportDocument(resolver, source)
+            val aliasIdentity = inspectExportDocument(resolver, alias)
+            assertNotEquals(source, alias)
+            assertNotNull(originalIdentity.fileKey)
+            assertEquals(originalIdentity.fileKey, aliasIdentity.fileKey)
+            rule.runOnIdle { picker.deliver(Activity.RESULT_OK, alias) }
+            waitForNotice("Export cannot overwrite an original image.")
             rule.waitUntil(15_000) {
                 journal.read(ExportWorkspace.PRO)?.let { it.id == second.id && it.phase == PendingExportPhase.RETRY } == true &&
                     discard.isDisplayed()

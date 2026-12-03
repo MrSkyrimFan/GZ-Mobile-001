@@ -5202,6 +5202,9 @@ internal fun ProWorkspaceScreenContent(
                     withContext(Dispatchers.IO) {
                         writeStagedImage(context.cacheDir,
                             openDestination = {
+                                requireSeparateStagedImageDestination(resolver, destination,
+                                    protectedLayers.mapNotNull { layer -> layer.uri.takeIf(String::isNotEmpty)?.let(Uri::parse) }
+                                        .toSet())
                                 exportJournal.copying(pending)
                                 resolver.openOutputStream(destination, "wt")
                             },

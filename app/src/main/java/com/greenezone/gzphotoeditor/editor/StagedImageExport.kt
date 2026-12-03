@@ -82,6 +82,18 @@ internal fun inspectExportDocument(resolver: ContentResolver, uri: Uri): ExportD
     return ExportDocumentIdentity(uri, canonical, fileKey)
 }
 
+/** Reject known source aliases before a truncating write, including providers with multiple readable URIs. */
+internal fun requireSeparateStagedImageDestination(
+    resolver: ContentResolver,
+    destination: Uri,
+    originalSources: Collection<Uri>
+) {
+    val target = inspectExportDocument(resolver, destination)
+    if (originalSources.any { target.aliases(inspectExportDocument(resolver, it)) }) {
+        throw IOException("Export cannot overwrite an original image.")
+    }
+}
+
 /** Verify that the provider returned exactly the bytes accepted by the staged copy. */
 internal fun copyVerifiedStagedImage(
     staged: File,
