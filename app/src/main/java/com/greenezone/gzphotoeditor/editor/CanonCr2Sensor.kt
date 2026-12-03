@@ -34,7 +34,9 @@ internal enum class CanonCr2Layout(
     EOS_30D("Canon EOS 30D", 16 * 1024 * 1024, 3596, 2360, 84, 19, 3504, 2336,
         12, 1, 1798, 1798, 796, 0x3f, makerNoteLimit = 80 * 1024L),
     EOS_1000D("Canon EOS 1000D", 16 * 1024 * 1024, 3948, 2622, 52, 23, 3888, 2592,
-        12, 1, 1964, 1984, 1227, 0x3f);
+        12, 1, 1964, 1984, 1227, 0x3f),
+    EOS_20D("Canon EOS 20D", 16 * 1024 * 1024, 3596, 2360, 84, 19, 3504, 2336,
+        12, 0, 3596, 3596, 582, 25);
 
     val exactScan = DngLosslessJpeg.ScanLayout(
         sensorWidth / 2, sensorHeight, components = 2, precision = bitsPerSample,
@@ -71,6 +73,9 @@ internal class CanonCr2Sensor private constructor(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_30D -> RegularRawCameraCapability.CANON_EOS_30D_LOSSLESS_12.writeCameraRow(
+                y, left, count, target, redGain, blueGain, ::rawSample, checkActive
+            )
+            CanonCr2Layout.EOS_20D -> RegularRawCameraCapability.CANON_EOS_20D_LOSSLESS_12.writeCameraRow(
                 y, left, count, target, redGain, blueGain, ::rawSample, checkActive
             )
             CanonCr2Layout.EOS_40D -> RegularRawCameraCapability.CANON_EOS_40D_LOSSLESS_14.writeCameraRow(
@@ -164,6 +169,12 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Unsupported("This CR2 white balance is outside the supported calibration.")
             val (metadataBlack, white) = when (layout) {
                 CanonCr2Layout.EOS_350D -> listOf(255, 255, 255, 255) to 4095
+                CanonCr2Layout.EOS_20D -> {
+                    if (color(layout.asShotWord + 2) != green)
+                        throw CanonCr2Unsupported("The two Canon green white-balance gains differ.")
+                    val camera = RegularRawCameraCapability.CANON_EOS_20D_LOSSLESS_12
+                    List(4) { camera.blackLevel } to camera.whiteLevel
+                }
                 CanonCr2Layout.EOS_400D, CanonCr2Layout.EOS_30D -> {
                     if (color(0) != 1) throw CanonCr2Unsupported("This CR2 color metadata revision is unsupported.")
                     if (color(layout.asShotWord + 2) != green)
@@ -199,20 +210,27 @@ internal class CanonCr2Sensor private constructor(
             val raw = tiff.directory(rawOffset.toLong(), length)
             if (tiff.scalar(raw, 259, 3) != 6L)
                 throw CanonCr2Unsupported("The CR2 requires the registered lossless JPEG RAW encoding.")
-            val sliceField = tiff.field(raw, 0xc640)
             val count = tiff.scalar(raw, 279, 4)
             val start = tiff.offset(tiff.scalar(raw, 273, 4), count, length)
             val rawDirectoryEnd = rawOffset + 6 + 12 * raw.size
             val rawEnd = start + count
-            // The registered 40D layout can word-align the file after the exact JPEG strip.
-            val aligned40d = layout == CanonCr2Layout.EOS_40D && (rawEnd and 1L) != 0L &&
-                rawEnd + 1 == length.toLong() && bytes[length - 1] == 0.toByte()
-            if (count < 4 || (rawEnd != length.toLong() && !aligned40d) || rawDirectoryEnd > start)
+            if (count < 4 || rawDirectoryEnd > start)
                 throw CanonCr2Malformed("The Canon RAW slice overlaps metadata or crosses the original boundary.")
-            val slice = tiff.payload(sliceField, 3, 3, start)
-            if (slice < rawDirectoryEnd || tiff.u16(slice) != layout.fullSlices ||
-                tiff.u16(slice + 2) != layout.sliceWidth || tiff.u16(slice + 4) != layout.lastSliceWidth)
-                throw CanonCr2Unsupported("The CR2 slice layout does not match the registered sensor.")
+            if (layout == CanonCr2Layout.EOS_20D) {
+                if (raw.containsKey(0xc640))
+                    throw CanonCr2Unsupported("The registered EOS 20D requires one unsliced RAW strip.")
+                verifyEos20dDecisionData(tiff, settings, tiff.field(root, 274).valueOffset, start, rawEnd, length)
+            } else {
+                // The registered 40D layout can word-align the file after the exact JPEG strip.
+                val aligned40d = layout == CanonCr2Layout.EOS_40D && (rawEnd and 1L) != 0L &&
+                    rawEnd + 1 == length.toLong() && bytes[length - 1] == 0.toByte()
+                if (rawEnd != length.toLong() && !aligned40d)
+                    throw CanonCr2Malformed("The Canon RAW slice overlaps metadata or crosses the original boundary.")
+                val slice = tiff.payload(tiff.field(raw, 0xc640), 3, 3, start)
+                if (slice < rawDirectoryEnd || tiff.u16(slice) != layout.fullSlices ||
+                    tiff.u16(slice + 2) != layout.sliceWidth || tiff.u16(slice + 4) != layout.lastSliceWidth)
+                    throw CanonCr2Unsupported("The CR2 slice layout does not match the registered sensor.")
+            }
             checkActive()
             val samples = DngLosslessJpeg.decodeStrip(bytes, start, count.toInt(),
                 layout.sensorWidth, layout.sensorHeight, layout.bitsPerSample, layout.exactScan, checkActive)
@@ -221,6 +239,35 @@ internal class CanonCr2Sensor private constructor(
                 throw CanonCr2Malformed("The Canon CR2 black and white calibration is invalid.")
             return CanonCr2Sensor(sha, length.toLong(), layout,
                 listOf(green.toDouble() / red, 1.0, green.toDouble() / blue), black, white, samples)
+        }
+
+        private fun verifyEos20dDecisionData(
+            tiff: CanonTiff, settings: Map<Int, Field>, orientationField: Int,
+            stripStart: Int, stripEnd: Long, fileLength: Int
+        ) {
+            val headerBytes = 32
+            val recordBytes = 32
+            val recordCount = 4
+            val footerBytes = headerBytes + recordBytes * recordCount
+            val footerOffset = tiff.scalar(settings, 0x0083, 4)
+            val footer = tiff.offset(footerOffset, footerBytes.toLong(), fileLength)
+            if (footerOffset != stripEnd || footer != fileLength - footerBytes ||
+                tiff.u32(footer) != 0xffffffffL || tiff.u32(footer + 4) != 2L ||
+                tiff.u32(footer + 28) != recordCount.toLong())
+                throw CanonCr2Unsupported("The EOS 20D Original Decision Data footer does not match the registered layout.")
+
+            // The metadata ranges exclude the orientation and decision-data offset value fields.
+            // The opaque authentication values do not affect development.
+            val decisionField = tiff.field(settings, 0x0083).valueOffset.toLong()
+            val starts = longArrayOf(stripStart.toLong(), 0L, orientationField + 4L, decisionField + 4L)
+            val ends = longArrayOf(stripEnd, orientationField.toLong(), decisionField, stripStart.toLong())
+            for (index in 0 until recordCount) {
+                val record = footer + headerBytes + index * recordBytes
+                val size = ends[index] - starts[index]
+                if (size <= 0L || tiff.u32(record) != index.toLong() ||
+                    tiff.u32(record + 4) != starts[index] || tiff.u32(record + 8) != size)
+                    throw CanonCr2Malformed("The EOS 20D verification footer has invalid source ranges.")
+            }
         }
 
         private fun eos1000dMaskedBlack(

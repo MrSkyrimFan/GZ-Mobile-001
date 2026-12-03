@@ -409,7 +409,8 @@ object ProMath {
         val masks = mutableSetOf<String>()
         for (layer in document.layers) {
             val stack = layer.effectStack ?: continue
-            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty() ||
+                !layer.fixedEffectMaskBasesFit(document.canvasAspectRatio)) return false
             val expected = layer.boundPhotoSource()
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
@@ -424,14 +425,17 @@ object ProMath {
                 }
             }
         }
+        var hasSoftShadow = false
         for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
             if (stack.effects.any { it.groupOuterStroke != null } &&
                 !ProRaster.supportsGroupStroke(intendedCanvasSize(document))) return false
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                if (effect.groupShadowSoftness > 0) hasSoftShadow = true
             }
         }
-        return ids.intersect(masks).isEmpty()
+        return ids.intersect(masks).isEmpty() &&
+            (!hasSoftShadow || ProRaster.supportsGroupExpandingEffectComposition(document))
     }
 
     private fun validCubicPaths(document: ProDocument): Boolean {

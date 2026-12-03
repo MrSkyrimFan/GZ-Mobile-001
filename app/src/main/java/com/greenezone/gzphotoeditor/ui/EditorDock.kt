@@ -30,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -123,8 +124,8 @@ fun EditorDock(
     onSlide: (EditDocument) -> Unit,
     onSlideFinished: () -> Unit,
     onSelectLook: (String, Grade) -> Unit,
-    onAutoTone: () -> Unit,
-    onAutoWB: () -> Unit,
+    onAutoTone: (() -> Boolean) -> Unit,
+    onAutoWB: (() -> Boolean) -> Unit,
     onSaveLook: () -> Unit,
     onSaveProject: () -> Unit,
     onProjects: () -> Unit,
@@ -158,12 +159,8 @@ fun EditorDock(
                 onSelectLook, onSaveLook, onSavedLookFiles
             )
             EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE -> {
-                if (tab == EditTab.LIGHT) TextButton(onClick = onAutoTone, enabled = !busy) {
-                    Text("Auto tone", color = EditorMint)
-                }
-                if (tab == EditTab.COLOR) TextButton(onClick = onAutoWB, enabled = !busy) {
-                    Text("Auto white balance", color = EditorMint)
-                }
+                if (tab == EditTab.LIGHT) AutoAdjustmentButton("Auto tone", !busy, onAutoTone)
+                if (tab == EditTab.COLOR) AutoAdjustmentButton("Auto white balance", !busy, onAutoWB)
                 GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished)
             }
             EditTab.MIXER -> MixerDeck(
@@ -211,6 +208,19 @@ fun EditorDock(
                     onClick = { onTab(item) }
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun AutoAdjustmentButton(label: String, enabled: Boolean, onAdjust: (() -> Boolean) -> Unit) {
+    val mounted = remember { mutableStateOf(true) }
+    DisposableEffect(mounted) { onDispose { mounted.value = false } }
+    key(mounted) {
+        TextButton(onClick = {
+            if (mounted.value) onAdjust { mounted.value }
+        }, enabled = enabled) {
+            Text(label, color = EditorMint)
         }
     }
 }

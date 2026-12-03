@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,7 +85,9 @@ internal data class RegularCatalogPanelActions(
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
-    val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null
+    val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null,
+    val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -96,6 +99,7 @@ internal object RegularCatalogPanelTags {
     const val ADD_CURRENT = "regular-catalog-add-current"
     const val CLOSE = "regular-catalog-close"
     const val FILTER = "regular-catalog-filter"
+    const val SORT = "regular-catalog-sort"
     const val OPEN_EDITS = "regular-catalog-open-edits"
     const val OPEN_ORIGINAL = "regular-catalog-open-original"
     const val COPY = "regular-catalog-copy"
@@ -120,8 +124,11 @@ internal object RegularCatalogPanelTags {
     const val SYNC = "regular-catalog-sync"
     const val BACKUP = "regular-catalog-backup"
     const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
+    const val IPTC_ORIGINAL = "regular-catalog-iptc-original"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
+
+    fun sort(order: RegularCatalog.SortOrder) = "$SORT-${order.name.lowercase()}"
 
     fun collection(id: UUID?) = "regular-catalog-collection-" + (id?.toString() ?: "all")
 
@@ -142,17 +149,24 @@ internal fun RegularCatalogPanel(
     busy: Boolean = false,
     status: String? = null,
     filters: RegularCatalogFilters = RegularCatalogFilters(),
-    duplicateReport: RegularCatalogDuplicates.Report? = null
+    duplicateReport: RegularCatalogDuplicates.Report? = null,
+    sort: RegularCatalog.SortOrder = RegularCatalog.SortOrder.ADDED
 ) {
     var showStacks by remember { mutableStateOf(false) }
     var collectionChooser by remember { mutableStateOf(false) }
     var editFilters by remember { mutableStateOf(false) }
+    var sortDialog by remember { mutableStateOf<Any?>(null) }
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var deleteSmart by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var syncDraft by remember { mutableStateOf<CatalogSyncDraft?>(null) }
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
+    val hasCatalogForeground = {
+        !showStacks && !editFilters && sortDialog == null && smartDraft == null && deleteSmart == null &&
+            syncDraft == null && nameDraft == null && membershipDraft == null &&
+            manualCollectionDraft == null
+    }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
     val liveActionsEnabled by rememberUpdatedState(!busy)
@@ -161,6 +175,7 @@ internal fun RegularCatalogPanel(
             membershipDraft = null
             nameDraft = null
             manualCollectionDraft = null
+            sortDialog = null
             syncDraft = null
             smartDraft = null
             deleteSmart = null
@@ -203,8 +218,8 @@ internal fun RegularCatalogPanel(
         actions.onSelectCollection(id)
     }
 
-    val visible = remember(catalog, selectedCollectionId, filters) {
-        catalog.query(filters.query(selectedCollectionId))
+    val visible = remember(catalog, selectedCollectionId, filters, sort) {
+        catalog.query(filters.query(selectedCollectionId), sort)
     }
     Surface(modifier.fillMaxWidth().testTag(RegularCatalogPanelTags.PANEL)) {
         Column {
@@ -269,7 +284,8 @@ internal fun RegularCatalogPanel(
                         }
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
-                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync) {
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions,
+                                    startSync, hasCatalogForeground = hasCatalogForeground) {
                                     nameDraft = it
                                 }
                             }
@@ -372,7 +388,16 @@ internal fun RegularCatalogPanel(
                             filters.active -> "Filters active"
                             else -> "Filter photos…"
                         }
-                        CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy, { editFilters = !editFilters })
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy,
+                                { editFilters = !editFilters }, Modifier.weight(1f))
+                            if (actions.onSortChange != null) {
+                                CatalogAction("Sort photos…", RegularCatalogPanelTags.SORT,
+                                    !busy && hasCatalogForeground(), {
+                                    if (liveActionsEnabled && hasCatalogForeground()) sortDialog = Any()
+                                }, Modifier.weight(1f))
+                            }
+                        }
                         if (editFilters) {
                             RegularCatalogFilterForm(filters, !busy, { editFilters = false }) {
                                 editFilters = false
@@ -395,11 +420,36 @@ internal fun RegularCatalogPanel(
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
                     CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions,
-                        startSync, startMembership) {
+                        startSync, startMembership, hasCatalogForeground) {
                         nameDraft = it
                     }
                 }
             }
+        }
+    }
+    sortDialog?.let { dialog ->
+        key(dialog) {
+            fun closeSort(): Boolean {
+                if (sortDialog !== dialog || !liveActionsEnabled) return false
+                sortDialog = null
+                return true
+            }
+            AlertDialog(
+                onDismissRequest = { closeSort() },
+                title = { Text("Sort photos") },
+                text = {
+                    Column {
+                        for (order in RegularCatalog.SortOrder.entries) {
+                            CatalogSelectable(order.label, order == sort, !busy, RegularCatalogPanelTags.sort(order), {
+                                if (closeSort()) actions.onSortChange?.invoke(order)
+                            })
+                        }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { closeSort() }, enabled = !busy) { Text("Cancel") }
+                }
+            )
         }
     }
     if (showStacks && actions.onSaveStack != null && actions.onUnstack != null) {
@@ -705,6 +755,7 @@ private fun CatalogItem(
     actions: RegularCatalogPanelActions,
     startSync: ((RegularCatalog.Item) -> Unit)?,
     startMembership: ((RegularCatalogItemTarget) -> Unit)? = null,
+    hasCatalogForeground: () -> Boolean,
     onNameRequested: (NameDraft) -> Unit
 ) {
     val target = item.target()
@@ -782,6 +833,16 @@ private fun CatalogItem(
                     RegularCatalogMetadataForm(item.metadata, !busy, { consumeDraft() }) { metadata ->
                         if (consumeDraft()) save(draft.target, metadata)
                     }
+                }
+            }
+            actions.onReadOriginalIptc?.let { read ->
+                key(target) {
+                    var mounted by remember { mutableStateOf(true) }
+                    DisposableEffect(Unit) { onDispose { mounted = false } }
+                    CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                        if (mounted && liveMetadataTarget == target && metadataDraft == null &&
+                            hasCatalogForeground()) read(target)
+                    })
                 }
             }
         }

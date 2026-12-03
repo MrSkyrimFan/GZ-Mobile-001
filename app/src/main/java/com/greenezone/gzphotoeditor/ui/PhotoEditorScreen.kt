@@ -279,7 +279,7 @@ private fun isSupportedCatalogMedia(file: File, checkActive: () -> Unit): Boolea
         false
     }
 
-private suspend fun <T> readVerifiedCatalogBytes(
+internal suspend fun <T> readVerifiedCatalogBytes(
     context: Context, uri: Uri, expected: CatalogMediaIdentity?,
     read: (File, CatalogMediaIdentity, () -> Unit) -> T
 ): T = withContext(Dispatchers.IO) {
@@ -445,7 +445,7 @@ private suspend fun prepareCatalogPhoto(
 
 
 private enum class PhotoDepartureKind {
-    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D
+    CLOSE, BACK, WORKSPACE, PICK_PHOTO, PICK_PRECISION, PICK_HDR_PQ, PICK_DNG, PICK_TIFF, MERGE_HDR, STACK_FOCUS, STITCH_PANORAMA, OPEN_PROJECT, REPLACE_PHOTO, PICK_NEF, PICK_NIKON_D2H, PICK_CANON_350D, PICK_CANON_450D, PICK_CANON_400D, PICK_CANON_40D, PICK_CANON_30D, PICK_CANON_1000D, PICK_CANON_20D
 }
 private data class PhotoDeparture(
     val token: WorkspaceOperationToken,
@@ -493,6 +493,7 @@ fun PhotoEditorScreen(
     var showRegularCatalogBackup by remember(context) { mutableStateOf(false) }
     var catalogXmpSelection by remember(context) { mutableStateOf<RegularCatalogXmpSelection?>(null) }
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
+    var catalogSort by remember(context) { mutableStateOf(RegularCatalog.SortOrder.ADDED) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
     var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
     var catalogDuplicateJob by remember(context) { mutableStateOf<Job?>(null) }
@@ -908,6 +909,7 @@ fun PhotoEditorScreen(
                         RegularPrecisionFormat.CANON_40D_CR2 -> "Canon EOS 40D CR2"
                         RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
                         RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
+                        RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
                         RegularPrecisionFormat.TIFF16 -> "TIFF"
                         else -> null
                     } else null
@@ -926,7 +928,7 @@ fun PhotoEditorScreen(
                             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
                             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
                             PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.PICK_CANON_30D,
-                            PhotoDepartureKind.PICK_CANON_1000D,
+                            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D,
                             PhotoDepartureKind.MERGE_HDR, PhotoDepartureKind.STACK_FOCUS,
                             PhotoDepartureKind.STITCH_PANORAMA, PhotoDepartureKind.OPEN_PROJECT,
                             PhotoDepartureKind.REPLACE_PHOTO)) {
@@ -1060,46 +1062,45 @@ fun PhotoEditorScreen(
             else PhotoDepartureKind.CLOSE, null, null)
     }
 
-    fun autoTone() {
-        if (cancelDraft()) return
-        val bitmap = original ?: return
-        scope.launch {
-            busy = true
-            try {
-                val correction = withContext(Dispatchers.Default) {
-                    AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(bitmap))
-                }
-                commit(document.copy(grade = document.grade.copy(
-                    exposure = correction.exposure,
-                    contrast = correction.contrast,
-                    shadows = correction.shadows,
-                    highlights = correction.highlights
-                )))
-                activeLook = "custom"
-                notice = "Auto tone applied"
-            } catch (error: Exception) {
-                notice = "Auto tone failed: " + (error.message ?: "unknown error")
-            } finally { busy = false }
-        }
-    }
+    fun autoAdjust(
+        tab: EditTab, owner: String, revision: Long, bitmap: Bitmap, captured: EditDocument,
+        isMounted: () -> Boolean
+    ) {
+        val whiteBalance = tab == EditTab.COLOR
+        val label = if (whiteBalance) "Auto white balance" else "Auto tone"
+        val errorLabel = if (whiteBalance) "Auto WB" else label
+        fun ownsResult() = isMounted() && photoOwnerId == owner && contentRevision == revision &&
+            original === bitmap && document === captured && selectedTab == tab &&
+            photoToolsExpanded && chromeVisible && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+            !exporting && !optionsExpanded && pendingDeparture == null && switchRequest == null &&
+            !showCatalog && !showProjects && !showSaveProject && !showSaveLook && !showTextDialog &&
+            !showTileExit && !showRegularExit && !showPhotoHelp && !showPhotoReset && !showPhotoDelete &&
+            !photoExport.dialogVisible && !photoExport.recoveryVisible
 
-    fun autoWB() {
-        if (cancelDraft()) return
-        val bitmap = original ?: return
+        if (busy || !ownsResult() || cancelDraft()) return
+        busy = true
         scope.launch {
-            busy = true
             try {
-                val correction = withContext(Dispatchers.Default) {
-                    AutoEnhanceMath.whiteBalance(bitmap)
+                val grade = withContext(Dispatchers.Default) {
+                    if (whiteBalance) {
+                        val correction = AutoEnhanceMath.whiteBalance(bitmap)
+                        captured.grade.copy(temperature = correction.temperature, tint = correction.tint)
+                    } else {
+                        val correction = AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(bitmap))
+                        captured.grade.copy(
+                            exposure = correction.exposure, contrast = correction.contrast,
+                            shadows = correction.shadows, highlights = correction.highlights
+                        )
+                    }
                 }
-                commit(document.copy(grade = document.grade.copy(
-                    temperature = correction.temperature,
-                    tint = correction.tint
-                )))
-                activeLook = "custom"
-                notice = "Auto white balance applied"
+                if (ownsResult() && commit(captured.copy(grade = grade))) {
+                    activeLook = "custom"
+                    notice = "$label applied"
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
             } catch (error: Exception) {
-                notice = "Auto WB failed: " + (error.message ?: "unknown error")
+                if (ownsResult()) notice = "$errorLabel failed: " + (error.message ?: "unknown error")
             } finally { busy = false }
         }
     }
@@ -2951,7 +2952,7 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
             PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D, PhotoDepartureKind.PICK_CANON_450D,
             PhotoDepartureKind.PICK_CANON_40D, PhotoDepartureKind.PICK_CANON_30D,
-            PhotoDepartureKind.PICK_CANON_1000D -> photoPickerToken = pending.token
+            PhotoDepartureKind.PICK_CANON_1000D, PhotoDepartureKind.PICK_CANON_20D -> photoPickerToken = pending.token
             PhotoDepartureKind.MERGE_HDR -> hdrMergeToken = pending.token
             PhotoDepartureKind.STACK_FOCUS -> focusStackToken = pending.token
             PhotoDepartureKind.STITCH_PANORAMA -> panoramaToken = pending.token
@@ -3292,6 +3293,7 @@ fun PhotoEditorScreen(
                     PhotoDepartureKind.PICK_CANON_40D -> RegularPrecisionFormat.CANON_40D_CR2
                     PhotoDepartureKind.PICK_CANON_30D -> RegularPrecisionFormat.CANON_30D_CR2
                     PhotoDepartureKind.PICK_CANON_1000D -> RegularPrecisionFormat.CANON_1000D_CR2
+                    PhotoDepartureKind.PICK_CANON_20D -> RegularPrecisionFormat.CANON_20D_CR2
                     PhotoDepartureKind.PICK_TIFF -> RegularPrecisionFormat.TIFF16
                     else -> return
                 }
@@ -3304,7 +3306,8 @@ fun PhotoEditorScreen(
                 kind == PhotoDepartureKind.PICK_NEF || kind == PhotoDepartureKind.PICK_NIKON_D2H ||
                 kind == PhotoDepartureKind.PICK_CANON_350D || kind == PhotoDepartureKind.PICK_CANON_400D ||
                 kind == PhotoDepartureKind.PICK_CANON_450D || kind == PhotoDepartureKind.PICK_CANON_40D ||
-                kind == PhotoDepartureKind.PICK_CANON_30D || kind == PhotoDepartureKind.PICK_CANON_1000D) {
+                kind == PhotoDepartureKind.PICK_CANON_30D || kind == PhotoDepartureKind.PICK_CANON_1000D ||
+                kind == PhotoDepartureKind.PICK_CANON_20D) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument(), ::accept)
                 LaunchedEffect(launchToken.operationId) {
                     val mimeTypes = when (kind) {
@@ -3314,7 +3317,8 @@ fun PhotoEditorScreen(
                             arrayOf("image/x-nikon-nef", "image/nef", "application/octet-stream")
                         PhotoDepartureKind.PICK_CANON_350D, PhotoDepartureKind.PICK_CANON_400D,
                         PhotoDepartureKind.PICK_CANON_450D, PhotoDepartureKind.PICK_CANON_40D,
-                        PhotoDepartureKind.PICK_CANON_30D, PhotoDepartureKind.PICK_CANON_1000D ->
+                        PhotoDepartureKind.PICK_CANON_30D, PhotoDepartureKind.PICK_CANON_1000D,
+                        PhotoDepartureKind.PICK_CANON_20D ->
                             arrayOf("image/x-canon-cr2", "image/cr2", "application/octet-stream")
                         else -> arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
                     }
@@ -3763,6 +3767,7 @@ fun PhotoEditorScreen(
             selectedItemId = catalogSelectedItem,
             selectedCollectionId = catalogSelectedCollection,
             filters = catalogFilters,
+            sort = catalogSort,
             status = catalogStatus,
             busy = catalogBusy,
             pickerPending = catalogPickerRequest != null,
@@ -3797,15 +3802,31 @@ fun PhotoEditorScreen(
                 if (catalogSelectedCollection?.let(latest.catalog::collection) == null) selectRegularCatalogCollection(null)
                 catalogStatus = null
             },
-            onSelectXmp = { catalogXmpSelection = it },
+            onSelectXmp = selectMetadata@{ selection ->
+                if (catalogXmpSelection != null) return@selectMetadata
+                if (selection.fromOriginalIptc &&
+                    (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                        pendingDeparture != null || showRegularBatch || showRegularCatalogBackup ||
+                        catalogPickerRequest != null || catalogDuplicateJob != null ||
+                        catalogBusy || busy || exporting || catalogSelectedItem != selection.item.id ||
+                        catalogSnapshot?.identity != selection.snapshot.identity)
+                ) return@selectMetadata
+                catalogXmpSelection = selection
+            },
+            onCloseXmp = { selection ->
+                if (catalogXmpSelection === selection) catalogXmpSelection = null
+            },
             onApplyXmp = applyXmp@{ selection, patch ->
                 val target = selection.item.target()
                 if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp
                 catalogXmpSelection = null
                 if (catalogSnapshot?.identity != selection.snapshot.identity) {
-                    catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
+                    catalogStatus = if (selection.fromOriginalIptc) {
+                        "The catalog item changed. Reopen its IPTC metadata review."
+                    } else "The catalog item changed. Reopen its XMP sidecar actions."
                 } else {
-                    mutateRegularCatalog("XMP metadata imported.", selectedTarget = target) { current ->
+                    val success = if (selection.fromOriginalIptc) "IPTC metadata imported." else "XMP metadata imported."
+                    mutateRegularCatalog(success, selectedTarget = target) { current ->
                         val item = current.item(target.itemId)
                         if (item == null || item != selection.item)
                             RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
@@ -3818,6 +3839,10 @@ fun PhotoEditorScreen(
                 if (catalog.query(filters.query(catalogSelectedCollection)).none { it.id == catalogSelectedItem }) {
                     catalogSelectedItem = null
                 }
+            },
+            onSortChange = { order ->
+                if (showCatalog && pendingDeparture == null && !showRegularBatch && !showRegularCatalogBackup &&
+                    catalogXmpSelection == null && catalogDuplicateReport == null) catalogSort = order
             },
             onMutation = { mutation ->
                 mutateRegularCatalog(
@@ -4106,6 +4131,9 @@ fun PhotoEditorScreen(
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_1000D_RAW, "Open Canon EOS 1000D CR2…") {
                             requestDeparture(PhotoDepartureKind.PICK_CANON_1000D, null, null)
                         })
+                        add(WorkspaceCommand(WorkspaceCommandId.OPEN_CANON_20D_RAW, "Open Canon EOS 20D CR2…") {
+                            requestDeparture(PhotoDepartureKind.PICK_CANON_20D, null, null)
+                        })
                         add(WorkspaceCommand(WorkspaceCommandId.OPEN_TERTIARY_MEDIA, "Open 16-bit TIFF…") {
                             requestDeparture(PhotoDepartureKind.PICK_TIFF, null, null)
                         })
@@ -4340,17 +4368,18 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
-                val captionOwner = photoOwnerId
-                val captionRevision = contentRevision
-                val captionDocument = document
+                val dockOwner = photoOwnerId
+                val dockRevision = contentRevision
+                val dockDocument = document
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
                 val captionGesture = gestureEpoch
+                val dockSource = original
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
                         document = document,
-                        original = original,
+                        original = dockSource,
                         thumbnails = previewState.filterThumbs,
                         savedLooks = savedLooks,
                         activeLook = activeLook,
@@ -4390,8 +4419,12 @@ fun PhotoEditorScreen(
                         onSlide = ::slide,
                         onSlideFinished = ::finishSlide,
                         onSelectLook = ::applyLook,
-                        onAutoTone = ::autoTone,
-                        onAutoWB = ::autoWB,
+                        onAutoTone = { isMounted ->
+                            dockSource?.let { autoAdjust(EditTab.LIGHT, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                        },
+                        onAutoWB = { isMounted ->
+                            dockSource?.let { autoAdjust(EditTab.COLOR, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                        },
                         onSaveLook = ::saveLook,
                         onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
                         onSaveProject = { saveProject() },
@@ -4408,8 +4441,8 @@ fun PhotoEditorScreen(
                         onNewText = { editWords(true) },
                         onEditText = { editWords(false) },
                         onParagraphAlignment = align@{ index, alignment ->
-                            if (photoOwnerId != captionOwner || contentRevision != captionRevision ||
-                                document !== captionDocument || creativeTools.textIndex != captionSelection ||
+                            if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                document !== dockDocument || creativeTools.textIndex != captionSelection ||
                                 selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
                                 gestureEpoch != captionGesture || !photoToolsExpanded || !chromeVisible ||
                                 original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
@@ -46,6 +47,7 @@ internal fun RegularCatalogOverlay(
     selectedItemId: UUID?,
     selectedCollectionId: UUID?,
     filters: RegularCatalogFilters,
+    sort: RegularCatalog.SortOrder,
     status: String?,
     busy: Boolean,
     pickerPending: Boolean,
@@ -68,9 +70,11 @@ internal fun RegularCatalogOverlay(
     onOpenBackup: () -> Unit,
     onCloseBackup: () -> Unit,
     onRestoreSnapshot: (RegularCatalogStore.Snapshot) -> Unit,
-    onSelectXmp: (RegularCatalogXmpSelection?) -> Unit,
+    onSelectXmp: (RegularCatalogXmpSelection) -> Unit,
+    onCloseXmp: (RegularCatalogXmpSelection) -> Unit,
     onApplyXmp: (RegularCatalogXmpSelection, RegularCatalogXmp.Patch) -> Unit,
     onFilterChange: (RegularCatalog, RegularCatalogFilters) -> Unit,
+    onSortChange: (RegularCatalog.SortOrder) -> Unit,
     onMutation: (RegularCatalogMutation) -> Unit,
     onImportDng: (() -> Unit)? = null
 ) {
@@ -88,6 +92,19 @@ internal fun RegularCatalogOverlay(
 
     val scanningDuplicates = onCancelDuplicates != null
     val operationInProgress = busy || pickerPending || scanningDuplicates
+    val selectedSource = snapshot?.catalog?.let { catalog ->
+        selectedItemId?.let(catalog::item)?.sourceAssetId?.let(catalog::sourceAsset)
+    }
+    val canReadOriginalIptc = selectedSource != null && selectedSource.precisionFormat == null
+
+    fun openMetadata(target: RegularCatalogItemTarget, fromOriginalIptc: Boolean) {
+        val current = snapshot ?: return
+        val item = current.catalog.item(target.itemId)
+        if (item != null && target.matches(item)) {
+            onSelectXmp(RegularCatalogXmpSelection(current, item, fromOriginalIptc))
+        }
+    }
+
     BackHandler {
         when {
             onCancelDuplicates != null -> onCancelDuplicates()
@@ -120,6 +137,7 @@ internal fun RegularCatalogOverlay(
             busy = operationInProgress,
             status = status,
             filters = filters,
+            sort = sort,
             duplicateReport = duplicateReport,
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             actions = RegularCatalogPanelActions(
@@ -187,12 +205,10 @@ internal fun RegularCatalogOverlay(
                 onAddCurrentPhoto = onAddCurrentPhoto,
                 onBatchExport = onOpenBatch,
                 onBackup = onOpenBackup,
-                onSidecar = { target ->
-                    val item = snapshot.catalog.item(target.itemId)
-                    if (item != null && target.matches(item)) {
-                        onSelectXmp(RegularCatalogXmpSelection(snapshot, item))
-                    }
-                },
+                onSidecar = { openMetadata(it, fromOriginalIptc = false) },
+                onReadOriginalIptc = if (canReadOriginalIptc) {
+                    { target -> openMetadata(target, fromOriginalIptc = true) }
+                } else null,
                 onEditMetadata = { target, metadata ->
                     mutateRegularCatalog("Photo details saved.", selectedTarget = target) { current ->
                         if (!target.matches(current.item(target.itemId))) {
@@ -240,7 +256,8 @@ internal fun RegularCatalogOverlay(
                 onUnstack = { target ->
                     mutateRegularCatalog("Photos unstacked.") { current -> current.unstack(target.id, target.version) }
                 },
-                onFilterChange = { onFilterChange(snapshot.catalog, it) }
+                onFilterChange = { onFilterChange(snapshot.catalog, it) },
+                onSortChange = onSortChange
             )
         )
         if (showBackup) RegularCatalogBackupDialog(
@@ -252,13 +269,15 @@ internal fun RegularCatalogOverlay(
             onClose = onCloseBackup
         )
         xmpSelection?.let { selection ->
-            RegularCatalogXmpDialog(
-                selection = selection,
-                editorSource = editorSource,
-                store = catalogStore,
-                onApply = { onApplyXmp(selection, it) },
-                onClose = { onSelectXmp(null) }
-            )
+            key(selection) {
+                RegularCatalogXmpDialog(
+                    selection = selection,
+                    editorSource = editorSource,
+                    store = catalogStore,
+                    onApply = { onApplyXmp(selection, it) },
+                    onClose = { onCloseXmp(selection) }
+                )
+            }
         }
     }
 }

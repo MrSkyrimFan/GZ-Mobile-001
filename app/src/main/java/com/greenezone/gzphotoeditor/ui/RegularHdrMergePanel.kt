@@ -46,6 +46,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
@@ -98,7 +99,7 @@ private const val HDR_DISK_RESERVE = 64L * 1024 * 1024
 
 private suspend fun prepareHdr(
     context: Context, selected: List<Pair<Uri, Double>>, reference: Int, motionProtection: MotionProtection,
-    retained: RegularHdrSource.Recipe? = null
+    retained: RegularHdrSource.Recipe? = null, revisedOffsets: List<RegularHdrAlignment.Offset> = emptyList()
 ): HdrPreparation {
     var unsubmitted: PreparedHdrMerge? = null
     var transferred = false
@@ -144,7 +145,7 @@ private suspend fun prepareHdr(
                 }
                 val prepared = if (retained == null) {
                     RegularHdrDevelop.prepare(sources, reference, motionProtection, ::ensureActive)
-                } else RegularHdrDevelop.revise(retained, sources, motionProtection, ::ensureActive)
+                } else RegularHdrDevelop.revise(retained, sources, motionProtection, revisedOffsets, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzhdr")
                 var ownsFinal = false
@@ -187,13 +188,14 @@ private suspend fun prepareHdr(
 }
 
 internal suspend fun prepareHdrMotionRevision(
-    context: Context, source: RegularHdrSource, motionProtection: MotionProtection, stops: List<Double>
+    context: Context, source: RegularHdrSource, motionProtection: MotionProtection, stops: List<Double>,
+    offsets: List<RegularHdrAlignment.Offset>
 ): HdrMotionPreview {
     val recipe = source.recipe
-    require(stops.size == recipe.inputs.size)
+    require(stops.size == recipe.inputs.size && RegularHdrDevelop.coversRetainedCrop(recipe, offsets))
     val selected = recipe.inputs.zip(stops) { input, value -> Uri.parse(input.uri) to value }
     val reference = recipe.inputs.indexOfFirst { it.identity.sha256 == recipe.referenceSha256 }
-    val prepared = prepareHdr(context, selected, reference, motionProtection, recipe)
+    val prepared = prepareHdr(context, selected, reference, motionProtection, recipe, offsets)
     return HdrMotionPreview(prepared.stage, requireNotNull(prepared.image))
 }
 

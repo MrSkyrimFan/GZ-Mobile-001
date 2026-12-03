@@ -343,7 +343,15 @@ class AndroidProSubjectOutlineRouteTest {
 
     @Test
     fun nativeGuidedStrandSurvivesNamedReopenAndAnOwnedMaskCorrection() {
-        val native = ProPixelSize(1200, 900)
+        verifyNativeGuidedStrand(ProPixelSize(1200, 900))
+    }
+
+    @Test
+    fun nativeGuidedStrandNearThreeMegapixelsReopensAndExportsTheAuthoredMask() {
+        verifyNativeGuidedStrand(ProPixelSize(1728, 1728))
+    }
+
+    private fun verifyNativeGuidedStrand(native: ProPixelSize) {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-native-guided-strand-").toFile()
         val storage = object : ContextWrapper(context) {
             override fun getFilesDir() = folder

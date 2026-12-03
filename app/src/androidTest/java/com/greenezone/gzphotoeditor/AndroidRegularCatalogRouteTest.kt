@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -70,6 +71,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
 import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularJpegIptc
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -568,22 +570,37 @@ class AndroidRegularCatalogRouteTest {
         Fixture(context).use { fixture ->
             val firstBytes = png(8, 17)
             val secondBytes = png(8, 83)
-            val firstSource = fixture.createMedia(firstBytes)
-            val secondSource = fixture.createMedia(secondBytes)
+            val thirdBytes = png(8, 123)
+            val firstSource = fixture.createCatalogDownload("Zulu", firstBytes)
+            val secondSource = fixture.createCatalogDownload("beta", secondBytes)
+            val thirdSource = fixture.createCatalogDownload("Alpha", thirdBytes)
             val pickers = PickerResults()
             lateinit var saved: RegularCatalog.Item
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, pickers)
                 openCatalog()
-                for ((i, source) in listOf(firstSource, secondSource).withIndex()) {
+                for ((i, source) in listOf(firstSource, secondSource, thirdSource).withIndex()) {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
                     panelAction(Tags.IMPORT)
                     deliver(pickers, ActivityResultContracts.OpenDocument::class.java, source)
                     compose.waitUntil(15_000) { fixture.catalog().query().size == i + 1 }
                 }
                 val baseline = fixture.catalog()
-                val first = baseline.query().single {
-                    baseline.sourceAsset(it.sourceAssetId)?.uri == firstSource.toString()
+                fun itemFor(source: Uri) = baseline.query().single {
+                    baseline.sourceAsset(it.sourceAssetId)?.uri == source.toString()
                 }
+                val first = itemFor(firstSource)
+                val second = itemFor(secondSource)
+                val third = itemFor(thirdSource)
+                select(second.id)
+                panelAction("regular-catalog-edit-details")
+                panelAction("regular-catalog-rating")
+                compose.onNodeWithTag("regular-catalog-rating-5").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                val ratedSecond = requireNotNull(fixture.catalog().item(second.id))
+                assertEquals(5, ratedSecond.metadata.rating)
+                assertEquals(second.head, ratedSecond.head)
                 select(first.id)
                 panelAction("regular-catalog-edit-details")
                 panelAction("regular-catalog-rating")
@@ -602,8 +619,47 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(RegularCatalog.Flag.PICKED, saved.metadata.flag)
                 assertEquals(setOf("architecture, urban", "night"), saved.metadata.tags)
 
+                val list = compose.onNodeWithTag(Tags.LIST)
+                fun itemIndex(id: UUID): Int =
+                    list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](Tags.item(id))
+
+                fun assertOrder(vararg ordered: UUID) {
+                    val indices = ordered.map(::itemIndex)
+                    assertTrue("Expected mounted order: ${ordered.toList()}, indices: $indices",
+                        indices.all { it >= 0 } && indices.zipWithNext().all { (a, b) -> b == a + 1 })
+                }
+
+                fun openSort() {
+                    list.performScrollToKey("metadata-filters")
+                    compose.onNodeWithTag(Tags.SORT).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                    awaitText("Sort photos")
+                }
+
+                fun sortAs(order: RegularCatalog.SortOrder) {
+                    openSort()
+                    compose.onNodeWithTag(Tags.sort(order)).assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click() }
+                }
+
+                val beforeSort = fixture.catalog().dehydrate()
+                assertOrder(first.id, second.id, third.id)
+                sortAs(RegularCatalog.SortOrder.TITLE)
+                assertOrder(third.id, second.id, first.id)
+                openSort()
+                compose.onNodeWithTag(Tags.sort(RegularCatalog.SortOrder.TITLE)).assertIsSelected()
+                tap("Cancel")
+                assertOrder(third.id, second.id, first.id)
+                sortAs(RegularCatalog.SortOrder.RATING)
+                assertOrder(second.id, first.id, third.id)
+                list.performScrollToKey(Tags.item(first.id))
+                compose.onNodeWithTag(Tags.item(first.id)).assertIsDisplayed().assertIsSelected()
+                sortAs(RegularCatalog.SortOrder.ADDED)
+                assertOrder(first.id, second.id, third.id)
+                assertEquals(beforeSort, fixture.catalog().dehydrate())
+
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
                 panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(Tags.SORT).assertIsNotEnabled()
                 panelAction("regular-catalog-minimum")
                 compose.onNodeWithTag("regular-catalog-minimum-3").assertIsDisplayed().performClick()
                 panelAction("regular-catalog-filter-flag")
@@ -613,8 +669,12 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("  ArChItEcT  ")
                 compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo().performTextReplacement("NIGHT")
                 panelAction("regular-catalog-apply-filters")
+                sortAs(RegularCatalog.SortOrder.RATING)
+                assertOrder(saved.id)
+                assertEquals(-1, itemIndex(second.id))
+                assertEquals(-1, itemIndex(third.id))
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
-                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed().assertIsSelected()
 
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
                 panelAction("regular-catalog-metadata-filter")
@@ -647,6 +707,7 @@ class AndroidRegularCatalogRouteTest {
                 assertNull(fixture.native())
                 assertArrayEquals(firstBytes, fixture.read(firstSource))
                 assertArrayEquals(secondBytes, fixture.read(secondSource))
+                assertArrayEquals(thirdBytes, fixture.read(thirdSource))
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { fresh ->
@@ -2121,6 +2182,7 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(format, asset.precisionFormat)
                         assertEquals(native, asset.precisionIdentity())
                         select(originalItem.id)
+                        compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                         tap("Batch export…")
                         awaitText(when {
                             bayerDng -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
@@ -3247,6 +3309,13 @@ class AndroidRegularCatalogRouteTest {
                 val initial = requireNotNull(fixture.catalog().item(itemId))
                 assertNull(initial.metadata.creditLine)
 
+                fun retainedClick(tag: String): () -> Boolean {
+                    val button = compose.onNodeWithTag(tag)
+                    if (!button.isDisplayed()) button.performScrollTo()
+                    return requireNotNull(button.assertIsDisplayed().assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                }
+
                 ActivityScenario.launch(MainActivity::class.java).use { host ->
                     mount(host, fixture, PickerResults())
                     openCatalog()
@@ -3257,8 +3326,13 @@ class AndroidRegularCatalogRouteTest {
                     }
                     openCatalog()
                     select(itemId)
+                    val iptcBehindDetails = retainedClick(Tags.IPTC_ORIGINAL)
                     panelAction("regular-catalog-edit-details")
-                    compose.onNodeWithTag(creditTag).performScrollTo().performTextReplacement(authored)
+                    val creditInput = compose.onNodeWithTag(creditTag).performScrollTo()
+                    creditInput.performTextReplacement(authored)
+                    compose.runOnIdle { iptcBehindDetails() }
+                    compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
+                    assertEquals(authored, creditInput.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                     panelAction("regular-catalog-save-details")
                     awaitText("Photo details saved.")
                     val authoredItem = initial.copy(version = initial.version + 1,
@@ -3281,6 +3355,20 @@ class AndroidRegularCatalogRouteTest {
                     val reopened = compose.onNodeWithTag(creditTag).performScrollTo()
                     assertEquals(authored, reopened.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                     compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+
+                    val iptcBehindBackup = retainedClick(Tags.IPTC_ORIGINAL)
+                    val iptcButton = compose.onNodeWithTag(Tags.IPTC_ORIGINAL)
+                    val iptcNodeId = iptcButton.fetchSemanticsNode().id
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                    assertEquals(iptcNodeId, iptcButton.fetchSemanticsNode().id)
+                    compose.onNodeWithTag(Tags.BACKUP).assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click() }
+                    awaitText("Catalog backup")
+                    compose.runOnIdle { iptcBehindBackup() }
+                    compose.onNodeWithText("Catalog backup").assertIsDisplayed()
+                    compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
+                    panelAction(CatalogBackupTags.CLOSE)
+                    assertEquals(authoredItem, fixture.catalog().item(itemId))
 
                     fun openXmp() {
                         select(itemId)
@@ -3307,9 +3395,18 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(expected, RegularCatalogXmp.read(bytes.inputStream()).creditLine)
                     }
 
-                    openXmp()
+                    val iptcWhileXmpOpens = retainedClick(Tags.IPTC_ORIGINAL)
+                    panelAction(Tags.XMP_SIDECAR)
                     importXmp(keep)
                     awaitText("Rating · 3 stars")
+                    val rating = compose.onNodeWithTag("regular-catalog-xmp-field-rating")
+                    rating.assertIsOn().performTouchInput { click() }.assertIsOff()
+                    compose.runOnIdle { iptcWhileXmpOpens() }
+                    compose.onNodeWithText("XMP sidecar").assertIsDisplayed()
+                    compose.onNodeWithText("Rating · 3 stars").assertIsDisplayed()
+                    rating.assertIsOff()
+                    compose.onNodeWithTag(CatalogXmpTags.APPLY).assertIsNotEnabled()
+                    rating.performTouchInput { click() }.assertIsOn()
                     compose.onNodeWithText("Clear credit").assertDoesNotExist()
                     assertEquals(authoredItem, fixture.catalog().item(itemId))
                     applyXmp()
@@ -3346,6 +3443,103 @@ class AndroidRegularCatalogRouteTest {
                     assertArrayEquals(keepBytes, fixture.read(keep))
                     assertArrayEquals(replaceBytes, fixture.read(replace))
                     assertArrayEquals(clearBytes, fixture.read(clear))
+                }
+
+                val caption = "Café at the pier\nMorning light 山"
+                val credit = "Café wire 山"
+                val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit)
+                val jpeg = owned("classic-iptc.jpg", jpegBytes)
+                val priorPhoto = requireNotNull(fixture.native())
+                val priorItem = requireNotNull(fixture.catalog().item(itemId))
+                val ambiguous = classicIptcJpeg(caption, credit, repeatedCredit = true)
+                assertThrows(RegularJpegIptc.Malformed::class.java) {
+                    RegularJpegIptc.read(ambiguous.inputStream())
+                }
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val pickers = PickerResults()
+                    mount(host, fixture, pickers)
+                    assertEquals(priorPhoto, awaitNative(fixture) { it.ownerId == priorPhoto.ownerId })
+                    openCatalog()
+
+                    fun touch(tag: String) {
+                        val action = compose.onNodeWithTag(tag)
+                        if (!action.isDisplayed()) action.performScrollTo()
+                        action.assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                    }
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
+                    touch(Tags.IMPORT)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, jpeg)
+                    awaitText("Photo added to the catalog.")
+                    val catalog = fixture.catalog()
+                    val neutral = catalog.query().single { catalog.sourceAsset(it.sourceAssetId)?.uri == jpeg.toString() }
+                    assertEquals("classic-iptc", neutral.metadata.name)
+                    assertEquals(EditDocument(), neutral.head.document())
+                    assertEquals("", neutral.metadata.description)
+                    assertNull(neutral.metadata.creditLine)
+                    select(neutral.id)
+                    val retiredIptc = retainedClick(Tags.IPTC_ORIGINAL)
+                    select(itemId)
+                    select(neutral.id)
+                    compose.runOnIdle { retiredIptc() }
+                    compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
+
+                    fun previewIptc() {
+                        touch(Tags.IPTC_ORIGINAL)
+                        awaitText("IPTC from original JPEG")
+                        awaitText("Description · $caption")
+                        awaitText("Credit · $credit")
+                        assertEquals(neutral, fixture.catalog().item(neutral.id))
+                    }
+
+                    previewIptc()
+                    val retiredCancel = retainedClick(CatalogXmpTags.CANCEL)
+                    touch(CatalogXmpTags.CANCEL)
+                    assertEquals(neutral, fixture.catalog().item(neutral.id))
+
+                    previewIptc()
+                    compose.runOnIdle { retiredCancel() }
+                    compose.onNodeWithText("Description · $caption").assertIsDisplayed()
+                    try {
+                        val replacement = jpegBytes.copyOf().apply {
+                            this[lastIndex - 2] = (this[lastIndex - 2].toInt() xor 1).toByte()
+                        }
+                        fixture.replace(jpeg, replacement)
+                        touch(CatalogXmpTags.APPLY)
+                        awaitText("The catalog original changed or became unavailable.")
+                        assertEquals(neutral, fixture.catalog().item(neutral.id))
+                        assertArrayEquals(replacement, fixture.read(jpeg))
+                    } finally {
+                        fixture.replace(jpeg, jpegBytes)
+                    }
+                    touch(CatalogXmpTags.CANCEL)
+
+                    previewIptc()
+                    val creditField = compose.onNodeWithTag("regular-catalog-xmp-field-credit")
+                    creditField.assertIsOn()
+                    touch("regular-catalog-xmp-field-credit")
+                    creditField.assertIsOff()
+                    touch(CatalogXmpTags.APPLY)
+                    awaitText("IPTC metadata imported.")
+                    val withCaption = neutral.copy(version = neutral.version + 1,
+                        metadata = neutral.metadata.copy(description = caption))
+                    assertEquals(withCaption, fixture.catalog().item(neutral.id))
+
+                    touch(Tags.IPTC_ORIGINAL)
+                    awaitText("Credit · $credit")
+                    val withBoth = withCaption.copy(version = withCaption.version + 1,
+                        metadata = withCaption.metadata.copy(creditLine = credit))
+                    touch(CatalogXmpTags.APPLY)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("IPTC from original JPEG").fetchSemanticsNodes().isEmpty() &&
+                            fixture.catalog().item(neutral.id) == withBoth &&
+                            compose.onAllNodesWithText("IPTC metadata imported.").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    compose.onNodeWithText("IPTC metadata imported.").assertIsDisplayed()
+                    assertEquals(withBoth, fixture.catalog().item(neutral.id))
+                    assertEquals(priorItem, fixture.catalog().item(itemId))
+                    assertEquals(priorPhoto, fixture.native())
+                    assertArrayEquals(jpegBytes, fixture.read(jpeg))
                 }
             } finally {
                 folder.deleteRecursively()
@@ -4157,6 +4351,72 @@ class AndroidRegularCatalogRouteTest {
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun classicIptcJpeg(caption: String, credit: String, repeatedCredit: Boolean = false): ByteArray {
+        fun data(write: DataOutputStream.() -> Unit): ByteArray =
+            ByteArrayOutputStream().also { output -> DataOutputStream(output).use(write) }.toByteArray()
+
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val jpeg = try {
+            bitmap.eraseColor(0xff516283.toInt())
+            ByteArrayOutputStream().also {
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it))
+            }.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+
+        val iim = data {
+            fun dataset(record: Int, field: Int, value: ByteArray) {
+                writeByte(0x1c)
+                writeByte(record)
+                writeByte(field)
+                writeShort(value.size)
+                write(value)
+            }
+            dataset(1, 90, byteArrayOf(0x1b, 0x25, 0x47))
+            dataset(2, 5, "Unselected IPTC title".encodeToByteArray())
+            dataset(2, 110, credit.encodeToByteArray())
+            if (repeatedCredit) dataset(2, 110, "Other credit".encodeToByteArray())
+            dataset(2, 120, caption.encodeToByteArray())
+        }
+        val photoshop = data {
+            fun resource(id: Int, name: String, value: ByteArray) {
+                writeBytes("8BIM")
+                writeShort(id)
+                writeByte(name.length)
+                writeBytes(name)
+                if (name.length % 2 == 0) writeByte(0)
+                writeInt(value.size)
+                write(value)
+                if (value.size % 2 == 1) writeByte(0)
+            }
+            writeBytes("Photoshop 3.0\u0000")
+            resource(0x0fab, "", byteArrayOf(0x1c, 0x01, 0x02))
+            resource(0x0404, "IPTC", iim)
+        }
+        val xmp = ("http://ns.adobe.com/xap/1.0/\u0000" + """
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                xmlns:p="http://ns.adobe.com/photoshop/1.0/">
+                <rdf:Description rdf:about="" p:Credit="Different embedded XMP credit"/>
+            </rdf:RDF>
+        """.trimIndent()).encodeToByteArray()
+
+        return data {
+            fun segment(marker: Int, value: ByteArray) {
+                writeShort(marker)
+                writeShort(value.size + 2)
+                write(value)
+            }
+            val initialOffset = if (jpeg[2] == 0xff.toByte() && jpeg[3] == 0xe0.toByte()) {
+                4 + ((jpeg[4].toInt() and 255) shl 8) + (jpeg[5].toInt() and 255)
+            } else 2
+            write(jpeg, 0, initialOffset)
+            segment(0xffe1, xmp)
+            segment(0xffed, photoshop)
+            write(jpeg, initialOffset, jpeg.size - initialOffset)
+        }
+    }
 
     private fun png(depth: Int, seed: Int, stored: Boolean = false): ByteArray {
         val compressed = ByteArrayOutputStream()

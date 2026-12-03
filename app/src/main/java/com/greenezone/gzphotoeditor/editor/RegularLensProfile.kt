@@ -69,5 +69,5 @@ internal fun RegularPrecisionFormat.supportsLensCalibration(): Boolean = when (t
     RegularPrecisionFormat.CANON_400D_CR2,
     RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
     RegularPrecisionFormat.REC2020_PQ_PNG16, RegularPrecisionFormat.CANON_30D_CR2,
-    RegularPrecisionFormat.CANON_1000D_CR2 -> false
+    RegularPrecisionFormat.CANON_1000D_CR2, RegularPrecisionFormat.CANON_20D_CR2 -> false
 }

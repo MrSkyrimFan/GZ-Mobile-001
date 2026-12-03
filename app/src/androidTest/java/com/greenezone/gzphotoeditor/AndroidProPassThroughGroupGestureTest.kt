@@ -70,9 +70,11 @@ import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
 import com.greenezone.gzphotoeditor.editor.ProMaskPoint
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProMaskStroke
+import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProPaintedEffectMask
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
+import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProSelection
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionKind
@@ -953,6 +955,111 @@ class AndroidProPassThroughGroupGestureTest {
         openEffects()
         tag("pro-effect-instance-${shadow.id}")
         waitText("6 px", substring = true)
+        val beforeSoftness = snapshot(work)
+        val distance = "pro-effects-amount"
+        val staleDistance = requireNotNull(rule.onNodeWithTag(distance).performScrollTo().assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+        val softness = "pro-effects-shadow-softness"
+        val staleSoftness = requireNotNull(rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+        // The instance row scrolls horizontally inside the vertically scrolling Effects deck.
+        val stackHeader = rule.onNodeWithTag("pro-effects-target")
+        stackHeader.performScrollTo().assertIsDisplayed()
+        tag("pro-effect-instance-${invert.id}")
+        rule.onNodeWithTag(softness).assertDoesNotExist()
+        stackHeader.performScrollTo().assertIsDisplayed()
+        tag("pro-effect-instance-${shadow.id}")
+        rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.runOnIdle {
+            staleDistance(15f)
+            staleSoftness(7f)
+        }
+        rule.onNodeWithTag("pro-effects-apply-setting").assertDoesNotExist()
+        assertEquals(6f, rule.onNodeWithTag(distance).performScrollTo().assertIsDisplayed().fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        assertEquals(0f, rule.onNodeWithTag(softness).fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        assertEquals(beforeSoftness, snapshot(work))
+
+        setProgress(softness, 4f)
+        tag("pro-effects-cancel-setting")
+        assertEquals(beforeSoftness, snapshot(work))
+
+        setProgress(softness, 2f)
+        tag("pro-effects-apply-setting")
+        val softShadow = adjusted.copy(groupShadowSoftness = 2)
+        rule.waitUntil(15_000) { effects() == listOf(invert, softShadow) }
+        val softened = snapshot(work)
+        assertEquals(beforeSoftness.document, softened.session.history.undo.last().document)
+        assertEquals(beforeSoftness.session.history.undo.size + 1, softened.session.history.undo.size)
+        assertEquals(beforeSoftness.session.contentRevision + 1L, softened.session.contentRevision)
+        assertEquals(beforeSoftness.session.sourceRevision, softened.session.sourceRevision)
+        val softGroup = softened.document.layerTree?.node(groupId) as ProLayerNode.Group
+        assertEquals(styled, softGroup.copy(effectStack = styled.effectStack))
+        assertEquals(sibling, softened.document.layerTree?.node(sibling.id))
+
+        fun encodedShadow(root: JSONObject): JSONObject = root.getJSONArray("layerTree").getJSONObject(1)
+            .getJSONObject("groupEffectStack").getJSONArray("instances").getJSONObject(1)
+        val softWire = ProStore.encode(softened.document)
+        assertEquals(98, JSONObject(softWire).getInt("version"))
+        assertEquals(2, encodedShadow(JSONObject(softWire)).getInt("shadowSoftness"))
+        assertFalse(encodedShadow(JSONObject(wire)).has("shadowSoftness"))
+        assertEquals(softWire, ProStore.encode(requireNotNull(ProStore.decode(softWire))))
+        assertNull(ProStore.decode(JSONObject(softWire).put("version", 97).toString()))
+        val missingSoftness = JSONObject(softWire)
+        encodedShadow(missingSoftness).remove("shadowSoftness")
+        assertNull(ProStore.decode(missingSoftness.toString()))
+        for (invalid in listOf(0, 17)) {
+            val malformed = JSONObject(softWire)
+            encodedShadow(malformed).put("shadowSoftness", invalid)
+            assertNull(ProStore.decode(malformed.toString()))
+        }
+
+        val budgetSize = ProPixelSize(2048, 2048)
+        val parent = ProLayerNode.Group(UUID.randomUUID().toString(), "Budget parent", listOf(styled))
+        val nestedHard = reordered.document.copy(canvasSize = budgetSize,
+            layerTree = ProLayerTree(listOf(sibling, parent)))
+        val nestedSoft = softened.document.copy(canvasSize = budgetSize,
+            layerTree = ProLayerTree(listOf(sibling, parent.copy(children = listOf(softGroup)))))
+        assertTrue(ProRaster.supportsGroupShadow(budgetSize, 2))
+        assertTrue(ProRaster.supportsGroupComposition(nestedHard, budgetSize))
+        assertFalse(ProRaster.supportsGroupComposition(nestedSoft, budgetSize))
+        assertFalse(ProMath.valid(nestedSoft))
+
+        val softPixels = exportPng(work, outputFolder, chooseFormat = false)
+        // At x=24, a 5x5 box sees 5, 3, 2, 1 and 0 solid rows at these output positions.
+        assertEquals(Color.argb(128, 0, 0, 0), at(softPixels, 24, 30))
+        assertEquals(Color.argb(128, 0, 0, 0), at(pixels, 24, 33))
+        assertEquals(Color.argb(77, 0, 0, 0), at(softPixels, 24, 33))
+        assertEquals(Color.TRANSPARENT, at(pixels, 24, 34))
+        assertEquals(Color.argb(51, 0, 0, 0), at(softPixels, 24, 34))
+        assertEquals(Color.argb(26, 0, 0, 0), at(softPixels, 24, 35))
+        assertEquals(Color.TRANSPARENT, at(softPixels, 24, 36))
+        assertEquals(Color.CYAN, at(softPixels, 15, 15))
+        assertEquals(Color.argb(192, 0, 170, 170), at(softPixels, 29, 22))
+
+        option("Save project")
+        rule.waitUntil(15_000) {
+            val saved = ProStore.loadNamed(work.context, work.name)
+            saved != null && saved.content.document == softened.document &&
+                work.session.value.saveTarget.savedRef == saved.project
+        }
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == softened.document }
+        waitForEditableCanvas()
+        assertArrayEquals(softPixels, exportPng(work, outputFolder, chooseFormat = true))
+        openEffects()
+        tag("pro-effect-instance-${shadow.id}")
+        val softnessInfo = rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+        assertEquals(2f, softnessInfo.current, 0f)
         assertArrayEquals(original, bytes(work.photo))
     }
 
