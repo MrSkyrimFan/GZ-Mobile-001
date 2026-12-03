@@ -310,19 +310,51 @@ class ProNamedSaveTest {
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithText("Photo Pro ▾", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
-            openProject(nameC)
+            val openedCopy = openProject(nameC)
             assertSaveTarget(nameC)
             assertEquals(savedCopy, ProStore.loadNamed(context, nameC)?.project)
 
+            val originalA = requireNotNull(ProStore.loadNamed(context, nameA)).project
+            val replacementTitle = "Replace saved Pro project?"
             openSaveAs()
             saveAs("Red $suffix")
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Replace saved Pro project?").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(replacementTitle).fetchSemanticsNodes().isNotEmpty() }
             click("Replace project")
-            waitForDialogToClose("Save Pro project")
+            val saveErrors = listOf(
+                "Choose a valid project name.",
+                "Add a supported layer before saving.",
+                "The saved project limit is reached.",
+                "This project exceeds the saved edit limit.",
+                "The saved project changed.",
+                "Could not save.",
+                "The work changed. Choose Save again",
+                "Working recovery could not be updated."
+            )
+            try {
+                rule.waitUntil("the confirmed replacement of $nameA by the exact blue document", 15_000) {
+                    val error = saveErrors.firstOrNull {
+                        rule.onAllNodesWithText(it, substring = true).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertNull("Confirming replacement of $nameA showed: $error", error)
+                    val named = ProStore.loadNamed(context, nameA)
+                    named != null && named.project.id == originalA.id && named.content.document == b &&
+                        savedNotice.isDisplayed() &&
+                        rule.onAllNodesWithText(replacementTitle).fetchSemanticsNodes().isEmpty() &&
+                        rule.onAllNodesWithText("Save Pro project").fetchSemanticsNodes().isEmpty()
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                Log.i("GzNamedPro", "Replace $nameA: original=$originalA, " +
+                    "current=${ProStore.loadNamed(context, nameA)?.project}, dialogs=${rule.fixtureDialogText()}")
+                throw timeout
+            }
             assertProject(nameA, b, Color.BLUE)
             val replacement = requireNotNull(ProStore.loadNamed(context, nameA)).project
             rule.waitUntil("the acknowledged replacement target $nameA", 15_000) {
-                recovery.observe(replacement)?.state?.pro?.document == b
+                val active = recovery.observe(replacement)
+                val pro = active?.state?.pro
+                active?.ref?.id == openedCopy.ref.id && pro != null &&
+                    pro.ownerId == openedCopy.state.pro?.ownerId && pro.document == b &&
+                    pro.baselines[pro.saveTarget.workId]?.savedDocument == b
             }
 
             rule.onNodeWithText("Options").performClick()
