@@ -301,7 +301,9 @@ private fun visibleProEffectMaskBaseEdit(
     val pending = interaction.baseEdit.value
     val shown = pending?.takeIf(owns)
     LaunchedEffect(pending, shown) {
-        interaction.baseEdit.value?.let { if (!owns(it)) interaction.baseEdit.value = null }
+        if (pending != null && interaction.baseEdit.value === pending && !owns(pending)) {
+            interaction.baseEdit.value = null
+        }
     }
     return shown
 }
@@ -7532,7 +7534,7 @@ internal fun ProWorkspaceScreenContent(
             if (chrome) {
                 if (hasWork && expanded) {
                     key(section, showLayerProperties, showAdd, showSavedSelections, showSavedColorRanges, showRefinement) {
-                        ProActiveToolDeck(panelHeight) {
+                        ProActiveToolDeck(panelHeight, effectMaskEditor) {
                             if (section == ProSection.LAYERS) ProToolDeckContent {
                                 if (showAdd) {
                                     Text("Add a layer", color = EditorWhite,
@@ -9983,7 +9985,11 @@ private fun ProLayerTopologyActions(
 }
 
 @Composable
-private fun ProActiveToolDeck(panelHeight: Dp, content: @Composable ColumnScope.() -> Unit) {
+private fun ProActiveToolDeck(
+    panelHeight: Dp, scrollOwner: ProEffectMaskEditor?, content: @Composable ColumnScope.() -> Unit
+) {
+    // Replacing the effect stack with a selected mask must start that deck at its own top.
+    val scrollState = key(scrollOwner) { rememberScrollState() }
     Column(Modifier.fillMaxWidth()
         .layout { measurable, constraints ->
             val deckConstraints = if (constraints.hasBoundedHeight) {
@@ -10001,6 +10007,6 @@ private fun ProActiveToolDeck(panelHeight: Dp, content: @Composable ColumnScope.
         }
         .heightIn(max = panelHeight)
         .background(EditorSurface).testTag("pro-active-deck")
-        .verticalScroll(rememberScrollState()).padding(bottom = 6.dp),
+        .verticalScroll(scrollState).padding(bottom = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
 }
