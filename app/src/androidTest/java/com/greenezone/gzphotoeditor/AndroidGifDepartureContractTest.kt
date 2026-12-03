@@ -1386,6 +1386,7 @@ class AndroidGifDepartureContractTest {
         val wire = GifStore.encode(shared)
         assertTrue(wire.startsWith("{\"version\":22,"))
         assertEquals(shared, GifStore.decode(wire))
+        assertNull(GifStore.decode(GifStore.encode(local).replaceFirst("\"version\":9", "\"version\":22")))
         assertNull(GifStore.decode(wire.replaceFirst("\"version\":22", "\"version\":21")))
         val sizedBar = GifTimedCaptions(listOf(GifTimedCaption(
             "00000000-0000-0000-0000-000000000022", "", 0, 20,

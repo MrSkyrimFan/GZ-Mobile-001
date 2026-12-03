@@ -320,7 +320,7 @@ object GifStore {
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
                     values.get("orderedDither") as Boolean, sharedTable = sharedTable)
             } else GifEncodingPalette.DEFAULT
-            if (encodingPalette.sharedGrayscale && version < SHARED_GRAYSCALE_VERSION) return null
+            if ((version == SHARED_GRAYSCALE_VERSION) != encodingPalette.sharedGrayscale) return null
             if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null
             if (version == TIMED_GRAPHIC_VERSION &&
                 captions?.items?.any { it.kind == GifTimedOverlayKind.COLOR_BAR } != true) return null
