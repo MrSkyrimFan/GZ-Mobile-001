@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -661,6 +662,7 @@ class AndroidGifDepartureContractTest {
         originalBytes.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
     }
 
+    @Suppress("DEPRECATION")
     @Test fun verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence() = isolated { context ->
         val red = photo("gz-relink-red.png", Color.RED)
         val blue = photo("gz-relink-blue.png", Color.BLUE)
@@ -792,6 +794,116 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(exactGif, export(recoveredOutput, 2))
         assertArrayEquals(blueBytes, bytes(red))
         assertArrayEquals(blueBytes, bytes(blue))
+        assertArrayEquals(redBytes, bytes(replacement))
+
+        val savedBefore = requireNotNull(GifStore.loadNamed(context, "Verified original"))
+        val partialOwner = requireNotNull(retained.identity).ownerId
+        val surviving = requireNotNull(recovered.photoTrack).frames.first()
+        val partial = recovered.withPhotoTrack(GifPhotoTrack(listOf(surviving)))
+        val rescuedOriginal = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-last-original.png",
+            "image/png") { it.write(redBytes) }
+        fun photoAction(label: String) {
+            rule.onNode(hasText(label, substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+        }
+
+        photoAction("Photos")
+        photoAction("Photo 2")
+        try {
+            // The remaining slot keeps its verified red fingerprint when its locator stops matching.
+            requireNotNull(resolver.openOutputStream(replacement, "wt")).use { it.write(blueBytes) }
+            photoAction("Remove photo")
+            rule.waitUntil(15_000) { current == partial }
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Photo 1 unavailable. Relink its original source.", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val retainedRelink = requireNotNull(rule.onNode(hasText(relink, substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action)
+            option("Open project…")
+            val projects = rule.onNodeWithText("Saved GIF projects", substring = false)
+            rule.waitUntil(15_000) { projects.isDisplayed() }
+            rule.runOnIdle { retainedRelink() }
+            rule.waitForIdle()
+            projects.assertIsDisplayed()
+            assertEquals(2, picker.sourceCodes.size)
+            assertEquals(partial, current)
+            rule.onNode(hasText("Close", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+
+            photoAction(relink)
+            rule.waitUntil(15_000) { picker.sourceCodes.size == 3 }
+            rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.last(), rescuedOriginal)) }
+            val relinkedFrame = surviving.copy(uri = rescuedOriginal.toString())
+            val relinkedPartial = partial.withPhotoTrack(GifPhotoTrack(listOf(relinkedFrame)))
+            rule.waitUntil(15_000) { current == relinkedPartial }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            assertEquals(partialOwner, requireNotNull(retained.identity).ownerId)
+            assertEquals(relinkedPartial, GifStore.decodeRecovery(GifStore.encodeRecovery(relinkedPartial)))
+
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == partial }
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == relinkedPartial }
+
+            rule.onNodeWithTag("workspace-options").performClick()
+            rule.onNodeWithTag("workspace-command-save").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithTag("workspace-command-export").performScrollTo().assertIsNotEnabled()
+            back()
+            assertEquals(0, departures)
+            option("Add photos…")
+            rule.waitUntil(15_000) { picker.photoCodes.size == 1 }
+            rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.single(), listOf(blue)) }
+            rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 2 }
+            val reassembled = current
+            val restoredFrames = requireNotNull(reassembled.photoTrack).frames
+            assertEquals(relinkedFrame, restoredFrames.first())
+            assertEquals(blue.toString(), restoredFrames.last().uri)
+            assertEquals(listOf(230, 350), restoredFrames.map { it.holdMs })
+            assertNotEquals(restoredFrames.first().id, restoredFrames.last().id)
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+
+            val restoredName = "Recovered last photo"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction()).performTextReplacement(restoredName)
+            rule.onNodeWithText("Save", substring = false).performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, restoredName)?.content == reassembled &&
+                    retained.identity?.project?.name == restoredName
+            }
+            val savedRestored = requireNotNull(GifStore.loadNamed(context, restoredName))
+            option("Open project…")
+            rule.onNodeWithText(restoredName, substring = false).performClick()
+            rule.waitUntil(15_000) {
+                current == reassembled && retained.identity?.project == savedRestored.project &&
+                    retained.identity?.ownerId != partialOwner
+            }
+
+            val restoredOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-last-restored.gif",
+                "image/gif") { it.write(sentinel) }
+            val encoded = export(restoredOutput, 3)
+            assertEquals(listOf(23, 35), readGifDelays(encoded))
+            val movie = requireNotNull(Movie.decodeByteArray(encoded, 0, encoded.size))
+            assertEquals(580, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(frame)
+                for ((time, color) in listOf(100 to Color.RED, 400 to Color.BLUE)) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(time)
+                    movie.draw(canvas, 0f, 0f)
+                    assertEquals("Reopened photo at " + time + " ms", color, frame.getPixel(frame.width / 2, frame.height / 2))
+                }
+            } finally { frame.recycle() }
+            assertEquals(savedRestored, GifStore.loadNamed(context, restoredName))
+            assertArrayEquals(redBytes, bytes(rescuedOriginal))
+            assertArrayEquals(blueBytes, bytes(blue))
+            assertArrayEquals(blueBytes, bytes(red))
+        } finally {
+            requireNotNull(resolver.openOutputStream(replacement, "wt")).use { it.write(redBytes) }
+        }
+        assertEquals(savedBefore, GifStore.loadNamed(context, "Verified original"))
         assertArrayEquals(redBytes, bytes(replacement))
     }
 

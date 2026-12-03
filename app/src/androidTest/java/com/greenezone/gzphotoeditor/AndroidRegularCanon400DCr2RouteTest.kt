@@ -1,5 +1,13 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentResolver
+import android.net.Uri
+import android.os.SystemClock
+import android.util.Log
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -10,11 +18,15 @@ import com.greenezone.gzphotoeditor.editor.CanonCr2Sensor
 import com.greenezone.gzphotoeditor.editor.CanonCr2Unsupported
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -126,8 +138,20 @@ class AndroidRegularCanon400DCr2RouteTest {
                 waitForOutput("Saved 3888 × 2592 · 16-bit PNG")
                 witness.assertPng(resolver, png, fixture.storage.cacheDir, anchors)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
-                editor.sendTiff("Display P3", tiff) { assertArrayEquals(sentinel, fixture.read(tiff)) }
-                waitForOutput("Saved 3888 × 2592 · 16-bit TIFF · Display P3")
+                lateinit var tiffPicker: PendingExport
+                editor.sendTiff("Display P3", tiff) {
+                    tiffPicker = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.PICKING, tiffPicker.phase)
+                    assertEquals(reopened.ownerId, tiffPicker.nativeOwnerId)
+                    val request = requireNotNull(PhotoExportRequest.decode(tiffPicker))
+                    assertEquals(RegularPrecisionFormat.CANON_400D_CR2, request.precisionFormat)
+                    assertEquals(identity, request.precision)
+                    assertEquals(reopened.document, request.edits)
+                    assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, request.tiffColorSpace)
+                    assertArrayEquals(sentinel, fixture.read(tiff))
+                }
+                waitForTiffOutput(journal, tiffPicker, resolver, tiff, fixture.storage.cacheDir)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
                 witness.assertTiff(resolver, tiff, anchors)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             }
@@ -169,6 +193,73 @@ class AndroidRegularCanon400DCr2RouteTest {
     private fun waitForOutput(text: String) {
         compose.waitUntil(75_000) {
             compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun waitForTiffOutput(
+        journal: PendingExportJournal,
+        picker: PendingExport,
+        resolver: ContentResolver,
+        destination: Uri,
+        cache: File
+    ) {
+        val saved = "Saved 3888 × 2592 · 16-bit TIFF · Display P3"
+        val failure = "Export failed:"
+        val cannotRestore = "The export destination or recipe could not be restored."
+        val cannotStart = "Could not start the export"
+        val relevant = hasText(saved, substring = true) or hasText("Exporting image…") or
+            hasText(failure, substring = true) or hasText(cannotRestore, substring = true) or
+            hasText(cannotStart, substring = true)
+        val start = SystemClock.elapsedRealtime()
+        var observed = setOf<String>()
+        var lastPhase: String? = null
+        var nextSample = start
+
+        fun snapshot(): String {
+            val record = journal.read(ExportWorkspace.PHOTO)
+            val output = runCatching {
+                requireNotNull(resolver.openAssetFileDescriptor(destination, "r")).use { descriptor ->
+                    val header = ByteArray(4)
+                    val count = descriptor.createInputStream().use { it.read(header) }.coerceAtLeast(0)
+                    "${descriptor.length} bytes, header=${header.copyOf(count).toHexString()}"
+                }
+            }.getOrElse { "unreadable (${it.javaClass.simpleName})" }
+            val staging = cache.listFiles().orEmpty()
+                .filter { it.name.startsWith("gz-image-") && it.extension == "tmp" }
+                .map { it.length() }
+            return "journal=${record?.phase}, samePicker=${record?.id == picker.id}, " +
+                "sameOwner=${record?.nativeOwnerId == picker.nativeOwnerId}, " +
+                "sameRecipe=${record?.recipe == picker.recipe}, " +
+                "sameDestination=${record?.destination == destination.toString()}, " +
+                "destination=$output, stagingBytes=$staging, notices=$observed"
+        }
+
+        try {
+            compose.waitUntil(75_000) {
+                val visible = compose.onAllNodes(relevant).fetchSemanticsNodes().flatMap {
+                    it.config.getOrNull(SemanticsProperties.Text).orEmpty()
+                }.map { it.text }.toSet()
+                observed = observed + visible
+                val now = SystemClock.elapsedRealtime()
+                if (now >= nextSample) {
+                    val phase = runCatching { journal.read(ExportWorkspace.PHOTO)?.phase?.name ?: "cleared" }
+                        .getOrElse { "unreadable (${it.javaClass.simpleName})" }
+                    if (phase != lastPhase) {
+                        Log.i("GzCanon400dTiff", "elapsedMs=${now - start} journal=$phase")
+                        lastPhase = phase
+                    }
+                    nextSample = now + 1_000
+                }
+                if (visible.any { it.contains(saved) }) return@waitUntil true
+                check(visible.none { it.startsWith(failure) || it.startsWith(cannotStart) || it == cannotRestore }) {
+                    "Canon 400D TIFF displayed a terminal error after ${now - start} ms. ${snapshot()}"
+                }
+                false
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            val detail = runCatching { snapshot() }.getOrElse { "unreadable (${it.javaClass.simpleName})" }
+            timeout.addSuppressed(AssertionError("Canon 400D TIFF at 75 seconds: $detail"))
+            throw timeout
         }
     }
 

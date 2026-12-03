@@ -636,6 +636,10 @@ private fun GifMakerRouteContent(
     fun editingAvailable() = !openingProject && saveCapture == null && !departure.pending &&
         mediaPick == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
     val enabled = !exporting && editingAvailable()
+    fun photoDeckAvailable(expectedTool: GifTool) = tool == expectedTool && chromeVisible && toolsExpanded &&
+        editingAvailable() && !gifExport.active && !(gifExport.recoveryOpen && gifExport.request != null) &&
+        !menuExpanded && !toolsMenuOpen && !projectsOpen && !helpOpen && outputPreview == null
+
     val deleteUnavailable = when {
         document.frames.isEmpty() && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
             "No active GIF work to delete."
@@ -868,9 +872,11 @@ private fun GifMakerRouteContent(
     }
 
     fun choosePhotoSource() {
-        if (!enabled || !GifMath.valid(custody.current)) return
-        val uri = custody.current.frames.getOrNull(index) ?: return
-        val frame = custody.current.photoTrack?.frames?.getOrNull(index)
+        if (!enabled || !photoDeckAvailable(GifTool.FRAMES) || timingStart != null || custody.current !== document ||
+            custody.identity.ownerId != displayedPhotoOwner || custody.revision != displayedPhotoRevision ||
+            index != displayedPhotoIndex || !GifMath.validForRecovery(document)) return
+        val uri = document.frames.getOrNull(index) ?: return
+        val frame = document.photoTrack?.frames?.getOrNull(index)
         playing = false
         if (frame?.sourceIdentity != null) {
             mediaPick = GifMediaPickRequest(custody.token(), GifMediaPickKind.RELINK_PHOTO, frame.id)
@@ -1342,7 +1348,7 @@ private fun GifMakerRouteContent(
                                 }) { Text("Remove photo", color = Color(0xFFFFA2A2)) }
                             }
                             val selectedFrame = document.photoTrack?.frames?.getOrNull(index)
-                            if (document.frames.size >= 2 && index in document.frames.indices) {
+                            if (index in document.frames.indices) {
                                 TextButton(enabled = enabled, onClick = ::choosePhotoSource,
                                     modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(if (selectedFrame?.sourceIdentity == null) "Verify original photo"
@@ -1468,11 +1474,8 @@ private fun GifMakerRouteContent(
                                 enabled && document.frames.size >= 2, ownerId = captionOwner.ownerId,
                                 playhead = playhead,
                                 canCommit = {
-                                    tool == GifTool.CAPTIONS && chromeVisible && toolsExpanded &&
-                                        editingAvailable() && !gifExport.active &&
-                                        !(gifExport.recoveryOpen && gifExport.request != null) &&
-                                        !menuExpanded && !toolsMenuOpen && !projectsOpen && !helpOpen &&
-                                        outputPreview == null && custody.matches(captionOwner) && custody.current === document
+                                    photoDeckAvailable(GifTool.CAPTIONS) && custody.matches(captionOwner) &&
+                                        custody.current === document
                                 },
                                 onCommit = { next ->
                                     if (custody.matches(captionOwner) && custody.current === document) {
