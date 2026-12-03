@@ -695,11 +695,20 @@ internal fun VideoGifScreenContent(
             return
         }
         val edited = captured.copy(video = updated)
-        if (action == GifSourceFrameAction.REMOVE && captured.timedCaptions != null) {
+        if (captured.timedCaptions != null && (action == GifSourceFrameAction.REMOVE || !original.isGif)) {
             val before = requireNotNull(captured.captionSchedule())
             val after = requireNotNull(edited.captionSchedule())
-            if (!before.preservesSurvivingAppearances(frame, after)) {
-                notice = "Removing this frame would change a timed overlay on a remaining frame."
+            val keepsAppearances = when (action) {
+                GifSourceFrameAction.REMOVE -> before.preservesSurvivingAppearances(frame, after)
+                GifSourceFrameAction.DUPLICATE -> after.preservesSurvivingAppearances(frame + 1, before) &&
+                    before.periodParts(frame).map { it.delay to it.appearance } ==
+                    after.periodParts(frame + 1).map { it.delay to it.appearance }
+            }
+            if (!keepsAppearances) {
+                notice = when (action) {
+                    GifSourceFrameAction.REMOVE -> "Removing this frame would change a timed overlay on a remaining frame."
+                    GifSourceFrameAction.DUPLICATE -> "Duplicating this frame would change a timed overlay's frame appearance."
+                }
                 return
             }
         }

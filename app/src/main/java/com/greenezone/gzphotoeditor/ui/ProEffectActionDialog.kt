@@ -159,9 +159,13 @@ internal fun ProEffectActionDialog(
                                     is ProEffectActionPattern -> {
                                         if (pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
                                         Text(pattern.effects.joinToString(" → ") { effect ->
-                                            effect.kind.label + if (effect.enabled) "" else " (off)"
+                                            effect.label + if (effect.enabled) "" else " (off)"
                                         })
                                         for (effect in pattern.effects) {
+                                            val shadowDistance = effect.shadowDistance
+                                            if (shadowDistance != null) {
+                                                Text("Offset shadow · $shadowDistance px offset · ${effect.shadowSoftness} px softness")
+                                            }
                                             val range = effect.brightnessRange ?: continue
                                             val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
                                             Text("${effect.kind.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")

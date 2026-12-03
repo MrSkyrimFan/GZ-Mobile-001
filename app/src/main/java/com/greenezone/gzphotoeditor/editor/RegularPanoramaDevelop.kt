@@ -38,6 +38,11 @@ internal object RegularPanoramaDevelop {
     fun prepare(
         shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
         featherPixels: Int, checkActive: () -> Unit = {}
+    ): Prepared = prepare(shots, direction, overlapPercent, featherPixels, null, checkActive)
+
+    fun prepare(
+        shots: List<Shot>, direction: RegularPanoramaSource.Direction, overlapPercent: Int,
+        featherPixels: Int, secondPosition: RegularPanoramaSource.Position?, checkActive: () -> Unit = {}
     ): Prepared {
         require(featherPixels in 0..MAX_FEATHER_PIXELS) { "Use a seam feather of 0 to 48 pixels." }
         require(shots.size in 2..RegularPanoramaSource.MAX_INPUTS && overlapPercent in MIN_OVERLAP..MAX_OVERLAP)
@@ -58,14 +63,24 @@ internal object RegularPanoramaDevelop {
         require(shots.sumOf { it.source.identity.byteLength } <= RegularPanoramaSource.MAX_INPUT_BYTES) {
             "These shots exceed the panorama source-byte budget."
         }
-        val rasters = shots.map { shot -> unpack(shot.source, checkActive) }
+        if (secondPosition != null) {
+            require(shots.size == 2) { "Manual panorama placement uses exactly two shots." }
+            require(isGuidedStep(secondPosition, first.width, first.height, direction, overlapPercent)) {
+                "Keep the second shot within the guided overlap and translation bounds."
+            }
+        }
+        val rasters = shots.map { shot -> unpack(shot.source, checkActive, estimateAlignment = secondPosition == null) }
         val positions = ArrayList<RegularPanoramaSource.Position>(shots.size)
         positions += RegularPanoramaSource.Position(0, 0)
-        for (index in 1 until rasters.size) {
-            checkActive()
-            val shift = align(rasters[index - 1], rasters[index], direction, overlapPercent, checkActive)
-            val previous = positions.last()
-            positions += RegularPanoramaSource.Position(previous.x + shift.x, previous.y + shift.y)
+        if (secondPosition != null) {
+            positions += secondPosition
+        } else {
+            for (index in 1 until rasters.size) {
+                checkActive()
+                val shift = align(rasters[index - 1], rasters[index], direction, overlapPercent, checkActive)
+                val previous = positions.last()
+                positions += RegularPanoramaSource.Position(previous.x + shift.x, previous.y + shift.y)
+            }
         }
         val inputs = shots.zip(positions).map { (shot, position) ->
             RegularPanoramaSource.Input(shot.uri, shot.source.identity, position)

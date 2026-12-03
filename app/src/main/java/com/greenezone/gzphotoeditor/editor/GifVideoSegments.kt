@@ -135,7 +135,7 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
 }
 
 internal val GifVideoClip.canDuplicateGifFrame: Boolean
-    get() = isGif && fps == 0 && !reverse && !pingPong
+    get() = (isGif || sourceTimesMs.isNotEmpty()) && fps == 0 && !reverse && !pingPong
 
 /** Duplicate one source-timed visit only when the existing segment wire keeps every delay exact. */
 internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
