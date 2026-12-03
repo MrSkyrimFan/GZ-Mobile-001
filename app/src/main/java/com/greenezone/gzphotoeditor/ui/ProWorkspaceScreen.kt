@@ -2656,15 +2656,15 @@ internal fun ProWorkspaceScreenContent(
         } else notice = "This project cannot store another group mask edit."
     }
 
-    fun copyPhotoRangeToGroup(group: ProLayerNode.Group, photo: ProLayer) {
-        if (section != ProSection.MASK || activeGroup !== group || groupMaskCopy.request != null ||
+    fun copyPhotoRangeToGroup(group: ProLayerNode.Group, photo: ProLayer, ownsControls: () -> Boolean) {
+        if (!ownsControls() || groupMaskCopy.request != null ||
             groupMaskPainting || groupMaskStroke != null || groupDensityEdit != null) return
         val owner = groupEdit(group.id) ?: return
         val photoId = photo.layerId ?: return
         groupMaskCopy.start(ProGroupMaskPhotoCopy(owner.original, owner.id, photoId,
             ownsTarget = {
-                section == ProSection.MASK && chrome && expanded && !finishedOutput &&
-                    ownsGroupEdit(owner) && groupMaskStroke == null && groupDensityEdit == null && !groupMaskPainting
+                ownsControls() && ownsGroupEdit(owner) &&
+                    groupMaskStroke == null && groupDensityEdit == null && !groupMaskPainting
             },
             applyMask = { mask -> applyGroupEdit(owner) { it.groupMask(owner.id, mask) } }
         ))
@@ -7037,22 +7037,28 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun groupMaskControls(group: ProLayerNode.Group): ProGroupMaskWorkspaceControls {
+    fun groupMaskInForeground(): Boolean =
+        section == ProSection.MASK && ownsDocumentDeck() && !finishedOutput &&
+            !showFile && !showHelp && !showProjects && !showSave && !showExport && !showExportRecovery &&
+            !confirmDelete && pendingSavedDelete == null && pendingReplace == null &&
+            linkedOriginalsRequest == null && addPickerOwner == null
+
+    fun groupMaskControls(group: ProLayerNode.Group, ownsControls: () -> Boolean): ProGroupMaskWorkspaceControls {
         val unlocked = document.layerTree?.canEdit(group.id) == true
         return ProGroupMaskWorkspaceControls(
-            updateMask = { transform -> updateGroupMask(group, transform) },
-            requestPhotoCopy = { photo -> copyPhotoRangeToGroup(group, photo) },
+            updateMask = { transform -> if (ownsControls()) updateGroupMask(group, transform) },
+            requestPhotoCopy = { photo -> copyPhotoRangeToGroup(group, photo, ownsControls) },
             report = { notice = it },
             densityDraft = visibleGroupDensity?.second,
             changeDensity = { density ->
-                groupEdit(group.id)?.let { target ->
-                    if (unlocked && groupMaskStroke == null) groupDensityEdit = target to density
+                if (ownsControls() && unlocked && groupMaskStroke == null) {
+                    groupEdit(group.id)?.let { groupDensityEdit = it to density }
                 }
             },
             finishDensity = {
                 val draft = groupDensityEdit
-                if (draft != null && draft.first.id == group.id &&
-                    draft.first.original === document && ownsDocumentDeck() && ownsGroupEdit(draft.first)) {
+                if (ownsControls() && draft != null && draft.first.id == group.id &&
+                    draft.first.original === document && ownsGroupEdit(draft.first)) {
                     groupDensityEdit = null
                     if (applyGroupEdit(draft.first) { tree ->
                         tree.groupMask(group.id, group.mask?.copy(density = draft.second))
@@ -7062,14 +7068,13 @@ internal fun ProWorkspaceScreenContent(
             painting = groupMaskPainting,
             brush = groupMaskBrush,
             togglePainting = {
-                if (unlocked && group.mask?.enabled == true && group.mask.density > 0 && ownsDocumentDeck()) {
+                if (ownsControls() && unlocked && group.mask?.enabled == true && group.mask.density > 0) {
                     cancelGesture()
                     groupMaskPainting = !groupMaskPainting
                 }
             },
             changeBrush = { brush ->
-                if (unlocked && groupMaskPainting && ownsDocumentDeck() &&
-                    activeGroupId == group.id && latestDocument.layerTree?.node(group.id) === group) {
+                if (ownsControls() && unlocked && groupMaskPainting) {
                     groupMaskStroke = null
                     groupMaskBrush = brush
                 }
@@ -7077,9 +7082,7 @@ internal fun ProWorkspaceScreenContent(
             view = groupMaskView,
             canInspect = groupMaskStroke == null,
             changeView = { view ->
-                if (ownsDocumentDeck() && section == ProSection.MASK && chrome &&
-                    expanded && activeGroupId == group.id && groupMaskStroke == null &&
-                    latestDocument.layerTree?.node(group.id) === group && group.mask?.enabled == true) {
+                if (ownsControls() && groupMaskStroke == null && group.mask?.enabled == true) {
                     groupMaskView = view
                 }
             }
@@ -7973,19 +7976,24 @@ internal fun ProWorkspaceScreenContent(
                             }
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
                                 if (activeGroup != null && section == ProSection.MASK) {
-                                    val positionTarget = ProGroupEdit(document, activeGroup.id, saveTarget.workId, contentRevision)
-                                    val ownsBasePosition = remember(sliderControl, activeGroup.id, ownerId) {
-                                        {
-                                            section == ProSection.MASK && ownsDocumentDeck() && ownsGroupEdit(positionTarget) &&
-                                                !finishedOutput && !groupMaskPainting && groupMaskStroke == null &&
-                                                groupDensityEdit == null && groupMaskCopy.request == null &&
-                                                !showFile && !showHelp && !showProjects && !showSave && !showExport &&
-                                                !showExportRecovery && !confirmDelete && pendingSavedDelete == null &&
-                                                pendingReplace == null && linkedOriginalsRequest == null && addPickerOwner == null
+                                    val foreground = groupMaskInForeground()
+                                    key(activeGroup.id, foreground) {
+                                        val mounted = rememberProDialogMount(activeGroup.id)
+                                        val positionTarget = ProGroupEdit(document, activeGroup.id, saveTarget.workId, contentRevision)
+                                        val ownsControls = {
+                                            mounted.get() && foreground && groupMaskInForeground() &&
+                                                latestDocument.layerTree?.node(activeGroup.id) === activeGroup
                                         }
+                                        val ownsBasePosition = remember(sliderControl, activeGroup.id, ownerId) {
+                                            {
+                                                ownsControls() && ownsGroupEdit(positionTarget) && !groupMaskPainting &&
+                                                    groupMaskStroke == null && groupDensityEdit == null &&
+                                                    groupMaskCopy.request == null
+                                            }
+                                        }
+                                        ProGroupMaskWorkspace(activeGroup, document, artboardSize, available && foreground,
+                                            groupMaskCopy, groupMaskControls(activeGroup, ownsControls), ownsBasePosition)
                                     }
-                                    ProGroupMaskWorkspace(activeGroup, document, artboardSize, available,
-                                        groupMaskCopy, groupMaskControls(activeGroup), ownsBasePosition)
                                 } else if (activeGroup != null && section == ProSection.PIXEL) {
                                     val group = activeGroup
                                     val groupTarget = ProGroupEdit(document, group.id, saveTarget.workId, contentRevision)

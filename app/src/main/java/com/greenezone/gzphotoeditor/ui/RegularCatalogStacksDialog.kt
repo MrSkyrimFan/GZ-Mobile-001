@@ -13,9 +13,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -46,7 +49,8 @@ internal object RegularCatalogStackTags {
     fun top(id: UUID) = "regular-catalog-stack-top-$id"
 }
 
-private data class StackDraft(val prior: RegularCatalog.Stack?, val photos: List<RegularCatalog.Item>)
+private class StackDraft(val prior: RegularCatalog.Stack?, val photos: List<RegularCatalog.Item>)
+private class StackRemoval(val stack: RegularCatalog.Stack)
 
 @Composable
 internal fun RegularCatalogStacksDialog(
@@ -60,36 +64,62 @@ internal fun RegularCatalogStacksDialog(
 ) {
     var expandedId by remember { mutableStateOf<UUID?>(null) }
     var draft by remember { mutableStateOf<StackDraft?>(null) }
-    var removing by remember { mutableStateOf<RegularCatalog.Stack?>(null) }
-    val expanded = expandedId?.let(catalog::stack)
+    var removing by remember { mutableStateOf<StackRemoval?>(null) }
+    var mounted by remember { mutableStateOf(true) }
+    val liveBusy by rememberUpdatedState(busy)
+    DisposableEffect(Unit) { onDispose { mounted = false } }
+    fun canAct() = mounted && !liveBusy
+    val shownExpandedId = expandedId
+    val expanded = shownExpandedId?.let(catalog::stack)
     val stacks = remember(catalog) { catalog.stacks() }
     val available = remember(catalog, expanded?.id) {
         val occupied = stacks.filter { it.id != expanded?.id }.flatMap { it.memberIds }.toHashSet()
         catalog.query().filter { it.id !in occupied }
     }
     draft?.let { current ->
-        RegularCatalogStackEditor(current, busy, onClose = { draft = null }) { change ->
+        fun consumeDraft(): Boolean {
+            if (!canAct() || draft !== current) return false
             draft = null
-            onSave(change)
+            return true
+        }
+        key(current) {
+            RegularCatalogStackEditor(current, busy, onClose = { consumeDraft() }) { change ->
+                if (consumeDraft()) onSave(change)
+            }
         }
         return
     }
-    removing?.let { stack ->
-        AlertDialog(
-            onDismissRequest = { if (!busy) removing = null },
-            title = { Text("Unstack photos?") },
-            text = { Text("“${stack.name}” will be removed. Its photos and edits stay in the catalog.") },
-            confirmButton = {
-                TextButton(enabled = !busy, onClick = {
-                    removing = null
-                    onUnstack(RegularCatalogStackTarget(stack.id, stack.version))
-                }, modifier = Modifier.testTag(RegularCatalogStackTags.CONFIRM_REMOVE)) { Text("Unstack") }
-            },
-            dismissButton = { TextButton(enabled = !busy, onClick = { removing = null }) { Text("Cancel") } }
-        )
+    removing?.let { current ->
+        val stack = current.stack
+        fun consumeRemoval(): Boolean {
+            if (!canAct() || removing !== current) return false
+            removing = null
+            return true
+        }
+        key(current) {
+            AlertDialog(
+                onDismissRequest = { consumeRemoval() },
+                title = { Text("Unstack photos?") },
+                text = { Text("“${stack.name}” will be removed. Its photos and edits stay in the catalog.") },
+                confirmButton = {
+                    TextButton(enabled = !busy, onClick = {
+                        if (consumeRemoval()) onUnstack(RegularCatalogStackTarget(stack.id, stack.version))
+                    }, modifier = Modifier.testTag(RegularCatalogStackTags.CONFIRM_REMOVE)) { Text("Unstack") }
+                },
+                dismissButton = { TextButton(enabled = !busy, onClick = { consumeRemoval() }) { Text("Cancel") } }
+            )
+        }
         return
     }
-    val back = { if (expanded == null) onClose() else expandedId = null }
+    fun ownsStackList() = canAct() && draft == null && removing == null && expandedId == shownExpandedId
+    val back = {
+        if (ownsStackList()) {
+            if (expanded == null) {
+                mounted = false
+                onClose()
+            } else expandedId = null
+        }
+    }
     AlertDialog(
         onDismissRequest = { if (!busy) back() },
         title = { Text(expanded?.name ?: "Photo stacks") },
@@ -109,18 +139,26 @@ internal fun RegularCatalogStacksDialog(
                             StackPhotoAction(
                                 stack.name, "${stack.memberIds.size} photos · Top photo: $top",
                                 RegularCatalogStackTags.stack(stack.id), !busy
-                            ) { expandedId = stack.id }
+                            ) { if (ownsStackList()) expandedId = stack.id }
                         }
                     } else {
                         items(expanded.memberIds, key = { it }) { id ->
                             val photo = requireNotNull(catalog.item(id))
                             StackPhotoAction(photo.metadata.name,
                                 if (id == expanded.memberIds.first()) "Top photo · Open photo" else "Open photo",
-                                RegularCatalogStackTags.member(id), !busy) { onOpen(photo.target()) }
+                                RegularCatalogStackTags.member(id), !busy) {
+                                if (ownsStackList()) {
+                                    mounted = false
+                                    onOpen(photo.target())
+                                }
+                            }
                         }
                         item("unstack") {
-                            TextButton(enabled = !busy, onClick = { removing = expanded },
-                                modifier = Modifier.testTag(RegularCatalogStackTags.REMOVE)) { Text("Unstack…") }
+                            TextButton(
+                                enabled = !busy,
+                                onClick = { if (ownsStackList()) removing = StackRemoval(expanded) },
+                                modifier = Modifier.testTag(RegularCatalogStackTags.REMOVE)
+                            ) { Text("Unstack…") }
                         }
                     }
                 }
@@ -128,7 +166,7 @@ internal fun RegularCatalogStacksDialog(
         },
         confirmButton = {
             TextButton(enabled = !busy && (expanded != null || available.size >= 2),
-                onClick = { draft = StackDraft(expanded, available) },
+                onClick = { if (ownsStackList()) draft = StackDraft(expanded, available) },
                 modifier = Modifier.testTag(if (expanded == null) RegularCatalogStackTags.NEW else RegularCatalogStackTags.EDIT)
             ) { Text(if (expanded == null) "New stack" else "Edit stack") }
         },
@@ -152,7 +190,7 @@ private fun RegularCatalogStackEditor(
         val selected = members.toHashSet()
         members.map(byId::getValue) + draft.photos.filter { it.id !in selected }
     }
-    val canSave = !busy && name.isNotBlank() && members.size >= 2
+    fun canSave() = !busy && name.isNotBlank() && members.size >= 2
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
         title = { Text(if (draft.prior == null) "New photo stack" else "Edit photo stack") },
@@ -191,9 +229,9 @@ private fun RegularCatalogStackEditor(
         },
         confirmButton = {
             TextButton(
-                enabled = canSave,
+                enabled = canSave(),
                 onClick = {
-                    if (canSave) onSave(RegularCatalogStackEdit(
+                    if (canSave()) onSave(RegularCatalogStackEdit(
                         draft.prior?.let { RegularCatalogStackTarget(it.id, it.version) }, name,
                         members.map { byId.getValue(it).target() }
                     ))
