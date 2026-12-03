@@ -3000,14 +3000,14 @@ internal fun ProWorkspaceScreenContent(
         else changeLayer { it.copy(cubicPath = revised) }
     }
 
-    fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String) {
+    fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String, addOutline: Boolean) {
         if (!ownsDocumentDeck() || section != ProSection.STYLE || layer.cubicPath !== path ||
             cubicGesture != null || cubicBooleanDraft?.let(::ownsCubicBoolean) == true) return
         val owner = layerEditOwner(layer) ?: return
         val operation = path.booleanOperation
         val kind = operation?.kind ?: ProCubicBooleanKind.DIFFERENCE
         val keepId = operation?.takeIf { it.kind == ProCubicBooleanKind.DIFFERENCE }?.firstContourId ?: selectedContourId
-        val added = if (path.contours.size == 1) path.newCutoutOutline() ?: return else null
+        val added = if (path.contours.size == 1 || addOutline) path.newCutoutOutline() ?: return else null
         if (path.withBoolean(kind, keepId, added) == null) return
         cubicBooleanDraft = ProCubicBooleanDraft(owner, path, added, keepId, kind)
     }
@@ -8053,7 +8053,9 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         booleanDraft = composedCubicBoolean,
-                                        onBeginBoolean = { beginCubicBoolean(active, vector, it) },
+                                        onBeginBoolean = { contourId, addOutline ->
+                                            beginCubicBoolean(active, vector, contourId, addOutline)
+                                        },
                                         onChooseBoolean = { draft, kind ->
                                             if (ownsCubicBoolean(draft) && draft.kind != kind) {
                                                 cubicBooleanDraft = draft.copy(kind = kind)

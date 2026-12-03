@@ -1004,6 +1004,26 @@ class AndroidProCubicPathGestureTest {
 
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == applied.document }
+        val addBefore = snapshot(work)
+        tag("pro-cubic-difference-add")
+        rule.onNodeWithTag("pro-cubic-boolean-union").assertIsSelected()
+        tag("pro-cubic-difference-cancel")
+        assertEquals(addBefore.session.history, snapshot(work).session.history)
+        assertEquals(addBefore.document, snapshot(work).document)
+        tag("pro-cubic-difference-add")
+        tag("pro-cubic-difference-apply")
+        rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath?.contours?.size == 3 }
+        val addedState = snapshot(work)
+        assertCheckpoint(addBefore, addedState)
+        val addedPath = requireNotNull(addedState.document.layers.last().cubicPath)
+        assertEquals(union.contours, addedPath.contours.take(2))
+        assertEquals(union.booleanOperation, addedPath.booleanOperation)
+        assertTrue(addedPath.contours.last().closed)
+        assertEquals(4, addedPath.contours.last().nodes.size)
+        assertEquals(96, JSONObject(ProStore.encode(addedState.document)).getInt("version"))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+
         fun rectangle(number: Int, left: Int, top: Int, right: Int, bottom: Int): ProCubicContour =
             ProCubicContour(id(number), true, listOf(left to top, right to top, right to bottom, left to bottom)
                 .mapIndexed { index, (x, y) -> ProCubicNode(id(number + index + 1), point(x / EDGE.toDouble(), y / EDGE.toDouble())) })

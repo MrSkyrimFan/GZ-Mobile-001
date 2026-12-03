@@ -103,7 +103,7 @@ internal fun ProCubicPathPanel(
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
     booleanDraft: ProCubicBooleanDraft?,
-    onBeginBoolean: (String) -> Unit,
+    onBeginBoolean: (String, Boolean) -> Unit,
     onChooseBoolean: (ProCubicBooleanDraft, ProCubicBooleanKind) -> Unit,
     onChooseBooleanKeep: (ProCubicBooleanDraft, String) -> Unit,
     onApplyBoolean: (ProCubicBooleanDraft) -> Unit,
@@ -198,6 +198,8 @@ internal fun ProCubicPathPanel(
     val canBeginBoolean = path.contours.all { it.closed } &&
         nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES &&
         (path.contours.size > 1 || (path.style.gradientFill == null && path.style.stroke?.dash == null))
+    val canAddBooleanOutline = canBeginBoolean && path.contours.size in 2 until ProCubicPath.MAX_CONTOURS &&
+        nodeCount + 4 <= ProCubicPath.MAX_BOOLEAN_NODES
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -205,7 +207,7 @@ internal fun ProCubicPathPanel(
         Text(layer.name, color = EditorWhite, fontSize = 13.sp)
         if (canBeginBoolean) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id) },
+                TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id, false) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-open")) {
                     Text(when (path.booleanOperation?.kind) {
                         ProCubicBooleanKind.DIFFERENCE -> "Edit cutout…"
@@ -225,6 +227,12 @@ internal fun ProCubicPathPanel(
                         })
                     }
                 }
+            }
+        }
+        if (canAddBooleanOutline) {
+            TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id, true) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-add")) {
+                Text("Add another outline…")
             }
         }
         TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-edit-nodes"),
