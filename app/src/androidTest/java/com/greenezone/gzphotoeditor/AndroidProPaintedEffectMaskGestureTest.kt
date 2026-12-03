@@ -225,9 +225,11 @@ class AndroidProPaintedEffectMaskGestureTest {
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == disabled.document && canvasPixel(.50f, .50f) == Color.BLACK }
 
-        val disabledName = work.name + " disabled"
+        val disabledName = work.name + " off"
         option("Save project as…")
-        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(disabledName)
+        val saveName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        saveName.performTextReplacement(disabledName)
+        saveName.assertIsDisplayed().assert(hasText(disabledName, substring = false))
         rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         rule.waitUntil(15_000) { ProStore.loadNamed(work.context, disabledName)?.content?.document == disabled.document }
@@ -252,7 +254,7 @@ class AndroidProPaintedEffectMaskGestureTest {
         openExistingMask()
         tag(toggle)
         rule.waitUntil(15_000) { work.document.value == concealed.document && canvasPixel(.50f, .50f) == PRE_THRESHOLD }
-        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false))
         assertArrayEquals(source, bytes(work.photo))
         assertEquals(1, work.pickedPhotos)
         assertEquals(4, work.outputPickers)

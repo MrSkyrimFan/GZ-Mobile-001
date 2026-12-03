@@ -2962,6 +2962,7 @@ class AndroidRegularCatalogRouteTest {
                 } finally {
                     fixture.replace(replacement, originalBytes)
                 }
+            }
         }
     }
 
