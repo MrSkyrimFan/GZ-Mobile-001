@@ -1,6 +1,9 @@
 package com.greenezone.gzphotoeditor
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.Uri
 import android.system.Os
 import android.system.OsConstants
@@ -8,7 +11,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,10 +23,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExport
@@ -186,6 +195,173 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun pngOutputSharpeningSurvivesNamedReopenAndColdRetryWithoutChangingTheSource() {
         verifyPngOutputSharpening(displayP3 = false)
         verifyPngOutputSharpening(displayP3 = true)
+    }
+
+    @Test fun ordinaryPngOutputSharpeningUsesFinalPixelsAndSurvivesColdRetry() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = ordinaryDetailChart()
+        val project = "SDR Detail"
+        fun captureClick(label: String): () -> Boolean = requireNotNull(
+            compose.onNodeWithText(label, substring = false).assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action
+        )
+
+        fun touch(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.png("sdr-detail-original", original)
+            val alias = sameProviderFileAlias(context, source)
+            val plain = fixture.png("sdr-detail-plain", SENTINEL)
+            val sharpened = fixture.png("sdr-detail-sharpened", SENTINEL)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var master: NativeRegularState
+            lateinit var failed: PendingExport
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openOrdinary(source, scrollToCommand = true)
+                val opened = editor.awaitRegular { it.uri == source && it.precision == null }
+                val options = compose.onNode(hasTestTag("workspace-options") and isEnabled())
+                compose.waitUntil(15_000) { options.isDisplayed() }
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                master = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project }
+                assertEquals(opened.document, master.document)
+
+                editor.sendOrdinaryPng(plain, configure = {
+                    touch("Original dimensions  ▾")
+                    touch("Custom dimensions")
+                    compose.onNodeWithTag("export-custom-width").performScrollTo().performTextReplacement("8")
+                    compose.onNodeWithTag("export-custom-height").performScrollTo().performTextReplacement("4")
+                    touch("Black  ▾")
+                    touch("Transparent")
+                    compose.onNodeWithText("Output: 8 × 4 pixels", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Output sharpening · Off", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    val retiredSave = captureClick("Save PNG")
+                    val retiredCancel = captureClick("Cancel")
+                    val retiredSharpening = captureClick("Output sharpening · Off")
+                    touch("PNG · Lossless  ▾")
+                    touch("JPEG · JPG")
+                    compose.runOnIdle {
+                        retiredSave()
+                        retiredCancel()
+                    }
+                    compose.onNodeWithText("Save JPG", substring = false).assertIsDisplayed()
+                    compose.onNodeWithText("Output sharpening · Off", substring = false).assertDoesNotExist()
+                    editor.assertLaunchCounts(dng = 0, ordinary = 1, destination = 0)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                    touch("JPEG · JPG  ▾")
+                    touch("PNG · Lossless")
+                    compose.runOnIdle {
+                        retiredSharpening()
+                        retiredSave()
+                    }
+                    compose.onNodeWithText("Output sharpening · Off", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Output: 8 × 4 pixels", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    editor.assertLaunchCounts(dng = 0, ordinary = 1, destination = 0)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                }) {
+                    val pending = read(journal)
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertFalse(request.sharpenSdrPng)
+                    assertEquals(ExportPixelSize(8, 4), request.settings.customSize)
+                    assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
+                    assertEquals(master.ownerId, pending.nativeOwnerId)
+                    assertArrayEquals(SENTINEL, fixture.read(plain))
+                }
+                editor.waitText("Saved 8 × 4 • Original unchanged", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertOrdinaryDetail(fixture.read(plain), 96, 160)
+
+                editor.sendOrdinaryPng(alias, configure = {
+                    touch("Output sharpening · Off")
+                    compose.onNodeWithText("Output sharpening · On", substring = false).assertIsDisplayed()
+                }) {
+                    val pending = read(journal)
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertTrue(request.sharpenSdrPng)
+                    assertNull(request.precision)
+                    assertEquals(source, request.source)
+                    assertEquals(ExportPixelSize(8, 4), request.settings.customSize)
+                    assertEquals(master.ownerId, pending.nativeOwnerId)
+                    assertEquals(master.document, request.edits)
+                    assertEquals(pending.recipe, request.encode())
+                    assertArrayEquals(original, fixture.read(alias))
+                    val image = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                    val invalid = JSONObject(image.payload).put("sdrPngOutputSharpening", "unknown")
+                    assertNull(PhotoExportRequest.decode(pending.copy(
+                        recipe = image.copy(payload = invalid.toString()).encode()
+                    )))
+                }
+                editor.waitText("Export failed: Export destination cannot overwrite the original.", substring = true)
+                failed = read(journal)
+                assertEquals(PendingExportPhase.RETRY, failed.phase)
+                assertEquals(alias.toString(), failed.destination)
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(original, fixture.read(alias))
+            }, afterRecreate = { editor ->
+                assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
+                editor.waitText("Resume export")
+                editor.retryOrdinaryPng(sharpened) {
+                    val pending = read(journal)
+                    assertNotEquals(failed.id, pending.id)
+                    assertEquals(failed.recipe, pending.recipe)
+                    assertEquals(master.ownerId, pending.nativeOwnerId)
+                    assertArrayEquals(SENTINEL, fixture.read(sharpened))
+                }
+                editor.waitText("Saved 8 × 4 • Original unchanged", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(master.savedRef, saved.project)
+                assertEquals(master.document, saved.content.document)
+            })
+
+            val encoded = fixture.read(sharpened)
+            assertEquals(8, encoded[24].toInt())
+            assertEquals("sRGB", encoded.decodeToString(37, 41))
+            // Independent sRGB transfer of the resized edge and one-eighth of its linear contrast.
+            assertOrdinaryDetail(encoded, 84, 166)
+            assertOrdinaryDetail(fixture.read(plain), 96, 160)
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
+    private fun ordinaryDetailChart(): ByteArray {
+        val image = Bitmap.createBitmap(16, 8, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 0 until image.height) for (x in 0 until image.width) {
+                val gray = if (x < 8) 96 else 160
+                val coverage = if (x < 14) 255 else if (y < 4) 128 else 0
+                image.setPixel(x, y, Color.argb(coverage, gray, gray, gray))
+            }
+            return ByteArrayOutputStream().also {
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }.toByteArray()
+        } finally { image.recycle() }
+    }
+
+    private fun assertOrdinaryDetail(bytes: ByteArray, dark: Int, light: Int) {
+        val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        try {
+            assertEquals(8, image.width)
+            assertEquals(4, image.height)
+            assertEquals(Color.rgb(96, 96, 96), image.getPixel(0, 1))
+            assertEquals(Color.rgb(dark, dark, dark), image.getPixel(3, 1))
+            assertEquals(Color.rgb(light, light, light), image.getPixel(4, 1))
+            assertEquals(Color.rgb(160, 160, 160), image.getPixel(5, 1))
+            for (y in 0 until 4) for (x in 0 until 8) {
+                val alpha = if (x < 7) 255 else if (y < 2) 128 else 0
+                assertEquals("Alpha at $x,$y", alpha, Color.alpha(image.getPixel(x, y)))
+            }
+        } finally { image.recycle() }
     }
 
     private fun verifyPngOutputSharpening(displayP3: Boolean) {

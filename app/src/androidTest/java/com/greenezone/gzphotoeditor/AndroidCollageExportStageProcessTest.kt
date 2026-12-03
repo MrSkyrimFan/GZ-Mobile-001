@@ -24,13 +24,16 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportDestination
 import com.greenezone.gzphotoeditor.editor.CollageExportStages
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.ExportDocumentIdentity
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -40,6 +43,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
@@ -74,11 +78,16 @@ class AndroidCollageExportStageProcessTest {
     }
 
     private fun verifyRetryKeepsTheFrozenRecipe() {
-        val folder = Files.createTempDirectory(target.cacheDir.toPath(), "collage-export-journal-").toFile()
+        val sourceRoot = File(target.filesDir, "collage-package-sources-v1")
+        check(sourceRoot.isDirectory || sourceRoot.mkdirs())
+        val folder = Files.createTempDirectory(sourceRoot.toPath(), "collage-export-journal-").toFile()
         try {
             val store = PendingExportJournal(folder)
+            val originalBytes = png(Color.BLUE)
+            val original = File(folder, "original.png").apply { writeBytes(originalBytes) }
+            val source = FileProvider.getUriForFile(target, target.packageName + ".nativework", original)
             val frozen = PendingImageRecipe(ExportSettings(format = ImageExportFormat.PNG),
-                CollageStore.encode(CollageDocument(listOf(CollagePhoto("content://collage-fixture/red"))))).encode()
+                CollageStore.encode(CollageDocument(listOf(CollagePhoto(source.toString()))))).encode()
             val initial = store.begin(ExportWorkspace.COLLAGE, "image/png", "Collage.png", frozen)
             val claimed = requireNotNull(store.claim(initial, FAILED_PROVIDER))
             val stageStore = CollageExportStages(folder, store)
@@ -107,12 +116,39 @@ class AndroidCollageExportStageProcessTest {
             assertEquals(stage.sha256, retained.sha256)
             assertArrayEquals(expected, retained.file.readBytes())
 
-            val confirmed = requireNotNull(store.claim(retry, Uri.parse("content://collage-fixture/confirmed")))
-            val received = ByteArrayOutputStream()
-            stageStore.publishToDestination(confirmed, retained, { received }, {
-                received.toByteArray().inputStream()
-            }, {})
-            assertArrayEquals(expected, received.toByteArray())
+            // Exercise the actual writer check with no comparable read identity for the picked URI.
+            val alias = source.buildUpon().appendQueryParameter("displayName", "Collage.png").build()
+            assertNotEquals(source, alias)
+            val sourceIdentity = inspectExportDocument(resolver, source)
+            assertNotNull(sourceIdentity.fileKey)
+            assertEquals(sourceIdentity.fileKey, inspectExportDocument(resolver, alias).fileKey)
+            val guarded = CollageExportDestination(
+                ExportDocumentIdentity(alias, alias, null), listOf(sourceIdentity), emptyList()
+            )
+            assertNull(guarded.initialRefusal())
+            val protected = requireNotNull(store.claim(retry, alias))
+            val refused = runCatching { stageStore.publishToDestination(protected, retained, resolver, guarded, {}) }
+                .exceptionOrNull()
+            assertTrue(refused is IOException && refused.message == "Export destination cannot overwrite a source photo.")
+            assertEquals(PendingExportPhase.PREPARING, store.read(ExportWorkspace.COLLAGE)?.phase)
+            assertArrayEquals(originalBytes, original.readBytes())
+            val refusedAttempt = requireNotNull(store.failed(protected))
+            assertEquals(PendingExportPhase.RETRY, refusedAttempt.phase)
+            val safeRetry = store.retry(refusedAttempt)
+            assertEquals(retry.uncertainDestinations, safeRetry.uncertainDestinations)
+            val safeStage = requireNotNull(stageStore.read(safeRetry) {})
+            assertEquals(retained.sha256, safeStage.sha256)
+            assertArrayEquals(expected, safeStage.file.readBytes())
+
+            val output = File(folder, "confirmed.png").apply { writeBytes(ByteArray(expected.size + 64)) }
+            val outputUri = FileProvider.getUriForFile(target, target.packageName + ".nativework", output)
+            val destination = CollageExportDestination(
+                inspectExportDocument(resolver, outputUri), listOf(sourceIdentity), emptyList()
+            )
+            val confirmed = requireNotNull(store.claim(safeRetry, outputUri))
+            stageStore.publishToDestination(confirmed, safeStage, resolver, destination, {})
+            assertArrayEquals(expected, output.readBytes())
+            assertArrayEquals(originalBytes, original.readBytes())
             assertNull(store.read(ExportWorkspace.COLLAGE))
             assertFalse(retained.file.exists())
         } finally {
