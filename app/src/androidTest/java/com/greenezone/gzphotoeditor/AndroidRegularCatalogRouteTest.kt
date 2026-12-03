@@ -2382,6 +2382,173 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun liveCatalogRepairsOnlyVerifiedUnavailableLinksAndRetainsTheOthersAcrossReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val originalBytes = png(8, 24, stored = true)
+            val missingBytes = png(8, 41, stored = true)
+            val linkedBytes = png(8, 71, stored = true)
+            assertEquals(originalBytes.size, linkedBytes.size)
+            assertNotEquals(sha256(originalBytes), sha256(linkedBytes))
+
+            val originalUri = fixture.createMedia(originalBytes)
+            val missingUri = fixture.createMedia(missingBytes)
+            val linkedUri = fixture.createMedia(linkedBytes)
+            val replacement = fixture.createMedia(originalBytes)
+            fun source(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            val originalSource = source(originalUri, originalBytes)
+            val missingSource = source(missingUri, missingBytes)
+            val linkedSource = source(linkedUri, linkedBytes)
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val linkedId = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            val originalRecipe = EditDocument(grade = Grade(exposure = .25f))
+            val copyRecipe = EditDocument(grade = Grade(exposure = -.5f))
+            fun accept(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                val original = accept(initial.importOriginal(originalSource, originalId, UUID.randomUUID(),
+                    "Original with edits", originalRecipe))
+                val copy = accept(original.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Independent copy"))
+                val edited = accept(copy.edit(copyId, 1, UUID.randomUUID(), copyRecipe))
+                val missing = accept(edited.importOriginal(missingSource, UUID.randomUUID(), UUID.randomUUID(), "Unlocated photo"))
+                val linked = accept(missing.importOriginal(linkedSource, linkedId, UUID.randomUUID(), "Available photo"))
+                val collection = accept(linked.createCollection(collectionId, "Portfolio"))
+                accept(collection.setMembership(collectionId, 1, copyId, present = true))
+                    .setMembership(collectionId, 2, linkedId, present = true)
+            }
+            val seed = fixture.catalog().dehydrate()
+            val published = fixture.contextFor(context).filesDir.resolve(RegularCatalogStore.DIRECTORY_NAME)
+                .resolve(RegularCatalogStore.PUBLISHED_FILE_NAME)
+            val catalogBytes = published.readBytes()
+            val expected = seed.copy(sources = seed.sources.map {
+                if (it.id == originalSource.id) it.copy(uri = replacement.toString()) else it
+            })
+            fixture.replace(originalUri, linkedBytes)
+            fixture.removeMedia(missingUri)
+
+            lateinit var dirty: NativeRegularState
+            fun assertMedia(originalAtUri: ByteArray = linkedBytes, picked: ByteArray = originalBytes) {
+                assertArrayEquals(originalAtUri, fixture.read(originalUri))
+                assertArrayEquals(linkedBytes, fixture.read(linkedUri))
+                assertArrayEquals(picked, fixture.read(replacement))
+            }
+            fun assertUnchanged(originalAtUri: ByteArray = linkedBytes, picked: ByteArray = originalBytes) {
+                assertArrayEquals(catalogBytes, published.readBytes())
+                assertEquals(seed, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertMedia(originalAtUri, picked)
+            }
+
+            val pickers = PickerResults(allowCatalogBackup = true)
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                openCatalog()
+                select(linkedId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val opened = awaitNative(fixture) { it.uri == linkedUri }
+                val golden = compose.onNode(hasText("Golden", substring = false) and isEnabled())
+                compose.waitUntil(15_000) { golden.isDisplayed() }
+                golden.assertIsEnabled().performTouchInput { click() }
+                dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
+
+                fun touch(tag: String) {
+                    compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                }
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                touch(Tags.BACKUP)
+                val backupList = compose.onNodeWithTag(CatalogBackupTags.LIST)
+                val apply = compose.onNodeWithTag(CatalogBackupTags.APPLY_REPAIR)
+                fun scan() {
+                    backupList.performScrollToKey(CatalogBackupTags.REPAIR)
+                    touch(CatalogBackupTags.REPAIR)
+                    awaitText("2 original photos need relinking.")
+                    backupList.performScrollToKey(CatalogBackupTags.link(missingSource.id))
+                    compose.onNodeWithTag(CatalogBackupTags.link(missingSource.id)).assertIsDisplayed()
+                    apply.assertIsNotEnabled()
+                }
+                fun chooseOriginal(uri: Uri?) {
+                    val tag = CatalogBackupTags.link(originalSource.id)
+                    backupList.performScrollToKey(tag)
+                    touch(tag)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
+                }
+                fun verifyReplacement() {
+                    chooseOriginal(replacement)
+                    awaitText("Original photo verified.")
+                    awaitText("One replacement verified and ready to apply.")
+                    apply.assertIsEnabled()
+                }
+
+                scan()
+                chooseOriginal(null)
+                apply.assertIsNotEnabled()
+                assertUnchanged()
+                chooseOriginal(linkedUri)
+                awaitText("The selected photo does not match the catalog original.")
+                apply.assertIsNotEnabled()
+                assertUnchanged()
+                verifyReplacement()
+                touch(CatalogBackupTags.CANCEL)
+                assertUnchanged()
+
+                scan()
+                verifyReplacement()
+                fixture.replace(replacement, linkedBytes)
+                touch(CatalogBackupTags.APPLY_REPAIR)
+                awaitText("A selected replacement is missing or has different bytes. Choose the original again.")
+                apply.assertIsNotEnabled()
+                assertUnchanged(picked = linkedBytes)
+
+                fixture.replace(replacement, originalBytes)
+                verifyReplacement()
+                fixture.replace(originalUri, originalBytes)
+                touch(CatalogBackupTags.APPLY_REPAIR)
+                awaitText("The original is available again. Its existing link was kept.")
+                awaitText("One original photo needs relinking.")
+                apply.assertIsNotEnabled()
+                assertUnchanged(originalAtUri = originalBytes)
+
+                fixture.replace(originalUri, linkedBytes)
+                touch(CatalogBackupTags.CANCEL)
+                scan()
+                verifyReplacement()
+                touch(CatalogBackupTags.APPLY_REPAIR)
+                awaitText("Photo link repaired.")
+                awaitText("One original photo needs relinking.")
+                backupList.performScrollToKey(CatalogBackupTags.link(missingSource.id))
+                compose.onNodeWithTag(CatalogBackupTags.link(missingSource.id)).assertIsDisplayed()
+                apply.assertIsNotEnabled()
+                assertEquals(expected, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertMedia()
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                assertEquals(dirty, awaitNative(fixture) { it.ownerId == dirty.ownerId && it.document == dirty.document })
+                openCatalog()
+                select(originalId)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click() }
+                val original = awaitNative(fixture) { it.uri == replacement && it.document == originalRecipe }
+                assertEquals("regular-catalog:${originalSource.id}", original.sourceId)
+
+                openCatalog()
+                select(copyId)
+                panelAction(Tags.OPEN_EDITS)
+                val copy = awaitNative(fixture) { it.ownerId != original.ownerId && it.uri == replacement && it.document == copyRecipe }
+                assertEquals(original.sourceId, copy.sourceId)
+                assertEquals(expected, fixture.catalog().dehydrate())
+                assertMedia()
+            }
+        }
+    }
+
     @Test fun catalogBackupRepairsTheMissingOriginalInTheSameCatalog() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

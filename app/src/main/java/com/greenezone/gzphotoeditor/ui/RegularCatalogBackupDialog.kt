@@ -157,7 +157,10 @@ internal fun RegularCatalogBackupDialog(
                     }
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {
-                    status = "The selected photo does not match the backup source."
+                    if (mounted && review === request.review) {
+                        status = if (request.review.repair) "The selected photo does not match the catalog original."
+                            else "The selected photo does not match the backup source."
+                    }
                 } finally { preparing = false }
             }
         }

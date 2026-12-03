@@ -81,25 +81,28 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     suspend fun prepareLiveRepair(current: RegularCatalog, links: List<Link>): RegularCatalog = io { check ->
         val sourceIds = links.mapTo(HashSet()) { it.source.id }
         if (links.isEmpty() || sourceIds.size != links.size) throw RegularCatalogBackup.Conflict()
-        val buffer = ByteArray(BUFFER_BYTES)
-        val bookmarks = persistedReadBookmarks()
         val resolved = links.map { link ->
             check()
             if (!link.picked || current.sourceAsset(link.source.id) != link.source) {
                 throw RegularCatalogBackup.Conflict()
             }
-            val uri = link.uri ?: throw MissingSource(link.source.id)
+            link to (link.uri ?: throw MissingSource(link.source.id))
+        }
+        val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
+            .associate { (link, uri) -> link.source.id to uri.toString() }
+        val repaired = RegularCatalogBackup.merge(current, current, relinks, check)
+
+        val buffer = ByteArray(BUFFER_BYTES)
+        val bookmarks = persistedReadBookmarks()
+        for ((link, replacement) in resolved) {
             val original = Uri.parse(link.source.uri)
-            if (uri != original && hasDurableAccess(original, bookmarks) &&
+            if (replacement != original && hasDurableAccess(original, bookmarks) &&
                 matches(link.source, original, buffer, check)) {
                 throw OriginalAvailable(link.source.id)
             }
-            link to uri
         }
         verifyResolvedLinks(resolved, check)
-        val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
-            .associate { (link, uri) -> link.source.id to uri.toString() }
-        RegularCatalogBackup.merge(current, current, relinks, check)
+        repaired
     }
 
     private fun verifyResolvedLinks(resolved: List<Pair<Link, Uri>>, checkActive: () -> Unit) {
