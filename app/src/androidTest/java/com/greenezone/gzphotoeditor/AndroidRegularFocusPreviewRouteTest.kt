@@ -53,6 +53,8 @@ import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusStack
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
@@ -925,6 +927,49 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertTrue(abs(aligned[0] - srgb(scene(15, 22) * .5f, 65_535)) <= 1)
                     assertNotEquals(after[0], aligned[0])
                     assertEquals(after[1], aligned[1])
+
+                    val alignmentIdentity = requireNotNull(reopenedAlignment.precision)
+                    val packageRecipe = RegularPortablePhotoRecipe(
+                        reopenedAlignment.document, reopenedAlignment.reset, reopenedAlignment.history,
+                        RegularPrecisionFormat.FOCUS_FLOAT, alignmentIdentity.width, alignmentIdentity.height
+                    )
+                    val alignmentPackage = fixture.photoPackage("retained-focus-crop")
+                    val packageOriginal = RegularPortablePhotoFile.Fingerprint(alignmentIdentity.sha256, alignmentIdentity.byteLength)
+                    RegularPortablePhotoFile.create(context, reopenedAlignment.uri, packageRecipe, packageOriginal) {}.use {
+                        it.write(context, alignmentPackage) {}
+                    }
+                    RegularPortablePhotoFile.open(context, alignmentPackage) {}.use { imported ->
+                        assertEquals(packageRecipe, imported.recipe)
+                        val importedBytes = fixture.read(imported.uri)
+                        assertEquals(5, importedBytes[5].toInt())
+                        val restored = RegularFocusSource.open(importedBytes.inputStream(), imported.precision)
+                        val originalRecipe = alignedSource.recipe
+                        assertEquals(originalRecipe.crop, restored.recipe.crop)
+                        assertEquals(originalRecipe.referenceSha256, restored.recipe.referenceSha256)
+                        assertEquals(originalRecipe.manualRegions, restored.recipe.manualRegions)
+                        assertEquals(originalRecipe.inputs.size, restored.recipe.inputs.size)
+                        val restoredInputs = originalRecipe.inputs.zip(restored.recipe.inputs)
+                            .map { (originalInput, restoredInput) -> originalInput.copy(uri = restoredInput.uri) }
+                        assertEquals(restoredInputs, restored.recipe.inputs)
+                        val expectedRow = FloatArray(alignmentIdentity.width * 3)
+                        val actualRow = FloatArray(expectedRow.size)
+                        for (y in 0 until alignmentIdentity.height) {
+                            alignedSource.copyRow(y, expectedRow)
+                            restored.copyRow(y, actualRow)
+                            assertArrayEquals(expectedRow, actualRow, 0f)
+                            for (x in 0 until alignmentIdentity.width) {
+                                val expected = alignedSource.contribution(x, y)
+                                val actual = restored.contribution(x, y)
+                                assertEquals(expected.decision, actual.decision)
+                                assertEquals(expected.source.identity, actual.source.identity)
+                            }
+                        }
+                        val expectedOriginals = mapOf(sha(firstBytes) to firstBytes, sha(secondBytes) to secondBytes)
+                        for (input in restored.recipe.inputs) {
+                            val expectedBytes = requireNotNull(expectedOriginals[input.identity.sha256])
+                            assertArrayEquals(expectedBytes, fixture.read(Uri.parse(input.uri)))
+                        }
+                    }
 
                     openNamed(revisedName)
                     val previousExposure = awaitRegular(fixture.store) { it.savedRef == revised.savedRef && it.uri == revised.uri }
