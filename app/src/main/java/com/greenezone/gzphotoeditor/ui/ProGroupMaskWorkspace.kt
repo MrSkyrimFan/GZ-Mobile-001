@@ -77,7 +77,8 @@ internal fun ProGroupMaskWorkspace(
     artboardSize: Pair<Int, Int>,
     available: Boolean,
     copyState: ProGroupMaskCopyState,
-    controls: ProGroupMaskWorkspaceControls
+    controls: ProGroupMaskWorkspaceControls,
+    ownsBasePosition: () -> Boolean
 ) {
     val context = LocalContext.current
     val unlocked = document.layerTree?.canEdit(group.id) == true
@@ -132,6 +133,7 @@ internal fun ProGroupMaskWorkspace(
             val recipe = document.savedSelections.channels.firstOrNull { it.id == id }?.selection
             if (recipe != null) controls.updateMask { (it ?: newGroupMask()).copy(selection = recipe, pixelBase = null) }
         },
+        ownsBasePosition = ownsBasePosition,
         onSetBasePosition = { expected, left, top ->
             val base = expected.pixelBase
             if (base != null && left in 0..(expected.artboard.width - base.plane.size.width) &&

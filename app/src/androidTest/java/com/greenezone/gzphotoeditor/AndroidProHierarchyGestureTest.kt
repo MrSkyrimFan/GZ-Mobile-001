@@ -921,7 +921,18 @@ class AndroidProHierarchyGestureTest {
 
             openGroupMask()
             val beforeMove = snapshot(work)
-            tapTag("pro-group-mask-base-position")
+            val positionTag = "pro-group-mask-base-position"
+            val oldOpener = requireNotNull(rule.onNodeWithTag(positionTag).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            option("Export image…")
+            val cancelExport = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+            cancelExport.assertIsDisplayed()
+            rule.runOnIdle { oldOpener() }
+            rule.onNodeWithText("Position mask base", substring = false).assertDoesNotExist()
+            cancelExport.performTouchInput { click(center) }
+            rule.runOnIdle { oldOpener() }
+            rule.onNodeWithText("Position mask base", substring = false).assertDoesNotExist()
+            tapTag(positionTag)
             waitText("Position mask base")
             val left = rule.onNodeWithTag("pro-group-mask-base-left")
             val applyPosition = rule.onNodeWithTag("pro-group-mask-base-apply")

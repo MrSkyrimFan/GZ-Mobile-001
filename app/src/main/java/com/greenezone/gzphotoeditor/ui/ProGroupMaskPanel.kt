@@ -46,7 +46,7 @@ import com.greenezone.gzphotoeditor.editor.ProSavedSelections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-private class GroupMaskPositionRequest(val mask: ProGroupMask)
+private class GroupMaskPositionRequest(val mask: ProGroupMask, val ownsForeground: () -> Boolean)
 
 /** Inline group-mask controls. The workspace deck owns vertical scrolling and all writes. */
 @Composable
@@ -62,6 +62,7 @@ internal fun ProGroupMaskPanel(
     enabled: Boolean,
     onCreateRevealed: () -> Unit,
     onApplySelection: (String) -> Unit,
+    ownsBasePosition: () -> Boolean,
     onSetBasePosition: (ProGroupMask, Int, Int) -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onInvert: () -> Unit,
@@ -91,7 +92,9 @@ internal fun ProGroupMaskPanel(
     val channels = savedSelections.channels
     var positionRequest by remember(groupId) { mutableStateOf<GroupMaskPositionRequest?>(null) }
     val liveMask by rememberUpdatedState(current)
-    val canPosition by rememberUpdatedState(available && !painting && !copyingPhotoRange && current?.pixelBase != null)
+    val canPosition by rememberUpdatedState(
+        available && !painting && !copyingPhotoRange && current?.pixelBase != null && ownsBasePosition()
+    )
 
     Column(
         Modifier.fillMaxWidth().testTag("pro-group-mask-panel").padding(horizontal = 12.dp, vertical = 4.dp),
@@ -257,13 +260,19 @@ internal fun ProGroupMaskPanel(
         }
 
         if (current != null) {
-            if (current.pixelBase != null) key(current) {
+            if (current.pixelBase != null) key(current, ownsBasePosition, canPosition) {
                 val mounted = remember { AtomicBoolean(true) }
-                DisposableEffect(mounted) { onDispose { mounted.set(false) } }
+                DisposableEffect(mounted) {
+                    onDispose {
+                        mounted.set(false)
+                        if (positionRequest?.ownsForeground === ownsBasePosition) positionRequest = null
+                    }
+                }
                 TextButton(
                     onClick = {
-                        if (mounted.get() && canPosition && liveMask === current && positionRequest == null) {
-                            positionRequest = GroupMaskPositionRequest(current)
+                        if (mounted.get() && canPosition && liveMask === current && positionRequest == null &&
+                            ownsBasePosition()) {
+                            positionRequest = GroupMaskPositionRequest(current, ownsBasePosition)
                         }
                     },
                     enabled = canPosition,
@@ -292,7 +301,8 @@ internal fun ProGroupMaskPanel(
     }
 
     val positioned = positionRequest
-    if (positioned != null && current === positioned.mask && canPosition) {
+    if (positioned != null && current === positioned.mask && canPosition &&
+        positioned.ownsForeground === ownsBasePosition) {
         key(positioned) {
             DisposableEffect(positioned) {
                 onDispose {
@@ -302,7 +312,8 @@ internal fun ProGroupMaskPanel(
             GroupMaskPositionDialog(positioned.mask, onDismiss = {
                 if (positionRequest === positioned) positionRequest = null
             }) { left, top ->
-                if (positionRequest === positioned && liveMask === positioned.mask && canPosition) {
+                if (positionRequest === positioned && liveMask === positioned.mask && canPosition &&
+                    positioned.ownsForeground()) {
                     positionRequest = null
                     onSetBasePosition(positioned.mask, left, top)
                 }

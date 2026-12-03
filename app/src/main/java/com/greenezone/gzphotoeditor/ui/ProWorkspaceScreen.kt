@@ -7711,8 +7711,19 @@ internal fun ProWorkspaceScreenContent(
                             }
                             if (active == null && section != ProSection.LAYERS && section != ProSection.CANVAS) {
                                 if (activeGroup != null && section == ProSection.MASK) {
+                                    val positionTarget = ProGroupEdit(document, activeGroup.id, saveTarget.workId, contentRevision)
+                                    val ownsBasePosition = remember(sliderControl, activeGroup.id, ownerId) {
+                                        {
+                                            section == ProSection.MASK && ownsDocumentDeck() && ownsGroupEdit(positionTarget) &&
+                                                !finishedOutput && !groupMaskPainting && groupMaskStroke == null &&
+                                                groupDensityEdit == null && groupMaskCopy.request == null &&
+                                                !showFile && !showHelp && !showProjects && !showSave && !showExport &&
+                                                !showExportRecovery && !confirmDelete && pendingSavedDelete == null &&
+                                                pendingReplace == null && linkedOriginalsRequest == null && addPickerOwner == null
+                                        }
+                                    }
                                     ProGroupMaskWorkspace(activeGroup, document, artboardSize, available,
-                                        groupMaskCopy, groupMaskControls(activeGroup))
+                                        groupMaskCopy, groupMaskControls(activeGroup), ownsBasePosition)
                                 } else if (activeGroup != null && section == ProSection.PIXEL) {
                                     val group = activeGroup
                                     val groupTarget = ProGroupEdit(document, group.id, saveTarget.workId, contentRevision)
