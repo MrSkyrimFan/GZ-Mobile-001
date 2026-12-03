@@ -50,6 +50,39 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         }
     }
 
+    // Reader-owned video often has long runs of the same color. Keep runs inside the
+    // original cancellation stripes and preserve the first occurrence of every color.
+    private inline fun eachColorRun(
+        bitmap: Bitmap?, argb: IntArray?, height: Int, visit: (Int, Int, Int) -> Unit
+    ) {
+        if (argb == null) {
+            eachPixel(bitmap, null, height) { position, pixel -> visit(position, position + 1, pixel) }
+            return
+        }
+        var position = 0
+        while (position < argb.size) {
+            cancel?.invoke()
+            val stripeEnd = minOf(position + stripe.size, argb.size)
+            var start = position
+            var pixel = argb[position++]
+            while (position < stripeEnd) {
+                val next = argb[position]
+                if (next != pixel) {
+                    visit(start, position, pixel)
+                    start = position
+                    pixel = next
+                }
+                position++
+            }
+            visit(start, stripeEnd, pixel)
+        }
+    }
+
+    private fun writeRun(pixels: ByteArray, start: Int, end: Int, index: Byte) {
+        if (end == start + 1) pixels[start] = index
+        else pixels.fill(index, start, end)
+    }
+
     private fun count(bin: Int): Int = (countAndRed[bin] ushr 32).toInt()
 
     private fun addColor(color: Int, frequency: Int) {
@@ -93,10 +126,11 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             for (i in 0 until exactCount) addColor(colors[(i + 1) and 255], frequencies[i])
             dense = true
         }
-        eachPixel(bitmap, argb, height) { position, pixel ->
+        eachColorRun(bitmap, argb, height) { start, end, pixel ->
+            val length = end - start
             if (pixel ushr 24 < 128) {
                 transparent = true
-                pixels[position] = 0
+                writeRun(pixels, start, end, 0)
                 if (!dense && exactCount == 256) startHistogram()
             } else {
                 val color = pixel and 0xffffff
@@ -115,17 +149,17 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
                             exactCount++
                         }
                         val ordinal = indices[s]
-                        frequencies[ordinal]++
-                        pixels[position] = (ordinal + 1).toByte()
+                        frequencies[ordinal] += length
+                        writeRun(pixels, start, end, (ordinal + 1).toByte())
                     }
                 }
-                if (dense) addColor(color, 1)
+                if (dense) addColor(color, length)
             }
         }
         if (!dense) return
         build(if (transparent) 1 else 0)
-        eachPixel(bitmap, argb, height) { position, pixel ->
-            pixels[position] = if (pixel ushr 24 < 128) 0 else mapping[bin(pixel)]
+        eachColorRun(bitmap, argb, height) { start, end, pixel ->
+            writeRun(pixels, start, end, if (pixel ushr 24 < 128) 0 else mapping[bin(pixel)])
         }
     }
 
