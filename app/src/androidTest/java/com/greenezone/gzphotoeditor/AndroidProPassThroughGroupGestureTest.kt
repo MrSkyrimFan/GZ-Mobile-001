@@ -959,8 +959,12 @@ class AndroidProPassThroughGroupGestureTest {
         val softness = "pro-effects-shadow-softness"
         val staleSoftness = requireNotNull(rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed()
             .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+        // The instance row scrolls horizontally inside the vertically scrolling Effects deck.
+        val stackHeader = rule.onNodeWithTag("pro-effects-target")
+        stackHeader.performScrollTo().assertIsDisplayed()
         tag("pro-effect-instance-${invert.id}")
         rule.onNodeWithTag(softness).assertDoesNotExist()
+        stackHeader.performScrollTo().assertIsDisplayed()
         tag("pro-effect-instance-${shadow.id}")
         rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed().assertIsEnabled()
         rule.runOnIdle { staleSoftness(7f) }
