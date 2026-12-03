@@ -143,6 +143,24 @@ internal fun ProGroupMaskWorkspace(
                 }
             }
         },
+        onSetPosition = { expected, x, y ->
+            val size = expected.artboard
+            val previous = expected.placement
+            if (x in -size.width.toDouble()..size.width.toDouble() &&
+                y in -size.height.toDouble()..size.height.toDouble()) {
+                val nextX = if (x == previous.x * size.width) previous.x else x / size.width
+                val nextY = if (y == previous.y * size.height) previous.y else y / size.height
+                controls.updateMask { current ->
+                    if (current === expected) expected.copy(placement = previous.copy(x = nextX, y = nextY)) else current
+                }
+            }
+        },
+        onToggleLink = { expected ->
+            controls.updateMask { current ->
+                if (current === expected) expected.copy(placement = expected.placement.copy(linked = !expected.placement.linked))
+                else current
+            }
+        },
         onSetEnabled = { enabled -> controls.updateMask { it?.copy(enabled = enabled) } },
         onInvert = { controls.updateMask { it?.copy(inverted = !it.inverted) } },
         onDensityChange = controls.changeDensity,

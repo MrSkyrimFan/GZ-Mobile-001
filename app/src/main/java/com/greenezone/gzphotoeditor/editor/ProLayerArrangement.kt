@@ -53,6 +53,12 @@ internal object ProLayerArrangement {
         if (size.pixelCount > MAX_ARTBOARD_PIXELS || size.edge > ProMath.MAX_EXPORT_EDGE) {
             return "Align and distribute currently support artboards up to 2.5 megapixels."
         }
+        val tree = document.layerTree
+        val siblings = tree?.owningSiblings(selected)
+        if (siblings != null && siblings !== tree?.roots &&
+            siblings.any { it.id in selected && groupMasks(it).isNotEmpty() }) {
+            return "Arrange masked groups at the top level. Select their children to move them independently."
+        }
         if (targets(document, selected) == null) {
             return "Choose visible, unlocked photos, shapes, text or isolated groups that can move together. Release outside clipping first."
         }
@@ -114,28 +120,38 @@ internal object ProLayerArrangement {
         if (shifts.all { it == 0 }) return ProArrangementResult.Unchanged
 
         val nextLayers = document.layers.toMutableList()
+        var nextTree = requireNotNull(document.layerTree)
         for ((position, target) in targets.withIndex()) {
             val delta = shifts[position]
             if (delta == 0) continue
             val distance = delta.toDouble() / if (action.horizontal) size.width else size.height
+            val dx = if (action.horizontal) distance else 0.0
+            val dy = if (action.horizontal) 0.0 else distance
             val expected = measured[position].moved(action, delta)
             if (expected.left < 0 || expected.top < 0 || expected.right > size.width || expected.bottom > size.height) {
                 return cannotPlace()
             }
             for (index in target.indices) {
                 val layer = document.layers[index]
-                val x = layer.x + if (action.horizontal) distance else 0.0
-                val y = layer.y + if (action.horizontal) 0.0 else distance
+                val x = layer.x + dx
+                val y = layer.y + dy
                 if (x !in 0.0..1.0 || y !in 0.0..1.0) return cannotPlace()
                 nextLayers[index] = layer.copy(x = x.toFloat(), y = y.toFloat())
             }
+            for (mask in groupMasks(target.node)) {
+                if (!mask.placement.linked) continue
+                val placement = mask.placement.translated(dx, dy)
+                    ?: return ProArrangementResult.Declined("A linked group mask would exceed its position limits.")
+                nextTree = nextTree.groupMask(mask.groupId, mask.copy(placement = placement))
+                    ?: return ProArrangementResult.Declined("Unlock the linked group mask before arranging this group.")
+            }
         }
-        val moved = document.copy(layers = nextLayers)
+        val moved = document.copy(layers = nextLayers, layerTree = nextTree)
         val confirmed = targets.mapIndexed { position, target ->
             if (shifts[position] == 0) measured[position]
             else {
                 val expected = measured[position].moved(action, shifts[position])
-                // Group masks stay fixed to the artboard. Render the moved contribution before accepting its bounds.
+                // Check the actual moved contribution, including linked and fixed group masks.
                 val found = visibleBounds(moved, target, size, checkActive, render)
                 if (found == null || !found.matches(expected)) return cannotPlace()
                 found
@@ -144,6 +160,11 @@ internal object ProLayerArrangement {
         if (!matchesAction(confirmed, action)) return cannotPlace()
         checkActive()
         return ProArrangementResult.Applied(moved)
+    }
+
+    private fun groupMasks(node: ProLayerNode): List<ProGroupMask> = when (node) {
+        is ProLayerNode.Layer -> emptyList()
+        is ProLayerNode.Group -> listOfNotNull(node.mask) + node.children.flatMap(::groupMasks)
     }
 
     private fun cannotPlace() =
@@ -192,7 +213,9 @@ internal object ProLayerArrangement {
         render: (ProDocument, ProPixelSize, () -> Unit) -> Bitmap
     ): Bounds? {
         checkActive()
-        val subtree = (target.node as? ProLayerNode.Group)?.let { ProLayerTree(listOf(it)) }
+        val subtree = (document.layerTree?.node(target.node.id) as? ProLayerNode.Group)?.let {
+            ProLayerTree(listOf(it))
+        }
         val probe = ProDocument(target.indices.map(document.layers::get), background = ProBackground.TRANSPARENT,
             canvasSize = size, layerTree = subtree)
         val bitmap = render(probe, size, checkActive)

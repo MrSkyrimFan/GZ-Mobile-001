@@ -2715,11 +2715,12 @@ internal fun ProWorkspaceScreenContent(
             notice = "This mask is full. Undo a stroke before painting again."
             return false
         }
+        val sample = mask.pointAt(point.x.toDouble(), point.y.toDouble()) ?: return false
         groupDensityEdit = null
         val brush = groupMaskBrush
         val pressure = input.maskPenPressure?.takeIf { brush.penPressure }?.let { listOf(it) }
         publishGroupMaskStroke(ProGroupMaskStroke(
-            owner, mask, brush, listOf(ProMaskPoint(point.x, point.y)), pressure))
+            owner, mask, brush, listOf(sample), pressure))
         return true
     }
 
@@ -2729,7 +2730,7 @@ internal fun ProWorkspaceScreenContent(
             groupMaskStroke = null
             return
         }
-        val sample = ProMaskPoint(point.x, point.y)
+        val sample = draft.mask.pointAt(point.x.toDouble(), point.y.toDouble()) ?: return
         val pressure = draft.pressureSamples?.let { input.maskPenPressure ?: it.last() }
         if (sample == draft.points.last() && pressure == draft.pressureSamples?.last()) return
         val points = draft.points + sample

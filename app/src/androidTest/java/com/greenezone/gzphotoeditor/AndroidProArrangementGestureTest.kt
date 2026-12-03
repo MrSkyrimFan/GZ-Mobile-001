@@ -24,6 +24,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -49,6 +50,15 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPixelBase
+import com.greenezone.gzphotoeditor.editor.ProImportedPixelMask
+import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
+import com.greenezone.gzphotoeditor.editor.ProMaskPoint
+import com.greenezone.gzphotoeditor.editor.ProMaskStroke
+import com.greenezone.gzphotoeditor.editor.ProOraInterop
+import com.greenezone.gzphotoeditor.editor.ProOraRejected
+import com.greenezone.gzphotoeditor.editor.ProPsdNativeBridge
+import com.greenezone.gzphotoeditor.editor.ProPsdRejected
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
@@ -232,6 +242,210 @@ class AndroidProArrangementGestureTest {
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == masked }
         assertEquals(masked, ProStore.loadNamed(work.context, maskedSourceName)?.content?.document)
+        assertArrayEquals(sourceBytes, bytes(work.photo))
+    }
+
+    @Test fun wholeGroupMaskPlacementPreservesVectorAndImportedAlphaAcrossMountedEdits() = withWork { work, owned ->
+        for (imported in listOf(false, true)) verifyWholeGroupMaskPlacement(work, owned, imported)
+    }
+
+    private fun verifyWholeGroupMaskPlacement(work: Work, owned: MutableList<Uri>, imported: Boolean) {
+        val sourceBytes = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val baseAlpha = if (imported) 190 else 255
+        val maskSamples = ByteArray(32 * 24) { baseAlpha.toByte() }
+        val vector = if (imported) null else ProCompoundSelection(listOf(ProSelectionOperation(
+            ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(72.0 / EDGE, 56.0 / EDGE, 104.0 / EDGE, 80.0 / EDGE)
+        )))
+        val pixelBase = if (imported) ProGroupMaskPixelBase(72, 56,
+            ProImportedPixelMask(ProPixelSize(32, 24), 0, maskSamples)) else null
+        val top = rectangle("Top reference", .125f, .3125f, Color.RED).withNewLayerId()
+        val bottom = rectangle("Bottom reference", .125f, .75f, Color.BLUE).withNewLayerId()
+        val untouched = rectangle("Unrelated", .125f, .53f, Color.YELLOW).withNewLayerId()
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Group photo", x = .6875f, y = .5625f, scale = .5f)
+                .withNewLayerId(), size
+        )
+        val child = rectangle("Group child", .6875f, .625f, Color.MAGENTA).withNewLayerId()
+        val groupId = id()
+        val mask = ProGroupMask(id(), groupId, size, selection = vector, pixelBase = pixelBase, density = 192,
+            coverage = ProMaskCoverage(listOf(ProMaskStroke(
+                listOf(ProMaskPoint(84.5f / EDGE, 68.5f / EDGE)), 4f / EDGE, 0, hardness = 1f))))
+        fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+        val group = ProLayerNode.Group(groupId, "Editable group", listOf(node(photo), node(child)), mask = mask)
+        val initial = ProDocument(listOf(top, bottom, untouched, photo, child), canvasSize = size,
+            background = ProBackground.TRANSPARENT, layerTree = ProLayerTree(listOf(node(top), node(bottom), node(untouched), group)))
+
+        fun openNamed(expected: ProDocument) {
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+
+        fun groupMask(document: ProDocument = snapshot(work).document): ProGroupMask =
+            requireNotNull((document.layerTree?.node(groupId) as? ProLayerNode.Group)?.mask)
+
+        fun openGroupMask() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Mask")
+        }
+
+        fun arrange(first: String, second: String, action: String, applied: () -> Boolean) {
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag(first)
+            tag(second)
+            tag("pro-arrange-selection")
+            tag(action)
+            rule.waitUntil(15_000) { applied() }
+            tag("pro-arrange-back")
+            tag("pro-group-select-done")
+        }
+
+        assertTrue(ProStore.save(work.context, work.name, initial))
+        openNamed(initial)
+        assertTrue(JSONObject(ProStore.encode(initial)).getInt("version") < 104)
+        val original = exportPng(work, owned, chooseFormat = true)
+        val photoBox = bounds(original, Color.GREEN)
+        assertTrue(photoBox.left < 72 && photoBox.right > 108 && photoBox.top < 48 && photoBox.bottom > 88)
+
+        // Evaluate the base and hard paint dab directly at every output pixel center. The backdrop
+        // pixels come from the unchanged, disjoint references, independently of the Pro mask sampler.
+        fun verifyAlpha(label: String, pixels: IntArray, contentDy: Int, maskDx: Int, maskDy: Int) {
+            val expected = IntArray(EDGE * EDGE) { offset ->
+                val x = offset % EDGE
+                val y = offset / EDGE
+                if (x !in photoBox.left until photoBox.right ||
+                    y - contentDy !in photoBox.top until photoBox.bottom) {
+                    if (x < photoBox.left) Color.alpha(original[offset]) else 0
+                } else {
+                    val localX = x - maskDx
+                    val localY = y - maskDy
+                    val brushX = localX - 84
+                    val brushY = localY - 68
+                    val paint = if (brushX * brushX + brushY * brushY <= 16) 0 else
+                        if (localX in 72 until 104 && localY in 56 until 80) baseAlpha else 0
+                    255 - ((255 - paint) * 192 + 127) / 255
+                }
+            }
+            assertArrayEquals(label, expected, IntArray(pixels.size) { Color.alpha(pixels[it]) })
+            for (position in original.indices) {
+                if (position % EDGE < photoBox.left) assertEquals(label, original[position], pixels[position])
+            }
+        }
+
+        verifyAlpha("Legacy mask", original, 0, 0, 0)
+        openGroupMask()
+        val beforeLink = snapshot(work)
+        tag("pro-group-mask-link")
+        rule.waitUntil(15_000) { groupMask(work.document.value).placement.linked }
+        val linked = snapshot(work)
+        assertCheckpoint(beforeLink, linked)
+        assertEquals(initial.layers, linked.document.layers)
+        assertArrayEquals(original, exportPng(work, owned, chooseFormat = false))
+
+        val linkedDy = bounds(original, Color.RED).top - photoBox.top
+        assertTrue(linkedDy < 0)
+        arrange("pro-layer-0", "pro-group-$groupId", "pro-arrange-top") { work.document.value.layers[3].y < photo.y }
+        val moved = snapshot(work)
+        assertCheckpoint(linked, moved)
+        assertEquals(linkedDy.toDouble() / EDGE, groupMask(moved.document).placement.y, 0.0)
+        assertEquals(initial.layers.take(3), moved.document.layers.take(3))
+        for (index in 3..4) {
+            val prior = initial.layers[index]
+            val shifted = moved.document.layers[index]
+            assertEquals(prior.y + linkedDy.toFloat() / EDGE, shifted.y, 0f)
+            assertEquals(prior, shifted.copy(y = prior.y))
+        }
+        val movedPixels = exportPng(work, owned, chooseFormat = false)
+        verifyAlpha("Linked whole-group move", movedPixels, linkedDy, 0, linkedDy)
+
+        arrange("pro-layer-3", "pro-layer-4", "pro-arrange-top") {
+            work.document.value.layers[4].y < moved.document.layers[4].y
+        }
+        val childMoved = snapshot(work)
+        assertCheckpoint(moved, childMoved)
+        assertEquals(moved.document.layers.dropLast(1), childMoved.document.layers.dropLast(1))
+        assertEquals(groupMask(moved.document), groupMask(childMoved.document))
+        val childPixels = exportPng(work, owned, chooseFormat = false)
+        verifyAlpha("Child-only move", childPixels, linkedDy, 0, linkedDy)
+        assertTrue("A child moved in the decoded image", !movedPixels.contentEquals(childPixels))
+
+        openGroupMask()
+        tag("pro-group-mask-link")
+        rule.waitUntil(15_000) { !groupMask(work.document.value).placement.linked }
+        val unlinked = snapshot(work)
+        assertCheckpoint(childMoved, unlinked)
+        assertEquals(childMoved.document.layers, unlinked.document.layers)
+        assertArrayEquals(childPixels, exportPng(work, owned, chooseFormat = false))
+
+        val fixedDy = bounds(original, Color.BLUE).bottom - photoBox.bottom
+        assertTrue(fixedDy > linkedDy)
+        arrange("pro-layer-1", "pro-group-$groupId", "pro-arrange-bottom") {
+            work.document.value.layers[3].y > unlinked.document.layers[3].y
+        }
+        val fixed = snapshot(work)
+        assertCheckpoint(unlinked, fixed)
+        assertEquals(groupMask(unlinked.document), groupMask(fixed.document))
+        verifyAlpha("Fixed mask after whole-group move", exportPng(work, owned, chooseFormat = false),
+            fixedDy, 0, linkedDy)
+
+        openGroupMask()
+        fun stagePosition() {
+            tag("pro-group-mask-position")
+            rule.onNodeWithTag("pro-group-mask-position-left").performTextReplacement("4")
+            rule.onNodeWithTag("pro-group-mask-position-top").performTextReplacement("-4")
+        }
+        val beforeCancel = snapshot(work)
+        stagePosition()
+        val apply = rule.onNodeWithTag("pro-group-mask-position-apply").assertIsEnabled()
+        val staleApply = requireNotNull(apply.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tapText("Cancel")
+        rule.runOnIdle { staleApply() }
+        assertEquals(beforeCancel, snapshot(work))
+
+        stagePosition()
+        rule.onNodeWithTag("pro-group-mask-position-apply").assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { groupMask(work.document.value).placement.x == 4.0 / EDGE }
+        val positioned = snapshot(work)
+        assertCheckpoint(fixed, positioned)
+        assertEquals(fixed.document.layers, positioned.document.layers)
+        assertEquals(mask, groupMask(positioned.document).copy(placement = mask.placement))
+        if (imported) assertArrayEquals(maskSamples, groupMask(positioned.document).pixelBase?.plane?.copySamples())
+
+        val positionedPixels = exportPng(work, owned, chooseFormat = false)
+        verifyAlpha("Independently positioned whole mask", positionedPixels, fixedDy, 4, -4)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == fixed.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == positioned.document }
+
+        val ora = assertThrows(ProOraRejected::class.java) {
+            ProOraInterop.prepareExport(work.context, positioned.document, work.name)
+        }
+        assertTrue(ora.message.orEmpty().contains("linked or positioned group mask"))
+        val psd = assertThrows(ProPsdRejected::class.java) {
+            ProPsdNativeBridge.prepareExport(work.context, positioned.document, work.name)
+        }
+        assertTrue(psd.message.orEmpty().contains("linked or positioned group mask"))
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(positioned.document, saved.content.document)
+        assertEquals(104, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        openNamed(saved.content.document)
+        assertArrayEquals(positionedPixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(sourceBytes, bytes(work.photo))
     }
 

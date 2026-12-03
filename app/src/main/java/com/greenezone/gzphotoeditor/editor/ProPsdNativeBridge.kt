@@ -95,6 +95,8 @@ internal object ProPsdNativeBridge {
                         (node.opacity == 1f && node.mask == null),
                         "PSD group ${node.name} needs full opacity and no mask for Pass Through compositing.")
                     node.mask?.let {
+                        requirePsd(it.placement.isDefault,
+                            "PSD cannot keep a linked or positioned group mask on ${node.name}. Save native work or export PNG.")
                         val remaining = ProImportedPixelMask.MAX_DOCUMENT_SAMPLES - maskSamples
                         val mask = exportFolderMask(node.name, it, canvas, remaining, checkActive)
                         maskSamples += mask.size.pixelCount
