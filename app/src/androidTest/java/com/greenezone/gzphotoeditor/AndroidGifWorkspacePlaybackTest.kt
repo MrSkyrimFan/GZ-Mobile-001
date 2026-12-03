@@ -125,6 +125,7 @@ class AndroidGifWorkspacePlaybackTest {
         }
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-reverse-output.gif", "image/gif") {}
         try {
+            val sourceBytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
             val original = VideoGifSource.document(context, uri)
             assertEquals(3, GifVideoMath.frameCount(original.video!!))
             var latest = original
@@ -146,6 +147,47 @@ class AndroidGifWorkspacePlaybackTest {
             rule.runOnIdle { assertFalse(latest.video!!.reverse) }
             rule.onNodeWithContentDescription("Redo").performClick()
             rule.runOnIdle { assertTrue(latest.video!!.reverse) }
+
+            rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
+            fun editFrame(index: Int, label: String) {
+                val scrub = rule.onNodeWithContentDescription("Scrub GIF frames")
+                    .performScrollTo().assertIsEnabled()
+                val offset = index.toFloat()
+                if (scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current != offset) {
+                    scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(offset)) }
+                }
+                waitFrame(index + 1)
+                val action = hasText(label, substring = false) and isEnabled()
+                rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().size == 1 }
+                assertEquals(offset,
+                    scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+                rule.onNode(action).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+            }
+
+            val reversed = rule.runOnIdle { latest }
+            assertEquals(listOf(700L, 350L, 0L), requireNotNull(reversed.video).schedule.times)
+            editFrame(0, "Duplicate frame")
+            val fourTimes = listOf(700L, 700L, 350L, 0L)
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == fourTimes } }
+            val duplicated = rule.runOnIdle { latest }
+            val duplicatedClip = requireNotNull(duplicated.video)
+            val duplicateSegments = requireNotNull(duplicatedClip.segments).items
+            val duplicateVisits = requireNotNull(duplicatedClip.schedule.segments)
+            assertEquals(duplicateSegments[2].id, duplicateVisits[0])
+            assertEquals(duplicateSegments[1].id, duplicateVisits[1])
+            assertEquals(List(4) { 350 }, duplicatedClip.schedule.delays)
+            waitFrame(2)
+            editFrame(2, "Remove frame")
+            val editedTimes = listOf(700L, 700L, 0L)
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == editedTimes } }
+            val edited = rule.runOnIdle { latest }
+            assertTrue(requireNotNull(edited.video).reverse)
+            assertEquals(List(3) { 350 }, requireNotNull(edited.video).schedule.delays)
+            assertEquals(edited, GifStore.decode(GifStore.encode(edited)))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(duplicated, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(edited, rule.runOnIdle { latest })
 
             rule.onNodeWithText("Looks").performScrollTo().performClick()
             rule.onNodeWithText("B&W").performScrollTo().performClick()
@@ -174,6 +216,19 @@ class AndroidGifWorkspacePlaybackTest {
             assertTrue(movie.duration() > 0)
             assertEquals(3, GifVideoMath.frameCount(
                 requireNotNull(VideoGifSource.document(context, destination).video)))
+            val sample = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = android.graphics.Canvas(sample)
+                val displayed = List(3) { index ->
+                    sample.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(index * 350 + 175)
+                    movie.draw(canvas, 0f, 0f)
+                    sample.getPixel(2, 2)
+                }
+                assertEquals(displayed[0], displayed[1])
+                assertTrue(Color.red(displayed[2]) - Color.red(displayed[0]) > 20)
+            } finally { sample.recycle() }
+            assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
             // Reopen the bytes written by the actual Save GIF action.
             rule.onNodeWithText("Edit saved GIF").performClick()
             rule.onNodeWithText("Discard", substring = false).performClick()
