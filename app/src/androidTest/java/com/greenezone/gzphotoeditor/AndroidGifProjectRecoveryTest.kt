@@ -250,8 +250,10 @@ class AndroidGifProjectRecoveryTest {
                     heldPhoto.set(sourceUri("red.png"))
                     try {
                         tapVisible("Photo 1")
-                        assertTrue("The next photo did not reach the provider.",
-                            heldReadStarted.await(15, TimeUnit.SECONDS))
+                        // Drive recomposition after the click while waiting for the provider on its IO thread.
+                        rule.waitUntil("The next photo reaches the held provider", 15_000) {
+                            heldReadStarted.count == 0L
+                        }
                         tapVisible("Timing")
                         waitText("Photo 1 hold: 270 ms")
                         rule.onNodeWithText("Photo 1 hold: 270 ms").performScrollTo().assertIsDisplayed()

@@ -862,6 +862,12 @@ internal fun ProWorkspaceScreenContent(
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
+    val exportPixelBudget = remember(context) {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        GeometryMath.safeExportPixels(manager.memoryClass)
+    }
+    val intendedExportSize = ProMath.intendedCanvasSize(document)
+    val safeExportSize = intendedExportSize.within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget)
     val scope = rememberCoroutineScope()
     var selected by remember {
         mutableIntStateOf(session.selectedLayer.coerceIn(
@@ -4102,7 +4108,7 @@ internal fun ProWorkspaceScreenContent(
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
                 val mode = if (action?.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                 update(dialog.copy(selection = entry.id, error = null, mode = mode, preflight = action?.let {
-                    ProEffectActions.preflight(target.document, target.ids, it, mode)
+                    ProEffectActions.preflight(target.document, target.ids, it, mode, safeExportSize)
                 }))
             }
             is ProEffectActionEvent.SetMode -> {
@@ -4110,7 +4116,7 @@ internal fun ProWorkspaceScreenContent(
                 if (entry.action.pattern !is ProEffectActionPattern || event.mode == dialog.mode ||
                     dialog.saveDraft != null || dialog.removal != null) return
                 update(dialog.copy(mode = event.mode, error = null,
-                    preflight = ProEffectActions.preflight(target.document, target.ids, entry.action, event.mode)))
+                    preflight = ProEffectActions.preflight(target.document, target.ids, entry.action, event.mode, safeExportSize)))
             }
             is ProEffectActionEvent.StartSave -> {
                 val capture = (dialog.capture as? ProActionCapture.Ready)?.pattern
@@ -4131,7 +4137,7 @@ internal fun ProWorkspaceScreenContent(
                         .sortedBy { ProEffectAction.nameKey(it.name) }
                     val mode = if (action.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                     dialog.copy(entries = entries, selection = action.id, saveDraft = null, error = null, mode = mode,
-                        preflight = ProEffectActions.preflight(target.document, target.ids, action, mode))
+                        preflight = ProEffectActions.preflight(target.document, target.ids, action, mode, safeExportSize))
                 }
             }
             is ProEffectActionEvent.StartRemove -> {
@@ -5214,12 +5220,6 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    val exportPixelBudget = remember(context) {
-        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        GeometryMath.safeExportPixels(manager.memoryClass)
-    }
-    val intendedExportSize = ProMath.intendedCanvasSize(document)
-    val safeExportSize = intendedExportSize.within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget)
     var exportOutputSize by remember(document, safeExportSize) { mutableStateOf<ProPixelSize?>(null) }
     LaunchedEffect(showExport, document, safeExportSize) {
         if (showExport && document.linkedFinishes.isNotEmpty()) {
