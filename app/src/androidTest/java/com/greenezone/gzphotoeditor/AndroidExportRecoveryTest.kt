@@ -36,6 +36,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import org.junit.Assert.assertArrayEquals
@@ -45,6 +46,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.performTextInput
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportDestination
 import com.greenezone.gzphotoeditor.editor.CollageExportStages
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
@@ -269,8 +271,11 @@ class AndroidExportRecoveryTest {
             writeSource(source, solid(Color.RED))
             val alias = source.buildUpon().appendQueryParameter("fixture-alias", "same-file").build()
             assertArrayEquals(read(source), read(alias))
-            assertTrue(stages.destinationMatchesSource(resolver, alias, listOf(source)))
-            assertTrue(!stages.destinationMatchesSource(resolver, destination, listOf(source)))
+            val protected = listOf(inspectExportDocument(resolver, source))
+            val aliasTarget = CollageExportDestination(inspectExportDocument(resolver, alias), protected, emptyList())
+            val distinctTarget = CollageExportDestination(inspectExportDocument(resolver, destination), protected, emptyList())
+            assertEquals("Export destination cannot overwrite a source photo.", aliasTarget.initialRefusal())
+            assertNull(distinctTarget.initialRefusal())
             resolver.openOutputStream(destination)!!.use { it.write(SENTINEL) }
             val saved = CollageDocument(
                 photos = listOf(CollagePhoto(source.toString(), id = "retained-stage-tile")),
@@ -299,10 +304,11 @@ class AndroidExportRecoveryTest {
                 picker.deliver(Activity.RESULT_OK, Uri.parse("content://gz.fixture.absent.documents/reject-write"))
             }
             rule.waitUntil(30_000) {
-                journal.read(ExportWorkspace.COLLAGE)?.phase == PendingExportPhase.DESTINATION_UNCERTAIN &&
+                journal.read(ExportWorkspace.COLLAGE)?.phase == PendingExportPhase.RETRY &&
                     rule.onAllNodesWithText("Resume export").fetchSemanticsNodes().isNotEmpty()
             }
             val failed = requireNotNull(journal.read(ExportWorkspace.COLLAGE))
+            assertTrue(failed.uncertainDestinations.isEmpty())
             val stage = requireNotNull(stages.read(failed) {})
             val expectedBytes = stage.file.readBytes()
             for (unconfirmed in listOf(null, expectedBytes.copyOf(expectedBytes.size - 1),
