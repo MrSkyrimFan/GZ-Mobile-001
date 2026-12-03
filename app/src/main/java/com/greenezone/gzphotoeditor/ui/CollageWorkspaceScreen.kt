@@ -1222,7 +1222,8 @@ internal fun CollageWorkspaceScreenContent(
 
     fun removeSelectedTile(action: MountedCollageTileAction) {
         val target = action.target
-        if (busy() || !action.mounted || mediaToken != null || !canUseSelectedTileActions(target) || cancelLayout()) return
+        if (busy() || !action.mounted || target.addPhotosToken != null || mediaToken != null ||
+            !canUseSelectedTileActions(target) || cancelLayout()) return
         val current = latestDocument
         val next = current.copy(photos = current.photos.filterNot { it.id == target.entry.tile.id })
         commit(next)
@@ -2542,7 +2543,10 @@ private fun CollageControls(
                 item { DockChip("Replace", false, enabled, onReplace) }
                 item { DockChip("Move left", false, enabled && selected > 0, onLeft) }
                 item { DockChip("Move right", false, enabled && selected < document.photos.lastIndex, onRight) }
-                item { CollageTileActionChip("Remove", tileTarget, enabled, onRemove) }
+                item {
+                    CollageTileActionChip("Remove", tileTarget,
+                        enabled && tileTarget != null && tileTarget.addPhotosToken == null, onRemove)
+                }
                 if (onRelink != null && !relinkMissing) {
                     item {
                         key(document.photos.getOrNull(selected)) {
