@@ -1643,6 +1643,33 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(Color.GREEN, centerColor())
             touch("Pause")
 
+            touch("Timeline", scroll = true)
+            val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
+            scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(3f)) }
+            waitFrame(4)
+            assertEquals(Color.GREEN, centerColor())
+            touch("Clear frame hold", scroll = true)
+            rule.runOnIdle {
+                assertEquals(listOf(200, 1_500, 120, 1_500), requireNotNull(current.video).schedule.delays)
+            }
+            waitFrame(4)
+            touch("Hold frame +250 ms", scroll = true)
+            rule.runOnIdle {
+                val updated = requireNotNull(current.video)
+                assertEquals(listOf(200, 1_750, 120, 1_750), updated.schedule.delays)
+                assertEquals(listOf(1_620L, 120L, 0L, 120L), updated.schedule.times)
+            }
+            waitFrame(4)
+            repeat(2) {
+                rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            rule.runOnIdle {
+                val restored = requireNotNull(current.video)
+                assertEquals(segments, restored.segments)
+                assertEquals(listOf(200, 3_000, 120, 3_000), restored.schedule.delays)
+            }
+
             touch("Options")
             touch("Export GIF…", scroll = true)
             rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }

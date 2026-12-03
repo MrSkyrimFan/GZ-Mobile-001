@@ -670,8 +670,13 @@ internal fun VideoGifScreenContent(
                     .minWithOrNull(compareBy<Int> { abs(schedule.times[it] - moment) }
                         .thenBy { if (updated.isReturnVisit(it) == wasReturning) 0 else 1 })
             }
-            holdAction || held ->
-                schedule.times.indices.firstOrNull { schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment }
+            holdAction || held -> {
+                val wasReturning = original.isReturnVisit(expectedFrame)
+                val visits = schedule.times.indices.asSequence().filter {
+                    schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment
+                }
+                visits.firstOrNull { updated.isReturnVisit(it) == wasReturning } ?: visits.firstOrNull()
+            }
             else -> null
         }
         val nextFrame = frame ?: selected?.let { schedule.segments?.indexOf(it) }?.takeIf { it >= 0 } ?: 0
