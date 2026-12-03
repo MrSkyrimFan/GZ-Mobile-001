@@ -54,7 +54,8 @@ data class ProPaintedEffectMask(
     val placementId: String,
     val source: ProMaskSourceRef,
     val coverage: ProMaskCoverage = ProMaskCoverage(),
-    val refinedRange: ProEffectMaskRange? = null
+    val refinedRange: ProEffectMaskRange? = null,
+    val enabled: Boolean = true
 ) {
     init {
         require(ProMath.validId(id) && ProMath.validId(effectId) && ProMath.validId(layerId))
@@ -220,6 +221,10 @@ internal class ProEffectImageMaskTiles(
         if (owner != stack.owner) return false
         val mask = masks[effectId]?.paintedMask ?: return false
         if (mask.id != maskId || mask.effectId != effectId) return false
+        if (!mask.enabled) {
+            coverage.fill(255, toIndex = tile.width * tile.height)
+            return true
+        }
         val sampler = samplers.getOrPut(maskId) {
             ProEffectMaskCoverageSampler(mask, checkActive, fixedGrid)
         }

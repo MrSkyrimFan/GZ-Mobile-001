@@ -56,6 +56,7 @@ internal fun ProEffectMaskPanel(
     view: ProEditableMaskView,
     inspectionReady: Boolean,
     enabled: Boolean,
+    maskEnabled: Boolean,
     hasRefinedRange: Boolean,
     canCopyRange: Boolean,
     copyingRange: Boolean,
@@ -63,6 +64,7 @@ internal fun ProEffectMaskPanel(
     onView: (ProEditableMaskView) -> Unit,
     onBrush: (ProEditableMaskBrush) -> Unit,
     onClose: () -> Unit,
+    onSetMaskEnabled: (Boolean) -> Unit,
     onRemove: () -> Unit
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-effect-mask-panel")) {
@@ -71,6 +73,10 @@ internal fun ProEffectMaskPanel(
         FlowRow(Modifier.fillMaxWidth()) {
             TextButton(onClick = onClose, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-back")) { Text("Effect stack") }
+            TextButton(onClick = { onSetMaskEnabled(!maskEnabled) }, enabled = enabled && !copyingRange,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-toggle")) {
+                Text(if (maskEnabled) "Disable effect mask" else "Restore effect mask")
+            }
             TextButton(onClick = onRemove, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-remove")) {
                 Text("Remove effect mask")
@@ -119,8 +125,12 @@ internal fun ProEffectMaskPanel(
         if (view != ProEditableMaskView.COMPOSITE && !inspectionReady) {
             Text("Preparing effect mask view…", color = EditorMuted, fontSize = 13.sp)
         }
-        Text("Paint on the selected photo. Each stroke updates the effect and adds one Undo step.",
-            color = EditorMuted, fontSize = 13.sp)
+        Text(
+            if (maskEnabled) "Paint on the selected photo. Each stroke updates the effect and adds one Undo step."
+            else "Restore the effect mask to paint.",
+            color = EditorMuted,
+            fontSize = 13.sp
+        )
         if (brush.mode == ProEditableMaskBrushMode.PARTIAL) {
             Text("Effect coverage · ${(brush.partialCoverage * 100f / 255f).roundToInt()}%",
                 color = EditorWhite, fontSize = 13.sp)
