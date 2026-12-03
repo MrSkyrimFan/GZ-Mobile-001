@@ -28,11 +28,18 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
+import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
+import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
+import com.greenezone.gzphotoeditor.editor.GifCaptionTone
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
 import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifTimedCaption
+import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
+import com.greenezone.gzphotoeditor.editor.GifTimedOverlayKind
 import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
@@ -51,6 +58,7 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -78,9 +86,24 @@ class AndroidGifProjectRecoveryTest {
         val displayed = mutableStateOf(GifDocument())
         val displayedSession = mutableStateOf(GifWorkspaceSession())
         val marker = File(folder, "test-owner-pid")
+        val checkpointFile = File(folder, "gz_gif_last_root")
+        val inspectedTick = 17L
+        val gold = 0xffffd36a.toInt()
         var ownedSources: File? = null
         val redPixels = png(Color.RED)
         val bluePixels = png(Color.BLUE)
+        val preview = hasContentDescription("Animated GIF frame preview")
+        fun waitPreviewCenter(color: Int) {
+            rule.waitUntil(24_000) {
+                if (rule.onAllNodes(preview).fetchSemanticsNodes().isEmpty()) return@waitUntil false
+                val bitmap = rule.onNode(preview).captureToImage().asAndroidBitmap()
+                try {
+                    bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) == color
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
         fun sourceUri(name: String): Uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework",
             File(requireNotNull(ownedSources), name))
         fun provider(name: String, bytes: ByteArray, holdMs: Int): GifPhotoFrame {
@@ -133,7 +156,12 @@ class AndroidGifProjectRecoveryTest {
             if (mode != "resume") {
                 val track = GifPhotoTrack(listOf(
                     provider("red.png", redPixels, 270), provider("blue.png", bluePixels, 510)))
-                val named = GifDocument(frames = track.frames.map { it.uri }, photoTrack = track)
+                val bar = GifTimedCaption(UUID.randomUUID().toString(), "", 0L, 51L,
+                    GifCaptionPlacement.BOTTOM, GifCaptionAppearanceKeys(listOf(
+                        GifCaptionAppearanceKey(inspectedTick, GifCaptionPlacement.CENTER, GifCaptionTone.GOLD))),
+                    GifTimedOverlayKind.COLOR_BAR)
+                val named = GifDocument(frames = track.frames.map { it.uri }, photoTrack = track,
+                    timedCaptions = GifTimedCaptions(listOf(bar)))
                 assertTrue(GifStore.save(storage, "Root sequence original", named))
                 option("Open project…")
                 waitText("Root sequence original")
@@ -171,7 +199,25 @@ class AndroidGifProjectRecoveryTest {
                     recovery.read(storage).draft?.capture?.let {
                         it.document.photoDirection == GifPhotoDirection.REVERSE &&
                             it.session.history.redo.singleOrNull()?.document?.photoDirection == GifPhotoDirection.PING_PONG &&
-                            it.session.photoTool == GifTool.TIMING && it.session.photoIndex == 1
+                            it.session.photoTool == GifTool.TIMING && it.session.photoIndex == 1 &&
+                            it.session.photoCaptionTick == null
+                    } ?: false
+                }
+                val ordinaryView = JSONObject(checkpointFile.readText())
+                assertEquals(1, ordinaryView.getInt("version"))
+                assertFalse(ordinaryView.has("photoCaptionTick"))
+                waitPreviewCenter(Color.BLUE)
+                tapVisible("Captions")
+                rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                waitPreviewCenter(gold)
+                tapVisible("Timing")
+                rule.waitUntil(30_000) {
+                    recovery.read(storage).draft?.capture?.let {
+                        it.document.photoDirection == GifPhotoDirection.REVERSE &&
+                            it.session.photoTool == GifTool.TIMING && it.session.photoIndex == 1 &&
+                            it.session.photoCaptionTick == inspectedTick &&
+                            it.session.history.redo.singleOrNull()?.document?.photoDirection == GifPhotoDirection.PING_PONG
                     } ?: false
                 }
                 if (mode == "seed") {
@@ -188,6 +234,26 @@ class AndroidGifProjectRecoveryTest {
             }
             val expected = recovery.read(storage)
             val capture = requireNotNull(expected.draft).capture
+            val keyedView = JSONObject(checkpointFile.readText())
+            assertEquals(5, keyedView.getInt("version"))
+            assertEquals(inspectedTick, keyedView.getLong("photoCaptionTick"))
+            assertEquals(inspectedTick, capture.session.photoCaptionTick)
+            if (mode == "full") {
+                val invalidFolder = File(folder, "invalid-caption-view").apply { check(mkdir()) }
+                val invalid = object : ContextWrapper(activity) {
+                    override fun getFilesDir() = invalidFolder
+                }
+                val invalidFile = File(invalidFolder, checkpointFile.name)
+                fun rejectView(field: String, value: Any) {
+                    invalidFile.writeText(JSONObject(keyedView.toString()).put(field, value).toString())
+                    assertTrue("Recovery accepted $field=$value.", runCatching { recovery.read(invalid) }.isFailure)
+                }
+                rejectView("photoCaptionTick", inspectedTick + 1)
+                rejectView("photoCaptionTick", 0)
+                rejectView("photoCaptionTick", 78)
+                rejectView("photoCaptionTick", inspectedTick.toString())
+                rejectView("photo", 0)
+            }
             val named = requireNotNull(GifStore.loadNamed(storage, "Root sequence original"))
             val red = Uri.parse(named.content.frames[0])
             val blue = Uri.parse(named.content.frames[1])
@@ -219,13 +285,17 @@ class AndroidGifProjectRecoveryTest {
             rule.waitUntil(28_000) { displayed.value == capture.document }
             rule.runOnIdle { assertEquals(capture.session, displayedSession.value) }
             waitText("Photo 2 hold: 510 ms")
+            waitPreviewCenter(gold)
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(GifPhotoDirection.PING_PONG, displayed.value.photoDirection) }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(capture.document, displayed.value) }
             rule.waitUntil(24_000) {
-                (recovery.read(storage).draft?.capture?.revision ?: 0L) > capture.revision
+                recovery.read(storage).draft?.capture?.let {
+                    it.revision > capture.revision && it.session.photoCaptionTick == null
+                } ?: false
             }
+            waitPreviewCenter(Color.BLUE)
             rule.waitForIdle()
             assertThrows(IOException::class.java) { recovery.retire(storage, saved.ownerId, expected.version) }
             option("Delete")
