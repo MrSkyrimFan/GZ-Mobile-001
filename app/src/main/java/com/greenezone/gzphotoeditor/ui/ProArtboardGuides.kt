@@ -75,12 +75,12 @@ internal object ProArtboardGuides {
         if (previous != null && abs(proposed - previous.layerPosition) * framePixels <= releasePixels) return previous
         // A resting axis must not move just because the layer is near one of its guides.
         if (abs(proposed - start) * framePixels < acquirePixels / 4f) return null
-        val nearest = targets.minBy { abs(proposed - it.layerPosition) }
-        if (abs(proposed - nearest.layerPosition) * framePixels > acquirePixels) return null
-        // Coincident edges can project to slightly different floats. Keep the earlier guide in that case.
-        return targets.first {
-            abs(it.layerPosition - nearest.layerPosition) <= PROJECTION_ROUNDOFF &&
-                abs(proposed - it.layerPosition) * framePixels <= acquirePixels
+        val nearestDistance = targets.minOfOrNull { abs(proposed - it.layerPosition) } ?: return null
+        if (nearestDistance * framePixels > acquirePixels) return null
+        // Projection roundoff can make an equally close guide appear nearer. Keep the earlier guide.
+        return targets.firstOrNull {
+            val distance = abs(proposed - it.layerPosition)
+            distance - nearestDistance <= PROJECTION_ROUNDOFF && distance * framePixels <= acquirePixels
         }
     }
 }

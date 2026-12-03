@@ -594,6 +594,9 @@ internal class RegularDngEditor(
 ) {
     fun openDng(uri: Uri?) = openInput("Open DNG…", uri, RegularFixtureInput.DNG)
 
+    fun openMountedDng(uri: Uri) =
+        openInput("Open DNG…", uri, RegularFixtureInput.DNG, restoredPhoto = true)
+
     fun openNef(uri: Uri?, d2h: Boolean = false) {
         tap("Options")
         val command = if (d2h) "Open Nikon D2H NEF…" else "Open Nikon D1H NEF…"

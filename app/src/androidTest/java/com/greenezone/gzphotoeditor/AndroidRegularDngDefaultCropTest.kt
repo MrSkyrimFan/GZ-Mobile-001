@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.DngBadPixels
 import com.greenezone.gzphotoeditor.editor.DngSensor
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -240,6 +241,143 @@ class AndroidRegularDngDefaultCropTest {
         val listed = verifyStageOneBadPixel(constantMarker = false)
         val marked = verifyStageOneBadPixel(constantMarker = true)
         assertArrayEquals(listed, marked)
+        verifyStageOneRectangleRounding()
+        verifyStageOneBadPixelRectangle()
+    }
+
+    private fun verifyStageOneRectangleRounding() {
+        val width = 29
+        fun repair(height: Int, defects: List<Pair<Int, Int>>, sample: (Int, Int) -> Int): Map<Int, Int> {
+            val data = ByteBuffer.allocate(32 + defects.size * 16).order(ByteOrder.BIG_ENDIAN)
+            data.putInt(1).putInt(5).putInt(0x01030000).putInt(0).putInt(data.capacity() - 20)
+                .putInt(0).putInt(0).putInt(defects.size)
+            defects.forEach { (x, y) -> data.putInt(y).putInt(x).putInt(y + 1).putInt(x + 1) }
+            val repair = DngBadPixels.read(data.array(), 0x01070100, DngSensor.BayerPattern.RGGB, width, 16,
+                DngSensor.ActiveArea(0, 0, height, width)) {}
+            return repair.estimate(sample) {}
+        }
+
+        val midpoint = repair(3, (2..26 step 2).map { it to 1 }) { x, y ->
+            assertEquals(1, y)
+            when (x) {
+                0 -> 16
+                28 -> 469
+                else -> error("The midpoint needs both known-good endpoints.")
+            }
+        }
+        assertEquals(243, midpoint.getValue(width + 14))
+
+        val crossed = (2..26 step 2).map { it to 4 } + listOf(14 to 2, 14 to 6, 14 to 8)
+        val combined = repair(11, crossed) { x, y ->
+            check((x to y) !in crossed)
+            when (x to y) {
+                0 to 4 -> 16
+                28 to 4 -> 469
+                14 to 0 -> 240
+                14 to 10 -> 246
+                else -> 300
+            }
+        }
+        // 242.5 from the row and 242.4 from the column give 242.45 before rounding.
+        assertEquals(242, combined.getValue(4 * width + 14))
+    }
+
+    private fun verifyStageOneBadPixelRectangle() {
+        val bytes = Base64.getDecoder().decode(RECTANGULAR_DEFECT)
+        val identity = RegularPrecisionSource.Identity(
+            "9b2bce64fed4fe55326c290522256d1081fad07e1a64ebf4b0fc37d278421bf7", 682, 3, 2
+        )
+        assertEquals(identity.byteLength, bytes.size.toLong())
+        assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) })
+        val unreadable = bytes.copyOf().also {
+            // A valid half-open rectangle reaches the top and left of the active area.
+            ByteBuffer.wrap(it, it.size - 16, 16).order(ByteOrder.BIG_ENDIAN)
+                .putInt(1).putInt(1).putInt(3).putInt(3)
+        }
+        val emptyRectangle = bytes.copyOf().also {
+            ByteBuffer.wrap(it, it.size - 8, 4).order(ByteOrder.BIG_ENDIAN).putInt(3)
+        }
+        assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(emptyRectangle) }
+        assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(unreadable) }
+
+        val frame = DngSensor.decode(bytes)
+        val black = intArrayOf(16, 24, 32, 40)
+        for ((x, y, repaired) in listOf(Triple(2, 2, 228), Triple(3, 2, 340),
+            Triple(2, 3, 510), Triple(3, 3, 658), Triple(4, 2, 252))) {
+            assertEquals(1_023, frame.rawSample(x, y))
+            val phase = (y and 1) * 2 + (x and 1)
+            assertEquals((repaired - black[phase]) / 984f, frame.linearSample(x, y), .000001f)
+        }
+        assertEquals(542, frame.rawSample(4, 3))
+        assertEquals((542 - 32) / 984f, frame.linearSample(4, 3), .000001f)
+
+        val project = "DNG rectangular defect"
+        val edited = EditDocument(grade = Grade(exposure = -1f))
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.sensor("stage-one-rectangle", bytes)
+            val insufficient = fixture.sensor("stage-one-unbracketed-rectangle", unreadable)
+            val sentinel = RegularDngTestBytes.destinationSentinel
+            val output = fixture.pngInDownloads("stage-one-rectangle-png16", sentinel)
+            lateinit var saved: NativeRegularState
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openDng(source)
+                editor.exposureValue("+0.00")
+                val opened = editor.awaitRegular { it.uri == source && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.DNG, opened.precisionFormat)
+                editor.setExposure(-1f, "-1.00")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == edited }
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == edited }
+            }, afterRecreate = { editor ->
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                editor.openProject(project, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.uri == source &&
+                        it.precision == identity && it.document == edited && it.clean == edited
+                }
+                val exposure = compose.onNode(
+                    hasContentDescription("Adjust Exposure", substring = false) and isEnabled()
+                )
+                compose.waitUntil(15_000) { exposure.isDisplayed() }
+                editor.exposureValue("-1.00")
+                assertEquals(listOf(EditDocument()), reopened.history.undo)
+                assertTrue(reopened.history.redo.isEmpty())
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                editor.openMountedPhotoOption("Export image…")
+                editor.deliverPngExport(output) {
+                    assertArrayEquals(sentinel, fixture.read(output))
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(identity, request.precision)
+                    assertEquals(RegularPrecisionFormat.DNG, request.precisionFormat)
+                    assertEquals(edited, request.edits)
+                }
+                editor.waitText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                val delivered = fixture.read(output)
+                val rows = readCropPixels(delivered)
+                // Independent per-phase ramps, black subtraction, 3×3 Bayer means, -1 EV and IEC sRGB.
+                val expected = listOf(
+                    intArrayOf(23718, 31581, 38426, 24352, 28662, 38690, 24967, 32470, 38951),
+                    intArrayOf(24038, 34735, 38806, 24662, 32470, 39066, 25267, 35784, 39324)
+                )
+                expected.indices.forEach { y ->
+                    expected[y].indices.forEach { channel ->
+                        assertEquals(expected[y][channel].toDouble(), rows[y][channel].toDouble(), 1.0)
+                    }
+                }
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                editor.openMountedDng(insufficient)
+                editor.waitText("This DNG is unsupported or unreadable. Your current work is unchanged.")
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                assertArrayEquals(delivered, fixture.read(output))
+                assertArrayEquals(bytes, fixture.read(source))
+                assertArrayEquals(unreadable, fixture.read(insufficient))
+            })
+        }
     }
 
     private fun verifyStageOneBadPixel(constantMarker: Boolean): ByteArray {
@@ -377,6 +515,21 @@ class AndroidRegularDngDefaultCropTest {
     }
 
     private companion object {
+        // Stored optical-black border, 6 × 6 ActiveArea, 3 × 2 crop. In stored coordinates
+        // rectangle [3, 5) × [3, 5) covers all four phases and the list adds the red code at (5, 3).
+        // The underlying R, Gr, Gb and B ramps are separately affine before codes are set to 1023.
+        const val RECTANGULAR_DEFECT =
+            "SUkqAAgAAAAbAP4ABAABAAAAAAAAAAABBAABAAAACAAAAAEBBAABAAAACAAAAAIBAwABAAAADAAAAAMBAwABAAAAAQAAAA" +
+            "YBAwABAAAAI4AAAAoBAwABAAAAAQAAABEBBAABAAAAEgIAABIBAwABAAAAAQAAABUBAwABAAAAAQAAABYBBAABAAAACAAA" +
+            "ABcBBAABAAAAYAAAAI2CAwACAAAAAgACAI6CAQAEAAAAAAEBAhLGAQAEAAAAAQcBABPGAQAEAAAAAQMAABTGAgAYAAAAag" +
+            "EAABnGAwACAAAAAgACABrGAwAEAAAAggEAAB3GBAABAAAAAAQAAB/GBQACAAAAigEAACDGBAACAAAAmgEAACHGCgAJAAAA" +
+            "ogEAACjGBQADAAAA6gEAAFrGAwABAAAAFQAAAI3GBAAEAAAAAgIAAEDHBwA4AAAAcgIAAAAAAAASAgAANAIAAFYCAAAhAA" +
+            "AAIQAAAAsAAABJbmRlcGVuZGVudCBJbnNldCBCYXllcgAQABgAIAAoAAIAAAABAAAAAgAAAAEAAAADAAAAAgAAAB8yAAB3" +
+            "DwAAt/7//9YAAABK+P//dw8AALsA8//aaA0A6ycZANpoDQCnjgAA2mgNAMECAACBMQAA5/X//4ExAADBAgAAmwIAAAEAAA" +
+            "ABAAAAAQAAAAEAAAABAAAAAQAAAAEAAAABAAAABwAAAAcAAAA+c+c+c+c+c+c+c+c+cMASQNgTQPAUQ+c+cc4mYe4ngg4o" +
+            "o+c+cMwUQ/8/8/8WQ+c+cd4oA/8/8h4qQ+c+cNgWQPAXQQgYQ+c+ce4pog4qwi4r4+c+c+c+c+c+c+c+c+cAAAABAAAABQ" +
+            "EDAAAAAAAAAAAAJAAAAAMAAAABAAAAAQAAAAMAAAAFAAAAAwAAAAMAAAAFAAAABQ=="
+
         // The known logical lattice below, independently packed by listing physical row fields
         // [0,3,6,1,4,2,5] and column fields [0,2,4,6,1,3,5] across three TIFF strips.
         const val INTERLEAVED =
