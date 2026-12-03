@@ -979,6 +979,149 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun savedSoftGroupShadowActionReplaysAsAnOwnedNativeEffectAndExportsItsAlpha() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-shadow-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val donorUri = source(owned, Color.RED)
+            val targetUri = source(owned, Color.GREEN)
+            val originals = listOf(donorUri, targetUri).associateWith(::bytes)
+            val edge = ProPixelSize(64, 64)
+            val donor = image(880, "Donor source", donorUri, .25f, .25f)
+            val target = image(881, "Target source", targetUri, .25f, .25f)
+            val shadow = ProEffectInstance(id(882), ProPixelEffect.NONE, ProGroupShadow.amount(6), strength = 126,
+                groupShadow = true, groupShadowSoftness = 3)
+            val donorGroup = ProLayerNode.Group(id(883), "Shadow donor",
+                listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(883)), listOf(shadow)))
+            val targetGroup = ProLayerNode.Group(id(884), "Shadow target",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))))
+            val initial = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
+                canvasSize = edge, layerTree = ProLayerTree(listOf(donorGroup)))
+            val destination = initial.copy(layers = listOf(target), layerTree = ProLayerTree(listOf(targetGroup)))
+            val destinationName = "Independent shadow target"
+            assertTrue(ProStore.save(storage, destinationName, destination))
+            val destinationRecord = requireNotNull(ProStore.loadNamed(storage, destinationName))
+            val work = Work(initial).also { route = it }
+            mount(work, storage)
+
+            fun openActions(groupId: String) {
+                rule.openProTool("Layers")
+                tag("pro-group-$groupId")
+                rule.openProTool("Effects")
+                tag("pro-effect-actions-open")
+                waitText("Saved actions")
+            }
+
+            openActions(donorGroup.id)
+            tag("pro-effect-action-save-open")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Quiet shadow")
+            touch("Save action")
+            waitText("Offset shadow · 6 px offset · 3 px softness")
+            val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            val wire = ProActionCodec.encode(action).toString()
+            assertEquals(6, JSONObject(wire).getInt("version"))
+            assertEquals(action, ProActionCodec.decode(JSONObject(wire), action.id))
+            assertFalse(wire.contains(donorGroup.id) || wire.contains(shadow.id) || wire.contains(donorUri.toString()))
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(wire).put("version", 3), action.id) }.isFailure)
+            val invalidRadius = JSONObject(wire)
+            invalidRadius.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0).put("shadowSoftness", 17)
+            assertTrue(runCatching { ProActionCodec.decode(invalidRadius, action.id) }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch(destinationName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == destination }
+            openActions(targetGroup.id)
+            tag("pro-effect-action-${action.id}")
+            waitText("Shadow target · 0 → 1 effects")
+            val before = rule.runOnIdle { work.session.value }
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to Shadow target.")
+            val applied = rule.runOnIdle { work.document.value }
+            val group = applied.layerTree?.node(targetGroup.id) as ProLayerNode.Group
+            val effect = requireNotNull(group.effectStack).effects.single()
+            assertTrue(effect.id != shadow.id)
+            assertEquals(shadow.copy(id = effect.id), effect)
+            assertEquals(destination.layers, applied.layers)
+            assertEquals(before.history.undo.size + 1, rule.runOnIdle { work.session.value.history.undo.size })
+            assertEquals(destination, rule.runOnIdle { work.session.value.history.undo.last().document })
+            assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), action, ProEffectActionMode.APPEND)
+                is ProActionPreflight.Declined)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+
+            val resultName = "Soft shadow action"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(resultName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(Color.GREEN, decoded.getPixel(16, 32))
+                // The shifted 7-column kernel overlaps 3 opaque columns at x=30, and 1 at x=32.
+                assertEquals(Color.argb(54, 0, 0, 0), decoded.getPixel(30, 38))
+                assertEquals(Color.argb(18, 0, 0, 0), decoded.getPixel(32, 38))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(33, 38))
+            } finally { decoded.recycle() }
+            assertEquals(destinationRecord, ProStore.loadNamed(storage, destinationName))
+            assertEquals(action, ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action)
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun assertLegacyActionWires() {
         val point = """{"kind":"INVERT","amountBits":1056964608,"strength":255,"enabled":true}"""
         val range = point.dropLast(1) + ""","range":{"channel":"RED","minimum":16,"maximum":240,"softness":0}}"""
