@@ -579,7 +579,42 @@ class AndroidProAdvancedTransformTest {
             val retainedY = rule.onNodeWithTag("pro-advanced-perspective-y").fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo].current
             assertEquals(-.125f, retainedY, 0f)
-            setField("perspective-x", .25f)
+            awaitApply()
+            val panelApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val panelX = requireNotNull(rule.onNodeWithTag("pro-advanced-perspective-x").performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            fun enterPerspectiveX() {
+                tag("pro-advanced-exact-open")
+                waitText("Exact transform value")
+                tag("pro-advanced-exact-axis-perspective-x")
+                rule.onNodeWithTag("pro-advanced-exact-value").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetText) { assertTrue(it(AnnotatedString("25"))) }
+            }
+            enterPerspectiveX()
+            rule.runOnIdle {
+                panelApply()
+                assertEquals(before.document, work.document.value)
+                panelX(0f)
+            }
+            rule.onNodeWithTag("pro-advanced-exact-cancel").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            awaitApply()
+            rule.runOnIdle {
+                panelApply()
+                assertEquals(before.document, work.document.value)
+                panelX(0f)
+            }
+            val afterCancel = rule.onNodeWithTag("pro-advanced-perspective-x").fetchSemanticsNode()
+                .config[SemanticsProperties.ProgressBarRangeInfo].current
+            assertEquals(.125f, afterCancel, 0f)
+            val unchanged = snapshot(work)
+            assertEquals(before.session.history, unchanged.session.history)
+            assertEquals(before.session.contentRevision, unchanged.session.contentRevision)
+            assertEquals(before.session.sourceRevision, unchanged.session.sourceRevision)
+            enterPerspectiveX()
+            rule.onNodeWithTag("pro-advanced-exact-set").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
             awaitApply()
             rule.waitUntil(15_000) { canvasPixel(38.5f / 128f, 83.5f / 128f) == RED }
             val exposedApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
