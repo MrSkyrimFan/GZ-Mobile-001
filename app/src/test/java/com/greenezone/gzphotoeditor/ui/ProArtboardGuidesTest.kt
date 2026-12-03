@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.ui
 
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -56,16 +57,30 @@ class ProArtboardGuidesTest {
         assertEquals(ProGuideAxisSnap(.5f, .5f),
             ProArtboardGuides.snapAxis(.5f, .75f, 400f, null, 8f, 12f, coincident))
 
+        fun projectedTargets(photo: ProLayer, frame: ProCanvasFrame): List<ProGuideAxisSnap> {
+            val projected = requireNotNull(ProObjectGeometry.project(photo, frame, 24f))
+            return ProArtboardGuides.withPhotoEdges(
+                photo.x,
+                (projected.corners.minOf { it.x } - frame.left) / frame.w,
+                (projected.corners.maxOf { it.x } - frame.left) / frame.w
+            )
+        }
+
         val photo = ProLayer("content://fixture/photo", x = .375f, aspect = 32f / 96f)
         val frame = ProCanvasFrame(320f, 320f, 96, 96, ProViewport())
-        val projected = requireNotNull(ProObjectGeometry.project(photo, frame, 24f))
-        val projectedEdges = ProArtboardGuides.withPhotoEdges(
-            photo.x,
-            (projected.corners.minOf { it.x } - frame.left) / frame.w,
-            (projected.corners.maxOf { it.x } - frame.left) / frame.w
-        )
+        val projectedEdges = projectedTargets(photo, frame)
         assertTrue(projectedEdges.any { it.guide == 2f / 3f && it.layerPosition == java.lang.Math.nextUp(.5f) })
         assertEquals(ProGuideAxisSnap(.5f, .5f),
             ProArtboardGuides.snapAxis(.51f, photo.x, frame.w, null, 8f, 12f, projectedEdges))
+
+        val narrowPhoto = photo.copy(x = .625f, aspect = 5f / 80f)
+        val widerFrame = ProCanvasFrame(384f, 384f, 80, 80, ProViewport())
+        val equidistantTargets = projectedTargets(narrowPhoto, widerFrame)
+        val proposed = .515625f
+        val edgeAtCenter = equidistantTargets.first { it.guide == .5f && it.layerPosition in .53f.. .54f }
+        assertEquals(.53125f, edgeAtCenter.layerPosition, .000001f)
+        assertTrue(abs(proposed - edgeAtCenter.layerPosition) < abs(proposed - .5f))
+        assertEquals(ProGuideAxisSnap(.5f, .5f),
+            ProArtboardGuides.snapAxis(proposed, narrowPhoto.x, widerFrame.w, null, 8f, 12f, equidistantTargets))
     }
 }
