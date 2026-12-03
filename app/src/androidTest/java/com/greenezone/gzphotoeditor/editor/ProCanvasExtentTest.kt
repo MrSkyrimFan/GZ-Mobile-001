@@ -61,6 +61,17 @@ class ProCanvasExtentTest {
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
         assertTrue(ProCanvasExtent.resizePhotos(masked, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+
+        val largeCanvas = ProPixelSize(2_048, 2_048)
+        val largerGroup = group.copy(children = listOf(ProLayerNode.Layer(requireNotNull(document.layers[0].layerId))))
+        val original = ProDocument(canvasSize = largeCanvas, background = ProBackground.TRANSPARENT)
+        val rotated = document.layers.first().copy(rotationDegrees = 90f)
+        val costly = original.copy(layers = listOf(rotated), sourceCanvasSetup = ProCanvasSetup.from(original),
+            layerTree = ProLayerTree(listOf(largerGroup)))
+        assertTrue(ProRaster.supportsGroupComposition(costly, largeCanvas))
+        val oversized = ProCanvasExtent.resizePhotos(costly, ProPixelSize(3_000, 3_000), budget)
+        assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."), oversized)
+        assertEquals(largeCanvas, costly.canvasSize)
     }
 
     private fun composition(): ProDocument {

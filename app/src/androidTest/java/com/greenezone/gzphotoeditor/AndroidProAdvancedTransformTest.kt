@@ -1307,7 +1307,7 @@ class AndroidProAdvancedTransformTest {
                 scale = .1875f, rotationDegrees = 90f).withNewLayerId(), ProPixelSize(12, 8)
         )
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Photo pair",
-            listOf(main, neighbor).map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
+            listOf(main, neighbor).map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
         val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base),
             layerTree = ProLayerTree(listOf(group)))
         val neutral = requireNotNull(ProImageGeometry.reset(initial))
@@ -1318,10 +1318,11 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
         waitForEditableCanvas()
         val initialPixels = exportPng(work, owned, chooseFormat = true)
-        assertEquals(RED, initialPixels[32 * 64 + 8])
-        assertEquals(BLUE, initialPixels[32 * 64 + 40])
-        assertEquals(Color.GREEN, initialPixels[45 * 64 + 54])
-        assertEquals(Color.YELLOW, initialPixels[51 * 64 + 54])
+        fun throughGroup(color: Int) = Color.argb(128, Color.red(color), Color.green(color), Color.blue(color))
+        assertEquals(throughGroup(RED), initialPixels[32 * 64 + 8])
+        assertEquals(throughGroup(BLUE), initialPixels[32 * 64 + 40])
+        assertEquals(throughGroup(Color.GREEN), initialPixels[45 * 64 + 54])
+        assertEquals(throughGroup(Color.YELLOW), initialPixels[51 * 64 + 54])
         assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
 
         rule.openProTool("Canvas")
