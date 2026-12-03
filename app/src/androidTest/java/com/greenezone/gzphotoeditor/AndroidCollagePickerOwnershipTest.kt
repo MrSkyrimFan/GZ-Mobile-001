@@ -322,7 +322,7 @@ class AndroidCollagePickerOwnershipTest {
         val saved = requireNotNull(CollageStore.loadNamed(storage, name)).project
         rule.waitUntil(15_000) {
             val checkpoint = CollageRootRecoveryStore.read(storage).draft
-            checkpoint?.document == relocated && checkpoint.session.savedProject == saved
+            checkpoint != null && checkpoint.document == relocated && checkpoint.session.savedProject == saved
         }
         rule.runOnIdle { publisher.arm() }
         try {

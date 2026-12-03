@@ -80,6 +80,12 @@ internal object ProPaintedMaskRaster {
     ) {
         if (bounds.isEmpty) return
         val checkActive = cancel ?: {}
+        if (mask.density == 0) {
+            if (inspection == false) drawCoverage(canvas, bounds, projection, false, checkActive) { region, values ->
+                values.fill(255, toIndex = region.size)
+            }
+            return
+        }
         val sampler = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
         val scratchSize = minOf(TILE_EDGE, bounds.width()) * minOf(TILE_EDGE, bounds.height())
         val matte = mask.subject
@@ -117,6 +123,9 @@ internal object ProPaintedMaskRaster {
                 else -> sampler.write(region, values, checkActive)
             }
             if (outsideAlpha != null) fillOutside(region, values, outsideAlpha, checkActive)
+            if (mask.density != 255) {
+                for (i in 0 until region.size) values[i] = mask.coverageAtDensity(values[i])
+            }
         }
     }
 

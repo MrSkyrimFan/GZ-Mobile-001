@@ -60,6 +60,29 @@ class AndroidProPaintedMaskCodecTest {
         assertEquals(document, result.document)
         assertEquals(analytic, result.resetDocument)
         assertEquals(analyticV8(), ProStore.encode(result.resetDocument))
+
+        val full = requireNotNull(painted.paintedMask)
+        assertEquals(255, full.density)
+        assertFalse(mask(root, 1).has("density"))
+        val reduced = document.copy(layers = analytic.layers + painted.copy(paintedMask = full.copy(density = 128)))
+        val wire = ProStore.encode(reduced)
+        assertEquals(101, JSONObject(wire).getInt("version"))
+        assertEquals(128, mask(JSONObject(wire), 1).getInt("density"))
+        assertEquals(reduced, ProStore.decode(wire))
+        assertEquals(encoded, ProStore.encode(reduced.copy(layers = analytic.layers +
+            painted.copy(paintedMask = full.copy(density = 255)))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 100).toString()))
+        assertNull(ProStore.decode(JSONObject(encoded).put("version", 101).toString()))
+        for (invalid in listOf(-1, 255, 256, 128.5, "128", JSONObject.NULL)) {
+            val malformed = JSONObject(wire)
+            mask(malformed, 1).put("density", invalid)
+            assertNull(ProStore.decode(malformed.toString()))
+            assertNull(ProStore.decodeProject(JSONObject(encoded).put("resetDocument", malformed).toString()))
+        }
+        val duplicate = wire.replace("\"density\":128", "\"density\":120,\"density\":128")
+        assertNotEquals(wire, duplicate)
+        assertNull(ProStore.decode(duplicate))
+        assertNull(ProStore.decode(wire + "{}"))
     }
 
     @Test fun v9RejectsWrongBindingsAndDuplicateMaskIdentity() {

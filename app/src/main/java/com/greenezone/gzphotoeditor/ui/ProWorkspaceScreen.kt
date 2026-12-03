@@ -2879,6 +2879,13 @@ internal fun ProWorkspaceScreenContent(
             ?.let { finishLayerEdit(it, cancel = false) }
     }
 
+    fun changePhotoMaskDensity(owner: ProLayerEditOwner, mask: ProPaintedMask, value: Int?) {
+        if (section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK || maskStroke != null ||
+            owner.layer.paintedMask !== mask || !mask.enabled || !ownsDocumentDeck() || !ownsLayerEdit(owner)) return
+        if (value == null) finishSlider()
+        else changeLayer({ it.copy(paintedMask = mask.copy(density = value)) }, true)
+    }
+
     fun cancelDeckSlider() {
         pendingEffectSlider = null
         groupOpacityEdit = null
@@ -8797,6 +8804,11 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         }
                                     },
+                                    densityDraft = panelLayer?.paintedMask?.density,
+                                    densityOwner = sliderControl,
+                                    onDensity = if (placementOwner != null && placementMask?.enabled == true) {
+                                        { value -> changePhotoMaskDensity(placementOwner, placementMask, value) }
+                                    } else null,
                                     paintingUnavailable = if (!active.visible || active.opacity <= 0f) {
                                         "Show the image layer to paint its mask."
                                     } else null,
@@ -9860,7 +9872,7 @@ internal fun ProWorkspaceScreenContent(
 }
 
 @Composable
-private fun rememberProDialogMount(owner: Any): AtomicBoolean {
+internal fun rememberProDialogMount(owner: Any): AtomicBoolean {
     val mounted = remember(owner) { AtomicBoolean(false) }
     DisposableEffect(mounted) {
         mounted.set(true)

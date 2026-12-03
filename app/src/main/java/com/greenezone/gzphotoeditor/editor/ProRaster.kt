@@ -687,7 +687,7 @@ object ProRaster {
             try {
                 if (!retained) retained = images?.keep(index, image) == true
                 val mask = layer.paintedMask
-                val refinedColorRange = mask?.takeIf { it.enabled || inspectThis }?.let {
+                val refinedColorRange = mask?.takeIf { it.density != 0 && (it.enabled || inspectThis) }?.let {
                     ProPaintedMaskRaster.resolveColorRange(it, cancel)
                 }
                 val attachment = mask?.attachment
@@ -722,7 +722,7 @@ object ProRaster {
                     } finally { canvas.restoreToCount(saved) }
                     return
                 }
-                val painted = mask?.takeIf { it.enabled && it.hasRasterCoverage }
+                val painted = mask?.takeIf { it.enabled && it.density != 0 && it.hasRasterCoverage }
                 if (painted != null) {
                     val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose)
                     val bounds = if (painted.linkedSelection != null && attachment == null) Rect(0, 0, width, height)

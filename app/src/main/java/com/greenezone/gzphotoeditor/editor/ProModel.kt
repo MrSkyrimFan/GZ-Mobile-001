@@ -53,9 +53,11 @@ data class ProPaintedMask(
     val importedPixelMask: ProImportedPixelMask? = null,
     val attachment: ProPaintedMaskAttachment? = null,
     val colorRangeRefinement: ProColorRangeRefinement? = null,
-    val linkedSelection: ProCompoundMask? = null
+    val linkedSelection: ProCompoundMask? = null,
+    val density: Int = 255
 ) {
     init {
+        require(density in 0..255)
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
         require(colorRange == null || (subject == null && colorRange.size == source.size))
         require(importedPixelMask == null ||
@@ -71,6 +73,8 @@ data class ProPaintedMask(
         }
         require(coverage.strokes.all { it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
     }
+
+    internal fun coverageAtDensity(gray: Int): Int = 255 - ((255 - gray) * density + 127) / 255
 
     internal val hasRasterCoverage: Boolean get() =
         subject != null || colorRange != null || importedPixelMask != null ||

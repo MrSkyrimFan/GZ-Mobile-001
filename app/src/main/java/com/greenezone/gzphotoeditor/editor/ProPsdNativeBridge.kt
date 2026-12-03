@@ -145,9 +145,11 @@ internal object ProPsdNativeBridge {
             val pixels = clipping[node.id]?.pixels ?: ProPsdPng.decode(image, checkActive = checkActive)
             val editable = editableMasks[node.id]
             if (editable != null) {
-                review += ProOraRecordNote(node.id, node.name, if (editable.hasNativePaint) {
-                    "PSD keeps a separate editable pixel mask. Native brush strokes are baked into that mask’s samples."
-                } else "PSD keeps the original color pixels and an independent editable pixel mask.")
+                review += ProOraRecordNote(node.id, node.name, when {
+                    editable.hasReducedDensity -> "PSD keeps an editable pixel mask with density and any brush strokes baked into its samples."
+                    editable.hasNativePaint -> "PSD keeps a separate editable pixel mask. Native brush strokes are baked into that mask’s samples."
+                    else -> "PSD keeps the original color pixels and an independent editable pixel mask."
+                })
             }
             ProPsdLayer(ids.getValue(node.id), recordName, node.x, node.y,
                 pixels, alpha, node.visible, node.blend, if (node.locked) 7 else 0, node.id,
