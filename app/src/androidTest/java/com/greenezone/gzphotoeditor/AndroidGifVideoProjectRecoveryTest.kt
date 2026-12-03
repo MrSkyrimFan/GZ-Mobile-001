@@ -550,16 +550,16 @@ class AndroidGifVideoProjectRecoveryTest {
             return uri
         }
         fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
-        fun open(name: String) {
+        fun open(name: String, frameCount: Int = 3) {
             option("Open project…")
             waitText(name)
             tap(name)
-            waitText("Frame 1 of 3")
+            waitText("Frame 1 of $frameCount")
         }
-        fun scrub(index: Int) {
+        fun scrub(index: Int, frameCount: Int = 3) {
             rule.onNodeWithContentDescription("Scrub GIF frames")
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(index.toFloat())) }
-            waitText("Frame ${index + 1} of 3")
+            waitText("Frame ${index + 1} of $frameCount")
         }
         fun verifiedPreviewColor(index: Int, color: Int) {
             rule.waitUntil(24_000) {
@@ -774,6 +774,103 @@ class AndroidGifVideoProjectRecoveryTest {
                     assertEquals(color, pixels.getPixel(pixels.width / 2, pixels.height / 2))
                 }
             } finally { pixels.recycle() }
+
+            val segmentWithHold = requireNotNull(editedClip.segments).items.first()
+            val redSegment = requireNotNull(editedClip.segments).items.last()
+            tap("Duplicate segment")
+            rule.waitUntil(15_000) { displayed.value.video?.segments?.items?.size == 3 }
+            val repeated = displayed.value
+            val repeatTrack = requireNotNull(repeated.video?.segments)
+            val duplicate = repeatTrack.items[1]
+            assertEquals(segmentWithHold, repeatTrack.items[0])
+            assertNotEquals(segmentWithHold.id, duplicate.id)
+            assertEquals(segmentWithHold, duplicate.copy(id = segmentWithHold.id))
+            assertEquals(redSegment, repeatTrack.items.last())
+
+            val trimStart = "Start segment here"
+            val trimEnd = "End segment before here"
+            fun readyTrim(label: String): SemanticsNodeInteraction {
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasText(label, substring = false) and isEnabled())
+                        .fetchSemanticsNodes().size == 1
+                }
+                return rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled()
+            }
+            scrub(3, frameCount = 5)
+            verifiedPreviewColor(3, Color.BLUE)
+            val staleStart = requireNotNull(readyTrim(trimStart).fetchSemanticsNode()
+                .config[SemanticsActions.OnClick].action)
+            scrub(1, frameCount = 5)
+            readyTrim(trimStart)
+            rule.runOnIdle { staleStart() }
+            assertEquals(repeated, displayed.value)
+
+            scrub(3, frameCount = 5)
+            readyTrim(trimStart).performTouchInput { click(center) }
+            rule.waitUntil(15_000) { displayed.value.video?.segments?.items?.get(1)?.startMs == 700L }
+            val startTrimmed = displayed.value
+            val startClip = requireNotNull(startTrimmed.video)
+            assertEquals(listOf(segmentWithHold, duplicate.copy(startMs = 700, frameHolds = null), redSegment),
+                startClip.segments?.items)
+            assertEquals(listOf(350L, 700L, 700L, 0L), GifVideoMath.frameTimesMs(startClip))
+            assertEquals(listOf(600, 350, 350, 350), GifVideoMath.frameDelaysMs(startClip))
+            waitText("Frame 3 of 4")
+            verifiedPreviewColor(2, Color.BLUE)
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { displayed.value == repeated }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { displayed.value == startTrimmed }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { displayed.value == repeated }
+
+            scrub(3, frameCount = 5)
+            readyTrim(trimEnd).performTouchInput { click(center) }
+            rule.waitUntil(15_000) { displayed.value.video?.segments?.items?.get(1)?.endMs == 700L }
+            val endTrimmed = displayed.value
+            val endClip = requireNotNull(endTrimmed.video)
+            assertEquals(listOf(segmentWithHold, duplicate.copy(endMs = 700), redSegment), endClip.segments?.items)
+            assertEquals(listOf(350L, 700L, 350L, 0L), GifVideoMath.frameTimesMs(endClip))
+            assertEquals(listOf(600, 350, 600, 350), GifVideoMath.frameDelaysMs(endClip))
+            waitText("Frame 3 of 4")
+            verifiedPreviewColor(2, Color.GREEN)
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { displayed.value == repeated }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { displayed.value == endTrimmed }
+
+            val trimmedName = "Trimmed duplicate segment"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(trimmedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { GifStore.loadNamed(storage, trimmedName)?.content == endTrimmed }
+            val trimmedWire = GifStore.encode(endTrimmed)
+            assertEquals(14, JSONObject(trimmedWire).getInt("version"))
+            assertEquals(trimmedWire, GifStore.encode(requireNotNull(GifStore.decode(trimmedWire))))
+            rule.runOnIdle {
+                displayed.value = GifDocument()
+                epoch.intValue++
+            }
+            open(trimmedName, frameCount = 4)
+            assertEquals(endTrimmed, displayed.value)
+            option("Export GIF…")
+            waitText("GIF saved")
+            val trimmedOutput = bytes(output)
+            assertFalse(encoded.contentEquals(trimmedOutput))
+            val trimmedMetadata = GifSourceMetadata.read(trimmedOutput.inputStream(), output.toString())
+            assertEquals(listOf(0L, 600L, 950L, 1550L), trimmedMetadata.sourceTimesMs)
+            assertEquals(1_900L, trimmedMetadata.durationMs)
+            val trimmedMovie = requireNotNull(Movie.decodeStream(trimmedOutput.inputStream()))
+            val trimmedPixels = Bitmap.createBitmap(trimmedMovie.width(), trimmedMovie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(trimmedPixels)
+                for ((time, color) in listOf(500 to Color.GREEN, 800 to Color.BLUE, 1400 to Color.GREEN, 1800 to Color.RED)) {
+                    trimmedPixels.eraseColor(Color.TRANSPARENT)
+                    trimmedMovie.setTime(time)
+                    trimmedMovie.draw(canvas, 0f, 0f)
+                    assertEquals(color, trimmedPixels.getPixel(trimmedPixels.width / 2, trimmedPixels.height / 2))
+                }
+            } finally { trimmedPixels.recycle() }
 
             assertEquals(source, GifStore.loadNamed(storage, sourceName)?.content)
             assertEquals(edited, GifStore.loadNamed(storage, savedName)?.content)
