@@ -883,9 +883,17 @@ class AndroidProPsdRouteTest {
         reject(replacing(3, records[3].copy(clipping = 1)), "Clipped folder", "clipped folder")
         reject(records.filterNot { it.id == 12 }, "Blue clip", "adjacent raster")
         reject(replacing(1, records[1].copy(color = Color.argb(128, 255, 0, 0))), "Red base", "partial alpha")
-        reject(replacing(2, records[2].copy(opacity = 128)), "Blue clip", "full opacity")
+        reject(replacing(1, records[1].copy(opacity = 128)), "Red base", "full opacity")
+        reject(replacing(2, records[2].copy(recordBlend = "mul ")), "Blue clip", "visible Normal")
+        reject(replacing(2, records[2].copy(flags = 10)), "Blue clip", "visible Normal")
         reject(replacing(1, records[1].copy(blendClipsAsGroup = 0)), "Blue clip", "independent clipping")
         reject(replacing(2, records[2].copy(left = -1)), "Blue clip", "inside the canvas")
+
+        val muted = replacing(2, records[2].copy(opacity = 0))
+        val mutedMember = ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(muted))).layers.last()
+        assertEquals(0, mutedMember.opacity)
+        assertEquals(12, mutedMember.clippingBase)
+        assertEquals(accepted.layers.last().pixels, mutedMember.pixels)
     }
 
     @Test
@@ -927,7 +935,15 @@ class AndroidProPsdRouteTest {
         verifyMountedClipping(clippedAlpha = 128)
     }
 
-    private fun verifyMountedClipping(clippedAlpha: Int) = withOwnedPsdDocuments("clipping-") { seed ->
+    @Test
+    fun actualPsdClippingRetainsMemberOpacityAsAnIndependentByte() {
+        verifyMountedClipping(clippedAlpha = 128, clippedOpacity = 128)
+    }
+
+    private fun verifyMountedClipping(
+        clippedAlpha: Int, clippedOpacity: Int = 255
+    ) = withOwnedPsdDocuments("clipping-") { seed ->
+        val clipCoverage = scalePsdByte(clippedAlpha, clippedOpacity)
         val work = Work(ProDocument(), ProDocument())
         val named = "PSD clipping " + System.nanoTime().toString().takeLast(10)
         val sourceFolders = mutableSetOf<String>()
@@ -936,7 +952,9 @@ class AndroidProPsdRouteTest {
         var mounted = false
         try {
             assertNull(journal.read(ExportWorkspace.PRO))
-            val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries(clippedAlpha))
+            val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries(clippedAlpha, clippedOpacity))
+            val inputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(fixture)
+            assertEquals(listOf(255, 255, clippedOpacity, 96), inputHeaders.map { it.opacity })
             val wireLayers = ProPsdCodec.read(ByteArrayInputStream(fixture)).layers
             assertEquals(Color.argb(clippedAlpha, 0, 0, 255), psdPixel(wireLayers[1].pixels, 6, 6))
             val source = seed("source.psd", fixture)
@@ -959,16 +977,17 @@ class AndroidProPsdRouteTest {
                 assertEquals(document.layers.map { it.layerId }, listOf(base.id, overlay.id))
                 assertNull(base.clippingBase)
                 assertEquals(base.id, overlay.clippingBase)
+                assertEquals(listOf(1f, clippedOpacity / 255f), document.layers.map { it.opacity })
                 val rendered = ProRaster.renderOutput(context, document, size, preview = false)
                 try {
                     // The clip cannot paint outside the base rectangle or its
                     // alpha hole. The surviving run gets folder opacity once.
                     assertEquals(Color.TRANSPARENT, rendered.getPixel(5, 16))
                     assertEquals(Color.TRANSPARENT, rendered.getPixel(7, 16))
-                    val expectedOverlap = Color.argb(alpha, 255 - clippedAlpha, 0, clippedAlpha)
+                    val expectedOverlap = Color.argb(alpha, 255 - clipCoverage, 0, clipCoverage)
                     val overlap = rendered.getPixel(10, 16)
                     assertEquals(alpha, Color.alpha(overlap))
-                    if (clippedAlpha == 255) assertEquals(expectedOverlap, overlap)
+                    if (clipCoverage == 255) assertEquals(expectedOverlap, overlap)
                     else assertPsdColor(expectedOverlap, overlap)
                     assertEquals(Color.argb(alpha, 255, 0, 0), rendered.getPixel(20, 16))
                 } finally { rendered.recycle() }
@@ -988,6 +1007,14 @@ class AndroidProPsdRouteTest {
                 ProOraInterop.prepareExport(context, imported.first, "Unsupported ORA clipping")
             }
             assertTrue(oraError.message.orEmpty().contains("clipping"))
+            if (clippedOpacity != 255) {
+                val layers = imported.first.layers
+                val partialBase = imported.first.copy(layers = listOf(layers.first().copy(opacity = .5f), layers.last()))
+                val baseError = assertThrows(ProPsdRejected::class.java) {
+                    ProPsdNativeBridge.prepareExport(context, partialBase, "Unsupported base opacity")
+                }
+                assertTrue(baseError.message.orEmpty().contains("Red base needs full opacity as a raster clipping base"))
+            }
 
             rule.openProTool("Layers")
             rule.onNodeWithTag("pro-group-${group.id}").performScrollTo().assertIsDisplayed()
@@ -1031,7 +1058,9 @@ class AndroidProPsdRouteTest {
             touch("Choose destination…")
             waitText("PSD document exported.", substring = true)
             val transferred = bytes(destination)
-            assertEquals(listOf(0, 0, 1, 0), AndroidProPsdGroupFixture.rawLayerHeaders(transferred).map { it.clipping })
+            val outputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(transferred)
+            assertEquals(listOf(0, 0, 1, 0), outputHeaders.map { it.clipping })
+            assertEquals(listOf(255, 255, clippedOpacity, 128), outputHeaders.map { it.opacity })
             val exported = ProPsdCodec.read(ByteArrayInputStream(transferred))
             val exportedFolder = exported.roots.single() as ProPsdFolder
             assertEquals(group.id, exportedFolder.nativeId)
@@ -1039,13 +1068,17 @@ class AndroidProPsdRouteTest {
             assertEquals(edited.first.layers.map { it.layerId }, exported.layers.map { it.nativeId })
             assertEquals(listOf(null, exported.layers.first().id), exported.layers.map { it.clippingBase })
             assertEquals(wireLayers.map { it.pixels }, exported.layers.map { it.pixels })
+            assertEquals(Color.argb(clippedAlpha, 0, 0, 255), psdPixel(exported.layers.last().pixels, 6, 6))
             assertEquals(listOf(6, 4), exported.layers.map { it.x })
-            assertEquals(Color.argb(0, 255, 255, 255), psdPixel(exported.composite, 7, 16))
-            val overlap = psdPixel(exported.composite, 10, 16)
-            val expectedMatte = Color.argb(128, 127 + scalePsdByte(255 - clippedAlpha, 128), 127,
-                127 + scalePsdByte(clippedAlpha, 128))
+            val baseHole = AndroidProPsdGroupFixture.rawCompositePixel(transferred, 7, 16)
+            assertEquals(Color.argb(0, 255, 255, 255), baseHole)
+            assertEquals(baseHole, psdPixel(exported.composite, 7, 16))
+            val overlap = AndroidProPsdGroupFixture.rawCompositePixel(transferred, 10, 16)
+            val expectedMatte = Color.argb(128, 127 + scalePsdByte(255 - clipCoverage, 128), 127,
+                127 + scalePsdByte(clipCoverage, 128))
+            assertEquals(overlap, psdPixel(exported.composite, 10, 16))
             assertEquals(128, Color.alpha(overlap))
-            if (clippedAlpha == 255) assertEquals(expectedMatte, overlap)
+            if (clipCoverage == 255) assertEquals(expectedMatte, overlap)
             else assertPsdColor(expectedMatte, overlap)
             assertEquals(Color.argb(128, 255, 127, 127), psdPixel(exported.composite, 20, 16))
             assertEquals(saved, ProStore.loadNamed(context, named))
@@ -1628,12 +1661,14 @@ class AndroidProPsdRouteTest {
         }
     }
 
-    private fun clippedFolderEntries(clippedAlpha: Int = 255): List<AndroidProPsdGroupFixture.Entry> = listOf(
+    private fun clippedFolderEntries(
+        clippedAlpha: Int = 255, clippedOpacity: Int = 255
+    ): List<AndroidProPsdGroupFixture.Entry> = listOf(
         AndroidProPsdGroupFixture.Entry(21, "</Layer group>", 3),
         AndroidProPsdGroupFixture.Entry(12, "Red base", 0, left = 6, color = Color.RED,
             blendClipsAsGroup = 1, transparentLeftColumns = 3),
         AndroidProPsdGroupFixture.Entry(13, "Blue clip", 0, left = 4,
-            color = Color.argb(clippedAlpha, 0, 0, 255), clipping = 1, transparentLeftColumns = 1),
+            color = Color.argb(clippedAlpha, 0, 0, 255), opacity = clippedOpacity, clipping = 1, transparentLeftColumns = 1),
         AndroidProPsdGroupFixture.Entry(21, "Clipped folder", 1, opacity = 96)
     )
 

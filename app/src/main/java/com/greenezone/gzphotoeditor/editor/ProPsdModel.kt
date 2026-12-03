@@ -285,13 +285,13 @@ internal class ProPsdDocument(
         for (id in participants) {
             checkActive()
             val layer = layersById.getValue(id)
-            requirePsd(layer.visible && layer.blend == ProBlend.NORMAL && layer.opacity == 255 &&
-                layer.userMask == null,
-                "Layer ${layer.name} needs visible Normal clipping with full opacity and no pixel mask.", layer.id)
+            requirePsd(layer.visible && layer.blend == ProBlend.NORMAL && layer.userMask == null,
+                "Layer ${layer.name} needs visible Normal clipping with no pixel mask.", layer.id)
             requirePsd(layer.x >= 0 && layer.y >= 0 &&
                 layer.x + layer.pixels.size.width <= size.width && layer.y + layer.pixels.size.height <= size.height,
                 "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas.", layer.id)
             if (id in bases) {
+                requirePsd(layer.opacity == 255, "Layer ${layer.name} needs full opacity as a raster clipping base.", layer.id)
                 requirePsd(layer.pixels.hasBinaryAlpha(checkActive),
                     "Layer ${layer.name} has partial alpha as a clipping base.", layer.id)
             }

@@ -371,14 +371,17 @@ internal object ProPsdNativeBridge {
             val source = layer.originalIdentity
                 ?: throw ProPsdRejected("Layer ${layer.name} needs a verified original PNG for editable PSD clipping.")
             val supported = layer.kind == ProLayerKind.IMAGE && layer.sourceSize == source.size &&
-                layer.nativePlacementId != null && layer.visible && layer.blend == ProBlend.NORMAL && layer.opacity == 1f &&
-                layer.edits == EditDocument() && layer.rotationDegrees == 0f && layer.advancedPrecision == null &&
+                layer.nativePlacementId != null && layer.visible && layer.blend == ProBlend.NORMAL &&
+                layer.opacity in 0f..1f && layer.edits == EditDocument() && layer.rotationDegrees == 0f &&
+                layer.advancedPrecision == null &&
                 layer.mask == null && layer.paintedMask == null && layer.compoundMask == null &&
                 layer.retouches.isEmpty() && layer.authoredClone == null && layer.authoredHeal == null &&
                 layer.liquify == null && layer.localTone == null && layer.effectStack == null &&
                 layer.effect == ProPixelEffect.NONE
             requirePsd(supported,
-                "Layer ${layer.name} needs an unedited, visible Normal raster with full opacity for editable PSD clipping.")
+                "Layer ${layer.name} needs an unedited, visible Normal raster for editable PSD clipping.")
+            requirePsd(id !in bases || layer.opacity == 1f,
+                "Layer ${layer.name} needs full opacity as a raster clipping base.")
             val size = source.size
             requirePsd(ProPsdLimits.supports(size), "Layer ${layer.name} exceeds the PSD clipping raster limit.")
             reserved += size.pixelCount * 4

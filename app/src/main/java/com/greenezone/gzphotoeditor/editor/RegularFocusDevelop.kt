@@ -118,6 +118,30 @@ internal object RegularFocusDevelop {
             slices, checkActive)
     }
 
+    fun reviseExposure(
+        retained: RegularFocusSource.Recipe, slices: List<Slice>, sourceSha256: String, quarterStops: Int,
+        checkActive: () -> Unit
+    ): Prepared {
+        val inputs = retained.inputs.map { input ->
+            if (input.identity.sha256 == sourceSha256) input.copy(exposureQuarterStops = quarterStops) else input
+        }
+        val revised = RegularFocusSource.Recipe(retained.crop, retained.referenceSha256, inputs, retained.manualRegions)
+        require(canAdoptRevision(retained, revised)) { "Choose a different exposure for a retained non-reference focus photo." }
+        return plan(revised, slices, checkActive)
+    }
+
+    fun canAdoptRevision(retained: RegularFocusSource.Recipe, revised: RegularFocusSource.Recipe): Boolean {
+        if (!canReviseRegion(retained) || revised.crop != retained.crop ||
+            revised.referenceSha256 != retained.referenceSha256) return false
+        if (revised.manualRegions != retained.manualRegions) return revised.inputs == retained.inputs
+        if (revised.inputs.size != retained.inputs.size) return false
+        val (before, after) = retained.inputs.zip(revised.inputs).singleOrNull { (before, after) -> before != after }
+            ?: return false
+        return before.identity.sha256 != retained.referenceSha256 &&
+            after.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS &&
+            before.copy(exposureQuarterStops = after.exposureQuarterStops) == after
+    }
+
     private fun plan(
         recipe: RegularFocusSource.Recipe, slices: List<Slice>, checkActive: () -> Unit
     ): Prepared {

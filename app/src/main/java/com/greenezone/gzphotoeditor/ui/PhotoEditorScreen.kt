@@ -1631,8 +1631,8 @@ fun PhotoEditorScreen(
         val catalogOpen = candidate.catalogOpen
         val reblendPrior = candidate.reblendPrior
         val hdrMotionRevision = hdrMerge?.revisedRecipe != null
-        val focusRegionRevision = focusStack?.revisedRecipe != null
-        val compositeRevision = hdrMotionRevision || focusRegionRevision || panorama?.reblendInputs != null
+        val focusRevision = focusStack?.revisedRecipe != null
+        val compositeRevision = hdrMotionRevision || focusRevision || panorama?.reblendInputs != null
         fun finishOpen() {
             pendingDeparture = null
             pngSourceProfileChoice = null
@@ -1641,7 +1641,7 @@ fun PhotoEditorScreen(
             if (catalogOpen != null) showCatalog = false
             if (reblendPrior != null) notice = when {
                 hdrMotionRevision -> "Revised HDR copy opened. Previous HDR merge kept in working drafts."
-                focusRegionRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
+                focusRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
                 else -> "Revised panorama opened. Previous panorama kept in working drafts."
             }
         }
@@ -1658,7 +1658,7 @@ fun PhotoEditorScreen(
             cancelDeparture()
             reportOpenFailure(when {
                 hdrMotionRevision -> "This HDR merge changed. Open Motion protection again."
-                focusRegionRevision -> "This focus stack changed. Open its source map again."
+                focusRevision -> "This focus stack changed. Open its source map again."
                 else -> "This panorama changed. Reopen placement before reblending."
             })
             return
@@ -1776,7 +1776,7 @@ fun PhotoEditorScreen(
                         try {
                             when {
                                 hdrMotionRevision -> verifyHdrMotionRevision(context, requireNotNull(hdrMerge))
-                                focusRegionRevision -> verifyFocusRegionRevision(context, requireNotNull(focusStack))
+                                focusRevision -> verifyFocusRegionRevision(context, requireNotNull(focusStack))
                                 else -> verifyPanoramaReblend(context, requireNotNull(panorama))
                             }
                         } catch (canceled: CancellationException) {
@@ -1784,7 +1784,7 @@ fun PhotoEditorScreen(
                         } catch (_: Exception) {
                             if (stillOwned()) reportOpenFailure(when {
                                 hdrMotionRevision -> "A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged."
-                                focusRegionRevision -> "A retained focus photo changed or became unavailable. Your focus stack is unchanged."
+                                focusRevision -> "A retained focus photo changed or became unavailable. Your focus stack is unchanged."
                                 else -> "A retained panorama shot changed or became unavailable. Your panorama is unchanged."
                             })
                             return@publication
@@ -1876,7 +1876,7 @@ fun PhotoEditorScreen(
                         reportOpenFailure(when {
                             reblendExportHeld -> when {
                                 hdrMotionRevision -> "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
-                                focusRegionRevision -> "Finish or dismiss the previous export before revising the focus region. Your focus stack is unchanged."
+                                focusRevision -> "Finish or dismiss the previous export before revising this focus stack. Your focus stack is unchanged."
                                 else -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
                             }
                             catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
@@ -4409,10 +4409,8 @@ fun PhotoEditorScreen(
                         val old = prior.regular ?: return@adopt false
                         val revised = stage.revisedRecipe ?: return@adopt false
                         val retained = source.recipe
-                        if (!RegularFocusDevelop.canReviseRegion(retained) || prior.id != root.ref.id ||
-                            old.precision != source.identity || revised.inputs != retained.inputs ||
-                            revised.crop != retained.crop || revised.referenceSha256 != retained.referenceSha256 ||
-                            revised.manualRegions == retained.manualRegions) return@adopt false
+                        if (prior.id != root.ref.id || old.precision != source.identity ||
+                            !RegularFocusDevelop.canAdoptRevision(retained, revised)) return@adopt false
                         val candidate = PhotoReplacement(stage.uri, edits = old.document,
                             precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stage, reblendPrior = prior)
                         focusMapToken = null
