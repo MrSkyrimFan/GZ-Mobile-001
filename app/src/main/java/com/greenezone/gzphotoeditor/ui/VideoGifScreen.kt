@@ -73,6 +73,9 @@ fun VideoGifScreen(
 
 private data class GifVideoCaptionView(val owner: WorkspaceOperationToken, val frame: Int, val tick: Long)
 
+// A frame occurrence is stable within its exact owner and document revision, including repeated source times.
+private data class GifVideoPausedView(val owner: WorkspaceOperationToken, val frame: Int, val captionTick: Long?)
+
 @Composable
 internal fun VideoGifScreenContent(
     document: GifDocument,
@@ -209,7 +212,16 @@ internal fun VideoGifScreenContent(
         }?.let { GifVideoCaptionView(custody.token(), session.videoSeek, it) }
     }
     var inspectedCaption by remember { mutableStateOf(recoveredCaptionView) }
-    var acknowledgedCaption by remember { mutableStateOf(recoveredCaptionView) }
+    var acknowledgedVideoView by remember {
+        val savedFrame = session.videoSeek
+        val recovered = document.video?.takeIf {
+            it.fingerprint != null && session.route == GifWorkspaceRoute.VIDEO &&
+                session.identity?.ownerId == custody.identity.ownerId &&
+                session.contentRevision == custody.revision && session.videoPosition == savedFrame &&
+                savedFrame in it.schedule.times.indices
+        }?.let { GifVideoPausedView(custody.token(), savedFrame, recoveredCaptionView?.tick) }
+        mutableStateOf(recovered)
+    }
     var playbackCaptionTick by remember(diagnosticOperation, document, custody.identity.ownerId, playing) {
         mutableStateOf<Long?>(null)
     }
@@ -234,17 +246,21 @@ internal fun VideoGifScreenContent(
             GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
     ) = GifProjectSnapshot(current, name, route, custody.identity)
 
-    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO): GifWorkspaceSession {
-        // Keep the last settled keyed view while a new frame is being decoded.
-        val view = acknowledgedCaption?.takeIf {
-            route == GifWorkspaceRoute.VIDEO && custody.matches(it.owner) && custody.current === document
+    fun captureVideoSession(
+        route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO,
+        forRecovery: Boolean = false
+    ): GifWorkspaceSession {
+        // Recovery retains the last settled occurrence while a new seek is being decoded.
+        val view = acknowledgedVideoView?.takeIf {
+            route == GifWorkspaceRoute.VIDEO && (forRecovery || it.captionTick != null) &&
+                custody.matches(it.owner) && custody.current === document
         }
         return custody.retain(session.copy(
             route = route,
             videoTab = tab,
             videoSeek = view?.frame ?: seek,
             videoPosition = view?.frame ?: position,
-            videoCaptionTick = view?.tick,
+            videoCaptionTick = view?.captionTick,
             history = history,
             savedName = custody.savedName,
             videoCollapsed = collapsed,
@@ -259,7 +275,7 @@ internal fun VideoGifScreenContent(
     if (rootRecovery != null) {
         val rootCheckpoint = if (enabled && dragStart == null && !playing && custody.revision > 0 &&
             custody.current.video != null && GifMath.valid(custody.current)) {
-            GifRootRecoveryStore.Capture(custody.current, captureVideoSession(), custody.revision)
+            GifRootRecoveryStore.Capture(custody.current, captureVideoSession(forRecovery = true), custody.revision)
         } else null
         SideEffect { rootRecovery.offer(rootCheckpoint) }
     }
@@ -748,7 +764,7 @@ internal fun VideoGifScreenContent(
     fun finishVideoRouteExit() {
         finishSlide()
         val frameCount = document.video?.let { GifVideoMath.frameCount(it) } ?: 0
-        acknowledgedCaption = null
+        acknowledgedVideoView = null
         pauseAt(position.coerceIn(0, (frameCount - 1).coerceAtLeast(0)))
         GifPreviewDiagnostics.record(diagnosticOperation,
             stage = GifDiagnosticStage.G7_LIFECYCLE,
@@ -808,7 +824,7 @@ internal fun VideoGifScreenContent(
     val time = remember(clip) { clip?.let { GifVideoMath.frameTimesMs(it) }.orEmpty() }
     val activeFrame = position.coerceIn(0, (count - 1).coerceAtLeast(0))
     val previewSuspended = busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)
-    val previewOwner = custody.token()
+    val previewOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
     var settledStill by remember(diagnosticOperation, document, custody.identity.ownerId, custody.revision,
         playing, previewSuspended, verifiedPreview) {
         mutableStateOf<Pair<Int, Long?>?>(null)
@@ -943,9 +959,11 @@ internal fun VideoGifScreenContent(
                                 custody.matches(previewOwner) && custody.current === document &&
                                 frame == requested && tick == currentCaptionTick()) {
                                 settledStill = frame to tick
-                                acknowledgedCaption = inspectedCaption?.takeIf { view ->
-                                    verified && tick == view.tick && frame == view.frame &&
-                                        GifRootRecoveryStore.isInteriorVideoCaptionTick(document, frame, view.tick)
+                                if (verified) {
+                                    val captionTick = tick?.takeIf {
+                                        GifRootRecoveryStore.isInteriorVideoCaptionTick(document, frame, it)
+                                    }
+                                    acknowledgedVideoView = GifVideoPausedView(previewOwner, frame, captionTick)
                                 }
                             }
                         },

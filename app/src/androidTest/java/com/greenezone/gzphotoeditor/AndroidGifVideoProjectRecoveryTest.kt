@@ -58,6 +58,7 @@ import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
+import com.greenezone.gzphotoeditor.ui.LocalGifPausedFramePresentationGate
 import com.greenezone.gzphotoeditor.ui.VideoGifTab
 import com.greenezone.gzphotoeditor.ui.resetGifEdits
 import java.io.ByteArrayOutputStream
@@ -66,6 +67,8 @@ import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -96,6 +99,15 @@ class AndroidGifVideoProjectRecoveryTest {
         val marker = File(folder, "test-owner-pid")
         val checkpointFile = File(folder, "gz_gif_last_root")
         val inspectedTick = 45L
+        val holdNextOrdinaryFrame = AtomicBoolean(false)
+        val ordinaryFrameDecoded = CompletableDeferred<Unit>()
+        val releaseOrdinaryFrame = CompletableDeferred<Unit>()
+        val beforePausedPresentation: suspend (Int) -> Unit = { frame ->
+            if (frame == 2 && holdNextOrdinaryFrame.get()) {
+                ordinaryFrameDecoded.complete(Unit)
+                releaseOrdinaryFrame.await()
+            }
+        }
         var provider: Uri? = null
 
         fun waitGreenFrameWithBar(placement: GifCaptionPlacement, barColor: Int) {
@@ -119,7 +131,10 @@ class AndroidGifVideoProjectRecoveryTest {
                 if (mounted.value) key(epoch.intValue) {
                     val work = remember { mutableStateOf(GifDocument()) }
                     val session = remember { mutableStateOf(GifWorkspaceSession()) }
-                    CompositionLocalProvider(LocalContext provides storage) {
+                    CompositionLocalProvider(
+                        LocalContext provides storage,
+                        LocalGifPausedFramePresentationGate provides beforePausedPresentation
+                    ) {
                         GifMakerScreenContent(work.value, {
                             work.value = it
                             displayed.value = it
@@ -296,6 +311,40 @@ class AndroidGifVideoProjectRecoveryTest {
                     it.revision > capture.revision && it.document == capture.document &&
                         it.session.videoSeek == 1 && it.session.videoPosition == 1 && it.session.videoCaptionTick == null
                 } ?: false
+            }
+
+            if (mode == "full") {
+                holdNextOrdinaryFrame.set(true)
+                try {
+                    rule.onNodeWithContentDescription("Scrub GIF frames")
+                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(2f)) }
+                    waitText("Frame 3 of 3")
+                    rule.waitUntil(15_000) { ordinaryFrameDecoded.isCompleted }
+                    rule.onNodeWithContentDescription("GIF preview, frame 2").assertExists()
+
+                    tap("Output colors")
+                    rule.waitUntil(30_000) {
+                        recovery.read(storage).draft?.capture?.session?.videoTab == VideoGifTab.OUTPUT
+                    }
+                    val pending = requireNotNull(recovery.read(storage).draft).capture
+                    assertEquals(capture.document, pending.document)
+                    assertEquals(1, pending.session.videoSeek)
+                    assertEquals(1, pending.session.videoPosition)
+                    assertNull(pending.session.videoCaptionTick)
+                } finally {
+                    holdNextOrdinaryFrame.set(false)
+                    releaseOrdinaryFrame.complete(Unit)
+                }
+                rule.waitUntil(24_000) {
+                    rule.onAllNodesWithContentDescription("GIF preview, frame 3").fetchSemanticsNodes().isNotEmpty()
+                }
+                rule.waitUntil(30_000) {
+                    recovery.read(storage).draft?.capture?.session?.videoPosition == 2
+                }
+                tap("Timeline")
+                rule.onNodeWithContentDescription("Scrub GIF frames")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                waitGreenFrameWithBar(GifCaptionPlacement.BOTTOM, Color.WHITE)
             }
 
             rule.onNode(play).performClick()
