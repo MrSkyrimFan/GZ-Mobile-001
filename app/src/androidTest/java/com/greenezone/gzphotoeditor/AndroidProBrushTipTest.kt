@@ -22,6 +22,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -234,7 +236,7 @@ class AndroidProBrushTipTest {
             val expected = String.format(Locale.getDefault(), "Diameter %.1f px at full pressure", 6.144)
             rule.onNodeWithTag("pro-brush-tip-diameter").assertTextEquals(expected)
             val canvas = rule.onNodeWithTag("pro-canvas")
-            fun drawSourceStroke(eventSpacingMs: Long, cancelled: Boolean = false) {
+            fun drawSourceStroke(eventSpacingMs: Long, lift: Boolean = true) {
                 val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
                 canvas.performTouchInput {
                     val frame = ProCanvasFrame(width.toFloat(), height.toFloat(),
@@ -244,7 +246,16 @@ class AndroidProBrushTipTest {
                     moveTo(frame.screen(256f, 240f), delayMillis = eventSpacingMs)
                     moveTo(frame.screen(280f, 272f), delayMillis = eventSpacingMs)
                     moveTo(frame.screen(304f, 256f), delayMillis = eventSpacingMs)
-                    if (cancelled) cancel() else up()
+                    if (lift) up()
+                }
+            }
+            fun visibleStrokeStart(): IntArray {
+                val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                val image = canvas.captureToImage().toPixelMap()
+                val frame = ProCanvasFrame(image.width.toFloat(), image.height.toFloat(), size.width, size.height, viewport)
+                val start = frame.screen(208f, 256f)
+                return IntArray(21 * 21) { index ->
+                    image[start.x.toInt() + index % 21 - 10, start.y.toInt() + index / 21 - 10].toArgb()
                 }
             }
             val bristleSettings = ProBrushSettings(flow = .45f, hardness = .6f, spacing = .36f,
@@ -276,7 +287,11 @@ class AndroidProBrushTipTest {
                     up(1)
                 }
                 assertEquals(2f, canvas.fetchSemanticsNode().config[ProViewportSemanticsKey].zoom, .02f)
-                drawSourceStroke(eventSpacingMs = 57L, cancelled = true)
+                val untouched = visibleStrokeStart()
+                drawSourceStroke(eventSpacingMs = 57L, lift = false)
+                rule.waitUntil(15_000) { !untouched.contentEquals(visibleStrokeStart()) }
+                canvas.performTouchInput { cancel() }
+                rule.waitUntil(15_000) { untouched.contentEquals(visibleStrokeStart()) }
                 rule.runOnIdle {
                     assertEquals(baseline, live.value)
                     assertTrue(session.value.history.undo.isEmpty())
@@ -303,13 +318,14 @@ class AndroidProBrushTipTest {
                     assertEquals(normalLayer.brushDynamics, layer.brushDynamics)
                     assertEquals(normalLayer.edits.creative.strokes.single().thickness,
                         layer.edits.creative.strokes.single().thickness)
-                    assertEquals(normalPoints.size, authored.size)
-                    normalPoints.zip(authored).forEach { (normal, zoomed) ->
-                        assertEquals(normal.x, zoomed.x, .0001f)
-                        assertEquals(normal.y, zoomed.y, .0001f)
+                    val expectedPoints = listOf(208f to 256f, 256f to 240f, 280f to 272f, 304f to 256f)
+                    for (points in listOf(normalPoints, authored)) {
+                        assertEquals(expectedPoints.size, points.size)
+                        for ((point, expectedPoint) in points.zip(expectedPoints)) {
+                            assertEquals(expectedPoint.first / size.width, point.x, .0001f)
+                            assertEquals(expectedPoint.second / size.height, point.y, .0001f)
+                        }
                     }
-                    assertEquals(208f / size.width, authored.first().x, .0001f)
-                    assertEquals(304f / size.width, authored.last().x, .0001f)
                 }
                 assertTrue(brush.pressures.all { it == 255 })
                 document
