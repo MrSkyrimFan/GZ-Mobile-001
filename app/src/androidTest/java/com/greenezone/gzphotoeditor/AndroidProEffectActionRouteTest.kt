@@ -1062,6 +1062,11 @@ class AndroidProEffectActionRouteTest {
             assertEquals(destination, rule.runOnIdle { work.session.value.history.undo.last().document })
             assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), action, ProEffectActionMode.APPEND)
                 is ProActionPreflight.Declined)
+            val pointAction = action.copy(pattern = ProEffectActionPattern(ProEffectScope.GROUP_OUTPUT,
+                listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true))))
+            assertEquals(3, ProActionCodec.encode(pointAction).getInt("version"))
+            assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), pointAction)
+                is ProActionPreflight.Declined)
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == destination }
             history("Redo")

@@ -314,7 +314,7 @@ internal object ProEffectActions {
             val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
             groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
             val effects = group.effectStack?.effects.orEmpty()
-            if (!append && effects.any { !portableGroupEffect(it) }) {
+            if (!append && effects.any { !portableGroupEffect(it) || (it.groupShadow && !pattern.hasGroupShadow) }) {
                 return ProActionPreflight.Declined(unsupportedGroupStack(group))
             }
             if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
