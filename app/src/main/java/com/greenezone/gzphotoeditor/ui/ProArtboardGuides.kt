@@ -38,6 +38,7 @@ internal data class ProGuideAxisSnap(val layerPosition: Float, val guide: Float)
 
 /** Artboard guides in the same normalized frame as layer positions. */
 internal object ProArtboardGuides {
+    private const val PROJECTION_ROUNDOFF = 0.000001f
     val positions = listOf(1f / 3f, .5f, 2f / 3f)
     val centerTargets = positions.map { ProGuideAxisSnap(it, it) }
 
@@ -75,6 +76,11 @@ internal object ProArtboardGuides {
         // A resting axis must not move just because the layer is near one of its guides.
         if (abs(proposed - start) * framePixels < acquirePixels / 4f) return null
         val nearest = targets.minBy { abs(proposed - it.layerPosition) }
-        return nearest.takeIf { abs(proposed - it.layerPosition) * framePixels <= acquirePixels }
+        if (abs(proposed - nearest.layerPosition) * framePixels > acquirePixels) return null
+        // Coincident edges can project to slightly different floats. Keep the earlier guide in that case.
+        return targets.first {
+            abs(it.layerPosition - nearest.layerPosition) <= PROJECTION_ROUNDOFF &&
+                abs(proposed - it.layerPosition) * framePixels <= acquirePixels
+        }
     }
 }
