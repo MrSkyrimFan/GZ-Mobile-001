@@ -1,0 +1,191 @@
+name: Verify the exact 960-method same-pair recovery receipts
+
+on:
+  push:
+    branches: ["diag/prevideo-960-same-pair-union"]
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  PILOT_APP_COMMIT: 45dfd3aac0015f04b65e065290b8e894ccf7cb50
+  EXPECTED_APPLICATION_TREE: 9ff94c35fdf7e0ffdb6dbdc5983782c6d7296c6c
+  ORIGINAL_RUN: "47031390220"
+  ORIGINAL_WRAPPER: 2d14ebb604eeefe3eb9ae6fd9e352d833ac2b093
+  SUPPLEMENT_RUN: "47035398592"
+  SUPPLEMENT_WRAPPER: 1f4596a7261a87be239b84f59c42732e6173ff64
+  EXPECTED_METHOD_SHA: 2f9e3635a2e665ce2a281c65d5363a00471846e44e46e25134caf081aceb054f
+  EXPECTED_APP_APK: 8dabc5cfb5ab94cfe3d29d48f42a33152fc209895cdb3c150d2acc9e6421b1a8
+  EXPECTED_TEST_APK: c2b361c2bdf9af44c0258c3255cd3e18a9e8feb2104b53c709cec9ba4bb531d6
+
+jobs:
+  verify-union:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+      - name: Verify the original source pin
+        run: |
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: "15684322017"
+          path: pilot-input
+          run-id: ${{ env.ORIGINAL_RUN }}
+          github-token: ${{ github.token }}
+          merge-multiple: true
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          pattern: pilot-api-*-shard-*
+          path: pilot-results
+          run-id: ${{ env.ORIGINAL_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-api-35-shard-4
+          path: supplemental-lane
+          run-id: ${{ env.SUPPLEMENT_RUN }}
+          github-token: ${{ github.token }}
+      - name: Verify both source workflows and admit one launch-only replacement receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p pilot-verification
+          for stage in ORIGINAL SUPPLEMENT; do
+            run_variable="${stage}_RUN"
+            gh api "repos/${{ github.repository }}/actions/runs/${!run_variable}" > "pilot-verification/$stage-run.json"
+            gh api "repos/${{ github.repository }}/actions/runs/${!run_variable}/jobs?per_page=100" > "pilot-verification/$stage-jobs.json"
+          done
+          cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(printf '%s\n%s\n' "$EXPECTED_APP_APK" "$EXPECTED_TEST_APK")
+          (cd pilot-input && sha256sum -c apks.sha256)
+          grep -Fx "$ORIGINAL_WRAPPER" pilot-input/pilot-checkout.txt
+          grep -Fx "$EXPECTED_APPLICATION_TREE" pilot-input/application-tree.txt
+          lane=pilot-results/pilot-api-35-shard-4
+          grep -Fx "$ORIGINAL_WRAPPER" "$lane/checkout.txt"
+          grep -Fx "$EXPECTED_APPLICATION_TREE" "$lane/application-tree.txt"
+          cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(cut -d ' ' -f 1 "$lane/apks.sha256")
+          cmp <(tr -d '\r' <"$lane/ordinary.instrumentation.txt") <(printf '%s\n' GZ_SHARD_INSTRUMENTATION_START)
+          test ! -s "$lane/ordinary.launch.stderr.txt"
+          grep -Fx '1' "$lane/ordinary.guest-exit-proof.txt"
+          python3 - <<'PY'
+          import json
+          import os
+          import runpy
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          root = Path("pilot-verification")
+          env = os.environ
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          for api in (29, 35):
+              data = json.loads(Path(f"pilot-input/plan-{api}/manifest.json").read_text())
+              full, _ = inventory["validate_plan"](data)
+              assert len(full) == 960 and inventory["digest"](full) == env["EXPECTED_METHOD_SHA"]
+          for kind in ("ORIGINAL", "SUPPLEMENT"):
+              run = json.loads((root / f"{kind}-run.json").read_text())
+              jobs = json.loads((root / f"{kind}-jobs.json").read_text())["jobs"]
+              if run["head_sha"] != env[f"{kind}_WRAPPER"] or run["status"] != "completed":
+                  raise SystemExit(f"{kind} workflow identity or terminal disposition mismatched")
+              names = {job["name"]: job["conclusion"] for job in jobs}
+              if len(names) != len(jobs):
+                  raise SystemExit(f"{kind} workflow contains duplicate job names")
+              if kind == "ORIGINAL":
+                  required = {"inputs", "verify-affected-mounts (29)", "verify-affected-mounts (35)"}
+                  required.update(f"shards ({api}, {index})" for api in (29, 35) for index in range(6)
+                                  if (api, index) != (35, 4))
+                  if run["conclusion"] != "failure" or names.get("shards (35, 4)") != "failure":
+                      raise SystemExit("Original rejected launch is missing from its preserved workflow")
+                  if any(names.get(job) != "success" for job in required):
+                      raise SystemExit("An original ordinary, recovery or mounted input job did not pass")
+              elif run["conclusion"] != "success" or names != {"shards (35, 4)": "success"}:
+                  raise SystemExit("Supplemental API35 shard 4 workflow did not pass exactly once")
+          raw = Path("pilot-results/pilot-api-35-shard-4/ordinary/TEST-android-shard.xml")
+          root_xml = ET.parse(raw).getroot()
+          if root_xml.get("tests") != "0" or any(root_xml.iter("testcase")):
+              raise SystemExit("The rejected lane was not a zero-method transport failure")
+          PY
+          # The original receipts remain attached to their run. Preserve the rejected
+          # lane separately here and check the replacement as the same signed pair.
+          mv "$lane" rejected-launch-lane
+          mv supplemental-lane "$lane"
+          cp rejected-launch-lane/ordinary/TEST-android-shard.xml pilot-verification/rejected-launch.xml
+          printf '%s\n' "$ORIGINAL_RUN" "$SUPPLEMENT_RUN" > pilot-verification/source-runs.txt
+      - name: Verify exact per-API ordinary unions and recovery receipts
+        run: |
+          mkdir -p pilot-verification
+          status=0
+          for api in 29 35; do
+            dirs=()
+            verify_args=()
+            if [[ "$api" == "29" ]]; then expected_heap=256m; else expected_heap=192m; fi
+            for shard in 0 1 2 3 4 5; do
+              dir="pilot-results/pilot-api-$api-shard-$shard"
+              dirs+=("$dir")
+              verify_args+=("--shard$shard" "$dir/ordinary")
+              cmp <(cut -d ' ' -f 1 pilot-input/apks.sha256) <(cut -d ' ' -f 1 "$dir/apks.sha256") || status=1
+              expected_checkout="$ORIGINAL_WRAPPER"
+              if [[ "$api" == 35 && "$shard" == 4 ]]; then
+                expected_checkout="$SUPPLEMENT_WRAPPER"
+                cmp "$dir/guest-terminal.txt" <(printf '0\n') || status=1
+                cmp <(tr -d '\r' <"$dir/classes.csv") <(tr -d '\r' <pilot-input/plan-35/shard-4.classes) || status=1
+              fi
+              grep -Fx "$expected_checkout" "$dir/checkout.txt" || status=1
+              cmp pilot-input/application-tree.txt "$dir/application-tree.txt" || status=1
+              grep -Fx "$api" "$dir/api-level.txt" || status=1
+              grep -Fxi "$expected_heap" "$dir/heap.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.exit-code.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.capture-exit-code.txt" || status=1
+              grep -Fx "0" "$dir/ordinary.guest-exit-proof.txt" || status=1
+            done
+            python3 .github/scripts/android-shard-inventory.py verify \
+              --manifest "pilot-input/plan-$api/manifest.json" \
+              "${verify_args[@]}" \
+              --output "pilot-verification/api-$api.json" || status=1
+            first="${dirs[0]}"
+            recovery_reports=()
+            for phase in u1-native-process-seed u1-native-process-reopen \
+                r12-regular-process-standalone-seed r12-regular-process-standalone-reopen \
+                pro01-native-process-pro01-seed pro01-native-process-pro01-reopen; do
+              report="pilot-verification/api-$api-$phase.xml"
+              python3 .github/scripts/android-instrumentation-receipt.py \
+                --raw "$first/recovery/$phase.txt" --output "$report" || status=1
+              recovery_reports+=("$report")
+              for dir in "${dirs[@]:1}"; do
+                [[ ! -e "$dir/recovery/$phase.txt" ]] || status=1
+              done
+            done
+            python3 - "${recovery_reports[@]}" <<'PY' || status=1
+          import sys
+          import xml.etree.ElementTree as ET
+
+          expected = ("com.greenezone.gzphotoeditor.AndroidU1ProcessRecoveryTest", "verifyNativeRecovery")
+          for path in sys.argv[1:]:
+              suite = ET.parse(path).getroot()
+              cases = [(case.get("classname"), case.get("name")) for case in suite.iter("testcase")]
+              if cases != [expected] or any(suite.get(key) != "0" for key in ("errors", "failures", "skipped")):
+                  raise SystemExit(f"{path}: expected the exact successful external recovery method")
+          PY
+            grep -E '^external force-stop package=.+ before=[0-9]+ after=absent$' \
+              "$first/recovery/pro01-native-process-force-stop.txt" || status=1
+            grep -E '^external force-stop package=.+ before=[0-9]+ after=absent$' \
+              "$first/p02-grouped-pro/host.force-stop.txt" || status=1
+            grep -E '^seed=[1-9][0-9]* stoppedHost=[1-9][0-9]* reopen=[1-9][0-9]*$' \
+              "$first/p02-grouped-pro/pid-chain.txt" || status=1
+            cp "$first/p02-grouped-pro/pid-chain.txt" "pilot-verification/api-$api-p02-pid-chain.txt" || status=1
+            for phase in seed reopen; do
+              cp "$first/p02-grouped-pro/$phase.junit.xml" "pilot-verification/api-$api-p02-$phase.xml" || status=1
+            done
+            for dir in "${dirs[@]:1}"; do [[ ! -e "$dir/p02-grouped-pro" ]] || status=1; done
+          done
+          exit "$status"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-exact-inventory-verification
+          path: pilot-verification/
+          if-no-files-found: error
