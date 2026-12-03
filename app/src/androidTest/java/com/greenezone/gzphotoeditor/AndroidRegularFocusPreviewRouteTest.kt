@@ -586,7 +586,20 @@ class AndroidRegularFocusPreviewRouteTest {
                             touchTag("regular-focus-region-revision-bounds", scroll = true)
                             edge(0, "8")
                             touchTag("regular-focus-region-bounds-apply")
+                            touchTag("regular-focus-region-revision-preview", scroll = true)
+                            waitText("Aligned focus preview · 62 × 63")
+                            val priorPreview = (stages() - priorFiles).single()
+                            val previewBytes = priorPreview.readBytes()
                             val priority = "regular-focus-region-revision-priority"
+                            val stalePriority = requireNotNull(compose.onNodeWithTag(priority).performScrollTo()
+                                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                            touchTag("regular-focus-region-revision-slot-2", scroll = true)
+                            compose.onNodeWithTag(priority).assertIsNotEnabled()
+                            touchTag("regular-focus-region-revision-slot-1", scroll = true)
+                            compose.runOnIdle { stalePriority() }
+                            compose.onNodeWithTag(priority).assertIsEnabled()
+                            compose.onNodeWithTag("regular-focus-region-revision-adopt").assertIsEnabled()
+                            assertArrayEquals(previewBytes, priorPreview.readBytes())
                             touchTag(priority, scroll = true)
                             compose.onNodeWithTag(priority).assertIsNotEnabled()
                         }
