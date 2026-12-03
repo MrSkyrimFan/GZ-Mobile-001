@@ -74,6 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class ProTransform(val title: String) {
     SIZE("Size"), HORIZONTAL("X"), VERTICAL("Y"), ROTATE("Rotate")
@@ -788,7 +789,13 @@ private class ProProjectDialogState(initialNotice: String?) {
     val exportJournalReady = mutableStateOf(false)
     val pendingExport = mutableStateOf<PendingExport?>(null)
     val exportLaunchId = mutableStateOf<String?>(null)
-    val showExportRecovery = mutableStateOf(false)
+    var exportRecoveryOpening by mutableStateOf<Any?>(null)
+        private set
+    var showExportRecovery: Boolean
+        get() = exportRecoveryOpening != null
+        set(shown) {
+            if (shown != showExportRecovery) exportRecoveryOpening = if (shown) Any() else null
+        }
     val exportFailure = mutableStateOf<String?>(null)
     val exportRecoveryUnavailable = mutableStateOf<String?>(null)
     val showSave = mutableStateOf(false)
@@ -1024,7 +1031,7 @@ internal fun ProWorkspaceScreenContent(
     var exportJournalReady by projectDialogs.exportJournalReady
     var pendingExport by projectDialogs.pendingExport
     var exportLaunchId by projectDialogs.exportLaunchId
-    var showExportRecovery by projectDialogs.showExportRecovery
+    var showExportRecovery by projectDialogs::showExportRecovery
     var exportFailure by projectDialogs.exportFailure
     var exportRecoveryUnavailable by projectDialogs.exportRecoveryUnavailable
     var showSave by projectDialogs.showSave
@@ -5435,22 +5442,23 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun resolveExportRecovery(retry: Boolean) {
-        val pending = pendingExport ?: return
-        if (busy || exporting) return
+    fun resolveExportRecovery(pending: PendingExport, retry: Boolean) {
+        if (busy || exporting || !showExportRecovery || pendingExport !== pending ||
+            (retry && exportRecoveryUnavailable != null)) return
         busy = true
         scope.launch {
             try {
                 if (retry) {
                     val next = withContext(Dispatchers.IO) { exportJournal.retry(pending) }
+                    if (pendingExport !== pending) return@launch
                     pendingExport = next
                     exportLaunchId = next.id
                 } else {
                     withContext(Dispatchers.IO) {
-                        if (exportJournal.discard(pending)) {
-                            ProOraPreparedExport.decode(pending)?.stage?.let(layeredTransfer::discard)
-                        }
+                        if (!exportJournal.discard(pending)) throw java.io.IOException("The export request changed.")
+                        ProOraPreparedExport.decode(pending)?.stage?.let(layeredTransfer::discard)
                     }
+                    if (pendingExport !== pending) return@launch
                     pendingExport = null
                 }
                 exportFailure = null
@@ -9820,25 +9828,41 @@ internal fun ProWorkspaceScreenContent(
 }
 
 @Composable
+private fun rememberProDialogMount(owner: Any): AtomicBoolean {
+    val mounted = remember(owner) { AtomicBoolean(false) }
+    DisposableEffect(mounted) {
+        mounted.set(true)
+        onDispose { mounted.set(false) }
+    }
+    return mounted
+}
+
+@Composable
 private fun ProRasterExportDialogs(
     state: ProProjectDialogState,
     document: ProDocument,
     linkedOutputSize: ProPixelSize?,
     safeExportSize: ProPixelSize,
     intendedExportSize: ProPixelSize,
-    onRecover: (Boolean) -> Unit,
+    onRecover: (PendingExport, Boolean) -> Unit,
     onDismissRecovery: () -> Unit,
     onSettings: (ExportSettings) -> Unit,
     onSave: () -> Unit,
     onDismissExport: () -> Unit
 ) {
     val recoverable = state.pendingExport.value
-    if (state.showExportRecovery.value && recoverable != null && !state.busy.value && !state.exporting.value) {
+    val opening = state.exportRecoveryOpening
+    if (opening != null && recoverable != null && !state.busy.value && !state.exporting.value) {
+        val mounted = rememberProDialogMount(opening)
+        fun ownsRecovery() = mounted.get() && state.exportRecoveryOpening === opening &&
+            state.pendingExport.value === recoverable && !state.busy.value && !state.exporting.value
         RecoverableExportDialog(
             request = recoverable,
-            onRetry = { onRecover(true) },
-            onDiscard = { onRecover(false) },
-            onDismiss = onDismissRecovery,
+            onRetry = {
+                if (ownsRecovery() && state.exportRecoveryUnavailable.value == null) onRecover(recoverable, true)
+            },
+            onDiscard = { if (ownsRecovery()) onRecover(recoverable, false) },
+            onDismiss = { if (ownsRecovery()) onDismissRecovery() },
             unavailable = state.exportRecoveryUnavailable.value,
             failure = state.exportFailure.value
         )
@@ -9892,17 +9916,21 @@ private fun ProSavedProjectDialogs(
         onDismiss = onCancelSave
     )
     pendingReplace?.let { request ->
+        val mounted = rememberProDialogMount(request)
+        fun ownsReplace() = mounted.get() && state.showSave.value &&
+            state.pendingReplace.value === request && !state.busy.value && !state.exporting.value
+        fun cancelReplace() { if (ownsReplace()) onCancelSave() }
         AlertDialog(
-            onDismissRequest = onCancelSave,
+            onDismissRequest = ::cancelReplace,
             title = { Text("Replace saved Pro project?") },
             text = { Text("Replace “${request.name}” with the current Pro work?") },
             confirmButton = {
-                TextButton(onClick = { onReplace(request) }, enabled = !busy) {
+                TextButton(onClick = { if (ownsReplace()) onReplace(request) }, enabled = !busy) {
                     Text("Replace project", color = EditorMint)
                 }
             },
             dismissButton = {
-                TextButton(onClick = onCancelSave, enabled = !busy) { Text("Cancel") }
+                TextButton(onClick = ::cancelReplace, enabled = !busy) { Text("Cancel") }
             }
         )
     }

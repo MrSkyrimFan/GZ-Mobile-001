@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -280,9 +281,28 @@ class ProNamedSaveTest {
 
             openSaveAs()
             saveAs("  Red   $suffix  ")
-            rule.waitUntil(10_000) { rule.onAllNodesWithText("Replace saved Pro project?").fetchSemanticsNodes().isNotEmpty() }
+            val collision = "Replace saved Pro project?"
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(collision).fetchSemanticsNodes().isNotEmpty() }
             assertProject(nameA, a, Color.RED)
-            click("Cancel")
+            val originalTarget = requireNotNull(ProStore.loadNamed(context, nameA)).project
+            val confirm = rule.onNodeWithText("Replace project").assertIsDisplayed().assertIsEnabled()
+            val cancel = rule.onNodeWithText("Cancel").assertIsDisplayed().assertIsEnabled()
+            val oldConfirm = requireNotNull(confirm.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val oldCancel = requireNotNull(cancel.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            cancel.performTouchInput { click(center) }
+            waitForDialogToClose(collision)
+            openSaveAs()
+            saveAs("  Red   $suffix  ")
+            rule.waitUntil(10_000) { rule.onAllNodesWithText(collision).fetchSemanticsNodes().isNotEmpty() }
+            rule.runOnIdle {
+                oldConfirm()
+                oldCancel()
+            }
+            confirm.assertIsDisplayed().assertIsEnabled()
+            assertEquals(originalTarget, ProStore.loadNamed(context, nameA)?.project)
+            assertProject(nameA, a, Color.RED)
+            cancel.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitForDialogToClose(collision)
             waitForDialogToClose("Save Pro project")
             assertSaveTarget(nameB)
 
