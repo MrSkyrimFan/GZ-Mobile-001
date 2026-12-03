@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,6 +31,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -45,7 +47,8 @@ internal data class RegularLensProfileTarget(
 
 internal class RegularLensProfileAccess(
     val target: () -> RegularLensProfileTarget?,
-    val apply: (RegularLensProfileTarget, RegularLensProfile?) -> Boolean
+    val apply: (RegularLensProfileTarget, RegularLensProfile?) -> Boolean,
+    val setVignette: (RegularLensProfileTarget, Boolean) -> Boolean
 )
 
 private data class VerifiedCalibration(val target: RegularLensProfileTarget, val profile: RegularLensProfile)
@@ -55,10 +58,13 @@ private data class VerifiedCalibration(val target: RegularLensProfileTarget, val
 private val calibrationReads = Mutex()
 
 @Composable
-internal fun RegularLensProfilePanel(access: RegularLensProfileAccess, enabled: Boolean) {
+internal fun RegularLensProfilePanel(
+    access: RegularLensProfileAccess, enabled: Boolean, isVisible: () -> Boolean
+) {
     val resolver = LocalContext.current.contentResolver
     val scope = rememberCoroutineScope()
     val liveAccess by rememberUpdatedState(access)
+    val liveIsVisible by rememberUpdatedState(isVisible)
     var requested by remember { mutableStateOf<RegularLensProfileTarget?>(null) }
     var verified by remember { mutableStateOf<VerifiedCalibration?>(null) }
     var loading by remember { mutableStateOf(false) }
@@ -132,8 +138,20 @@ internal fun RegularLensProfilePanel(access: RegularLensProfileAccess, enabled: 
             }
         }
         if (loading) Text("Reading calibration…", style = MaterialTheme.typography.bodySmall)
-        if (profile != null) Text("Calibration active · ${profile.width} × ${profile.height}",
-            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("regular-lens-calibration-active"))
+        if (profile != null && target != null) {
+            Text("Calibration active · ${profile.width} × ${profile.height}",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("regular-lens-calibration-active"))
+            val vignette = target.document.precisionLens.useVignetteWithCalibration
+            key(target) {
+                DockChip("Use Vignette with calibration", vignette,
+                    enabled && !loading && requested == null && verified == null) {
+                    if (scope.isActive && liveIsVisible() && !loading && requested == null && verified == null &&
+                        liveAccess.target() == target) {
+                        liveAccess.setVignette(target, !vignette)
+                    }
+                }
+            }
+        }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }
     verified?.takeIf { it.target == target }?.let { captured ->

@@ -41,6 +41,13 @@ internal data class RegularLensCalibration(
         }
     }
 
+    internal fun withManualVignette(amount: Float): RegularLensCalibration {
+        val x = max(centerX, 1.0 - centerX) / focalX
+        val y = max(centerY, 1.0 - centerY) / focalY
+        // Keep the manual gain bound across calibrated focal lengths and optical centers.
+        return copy(shading1 = (amount * .5) / (x * x + y * y))
+    }
+
     internal val neutral: Boolean
         get() = radial1 == 0.0 && radial2 == 0.0 && radial3 == 0.0 && tangent1 == 0.0 &&
             tangent2 == 0.0 && redRadial == 0.0 && blueRadial == 0.0 &&

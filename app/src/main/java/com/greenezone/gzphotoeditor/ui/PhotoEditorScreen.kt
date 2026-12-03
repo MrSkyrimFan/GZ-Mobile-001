@@ -4378,11 +4378,28 @@ fun PhotoEditorScreen(
                             }
                         } else null,
                         lensCalibrationAccess = precisionSource?.takeIf { it.format.supportsLensCalibration() }?.let {
-                            RegularLensProfileAccess(::currentLensCalibrationTarget) { target, profile ->
-                                ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
-                                    precisionLens = document.precisionLens.copy(calibrationProfile = profile)
-                                ))
-                            }
+                            RegularLensProfileAccess(
+                                target = ::currentLensCalibrationTarget,
+                                apply = { target, profile ->
+                                    val lens = document.precisionLens
+                                    ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
+                                        precisionLens = lens.copy(
+                                            calibrationProfile = profile,
+                                            useVignetteWithCalibration = lens.useVignetteWithCalibration && profile == lens.calibrationProfile
+                                        )
+                                    ))
+                                },
+                                setVignette = { target, useVignette ->
+                                    val lens = document.precisionLens
+                                    ownsVisibleProofHost() && currentLensCalibrationTarget() == target &&
+                                        !showSaveProject && !showProjects && !showPhotoHelp && !showPhotoReset &&
+                                        !showPhotoDelete && !showTileExit && !showRegularExit && photoCollision == null &&
+                                        photoRetryIntent == null && dngPreviewToken == null && tiffExportToken == null &&
+                                        photoPackageChoice == null && photoPackageTransfer == null &&
+                                        lens.calibrationProfile != null && lens.useVignetteWithCalibration != useVignette &&
+                                        commit(document.copy(precisionLens = lens.copy(useVignetteWithCalibration = useVignette)))
+                                }
+                            )
                         }
                     )
                 }
