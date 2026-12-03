@@ -24,10 +24,12 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -481,12 +483,7 @@ class AndroidU1ProcessRecoveryTest {
                 assertEquals(named.content.document, restored.history.undo.last().document)
                 assertTrue(restored.history.redo.isEmpty())
 
-                assertProPngExport("p04-canvas-export", recoveryCanvasSize) { bitmap ->
-                    val pixels = IntArray(bitmap.width * bitmap.height)
-                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                    assertArrayEquals("The recovered zero-layer canvas must export its complete transparent plane",
-                        IntArray(pixels.size), pixels)
-                }
+                assertRecoveredCanvasPng()
                 val undo = hasContentDescription("Undo", substring = false) and isEnabled()
                 compose.waitUntil(10_000) {
                     compose.onAllNodes(undo).fetchSemanticsNodes().size == 1
@@ -512,6 +509,24 @@ class AndroidU1ProcessRecoveryTest {
             Log.i(P04_TAG, "reopen seedPid=$seedPid pid=$pid coldRoot=true independentPng=true editableHistory=true")
         } finally {
             canvasRecoveryReceipt.delete()
+        }
+    }
+
+    private fun assertRecoveredCanvasPng() {
+        // The existing private FileProvider destination avoids public MediaStore ownership
+        // and gives this phase direct custody of a uniquely named result and its cleanup.
+        val root = File(target.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), "p04-canvas-export-").toFile()
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the P04 export fixture" } }.use {
+            val output = File(folder, "canvas.png").apply { writeBytes(PNG_EXPORT_MARKER) }
+            val destination = FileProvider.getUriForFile(target, target.packageName + ".nativework", output)
+            assertProPngExport(destination, recoveryCanvasSize) { bitmap ->
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                assertArrayEquals("The recovered zero-layer canvas must export its complete transparent plane",
+                    IntArray(pixels.size), pixels)
+            }
         }
     }
 
@@ -608,19 +623,22 @@ class AndroidU1ProcessRecoveryTest {
         }
     }
 
-    private fun assertGroupedExport() = assertProPngExport("export", ProPixelSize(64, 64)) { decoded ->
-        // The group's .75 opacity is applied once to its red, green and clipped-blue output.
-        assertEquals("Unclipped group base", 0xbfff0000.toInt(), decoded.getPixel(16, 24))
-        assertEquals("Other owned group child", 0xbf00ff00.toInt(), decoded.getPixel(16, 46))
-        assertEquals("Blue inside the real clipping base", 0xbf0000ff.toInt(), decoded.getPixel(29, 24))
-        assertEquals("Clip cannot fill the edited group mask hole", Color.TRANSPARENT, decoded.getPixel(32, 32))
-        assertEquals("Clip cannot color transparent base outside the group", Color.TRANSPARENT, decoded.getPixel(48, 24))
-        assertEquals("Independent sibling retains opacity and color", Color.MAGENTA, decoded.getPixel(54, 52))
+    private fun assertGroupedExport() {
+        val destination = groupedMedia("export") { it.write(PNG_EXPORT_MARKER) }
+        Closeable { target.contentResolver.delete(destination, null, null) }.use {
+            assertProPngExport(destination, ProPixelSize(64, 64)) { decoded ->
+                // The group's .75 opacity is applied once to its red, green and clipped-blue output.
+                assertEquals("Unclipped group base", 0xbfff0000.toInt(), decoded.getPixel(16, 24))
+                assertEquals("Other owned group child", 0xbf00ff00.toInt(), decoded.getPixel(16, 46))
+                assertEquals("Blue inside the real clipping base", 0xbf0000ff.toInt(), decoded.getPixel(29, 24))
+                assertEquals("Clip cannot fill the edited group mask hole", Color.TRANSPARENT, decoded.getPixel(32, 32))
+                assertEquals("Clip cannot color transparent base outside the group", Color.TRANSPARENT, decoded.getPixel(48, 24))
+                assertEquals("Independent sibling retains opacity and color", Color.MAGENTA, decoded.getPixel(54, 52))
+            }
+        }
     }
 
-    private fun assertProPngExport(role: String, size: ProPixelSize, verifyPixels: (Bitmap) -> Unit) {
-        val marker = byteArrayOf(31, 47, 59, 71)
-        val destination = groupedMedia(role) { it.write(marker) }
+    private fun assertProPngExport(destination: Uri, size: ProPixelSize, verifyPixels: (Bitmap) -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
@@ -630,8 +648,8 @@ class AndroidU1ProcessRecoveryTest {
                 } else null
         }
         instrumentation.addMonitor(monitor)
-        try {
-            assertEquals(sha(marker), bytesAt(destination))
+        Closeable { instrumentation.removeMonitor(monitor) }.use {
+            assertEquals(sha(PNG_EXPORT_MARKER), bytesAt(destination))
             tapText("Options")
             tapText("Export image…")
             tapText("JPEG · JPG  ▾")
@@ -650,9 +668,6 @@ class AndroidU1ProcessRecoveryTest {
             } finally {
                 decoded.recycle()
             }
-        } finally {
-            instrumentation.removeMonitor(monitor)
-            target.contentResolver.delete(destination, null, null)
         }
     }
 
@@ -1634,6 +1649,7 @@ class AndroidU1ProcessRecoveryTest {
     private companion object {
         const val TAG = "GzU1Process"
         const val STANDALONE_TAG = "GzR12Process"
+        val PNG_EXPORT_MARKER = byteArrayOf(31, 47, 59, 71)
         const val P04_TAG = "GzP04CanvasProcess"
         const val P04_PROJECT = "P04 cold zero-layer canvas"
         const val P02_TAG = "GzP02GroupProcess"
