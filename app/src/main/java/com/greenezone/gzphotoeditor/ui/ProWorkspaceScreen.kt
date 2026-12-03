@@ -279,6 +279,54 @@ private data class ProEffectMaskStroke(
     val pressureSamples: List<Int>?
 )
 
+private class ProEffectMaskInteraction {
+    val editor = mutableStateOf<ProEffectMaskEditor?>(null)
+    val request = mutableStateOf<ProEffectMaskRequest?>(null)
+    val rangeCopy = mutableStateOf<ProEffectMaskRangeCopy?>(null)
+    val baseEdit = mutableStateOf<ProEffectMaskBaseEdit?>(null)
+    val stroke = mutableStateOf<ProEffectMaskStroke?>(null)
+    val brush = mutableStateOf(ProEditableMaskBrush(radius = .08f, softness = 0f))
+}
+
+@Composable
+private fun rememberProEffectMaskInteraction(): ProEffectMaskInteraction =
+    remember { ProEffectMaskInteraction() }
+
+@Composable
+private fun visibleProEffectMaskBaseEdit(
+    interaction: ProEffectMaskInteraction,
+    owns: (ProEffectMaskBaseEdit) -> Boolean
+): ProEffectMaskBaseEdit? {
+    val pending = interaction.baseEdit.value
+    val shown = pending?.takeIf(owns)
+    LaunchedEffect(pending, shown) {
+        interaction.baseEdit.value?.let { if (!owns(it)) interaction.baseEdit.value = null }
+    }
+    return shown
+}
+
+@Composable
+private fun ProEffectMaskBasePositionDialog(
+    edit: ProEffectMaskBaseEdit?,
+    interaction: ProEffectMaskInteraction,
+    onApply: (ProEffectMaskBaseEdit, ProMaskArtboardPose?) -> Unit
+) {
+    if (edit == null) return
+    ProFixedMaskPositionDialog(
+        owner = edit,
+        pose = edit.pose,
+        enabled = true,
+        onDismiss = { if (interaction.baseEdit.value === edit) interaction.baseEdit.value = null },
+        onApply = { x, y -> onApply(edit, edit.pose.copy(x = x, y = y)) },
+        title = "Position filter mask base",
+        tagPrefix = "pro-effect-mask-base-position",
+        allowUnchanged = edit.range.fixedAttachment == null,
+        onReset = if (edit.range.fixedAttachment != null) {
+            { onApply(edit, null) }
+        } else null
+    )
+}
+
 private class ProColorRangeFrame(
     val owner: ProLayerEditOwner, val source: ProMaskSourceRef, val argb: IntArray, val maskId: String
 )
@@ -839,12 +887,13 @@ internal fun ProWorkspaceScreenContent(
     var insetBevelDraft by remember { mutableStateOf<ProInsetBevelDraft?>(null) }
     var insetBevelApply by remember { mutableStateOf<ProInsetBevelApply?>(null) }
     var insetBevelError by remember { mutableStateOf<String?>(null) }
-    var effectMaskEditor by remember { mutableStateOf<ProEffectMaskEditor?>(null) }
-    var effectMaskRequest by remember { mutableStateOf<ProEffectMaskRequest?>(null) }
-    var effectMaskRangeCopy by remember { mutableStateOf<ProEffectMaskRangeCopy?>(null) }
-    var effectMaskBaseEdit by remember { mutableStateOf<ProEffectMaskBaseEdit?>(null) }
-    var effectMaskStroke by remember { mutableStateOf<ProEffectMaskStroke?>(null) }
-    var effectMaskBrush by remember { mutableStateOf(ProEditableMaskBrush(radius = .08f, softness = 0f)) }
+    val effectMaskInteraction = rememberProEffectMaskInteraction()
+    var effectMaskEditor by effectMaskInteraction.editor
+    var effectMaskRequest by effectMaskInteraction.request
+    var effectMaskRangeCopy by effectMaskInteraction.rangeCopy
+    var effectMaskBaseEdit by effectMaskInteraction.baseEdit
+    var effectMaskStroke by effectMaskInteraction.stroke
+    var effectMaskBrush by effectMaskInteraction.brush
     var pendingEffectSlider by remember {
         mutableStateOf<Pair<ProOrderedEffectTarget, ProOrderedEffectSetting>?>(null)
     }
@@ -3299,10 +3348,7 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    val shownEffectMaskBaseEdit = effectMaskBaseEdit?.takeIf(::ownsEffectMaskBaseEdit)
-    LaunchedEffect(effectMaskBaseEdit, shownEffectMaskBaseEdit) {
-        effectMaskBaseEdit?.let { if (!ownsEffectMaskBaseEdit(it)) effectMaskBaseEdit = null }
-    }
+    val shownEffectMaskBaseEdit = visibleProEffectMaskBaseEdit(effectMaskInteraction, ::ownsEffectMaskBaseEdit)
 
     fun canActOnColorRangeRefinement(review: ProColorRangeRefinementReview): Boolean =
         ownsColorRangeRefinement(review) &&
@@ -9215,24 +9261,12 @@ internal fun ProWorkspaceScreenContent(
                                     val maskEditor = effectMaskEditor?.takeIf { ownsEffectMaskEditor(it, active) }
                                     if (maskEditor != null) {
                                         val effect = requireNotNull(selectedEffectOn(active))
-                                        val range = effect.paintedMask?.refinedRange
-                                        if (range != null && !effect.isSpatial) {
-                                            TextButton(
-                                                onClick = { openEffectMaskRangeRefinement(maskEditor, active, effect) },
-                                                enabled = available && effectMaskStroke == null && effectMaskRangeCopy == null,
-                                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-refine-range")
-                                            ) { Text("Refine effect range…") }
-                                            TextButton(
-                                                onClick = { openEffectMaskBasePosition(maskEditor, active, effect) },
-                                                enabled = available && effectMaskStroke == null && effectMaskRangeCopy == null,
-                                                modifier = Modifier.heightIn(min = 48.dp)
-                                                    .testTag("pro-effect-mask-base-position-open")
-                                            ) {
-                                                Text(if (range.fixedAttachment == null) {
-                                                    "Position filter mask base…"
-                                                } else "Position fixed filter mask base…")
-                                            }
-                                        }
+                                        ProEffectMaskRangeActions(
+                                            effect = effect,
+                                            enabled = available && effectMaskStroke == null && effectMaskRangeCopy == null,
+                                            onRefine = { openEffectMaskRangeRefinement(maskEditor, active, effect) },
+                                            onPosition = { openEffectMaskBasePosition(maskEditor, active, effect) }
+                                        )
                                         ProEffectMaskPanel(
                                             effectName = effect.label, layerName = active.name,
                                             brush = effectMaskBrush, view = effectMaskView,
@@ -9791,21 +9825,7 @@ internal fun ProWorkspaceScreenContent(
         busy = busy,
         error = deleteError
     )
-    shownEffectMaskBaseEdit?.let { edit ->
-        ProFixedMaskPositionDialog(
-            owner = edit,
-            pose = edit.pose,
-            enabled = true,
-            onDismiss = { if (effectMaskBaseEdit === edit) effectMaskBaseEdit = null },
-            onApply = { x, y -> finishEffectMaskBasePosition(edit, edit.pose.copy(x = x, y = y)) },
-            title = "Position filter mask base",
-            tagPrefix = "pro-effect-mask-base-position",
-            allowUnchanged = edit.range.fixedAttachment == null,
-            onReset = if (edit.range.fixedAttachment != null) {
-                { finishEffectMaskBasePosition(edit, null) }
-            } else null
-        )
-    }
+    ProEffectMaskBasePositionDialog(shownEffectMaskBaseEdit, effectMaskInteraction, ::finishEffectMaskBasePosition)
     preciseTarget?.let { target ->
         ProPreciseTransformDialog(
             layer = target.layer,

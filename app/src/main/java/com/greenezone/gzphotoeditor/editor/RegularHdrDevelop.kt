@@ -103,19 +103,28 @@ internal object RegularHdrDevelop {
     fun hasExposureSpan(stops: List<Double>): Boolean =
         stops.size >= 2 && stops.max() - stops.min() in 0.000001..RegularHdrMerge.MAX_STOP_SPAN
 
-    /** Reuse the verified bracket positions when exposure stops or motion protection are corrected. */
+    fun coversRetainedCrop(retained: RegularHdrSource.Recipe, offsets: List<RegularHdrAlignment.Offset>): Boolean {
+        val grid = retained.inputs.firstOrNull()?.identity ?: return false
+        return offsets.size == retained.inputs.size &&
+            RegularHdrAlignment.coversCrop(grid.width, grid.height, retained.crop, offsets)
+    }
+
+    /** Render verified originals into the same saved crop with corrected bracket settings. */
     fun revise(
         retained: RegularHdrSource.Recipe, brackets: List<Bracket>,
-        motionProtection: RegularHdrMerge.MotionProtection, checkActive: () -> Unit = {}
+        motionProtection: RegularHdrMerge.MotionProtection,
+        offsets: List<RegularHdrAlignment.Offset> = retained.inputs.map { it.offset },
+        checkActive: () -> Unit = {}
     ): Prepared {
         require(brackets.size == retained.inputs.size && brackets.zip(retained.inputs).all { (bracket, input) ->
             bracket.uri == input.uri && bracket.source.identity == input.identity && !bracket.source.frame.info.hasAlpha
         }) { "A retained HDR bracket changed." }
-        val inputs = retained.inputs.zip(brackets).map { (input, bracket) ->
-            if (input.stops == bracket.stops) input else input.copy(stops = bracket.stops)
+        require(coversRetainedCrop(retained, offsets)) { "The HDR brackets do not cover the saved crop." }
+        val inputs = retained.inputs.mapIndexed { index, input ->
+            input.copy(stops = brackets[index].stops, offset = offsets[index])
         }.sortedWith(compareBy<RegularHdrSource.Input> { it.stops }.thenBy { it.identity.sha256 })
         val revised = RegularHdrSource.Recipe(retained.crop, retained.referenceSha256, inputs, motionProtection)
-        require(canAdoptRevision(retained, revised)) { "Choose a valid bracket exposure or motion change." }
+        require(canAdoptRevision(retained, revised)) { "Choose a valid HDR bracket revision." }
         val sources = brackets.associate { it.source.identity.sha256 to it.source }
         return render(revised, inputs.map { sources.getValue(it.identity.sha256) }, checkActive)
     }
@@ -129,11 +138,13 @@ internal object RegularHdrDevelop {
 
         val originals = retained.inputs.associateBy { it.identity.sha256 }
         val replacements = revised.inputs.associateBy { it.identity.sha256 }
-        if (originals.keys != replacements.keys) return false
+        if (originals.keys != replacements.keys || !coversRetainedCrop(retained, revised.inputs.map { it.offset })) {
+            return false
+        }
         return replacements.all { (hash, updated) ->
             val original = originals.getValue(hash)
-            updated.copy(stops = original.stops) == original &&
-                (hash != retained.referenceSha256 || updated.stops == original.stops)
+            updated.copy(stops = original.stops, offset = original.offset) == original &&
+                (hash != retained.referenceSha256 || updated == original)
         }
     }
 
