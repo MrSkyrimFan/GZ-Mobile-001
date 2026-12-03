@@ -1,0 +1,1003 @@
+===== Pasted-text attachment 7 =====
+**The three U1 corrections check out. The corrected APK must remain on hold because the API35 performance gate still fails.** I found no additional blocking defect in those corrections.
+
+I completed the independent review, published the findings and bounded Codex instructions, and merged them through **[PR #52](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/52)**.
+
+## What passed review
+
+| Correction | Review result |
+|---|---|
+| **Layers → Select / mask and Clone / repair** | Both shortcuts now activate native editing correctly after linked Regular edits. The tests exercise real gestures, the selected layer, Undo/Redo, named Save/Open and decoded PNG output. |
+| **Failed, stale and canceled Opens** | The corrected paths release their own prepared resources while preserving current work, named projects, other drafts and independent export retries. Cancellation before an IO result reaches its caller is covered. |
+| **Save completing after Cancel** | The editor acknowledges the captured saved revision, keeps newer edits dirty, and reuses the same named project on the next ordinary Save. |
+
+These conclusions are supported by the inspected source and the original failing and corrected passing receipts. The [complete review contains exact code references and the limits of each test](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md#u1-findings-disposition-and-exact-support).
+
+I also verified the raw qualification results:
+
+| Check | Android 10 | Android 15 |
+|---|---:|---:|
+| Ten new correction tests | **10/10** | **10/10** |
+| Complete ordinary suite | **313/313** | **312/313** |
+| Separate actual force-stop recovery | **Passed** | **Passed** |
+
+Both complete suites retain **all 303 inherited test identities**, with exactly ten additions. The separate recovery receipts show new process IDs, both named Open routes and subsequent durable native-layer edits. The three test-only changes in PR #50 preserve the existing assertions and deadlines. [Verified evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md#raw-evidence-independently-inspected)
+
+## Why the APK stays held
+
+The failing selected Open took **717.745 ms against the unchanged 650 ms limit**. The other three samples were approximately **206.769, 191.220 and 182.320 ms**. The test correctly stopped at the individual-sample failure before asserting its warm median. [Raw API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792/artifacts/15165426352)
+
+The overlapping GC took **551.746 ms overall**, but its recorded pauses total **21.335 ms**. A concurrent collector’s total duration cannot be treated as time wholly lost by the application or subtracted from the result. The supplied log does not identify how much of the delay came from GC, scheduling, application execution or another wait. Android’s own guidance recommends tracing to distinguish those causes. [source.android.com](https://source.android.com/docs/core/runtime/gc-debug?utm_source=chatgpt.com)
+
+**The next step is one traced execution of the unchanged complete API35 R1.1 test.** It must retain the twelve dense projects, 192 MiB heap, selection order, every assertion and both timing limits. That will guide the smallest justified repair or qualification disposition. A passing targeted run alone will not qualify the APK.
+
+## What I put in the repository
+
+- **[Complete independent review and finite Codex instruction](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md)** — source findings, raw evidence, GC analysis, diagnostic boundaries and completion criteria.
+- **[Updated work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/WORK_LEDGER.md#independent-review-and-next-diagnostic)** — records the completed review and the exact next action.
+
+**Verified documentation merge:** `3e605d29852855c62e797f7d33fe137d8affc80f`
+
+Three independent document-review scopes approved the changes. **Only those two Markdown files changed.** No application code, tests, build configuration or CI changed, and I did not rebuild an APK or rerun application tests. All 77 capability families and the remaining roadmap stay intact. PR #50 remains draft. Remaining R1.2 follows the qualification disposition. [PR #52](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/52)
+
+### Copy this to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001 from the completed independent U1 follow-up review.
+
+The review is merged through PR #52:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/52
+
+Exact documentation merge:
+3e605d29852855c62e797f7d33fe137d8affc80f
+
+Read AGENTS.md, the current WORK_LEDGER.md, and this COMPLETE review, including its finite diagnostic and qualification instructions:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3e605d29852855c62e797f7d33fe137d8affc80f/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_2026-11-26.md
+
+Compare live main with that documentation commit and preserve newer authorized work.
+
+Production correction merge:
+b342f0bd656753b3692b741489438c6790d14d8b
+
+Held PR #50 candidate:
+27406f4aed8efa42a6078e1108c53304d4a0043e
+
+Disposition:
+- U1R-01, U1R-02 and U1R-V1 have supported corrections. The independent review found no additional blocking defect in those corrections.
+- PR #50 and the corrected handset APK remain held.
+- API35 selected_warm_3 took 717.745435 ms against 650 ms. GC overlap does not establish causality or authorize a waiver.
+- Preserve all 303 inherited test identities plus the ten correction cases, meaningful assertions, limits and both separate force-stop/new-PID lanes.
+
+First action:
+Perform ONE traced API35 diagnostic execution of the complete unchanged method:
+AndroidRegularProjectListAcceptanceTest#twelveLegacyRecipesMigrateAndTheReadyIndexDoesNoListDecodes
+
+Preserve the same twelve dense recipes, actual 192 MiB heap, migration/list workload, selected order and every assertion. Capture scheduling/ART evidence and selected-thread running time versus wall time. Keep the 650 ms individual limit and 300 ms warm-median limit unchanged.
+
+Do not add per-Open GC, predecode or extra warm-ups, shrink the fixture, discard slow samples, substitute CPU time for wall time, or begin a speculative storage/codec rewrite.
+
+Follow the review's evidence branches. A targeted pass is diagnostic only. One additional trace at the original full-suite position is permitted only if preceding suite state remains the specific unresolved hypothesis. Do not retry until green. If attribution remains unresolved after the bounded checks, preserve the hold and record the exact remaining evidence gap and next technical hypothesis.
+
+Make only the smallest evidence-backed correction or environment repair. Then satisfy the required final candidate and exact merged JVM/build/signing/API29/API35 qualification and separate real process-recovery gates. Retain still-applicable successful exact-head receipts and every original failure. Do not promote an APK from a targeted or profiled pass alone.
+
+Update the repository ledger with exact commits, commands/configuration, trace/artifact links and hashes, all measurements, findings and qualification disposition. Keep one active roadmap and preserve all 77 families and owner gates.
+
+After this qualification disposition and focused review are complete, continue remaining R1.2 under the existing contract. Do not restart U1 planning, the 25/50-question cycle, completed audits or previously passed phone scripts.
+
+Return a concise evidence-backed outcome. Recommend a corrected handset APK only after its exact application merge qualifies.
+```
+
+===== Pasted-text attachment 8 =====
+**Reviewed. The trace analysis checks out, and the corrected APK should remain on hold.** I’ve merged the independent review and the next bounded Codex instruction through **[PR #54](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/54)**.
+
+## What the evidence now establishes
+
+The first Open took **920.415 ms**, with at least **687.812 ms spent ready to run but waiting to be scheduled on a guest CPU**. An independent reconstruction from the raw trace reproduced all nine phase bounds and the selected-Open CPU occupancy calculations. The archive and trace checksums also matched. [Complete verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md#what-was-independently-verified)
+
+That supports investigating scheduling conditions before changing the application’s decoder. It does **not** yet establish which environment setting should change. The diagnostic also began shortly after a fresh emulator boot; that differs from the original failure’s position in the full test suite. [Reviewed context and limits](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md#what-this-evidence-does-and-does-not-establish)
+
+I made one important clarification: **we do not need to retroactively prove the exact cause of the old, untraced 717.745 ms result forever.** That uncertainty stays recorded. A supported correction or environment disposition, followed by the unchanged qualification gates, can move the project forward.
+
+## The next action is finite
+
+The committed instruction authorizes **one paired guest/runner-host scheduling capture**. Codex must first verify that the required tracing, process identification and clock correlation work. If essential evidence cannot be collected, it must run **zero additional app tests** and report the specific blocker.
+
+The capture must preserve the workload, heap, assertions and **650 ms / 300 ms limits**. It cannot qualify the APK by itself. Afterward, Codex must reach a supported correction or explicit disposition; another trace cycle is not automatically authorized. [Exact execution and completion criteria](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md#next-action-one-final-paired-diagnostic-batch)
+
+**Repository delivery:**
+
+- [Independent trace review and Codex instructions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md)
+- [Updated work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/WORK_LEDGER.md#independent-trace-review-and-final-paired-check)
+
+**Verified merge:** `07578107c15e6df3f08ea30427ea55b9da5ba8e2`
+
+Only those two Markdown files changed. Three independent review scopes approved the final documentation. Application code, tests, CI, all 77 capability families and the remaining roadmap were preserved. I did not rebuild or execute the app. [PR #54](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/54)
+
+### Copy this to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001 from the independent PR #53 trace review.
+
+The review and next instruction are merged through PR #54:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/54
+
+Exact documentation merge:
+07578107c15e6df3f08ea30427ea55b9da5ba8e2
+
+Read AGENTS.md, the current WORK_LEDGER.md, and this COMPLETE instruction:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md
+
+Compare live main with that commit and preserve newer authorized work.
+
+Held PR #50 candidate:
+27406f4aed8efa42a6078e1108c53304d4a0043e
+
+The independent review validated the diagnostic, raw scheduling bounds and preserved failure status. U1R-01/U1R-02/U1R-V1 remain credited. PR #50 stays draft and the corrected handset APK remains held.
+
+Execute the committed finite plan:
+1. Perform a no-app preflight of host/guest scheduler tracing, verified emulator/vCPU identities, explicit clock correlation, parsing and relevant coverage.
+2. If essential observability fails, execute zero new app tests and report the exact block.
+3. If preflight succeeds, execute the unchanged complete R1.1 method ONCE with paired guest and runner-host traces. Collect test-thread metadata during that execution, never through an extra app launch.
+4. Preserve the exact candidate, emulator tier, actual 192 MiB heap, twelve dense recipes, migration/list phases, selected order, stopwatch, GC placement and every assertion. Keep 650 ms per Open and 300 ms warm median unchanged.
+5. Apply the instruction’s conservative clock bounds and evidence branches. Do not subtract scheduling/GC time, disable ordinary services, select a favorable idle window or invent an application repair.
+
+This is the final authorized diagnostic batch, not another unused original-suite retry. Saved-trace analysis is allowed; additional app executions are not automatic.
+
+The original untraced 717.745435 ms cause remains unresolved. Retroactively proving it is NOT a permanent exit requirement. A supported prospective correction or justified environment disposition may proceed directly through the already authorized independent review and unprofiled qualification, without another planning relay.
+
+Final exact candidate and exact application merge must satisfy the existing JVM/build/signing, complete API29/API35 suites, all 303 inherited plus ten correction identities, unchanged limits, and separate real force-stop/new-PID checks. Retain applicable exact-head passes and every original failure.
+
+Publish exact source/configuration, measurements, clock uncertainty, trace hashes/coverage, findings and disposition in the repository ledger. If still blocked, state the precise limitation and finite engineering decision needed; do not automatically commission another trace cycle.
+
+Recommend a corrected APK only after the required exact-merge qualification and focused review. Remaining R1.2 follows under the existing roadmap. Preserve all 77 families, prior phone passes and release gates.
+```
+
+===== Pasted-text attachment 9 =====
+**Agreed. I made the stop points too restrictive, and I’ve now corrected that in the repository.** Codex should carry an authorized engineering task through diagnosis, repair, testing, independent review and qualified merge. You should not need to relay another message for every failed attempt or routine technical decision.
+
+**[PR #57 is merged](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/57)** and verified on `main`. It updates `AGENTS.md`, the ledger and the [complete engineering handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md). Only documentation changed.
+
+### Review result
+
+**The paired diagnostic’s substantive conclusion checks out. The corrected APK should remain held while Codex completes the repair.**
+
+I checked the raw artifacts, and an independent reconstruction reproduced the scheduling measurements. The **704.840 ms Open** and **468.741 ms warm median** remain above their existing limits. The missing native Trace Processor hash is a documented provenance gap; it does **not** require repeating the app experiment. [Reviewed evidence and limitations](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md#2-reviewed-baselines-and-evidence)
+
+There is also a concrete engineering starting point: the selected-project reader repeatedly falls back to general numeric conversion for ink coordinates outside its narrow fast path, and creates large intermediate recipe strings. Those are specific costs to measure and improve—not yet proven explanations for the entire timing miss. The handoff gives Codex authority to investigate them, choose a supported repair, correct failed attempts and finish qualification without returning after each step. [Source findings and repair contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md#3-specific-source-evidence-that-opens-the-repair)
+
+The quality gates stay intact. **The unnecessary relay gates are removed.** All 77 families and the unfinished professional Pro scope remain protected.
+
+### Give Codex this continuation
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+PR #57 is merged and verified. Exact documentation commit:
+4548cdfee07359109c763defacbd220bf56eeaf5
+
+Read this handoff IN FULL:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md
+
+Read updated AGENTS.md and WORK_LEDGER.md, compare live main, and preserve newer authorized work.
+
+OWNER WORKFLOW CORRECTION:
+You own this engineering package through diagnosis, targeted evidence, implementation, correction of failed attempts, necessary tests, independent technical review, qualified merge and exact merged verification. Do not stop for another owner/ChatGPT relay after routine measurements, implementation choices or failed tests. Give concise progress updates and keep solving the problem.
+
+The paired scheduling investigation is complete. Begin the scoped selected-record Open performance repair using held candidate
+27406f4aed8efa42a6078e1108c53304d4a0043e
+as the behavioral/test baseline, preserving PR #50’s instrumentation corrections and current documentation.
+
+Investigate the identified ink-coordinate fallback conversion and intermediate recipe-copy costs. Establish attributable cost, choose the smallest general and compatible improvement, and verify it. These are starting hypotheses, not a prescribed implementation or proof of historical causality.
+
+Useful evidence-driven profiling and repair/validation iterations are authorized without an arbitrary one-attempt cap. Do not blindly rerun unchanged failures, special-case the fixture, weaken assertions, change the workload/heap/tier, remove integrity checks or relax the 650 ms individual / 300 ms warm-median limits.
+
+Preserve all inherited cases, meaningful assertions, compatibility/source protections and separate actual force-stop/new-PID recovery. Complete unprofiled qualification at the final candidate and exact merged application. Keep the corrected APK held until those gates and independent review pass.
+
+Record the missing historical native TraceProcessor hash honestly. Do not rerun the app solely to obtain it.
+
+Return one consolidated completed engineering result with exact receipts and verified APK identity, or identify a genuine blocker that cannot responsibly be resolved within the authorized scope. Routine technical choices are yours to make.
+
+Then continue remaining R1.2 and the next unblocked authorized roadmap work under the same autonomy rule. Preserve all 77 families and required children. Pro remains unfinished and unaccepted as the finished professional editor. Formal workspace locks and public publication still require Lance.
+```
+
+===== Pasted-text attachment 10 =====
+**The Regular Open repair is good. The v27 APK should remain on hold because the merged API35 GIF seek failure is still unresolved.**
+
+I found **no blocking defect in the new parser** and no evidence that it caused the GIF failure. Codex should continue investigating and resolving the GIF blocker under the existing engineering authority, without stopping for another relay after each experiment.
+
+This was a **read-only review**. No repository changes, application builds, or application test reruns were made.
+
+## 1. Regular Open: accept the repair
+
+The implementation addresses a measured cost: **151,386 general number-parser fallbacks per dense Open**. The corrected comparison reduced the measured warm median for ink parsing from **360.070 ms to 138.789 ms**. The superseded comparison’s incorrect baseline is disclosed and preserved; the corrected comparison restores the original parser behavior. These measurements support the repair without retroactively explaining every earlier scheduling delay. [Corrected raw comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094861491/artifacts/15243037672)
+
+The compatibility protection is sound within its deliberately bounded numeric range:
+
+- Exact integer coefficients and exactly representable divisors avoid introducing rounding errors before division.
+- A midpoint guard sends potentially ambiguous Double-to-Float conversions through the original parser.
+- Unsupported decimal forms, legacy spellings, and values outside that range retain the original fallback.
+- Signed zero, malformed-input handling, coordinate bounds, and the first-500-raw-token limit remain protected.
+
+The relevant implementation is [EditDocumentCodec.kt, lines 203–285](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt#L203-L285). The added [compatibility tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/test/java/com/greenezone/gzphotoeditor/editor/RegularInkRecipeIntegrityTest.kt#L57-L127) exercise actual rounding boundaries and raw-bit preservation.
+
+An independent arithmetic review also checked **150,174 exact-rational cases**. It found 135 cases where naïve Double-to-Float conversion would be wrong; the guard intercepted all of them. That supports the numerical reasoning, while remaining separate from application qualification.
+
+**There is no evidence-backed reason to reopen or rewrite the Regular Open repair.**
+
+## 2. Qualification receipts: the reported results are accurate
+
+The candidate and application merge have the **same complete Git tree**. The four ordinary test receipts contain the same **313 unique test identities**.
+
+| Build | Android 10 | Android 15 | Regular Open warm median: Android 10 / 15 |
+|---|---:|---:|---:|
+| Candidate `4fb4ec51f916` | 313/313 | 313/313 | 45.261 / 87.789 ms |
+| Merge `259900f8663e` | 313/313 | **312/313** | 113.035 / 89.287 ms |
+
+All recorded selected Opens satisfy the **650 ms individual limit**, and all warm medians satisfy **300 ms**. The separate recovery receipts confirm new PIDs, both named Open routes, and durable native-layer edits. JVM, build, and signing job evidence also passes. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094860317) · [Merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742)
+
+I checked the downloaded evidence archives against their recorded hashes and inspected raw results rather than relying only on the handoff. **I did not independently reverify APK signing bytes in this review; the signing conclusion above is based on the CI receipts.**
+
+## 3. Blocking finding: GIF final-frame seek remains unexplained
+
+**Severity: high-priority qualification blocker. Application root cause is not established.**
+
+**Location:** [AndroidGifWorkspacePlaybackTest.kt, lines 394–419](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L394-L419).
+
+**Trigger:** Open the two-second MP4 fixture, play through at least frame 5, press Pause, then seek to the last frame.
+
+**Observed failure:** Playback reached frame 5 in **943 ms**. Pause completed sufficiently for the Play control to appear. The final-frame assertion then timed out after **15 seconds**. If this reflects application behavior, a user’s paused seek can fail to show the requested frame. The evidence does not yet distinguish that from command-delivery or test-observation trouble. [Original failed receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742/artifacts/15244311620)
+
+### The precise missing evidence
+
+The failing test discards the Boolean returned by `SetProgress`. Its receipt cannot connect the entire sequence:
+
+**App accepts Pause → app accepts frame 16 → current preview consumes that request → decoding completes → frame 16 becomes the displayed preview.**
+
+There is also an important diagnostic distinction in the source: **`FRAME_SETTLED` is recorded before the final request/generation check and before `shown = frame`.** A decoded-frame event therefore does not, by itself, prove that frame was displayed. [GifFramePreview.kt, lines 214–286](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/259900f8663ef967e24054db2beab7d0d5b62136/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifFramePreview.kt#L214-L286)
+
+The source already has separate seek/position state, generation checks, cancellation handling, and guarded presentation. **I cannot justify a particular production patch from this evidence.** Calling it a decoder hang, a stale callback defect, or emulator noise would overstate what is known.
+
+### Why the later 313/313 does not clear the hold
+
+The full-context diagnostic genuinely passed and recorded:
+
+- `accepted=true`
+- Slider position `15`—the zero-based final frame
+- Displayed frame `16`
+
+However, its test contains additional observation, and its workflow is a separate API35 diagnostic workflow. It is not the complete canonical candidate/merge qualification run. It demonstrates a successful execution without explaining the failed one. [Diagnostic test changes](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e015cb61cec6b012915f2b61686e94e610287c53/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L394-L445) · [Raw diagnostic receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46100251518/artifacts/15246345899)
+
+## 4. Next action and remaining scope
+
+The smallest useful next step is **bounded observation of the actual app command, request, decode, and display boundaries**, followed by controlled timing cases that exercise those boundaries. Codex should own that investigation through a supported correction and complete qualification. Another identical success-only run would add little.
+
+The roadmap remains intact: **77 families, with all 16 Pro families unfinished—seven PARTIAL and nine OPEN.** Remaining R1.2 follows resolution of this qualification hold. Professional masking, compositing, Subject & Background, B2/F03, RV5, device acceptance, and release gates remain open. [Current capability matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac140e45e78ccec557b970ac3e0cde77cfc05a72/docs/CAPABILITY_MATRIX.md)
+
+### Copy this to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+The independent read-only review accepts PR #50’s Regular Open parser repair. No blocking parser defect was found. The v27 handset APK remains held because the exact merged API35 qualification recorded an unresolved GIF final-frame seek timeout.
+
+Own this GIF qualification blocker through diagnosis, an evidence-supported correction, independent review, and complete candidate/exact-merge verification. Follow AGENTS.md’s owner-directed engineering autonomy. Do not return to Lance after each diagnostic attempt or routine technical decision.
+
+BASELINES
+
+Reviewed documentation/main:
+ac140e45e78ccec557b970ac3e0cde77cfc05a72
+
+Application merge:
+259900f8663ef967e24054db2beab7d0d5b62136
+
+Candidate:
+4fb4ec51f916934aeaa2cbeab6790b0f077e2cab
+
+Candidate and merge share tree:
+45dd153ef3a1d94c845109f80c9895cbebefc9f3
+
+Read the complete handoff:
+docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md
+
+Compare live main with these refs and preserve newer authorized work. Keep one active ledger and roadmap. Record this continuation in the existing repository workflow; no local handoff copies.
+
+ACCEPTED REVIEW DISPOSITION
+
+The Regular Open repair is substantiated. Its numerical bounds, midpoint fallback, legacy compatibility, raw-token limits, and exact candidate/merge R1.1 results support acceptance. Do not restart that investigation without new contradictory evidence.
+
+Candidate run:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094860317
+
+Exact merge run:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742
+
+Original failed API35 receipt:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742/artifacts/15244311620
+
+Full-context diagnostic:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46100251518/artifacts/15246345899
+
+NEXT ENGINEERING WORK
+
+Investigate:
+AndroidGifWorkspacePlaybackTest
+#mp4PlaysPausesAndSeeksThroughActualEditorControls
+
+The original failure does not establish whether SetProgress was accepted, which paused request was consumed, or whether its result became the displayed frame.
+
+The current FRAME_SETTLED event precedes the final presentation guard and shown assignment in GifFramePreview.kt. Do not treat that event alone as display acknowledgement. Likewise, a timestamp after the test’s Pause performClick is not an app-side Pause-handler acknowledgement.
+
+1. Reuse the existing bounded, process-local diagnostics to connect:
+   actual app Pause/seek receipt;
+   request serial, frame, playing state, and preview generation;
+   request consumption and reader/read completion;
+   actual shown assignment or rejection;
+   final displayed semantics.
+
+   Capture SetProgress’s return. Use a consistent monotonic clock.
+   Preserve failure evidence before media cleanup. Avoid synchronous
+   logging in timing-sensitive paths. Keep diagnostics free of source
+   URIs, media content, filenames, and network behavior.
+
+2. Exercise controlled interleavings around Pause acceptance, native
+   disposal, a pending paused still, a newer seek, and stale completion.
+   Reuse prior probes where useful. The same-main-dispatch pair already
+   passed; repeating it alone does not answer the remaining question.
+
+3. Continue evidence-driven iterations autonomously. Each experiment
+   must resolve a named uncertainty. Preserve unsuccessful results.
+   Make the smallest supported application, harness, or same-tier
+   environment correction. Do not assume which category is responsible.
+   A technical failure is not an automatic owner-approval checkpoint.
+
+4. Preserve the fixture, existing test identity and assertions, final
+   frame, 15-second wait, all 313 inherited cases, R1.1 budgets, heap
+   tiers, and separate force-stop/new-PID coverage. Add a meaningful
+   regression for any demonstrated defect. Do not add arbitrary sleeps,
+   automatic retries, inflated timeouts, weaker assertions, or unchanged
+   full-suite reruns merely to obtain green.
+
+5. Verify the causal correction, restore/use canonical qualification,
+   and complete JVM, build/signing, API29/API35 suites, and separate
+   new-process checks on the final candidate and exact application
+   merge. Preserve the original failed run and distinguish diagnostic
+   evidence from qualification.
+
+COMPLETION
+
+Deliver one consolidated receipt with the supported cause or disposition,
+changed files, regression evidence, exact refs/runs, independent review,
+and exact signed APK provenance after all required gates pass. Keep the
+handset hold until then.
+
+Escalate only an actual owner decision, essential unavailable access/input,
+higher-priority restriction, or a material limitation you cannot resolve
+within this scope. Explain the specific blocker and continue independent
+authorized work. Do not create another arbitrary question/relay cycle.
+
+After qualification clears, continue the ledger’s remaining R1.2:
+ordinary Regular import and completed edit, first durable acknowledged
+working generation, and external force-stop/new-PID recovery of source,
+baselines, history, and route.
+
+Preserve earlier scoped handset credit, all 77 families and children,
+Pro’s unfinished/unaccepted status, B2/F03, RV5, workspace locks, and all
+release gates. This repair does not establish professional-app completion.
+```
+
+===== Pasted-text attachment 11 =====
+**Done. The new Pro blueprint and Codex handoff are merged into `main` through [PR #66](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/66).** I verified the merged files at commit **`7f1570f573d60eb0392641a91e95174dc1312381`**.
+
+**Pro is now the immediate engineering priority.** The repository instructions carry Codex from the reported usability problems into the substantial unfinished professional features.
+
+### The documents are in the repository
+
+| Document | What it contains |
+| --- | --- |
+| [**Pro workspace blueprint**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/PRO_WORKSPACE_BLUEPRINT.md) | The detailed UI, shape manipulation, layer-property, masking, architecture and verification contracts, plus the complete mapping of all sixteen Pro families. |
+| [**Owner feedback and source findings**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md) | Your requirements, what the four screenshots establish, exact implementation references and the remaining evidence boundaries. |
+| [**Codex engineering handoff**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md) | The exact baseline, first engineering package, file ownership, required tests, continuation order and authority to keep working. |
+
+I also reconciled `AGENTS.md`, README, the product specification, shared UI blueprint, roadmap, capability matrix, release gates, continuity and ledger. The stale front-page qualification hold and automatic “finish Regular R1.2 next” directions are corrected. **This delivery changes documentation; Codex’s next job is implementing the application changes.** [Merged changes](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/66/files)
+
+## What I found
+
+### 1. The shape problem has a concrete implementation cause
+
+Adding a Shape layer opens its **Style** panel. Canvas dragging changes position only when **Transform** is active. The newly created shape also lacks the selection bounds in that initial Style context.
+
+The existing test verified that the shape was created, then switched away—it never attempted the immediate drag you tried. That left a real user workflow uncovered. [Exact source findings](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#o28-s1--new-shape-enters-a-non-moving-interaction)
+
+The new requirement is explicit: **add a shape, see it selected, and immediately move it.** The first package also requires usable resize and rotation handles, precise values, correct Undo/Redo and preservation through Save/Open and export. Simply changing the default panel will not satisfy the complete exit.
+
+### 2. The opacity behavior needs an accurate explanation and a clearer interface
+
+In Photoshop/GIMP-style editing, **each layer has one blend mode and one opacity**. Changing the same layer from Hard Light to Lighten normally retains that layer’s opacity. Independently controlled contributions come from separate layers or separately implemented effects. [Photoshop](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/apply-layer-effects/set-layer-opacity-and-blending-modes.html?utm_source=chatgpt.com)
+
+For example:
+
+| Selected layer | Blend mode | Layer opacity |
+| --- | --- | --- |
+| Layer A | Hard Light | 40% |
+| Layer B | Lighten | 75% |
+
+Selecting B must show **B’s 75%**. Returning to A must show **A’s 40%**. Editing either must leave the other unchanged.
+
+Our inspected model already stores those properties per layer. However, the interface exposes opacity in both **Transform** and **Blend**, and its presentation needs to make the selected target clearer. The blueprint requires one canonical editor showing **layer name/type, Blend mode and Layer opacity percentage**, with actual tests proving independence between layers. It also consolidates the redundant Restore Normal action into the mode selector. [Blend findings and correction contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#o28-s3--correct-layer-property-semantics-confusing-duplicate-editors)
+
+### 3. Sharing a header component did not fully align the UI
+
+I confirmed the extra Pro source-menu page. I also found that the optional Back button shifts the workspace selector, and Regular adds outer header padding that the other callers do not share. Those details explain why using the same component did not produce matching screen positions. [Header and menu findings](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md#o28-s2--unnecessary-nested-source-menu-and-unequal-header-offsets)
+
+Codex now has concrete instructions to:
+
+- Put **New Photo** directly in Options.
+- Remove the unnecessary **New / Open media → Back to Options** page.
+- Keep **New Canvas** as its own legitimate Pro action.
+- Keep **Add Photo** distinct because it inserts a layer into the current composition.
+- Match the actual positions of Options, workspace selection, Undo/Redo, Tools and contextual controls.
+- Preserve the existing guarded navigation, dark styling and working workspace behavior.
+
+## The professional work that follows
+
+The first package must deliver this complete workflow:
+
+**New Photo → Add Shape → immediately move/resize/rotate → independently blend two layers → Undo/Redo → Save/Open → matching export.**
+
+After that, Codex is instructed to continue the existing professional program:
+
+| Stage | Required work |
+| --- | --- |
+| **Composition foundation** | Stable layer targets, groups, clipping, locks, multiselect, proper canvas-only documents and bounded compositing. |
+| **Selections and editable masks** | Clear content-versus-mask targeting, combined selections, reveal/conceal/partial mask painting, refinement, useful previews and preserved exported alpha. This receives early priority. |
+| **Precision and production tools** | Advanced transforms, editable vector paths, brush dynamics, source-safe retouching, ordered effects and declared layered interchange. |
+| **Subject & Background** | Conventional subject extraction, background replacement, difficult-edge refinement, bounded object removal and reversible reshaping/retexturing. |
+
+These remain real implementation obligations. **All sixteen Pro families are unfinished: seven PARTIAL and nine OPEN. All 77 application capability families remain intact.** The full existing R1–R11 child-requirement block was preserved unchanged. [Current roadmap and inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/CAPABILITY_MATRIX.md)
+
+Your **GIF functional phone result is recorded as passed** at the supplied check’s scope. The separate export-performance measurements remain tracked without sending you through that successful functional check again.
+
+Three independent document reviews cleared the final package. They also caught and helped resolve a cancellation ambiguity: **a late gesture cancellation must never restore an old document over newer work.** Codex’s tests must explicitly verify that protection.
+
+## Copy this into Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+The November 28 Pro-first blueprint and engineering handoff are merged through PR #66:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/66
+
+Exact documentation merge:
+7f1570f573d60eb0392641a91e95174dc1312381
+
+Read AGENTS.md at that commit, then read these THREE documents IN FULL:
+
+1. Professional Pro blueprint:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/PRO_WORKSPACE_BLUEPRINT.md
+
+2. Owner report, screenshot observations and exact source findings:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/OWNER_PRO_FEEDBACK_2026-11-28.md
+
+3. Engineering execution handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/7f1570f573d60eb0392641a91e95174dc1312381/docs/coordination/CODEX_PRO_ENGINEERING_HANDOFF_2026-11-28.md
+
+Read the reconciled PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, current WORK_LEDGER dispatch, GZ_ENGINEERING_ROADMAP, CAPABILITY_MATRIX, RELEASE_GATE and CONTINUITY. Compare live main with the supplied commit and preserve newer authorized work.
+
+Reconcile actual applicable project-local instructions and cached task notes to these repository contracts. Record the actual paths and committed references. Do not claim to edit unseen files or override higher-priority instructions. Keep engineering documents and handoffs in the repository.
+
+PRO IS NOW THE IMMEDIATE ENGINEERING PRIORITY.
+
+Latest qualified application:
+ed0f21af028090839135a39d5b502020d78d8b8f — PR #64.
+
+The delivered v27 handset APK remains PR #62:
+4114238397a2bb8c27a302082b68aec35eb0bdae.
+
+The owner reports the supplied focused GIF functional check works. Preserve that credit and existing repairs. B2/F03 quantitative performance, RV5, broader device evidence and formal acceptance remain separate.
+
+Begin implementing PRO-01 after the required read and instruction reconciliation:
+
+- Direct New Photo in the single Options surface. Remove the unnecessary source wrapper/Back to Options page. Preserve distinct New Canvas, Add Photo insertion and selected-image replacement.
+- Match actual common-control anchors and gutters. Reserve the context Back slot without introducing a fake Back action.
+- Add layer → Shape layer must immediately produce a visibly selected, draggable native object. Implement usable uniform resize/rotation handles and precise values for the supported transform model.
+- Provide one explicit selected-layer Blend mode / Layer opacity editor. Different layers retain independent values. Changing a layer’s blend mode preserves its opacity. Do not create opacity-per-mode caches. Consolidate duplicate opacity and Restore Normal controls.
+- Preserve target ownership, one-gesture history, cancellation, native persistence, linked Regular↔Pro work and independent export. A stale gesture callback must never overwrite a newer authoritative document/history.
+
+Complete the blueprint’s E01–E07 exits using actual taps/gestures, visible pixels, native state, Undo/Redo, named reopen, applicable new-process recovery and independently decoded output.
+
+Preserve all 313 inherited Android identities and substantive assertions, all sixteen blend values, existing numeric/fidelity/heap/schema limits and both recovery lanes. Map deliberately superseded UI routes without deleting their safety intent. Qualify the final candidate and exact application merge with JVM, build, signing, API29 and API35 evidence and independent technical review.
+
+Own diagnosis, implementation, attributable failure correction, necessary tests, review and verified merge. Do not send Lance back to GPT for every experiment, setup correction or routine engineering decision. Preserve failed evidence; do not retry unchanged failures until green or weaken gates.
+
+After PRO-01, continue the next unblocked R2–R4 Pro work. Prioritize useful editable selections and masks early in R3 once their actual dependencies are qualified. Bring forward necessary R1 work; do not require completion of all unrelated Regular/provider/all-workspace recovery before starting Pro. Keep those remaining obligations in the canonical ledger.
+
+PRO-01 is the first coherent deliverable, not completion of Pro. Preserve all 77 families and every required child, including groups, masks/channels, precision tools, retouch, effects, interchange and Subject & Background. No completion percentage or Photoshop-parity claim.
+
+Deliver one coherent qualified Pro APK and a short changed-behavior phone script when its package is ready. Continue independent authorized work while a specific handset observation is pending.
+
+Preserve the offline/no-runtime-AI product, existing workspace boundaries and release gates. Four explicit owner locks precede Video; all-five editing acceptance precedes final English/Spanish onboarding; finished app and Greenezone website precede Play Console; publication requires explicit owner approval.
+
+Proceed with engineering. Do not start another questionnaire, competing roadmap, whole-app rewrite or routine approval cycle.
+```
+
+===== Pasted-text attachment 12 =====
+**Done. The full audit, completion blueprint and Codex handoff are merged into `main` through [PR #72](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/72).** I verified the merged files on GitHub.
+
+**Exact documentation commit:** `d70c5b827ed754f14f59f74070715051f0687e9f`
+
+Your latest phone results are recorded as successful at the scope you tested. **Pro’s confusing tool interface is explicitly recorded as unaccepted and authorized for replacement.**
+
+## What the audit found
+
+### 1. Pro really does use a different interaction system
+
+The source confirms the problem you described:
+
+- **Regular:** Tools opens an inline panel, with a persistent row of tool choices and one active set of controls.
+- **Pro:** Tools opens a modal chooser, Layers opens another dialog, and other actions live in separate scrolling rows and a different properties panel.
+
+The shared header work did not resolve that difference. The new requirement now specifies **the actual navigation and tool interaction**, so “the buttons are in roughly the same place” cannot count as completion. The audit includes exact source references for these findings. [Full implementation audit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md)
+
+### 2. There is substantial professional functionality left
+
+**Regular is not yet complete against your full photography requirements. Pro is also substantially unfinished.** The working controls deserve their credit, but they do not account for the remaining systems.
+
+| Workspace | What stays protected | Major remaining work |
+|---|---|---|
+| **Pro** | Working shape manipulation, layer blend/opacity, stable layer identities, existing history/save/transfer repairs | Familiar inline UI; editable masks and compound selections; groups, clipping and locks; larger-image composition; precision transforms and paths; professional brushes; real healing/patch tools; ordered effects; layered interchange; Subject & Background; warp and reshaping |
+| **Regular** | Its approved interface and working photographic, creative, privacy and export controls | Genuine RAW development; high-precision processing and managed color; complete optics and multi-image processing; catalog, virtual copies and durable batch operations; remaining typography/decoration/sticker scope |
+| **GIF** | Your successful functional checks and the qualified playback/seek repairs | Remaining photo-sequence entry and timeline features, timed overlays, encoded-output preview, broader recovery and the still-unmeasured performance workload |
+| **Collage** | Working layouts, independent tiles, child editing and existing Relink/Replace behavior | Inheritance of new Regular capabilities, broader recovery/source custody and complete device/output qualification |
+
+One concrete distinction: **Regular currently processes image samples through an 8-bit sRGB path.** It does not yet have the full RAW/high-bit/color-managed foundation in the roadmap. Similarly, Pro’s existing analytic masks and simple repair records do not amount to the complete masking and retouching system you requested. These findings are documented against the actual models and processing code. [Audit and all 77 family mappings](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md)
+
+All **77 capability families remain intact**, including every required child in the canonical roadmap. All sixteen Pro families remain unfinished: **seven PARTIAL and nine OPEN**. No completion percentage has been invented.
+
+## Exactly how Pro must change
+
+The blueprint makes **Regular’s existing interface the reference**:
+
+- **Tools opens the inline dock.** The existing trailing control expands or collapses it.
+- A persistent tool strip selects **one active panel** in the same place.
+- **Layers becomes an inline panel**, with an obvious selected layer.
+- Content, mask and effect targets are clearly identified.
+- Blend mode and layer opacity have **one editing location**.
+- Options, Undo/Redo, workspace selection and other common controls retain their shared positions.
+- Advanced settings use that same panel structure rather than introducing another navigation system.
+
+The planned Pro tool strip is:
+
+**Layers · Select · Mask · Transform · Paint · Repair · Shapes · Adjustments · Effects · Subject · Canvas**
+
+Those entries appear as their real functionality becomes available. Their responsibilities are defined to prevent duplicate controls: **Layers creates layers; Shapes edits vector geometry; Mask owns mask painting; Paint owns paint-layer content.** They can share processing code without presenting competing editors for the same property. [Detailed UI and implementation blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md)
+
+This preserves legitimate professional tools. Photoshop’s documented workflows include editable adjustment layers, masks, retained transforms and separate retouching work; those capabilities belong in Pro when their target and purpose are clear. [Photoshop](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/non-destructive-editing-techniques.html?utm_source=chatgpt.com)
+
+## What the research contributed
+
+The research register covers **19 primary references** from Adobe, GIMP, Google’s Snapseed documentation, Android, W3C and an original research publication.
+
+It translates those references into observable requirements. For example, professional mask editing requires an explicit content-versus-mask target, editable grayscale coverage and reversible visibility changes. Those are concrete behaviors to implement and verify through native Save/Open and exported alpha. Adobe’s mask documentation supports that distinction. [Photoshop](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/edit-and-refine-layer-masks.html?utm_source=chatgpt.com)
+
+Snapseed also demonstrates that revisiting and adjusting previous edits can be part of a mobile workflow. That informs the requirement for approachable, revisitable controls; it does not override your chosen Regular/Pro boundaries. [Snapseed Help](https://support.google.com/snapseed/answer/6155543/stacks?utm_source=chatgpt.com)
+
+The research stays within your existing product contract: **offline, no runtime AI, and no silent removal of difficult features.** It also records licensing and compatibility limits before Codex selects dependencies.
+
+## Codex now has a continuous engineering assignment
+
+The handoff directs Codex to work through this program:
+
+1. Replace Pro’s tool presentation with Regular’s interaction pattern.
+2. Implement useful editable image masks early.
+3. Complete the remaining professional Pro systems.
+4. Complete missing Regular capabilities in parallel where dependencies permit.
+5. Finish shared reliability and the specific remaining GIF/Collage requirements.
+6. Qualify one integrated package and prepare an additions-focused phone test.
+
+**Routine failures, algorithm choices and successful internal batches do not require another relay through you.** Codex is instructed to investigate, repair, review, qualify and continue.
+
+The work still needs internally reviewable batches because rendering, native formats, history and UI depend on one another. Those are engineering checkpoints. The requested owner delivery is one coherent integrated package, with an honest list of additions, any genuinely blocked external evidence, and clear phone tasks.
+
+Four explicit workspace locks still precede Video. Your statement that we can lock them afterward is recorded as that future sequence.
+
+## Repository documents
+
+| Document | Purpose |
+|---|---|
+| [Completion blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) | Exact UI, native-model, feature, dependency and verification contracts |
+| [Complete app audit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md) | Actual implementation, exact source references and all 77 family mappings |
+| [Primary research](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md) | Professional workflow references and their engineering implications |
+| [Latest owner directive](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) | Your requirements, protected phone passes and continuous-work authorization |
+| [Codex execution handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) | Starting files, first implementation, full continuation and final delivery instructions |
+
+I also reconciled **AGENTS.md, the product specification, shared and Pro blueprints, roadmap, capability matrix, release gates, continuity and work ledger**.
+
+Three independent review scopes checked the package. Their findings were corrected and all three cleared the corrected commit. I verified that the complete roadmap child block, Pro child requirements, capability rows/statuses and historical qualification records remain intact.
+
+**This delivery changed documentation only.** The qualified application remains PR #70. No app code changed, no APK was rebuilt and no application suites were repeated. [Merged PR and verification record](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/72)
+
+## Copy this entire prompt to Codex
+
+```text
+Continue GZ Editor Pro development in MrSkyrimFan/GZ-Mobile-001.
+
+The owner-directed full audit and pre-Video completion package is merged
+through PR #72:
+
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/72
+
+Exact documentation merge:
+d70c5b827ed754f14f59f74070715051f0687e9f
+
+Start by reading this COMPLETE execution handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md
+
+Then read IN FULL, at that same commit:
+- AGENTS.md
+- docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md
+- docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md
+- docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md
+- docs/coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md
+
+Read the reconciled PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT,
+PRO_WORKSPACE_BLUEPRINT, GZ_ENGINEERING_ROADMAP, CAPABILITY_MATRIX,
+RELEASE_GATE, CONTINUITY and active WORK_LEDGER sections.
+
+Compare live main with the supplied commit and preserve newer authorized
+work. The qualified application baseline is PR #70:
+a737086480f8f5188afb51492c28a1144ad3a3fc
+
+The owner's supplied v28 functional checks passed at their stated scope.
+That handset build was PR #68, not PR #70. Pro's tool-use presentation is
+explicitly rejected. Regular's completion is conditional on the full
+photographic scope actually being implemented.
+
+Begin engineering, not another planning/question cycle.
+
+FIRST: replace Pro's modal tool chooser, separate Stack dialog and
+different inspector navigation with Regular's actual inline tool-strip
+and one-active-deck interaction. Preserve Regular's approved presentation,
+shared controls, qualified native behavior and all existing safety contracts.
+
+Tools expands the dock; the existing trailing control toggles it.
+Layers owns new-layer creation and the single Blend/Layer opacity editor.
+Shapes edits selected vector geometry.
+Mask owns mask painting and its brush controls.
+Paint owns paint-layer content.
+Use the complete blueprint for the remaining tool homes and exact exits.
+
+THEN CONTINUE through the entire authorized pre-Video program:
+- Editable image masks early.
+- All remaining required P01–P16 professional composition capabilities.
+- Remaining R01–R18 photographic, RAW/color, organization, batch and
+  creative requirements.
+- Remaining shared custody/recovery/export work and precise GIF/Collage
+  requirements.
+- Integrated engineering qualification and owner acceptance preparation.
+
+Use internal dependency-aware, reviewable batches with one owner per
+shared file. Continue diagnosing, implementing, correcting, reviewing,
+qualifying and integrating without asking Lance to relay each routine
+failure or successful slice. Routine evidence-backed support-tier and
+algorithm decisions are engineering work. Do not stop after the first
+UI or mask slice.
+
+Reconcile actual applicable project-local instructions and routing notes
+to this committed package. Record what you actually inspected or changed.
+Do not claim to edit unavailable files, override higher-priority rules,
+create another master roadmap, or revive consumed historical dispatches.
+
+Preserve all 77 families and every required child. Keep all 326 inherited
+Android test identities and substantive assertions, existing numerical
+limits, old writer fixtures, native linked-parent custody and earlier
+phone credit. No unchanged retries until green, weakened gates, invented
+completion percentages or silent scope reductions.
+
+Use the three independent review scopes defined in the handoff.
+Run targeted checks during implementation and full candidate/exact-merge
+qualification for coherent integrations. Keep original failures and state
+what each further check resolves.
+
+Keep one active ledger. A genuine owner-only scope decision, essential
+unavailable input or higher-priority restriction blocks only its named
+action; continue independent authorized work. Preserve accurate execution
+checkpoints if practical limits require them.
+
+Deliver one coherent integrated, uniquely versioned, qualified handset
+package when the required engineering work is complete, with:
+- Exact source/run/APK identity, signature, size and checksum.
+- A plain-language list of added capabilities and where to find them.
+- Short task-based phone instructions for new or changed behavior.
+- Honest support limits and any genuinely unavailable external evidence.
+- Four separate workspace acceptance dossiers.
+
+Do not claim the pre-Video product complete while required capabilities
+or essential evidence are missing. Do not ask me to repeat the unchanged
+successful v28 or earlier GIF script.
+
+No runtime AI/ML, cloud/accounts, ads, subscriptions, IAP or watermark.
+Preserve the established Regular/Pro tool boundaries and legacy records.
+
+Video remains gated by four explicit owner workspace locks.
+Final bilingual onboarding follows all-five editing acceptance.
+Play Console remains last, after the finished app AND Greenezone website.
+Public publication still requires explicit owner approval.
+
+Read the package, align your actual working instructions, establish file
+ownership and begin the first implementation. Keep engineering moving
+through the full authorized program.
+```
+
+===== Pasted-text attachment 13 =====
+## Verdict: continue engineering; the integrated APK is not ready for delivery yet
+
+**Codex is making substantial progress and has preserved the full 77-family scope. However, there has been avoidable integration and testing churn, and the remaining work needs a clearer completion checklist.** I found no justification for restarting the blueprint, discarding working features, or sending Codex back through another approval cycle.
+
+I read **all 680 transcript entries, all nine pasted attachments, and the review questions**. I verified the byte counts and SHA-256 hashes of all 17 transcript/attachment files against the manifest, inspected the relevant implementation and test changes, and examined the raw receipts discussed below. The bundle is internally consistent; I cannot independently establish its completeness against the original private conversation archive. [Reviewed bundle](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/README.md)
+
+**This review remained read-only.** I did not modify the repository, build an APK, or launch tests.
+
+## Current state—including work Codex completed during this review
+
+The latest repository state matters because Codex continued working after preparing your bundle.
+
+| Checkpoint | Verified disposition |
+|---|---|
+| **PR #109**, `303b77d651a1` | Last fully engineering-qualified application: **909 ordinary methods plus six external recovery invocations per API**. |
+| **PR #111 candidate**, `017812e4ac8c` | **913 ordinary methods plus six recovery invocations per API passed.** |
+| **PR #111 merge/current `main`**, `265bda5f0357` | Its fresh qualification failed in three shards. The candidate and merge have the same application/test source, but their rebuilt APK bytes differ. The candidate pass cannot substitute for the merge result. |
+| **New integrated candidate**, `63fdcb8e6b59` | Includes the committed Polygon extension and additional Canon timeout diagnostics. Its **917-method qualification was still running** at my last check. It is not yet qualified. |
+
+Sources: [PR #109 verified aggregate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46860110961/artifacts/15594498758), [PR #111 candidate aggregate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46867447002/artifacts/15599960284), [failed exact-merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922), [active 917-method run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46956867187).
+
+**Let that active run finish. Do not cancel it or launch a duplicate simply to conform to an earlier review checkpoint.**
+
+---
+
+## 1. Canon CR2 → TIFF: the diagnostics are appropriate, but the failures remain distinct
+
+### What the original failure proves
+
+The original API29 test completed named project reopening, original-file alias rejection, protected PNG retry, and its PNG output checks. It then timed out after **75 seconds** waiting for TIFF completion.
+
+That receipt does **not** establish whether the application failed to claim the picker result, was still preparing/rendering, stalled during destination delivery, or completed the file without displaying the expected acknowledgement. It does not justify blaming the TIFF encoder. [Original Canon receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922/artifacts/15600901391)
+
+### Do the new checks weaken the test?
+
+**No. Accept the Canon diagnostic additions.**
+
+They add observations of the pending export, captured owner/source/edit recipe, untouched destination sentinel, staging files, and completion notices. They retain the **75-second deadline**, required success notice, cleared export journal, TIFF structure/pixel checks, and original-file protection. The broader notice collection does not accept “Exporting…” as success. [Canon diagnostic source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e75eaf6f041c857cf9fe243016c59bcadee9009a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon1000DCr2RouteTest.kt#L138-L220)
+
+### What changed during this review
+
+In the ordinary focused run:
+
+- **API29 passed the complete Canon route.**
+- **API35 failed earlier**, at the existing **15-second named-project Open check**, before reaching the TIFF export.
+
+The API35 failure is specifically the expectation that reopening creates a new working owner while retaining the selected saved-project identity. That is a legitimate persistence requirement. It is not another TIFF timeout. [Focused receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46952275320/artifacts/15646531219) · [Failing Open predicate](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e75eaf6f041c857cf9fe243016c59bcadee9009a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularCanon1000DCr2RouteTest.kt#L90-L103)
+
+Codex has now added a publication marker and observed-owner diagnostics to that timeout in candidate `63fdcb8…`, while retaining the actual touch, owner predicate, and deadline. **That is a useful next step already underway.** If it fails again, use those observations to distinguish an unaccepted Open, unfinished preparation, and rejected publication; add button/window or callback observations only where the remaining gap requires them. [New Canon diagnostics](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/63fdcb8e6b59ae4b93d248a9243ac55e5c258311)
+
+**Disposition:** qualification remains open. No specific Canon production repair has yet been demonstrated.
+
+One evidence boundary should remain precise: the TIFF witness independently checks structure and RGB16 pixel anchors, but its ICC-profile identification uses a production helper. It is not an entirely independent validation of every part of color management. [Witness implementation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e75eaf6f041c857cf9fe243016c59bcadee9009a/app/src/androidTest/java/com/greenezone/gzphotoeditor/CanonCr2Rgb16Witness.kt#L83-L134)
+
+## 2. Defringe Save: accept the fixture correction, without calling it an application fix
+
+The failed API35 receipt shows that the PNG pixel checks and Undo/Redo completed, followed by a timeout waiting for Save acknowledgement. The keyboard remained visible until teardown. In the passing candidate, it closed earlier.
+
+That makes input/window readiness a reasonable hypothesis. It does **not** prove the failed touch missed the button, nor that the application’s Save implementation was defective. [Failed Defringe receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922/artifacts/15602530467)
+
+There is an important distinction in the new test: **it explicitly dismisses the dialog’s keyboard and then waits for that dialog’s insets to confirm dismissal.** It does more than wait for an open keyboard to settle.
+
+That is reasonable for a test whose main purpose is Defringe persistence. It still requires:
+
+- A displayed, enabled Save button and a real pointer touch.
+- The original 15-second acknowledgement wait.
+- Exact saved native content.
+- Named reopening through the UI.
+- Preserved source bytes and the preceding independent PNG checks.
+
+Both Android versions passed this corrected method in the focused run. [Changed Save test](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e75eaf6f041c857cf9fe243016c59bcadee9009a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSubjectDefringeTest.kt#L126-L180) · [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46952275320)
+
+**Smallest remaining usability check:** retain one shared Save-dialog test with a **settled, visible keyboard**, using actual pointer input and confirming the Save acknowledgement. Reuse existing coverage if it already demonstrates this. Do not make keyboard dismissal a blanket substitute for testing the interaction users actually encounter.
+
+**Disposition:** accept the narrow fixture change. No speculative production Save rewrite is warranted.
+
+I also checked the separate linked-mask “Already saved” correction. Undo had restored the named document, so expecting an enabled Save button was wrong. The corrected test preserves named identity, reopening, mask appearance, ordinary PNG output, and originals. That is a justified assertion correction, not discarded safety coverage. [Corrected linked-mask assertions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e75eaf6f041c857cf9fe243016c59bcadee9009a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt#L1726-L1752)
+
+## 3. GIF timing: the miss is real; its cause is still unproven
+
+The relevant API35 measurements are:
+
+| Receipt | Save elapsed | Pipeline wall / exporter-thread CPU |
+|---|---:|---:|
+| PR #111 candidate | **5,390 ms** | 3,939 / 1,991 ms |
+| PR #111 exact merge | **15,995 ms — failed the 15,000 ms limit** | 12,399 / 2,601 ms |
+| Ordinary focused diagnosis | **4,814 ms** | 3,050 / 2,048 ms |
+| Later indexing-disabled comparison | **5,075 ms** | 3,226 / 2,258 ms |
+
+All four recorded 88 frames, 180 × 320 dimensions, 2,950 ms duration, and 206,630 output bytes. Their output checks remain meaningful. **Equal byte counts alone do not prove byte-identical GIFs.** [Candidate receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46867447002/artifacts/15597114341) · [Failed merge receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46873499922/artifacts/15601146764) · [Ordinary focused receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46952275320/artifacts/15646531219) · [Indexing comparison receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46955401668/artifacts/15647006255)
+
+### What the evidence supports
+
+Most of the extra elapsed time occurred inside the processing pipeline and while waiting for decoder ownership. Destination copying was comparatively small.
+
+However, the CPU counter measures **one exporting thread**, not all application and codec-service threads. The difference between wall time and that thread’s CPU time can include scheduling delays, locks, codec work elsewhere, and runtime pauses. It does not prove that guest Settings activity caused the miss. [CPU measurement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/265bda5f03571b695aa16bf28a4210ca84e7ef99/app/src/main/java/com/greenezone/gzphotoeditor/editor/GifEncoder.kt#L15-L36) · [Decoder ownership wait](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/265bda5f03571b695aa16bf28a4210ca84e7ef99/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt#L668-L712)
+
+The new failure-side CPU capture preserves the timer and the 15-second assertion. It runs after the elapsed result is frozen. That is acceptable diagnostic instrumentation, but a post-event aggregate CPU report cannot reliably explain the specific slow interval. [Test changes and retained checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e75eaf6f041c857cf9fe243016c59bcadee9009a/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L912-L972)
+
+### The newer background-indexing experiment does not establish a fix
+
+During this review, Codex ran the same signed diagnostic APKs with `com.google.android.settings.intelligence` temporarily disabled, then restored its original state. All three methods passed.
+
+That experiment is legitimate, but its interpretation must remain limited:
+
+1. **The ordinary focused GIF had already passed**, and was slightly faster than the indexing-disabled run.
+2. The experiment’s “before” and “after” CPU reports both describe the **same old interval, 19:46:09–19:46:26 UTC**. They do not measure CPU consumption during the test methods.
+
+Therefore, those reports cannot establish that disabling indexing removed the cause. The successful Canon result under that condition also does not prove indexing caused its previous Open timeout. [Exact comparison receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46955401668/artifacts/15647006255)
+
+**Codex correctly kept that experiment separate:** the new 917-method qualification uses the normal runner without the package-disabling hook. [Current qualification workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8be8a000865734d94ee44cf6c2ed2337cad0d40a/.github/workflows/android-sharded-pilot.yml)
+
+**Smallest next action:** consume the qualification already running. If the timing failure recurs, use a bounded, synchronized capture of the Save interval to distinguish exporter execution, decoder/lock waiting, and runnable-but-unscheduled time. Preserve the workload, heap, output checks, and deadline. Do not restart the old broad host-scheduling investigation or disable services permanently on the present evidence.
+
+There is also no reason to launch another immediate GIF-only attempt just to obtain another passing number.
+
+## 4. Efficiency: real progress, with several avoidable costs
+
+**Your concern about repeated work is supported by the transcript.** That does not mean the entire effort was wasted or that the professional scope was abandoned.
+
+Three concrete patterns stand out.
+
+### A. Integration and affected-test checks sometimes happened too late
+
+The transcript records missed production files during integration, an inherited caller broken by a visibility change, and inherited Catalog assertions omitted from the first focused run. These are concrete preparation mistakes that caused additional builds or full-run failures. Codex acknowledged them. [Transcript part 4, message 0271](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/transcript-04.txt#L226) · [Part 7, messages 0592–0600](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/transcript-07.txt#L384-L427)
+
+**Correction:** before freezing a full candidate, check changed callers, shared fixtures, superseded labels, and affected inherited assertions; compile the application and instrumentation together; then run the relevant grouped checks.
+
+### B. Shared fixture problems sometimes produced several local investigations
+
+Message 0470 records a shared runner issue: clearing the app after installation could asynchronously revoke ownership of media created by the test. Recognizing that shared cause was valuable. My inference is that earlier comparison of failures across fixtures could have reduced some preceding local repair attempts. [Transcript part 6, message 0470](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/transcript-06.txt#L234)
+
+**Correction:** when unrelated tests fail at the same lifecycle, input, or provider boundary, investigate their common setup before modifying several independent features.
+
+### C. Full candidates were sometimes frozen too close together
+
+Messages 0662–0667 show a complete **912-method candidate**, followed immediately by a **913-method combined candidate** while closely related additions were already being verified. Small reviewable commits are useful; repeatedly qualifying nearly the same integration is expensive. [Transcript part 8](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/transcript-08.txt#L218-L242)
+
+**Correction:** finish a connected user workflow, consolidate its ready changes, freeze it, then run the complete candidate and exact-merge gates. Continue independent feature development alongside it, but stop repeatedly expanding a nearly finished qualification candidate.
+
+There have also been useful improvements: sharding, exact signed-pair reuse, and strict inventory verification. I inspected the verifier: it rejects missing, duplicate, failed, errored, and skipped cases. Those improvements should stay. [Inventory verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/8be8a000865734d94ee44cf6c2ed2337cad0d40a/.github/scripts/android-shard-inventory.py#L56-L105)
+
+Two qualifications matter:
+
+- **Parallel feature work is authorized.** You explicitly clarified that in message 0404; it should not be mislabeled as drift. [Owner clarification](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/transcript-05.txt#L402-L410)
+- Some earlier stop-and-relay behavior followed restrictive instructions from previous reviews. Those instructions were superseded. The continuation below does **not** reintroduce them.
+
+I cannot translate CI duration or message counts into an exact percentage of your paid usage; the bundle does not contain that accounting.
+
+## The full scope remains—but completion tracking needs tightening
+
+I independently compared the current capability matrix with PR #72: **all 77 capability rows are unchanged byte for byte**. The completion blueprint’s scope is also preserved. I found no dropped family in that comparison. [Current matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/265bda5f03571b695aa16bf28a4210ca84e7ef99/docs/CAPABILITY_MATRIX.md) · [PR #72 matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/CAPABILITY_MATRIX.md)
+
+The unchanged labels are **not a completion percentage**. The evidence table now records substantial implementations: RAW/high-bit workflows, masks and effects, catalog/batch work, layered interchange, and the 500-artwork sticker pack. Those accomplishments should retain their credit.
+
+The remaining boundaries include:
+
+| Area | What still requires closure |
+|---|---|
+| **Pro** | Remaining selection/mask workflow combinations, supported interchange/action scope, production-size capacity, sustained memory/performance, physical pen behavior, difficult subject edges, and complete-panel usability. |
+| **Regular** | The intended finite RAW/profile support matrix and workflow combinations, remaining photographic/creative requirements, and representative photo-size batch throughput. The 100-input/200-output custody test uses tiny 3 × 2 sources; it does not establish realistic batch performance. |
+| **GIF** | Broader editable overlay workflows, representative source/device performance, and quantitative B2/F03 closure. The small portrait fixture does not resolve the owner’s original workload. |
+| **Collage/shared reliability** | Remaining provider, portable-project, recovery, keyboard, accessibility, and cross-workspace combinations—while retaining already demonstrated tile independence and recovery. |
+| **Acceptance/release** | One coherent integrated handset package, required device evidence, four explicit workspace locks before Video, then later all-five acceptance, bilingual onboarding, website-before-Console, and explicit publication approval. |
+
+These are **unclosed outcomes**, not claims that every associated feature is absent. [Current child evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/265bda5f03571b695aa16bf28a4210ca84e7ef99/docs/PRE_VIDEO_CHILD_EVIDENCE.md) · [Release gates](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/265bda5f03571b695aa16bf28a4210ca84e7ef99/docs/RELEASE_GATE.md)
+
+**The needed documentation correction is small but consequential:** update the existing child-evidence table and active ledger so every required child has one current disposition: qualified, implemented awaiting qualification, implementation remaining, external/device evidence remaining, or genuine owner decision. Link existing receipts; do not repeat their work. The blueprint already requires this. [Existing completion-tracking requirement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/265bda5f03571b695aa16bf28a4210ca84e7ef99/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md#L207-L219)
+
+### Latest Polygon review
+
+The previously staged Polygon change is now committed in `63fdcb8…`. I reviewed it and its test: it permits Polygon geometry on combined selections while retaining ownership guards, ordered Add/Subtract/Intersect behavior, native persistence, and independent decoded-alpha checks. **I found no substantiated blocking source defect.**
+
+It remains **implemented and awaiting qualification**, not a completed selection family. The active 917-method run should supply its next evidence; do not duplicate that run to retroactively add a separate focused-first step. [Polygon implementation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/63fdcb8e6b59ae4b93d248a9243ac55e5c258311/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L2032-L2071) · [Combined-selection tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/63fdcb8e6b59ae4b93d248a9243ac55e5c258311/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSavedSelectionGestureTest.kt#L1408-L1655)
+
+## Prompt to give Codex
+
+This continues the authorized work. It does not require another response-and-approval cycle.
+
+```text
+Continue GZ Editor Pro’s authorized pre-Video completion program in
+MrSkyrimFan/GZ-Mobile-001. Incorporate this independent review, preserve
+newer authorized work, and continue autonomously through diagnosis,
+implementation, focused checks, review, qualification and verified merge.
+
+Review bundle:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/2c173d827960c54b787a8e438abde80e7cfe5236/docs/coordination/gpt6pro-live-review-2026-12-02/README.md
+
+Reviewed main: 265bda5f03571b695aa16bf28a4210ca84e7ef99.
+Last fully qualified application: PR109, 303b77d651a11df5a243218c1007cf86121feb73.
+
+During review, the 917-method candidate started:
+Application: 63fdcb8e6b59ae4b93d248a9243ac55e5c258311
+Wrapper: 8be8a000865734d94ee44cf6c2ed2337cad0d40a
+Run: https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46956867187
+
+First reconcile live state. Consume the active run; do not cancel,
+duplicate or restart it merely to match this review snapshot.
+
+Review dispositions:
+
+1. Canon:
+Accept the TIFF observability additions and the newer named-Open
+publication diagnostics. Preserve the 15-second Open and 75-second
+export bounds, actual pointer input, owner/source protections and
+TIFF pixel/structure witness. Ordinary focused API35 failed at named
+Open before TIFF; do not describe it as a repeated TIFF failure.
+If it recurs, distinguish request acceptance, preparation and
+publication using the recorded evidence, adding only the missing
+observations. No speculative encoder or persistence rewrite.
+
+2. Defringe:
+Accept the dialog-root keyboard-dismissal fixture correction. It
+retains real Save input, native equality, named reopening and output
+checks. It is not a demonstrated application Save repair. Retain or
+add one bounded shared Save-dialog check with a settled visible IME,
+actual pointer input and Save acknowledgement.
+
+3. GIF:
+Keep the 15,995 ms exact-merge miss against the 15,000 ms limit.
+The ordinary focused pass and indexing-disabled pass do not establish
+its cause. The comparison’s before/after CPU reports both describe
+the same stale boot interval; do not present them as synchronized
+test-period CPU evidence or justify permanently disabling indexing.
+Keep ordinary qualification on the declared environment.
+If a timing miss recurs, investigate the specific exporter/decoder/
+scheduling boundary with bounded synchronized evidence. Preserve
+the workload, output, heap and deadline. No bare retries until green
+and no restart of the old broad host-scheduling investigation.
+
+4. Polygon:
+The published combined-selection extension and inherited test
+refactor received source review without a substantiated blocker.
+Qualification is still pending. Consume its result in the active
+917-method run; diagnose any actual failure narrowly.
+
+Improve execution without creating another roadmap:
+- Update existing PRE_VIDEO_CHILD_EVIDENCE.md and WORK_LEDGER.md with
+  one current disposition for every required child: qualified,
+  implemented/unqualified, implementation remaining, external/device
+  evidence remaining, or genuine owner decision.
+- Preserve all 77 IDs and required children. Retain existing passes;
+  do not rebuild completed assets or reopen settled audits.
+- Check changed callers, fixtures and inherited assertions before
+  freezing full candidates. Compile app and instrumentation together.
+- Keep implementation commits reviewable, but group connected ready
+  workflows into coherent qualification batches. Avoid another
+  immediately superseded full candidate for already queued changes.
+- Retain complete JVM/build/signing, API29/API35 inventories and all
+  external recovery gates for candidate and exact merge. Never mix
+  results from different APK pairs. Keep failed receipts explicit.
+
+Do not require another owner relay for routine failures, engineering
+choices or passing slices. Continue hypothesis-driven repair and
+unblocked scope under the existing authority, without an arbitrary
+one-attempt cap. Preserve unresolved historical attribution honestly;
+do not manufacture causes or demand an endless historical replay.
+
+Deliver one integrated, qualified pre-Video handset package when the
+required engineering outcomes are ready, with exact APK identity,
+an additions-focused phone script and clearly separated remaining
+physical evidence. Do not equate test counts with professional or
+owner acceptance.
+
+Preserve offline/no-runtime-AI/no-ads/no-subscriptions/no-IAP/no-
+watermark and the $2.99 one-time model, approved shared UI, source
+custody and prior handset credit. Four explicit workspace locks
+precede Video; all-five acceptance precedes final bilingual
+onboarding; the finished app and website precede Play Console;
+public publication requires explicit owner approval.
+```
+
