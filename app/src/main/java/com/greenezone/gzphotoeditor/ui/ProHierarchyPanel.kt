@@ -43,6 +43,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerParentDirection
 import com.greenezone.gzphotoeditor.editor.ProLayerParentMove
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.indexOfLayerId
 import com.greenezone.gzphotoeditor.editor.layerParentMoves
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean

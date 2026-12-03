@@ -2642,31 +2642,6 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
-    fun setSelectedVisibility(selection: ProHierarchySelection, visible: Boolean) {
-        if (!ownsDocumentDeck() || section != ProSection.LAYERS || showArrangement ||
-            grouping !== selection || selection.original !== latestDocument ||
-            showFile || showHelp || showProjects || showSave || showExport ||
-            showExportRecovery || confirmDelete || pendingSavedDelete != null || pendingReplace != null) return
-        val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
-        val edited = selection.editable.withSelectedVisibility(ids, visible) ?: return
-        if (edited == selection.editable) return
-        if (cancelGesture()) return
-        val next = if (selection.original.layerTree != null) edited else {
-            val layers = selection.original.layers.zip(edited.layers) { original, updated ->
-                if (original.visible == updated.visible) original else original.copy(visible = updated.visible)
-            }
-            selection.original.copy(layers = layers)
-        }
-        if (!ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
-            notice = "The selected layers would exceed the group rendering budget."
-            return
-        }
-        if (commit(next)) {
-            grouping = selection.copy(original = next, editable = edited)
-            finishedOutput = false
-        }
-    }
-
     fun beginArrangement(selection: ProHierarchySelection, action: ProArrangementAction) {
         if (!ownsDocumentDeck() || !showArrangement || grouping !== selection ||
             selection.original !== latestDocument || arrangementRequest != null) return
@@ -3087,6 +3062,31 @@ internal fun ProWorkspaceScreenContent(
         cancelGesture()
         showArrangement = false
         grouping = ProHierarchySelection(document, editableHierarchy(document))
+    }
+
+    fun setSelectedVisibility(selection: ProHierarchySelection, visible: Boolean) {
+        if (!ownsDocumentDeck() || section != ProSection.LAYERS || showArrangement ||
+            grouping !== selection || selection.original !== latestDocument ||
+            showFile || showHelp || showProjects || showSave || showExport ||
+            showExportRecovery || confirmDelete || pendingSavedDelete != null || pendingReplace != null) return
+        val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
+        val edited = selection.editable.withSelectedVisibility(ids, visible) ?: return
+        if (edited == selection.editable) return
+        if (cancelGesture()) return
+        val next = if (selection.original.layerTree != null) edited else {
+            val layers = selection.original.layers.zip(edited.layers) { original, updated ->
+                if (original.visible == updated.visible) original else original.copy(visible = updated.visible)
+            }
+            selection.original.copy(layers = layers)
+        }
+        if (!ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
+            notice = "The selected layers would exceed the group rendering budget."
+            return
+        }
+        if (commit(next)) {
+            grouping = selection.copy(original = next, editable = edited)
+            finishedOutput = false
+        }
     }
 
     fun editLayerTopology(
