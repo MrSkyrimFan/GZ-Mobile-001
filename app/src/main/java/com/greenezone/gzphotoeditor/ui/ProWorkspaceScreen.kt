@@ -344,8 +344,9 @@ private fun ProEffectMaskBasePositionDialog(
         pose = edit.pose,
         enabled = true,
         onDismiss = { if (interaction.baseEdit.value === edit) interaction.baseEdit.value = null },
-        onApply = { x, y -> onApply(edit, edit.pose.copy(x = x, y = y)) },
+        onApply = { onApply(edit, it) },
         title = "Position filter mask base",
+        allowRotation = true,
         tagPrefix = "pro-effect-mask-base-position",
         allowUnchanged = edit.range.fixedAttachment == null,
         onReset = if (edit.range.fixedAttachment != null) {

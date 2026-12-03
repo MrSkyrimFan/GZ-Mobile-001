@@ -3,7 +3,9 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -36,9 +38,9 @@ internal fun ProFixedMaskPositionControl(
         ProFixedMaskPositionDialog(
             ownerId, pose, enabled,
             onDismiss = { editing = false },
-            onApply = { x, y ->
+            onApply = { next ->
                 editing = false
-                onCommit(x, y)
+                onCommit(next.x, next.y)
             }
         )
     }
@@ -50,27 +52,35 @@ internal fun ProFixedMaskPositionDialog(
     pose: ProMaskArtboardPose,
     enabled: Boolean,
     onDismiss: () -> Unit,
-    onApply: (Float, Float) -> Unit,
+    onApply: (ProMaskArtboardPose) -> Unit,
     title: String = "Position mask",
     tagPrefix: String = "pro-mask-position",
+    allowRotation: Boolean = false,
     allowUnchanged: Boolean = false,
     onReset: (() -> Unit)? = null
 ) {
     val originalX = (pose.x * 100f).toString().removeSuffix(".0")
     val originalY = (pose.y * 100f).toString().removeSuffix(".0")
+    val originalRotation = pose.rotationDegrees.toString().removeSuffix(".0")
     var xText by remember(owner, pose) { mutableStateOf(originalX) }
     var yText by remember(owner, pose) { mutableStateOf(originalY) }
+    var rotationText by remember(owner, pose) { mutableStateOf(originalRotation) }
     var inputRevision by remember(owner, pose) { mutableLongStateOf(0L) }
     val displayedInputRevision = inputRevision
     val x = if (xText == originalX) pose.x else xText.toFloatOrNull()?.div(100f)
     val y = if (yText == originalY) pose.y else yText.toFloatOrNull()?.div(100f)
-    val next = if (x != null && y != null) pose.copy(x = x, y = y).takeIf { it.isSerializable() } else null
+    val rotation = if (allowRotation) rotationText.toFloatOrNull() else pose.rotationDegrees
+    val next = if (x != null && y != null && rotation != null) {
+        pose.copy(x = x, y = y, rotationDegrees = rotation).takeIf { it.isSerializable() }
+    } else null
     val canApply = enabled && next != null && (allowUnchanged || next != pose)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val fields = if (allowRotation) Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())
+                else Modifier
+            Column(fields, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Set the mask center relative to the artboard. The left and top edges are 0%.")
                 OutlinedTextField(
                     value = xText,
@@ -102,6 +112,24 @@ internal fun ProFixedMaskPositionDialog(
                     enabled = enabled,
                     singleLine = true
                 )
+                if (allowRotation) {
+                    OutlinedTextField(
+                        value = rotationText,
+                        onValueChange = {
+                            if (it.length <= 16 && it != rotationText) {
+                                rotationText = it
+                                inputRevision++
+                            }
+                        },
+                        label = { Text("Rotation (°)") },
+                        supportingText = { Text("–180° to 180°") },
+                        modifier = Modifier.testTag("$tagPrefix-rotation"),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = rotationText.isNotEmpty() && (rotation == null || rotation !in -180f..180f),
+                        enabled = enabled,
+                        singleLine = true
+                    )
+                }
                 if (onReset != null) {
                     TextButton(enabled = enabled, onClick = onReset, modifier = Modifier.testTag("$tagPrefix-link")) {
                         Text("Reset and link to photo")
@@ -114,7 +142,7 @@ internal fun ProFixedMaskPositionDialog(
                 enabled = canApply,
                 onClick = {
                     if (canApply && displayedInputRevision == inputRevision) {
-                        next?.let { onApply(it.x, it.y) }
+                        next?.let(onApply)
                     }
                 },
                 modifier = Modifier.testTag("$tagPrefix-apply")

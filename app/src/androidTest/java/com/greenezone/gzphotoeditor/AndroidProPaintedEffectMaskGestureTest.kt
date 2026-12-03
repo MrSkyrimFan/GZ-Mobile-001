@@ -1140,7 +1140,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             }
             val beforeLink = snapshot(work)
             openBasePosition(setX = false)
-            rule.onNodeWithTag("$position-link").assertIsDisplayed().assertIsEnabled().performClick()
+            rule.onNodeWithTag("$position-link").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             waitText("Filter mask base linked to the photo.")
             val linked = snapshot(work)
             assertCheckpoint(beforeLink, linked)
@@ -1205,6 +1205,68 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(gray(191), turnedPixel(32, 24))
             assertEquals(gray(64), turnedPixel(48, 24))
             assertEquals(gray(223), turnedPixel(32, 52))
+
+            rule.openProTool("Transform")
+            tapText("Rotate", scroll = true)
+            rule.onNode(transformValue).assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) {
+                assertTrue(it(0f))
+            }
+            rule.waitUntil(15_000) { work.document.value == fixed.document }
+            openStack()
+            openSelectedFilter()
+            val beforeBaseTurn = snapshot(work)
+            fun enterBaseRotation(value: String) {
+                rule.onNodeWithTag("$position-rotation").performScrollTo().assertIsDisplayed().performTextReplacement(value)
+            }
+            openBasePosition(setX = false)
+            enterBaseRotation("181")
+            rule.onNodeWithTag("$position-apply").assertIsNotEnabled()
+            enterBaseRotation("90")
+            rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performClick()
+            assertEquals(beforeBaseTurn, snapshot(work))
+
+            openBasePosition(setX = false)
+            enterBaseRotation("90")
+            rule.onNodeWithTag("$position-apply").assertIsDisplayed().assertIsEnabled().performClick()
+            waitText("Filter mask base fixed on the artboard.")
+            val baseTurn = snapshot(work)
+            val fixedRange = requireNotNull(fixedMask.refinedRange)
+            val originalBase = requireNotNull(fixedRange.fixedAttachment)
+            val rotatedMask = fixedMask.copy(refinedRange = fixedRange.copy(
+                fixedAttachment = originalBase.copy(mask = originalBase.mask.copy(rotationDegrees = 90f))
+            ))
+            assertCheckpoint(beforeBaseTurn, baseTurn)
+            assertEquals(listOf(filter.copy(paintedMask = rotatedMask), other), baseTurn.effects)
+            assertEquals(beforeBaseTurn.layer, baseTurn.layer.copy(effectStack = beforeBaseTurn.layer.effectStack))
+            val baseTurnWire = ProStore.encode(baseTurn.document)
+            assertEquals(99, JSONObject(baseTurnWire).getInt("version"))
+            assertEquals(baseTurn.document, ProStore.decode(baseTurnWire))
+            assertNull(ProStore.decode(JSONObject(baseTurnWire).put("version", 97).toString()))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == fixed.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == baseTurn.document }
+
+            option("Save project")
+            rule.waitUntil(15_000) {
+                val reopened = ProStore.loadNamed(work.context, work.name)
+                reopened != null && reopened.content.document == baseTurn.document &&
+                    work.session.value.saveTarget.savedRef == reopened.project
+            }
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(baseTurn.document)
+            val baseTurnPixels = exportPng(work, owned, chooseFormat = true)
+            fun baseTurnPixel(x: Int, y: Int) = baseTurnPixels[y * EDGE + x]
+            // The fixed base turns about (40, 32). The source, its vertical split and the
+            // previously painted conceal stroke at (13, 32) keep their original coordinates.
+            assertEquals(gray(64), baseTurnPixel(24, 48))
+            assertEquals(gray(223), baseTurnPixel(48, 24))
+            assertEquals(gray(64), baseTurnPixel(13, 32))
             assertArrayEquals(original, bytes(work.photo))
         }
 
@@ -1325,7 +1387,7 @@ class AndroidProPaintedEffectMaskGestureTest {
 
             val position = "pro-effect-mask-base-position"
             tag("$position-open")
-            rule.onNodeWithTag("$position-link").assertIsDisplayed().assertIsEnabled().performClick()
+            rule.onNodeWithTag("$position-link").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
             waitText("Filter mask base linked to the photo.")
             maskRow(10 to Color.BLACK, 45 to Color.WHITE)
             val linkedPixels = exportPng(work, owned, chooseFormat = false)
