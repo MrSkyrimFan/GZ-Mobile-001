@@ -62,6 +62,7 @@ internal object ProLayerArrangement {
     private fun targets(document: ProDocument, selected: Set<String>): List<Target>? {
         val tree = document.layerTree ?: return null
         val siblings = tree.owningSiblings(selected) ?: return null
+        val topLevel = siblings === tree.roots
         val result = mutableListOf<Target>()
 
         fun getLeaves(node: ProLayerNode, leaves: MutableList<Int>): Boolean {
@@ -76,7 +77,7 @@ internal object ProLayerArrangement {
                     true
                 }
                 is ProLayerNode.Group -> {
-                    node.compositing == ProGroupCompositing.ISOLATED &&
+                    node.compositing == ProGroupCompositing.ISOLATED && (node.mask == null || topLevel) &&
                         node.opacity > 0f && node.children.isNotEmpty() && node.children.all { getLeaves(it, leaves) }
                 }
             }

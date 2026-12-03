@@ -72,6 +72,12 @@ class AndroidProArrangementGroupTest {
         assertTrue(refused is ProArrangementResult.Declined)
         assertEquals(mask, (clipped.layerTree?.node(groupId) as ProLayerNode.Group).mask)
         assertEquals(original.layers, clipped.layers)
+
+        val outerId = id(11)
+        val outer = ProLayerNode.Group(outerId, "Outer clipping mask", requireNotNull(clipped.layerTree).roots,
+            mask = ProGroupMask(id(31), outerId, requireNotNull(original.canvasSize), selection = fixed))
+        val nested = original.withLayerTree(ProLayerTree(listOf(outer)))
+        assertNotNull(ProLayerArrangement.unavailable(nested, owners))
     }
 
     private fun shape(index: Int, x: Float, y: Float, color: Int) =
