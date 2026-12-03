@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Engineering resumed.** PR #109 at `303b77d651a1` remains the last fully engineering-qualified application. Both APIs passed the corrected WebP precheck and all 12 shards are executing for the [960-method candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031390220). The [fixed-source GIF comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031986012) retains one progress acknowledgement miss. [Current engineering](#resumed-engineering-after-the-four-way-audit) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
+> **Engineering resumed.** PR #109 at `303b77d651a1` remains the last fully engineering-qualified application. Both APIs passed the corrected WebP precheck. The original run and its one-lane replacement provide the remaining evidence for the [960-method candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031390220). The [fixed-source GIF comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031986012) retains one progress acknowledgement miss. [Current engineering](#resumed-engineering-after-the-four-way-audit) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
 
 <a id="current-engineering-qualification"></a>
 
@@ -9,6 +9,8 @@
 <a id="resumed-engineering-after-the-four-way-audit"></a>
 
 ### Resumed engineering after the four-way audit
+
+**Android 15 launch recovery in progress.** Original API35 lane 4 stopped after its single launch marker and wrote a zero-method error receipt. The detached replacement `1f4596a7261a87be239b84f59c42732e6173ff64` passed artifact identity, extraction layout, signed APK hash and original lane assignment checks before launching only that lane. It captures stdout, stderr and the terminal result on the emulator. The original API29 and API35 lanes otherwise continue independently. The same-pair verifier `bf1e25727f2e4b926388ee3545157b4d3d55d7e1` remains staged until both source runs finish. The eight next-wave methods are separately pinned to `9c5edb86c87f522fbdabf4b36f82ab5502a2ba7f` and have no receipt yet. [Original failed lane](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031390220/artifacts/15684256465) · [Replacement](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47035398592) · [Staged verifier](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/bf1e25727f2e4b926388ee3545157b4d3d55d7e1).
 
 **Current runtime status.** The candidate `45dfd3aac0015f04b65e065290b8e894ccf7cb50` passed JVM, application and instrumentation builds and signing. The corrected lossless WebP fixture passed on both APIs and unlocked the six ordinary lanes per API. The exact 960-method inventory and external recovery gates remain in progress. [Canonical candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031390220).
 
