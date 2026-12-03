@@ -2975,6 +2975,8 @@ class AndroidRegularCatalogRouteTest {
             val sentinel = "Existing sidecar".toByteArray()
             val occupied = fixture.createCatalogDownload("description-occupied", sentinel, xmp = true)
             val localDescription = "Catalog note\nCafé by the pier"
+            val localCredit = "Existing catalog credit"
+            val photoshop = "http://ns.adobe.com/photoshop/1.0/"
             val sidecarDescription = "  Market & <morning> 山\nCafé by the quay  "
             val descriptionTag = "regular-catalog-description"
             val good = """<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
@@ -2982,7 +2984,8 @@ class AndroidRegularCatalogRouteTest {
                 <r:RDF xmlns:r="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
                 <r:Description r:about="" xmlns:m="http://ns.adobe.com/xap/1.0/"
                     xmlns:d="http://purl.org/dc/elements/1.1/" xmlns:ex="http://ns.adobe.com/exif/1.0/"
-                    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" m:Rating="4.0">
+                    xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" xmlns:p="$photoshop"
+                    m:Rating="4.0" p:Credit="">
                     <d:title><r:Alt><r:li xml:lang="x-default">Café &amp; 山</r:li>
                         <r:li xml:lang="es">Título alternativo</r:li></r:Alt></d:title>
                     <d:description><r:Alt><r:li xml:lang="x-default">  Market &amp; &lt;morning&gt; 山&#10;Café by the quay  </r:li>
@@ -3008,7 +3011,8 @@ class AndroidRegularCatalogRouteTest {
                 var current = accept(initial.importOriginal(targetAsset, targetId, UUID.randomUUID(), "Target photo", photoEdits))
                 current = accept(current.importOriginal(otherAsset, otherId, UUID.randomUUID(), "Other photo"))
                 current.updateItem(targetId, 1,
-                    RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old")))
+                    RegularCatalog.Metadata("Target photo", 2, RegularCatalog.Flag.PICKED, setOf("old"),
+                        creditLine = localCredit))
             }
             val seed = requireNotNull(fixture.catalog().item(targetId))
             val untouched = requireNotNull(fixture.catalog().item(otherId))
@@ -3046,6 +3050,7 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("Rating · 4 stars")
                     awaitText("Keywords · niño, 東京")
                     awaitText("Description · $sidecarDescription")
+                    awaitText("Clear credit")
                 }
 
                 openXmp()
@@ -3075,11 +3080,15 @@ class AndroidRegularCatalogRouteTest {
                 openXmp()
                 importXmp(sidecar)
                 awaitPreview()
-                panelAction(CatalogXmpTags.APPLY)
+                val credit = compose.onNodeWithTag("regular-catalog-xmp-field-credit").performScrollTo()
+                credit.assertIsDisplayed().assertIsEnabled().assertIsOn().performTouchInput { click(center) }
+                credit.assertIsOff()
+                compose.onNodeWithTag(CatalogXmpTags.APPLY).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
                 awaitText("XMP metadata imported.")
                 val imported = requireNotNull(fixture.catalog().item(targetId))
                 assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京"),
-                    description = sidecarDescription), imported.metadata)
+                    description = sidecarDescription, creditLine = localCredit), imported.metadata)
                 assertEquals(external.version + 1, imported.version)
                 assertEquals(external.copy(version = imported.version, metadata = imported.metadata), imported)
                 assertEquals(untouched, fixture.catalog().item(otherId))
@@ -3104,6 +3113,9 @@ class AndroidRegularCatalogRouteTest {
                 val dc = "http://purl.org/dc/elements/1.1/"
                 assertEquals("4", document.getElementsByTagNameNS("http://ns.adobe.com/xap/1.0/", "Rating").item(0).textContent)
                 assertEquals("Café & 山", document.getElementsByTagNameNS(dc, "title").item(0).textContent.trim())
+                val exportedCredit = document.getElementsByTagNameNS(photoshop, "Credit")
+                assertEquals(1, exportedCredit.length)
+                assertEquals(localCredit, exportedCredit.item(0).textContent)
                 val description = document.getElementsByTagNameNS(dc, "description").item(0) as org.w3c.dom.Element
                 val alternatives = description.getElementsByTagNameNS(rdf, "li")
                 assertEquals(1, alternatives.length)
@@ -3132,6 +3144,8 @@ class AndroidRegularCatalogRouteTest {
                 val reopenedDescription = compose.onNodeWithTag(descriptionTag).performScrollTo()
                 assertEquals(sidecarDescription,
                     reopenedDescription.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                val reopenedCredit = compose.onNodeWithTag("regular-catalog-credit").performScrollTo()
+                assertEquals(localCredit, reopenedCredit.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                 assertEquals(imported, fixture.catalog().item(targetId))
                 assertEquals(untouched, fixture.catalog().item(otherId))
                 assertEquals(dirty, fixture.native())
