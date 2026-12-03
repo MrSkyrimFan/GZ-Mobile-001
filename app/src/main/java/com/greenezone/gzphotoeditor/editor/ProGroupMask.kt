@@ -2,8 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 /**
  * An editable mask on a group contribution. Its reference artboard defines the brush metric.
- * Coordinates stay normalized to that artboard and follow the canvas extent, as groups do not
- * have an independent transform.
+ * Its placement moves all coverage together in normalized artboard coordinates.
  */
 data class ProGroupMask(
     val id: String,
@@ -15,7 +14,8 @@ data class ProGroupMask(
     val density: Int = 255,
     val inverted: Boolean = false,
     val version: Int = VERSION,
-    val pixelBase: ProGroupMaskPixelBase? = null
+    val pixelBase: ProGroupMaskPixelBase? = null,
+    val placement: ProGroupMaskPlacement = ProGroupMaskPlacement()
 ) {
     init {
         require(version == VERSION && id != groupId && validGroupMaskId(id) && validGroupMaskId(groupId))
@@ -33,6 +33,14 @@ data class ProGroupMask(
         copy(coverage = ProMaskCoverage(coverage.strokes + stroke))
     } catch (_: IllegalArgumentException) { null }
 
+    /** Projects normalized artboard input into the same mask space used by replay. */
+    internal fun pointAt(x: Double, y: Double): ProMaskPoint? {
+        val localX = x - placement.x
+        val localY = y - placement.y
+        if (localX !in 0.0..1.0 || localY !in 0.0..1.0) return null
+        return ProMaskPoint(localX.toFloat(), localY.toFloat())
+    }
+
     internal fun samplerFor(
         ownerGroupId: String, outputSize: ProPixelSize, checkActive: () -> Unit = {}
     ): ProGroupMaskSampler? {
@@ -44,6 +52,22 @@ data class ProGroupMask(
 
     companion object {
         const val VERSION = 1
+    }
+}
+
+/** One offset and link state for the entire group mask, including its base and brush strokes. */
+data class ProGroupMaskPlacement(val x: Double = 0.0, val y: Double = 0.0, val linked: Boolean = false) {
+    init {
+        require(x in -1.0..1.0 && y in -1.0..1.0)
+    }
+
+    internal val isDefault: Boolean get() = x == 0.0 && y == 0.0 && !linked
+
+    internal fun translated(dx: Double, dy: Double): ProGroupMaskPlacement? {
+        val nextX = x + dx
+        val nextY = y + dy
+        if (nextX !in -1.0..1.0 || nextY !in -1.0..1.0) return null
+        return copy(x = nextX, y = nextY)
     }
 }
 
@@ -96,7 +120,10 @@ internal class ProGroupMaskSampler(
 ) {
     private val active = mask.enabled && mask.density != 0
     private val vector = if (active) mask.selection?.coverageSampler(
-        ProSelectionProjection.canvas(outputSize.width, outputSize.height)) else null
+        ProSelectionProjection.canvas(outputSize.width, outputSize.height).copy(
+            originX = mask.placement.x * outputSize.width, originY = mask.placement.y * outputSize.height
+        )
+    ) else null
     private val paint = if (active && mask.coverage.strokes.isNotEmpty())
         mask.coverage.sampler(mask.artboard.width, mask.artboard.height, checkActive) else null
     private var bytes = ByteArray(0)
@@ -105,7 +132,7 @@ internal class ProGroupMaskSampler(
     /** Accepts artboard pixel coordinates, including its border, and rejects points outside. */
     fun pointAt(x: Double, y: Double): ProMaskPoint? {
         if (x !in 0.0..outputSize.width.toDouble() || y !in 0.0..outputSize.height.toDouble()) return null
-        return ProMaskPoint((x / outputSize.width).toFloat(), (y / outputSize.height).toFloat())
+        return mask.pointAt(x / outputSize.width, y / outputSize.height)
     }
 
     /**
@@ -124,7 +151,8 @@ internal class ProGroupMaskSampler(
                 val width = outputSize.width.toDouble()
                 val height = outputSize.height.toDouble()
                 ProMaskRegion(
-                    width = tile.width, height = tile.height, firstX = .5 / width, firstY = .5 / height,
+                    width = tile.width, height = tile.height,
+                    firstX = .5 / width - mask.placement.x, firstY = .5 / height - mask.placement.y,
                     columnX = 1 / width, columnY = 0.0, rowX = 0.0, rowY = 1 / height,
                     columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
                 )

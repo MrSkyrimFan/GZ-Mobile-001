@@ -4,11 +4,13 @@ import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import androidx.activity.result.ActivityResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -16,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticKind
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticStage
@@ -38,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.copyVerifiedStagedImage
 import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.regularExportFileKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -168,12 +172,14 @@ internal class GifExportOperation(
         private set
     private var earlyProgress: VideoGifProgressView? = null
     private var requestedPaintAt: Long? = null
+    private class StartProgress(val sequence: Long, val draw: CompletableDeferred<Unit> = CompletableDeferred())
+    private var startProgress: StartProgress? = null
     private var firstProgressLayoutAt: Long? = null
     private var firstProgressDrawAt: Long? = null
 
     internal fun attachEarlyProgress(view: VideoGifProgressView) {
         earlyProgress = view
-        view.bind(::noteStartProgressLayout, ::noteStartProgressDraw)
+        view.bind(::noteStartProgressLayout) { noteStartProgressDraw("native") }
     }
 
     internal fun detachEarlyProgress(view: VideoGifProgressView) {
@@ -182,7 +188,7 @@ internal class GifExportOperation(
 
     internal fun finishEarlyProgress() {
         noteStartProgressLayout()
-        noteStartProgressDraw()
+        noteStartProgressDraw("compose")
         val view = earlyProgress ?: return
         val request = requestedPaintAt
         if (view.visibility == android.view.View.VISIBLE) view.post {
@@ -198,17 +204,50 @@ internal class GifExportOperation(
         timing?.add("startProgressLayout", now - start)
     }
 
-    private fun noteStartProgressDraw() {
+    private fun noteStartProgressDraw(source: String) {
         val start = requestedPaintAt ?: return
         if (firstProgressDrawAt != null) return
         val now = System.nanoTime()
         firstProgressDrawAt = now
         timing?.add("startProgressDraw", now - start)
+        traceStartHandoff("progress-draw-$source")
+        startProgress?.draw?.complete(Unit)
+    }
+
+    internal fun noteStartAcknowledgementEffect(sequence: Long) {
+        traceStartHandoff("effect-entry", sequence)
+    }
+
+    internal suspend fun awaitAcknowledgementFrame(sequence: Long) {
+        val operation = startProgress?.takeIf { it.sequence == sequence }
+        if (operation == null) {
+            withFrameNanos { }
+            return
+        }
+        // A native or Compose draw can resume the waiter directly on the UI thread.
+        // The next Android frame is independent of the editor's recomposition backlog.
+        withContext(AndroidUiDispatcher.Main + Dispatchers.Main.immediate) {
+            operation.draw.await()
+            withFrameNanos { }
+        }
+    }
+
+    internal fun noteStartAcknowledgementFrame(sequence: Long) {
+        traceStartHandoff("frame-resumed", sequence)
+    }
+
+    private fun traceStartHandoff(phase: String, sequence: Long? = startProgress?.sequence) {
+        if (sequence == null || sequence != startProgress?.sequence ||
+            !Log.isLoggable("GzGifStartHandoff", Log.DEBUG)) return
+        Log.d("GzGifStartHandoff",
+            "operation=$sequence phase=$phase bootNanos=" + SystemClock.elapsedRealtimeNanos())
     }
 
     var active by mutableStateOf(false)
         private set
     var committing by mutableStateOf(false)
+        private set
+    var videoFrameProgress by mutableFloatStateOf(0f)
         private set
     var progress by mutableStateOf("")
         private set
@@ -296,6 +335,11 @@ internal class GifExportOperation(
         if (active || cancellationRequested) return
         val requestedAt = System.nanoTime()
         requestedPaintAt = requestedAt
+        startProgress = if (recipe.document.video != null && !previewEncoded) {
+            StartProgress(uiAcknowledgement + 1)
+        } else null
+        traceStartHandoff("start-request")
+        videoFrameProgress = 0f
         firstProgressLayoutAt = null
         firstProgressDrawAt = null
         diagnosticId = operationId
@@ -356,10 +400,12 @@ internal class GifExportOperation(
         val requestedAt = System.nanoTime()
         val prior = request ?: return
         if (active || cancellationRequested) return
+        startProgress = null
         active = true
         // A verified journal publication has one commit point. Do not cancel the
         // old attempt during publication and accidentally leave its new ID outstanding.
         committing = true
+        videoFrameProgress = 0f
         progress = "Preparing GIF retry…"
         recoveryFailure = null
         job = scope.launch(Dispatchers.Main.immediate) {
@@ -580,6 +626,7 @@ internal class GifExportOperation(
 
     private fun requestPreparationStop(): Job? {
         timing?.cancelRequested = System.nanoTime()
+        startProgress = null
         uiAcknowledgement++
         progress = "Stopping GIF preparation…"
         return job.also { it?.cancel() }
@@ -702,6 +749,7 @@ internal class GifExportOperation(
                                         if (index == count || index % 8 == 0) {
                                             scope.launch {
                                                 if (request?.id == pending.id && active && !committing && !cancellationRequested) {
+                                                    videoFrameProgress = index.toFloat() / count
                                                     progress = "Writing frame $index of $count…"
                                                 }
                                             }

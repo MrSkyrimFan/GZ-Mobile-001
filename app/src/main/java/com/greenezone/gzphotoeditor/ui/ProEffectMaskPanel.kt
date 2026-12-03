@@ -41,9 +41,11 @@ internal fun ProEffectMaskRangeActions(
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-base-position-open")
     ) {
-        Text(if (range.fixedAttachment == null) {
-            "Position filter mask base…"
-        } else "Position fixed filter mask base…")
+        Text(when (range.fixedAttachment?.linked) {
+            true -> "Unlink and position filter mask base…"
+            false -> "Position fixed filter mask base…"
+            null -> "Position filter mask base…"
+        })
     }
 }
 

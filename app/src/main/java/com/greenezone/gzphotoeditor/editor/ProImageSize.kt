@@ -26,7 +26,7 @@ internal object ProImageSize {
             document.savedColorRanges.ranges.isEmpty() &&
             document.layers.all { layer ->
                 layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
-                    layer.paintedMask == null && layer.effectStack == null && layer.retouches.isEmpty() &&
+                    layer.mask == null && layer.compoundMask == null && layer.paintedMask == null && layer.effectStack == null && layer.retouches.isEmpty() &&
                     layer.authoredClone == null && layer.authoredHeal == null &&
                     layer.liquify == null && layer.localTone == null
             }

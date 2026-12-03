@@ -1103,6 +1103,21 @@ class AndroidProPaintedMaskGestureTest {
                 val oldWire = ProStore.encode(baseline.first)
                 val version = JSONObject(oldWire).getInt("version")
                 val maskId = groupMask().id
+                val removeMask = rule.onNodeWithTag("pro-group-mask-remove").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled()
+                val retainedRemove = requireNotNull(removeMask.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                option("Help")
+                rule.onNodeWithText("Photo Pro help").assertIsDisplayed()
+                rule.runOnIdle {
+                    retainedRemove()
+                    assertEquals(baseline, fixture.document.value to fixture.session.value.history)
+                }
+                tapText("Close")
+                removeMask.performScrollTo().assertIsDisplayed().assertIsEnabled()
+                rule.runOnIdle {
+                    retainedRemove()
+                    assertEquals(baseline, fixture.document.value to fixture.session.value.history)
+                }
                 tapTag("pro-group-mask-paint")
 
                 fun slider(label: String) = rule.onNodeWithContentDescription("Adjust $label", substring = false)

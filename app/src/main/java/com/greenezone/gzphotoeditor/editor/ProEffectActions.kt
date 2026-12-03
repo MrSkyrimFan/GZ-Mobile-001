@@ -132,7 +132,8 @@ internal class ProEffectActionPlan internal constructor(
     internal val sourceDocument: ProDocument,
     val action: ProEffectAction,
     val mode: ProEffectActionMode,
-    targets: List<ProActionTarget>
+    targets: List<ProActionTarget>,
+    internal val exportSize: ProPixelSize? = null
 ) {
     val targets: List<ProActionTarget> = Collections.unmodifiableList(ArrayList(targets))
     val changedCount: Int get() = targets.count { it.changes }
@@ -200,15 +201,18 @@ internal object ProEffectActions {
         document: ProDocument,
         selectedIds: Set<String>,
         action: ProEffectAction,
-        mode: ProEffectActionMode = ProEffectActionMode.REPLACE
+        mode: ProEffectActionMode = ProEffectActionMode.REPLACE,
+        exportSize: ProPixelSize? = null
     ): ProActionPreflight {
         if (selectedIds.isEmpty() || selectedIds.size > ProMath.MAX_LAYERS || selectedIds.any { !ProMath.validId(it) } ||
             !ProMath.valid(document)) {
             return ProActionPreflight.Declined("Select compatible native layers before reviewing this action.")
         }
         val pattern = when (val value = action.pattern) {
-            is ProGroupOpacityActionPattern -> return preflightGroupOpacity(document, selectedIds, action, value, mode)
-            is ProPhotoOpacityActionPattern -> return preflightPhotoOpacity(document, selectedIds, action, value, mode)
+            is ProGroupOpacityActionPattern ->
+                return preflightGroupOpacity(document, selectedIds, action, value, mode, exportSize)
+            is ProPhotoOpacityActionPattern ->
+                return preflightPhotoOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProEffectActionPattern -> value
         }
         if (pattern.scope == ProEffectScope.GROUP_OUTPUT) {
@@ -261,7 +265,7 @@ internal object ProEffectActions {
 
     private fun preflightPhotoOpacity(
         document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
-        pattern: ProPhotoOpacityActionPattern, mode: ProEffectActionMode
+        pattern: ProPhotoOpacityActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
     ): ProActionPreflight {
         if (mode != ProEffectActionMode.REPLACE) {
             return ProActionPreflight.Declined("This action sets photo opacity to a single value.")
@@ -279,14 +283,14 @@ internal object ProEffectActions {
         val changing = targets.filter { it.changes }.mapTo(mutableSetOf()) { it.id }
         if (changing.isNotEmpty()) {
             val next = withPhotoOpacity(document, changing, pattern.opacity)
-            photoOpacityProblem(next)?.let { return ProActionPreflight.Declined(it) }
+            photoOpacityProblem(next, exportSize)?.let { return ProActionPreflight.Declined(it) }
         }
-        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets, exportSize))
     }
 
     private fun preflightGroupOpacity(
         document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
-        pattern: ProGroupOpacityActionPattern, mode: ProEffectActionMode
+        pattern: ProGroupOpacityActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
     ): ProActionPreflight {
         if (mode != ProEffectActionMode.REPLACE) {
             return ProActionPreflight.Declined("This action sets group opacity to a single value.")
@@ -299,7 +303,13 @@ internal object ProEffectActions {
             groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
             ProOpacityActionTarget(group.id, group.name, group.opacity, pattern.opacity)
         }
-        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        // A zero-opacity group uses no rendering scratch until replay makes it visible.
+        if (plan.changedCount > 0) {
+            val result = apply(plan, document)
+            if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        }
+        return ProActionPreflight.Ready(plan)
     }
 
     private fun preflightGroup(
@@ -352,8 +362,8 @@ internal object ProEffectActions {
         val changing = plan.targets.filter { it.changes }.mapTo(mutableSetOf()) { it.id }
         if (changing.isEmpty()) return ProActionApplication.Unchanged
         val pattern = when (val value = plan.action.pattern) {
-            is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value)
-            is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value)
+            is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value, plan.exportSize)
+            is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
             is ProEffectActionPattern -> value
         }
         val tree = current.layerTree
@@ -401,10 +411,10 @@ internal object ProEffectActions {
     }
 
     private fun applyPhotoOpacity(
-        current: ProDocument, changing: Set<String>, pattern: ProPhotoOpacityActionPattern
+        current: ProDocument, changing: Set<String>, pattern: ProPhotoOpacityActionPattern, exportSize: ProPixelSize?
     ): ProActionApplication {
         val next = withPhotoOpacity(current, changing, pattern.opacity)
-        photoOpacityProblem(next)?.let { return ProActionApplication.Declined(it) }
+        photoOpacityProblem(next, exportSize)?.let { return ProActionApplication.Declined(it) }
         return ProActionApplication.Applied(next)
     }
 
@@ -413,15 +423,22 @@ internal object ProEffectActions {
             if (layer.layerId?.let(changing::contains) == true) layer.copy(opacity = opacity) else layer
         })
 
-    private fun photoOpacityProblem(document: ProDocument): String? = when {
+    private fun supportsOpacityComposition(document: ProDocument, exportSize: ProPixelSize?): Boolean {
+        val nativeSize = ProMath.intendedCanvasSize(document)
+        if (!ProRaster.supportsGroupComposition(document, nativeSize)) return false
+        // Fractional bounds at the export size can require a full scratch bitmap.
+        return exportSize == null || exportSize == nativeSize || ProRaster.supportsGroupComposition(document, exportSize)
+    }
+
+    private fun photoOpacityProblem(document: ProDocument, exportSize: ProPixelSize?): String? = when {
         !ProMath.valid(document) -> "The resulting photo opacity does not fit this Pro project."
-        !ProRaster.supportsGroupComposition(document, ProMath.intendedCanvasSize(document)) ->
+        !supportsOpacityComposition(document, exportSize) ->
             "The resulting photo opacity exceeds the group rendering budget."
         else -> null
     }
 
     private fun applyGroupOpacity(
-        current: ProDocument, changing: Set<String>, pattern: ProGroupOpacityActionPattern
+        current: ProDocument, changing: Set<String>, pattern: ProGroupOpacityActionPattern, exportSize: ProPixelSize?
     ): ProActionApplication {
         val incompatible = "The selected groups changed. Review the opacity action again."
         val tree = current.layerTree ?: return ProActionApplication.Declined(incompatible)
@@ -430,6 +447,9 @@ internal object ProEffectActions {
         }
         val next = current.copy(layerTree = updated)
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting group opacity does not fit this Pro project.")
+        if (!supportsOpacityComposition(next, exportSize)) {
+            return ProActionApplication.Declined("The resulting group opacity exceeds the group rendering budget.")
+        }
         return ProActionApplication.Applied(next)
     }
 

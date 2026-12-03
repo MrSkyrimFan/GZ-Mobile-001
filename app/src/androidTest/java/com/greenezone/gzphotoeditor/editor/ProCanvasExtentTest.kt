@@ -68,6 +68,13 @@ class ProCanvasExtentTest {
         }
         checkImageSizeContributors()
         checkJointImageSizeContributors()
+        checkExtentRejectsMaskSampleChange(document)
+        val artboardMask = ProSelection(ProSelectionKind.RECTANGLE)
+        val fixedLayer = document.layers.first().copy(mask = artboardMask)
+        val fixed = document.copy(layers = listOf(fixedLayer) + document.layers.drop(1))
+        assertFalse(ProCanvasExtent.supportsPhotos(fixed))
+        assertTrue(ProCanvasExtent.resizePhotos(fixed, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
@@ -84,6 +91,30 @@ class ProCanvasExtentTest {
         val oversized = ProCanvasExtent.resizePhotos(costly, ProPixelSize(3_000, 3_000), budget)
         assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."), oversized)
         assertEquals(largeCanvas, costly.canvasSize)
+    }
+
+    private fun checkExtentRejectsMaskSampleChange(document: ProDocument) {
+        val photo = document.layers.first()
+        val edge = 10.0625 / 64
+        val selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(edge, .25, .75, .75))))
+        val mask = requireNotNull(ProCompoundMask.attach(selection, photo, 64, 64))
+        val maskedPhoto = photo.copy(compoundMask = mask)
+        val masked = document.copy(layers = listOf(maskedPhoto))
+        val extent = ProPixelSize(84, 64)
+        val roundedPose = maskedPhoto.copy(x = maskedPhoto.x * 64 / extent.width)
+        fun coverage(layer: ProLayer, width: Int): Int {
+            val projection = requireNotNull(mask.projectionFor(layer, width, 64))
+            val pixel = ByteArray(1)
+            selection.coverageSampler(projection)(ProSelectionTile(1, 1, 10, 32), pixel) {}
+            return pixel.single().toInt() and 255
+        }
+        assertEquals(255, coverage(maskedPhoto, 64))
+        assertEquals(223, coverage(roundedPose, 84))
+        assertEquals(ProCanvasExtentChange.Declined("Main's mask would move at these dimensions."),
+            ProCanvasExtent.resizePhotos(masked, extent, budget))
+        assertEquals(originalSize, masked.canvasSize)
+        assertSame(mask, masked.layers.single().compoundMask)
     }
 
     private fun checkImageSizeContributors() {

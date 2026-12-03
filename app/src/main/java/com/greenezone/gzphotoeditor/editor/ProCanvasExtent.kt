@@ -14,7 +14,8 @@ internal object ProCanvasExtent {
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
             document.layers.all { layer ->
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
-                    layer.layerId != null && layer.mask == null && layer.compoundMask == null &&
+                    layer.layerId != null &&
+                    layer.mask?.let { it.anchor != null && it.kind != ProSelectionKind.ELLIPSE } != false &&
                     layer.advancedPrecision == null && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
             }
 
@@ -45,6 +46,9 @@ internal object ProCanvasExtent {
                 return ProCanvasExtentChange.Declined("${layer.name} would exceed the supported photo placement range.")
             }
             val placed = layer.copy(x = x, y = y, scale = scale)
+            if (!keepsMaskProjection(layer, placed, before, next)) {
+                return ProCanvasExtentChange.Declined("${layer.name}'s mask would move at these dimensions.")
+            }
             if (exportSample(layer, before) != exportSample(placed, next)) {
                 return ProCanvasExtentChange.Declined("${layer.name} would be sampled at a different size for export.")
             }
@@ -58,6 +62,24 @@ internal object ProCanvasExtent {
             return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
         return ProCanvasExtentChange.Changed(resized)
+    }
+
+    private fun keepsMaskProjection(
+        layer: ProLayer, placed: ProLayer, before: ProPixelSize, next: ProPixelSize
+    ): Boolean {
+        val compound = layer.compoundMask
+        if (compound != null) {
+            // A subpixel change can change one of the renderer's fixed coverage samples.
+            val original = compound.projectionFor(layer, before.width, before.height) ?: return false
+            return original == compound.projectionFor(placed, next.width, next.height)
+        }
+        val mask = layer.mask ?: return true
+        // The admitted legacy shapes are straight-sided. Path.approximate retains their vertices.
+        val beforePath = ProToolMath.projectedPath(mask, layer, before.width, before.height)
+        val nextPath = ProToolMath.projectedPath(mask, placed, next.width, next.height)
+        return beforePath.approximate(.01f).contentEquals(nextPath.approximate(.01f)) &&
+            ProToolMath.featherRadius(mask, layer, before.width, before.height) ==
+            ProToolMath.featherRadius(mask, placed, next.width, next.height)
     }
 
     private fun exportSample(layer: ProLayer, canvas: ProPixelSize): Pair<Int, Int> {

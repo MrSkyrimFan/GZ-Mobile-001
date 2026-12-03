@@ -19,7 +19,8 @@ internal fun RegularHdrLinearSource.writeToneMappedSdrPng(
 internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     maxEdge: Int, document: EditDocument, white: RegularHdrWhitePoint,
     scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
-    markOutsideSrgb: Boolean = false, checkActive: () -> Unit = {}
+    markOutsideSrgb: Boolean = false, warningRange: RegularProofWarningRange = RegularProofWarningRange.BOTH,
+    checkActive: () -> Unit = {}
 ): PrecisionPng16.DisplayProxy {
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
     require(!markOutsideSrgb || colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3)
@@ -27,7 +28,8 @@ internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     return withToneMappedSdrRows(document, white, colorSpace, scratchDirectory, checkActive) { rows, width, height ->
         val screenRows = rows.retarget(colorSpace, srgb, checkActive)
         val warning = if (markOutsideSrgb) {
-            RegularProofRow(RegularOutputProof(srgb, markClipped = true), 1.0, width, rows.hasAlpha)
+            RegularProofRow(RegularOutputProof(srgb, markClipped = true, warningRange = warningRange),
+                1.0, width, rows.hasAlpha)
         } else null
         val longer = maxOf(width, height)
         fun fit(side: Int) = if (longer <= maxEdge) side else

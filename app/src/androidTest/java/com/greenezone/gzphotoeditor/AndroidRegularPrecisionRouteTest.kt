@@ -397,8 +397,25 @@ class AndroidRegularPrecisionRouteTest {
                 tap("Open project…")
                 compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
                 tap("Open project")
-                awaitRegular(fixture.store) {
+                val reopened = awaitRegular(fixture.store) {
                     it.ownerId != restored.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
+                        it.precision == digest && it.document == recipe && it.clean == recipe
+                }
+                awaitMountedExposure(reopened.ownerId)
+                exposureValue("+0.00")
+                val exposure = hasContentDescription("Adjust Exposure", substring = false)
+                val adjustedRecipe = recipe.copy(grade = recipe.grade.copy(exposure = 0.25f))
+                compose.onNode(exposure).assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(0.25f)) }
+                val adjusted = awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
+                        it.precision == digest && it.document == adjustedRecipe && it.clean == recipe
+                }
+                assertEquals(recipe, adjusted.history.undo.last())
+                exposureValue("+0.25")
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
                         it.precision == digest && it.document == recipe && it.clean == recipe
                 }
                 exposureValue("+0.00")
@@ -485,8 +502,12 @@ class AndroidRegularPrecisionRouteTest {
                 }
 
                 openPhoto("Open 16-bit PNG…", pickers, source)
+                val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 1)
+                val baseline = awaitRegular(fixture.store) {
+                    it.uri == source && it.precision == identity && it.document == EditDocument()
+                }
+                awaitMountedExposure(baseline.ownerId)
                 exposureValue("+0.00")
-                val baseline = awaitRegular(fixture.store) { it.uri == source }
                 fun proofChoice(label: String) {
                     compose.onNodeWithText(label, substring = false).performScrollTo()
                         .assertIsDisplayed().performClick()
@@ -1030,6 +1051,31 @@ class AndroidRegularPrecisionRouteTest {
         tap(command)
         compose.waitUntil(15_000) { pickers.photoReady }
         compose.runOnIdle { pickers.deliverPhoto(result) }
+    }
+
+    private fun awaitMountedExposure(ownerId: String) {
+        // Durable publication can precede release of the mounted editor lease.
+        val exposure = hasContentDescription("Adjust Exposure", substring = false) and isEnabled()
+        val header = hasContentDescription("Choose editing workspace", substring = false) and isEnabled()
+        var openDialogClosed = false
+        var headerReady = false
+        var exposureReady = false
+        try {
+            compose.waitUntil("the mounted Exposure control for Regular owner $ownerId", 15_000) {
+                openDialogClosed = compose.onAllNodesWithText("Open project", substring = false)
+                    .fetchSemanticsNodes().isEmpty()
+                headerReady = compose.onAllNodes(header).fetchSemanticsNodes().isNotEmpty()
+                exposureReady = compose.onAllNodes(exposure).fetchSemanticsNodes().isNotEmpty()
+                openDialogClosed && headerReady && exposureReady
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            val dialogs = compose.onAllNodes(isDialog()).fetchSemanticsNodes().size
+            throw AssertionError(
+                "Regular owner $ownerId readiness openClosed=$openDialogClosed headerEnabled=$headerReady " +
+                    "exposureEnabled=$exposureReady dialogs=$dialogs",
+                timeout
+            )
+        }
     }
 
     private fun exposureValue(value: String) {

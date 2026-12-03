@@ -60,6 +60,21 @@ internal class RegularBatchExportStore(
         Result.Ok(current)
     }
 
+    /** Keep a short destination authorization ordered with writers to this exact revision. */
+    suspend fun withCurrentSnapshot(expected: RegularBatchExportCodec.Identity, action: () -> Unit): Result {
+        var authorization: kotlin.Result<Unit>? = null
+        val result = locked {
+            val coroutine = currentCoroutineContext()
+            val current = readPublished { coroutine.ensureActive() }
+            if (current.identity != expected) return@locked Result.Failed(Failure.STALE)
+            coroutine.ensureActive()
+            authorization = runCatching(action)
+            Result.Ok(current)
+        }
+        authorization?.getOrThrow()
+        return result
+    }
+
     /** Null expects a fresh job. Repeating an already acknowledged exact revision is a read-only no-op. */
     suspend fun commit(
         expected: RegularBatchExportCodec.Identity?,

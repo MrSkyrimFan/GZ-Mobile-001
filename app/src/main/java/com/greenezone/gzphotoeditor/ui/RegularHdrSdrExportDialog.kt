@@ -31,6 +31,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
+import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import kotlinx.coroutines.CancellationException
@@ -42,8 +43,15 @@ import kotlinx.coroutines.withContext
 private class HdrSdrSelection(
     val whitePoint: RegularHdrWhitePoint,
     val profile: RegularWorkingProfile,
-    val markOutsideSrgb: Boolean = false
+    val markOutsideSrgb: Boolean = false,
+    val warningRange: RegularProofWarningRange = RegularProofWarningRange.BOTH
 )
+
+private fun RegularProofWarningRange.srgbProjectionLabel(): String = when (this) {
+    RegularProofWarningRange.BOTH -> label
+    RegularProofWarningRange.ABOVE_WHITE -> "Above sRGB white"
+    RegularProofWarningRange.BELOW_BLACK -> "Below sRGB black"
+}
 
 @Composable
 internal fun RegularHdrSdrExportDialog(
@@ -65,7 +73,7 @@ internal fun RegularHdrSdrExportDialog(
                 val task = currentCoroutineContext()
                 val raster = source.toneMappedSdrProxy(
                     512, document, selected.whitePoint, context.cacheDir, selected.profile.space,
-                    markOutsideSrgb = selected.markOutsideSrgb
+                    markOutsideSrgb = selected.markOutsideSrgb, warningRange = selected.warningRange
                 ) { task.ensureActive() }
                 task.ensureActive()
                 Bitmap.createBitmap(raster.straightArgb, raster.width, raster.height, Bitmap.Config.ARGB_8888)
@@ -117,7 +125,8 @@ internal fun RegularHdrSdrExportDialog(
                             selected = selected.whitePoint == value,
                             onClick = {
                                 if (choice === selected && selected.whitePoint != value) {
-                                    choice = HdrSdrSelection(value, selected.profile, selected.markOutsideSrgb)
+                                    choice = HdrSdrSelection(value, selected.profile, selected.markOutsideSrgb,
+                                        selected.warningRange)
                                 }
                             },
                             label = { Text(value.multiplier.toString() + "×") },
@@ -132,19 +141,33 @@ internal fun RegularHdrSdrExportDialog(
                             selected = selected.markOutsideSrgb,
                             onClick = {
                                 if (choice === selected) {
-                                    choice = HdrSdrSelection(selected.whitePoint, selected.profile, !selected.markOutsideSrgb)
+                                    choice = HdrSdrSelection(selected.whitePoint, selected.profile,
+                                        !selected.markOutsideSrgb, selected.warningRange)
                                 }
                             },
                             label = { Text("Mark colors outside sRGB") },
                             modifier = Modifier.testTag("regular-hdr-sdr-gamut-warning")
                         )
+                        if (selected.markOutsideSrgb) {
+                            RegularProofWarningMenu(selected.warningRange, enabled = true,
+                                label = { it.srgbProjectionLabel() }) { range ->
+                                if (choice === selected && range != selected.warningRange) {
+                                    choice = HdrSdrSelection(selected.whitePoint, selected.profile,
+                                        markOutsideSrgb = true, warningRange = range)
+                                }
+                            }
+                        }
                     }
                 }
                 val ready = proof
                 if (ready != null) {
                     val projection = if (selected.profile == RegularWorkingProfile.DISPLAY_P3) " · sRGB projection of Display P3"
                         else ""
-                    val warning = if (selected.markOutsideSrgb) " · gamut warning on" else ""
+                    val warning = when {
+                        !selected.markOutsideSrgb -> ""
+                        selected.warningRange == RegularProofWarningRange.BOTH -> " · gamut warning on"
+                        else -> " · ${selected.warningRange.srgbProjectionLabel()}"
+                    }
                     Text("SDR proof · ${selected.whitePoint.multiplier}× white$projection$warning")
                     Image(ready, "Tone-mapped SDR proof", Modifier.fillMaxWidth()
                         .heightIn(max = 250.dp).testTag("regular-hdr-sdr-proof"))

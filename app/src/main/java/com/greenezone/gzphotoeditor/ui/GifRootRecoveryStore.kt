@@ -23,6 +23,7 @@ import org.json.JSONObject
 internal object GifRootRecoveryStore {
     private const val FILE_NAME = "gz_gif_last_root"
     private const val VIDEO_CAPTION_VIEW_VERSION = 4
+    private const val PHOTO_CAPTION_VIEW_VERSION = 5
     private const val MAX_BYTES = 12_000_000L
     private const val MAX_HISTORY = 30
     private const val MAX_PHOTO_RELINKS = (2 + 2 * MAX_HISTORY) * GifMath.MAX_FRAMES
@@ -268,6 +269,19 @@ internal object GifRootRecoveryStore {
         return part.sourceIndex == frame && part.start == tick && tick > schedule.periodParts(frame).first().start
     }
 
+    /** A photo index alone selects the first part of its first playback occurrence. */
+    fun isNonDefaultPhotoCaptionTick(document: GifDocument, index: Int, tick: Long): Boolean {
+        if (document.video != null) return false
+        val photo = document.photoTrack?.frames?.getOrNull(index) ?: return false
+        if (photo.sourceIdentity == null) return false
+        val playback = document.photoPlayback() ?: return false
+        val schedule = document.captionSchedule() ?: return false
+        val part = schedule.partAt(tick) ?: return false
+        val firstOccurrence = playback.indexOfFirst { it.frame.id == photo.id }
+        return firstOccurrence >= 0 && part.start == tick && playback[part.sourceIndex].frame.id == photo.id &&
+            (part.sourceIndex != firstOccurrence || tick > schedule.periodParts(firstOccurrence).first().start)
+    }
+
     private fun validate(capture: Capture) {
         val s = capture.session
         require(GifMath.validForRecovery(capture.document) && capture.revision >= 0 &&
@@ -277,6 +291,10 @@ internal object GifRootRecoveryStore {
         s.videoCaptionTick?.let { tick ->
             require(s.route == GifWorkspaceRoute.VIDEO && s.videoPosition == s.videoSeek &&
                 isInteriorVideoCaptionTick(capture.document, s.videoSeek, tick))
+        }
+        s.photoCaptionTick?.let { tick ->
+            require(s.route == GifWorkspaceRoute.PHOTOS &&
+                isNonDefaultPhotoCaptionTick(capture.document, s.photoIndex, tick))
         }
         val active = checkNotNull(s.identity)
         require(s.identities[active.ownerId] == active && active.project?.name == s.savedName)
@@ -320,6 +338,7 @@ internal object GifRootRecoveryStore {
         }
         val storedIdentities = s.identities.values + (s.history.undo + s.history.redo).mapNotNull { it.identity }
         val version = when {
+            s.photoCaptionTick != null -> PHOTO_CAPTION_VIEW_VERSION
             s.videoCaptionTick != null -> VIDEO_CAPTION_VIEW_VERSION
             storedIdentities.any { it.photoRelinks.isNotEmpty() } -> 3
             storedIdentities.any { it.videoRelink != null } -> 2
@@ -335,6 +354,7 @@ internal object GifRootRecoveryStore {
             .put("owners", JSONArray(s.identities.values.sortedBy { it.ownerId }.map(::identity)))
             .put("undo", entries(s.history.undo)).put("redo", entries(s.history.redo))
         s.videoCaptionTick?.let { root.put("videoCaptionTick", it) }
+        s.photoCaptionTick?.let { root.put("photoCaptionTick", it) }
         val identityTable = JSONArray()
         for (value in identities.keys) {
             val item = JSONObject().put("id", value.ownerId).put("entry", recipe(value.entryDocument))
@@ -395,15 +415,18 @@ internal object GifRootRecoveryStore {
     private fun decode(bytes: ByteArray): Snapshot? {
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
         val version = root.getInt("version")
-        if (version !in 1..VIDEO_CAPTION_VIEW_VERSION) return null
+        if (version !in 1..PHOTO_CAPTION_VIEW_VERSION) return null
         if (root.has("retired")) {
             return if (version == 1 && root.length() == 2 && validId(root.getString("retired"))) Snapshot(null, null) else null
         }
-        val hasCaptionView = version == VIDEO_CAPTION_VIEW_VERSION
-        if (hasCaptionView != root.has("videoCaptionTick")) return null
-        val videoCaptionTick = if (hasCaptionView) {
-            if (root.get("version") != VIDEO_CAPTION_VIEW_VERSION) return null
-            when (val tick = root.get("videoCaptionTick")) {
+        val hasVideoCaptionView = version == VIDEO_CAPTION_VIEW_VERSION
+        val hasPhotoCaptionView = version == PHOTO_CAPTION_VIEW_VERSION
+        if (hasVideoCaptionView != root.has("videoCaptionTick") ||
+            hasPhotoCaptionView != root.has("photoCaptionTick")) return null
+        val captionTick = if (hasVideoCaptionView || hasPhotoCaptionView) {
+            if (root.get("version") != version) return null
+            val field = if (hasPhotoCaptionView) "photoCaptionTick" else "videoCaptionTick"
+            when (val tick = root.get(field)) {
                 is Int -> tick.toLong()
                 is Long -> tick
                 else -> return null
@@ -464,16 +487,18 @@ internal object GifRootRecoveryStore {
         }
         val capture = Capture(recipes[root.getInt("active")], GifWorkspaceSession(
             route = GifWorkspaceRoute.valueOf(root.getString("route")),
-            photoTool = GifTool.valueOf(root.getString("tool")), photoIndex = root.getInt("photo"),
+            photoTool = GifTool.valueOf(root.getString("tool")),
+            photoIndex = if (hasPhotoCaptionView) root.get("photo") as Int else root.getInt("photo"),
             history = GifUndoStack(entries("undo"), entries("redo")), savedName = owner.project?.name,
             videoTab = VideoGifTab.valueOf(root.getString("tab")),
-            videoSeek = if (hasCaptionView) root.get("seek") as Int else root.getInt("seek"),
-            videoPosition = if (hasCaptionView) root.get("position") as Int else root.getInt("position"),
+            videoSeek = if (hasVideoCaptionView) root.get("seek") as Int else root.getInt("seek"),
+            videoPosition = if (hasVideoCaptionView) root.get("position") as Int else root.getInt("position"),
             videoCollapsed = root.getBoolean("collapsed"),
             identity = owner, identities = retained, photoChromeVisible = root.getBoolean("photoChrome"),
             videoChromeVisible = root.getBoolean("videoChrome"), photoToolsExpanded = root.getBoolean("photoExpanded"),
             offerExportRecoveryOnEntry = root.getBoolean("offerExport"), contentRevision = root.getLong("revision"),
-            videoCaptionTick = videoCaptionTick
+            videoCaptionTick = captionTick.takeIf { hasVideoCaptionView },
+            photoCaptionTick = captionTick.takeIf { hasPhotoCaptionView }
         ), root.getLong("revision"))
         validate(capture)
         val table = root.getJSONArray("sources")

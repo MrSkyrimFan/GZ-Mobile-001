@@ -25,7 +25,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -53,7 +52,6 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProVectorFillRule
 import com.greenezone.gzphotoeditor.editor.ProVectorStroke
 import com.greenezone.gzphotoeditor.editor.cubicProjection
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 internal enum class ProCubicPointPart(val label: String) {
@@ -106,7 +104,7 @@ internal fun ProCubicPathPanel(
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
     booleanDraft: ProCubicBooleanDraft?,
-    additionalOutlineForeground: Boolean,
+    booleanControlsInForeground: Boolean,
     onBeginBoolean: (String, Boolean) -> Unit,
     onChooseBoolean: (ProCubicBooleanDraft, ProCubicBooleanKind) -> Unit,
     onChooseBooleanKeep: (ProCubicBooleanDraft, String) -> Unit,
@@ -200,18 +198,22 @@ internal fun ProCubicPathPanel(
     val nodeCount = path.contours.sumOf { it.nodes.size }
     val nodeLimit = if (path.booleanOperation == null) ProCubicPath.MAX_NODES else ProCubicPath.MAX_BOOLEAN_NODES
     val canBeginBoolean = path.contours.all { it.closed } &&
-        nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES &&
-        (path.contours.size > 1 || (path.style.gradientFill == null && path.style.stroke?.dash == null))
-    val canAddBooleanOutline = canBeginBoolean && path.contours.size in 2 until ProCubicPath.MAX_CONTOURS &&
+        nodeCount + (if (path.contours.size == 1) 4 else 0) <= ProCubicPath.MAX_BOOLEAN_NODES
+    val canAddBooleanOutline = path.contours.size in 2 until ProCubicPath.MAX_CONTOURS &&
         nodeCount + 4 <= ProCubicPath.MAX_BOOLEAN_NODES
     Column(
         Modifier.fillMaxWidth().testTag("pro-cubic-path-panel").padding(horizontal = 12.dp, vertical = 4.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(layer.name, color = EditorWhite, fontSize = 13.sp)
-        if (canBeginBoolean) {
+        if (canBeginBoolean) key(path, styleOwner, contour.id, enabled, booleanControlsInForeground) {
+            val mounted = rememberProDialogMount(path)
+            val canOpen = enabled && booleanControlsInForeground
+            fun open(addOutline: Boolean) {
+                if (mounted.get() && canOpen && styleTool == null) onBeginBoolean(contour.id, addOutline)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id, false) },
+                TextButton(enabled = canOpen, onClick = { open(false) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-open")) {
                     Text(when (path.booleanOperation?.kind) {
                         ProCubicBooleanKind.DIFFERENCE -> "Edit cutout…"
@@ -232,18 +234,11 @@ internal fun ProCubicPathPanel(
                     }
                 }
             }
-        }
-        if (canAddBooleanOutline) key(path, styleOwner, contour.id, enabled, additionalOutlineForeground) {
-            val mounted = remember { AtomicBoolean(true) }
-            DisposableEffect(mounted) {
-                onDispose { mounted.set(false) }
-            }
-            TextButton(enabled = enabled && additionalOutlineForeground,
-                onClick = {
-                    if (mounted.get() && enabled && additionalOutlineForeground) onBeginBoolean(contour.id, true)
-                },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-add")) {
-                Text("Add another outline…")
+            if (canAddBooleanOutline) {
+                TextButton(enabled = canOpen, onClick = { open(true) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-add")) {
+                    Text("Add another outline…")
+                }
             }
         }
         TextButton(enabled = enabled, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-edit-nodes"),

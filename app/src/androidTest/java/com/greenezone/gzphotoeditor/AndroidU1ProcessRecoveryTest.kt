@@ -21,12 +21,15 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.OutputStream
@@ -66,6 +69,8 @@ class AndroidU1ProcessRecoveryTest {
             "pro01-reopen" -> reopenProComposition()
             "p02-grouped-seed" -> seedGroupedProComposition()
             "p02-grouped-reopen" -> reopenGroupedProComposition()
+            "p04-canvas-seed" -> seedCanvasOnly()
+            "p04-canvas-reopen" -> reopenCanvasOnly()
             else -> error("Unknown u1ProcessPhase: $phase")
         }
     }
@@ -372,6 +377,193 @@ class AndroidU1ProcessRecoveryTest {
         }
     }
 
+    private val canvasRecoveryReceipt: File get() = File(target.filesDir, "p04-canvas-process-receipt.json")
+    private val recoveryCanvasSize = ProPixelSize(80, 40)
+
+    private fun seedCanvasOnly() {
+        val store = NativeWorkStore(target)
+        assertFalse(store.hasRecoveryRecord())
+        assertFalse(canvasRecoveryReceipt.exists())
+        val pid = Process.myPid()
+        ActivityScenario.launch(MainActivity::class.java).use { activity ->
+            activity.onActivity { assertEquals(pid, Process.myPid()) }
+            waitText("Photo ▾")
+            val workspacePicker = hasContentDescription("Choose editing workspace", substring = false) and isEnabled()
+            compose.waitUntil(10_000) { compose.onAllNodes(workspacePicker).fetchSemanticsNodes().size == 1 }
+            chooseWorkspace("Photo editing Pro")
+            waitText("Photo Pro ▾")
+            tapText("Options")
+            tapText("New Canvas")
+            waitText("Blank canvas ready.")
+            waitContent("Pro editable composition")
+            proTool("Canvas")
+            compose.onNodeWithTag("pro-blank-canvas-size").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            compose.onNodeWithTag("pro-canvas-width").performTextReplacement("80")
+            compose.onNodeWithTag("pro-canvas-height").performTextReplacement("40")
+            tapText("Apply canvas size")
+            awaitActiveWork(store, "The mounted canvas dimensions must reach native recovery",
+                timeoutDetails = ::canvasResizeDetails) {
+                it.pro?.document?.let { document ->
+                    document.canvasSize == recoveryCanvasSize && ProMath.sizedBlankCanvas(document)
+                } == true
+            }
+
+            compose.onNodeWithText("Canvas size · 80 × 40", substring = false)
+                .performScrollTo().assertIsDisplayed()
+            editCanvasBackground(ProBackground.BLACK)
+            val black = awaitActiveWork(store, "The mounted black canvas must reach native recovery") {
+                it.pro?.document?.background == ProBackground.BLACK
+            }
+            val blackDocument = assertCanvasOnly(black, ProBackground.BLACK).document
+
+            tapText("Options")
+            tapText("Save project")
+            waitText("Save Pro project")
+            compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(P04_PROJECT)
+            compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val named = requireNotNull(ProStore.loadNamed(target, P04_PROJECT))
+            assertEquals(blackDocument, named.content.document)
+            val saved = awaitActiveWork(store, "The named canvas Save must acknowledge the current root") {
+                it.id == black.id && it.pro?.saveTarget?.savedRef == named.project
+            }
+            val clean = assertCanvasOnly(saved, ProBackground.BLACK)
+
+            proTool("Canvas")
+            editCanvasBackground(ProBackground.TRANSPARENT)
+            val dirty = awaitActiveWork(store, "The unsaved transparent revision must reach native recovery") {
+                it.id == saved.id && it.pro?.document?.background == ProBackground.TRANSPARENT &&
+                    it.pro?.saveTarget?.savedRef == named.project
+            }
+            val working = assertCanvasOnly(dirty, ProBackground.TRANSPARENT)
+            assertEquals(clean.ownerId, working.ownerId)
+            assertEquals(clean.saveTarget, working.saveTarget)
+            assertEquals(clean.contentRevision + 1, working.contentRevision)
+            assertEquals(clean.sourceRevision, working.sourceRevision)
+            assertEquals(blackDocument, working.history.undo.last().document)
+            assertTrue(working.history.redo.isEmpty())
+            assertEquals(named, ProStore.loadNamed(target, P04_PROJECT))
+            val expected = JSONObject().put("pid", pid).put("root", fingerprint(dirty))
+                .put("workingSha", sha(ProStore.encode(working.document)))
+                .put("namedId", named.project.id).put("namedVersion", named.project.version)
+            FileOutputStream(canvasRecoveryReceipt).use { file ->
+                file.write(expected.toString().toByteArray(Charsets.UTF_8))
+                file.fd.sync()
+            }
+        }
+        Log.i(P04_TAG, "seed pid=$pid canvasOnly=true width=80 height=40 namedSave=true dirtyCanvas=true")
+    }
+
+    private fun reopenCanvasOnly() {
+        assertTrue("Seed the mounted zero-layer canvas before the external force-stop", canvasRecoveryReceipt.isFile)
+        val expected = JSONObject(canvasRecoveryReceipt.readText(Charsets.UTF_8))
+        val seedPid = expected.getInt("pid")
+        val pid = Process.myPid()
+        assertNotEquals("Canvas recovery must start in a fresh process", seedPid, pid)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitText("Photo Pro ▾")
+                waitContent("Pro editable composition")
+                val store = NativeWorkStore(target)
+                val cold = awaitActiveWork(store, "The launch must restore working Pro without a named Open") {
+                    it.mode == NativeWorkMode.PRO && fingerprint(it) == expected.getString("root")
+                }
+                val restored = assertCanvasOnly(cold, ProBackground.TRANSPARENT)
+                assertEquals(expected.getString("workingSha"), sha(ProStore.encode(restored.document)))
+                val named = requireNotNull(ProStore.loadNamed(target, P04_PROJECT))
+                assertEquals(expected.getString("namedId"), named.project.id)
+                assertEquals(expected.getString("namedVersion"), named.project.version)
+                assertEquals(named.project, restored.saveTarget.savedRef)
+                assertEquals(recoveryCanvasSize, named.content.document.canvasSize)
+                assertEquals(ProBackground.BLACK, named.content.document.background)
+                assertTrue(ProMath.sizedBlankCanvas(named.content.document))
+                assertEquals(named.content.document, restored.history.undo.last().document)
+                assertTrue(restored.history.redo.isEmpty())
+
+                assertRecoveredCanvasPng()
+                val undo = hasContentDescription("Undo", substring = false) and isEnabled()
+                compose.waitUntil(10_000) {
+                    compose.onAllNodes(undo).fetchSemanticsNodes().size == 1
+                }
+                compose.onNode(undo).assertIsDisplayed().performTouchInput { click(center) }
+                val undone = awaitActiveWork(store, "Cold Undo must restore the saved black canvas") {
+                    it.id == cold.id && it.pro?.document == named.content.document
+                }
+                val previous = assertCanvasOnly(undone, ProBackground.BLACK)
+                assertEquals(restored.saveTarget, previous.saveTarget)
+                assertEquals(restored.document, previous.history.redo.last().document)
+                compose.onNodeWithContentDescription("Redo", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val redone = awaitActiveWork(store, "Cold Redo must restore the exact unsaved transparent canvas") {
+                    it.id == cold.id && it.pro?.document == restored.document
+                }
+                val latest = assertCanvasOnly(redone, ProBackground.TRANSPARENT)
+                assertEquals(restored.ownerId, latest.ownerId)
+                assertEquals(restored.saveTarget, latest.saveTarget)
+                assertEquals(restored.history, latest.history)
+                assertEquals(named, ProStore.loadNamed(target, P04_PROJECT))
+            }
+            Log.i(P04_TAG, "reopen seedPid=$seedPid pid=$pid coldRoot=true independentPng=true editableHistory=true")
+        } finally {
+            canvasRecoveryReceipt.delete()
+        }
+    }
+
+    private fun assertRecoveredCanvasPng() {
+        // The existing private FileProvider destination avoids public MediaStore ownership
+        // and gives this phase direct custody of a uniquely named result and its cleanup.
+        val root = File(target.filesDir, "collage-package-sources-v1")
+        check(root.isDirectory || root.mkdirs())
+        val folder = Files.createTempDirectory(root.toPath(), "p04-canvas-export-").toFile()
+        Closeable { check(folder.deleteRecursively()) { "Could not remove the P04 export fixture" } }.use {
+            val output = File(folder, "canvas.png").apply { writeBytes(PNG_EXPORT_MARKER) }
+            val destination = FileProvider.getUriForFile(target, target.packageName + ".nativework", output)
+            assertProPngExport(destination, recoveryCanvasSize) { bitmap ->
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                assertArrayEquals("The recovered zero-layer canvas must export its complete transparent plane",
+                    IntArray(pixels.size), pixels)
+            }
+        }
+    }
+
+    private fun canvasResizeDetails(root: NativeWorkState?): String {
+        val pro = root?.pro
+        val canvasText = hasAnyAncestor(isDialog()) or hasTestTag("pro-blank-canvas-size") or
+            hasText("Canvas size", substring = true) or hasText("Blank canvas", substring = true)
+        val mounted = runCatching {
+            compose.onAllNodes(canvasText, useUnmergedTree = true).fetchSemanticsNodes().flatMap { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                    listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            }.distinct().take(20)
+        }.fold({ it.joinToString() }, { "<unavailable: ${it.javaClass.simpleName}>" })
+        return "nativeRoot=${root?.id}, mode=${root?.mode}, revision=${pro?.contentRevision}, " +
+            "size=${pro?.document?.canvasSize}, background=${pro?.document?.background}, " +
+            "layers=${pro?.document?.layers?.size}; mounted=[$mounted]"
+    }
+
+    private fun editCanvasBackground(background: ProBackground) {
+        compose.onNode(hasText(background.label, substring = false) and
+            hasAnyAncestor(hasTestTag("pro-canvas-backgrounds"))).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun assertCanvasOnly(root: NativeWorkState, background: ProBackground): NativeProState {
+        assertEquals(NativeWorkMode.PRO, root.mode)
+        assertNull(root.regular)
+        assertNull(root.link)
+        val pro = requireNotNull(root.pro)
+        assertTrue(pro.documentEstablished)
+        assertTrue(ProMath.sizedBlankCanvas(pro.document))
+        assertEquals(recoveryCanvasSize, pro.document.canvasSize)
+        assertEquals(background, pro.document.background)
+        assertEquals(ProCanvasSetup.from(pro.document), pro.document.sourceCanvasSetup)
+        return pro
+    }
+
     private fun groupedMaskControl(state: String): SemanticsNodeInteraction {
         proTool("Layers")
         compose.selectProLayer(P02_CLIP)
@@ -432,8 +624,21 @@ class AndroidU1ProcessRecoveryTest {
     }
 
     private fun assertGroupedExport() {
-        val marker = byteArrayOf(31, 47, 59, 71)
-        val destination = groupedMedia("export") { it.write(marker) }
+        val destination = groupedMedia("export") { it.write(PNG_EXPORT_MARKER) }
+        Closeable { target.contentResolver.delete(destination, null, null) }.use {
+            assertProPngExport(destination, ProPixelSize(64, 64)) { decoded ->
+                // The group's .75 opacity is applied once to its red, green and clipped-blue output.
+                assertEquals("Unclipped group base", 0xbfff0000.toInt(), decoded.getPixel(16, 24))
+                assertEquals("Other owned group child", 0xbf00ff00.toInt(), decoded.getPixel(16, 46))
+                assertEquals("Blue inside the real clipping base", 0xbf0000ff.toInt(), decoded.getPixel(29, 24))
+                assertEquals("Clip cannot fill the edited group mask hole", Color.TRANSPARENT, decoded.getPixel(32, 32))
+                assertEquals("Clip cannot color transparent base outside the group", Color.TRANSPARENT, decoded.getPixel(48, 24))
+                assertEquals("Independent sibling retains opacity and color", Color.MAGENTA, decoded.getPixel(54, 52))
+            }
+        }
+    }
+
+    private fun assertProPngExport(destination: Uri, size: ProPixelSize, verifyPixels: (Bitmap) -> Unit) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = object : Instrumentation.ActivityMonitor() {
             override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
@@ -443,35 +648,26 @@ class AndroidU1ProcessRecoveryTest {
                 } else null
         }
         instrumentation.addMonitor(monitor)
-        try {
-            assertEquals(sha(marker), bytesAt(destination))
+        Closeable { instrumentation.removeMonitor(monitor) }.use {
+            assertEquals(sha(PNG_EXPORT_MARKER), bytesAt(destination))
             tapText("Options")
             tapText("Export image…")
             tapText("JPEG · JPG  ▾")
             tapText("PNG · Lossless")
             tapText("Save PNG")
-            waitText("Exported 64 × 64. Original media unchanged.")
+            waitText("Exported ${size.width} × ${size.height}. Original media unchanged.")
             assertEquals("The real PNG export must request one destination", 1, monitor.hits)
             assertNull(PendingExportJournal(target.filesDir).read(ExportWorkspace.PRO))
             val png = requireNotNull(target.contentResolver.openInputStream(destination)).use { it.readBytes() }
             assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
             val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
             try {
-                assertEquals(64, decoded.width)
-                assertEquals(64, decoded.height)
-                // The group's .75 opacity is applied once to its red, green and clipped-blue output.
-                assertEquals("Unclipped group base", 0xbfff0000.toInt(), decoded.getPixel(16, 24))
-                assertEquals("Other owned group child", 0xbf00ff00.toInt(), decoded.getPixel(16, 46))
-                assertEquals("Blue inside the real clipping base", 0xbf0000ff.toInt(), decoded.getPixel(29, 24))
-                assertEquals("Clip cannot fill the edited group mask hole", Color.TRANSPARENT, decoded.getPixel(32, 32))
-                assertEquals("Clip cannot color transparent base outside the group", Color.TRANSPARENT, decoded.getPixel(48, 24))
-                assertEquals("Independent sibling retains opacity and color", Color.MAGENTA, decoded.getPixel(54, 52))
+                assertEquals(size.width, decoded.width)
+                assertEquals(size.height, decoded.height)
+                verifyPixels(decoded)
             } finally {
                 decoded.recycle()
             }
-        } finally {
-            instrumentation.removeMonitor(monitor)
-            target.contentResolver.delete(destination, null, null)
         }
     }
 
@@ -1277,7 +1473,10 @@ class AndroidU1ProcessRecoveryTest {
         }
 
     private fun awaitActiveWork(
-        store: NativeWorkStore, missing: String, matches: (NativeWorkState) -> Boolean
+        store: NativeWorkStore,
+        missing: String,
+        timeoutDetails: ((NativeWorkState?) -> String)? = null,
+        matches: (NativeWorkState) -> Boolean
     ): NativeWorkState {
         var matched: NativeWorkState? = null
         var observed: NativeWorkState? = null
@@ -1303,6 +1502,9 @@ class AndroidU1ProcessRecoveryTest {
                 if (current != null && matches(current)) matched = current
                 matched != null
             }
+        } catch (timeout: ComposeTimeoutException) {
+            if (timeoutDetails == null) throw timeout
+            throw AssertionError("$missing. ${timeoutDetails(observed)}", timeout)
         } finally {
             if (matched == null) {
                 val last = observed
@@ -1447,6 +1649,9 @@ class AndroidU1ProcessRecoveryTest {
     private companion object {
         const val TAG = "GzU1Process"
         const val STANDALONE_TAG = "GzR12Process"
+        val PNG_EXPORT_MARKER = byteArrayOf(31, 47, 59, 71)
+        const val P04_TAG = "GzP04CanvasProcess"
+        const val P04_PROJECT = "P04 cold zero-layer canvas"
         const val P02_TAG = "GzP02GroupProcess"
         const val P02_PROJECT = "P02 cold grouped mask"
         const val P02_GROUP = "P02 isolated group"

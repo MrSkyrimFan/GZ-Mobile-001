@@ -36,6 +36,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
 import com.greenezone.gzphotoeditor.editor.CurvePoints
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -51,7 +52,9 @@ import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.EditTab
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.util.zip.CRC32
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -99,7 +102,19 @@ class AndroidCollageInheritedDevelopTest {
                 assertTrue("The fixture must give Auto tone a non-neutral correction", tone.exposure != 0f)
                 sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { image.recycle() }
-            val originalBytes = sourceFile.readBytes()
+            val pixelsPng = sourceFile.readBytes()
+            fun withSourceMarker(marker: Char): ByteArray {
+                val text = "custody\u0000$marker".toByteArray(Charsets.US_ASCII)
+                val chunk = "tEXt".toByteArray(Charsets.US_ASCII) + text
+                val end = pixelsPng.size - 12
+                return ByteBuffer.allocate(pixelsPng.size + text.size + 12).put(pixelsPng, 0, end)
+                    .putInt(text.size).put(chunk).putInt(CRC32().apply { update(chunk) }.value.toInt())
+                    .put(pixelsPng, end, 12).array()
+            }
+            val originalBytes = withSourceMarker('A').also(sourceFile::writeBytes)
+            val changedBytes = withSourceMarker('B')
+            assertEquals(originalBytes.size, changedBytes.size)
+            assertNotEquals(NamedProjectIdentity.version(originalBytes), NamedProjectIdentity.version(changedBytes))
             val identity = ProMaskSourceRef(NamedProjectIdentity.version(originalBytes),
                 originalBytes.size.toLong(), ProPixelSize(128, 128))
             val initial = CollageDocument(
@@ -319,6 +334,72 @@ class AndroidCollageInheritedDevelopTest {
             val balancedChild = requireNotNull(childCheckpoint(storage, whiteBalanced).draft)
             assertEquals(initial.photos[1].id, balancedChild.anchor.tileId)
             assertNotEquals(replacedChild.child.editorOwner, balancedChild.child.editorOwner)
+            val previousCompletedTile = CollageTileRecoveryStore.read(storage)
+            val done = rule.onNodeWithText("Done", substring = false)
+            val doneBeforeSave = requireNotNull(done.assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val guardedName = "Guarded collage tile"
+            option("Save photo project as…")
+            val nameField = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            nameField.assertIsDisplayed().performTextReplacement(guardedName)
+            val save = requireNotNull(rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            // If the retained Done takes the foreground, it sets busy before Save can claim its own dialog.
+            rule.runOnIdle {
+                doneBeforeSave()
+                save()
+            }
+            rule.waitUntil(20_000) { ProjectStore.loadNamed(storage, guardedName) != null }
+            val guardedSave = requireNotNull(ProjectStore.loadNamed(storage, guardedName))
+            assertEquals(source, guardedSave.content.image)
+            assertEquals(whiteBalanced, guardedSave.content.document)
+            rule.waitUntil(20_000) {
+                CollageChildRecoveryStore.read(storage).draft?.child?.saved == guardedSave.project
+            }
+            val savedChild = requireNotNull(childCheckpoint(storage, whiteBalanced).draft)
+            assertEquals(balancedChild.child.editorOwner, savedChild.child.editorOwner)
+            assertEquals(previousCompletedTile, CollageTileRecoveryStore.read(storage))
+            rule.runOnIdle { assertEquals(initial, document.value) }
+
+            waitText("Project saved on your phone")
+            rule.mainClock.autoAdvance = false
+            try {
+                val currentDone = requireNotNull(done.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                rule.runOnIdle {
+                    currentDone()
+                    activity.onBackPressedDispatcher.onBackPressed()
+                }
+                rule.mainClock.advanceTimeBy(32L)
+                rule.onNodeWithText("Tile apply canceled. Your edits are still open.").assertExists()
+            } finally {
+                rule.mainClock.autoAdvance = true
+            }
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(hasText("Done", substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
+            }
+            assertEquals(previousCompletedTile, CollageTileRecoveryStore.read(storage))
+            assertEquals(savedChild, childCheckpoint(storage, whiteBalanced).draft)
+            rule.runOnIdle { assertEquals(initial, document.value) }
+            try {
+                sourceFile.writeBytes(changedBytes)
+                rule.onNodeWithText("Done", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                waitText("The tile source changed. Your edits are still open.")
+                rule.onNodeWithTag("photo-tools").assertIsDisplayed()
+                rule.onNodeWithText("Done", substring = false).assertIsEnabled()
+                rule.runOnIdle { assertEquals(initial, document.value) }
+                assertEquals(previousCompletedTile, CollageTileRecoveryStore.read(storage))
+                assertEquals(savedChild, childCheckpoint(storage, whiteBalanced).draft)
+                assertEquals(separate, ProjectStore.loadNamed(storage, childName))
+                assertArrayEquals(changedBytes, sourceFile.readBytes())
+            } finally {
+                sourceFile.writeBytes(originalBytes)
+            }
+            val recoverable = requireNotNull(childCheckpoint(storage, whiteBalanced).draft)
+            val verifiedParent = CollageChildRecoveryStore.verify(storage, recoverable) {}
+            assertEquals(initial, verifiedParent.restored.draft?.document)
+            assertEquals(savedChild, recoverable)
             tap("Done")
             val balancedParent = initial.copy(
                 photos = listOf(initial.photos[0], initial.photos[1].copy(edits = whiteBalanced))

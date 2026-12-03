@@ -27,7 +27,6 @@ internal class ProCloneStackSample private constructor(
         val targetSource: ProMaskSourceRef
     ) {
         val sampling: ProCloneSampling get() = plan.sampling
-        val supportsAlignedDonor: Boolean get() = plan.sourceTree == null
 
         fun ownsGraph(current: ProDocument, layer: ProLayer): Boolean {
             if (plan.sourceTree != current.layerTree) return false
@@ -96,9 +95,6 @@ internal class ProCloneStackSample private constructor(
 
     companion object {
         private const val MAX_PARTICIPANT_PIXELS = 12_000_000L
-
-        fun supportsAlignedDonor(document: ProDocument, sampling: ProCloneSampling): Boolean =
-            sampling == ProCloneSampling.ORIGINAL || document.layerTree == null
 
         fun prepare(
             document: ProDocument, layer: ProLayer, sampling: ProCloneSampling, healing: Boolean = false

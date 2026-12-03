@@ -119,6 +119,8 @@ object ProStore {
     private const val MIRRORED_FIXED_FILTER_RANGE_VERSION = 100
     private const val PHOTO_MASK_DENSITY_VERSION = 101
     private const val DISABLED_FILTER_MASK_VERSION = 102
+    private const val LINKED_FILTER_RANGE_VERSION = 103
+    private const val GROUP_MASK_PLACEMENT_VERSION = 104
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
@@ -439,7 +441,8 @@ object ProStore {
                     hasGroupOrFilterFlow = hasGroupOrFilterFlow || ProMaskStrokeCodec.hasFlow(strokes)
                     hasGroupStrokePressure = hasGroupStrokePressure || ProMaskStrokeCodec.hasPressure(strokes)
                     if (mask.has("operations")) countVector(mask)
-                    importedGroupSamples += ProGroupMaskCodec.pixelBaseBudget(mask, version >= GROUP_PIXEL_BASE_VERSION)
+                    importedGroupSamples += ProGroupMaskCodec.pixelBaseBudget(mask, version >= GROUP_PIXEL_BASE_VERSION,
+                        allowPlacement = version >= GROUP_MASK_PLACEMENT_VERSION)
                     require(importedSamples + importedGroupSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
                 }
                 countGroupMasks(node.getJSONArray("children"), depth + 1)
@@ -558,6 +561,7 @@ object ProStore {
         var hasChannelRange = false
         var hasDisplacement = false
         var hasFixedRange = false
+        var hasLinkedRange = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -628,7 +632,7 @@ object ProStore {
                     val hasFixedAttachment = mask.has(FIXED_FILTER_RANGE_ATTACHMENT)
                     var expectedKeys = keys
                     if (mask.has("enabled")) {
-                        require(version == DISABLED_FILTER_MASK_VERSION && mask.get("enabled") == false)
+                        require(version >= DISABLED_FILTER_MASK_VERSION && mask.get("enabled") == false)
                         expectedKeys = expectedKeys + "enabled"
                     }
                     if (hasRefinedRange) {
@@ -640,8 +644,12 @@ object ProStore {
                         val attachment = ProPaintedMaskAttachmentCodec.decode(
                             mask.getJSONObject(FIXED_FILTER_RANGE_ATTACHMENT)
                         )
-                        require(attachment.isFixedEffectBase() &&
+                        require(attachment.isFilterBaseAttachment() &&
                             (version >= ROTATED_FIXED_FILTER_RANGE_VERSION || attachment.mask.rotationDegrees == 0f))
+                        if (attachment.linked) {
+                            require(version >= LINKED_FILTER_RANGE_VERSION && !mask.has(FIXED_FILTER_RANGE_MIRRORED))
+                            hasLinkedRange = true
+                        }
                         expectedKeys = expectedKeys + FIXED_FILTER_RANGE_ATTACHMENT
                         if (mask.has(FIXED_FILTER_RANGE_MIRRORED)) {
                             require(version >= MIRRORED_FIXED_FILTER_RANGE_VERSION && mask.get(FIXED_FILTER_RANGE_MIRRORED) == true)
@@ -682,6 +690,7 @@ object ProStore {
         if (version == CHANNEL_EFFECT_RANGE_VERSION) require(hasChannelRange)
         if (version == DISPLACEMENT_VERSION) require(hasDisplacement)
         if (version == FIXED_FILTER_RANGE_VERSION) require(hasFixedRange)
+        if (version == LINKED_FILTER_RANGE_VERSION) require(hasLinkedRange)
         return ids
     }
 
@@ -1121,7 +1130,8 @@ object ProStore {
                             allowCoverage = version >= SAVED_SELECTION_COVERAGE_VERSION,
                             allowExtendedCoverage = version >= EXTENDED_SELECTION_COVERAGE_VERSION,
                             allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
-                            allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION
+                            allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION,
+                            allowPlacement = version >= GROUP_MASK_PLACEMENT_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -1252,6 +1262,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupMasks?.any { !it.placement.isDefault } == true -> GROUP_MASK_PLACEMENT_VERSION
+                document.layers.any { it.hasLinkedEffectMaskBase } -> LINKED_FILTER_RANGE_VERSION
                 document.layers.any { it.hasDisabledFilterMask } -> DISABLED_FILTER_MASK_VERSION
                 document.layers.any { (it.paintedMask?.density ?: 255) != 255 } -> PHOTO_MASK_DENSITY_VERSION
                 document.layers.any { it.hasMirroredFixedEffectMaskBase } -> MIRRORED_FIXED_FILTER_RANGE_VERSION
@@ -1534,7 +1546,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..DISABLED_FILTER_MASK_VERSION) return null
+            if (version !in 1..GROUP_MASK_PLACEMENT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1596,6 +1608,7 @@ object ProStore {
                 tree?.groupEffectStacks?.any { it.hasSoftGroupShadow } != true) return null
             if (version == GROUP_OUTER_STROKE_VERSION && tree?.groupEffectStacks?.any { it.hasGroupOuterStroke } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
+            if (version == GROUP_MASK_PLACEMENT_VERSION && tree?.groupMasks?.any { !it.placement.isDefault } != true) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
@@ -1724,15 +1737,17 @@ object ProStore {
                     originalIdentity = originalReferences[idx]
                 )
             }
-            val disabledFilterMask = layers.any { it.hasDisabledFilterMask }
-            if (disabledFilterMask != (version == DISABLED_FILTER_MASK_VERSION)) return null
-            val reducedPhotoMask = layers.any { (it.paintedMask?.density ?: 255) != 255 }
-            if (!disabledFilterMask && reducedPhotoMask != (version == PHOTO_MASK_DENSITY_VERSION)) return null
-            if (!disabledFilterMask && !reducedPhotoMask) {
-                val mirroredFixedRange = layers.any { it.hasMirroredFixedEffectMaskBase }
-                if (mirroredFixedRange != (version == MIRRORED_FIXED_FILTER_RANGE_VERSION)) return null
-                val rotatedFixedRange = layers.any { it.hasRotatedFixedEffectMaskBase }
-                if (!mirroredFixedRange && rotatedFixedRange != (version == ROTATED_FIXED_FILTER_RANGE_VERSION)) return null
+            if (version < LINKED_FILTER_RANGE_VERSION) {
+                val disabledFilterMask = layers.any { it.hasDisabledFilterMask }
+                if (disabledFilterMask != (version == DISABLED_FILTER_MASK_VERSION)) return null
+                val reducedPhotoMask = layers.any { (it.paintedMask?.density ?: 255) != 255 }
+                if (!disabledFilterMask && reducedPhotoMask != (version == PHOTO_MASK_DENSITY_VERSION)) return null
+                if (!disabledFilterMask && !reducedPhotoMask) {
+                    val mirroredFixedRange = layers.any { it.hasMirroredFixedEffectMaskBase }
+                    if (mirroredFixedRange != (version == MIRRORED_FIXED_FILTER_RANGE_VERSION)) return null
+                    val rotatedFixedRange = layers.any { it.hasRotatedFixedEffectMaskBase }
+                    if (!mirroredFixedRange && rotatedFixedRange != (version == ROTATED_FIXED_FILTER_RANGE_VERSION)) return null
+                }
             }
             if (version in LAYER_ID_VERSION until SAVED_SELECTION_VERSION && layers.none { it.layerId != null }) return null
             if (version == BRUSH_DYNAMICS_VERSION && layers.none { it.brushDynamics.isNotEmpty() }) return null
@@ -2168,7 +2183,8 @@ object ProStore {
                 EFFECT_STACK_VERSION, FILTER_MASK_VERSION, INSET_BEVEL_VERSION, CONDITIONAL_EFFECT_VERSION,
                 CHANNEL_EFFECT_RANGE_VERSION, FILTER_STROKE_PRESSURE_VERSION, FILTER_STROKE_OPACITY_VERSION,
                 DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION, FIXED_FILTER_RANGE_VERSION,
-                ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION
+                ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION,
+                LINKED_FILTER_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }

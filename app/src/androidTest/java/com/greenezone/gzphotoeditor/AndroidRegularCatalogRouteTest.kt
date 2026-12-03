@@ -4045,6 +4045,14 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(StackTags.SAVE).assertIsDisplayed().assertIsEnabled()
                     .performTouchInput { click() }
             }
+            fun retainStackAction(tag: String) = requireNotNull(
+                compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action
+            )
+            fun cancelStackForm() {
+                compose.onNodeWithText("Cancel", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click() }
+            }
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, PickerResults())
@@ -4092,7 +4100,17 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(dirty, fixture.native())
 
                 panelAction(StackTags.EDIT)
-                compose.onNodeWithTag(StackTags.NAME).performTextReplacement("Stale name")
+                compose.onNodeWithTag(StackTags.NAME).performTextReplacement("Canceled stack name")
+                val canceledSave = retainStackAction(StackTags.SAVE)
+                cancelStackForm()
+                panelAction(StackTags.EDIT)
+                val newDraft = compose.onNodeWithTag(StackTags.NAME)
+                newDraft.performTextReplacement("Stale name")
+                compose.runOnIdle { canceledSave() }
+                newDraft.assertIsDisplayed().assertTextContains("Stale name")
+                assertEquals(created, fixture.catalog().stack(created.id))
+                assertEquals(dirty, fixture.native())
+
                 fixture.changeCatalog { it.saveStack(created.id, created.version, "Verified bridge series", created.memberIds) }
                 clickSave()
                 awaitText("The catalog changed. Check the refreshed entries before trying again.")
@@ -4129,6 +4147,13 @@ class AndroidRegularCatalogRouteTest {
                 openStacks()
                 panelAction(stack)
                 panelAction(StackTags.REMOVE)
+                val canceledUnstack = retainStackAction(StackTags.CONFIRM_REMOVE)
+                cancelStackForm()
+                panelAction(StackTags.REMOVE)
+                compose.runOnIdle { canceledUnstack() }
+                compose.onNodeWithTag(StackTags.CONFIRM_REMOVE).assertIsDisplayed().assertIsEnabled()
+                assertEquals(reordered, fixture.catalog().stack(created.id))
+                assertEquals(opened, fixture.native())
                 panelAction(StackTags.CONFIRM_REMOVE)
                 awaitText("Photos unstacked.")
                 val final = fixture.catalog().dehydrate()

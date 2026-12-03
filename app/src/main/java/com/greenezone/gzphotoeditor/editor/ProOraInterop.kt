@@ -117,6 +117,9 @@ internal object ProOraInterop {
                         }
                         val mask = node.mask
                         if (mask != null && node.id !in acceptedGroupMasks) {
+                            if (!mask.placement.isDefault) {
+                                throw ProOraRejected("OpenRaster cannot keep a linked or positioned group mask. Save native work or export PNG.", node.id)
+                            }
                             if (mask.enabled && mask.density != 0 &&
                                 (mask.inverted || mask.selection != null || mask.pixelBase != null ||
                                     mask.coverage.strokes.isNotEmpty())) {

@@ -787,9 +787,12 @@ class AndroidProEffectActionRouteTest {
                 opacity = .25f)
             val readout = ProLayerNode.Group(id(414), "Readout group", listOf(ProLayerNode.Layer(id(404))),
                 compositing = ProGroupCompositing.PASS_THROUGH)
+            val accent = image(405, "Yellow detail", Uri.parse(donor.uri), .5f, .125f).copy(y = .75f)
+            val detail = ProLayerNode.Group(id(415), "Detail content", listOf(ProLayerNode.Layer(id(405))))
+            val dormant = ProLayerNode.Group(id(416), "Dormant group", listOf(detail), opacity = 0f)
             val originalBytes = owned.associateWith(::bytes)
-            val destination = ProDocument(listOf(red, green, marker), background = ProBackground.TRANSPARENT,
-                canvasSize = artboard, layerTree = ProLayerTree(listOf(left, right, readout)))
+            val destination = ProDocument(listOf(red, green, marker, accent), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(left, right, readout, dormant)))
             val destinationName = "Opacity action target"
             assertTrue(ProStore.save(storage, destinationName, destination))
             val originalProject = requireNotNull(ProStore.loadNamed(storage, destinationName))
@@ -868,6 +871,8 @@ class AndroidProEffectActionRouteTest {
             assertArrayEquals(actionBytes, actionFile.readBytes())
             touch("Close")
 
+            verifyGroupOpacityBudget(work, storage, action, green, accent, right, dormant)
+            assertArrayEquals(actionBytes, actionFile.readBytes())
             option("Open project…")
             touch(destinationName, scroll = true)
             rule.waitUntil(15_000) {
@@ -900,8 +905,13 @@ class AndroidProEffectActionRouteTest {
             waitText("Right group · 25% → 50%")
             rule.onNodeWithTag("pro-effect-action-mode-append").assertDoesNotExist()
             assertEquals(destination to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            touch("Close")
+            tag("pro-group-${dormant.id}")
+            review()
+            waitText("Set opacity on 3 of 3 selected groups.")
+            waitText("Dormant group · 0% → 50%")
             tag("pro-effect-action-apply", scroll = false)
-            waitText("Action applied to 2 groups.")
+            waitText("Action applied to 3 groups.")
 
             val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
             assertEquals(before.contentRevision + 1, after.contentRevision)
@@ -910,7 +920,7 @@ class AndroidProEffectActionRouteTest {
             assertEquals(destination, after.history.undo.last().document)
             assertTrue(after.history.redo.isEmpty())
             assertEquals(destination.copy(layerTree = ProLayerTree(listOf(
-                left.copy(opacity = .5f), right.copy(opacity = .5f), readout))), applied)
+                left.copy(opacity = .5f), right.copy(opacity = .5f), readout, dormant.copy(opacity = .5f)))), applied)
             assertEquals(afterPixels, samples(storage, applied))
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == destination }
@@ -965,6 +975,8 @@ class AndroidProEffectActionRouteTest {
                 assertEquals(64, decoded.height)
                 assertEquals(afterPixels, listOf(decoded.getPixel(16, 32), decoded.getPixel(48, 32), decoded.getPixel(32, 10)))
                 assertEquals(Color.TRANSPARENT, decoded.getPixel(16, 24))
+                assertEquals(Color.argb(128, 255, 255, 0), decoded.getPixel(32, 48))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(32, 54))
             } finally { decoded.recycle() }
             assertEquals(originalProject, ProStore.loadNamed(storage, destinationName))
             assertArrayEquals(actionBytes, actionFile.readBytes())
@@ -977,6 +989,80 @@ class AndroidProEffectActionRouteTest {
             owned.forEach { resolver.delete(it, null, null) }
             check(folder.deleteRecursively())
         }
+    }
+
+    private fun verifyGroupOpacityBudget(
+        work: Work, storage: Context, action: ProEffectAction, green: ProLayer, accent: ProLayer,
+        safe: ProLayerNode.Group, dormant: ProLayerNode.Group
+    ) {
+        val size = ProPixelSize(2049, 2049)
+        val document = ProDocument(listOf(green, accent), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(safe, dormant)))
+        val changed = document.copy(layerTree = ProLayerTree(listOf(safe.copy(opacity = .5f), dormant.copy(opacity = .5f))))
+        val selected = setOf(safe.id, dormant.id)
+        // Two live nested groups hold two full RGBA buffers. 2048² fits exactly in 32 MiB.
+        val limit = ProPixelSize(2048, 2048)
+        assertTrue(ProRaster.supportsGroupComposition(document, size))
+        assertFalse(ProRaster.supportsGroupComposition(changed, size))
+        assertTrue(ProRaster.supportsGroupComposition(changed, limit))
+        val atLimit = document.copy(canvasSize = limit)
+        val allowed = (ProEffectActions.preflight(atLimit, selected, action) as ProActionPreflight.Ready).plan
+        assertEquals(ProActionApplication.Applied(changed.copy(canvasSize = limit)), ProEffectActions.apply(allowed, atLimit))
+        val reason = "The resulting group opacity exceeds the group rendering budget."
+        assertEquals(ProActionPreflight.Declined(reason), ProEffectActions.preflight(document, selected, action))
+        val unchecked = ProEffectActionPlan(document, action, ProEffectActionMode.REPLACE, allowed.targets)
+        assertEquals(ProActionApplication.Declined(reason), ProEffectActions.apply(unchecked, document))
+
+        val largeSize = ProPixelSize(4_000, 4_000)
+        val exportSize = ProPixelSize(3_172, 3_172)
+        val photo = green.copy(x = .5f, y = .5f, scale = .2f)
+        val isolated = safe.copy(children = listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))), opacity = 0f)
+        val large = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT,
+            canvasSize = largeSize, layerTree = ProLayerTree(listOf(isolated)))
+        val largeChanged = large.copy(layerTree = ProLayerTree(listOf(isolated.copy(opacity = .5f))))
+        val isolatedSelection = setOf(isolated.id)
+        assertTrue(ProRaster.supportsGroupComposition(large, exportSize))
+        assertTrue(ProRaster.supportsGroupComposition(largeChanged, largeSize))
+        assertFalse(ProRaster.supportsGroupComposition(largeChanged, exportSize))
+        val nativePlan = (ProEffectActions.preflight(large, isolatedSelection, action) as ProActionPreflight.Ready).plan
+        assertEquals(ProActionPreflight.Declined(reason),
+            ProEffectActions.preflight(large, isolatedSelection, action, exportSize = exportSize))
+        val exportPlan = ProEffectActionPlan(large, action, ProEffectActionMode.REPLACE, nativePlan.targets, exportSize)
+        assertEquals(ProActionApplication.Declined(reason), ProEffectActions.apply(exportPlan, large))
+
+        val name = "Group opacity capacity"
+        assertTrue(ProStore.save(storage, name, document))
+        val saved = requireNotNull(ProStore.loadNamed(storage, name))
+        val digest = MessageDigest.getInstance("SHA-256").digest(ProStore.encodeProject(document, null))
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(digest, saved.project.version)
+        option("Open project…")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasText(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        touch(name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        val before = rule.runOnIdle { work.session.value }
+        rule.openProTool("Layers")
+        tag("pro-group-select")
+        listOf(safe, dormant).forEach { tag("pro-group-${it.id}") }
+        tag("pro-effect-actions-multi")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag("pro-effect-action-${action.id}") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        tag("pro-effect-action-${action.id}")
+        waitText(reason)
+        rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+        touch("Close")
+        val after = rule.runOnIdle { work.session.value }
+        assertEquals(document, rule.runOnIdle { work.document.value })
+        assertEquals(before.history, after.history)
+        assertEquals(before.contentRevision, after.contentRevision)
+        assertEquals(before.sourceRevision, after.sourceRevision)
+        assertEquals(before.saveTarget, after.saveTarget)
+        assertEquals(saved, ProStore.loadNamed(storage, name))
     }
 
     @Test

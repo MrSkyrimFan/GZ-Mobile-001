@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -132,9 +133,14 @@ internal fun VideoGifScreenContent(
             lastExport = uri
             notice = "GIF saved"
         }, initiallyShowRecovery = session.offerExportRecoveryOnEntry)
-    LaunchedEffect(gifExport.uiAcknowledgement) {
-        if (gifExport.uiAcknowledgement > 0) {
-            withFrameNanos { }
+    // Observe the request from the mounted effect without rebuilding it with the editor.
+    LaunchedEffect(gifExport) {
+        snapshotFlow { gifExport.uiAcknowledgement }.collectLatest { sequence ->
+            if (sequence == 0L) return@collectLatest
+            gifExport.noteStartAcknowledgementEffect(sequence)
+            gifExport.awaitAcknowledgementFrame(sequence)
+            if (sequence != gifExport.uiAcknowledgement) return@collectLatest
+            gifExport.noteStartAcknowledgementFrame(sequence)
             gifExport.acknowledgeVisibleState()
         }
     }
@@ -261,6 +267,7 @@ internal fun VideoGifScreenContent(
             videoSeek = view?.frame ?: seek,
             videoPosition = view?.frame ?: position,
             videoCaptionTick = view?.captionTick,
+            photoCaptionTick = null,
             history = history,
             savedName = custody.savedName,
             videoCollapsed = collapsed,
@@ -924,7 +931,8 @@ internal fun VideoGifScreenContent(
                 canUndo = enabled && history.undo.isNotEmpty(), canRedo = enabled && history.redo.isNotEmpty(),
                 onUndo = { restore(history.undo(snapshot())) }, onRedo = { restore(history.redo(snapshot())) },
                 onChooseWorkspace = ::requestSwitch, menuExpanded = showMenu,
-                onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack)
+                onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack,
+                animateOptionsDismissal = !exporting)
 
             if (notice.isNotBlank()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
@@ -1204,7 +1212,13 @@ internal fun VideoGifScreenContent(
                     gifExport.finishEarlyProgress()
                 } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = EditorMint)
+            if (exporting) {
+                LinearProgressIndicator(
+                    progress = { gifExport.videoFrameProgress },
+                    modifier = Modifier.width(120.dp),
+                    color = EditorMint
+                )
+            } else CircularProgressIndicator(color = EditorMint)
             Text(when {
                 exporting -> gifExport.progress
                 sourceCheck != null || verificationVisible -> "Checking source…"

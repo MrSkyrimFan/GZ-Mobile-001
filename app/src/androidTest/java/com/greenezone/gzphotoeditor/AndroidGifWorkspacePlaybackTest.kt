@@ -753,9 +753,10 @@ class AndroidGifWorkspacePlaybackTest {
 
     private fun tapDialogAction(label: String, previewDeadline: Long? = null) {
         val automation = checkNotNull(instrument.uiAutomation)
+        val deadline = previewDeadline ?: (SystemClock.uptimeMillis() + 15_000L)
         var target = visibleDialogBounds(label, action = true)
-        if (target == null && previewDeadline != null) {
-            val remaining = previewDeadline - SystemClock.uptimeMillis()
+        if (target == null) {
+            val remaining = deadline - SystemClock.uptimeMillis()
             if (remaining > 0) {
                 try {
                     rule.waitUntil(remaining) {
@@ -768,7 +769,7 @@ class AndroidGifWorkspacePlaybackTest {
             }
         }
         val bounds = requireNotNull(target?.takeIf {
-            previewDeadline == null || SystemClock.uptimeMillis() <= previewDeadline
+            SystemClock.uptimeMillis() <= deadline
         }) { dialogActionFailure(label) }
         val downTime = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {

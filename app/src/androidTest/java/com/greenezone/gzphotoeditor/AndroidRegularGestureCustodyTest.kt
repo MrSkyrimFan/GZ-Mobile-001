@@ -1,6 +1,8 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.ContentValues
 import android.content.Intent
 import android.graphics.Bitmap
@@ -17,7 +19,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -31,14 +35,18 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
+import java.io.Closeable
+import java.io.File
+import java.nio.file.Files
 import kotlin.math.min
 
 /** UI regressions for a new cover's first crop and complete Regular/selected-tile gestures. */
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularGestureCustodyTest {
     @get:Rule val rule = createComposeRule()
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    private val resolver get() = context.contentResolver
+    private val target get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val resolver get() = target.contentResolver
+    private lateinit var context: Context
     private val names = mutableListOf<String>()
     private var output: Uri? = null
     private var applied: CollagePhoto? = null
@@ -52,7 +60,23 @@ class AndroidRegularGestureCustodyTest {
         })
     )
 
-    private fun photo(tile: Boolean = false, run: (Uri) -> Unit) {
+    private class GestureStorage(target: Context) : Closeable {
+        private val root = Files.createTempDirectory(target.cacheDir.toPath(), "regular-gesture-").toFile()
+        private val files = File(root, "files").apply { check(mkdir()) }
+        private val cache = File(root, "cache").apply { check(mkdir()) }
+
+        fun contextFor(base: Context): Context = object : ContextWrapper(base) {
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+        }
+
+        override fun close() {
+            check(root.deleteRecursively()) { "Could not remove the Regular gesture fixture" }
+        }
+    }
+
+    private fun photo(tile: Boolean = false, run: (Uri) -> Unit) = GestureStorage(target).use { storage ->
+        context = storage.contextFor(target)
         val source = media("gz-gesture-source-" + System.nanoTime() + ".png")
         val destination = media("gz-gesture-result-" + System.nanoTime() + ".png")
         output = destination
@@ -90,7 +114,12 @@ class AndroidRegularGestureCustodyTest {
                 }
             }
             rule.setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                val base = LocalContext.current
+                val editorContext = remember(base, storage) { storage.contextFor(base) }
+                CompositionLocalProvider(
+                    LocalContext provides editorContext,
+                    LocalActivityResultRegistryOwner provides picker
+                ) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         if (mounted.value) PhotoEditorScreen(
                             initialCollagePhoto = if (tile) CollagePhoto(
@@ -102,7 +131,14 @@ class AndroidRegularGestureCustodyTest {
                 }
             }
             contentSet = true
-            if (!tile) command("New Photo")
+            if (!tile) {
+                val options = hasTestTag("workspace-options") and isEnabled()
+                rule.waitUntil("the mounted Regular Options control", 15_000) {
+                    rule.onAllNodesWithText("Photo ▾", substring = false).fetchSemanticsNodes().isNotEmpty() &&
+                        rule.onAllNodes(options).fetchSemanticsNodes().isNotEmpty()
+                }
+                command("New Photo")
+            }
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
             }
