@@ -1,16 +1,30 @@
 # GZ Editor Pro — single active work ledger
 
-> **Safe halt.** Awaiting Lance’s explicit resume. The 949-method run and four-way audit are terminal. PR #109 at `303b77d651a1` remains the last fully engineering-qualified application. [Safe-halt checkpoint](#safe-halt-after-four-way-audit-2026-12-02) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](#current-engineering-qualification).
+> **Engineering resumed.** PR #109 at `303b77d651a1` remains the last fully engineering-qualified application. The resumed repair bundle is in [36-method mounted verification on Android 10 and 15](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47024898477). [Resumed engineering](#resumed-engineering-after-the-four-way-audit) · [Previous safe halt](#safe-halt-after-four-way-audit-2026-12-02) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).
 
 <a id="current-engineering-qualification"></a>
 
 ## Current integrated application and qualification
 
+<a id="resumed-engineering-after-the-four-way-audit"></a>
+
+### Resumed engineering after the four-way audit
+
+Lance explicitly resumed the authorized pre-Video program. The active application repair bundle is `673db090251d3563b786ef3c9944c76b348e7315`, tree `aedb00b85141f6e095e5fad1181c2e162879c207`, with current main included in its ancestry. The paired check workflow `2bffe09494940cb7461562bf7ff808da78bd9aea` builds and signs application and instrumentation together and requires exactly 36 selected mounted method identities on each API. [Exact workflow run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47024898477).
+
+- Regular’s repeated export fixture recognizes its retained PNG choice and keeps the original picker, bounds, pixel checks and named reopening. Working range callbacks are tied to their actual deck mount and the visible editor host.
+- Collage Relink binds the originating selection session, including A → B → A without document edits. It retains exact replacement bytes, sibling custody and named reopen checks.
+- Pro shares the renderer’s aggregate scratch calculation with authoring admission for active outer group strokes. The native export fixture checks a fresh refusal for both Enable and Add, preserved history and separately decoded 2,000 × 2,000 PNG pixels.
+- The editable GIF stack fixture observes the real enabled Close or Save action within the existing preview deadline before touching it. A fresh failure records the window and control bounds. The original close-action failure has no demonstrated application cause.
+- The 959-method inventory for this app is an independently reconciled plan, SHA-256 `7003d6b69732167db99b1bf0918ffb1f2c35f0972a6872ac77504ece99271b42`. It retains 909 inherited identities, all 50 recorded additions and six separate recovery phases per API. No result is claimed for this inventory yet.
+- R11 live Catalog link repair with its mounted partial-repair witness is preserved separately at `193e0b660cfd78f6b18bd034fd853020896ba504`. It will need reconciliation with R10’s shared test file before runtime evidence. G06 remains separately preserved at `ced8da1cdf5ff7909c3cf7fa074b85928804a305`.
+- The measured Android 15 long-route GIF timing miss, physical-device evidence and final integrated handset delivery remain open. The existing failed runs and last qualified baseline retain their recorded boundaries.
+
 <a id="safe-halt-after-four-way-audit-2026-12-02"></a>
 
 ### Safe halt after the four-way audit — December 2, 2026
 
-Lance requested a safe halt after the active test and audit finished. Engineering is paused until Lance explicitly resumes it. The frozen candidate, development branch, scoped reviews and detached work remain available. The last fully qualified application is PR #109 at `303b77d651a11df5a243218c1007cf86121feb73`. Main `5393338329e7c7f4344b93328243e8a632f34618` carries documentation over PR #113’s application, whose fresh merged qualification failed. [Qualified PR #109 aggregate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46860110961/artifacts/15594498758) · [PR #113 exact merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46965654831).
+Lance requested a safe halt after the active test and audit finished. Engineering paused at this checkpoint and later resumed on Lance’s explicit instruction. The frozen candidate, development branch, scoped reviews and detached work remain available. The last fully qualified application is PR #109 at `303b77d651a11df5a243218c1007cf86121feb73`. Main `5393338329e7c7f4344b93328243e8a632f34618` carries documentation over PR #113’s application, whose fresh merged qualification failed. [Qualified PR #109 aggregate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46860110961/artifacts/15594498758) · [PR #113 exact merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46965654831).
 
 **Terminal 949-method candidate.** Application `46d23166f18c589e059b809c1fa77e0b5f42745f`, workflow `349fa267bc9cee17d456f2e3959fa644f73755e9`, and app tree `83339ed387afb65b6890ce93737eac58f34f1b70`. Android 10 passed 949/949 ordinary methods, including the final Canon 400D TIFF lane. Android 15 passed 948/949 and failed the editable GIF overlay-stack test at its real-touch lookup for **Close preview**. The first staged decoded output and untouched destination were checked. The later reorder, named reopen and final save assertions were unexecuted in that lane. The receipt establishes an unavailable lookup at that moment. It leaves actual control reachability and transient window state unresolved. All six retained external recovery phases passed on each API and the additional grouped Pro seed/reopen passed in the preceding scope on the same signed pair. The terminal union rejected this candidate. [Terminal run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47013893271) · [Verified aggregate 15678692134](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47013893271/artifacts/15678692134) · [Failed lane 15677716112](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47013893271/artifacts/15677716112) · [Final Android 10 lane 15676864176](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47013893271/artifacts/15676864176).
 
