@@ -35,7 +35,8 @@ private enum class ShapeAction(val label: String, val tag: String) {
     BACKWARD("Send backward", "backward"),
     PRECISE("Precise placement…", "precise"),
     CHANGE_KIND("Change shape…", "change-kind"),
-    MIRROR_PLACEMENT("Mirror placement left–right", "mirror-placement")
+    MIRROR_PLACEMENT("Mirror placement left–right", "mirror-placement"),
+    MIRROR_PLACEMENT_VERTICAL("Mirror placement up–down", "mirror-placement-vertical")
 }
 
 private class ShapeActionTarget(val document: EditDocument, val index: Int, val enabled: Boolean) {
@@ -55,8 +56,10 @@ private class ShapeActionTarget(val document: EditDocument, val index: Int, val 
         ShapeAction.FORWARD -> index < size - 1
         ShapeAction.BACKWARD -> index > 0
         ShapeAction.PRECISE, ShapeAction.CHANGE_KIND -> index in 0 until size
-        ShapeAction.MIRROR_PLACEMENT ->
-            document.creative.shapes.getOrNull(index)?.let { mirrorPlacement(it) != it } == true
+        ShapeAction.MIRROR_PLACEMENT, ShapeAction.MIRROR_PLACEMENT_VERTICAL ->
+            document.creative.shapes.getOrNull(index)?.let {
+                mirrorPlacement(it, vertically = action == ShapeAction.MIRROR_PLACEMENT_VERTICAL) != it
+            } == true
     }
 
     fun withShape(shape: ShapeOverlay): EditDocument {
@@ -135,8 +138,11 @@ internal fun RegularShapeActionsMenu(
                                 kindChange = request
                                 return@click
                             }
-                            ShapeAction.MIRROR_PLACEMENT ->
-                                start.also { shapes[it] = mirrorPlacement(shapes[it]) }
+                            ShapeAction.MIRROR_PLACEMENT, ShapeAction.MIRROR_PLACEMENT_VERTICAL ->
+                                start.also {
+                                    shapes[it] = mirrorPlacement(shapes[it],
+                                        vertically = action == ShapeAction.MIRROR_PLACEMENT_VERTICAL)
+                                }
                         }
                         commit(original.copy(creative = original.creative.copy(shapes = shapes)), next)
                     }
@@ -198,10 +204,11 @@ internal fun RegularShapeActionsMenu(
     }
 }
 
-private fun mirrorPlacement(shape: ShapeOverlay): ShapeOverlay {
-    // Every silhouette has left-right local symmetry except Arrow, whose top and bottom match.
-    // A half-turn lets the arrow retain its mirrored direction using the same geometry record.
-    val reflected = if (shape.kind == ShapeKind.ARROW) 180f - shape.rotation else -shape.rotation
+private fun mirrorPlacement(shape: ShapeOverlay, vertically: Boolean): ShapeOverlay {
+    // Reflection negates the rotation. A half-turn uses the opposite local symmetry axis.
+    val halfTurn = if (vertically) shape.kind == ShapeKind.TRIANGLE || shape.kind == ShapeKind.STAR
+        else shape.kind == ShapeKind.ARROW
+    val reflected = if (halfTurn) 180f - shape.rotation else -shape.rotation
     val rotation = when {
         reflected > 180f -> reflected - 360f
         reflected == 0f -> 0f
@@ -209,7 +216,8 @@ private fun mirrorPlacement(shape: ShapeOverlay): ShapeOverlay {
         shape.rotation == -180f && reflected == 180f -> -180f
         else -> reflected
     }
-    return shape.copy(x = 1f - shape.x, rotation = rotation)
+    return if (vertically) shape.copy(y = 1f - shape.y, rotation = rotation)
+        else shape.copy(x = 1f - shape.x, rotation = rotation)
 }
 
 private fun offset(position: Float): Float = if (position <= 1f - 1f / 32f)
