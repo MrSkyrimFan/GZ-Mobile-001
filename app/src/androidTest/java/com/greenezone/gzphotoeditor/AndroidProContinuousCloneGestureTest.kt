@@ -673,6 +673,21 @@ class AndroidProContinuousCloneGestureTest {
                 waitText("Drag on the photo to heal with this texture donor.")
             }
             fun heal(from: Float, to: Float) = drawStroke(48.5f / EDGE, from / EDGE, 48.5f / EDGE, to / EDGE)
+            fun reopenNamed(expected: ProDocument) {
+                val entry = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(expected, entry.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == entry.project
+                }
+            }
 
             rule.openProTool("Layers")
             tag("pro-layer-1")
@@ -752,19 +767,74 @@ class AndroidProContinuousCloneGestureTest {
             assertNull(ProStore.decode(JSONObject(wire).put("version", 77).toString()))
             assertNull(ProStore.decode(JSONObject(ProStore.encode(baseline)).put("version", 78).toString()))
 
-            rule.runOnIdle {
-                work.document.value = ProDocument()
-                work.session.value = ProWorkspaceSession()
-                work.generation.intValue++
-            }
-            waitText("Open a photo or create a canvas from Options.")
-            option("Open project…")
-            tapText(work.name, scroll = true)
-            rule.waitUntil(15_000) {
-                work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
-            }
+            reopenNamed(saved.content.document)
             assertEquals(record, work.document.value.layers[1].authoredHeal)
             assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+
+            fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+            val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Heal donor group",
+                listOf(node(baseline.layers[0]), node(baseline.layers[2])), opacity = .4f)
+            fun tree(donorGroup: ProLayerNode.Group) = ProLayerTree(listOf(node(target), donorGroup))
+            val grouped = baseline.copy(layers = listOf(target, baseline.layers[0], baseline.layers[2]),
+                background = ProBackground.WHITE, layerTree = tree(group))
+            val passThrough = grouped.copy(layerTree = tree(group.copy(compositing = ProGroupCompositing.PASS_THROUGH)))
+            assertNull(ProCloneStackSample.prepare(passThrough, target, ProCloneSampling.VISIBLE, healing = true))
+            assertTrue(ProStore.save(work.context, work.name, grouped))
+            reopenNamed(grouped)
+            waitForEditableCanvas()
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.openProTool("Repair")
+            tag("pro-sampled-heal")
+            rule.onNodeWithTag("pro-clone-sample-current_and_below").assertIsNotEnabled()
+            tag("pro-clone-sample-visible")
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsSelected()
+            chooseDonor()
+            val groupBefore = snapshot(work)
+            heal(16.5f, 26.5f)
+            waitText("1 heal stroke")
+            val groupAfter = snapshot(work)
+            val healedTarget = groupAfter.document.layers.first()
+            val groupRecord = requireNotNull(healedTarget.authoredHeal)
+            val groupStroke = groupRecord.recipe.operations.single()
+            assertEquals(ProCloneSampling.VISIBLE, groupStroke.sampling)
+            assertNull(groupStroke.stroke.alignedDestination)
+            assertEquals(ProAuthoredClone.basisFor(target), groupStroke.donor.ref.target)
+            assertEquals(groupBefore.session.contentRevision, groupStroke.donor.ref.contentRevision)
+            assertEquals(grouped, groupAfter.document.copy(
+                layers = listOf(healedTarget.copy(authoredHeal = null)) + groupAfter.document.layers.drop(1)))
+            assertEquals(groupBefore.session.history.undo.size + 1, groupAfter.session.history.undo.size)
+            assertEquals(grouped, groupAfter.session.history.undo.last().document)
+
+            fun assertGray(expected: Int, actual: Int) {
+                assertEquals(255, Color.alpha(actual))
+                for (channel in listOf(Color.red(actual), Color.green(actual), Color.blue(actual))) {
+                    assertEquals(expected.toDouble(), channel.toDouble(), 1.0)
+                }
+            }
+            // Over white, the flattened .4 group gives 199 at x16 and 209 at its two outer neighbors.
+            // Donor residual 199 - 203 goes onto original tone 80, then the group covers the result with .4 of 230.
+            assertGray(76, groupStroke.donor.pixel(16, 32))
+            val groupedPng = exportPng(work, owned, chooseFormat = true)
+            assertGray(199, groupedPng[21 * EDGE + 16])
+            assertGray(209, groupedPng[21 * EDGE + 18])
+            assertGray(138, groupedPng[21 * EDGE + 48])
+            assertGray(140, groupedPng[32 * EDGE + 48])
+            assertGray(140, groupedPng[21 * EDGE + 60])
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == grouped }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == groupAfter.document }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val groupedWire = ProStore.encode(groupAfter.document)
+            assertEquals(78, JSONObject(groupedWire).getInt("version"))
+            assertEquals(groupedWire, ProStore.encode(requireNotNull(ProStore.decode(groupedWire))))
+            reopenNamed(groupAfter.document)
+            assertEquals(groupRecord, work.document.value.layers.first().authoredHeal)
+            assertArrayEquals(groupedPng, exportPng(work, owned, chooseFormat = true))
             originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
         }
 
