@@ -63,9 +63,8 @@ internal fun RegularStickerDeck(
         val revised = stickers.toMutableList().apply { this[index] = next }
         if (slide) onSlide(changed(revised)) else onCommit(changed(revised))
     }
-    fun reorder(by: Int) {
-        val destination = index + by
-        if (destination !in stickers.indices) return
+    fun reorder(destination: Int) {
+        if (!enabled || destination !in stickers.indices || destination == index) return
         val layers = stickers.toMutableList().apply { add(destination, removeAt(index)) }
         onCommitAndSelect(changed(layers), tool.copy(stickerId = active.id))
     }
@@ -87,12 +86,16 @@ internal fun RegularStickerDeck(
                 y = (active.y + .045f).coerceAtMost(1f))
             onCommitAndSelect(changed(stickers + copy), tool.copy(stickerId = copy.id))
         } }
-        item { DockChip("Move sticker down", false, enabled && index > 0) { reorder(-1) } }
-        item { DockChip("Move sticker up", false, enabled && index < stickers.lastIndex) { reorder(1) } }
+        item { DockChip("Move sticker down", false, enabled && index > 0) { reorder(index - 1) } }
+        item { DockChip("Move sticker up", false, enabled && index < stickers.lastIndex) { reorder(index + 1) } }
         item { DockChip("Delete sticker", false, enabled) {
             val layers = stickers.filterNot { it.id == active.id }
             val next = layers.getOrNull(index.coerceAtMost(layers.lastIndex))
             onCommitAndSelect(changed(layers), tool.copy(stickerId = next?.id))
+        } }
+        item { DockChip("Send sticker to back", false, enabled && index > 0) { reorder(0) } }
+        item { DockChip("Bring sticker to front", false, enabled && index < stickers.lastIndex) {
+            reorder(stickers.lastIndex)
         } }
     }
     androidx.compose.runtime.key(rotation) {
