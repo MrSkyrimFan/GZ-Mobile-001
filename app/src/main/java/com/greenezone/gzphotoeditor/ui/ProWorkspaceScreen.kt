@@ -4493,6 +4493,68 @@ internal fun ProWorkspaceScreenContent(
         requestDeparture(ProDestination.OpenProject(name))
     }
 
+    fun changeSaveName(name: String) {
+        if (!busy && (retrySave == null || retrySave?.intent is ProjectSaveIntent.Create)) {
+            draftName = name
+            retrySave = null
+            saveError = null
+        }
+    }
+
+    fun submitSaveName() {
+        val request = retrySave ?: ProSaveRequest(draftName, document, workspaceSnapshot(),
+            pendingDeparture?.token ?: operationToken(), ProjectSaveIntent.Create(draftName))
+        saveProject(request)
+    }
+
+    fun prepareSavedProjectDelete(name: String) {
+        if (busy || !showProjects || pendingSavedDelete != null) return
+        busy = true
+        openError = null
+        scope.launch {
+            try {
+                val target = withContext(Dispatchers.IO) {
+                    ProStore.deletionTarget(context, name)
+                }
+                if (showProjects) {
+                    pendingSavedDelete = target
+                    if (target == null) {
+                        openError = "Saved project changed or could not be checked for deletion."
+                    }
+                }
+            } finally { busy = false }
+        }
+    }
+
+    fun confirmSavedProjectDelete(ref: NamedProjectRef) {
+        if (busy || pendingSavedDelete != ref) return
+        busy = true
+        scope.launch {
+            try {
+                val deleted = withContext(Dispatchers.IO) {
+                    ProStore.deleteNamed(context, ref)
+                }
+                if (deleted) {
+                    val matching = (history.undo + history.redo).filter {
+                        it.saveTarget.savedRef?.id == ref.id
+                    }.map { it.saveTarget.workId }.toSet() +
+                        listOfNotNull(saveTarget.workId.takeIf { saveTarget.savedRef?.id == ref.id })
+                    baselines = baselines.mapValues { (work, baseline) ->
+                        if (work in matching) ProWorkBaseline(baseline.cleanDocument) else baseline
+                    }
+                    if (saveTarget.savedRef?.id == ref.id) {
+                        saveTarget = saveTarget.copy(name = null, savedRef = null)
+                    }
+                    history = history.forgetSavedProject(ref.id)
+                }
+                savedNames = withContext(Dispatchers.IO) { ProStore.names(context) }
+                pendingSavedDelete = null
+                if (deleted) notice = "Saved Pro project deleted."
+                else openError = "Saved project changed or could not be deleted."
+            } finally { busy = false }
+        }
+    }
+
     fun resolved(request: ProDepartureRequest): Pair<ProDocument, ProWorkspaceSession> =
         if (request.discard) request.session.discarded(request.document)
         else request.document to request.session
@@ -9631,27 +9693,17 @@ internal fun ProWorkspaceScreenContent(
             format = review.format
         )
     }
-    val recoverable = pendingExport
-    if (showExportRecovery && recoverable != null && !busy && !exporting) RecoverableExportDialog(
-        request = recoverable,
-        onRetry = { resolveExportRecovery(retry = true) },
-        onDiscard = { resolveExportRecovery(retry = false) },
-        onDismiss = { showExportRecovery = false },
-        unavailable = exportRecoveryUnavailable,
-        failure = exportFailure
-    )
-    if (showExport) ExportDialog(
-        settings = exportSettings, onSettings = { exportSettings = it },
-        onSave = ::startExport, onDismiss = { showExport = false },
-        originalOutput = if (document.linkedFinishes.isNotEmpty()) {
-            exportOutputSize?.let { "${it.width} × ${it.height} pixels with linked edits" }
-                ?: "Output dimensions will follow the linked edits."
-        } else if (safeExportSize == intendedExportSize) {
-            "${safeExportSize.width} × ${safeExportSize.height} pixels"
-        } else {
-            "${safeExportSize.width} × ${safeExportSize.height} pixels on this device. " +
-                "Project canvas: ${intendedExportSize.width} × ${intendedExportSize.height} pixels."
-        }
+    ProRasterExportDialogs(
+        state = projectDialogs,
+        document = document,
+        linkedOutputSize = exportOutputSize,
+        safeExportSize = safeExportSize,
+        intendedExportSize = intendedExportSize,
+        onRecover = ::resolveExportRecovery,
+        onDismissRecovery = { showExportRecovery = false },
+        onSettings = { exportSettings = it },
+        onSave = ::startExport,
+        onDismissExport = { showExport = false }
     )
     canvasSizeEdit?.let { edit ->
         val blank = ProMath.sizedBlankCanvas(edit.document)
@@ -9718,106 +9770,21 @@ internal fun ProWorkspaceScreenContent(
             discardLabel = if (emptySetup) "Discard setup" else "Discard"
         )
     }
-    if (showSave && pendingReplace == null) SaveNameDialog(
-        title = "Save Pro project",
-        description = when {
-            busy -> "Saving project…"
-            saveError != null -> saveError.orEmpty()
-            else -> "Preserves individual layers, order, adjustments and local image references."
-        },
-        name = draftName,
-        onName = {
-            if (!busy && (retrySave == null || retrySave?.intent is ProjectSaveIntent.Create)) {
-                draftName = it
-                retrySave = null
-                saveError = null
-            }
-        },
-        onSave = {
-            val request = retrySave ?: ProSaveRequest(draftName, document, workspaceSnapshot(),
-                pendingDeparture?.token ?: operationToken(), ProjectSaveIntent.Create(draftName))
-            saveProject(request)
-        },
-        onDismiss = ::cancelSave
-    )
-    pendingReplace?.let { request ->
-        AlertDialog(
-            onDismissRequest = ::cancelSave,
-            title = { Text("Replace saved Pro project?") },
-            text = { Text("Replace “${request.name}” with the current Pro work?") },
-            confirmButton = {
-                TextButton(onClick = { saveProject(request) }, enabled = !busy) {
-                    Text("Replace project", color = EditorMint)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = ::cancelSave, enabled = !busy) { Text("Cancel") }
-            }
-        )
-    }
-    if (showProjects && pendingSavedDelete == null) ProSavedProjectShelfDialog(
-        savedNames = savedNames,
+    ProSavedProjectDialogs(
+        state = projectDialogs,
         workingDrafts = workingDrafts,
-        busy = busy,
-        error = openError,
+        onName = ::changeSaveName,
+        onSave = ::submitSaveName,
+        onReplace = ::saveProject,
+        onCancelSave = ::cancelSave,
         onNamedOpen = ::openProject,
         onDraftOpen = ::openWorkingDraft,
-        onPrepareDelete = prepareDelete@{ name ->
-            if (busy || !showProjects || pendingSavedDelete != null) return@prepareDelete
-            busy = true
-            openError = null
-            scope.launch {
-                try {
-                    val target = withContext(Dispatchers.IO) {
-                        ProStore.deletionTarget(context, name)
-                    }
-                    if (showProjects) {
-                        pendingSavedDelete = target
-                        if (target == null) {
-                            openError = "Saved project changed or could not be checked for deletion."
-                        }
-                    }
-                } finally { busy = false }
-            }
-        },
-        onDismiss = { if (!busy) showProjects = false },
-        onClose = { showProjects = false }
+        onPrepareDelete = ::prepareSavedProjectDelete,
+        onDismissShelf = { if (!busy) showProjects = false },
+        onCloseShelf = { showProjects = false },
+        onConfirmDelete = ::confirmSavedProjectDelete,
+        onDismissDelete = { if (!busy) pendingSavedDelete = null }
     )
-    pendingSavedDelete?.let { ref ->
-        ProNamedProjectDeleteDialog(
-            name = ref.name,
-            busy = busy,
-            onConfirm = confirmSavedDelete@{
-                if (busy || pendingSavedDelete != ref) return@confirmSavedDelete
-                busy = true
-                scope.launch {
-                    try {
-                        val deleted = withContext(Dispatchers.IO) {
-                            ProStore.deleteNamed(context, ref)
-                        }
-                        if (deleted) {
-                            val matching = (history.undo + history.redo).filter {
-                                it.saveTarget.savedRef?.id == ref.id
-                            }.map { it.saveTarget.workId }.toSet() +
-                                listOfNotNull(saveTarget.workId.takeIf { saveTarget.savedRef?.id == ref.id })
-                            baselines = baselines.mapValues { (work, baseline) ->
-                                if (work in matching) ProWorkBaseline(baseline.cleanDocument) else baseline
-                            }
-                            if (saveTarget.savedRef?.id == ref.id) {
-                                saveTarget = saveTarget.copy(name = null, savedRef = null)
-                            }
-                            history = history.forgetSavedProject(ref.id)
-                        }
-                        savedNames = withContext(Dispatchers.IO) { ProStore.names(context) }
-                        pendingSavedDelete = null
-                        if (deleted) notice = "Saved Pro project deleted."
-                        else openError = "Saved project changed or could not be deleted."
-                    } finally { busy = false }
-                }
-            },
-            onDismiss = { if (!busy) pendingSavedDelete = null }
-        )
-    }
     if (confirmDelete) WorkspaceDeleteDialog(
         message = "Delete this Pro composition and its working history?",
         onConfirm = ::deleteCurrentWork,
@@ -9841,6 +9808,114 @@ internal fun ProWorkspaceScreenContent(
         )
     }
     if (showHelp) ProHelpDialog(onDismiss = { showHelp = false })
+}
+
+@Composable
+private fun ProRasterExportDialogs(
+    state: ProProjectDialogState,
+    document: ProDocument,
+    linkedOutputSize: ProPixelSize?,
+    safeExportSize: ProPixelSize,
+    intendedExportSize: ProPixelSize,
+    onRecover: (Boolean) -> Unit,
+    onDismissRecovery: () -> Unit,
+    onSettings: (ExportSettings) -> Unit,
+    onSave: () -> Unit,
+    onDismissExport: () -> Unit
+) {
+    val recoverable = state.pendingExport.value
+    if (state.showExportRecovery.value && recoverable != null && !state.busy.value && !state.exporting.value) {
+        RecoverableExportDialog(
+            request = recoverable,
+            onRetry = { onRecover(true) },
+            onDiscard = { onRecover(false) },
+            onDismiss = onDismissRecovery,
+            unavailable = state.exportRecoveryUnavailable.value,
+            failure = state.exportFailure.value
+        )
+    }
+    if (state.showExport.value) ExportDialog(
+        settings = state.exportSettings.value,
+        onSettings = onSettings,
+        onSave = onSave,
+        onDismiss = onDismissExport,
+        originalOutput = if (document.linkedFinishes.isNotEmpty()) {
+            linkedOutputSize?.let { "${it.width} × ${it.height} pixels with linked edits" }
+                ?: "Output dimensions will follow the linked edits."
+        } else if (safeExportSize == intendedExportSize) {
+            "${safeExportSize.width} × ${safeExportSize.height} pixels"
+        } else {
+            "${safeExportSize.width} × ${safeExportSize.height} pixels on this device. " +
+                "Project canvas: ${intendedExportSize.width} × ${intendedExportSize.height} pixels."
+        }
+    )
+}
+
+@Composable
+private fun ProSavedProjectDialogs(
+    state: ProProjectDialogState,
+    workingDrafts: List<Pair<String, String>>,
+    onName: (String) -> Unit,
+    onSave: () -> Unit,
+    onReplace: (ProSaveRequest) -> Unit,
+    onCancelSave: () -> Unit,
+    onNamedOpen: (String) -> Unit,
+    onDraftOpen: (String) -> Unit,
+    onPrepareDelete: (String) -> Unit,
+    onDismissShelf: () -> Unit,
+    onCloseShelf: () -> Unit,
+    onConfirmDelete: (NamedProjectRef) -> Unit,
+    onDismissDelete: () -> Unit
+) {
+    val pendingReplace = state.pendingReplace.value
+    val pendingDelete = state.pendingSavedDelete.value
+    val busy = state.busy.value
+    if (state.showSave.value && pendingReplace == null) SaveNameDialog(
+        title = "Save Pro project",
+        description = when {
+            busy -> "Saving project…"
+            state.saveError.value != null -> state.saveError.value.orEmpty()
+            else -> "Preserves individual layers, order, adjustments and local image references."
+        },
+        name = state.draftName.value,
+        onName = onName,
+        onSave = onSave,
+        onDismiss = onCancelSave
+    )
+    pendingReplace?.let { request ->
+        AlertDialog(
+            onDismissRequest = onCancelSave,
+            title = { Text("Replace saved Pro project?") },
+            text = { Text("Replace “${request.name}” with the current Pro work?") },
+            confirmButton = {
+                TextButton(onClick = { onReplace(request) }, enabled = !busy) {
+                    Text("Replace project", color = EditorMint)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onCancelSave, enabled = !busy) { Text("Cancel") }
+            }
+        )
+    }
+    if (state.showProjects.value && pendingDelete == null) ProSavedProjectShelfDialog(
+        savedNames = state.savedNames.value,
+        workingDrafts = workingDrafts,
+        busy = busy,
+        error = state.openError.value,
+        onNamedOpen = onNamedOpen,
+        onDraftOpen = onDraftOpen,
+        onPrepareDelete = onPrepareDelete,
+        onDismiss = onDismissShelf,
+        onClose = onCloseShelf
+    )
+    pendingDelete?.let { ref ->
+        ProNamedProjectDeleteDialog(
+            name = ref.name,
+            busy = busy,
+            onConfirm = { onConfirmDelete(ref) },
+            onDismiss = onDismissDelete
+        )
+    }
 }
 
 // A separate composable keeps the editor's tool content out of the main Compose method.
