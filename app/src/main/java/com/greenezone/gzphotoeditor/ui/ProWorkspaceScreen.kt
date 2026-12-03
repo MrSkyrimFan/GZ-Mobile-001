@@ -3839,7 +3839,11 @@ internal fun ProWorkspaceScreenContent(
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
-        val opacityCapture = group?.let { ProEffectActions.captureGroupOpacity(document, it.id) }
+        val opacityCapture = when {
+            group != null -> ProEffectActions.captureGroupOpacity(document, group.id)
+            hierarchy == null -> ProEffectActions.capturePhotoOpacity(document, ids.single())
+            else -> null
+        }
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
         val initial = ProEffectActionDialogModel(
             capture = capture, opacityCapture = opacityCapture, targetNames = names, groupTarget = groupTargets
@@ -3878,7 +3882,7 @@ internal fun ProWorkspaceScreenContent(
                 val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
                 if (dialog.saveDraft != null || dialog.removal != null) return
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
-                val mode = if (action?.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                val mode = if (action?.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                 update(dialog.copy(selection = entry.id, error = null, mode = mode, preflight = action?.let {
                     ProEffectActions.preflight(target.document, target.ids, it, mode)
                 }))
@@ -3907,7 +3911,7 @@ internal fun ProWorkspaceScreenContent(
                     val action = actionLibrary.save(draft.name, draft.pattern)
                     val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
                         .sortedBy { ProEffectAction.nameKey(it.name) }
-                    val mode = if (action.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                    val mode = if (action.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                     dialog.copy(entries = entries, selection = action.id, saveDraft = null, error = null, mode = mode,
                         preflight = ProEffectActions.preflight(target.document, target.ids, action, mode))
                 }

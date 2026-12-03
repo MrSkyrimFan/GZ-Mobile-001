@@ -63,7 +63,7 @@ class AndroidProEffectActionRouteTest {
             val darkUri = source(owned, Color.rgb(17, 17, 17))
             val originals = mapOf(donorUri to bytes(donorUri), midUri to bytes(midUri), darkUri to bytes(darkUri))
             val artboard = ProPixelSize(64, 64)
-            val donor = image(1, "Donor photo", donorUri, .5f, .8f)
+            val donor = image(1, "Donor photo", donorUri, .5f, .8f).copy(opacity = .5f)
             val invert = ProEffectInstance(id(11), ProPixelEffect.INVERT)
             val threshold = ProEffectInstance(id(12), ProPixelEffect.THRESHOLD, .75f)
             val donorDoc = ProDocument(listOf(donor.copy(effectStack = ProEffectStack(requireNotNull(donor.effectOwner()),
@@ -105,6 +105,32 @@ class AndroidProEffectActionRouteTest {
             assertFalse(savedBytes.contains(invert.id))
             assertFalse(savedBytes.contains(threshold.id))
             assertArrayEquals(opaqueBytes, opaque.readBytes())
+            assertEquals(donorDoc, rule.runOnIdle { work.document.value })
+            tag("pro-photo-opacity-action-save-open")
+            waitText("Save photo opacity action")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Half photo opacity")
+            touch("Save action")
+            waitText("This photo already uses this opacity.")
+            val opacityAction = library.read().filterIsInstance<ProActionLibraryEntry.Available>()
+                .single { it.action.name == "Half photo opacity" }.action
+            assertEquals(ProPhotoOpacityActionPattern(.5f), opacityAction.pattern)
+            val largeArtboard = ProPixelSize(2_304, 2_304)
+            val clipped = destination.copy(
+                canvasSize = largeArtboard,
+                layers = listOf(mid, dark.copy(opacity = 0f)),
+                layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3), clippingBase = id(2))))
+            )
+            assertTrue(ProMath.valid(clipped))
+            assertTrue(ProRaster.supportsGroupComposition(clipped, largeArtboard))
+            assertEquals(ProActionPreflight.Declined("The resulting photo opacity exceeds the group rendering budget."),
+                ProEffectActions.preflight(clipped, setOf(id(3)), opacityAction))
+            assertEquals(0f, clipped.layers.last().opacity, 0f)
+            val opacityWire = File(unknownDirectory, opacityAction.id + ".json").readText(Charsets.UTF_8)
+            assertEquals("""{"version":5,"id":"${opacityAction.id}","name":"Half photo opacity","steps":[{"type":"setPhotoOpacity","opacityBits":1056964608}]}""",
+                opacityWire)
+            assertTrue(runCatching {
+                ProActionCodec.decode(JSONObject(opacityWire).put("version", 4), opacityAction.id)
+            }.isFailure)
             assertEquals(donorDoc, rule.runOnIdle { work.document.value })
             touch("Close")
 
@@ -149,6 +175,44 @@ class AndroidProEffectActionRouteTest {
             touch("Close")
             assertEquals(redoHistory, rule.runOnIdle { work.session.value.history })
             assertEquals(result.first, rule.runOnIdle { work.document.value })
+
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${opacityAction.id}")
+            waitText("Set opacity on 2 of 2 selected photos.")
+            waitText("Midtones · 100% → 50%")
+            waitText("Shadows · 100% → 50%")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val lowered = result.first.copy(layers = result.first.layers.mapIndexed { index, layer ->
+                if (index < 2) layer.copy(opacity = .5f) else layer
+            })
+            val opacityHistory = rule.runOnIdle { work.session.value.history }
+            assertEquals(lowered, rule.runOnIdle { work.document.value })
+            assertEquals(redoHistory.undo.size + 1, opacityHistory.undo.size)
+            assertEquals(result.first, opacityHistory.undo.last().document)
+            val expected = listOf(Color.argb(128, 0, 0, 0), Color.argb(128, 255, 255, 255), Color.BLUE)
+            assertEquals(expected, samples(storage, lowered))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == result.first }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == lowered }
+            val projectName = "Replayed photo opacity"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == projectName }
+            val savedTarget = rule.runOnIdle { work.session.value.saveTarget }
+            assertEquals(lowered, ProStore.loadNamed(storage, projectName)?.content?.document)
+            option("Open project…")
+            touch(projectName, scroll = true)
+            rule.waitUntil(15_000) {
+                val target = work.session.value.saveTarget
+                target.savedRef == savedTarget.savedRef && target.workId != savedTarget.workId
+            }
+            val reopened = rule.runOnIdle { work.document.value }
+            assertEquals(lowered, reopened)
+            assertEquals(expected, samples(storage, reopened))
             assertArrayEquals(opaqueBytes, opaque.readBytes())
             originals.forEach { (uri, source) -> assertArrayEquals(source, bytes(uri)) }
         } finally {

@@ -117,6 +117,7 @@ internal object ProActionCodec {
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
         val version = when (pattern) {
+            is ProPhotoOpacityActionPattern -> 5
             is ProGroupOpacityActionPattern -> 4
             is ProEffectActionPattern -> when {
                 pattern.scope == ProEffectScope.GROUP_OUTPUT -> 3
@@ -125,6 +126,8 @@ internal object ProActionCodec {
             }
         }
         val step = when (pattern) {
+            is ProPhotoOpacityActionPattern -> JSONObject().put("type", "setPhotoOpacity")
+                .put("opacityBits", pattern.opacity.toRawBits())
             is ProGroupOpacityActionPattern -> JSONObject().put("type", "setIsolatedGroupOpacity")
                 .put("opacityBits", pattern.opacity.toRawBits())
             is ProEffectActionPattern -> JSONObject().put("type", "replaceOrderedEffects")
@@ -147,7 +150,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..4) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..5) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -155,13 +158,15 @@ internal object ProActionCodec {
         val steps = record.getJSONArray("steps")
         if (steps.length() != 1) throw UnsupportedProAction("This saved action contains an unsupported step sequence.")
         val step = steps.getJSONObject(0)
-        if (version == 4) {
-            if (step.opt("type") != "setIsolatedGroupOpacity") {
+        if (version == 4 || version == 5) {
+            val expectedType = if (version == 4) "setIsolatedGroupOpacity" else "setPhotoOpacity"
+            if (step.opt("type") != expectedType) {
                 throw UnsupportedProAction("This saved action contains an unsupported step.")
             }
             step.exactFields("type", "opacityBits")
-            return ProEffectAction(id, name,
-                ProGroupOpacityActionPattern(Float.fromBits(step.exactInt("opacityBits"))))
+            val opacity = Float.fromBits(step.exactInt("opacityBits"))
+            val pattern = if (version == 4) ProGroupOpacityActionPattern(opacity) else ProPhotoOpacityActionPattern(opacity)
+            return ProEffectAction(id, name, pattern)
         }
         if (step.opt("type") != "replaceOrderedEffects") {
             throw UnsupportedProAction("This saved action contains an unsupported step.")
