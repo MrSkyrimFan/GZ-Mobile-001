@@ -170,7 +170,8 @@ class PrecisionPng16Test {
         val picked = RegularPrecisionSource.openForPicker(tagged.inputStream())
             as RegularPrecisionSource.OpenResult.Opened
         assertEquals(managed.identity, picked.source.identity)
-        assertEquals(managed.frame.info, picked.source.frame.info)
+        val pickedPng = picked.source as RegularPrecisionSource
+        assertEquals(managed.frame.info, pickedPng.frame.info)
 
         fun candidate(vararg chunks: Chunk): ByteArray = assemble(listOf(basic) + chunks + end)
         val invalid = mapOf(
