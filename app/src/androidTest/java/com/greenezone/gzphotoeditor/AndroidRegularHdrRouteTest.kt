@@ -15,6 +15,8 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
@@ -737,6 +739,147 @@ class AndroidRegularHdrRouteTest {
                 })
                 assertArrayEquals(originalBytes, workspace.read(original))
                 assertArrayEquals(hlgBytes, workspace.read(hlg))
+            }
+        }
+    }
+
+    @Test fun toneMappedDisplayP3PngRetainsStraightAlphaAndColdRetryFromTheNamedHdrSource() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val provider = File(context.filesDir, "regular-focus-v1")
+        check(provider.mkdirs() || provider.isDirectory)
+        val directory = Files.createTempDirectory(provider.toPath(), "pq-sdr-p3-").toFile()
+        Closeable { check(directory.deleteRecursively()) }.use {
+            fun document(name: String, bytes: ByteArray): Uri {
+                val file = File(directory, name).apply { check(createNewFile()) }
+                val uri = FileProvider.getUriForFile(context, context.packageName + ".focusstack", file)
+                requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                return uri
+            }
+
+            // Independently packed Rec.2020 PQ RGBA16. Two identical warm pixels have
+            // distinct coverage, including zero, followed by an opaque neutral patch.
+            val originalBytes = Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAYAAADN5LpZAAAABGNJQ1AJEAABTSMj/gAAAD1JREFUeAEBMgDN/wCD+EldNdJaTYP4" +
+                    "SV010gAAlKeUp5Sn//8Ag/hJXTXSWk2D+EldNdIAAJSnlKeUp///YAgZTaJ8BQUAAAAASUVORK5CYII="
+            )
+            val original = document("original-pq.png", originalBytes)
+            val alias = escapedFileProviderAlias(context.contentResolver, original)
+            val sentinel = byteArrayOf(8, 18, 28, 38)
+            val destination = document("sdr-p3.png", sentinel)
+            val project = "HDR PQ for Display P3 SDR"
+            val identity = RegularPrecisionSource.Identity(sha(originalBytes), originalBytes.size.toLong(), 3, 2)
+            RegularDngWorkspace(context).use { workspace ->
+                val journal = PendingExportJournal(workspace.storage.filesDir)
+                lateinit var saved: NativeRegularState
+                lateinit var frozen: String
+                fun assertPending(owner: NativeRegularState) =
+                    requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
+                        val request = requireNotNull(PhotoExportRequest.decode(record))
+                        assertEquals(record.recipe, request.encode())
+                        assertTrue(record.recipe.contains("pq-png16-to-reinhard-sdr-display-p3-png16-v1"))
+                        assertEquals(owner.ownerId, record.nativeOwnerId)
+                        assertEquals(identity, request.precision)
+                        assertEquals(original, request.source)
+                        assertEquals(RegularPrecisionFormat.REC2020_PQ_PNG16, request.precisionFormat)
+                        assertEquals(owner.document, request.edits)
+                        assertEquals(RegularHdrWhitePoint.FOUR, request.hdrWhitePoint)
+                        assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, request.hdrSdrColorSpace)
+                    }
+
+                workspace.withEditor(compose) { editor ->
+                    editor.openHdrPq(original)
+                    val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 }
+                    assertEquals(identity, opened.precision)
+                    assertEquals(original, opened.uri)
+                    editor.waitText("HDR PQ source · SDR preview")
+                    editor.saveProject(project, scrollToCommand = true)
+                    saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef != null }
+
+                    openToneDialog(editor)
+                    editor.waitText("SDR proof · 4× white")
+                    val export = compose.onNodeWithTag("regular-hdr-sdr-export").assertIsEnabled()
+                    val staleSrgbExport = requireNotNull(export.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    val p3 = compose.onNodeWithTag("regular-hdr-sdr-profile-displayP3").performScrollTo().assertIsDisplayed()
+                    val selectP3 = requireNotNull(p3.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    compose.runOnIdle {
+                        selectP3()
+                        staleSrgbExport()
+                    }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    editor.waitText("SDR proof · 4× white · sRGB projection of Display P3")
+                    p3.assertIsSelected()
+                    compose.onNodeWithTag("regular-hdr-sdr-proof").performScrollTo().assertIsDisplayed()
+                    val dismissedP3Export = requireNotNull(
+                        export.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                    )
+                    val cancel = requireNotNull(compose.onNodeWithText("Cancel", substring = false)
+                        .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    compose.runOnIdle {
+                        cancel()
+                        dismissedP3Export()
+                    }
+                    compose.onNodeWithTag("regular-hdr-sdr-proof").assertDoesNotExist()
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    assertArrayEquals(originalBytes, workspace.read(original))
+                    assertArrayEquals(sentinel, workspace.read(destination))
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+
+                    openToneDialog(editor)
+                    p3.performScrollTo().assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("SDR proof · 4× white · sRGB projection of Display P3")
+                    p3.assertIsSelected()
+                    editor.expectHdrSdrPngDestination()
+                    export.assertIsEnabled().performTouchInput { click(center) }
+                    assertNotEquals(original, alias)
+                    assertArrayEquals(originalBytes, workspace.read(alias))
+                    editor.deliverPngExport(alias) {
+                        frozen = assertPending(saved).recipe
+                    }
+                    editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                    assertEquals(PendingExportPhase.RETRY, assertPending(saved).phase)
+                    assertArrayEquals(originalBytes, workspace.read(original))
+                    assertArrayEquals(sentinel, workspace.read(destination))
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                }
+
+                workspace.withEditor(compose) { editor ->
+                    editor.waitText("Resume export")
+                    assertEquals(frozen, assertPending(saved).recipe)
+                    editor.expectHdrSdrPngDestination()
+                    compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
+                    editor.deliverPngExport(destination) {
+                        assertEquals(frozen, assertPending(saved).recipe)
+                        assertArrayEquals(sentinel, workspace.read(destination))
+                    }
+                    editor.waitText("Saved 3 × 2 · Tone-mapped SDR · 16-bit PNG · Display P3", substring = true)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                    val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                    assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436", sha(profile))
+                    val samples = independentlyReadProfilePng16(workspace.read(destination), profile)
+                    // PQ EOTF, Rec.2020-to-P3 matrix, P3 D65 Y and Reinhard gain at 4× white.
+                    val rgb = listOf(intArrayOf(52_489, 5_948, 7_707), intArrayOf(52_489, 5_948, 7_707),
+                        intArrayOf(49_516, 49_516, 49_516))
+                    val alpha = intArrayOf(23_117, 0, 65_535)
+                    repeat(2) { y ->
+                        for (x in rgb.indices) {
+                            val offset = y * 12 + x * 4
+                            for (channel in 0..2) {
+                                assertEquals(rgb[x][channel].toDouble(), samples[offset + channel].toDouble(), 1.0)
+                            }
+                            assertEquals(alpha[x], samples[offset + 3])
+                        }
+                    }
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                    editor.openProject(project, restoredPhoto = true)
+                    val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
+                    assertEquals(identity, reopened.precision)
+                    assertEquals(original, reopened.uri)
+                    assertEquals(saved.document, reopened.document)
+                    assertEquals(saved.history, reopened.history)
+                }
+                assertArrayEquals(originalBytes, workspace.read(original))
+                assertArrayEquals(originalBytes, workspace.read(alias))
             }
         }
     }

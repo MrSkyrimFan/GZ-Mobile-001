@@ -12,10 +12,17 @@ internal enum class RegularHdrWhitePoint(val multiplier: Int) {
     }
 }
 
-/** Reinhard et al. (2002), global white-point curve, with a neutral-axis gamut fit in linear sRGB. */
-internal class RegularHdrToneMap(whitePoint: RegularHdrWhitePoint, exposureEv: Float) {
+/** Reinhard et al. (2002), global white-point curve and neutral-axis gamut fit in the SDR output space. */
+internal class RegularHdrToneMap(
+    whitePoint: RegularHdrWhitePoint, exposureEv: Float,
+    colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+) {
     private val inverseWhiteSquare = 1.0 / (whitePoint.multiplier * whitePoint.multiplier)
     private val exposure = 2.0.pow(exposureEv.toDouble())
+    // The Y row of the linear sRGB and Display P3 matrices at D65.
+    private val greenY = if (colorSpace == PrecisionTiff16.ColorSpace.SRGB) .71516867876775593 else 247089.0 / 357200
+    private val blueY = if (colorSpace == PrecisionTiff16.ColorSpace.SRGB) .072192315360733715 else 198249.0 / 2500400
+    private val redY = if (colorSpace == PrecisionTiff16.ColorSpace.SRGB) .21263900587151036 else 1.0 - greenY - blueY
 
     init {
         require(exposureEv.isFinite() && exposureEv in -2f..2f)
@@ -30,7 +37,7 @@ internal class RegularHdrToneMap(whitePoint: RegularHdrWhitePoint, exposureEv: F
             val red = nonNegative(row[i])
             val green = nonNegative(row[i + 1])
             val blue = nonNegative(row[i + 2])
-            val luminance = .21263900587151036 * red + .71516867876775593 * green + .072192315360733715 * blue
+            val luminance = redY * red + greenY * green + blueY * blue
             if (luminance == 0.0) {
                 row[i] = 0f
                 row[i + 1] = 0f
