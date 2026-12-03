@@ -46,6 +46,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 import java.security.MessageDigest
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProPaintedEffectMaskGestureTest {
@@ -930,8 +931,22 @@ class AndroidProPaintedEffectMaskGestureTest {
             val fixedMask = grownMask.copy(refinedRange = requireNotNull(grownMask.refinedRange).copy(
                 fixedAttachment = ProPaintedMaskAttachment(1f, ProMaskArtboardPose(.625f, .5f, 1f, 0f))
             ))
-            fun openBasePosition(setX: Boolean = true) {
-                tag("$position-open")
+            fun openBasePosition(setX: Boolean = true, verifyReach: Boolean = false) {
+                val button = rule.onNodeWithTag("$position-open").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled()
+                if (verifyReach) {
+                    val node = button.fetchSemanticsNode()
+                    val bounds = node.boundsInRoot
+                    val origin = node.positionInRoot
+                    val size = node.size
+                    val deck = rule.onNodeWithTag("pro-active-deck").fetchSemanticsNode().boundsInRoot
+                    val full = abs(bounds.left - origin.x) <= 1f && abs(bounds.top - origin.y) <= 1f &&
+                        abs(bounds.width - size.width) <= 1f && abs(bounds.height - size.height) <= 1f &&
+                        bounds.left >= deck.left - 1f && bounds.top >= deck.top - 1f &&
+                        bounds.right <= deck.right + 1f && bounds.bottom <= deck.bottom + 1f
+                    assertTrue("Position button is clipped after scroll. button=$bounds deck=$deck", full)
+                }
+                button.performTouchInput { click(center) }
                 waitText("Position filter mask base")
                 if (setX) {
                     rule.onNodeWithTag("$position-x").assertIsDisplayed().performTextReplacement("62.5")
@@ -941,7 +956,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             openStack()
             openSelectedFilter()
             val beforePosition = snapshot(work)
-            openBasePosition()
+            openBasePosition(verifyReach = true)
             val stalePositionApply = requireNotNull(rule.onNodeWithTag("$position-apply").assertIsEnabled()
                 .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
