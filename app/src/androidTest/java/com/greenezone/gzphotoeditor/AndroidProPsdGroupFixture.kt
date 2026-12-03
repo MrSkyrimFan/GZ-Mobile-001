@@ -205,7 +205,9 @@ internal object AndroidProPsdGroupFixture {
     fun rawSectionTypes(bytes: ByteArray): List<Int> = rawLayerHeaders(bytes).map { it.sectionType }
 
     /** Inspect the encoded layer headers without calling the production PSD reader. */
-    fun rawLayerHeaders(bytes: ByteArray, includeFolderSamples: Boolean = false): List<LayerHeader> {
+    fun rawLayerHeaders(
+        bytes: ByteArray, includeFolderSamples: Boolean = false, includeRasterSamples: Boolean = false
+    ): List<LayerHeader> {
         val data = ByteBuffer.wrap(bytes)
         fun skip(count: Int) { data.position(data.position() + count) }
         fun code() = ByteArray(4).also { data.get(it) }.toString(Charsets.US_ASCII)
@@ -263,11 +265,13 @@ internal object AndroidProPsdGroupFixture {
                 hasNativeId, recordBlend = recordBlend, sectionBlend = sectionBlend) to channels
         }
         return inspected.map { (header, channels) ->
-            if (!includeFolderSamples) header
+            if (!includeFolderSamples && !includeRasterSamples) header
             else {
                 var samples: List<Int>? = null
+                val inspect = (includeFolderSamples && header.sectionType in 1..2) ||
+                    (includeRasterSamples && header.sectionType == 0)
                 for ((channel, length) in channels) {
-                    if (channel == -2 && header.sectionType in 1..2) {
+                    if (channel == -2 && inspect) {
                         check(data.short.toInt() == 0)
                         samples = List(length - 2) { data.get().toInt() and 255 }
                     } else skip(length)

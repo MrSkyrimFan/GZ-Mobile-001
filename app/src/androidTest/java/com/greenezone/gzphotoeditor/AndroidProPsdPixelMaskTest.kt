@@ -68,15 +68,29 @@ class AndroidProPsdPixelMaskTest {
             assertEquals(project.layers, reread.layers)
             assertEquals(project.composite, reread.composite)
         }
+        for (outside in listOf(0, 255)) {
+            val partial = ProPsdCodec.read(ByteArrayInputStream(externalSubrectangle(outside = outside)))
+            val layer = partial.layers.single()
+            val mask = requireNotNull(layer.userMask)
+            assertEquals(planeSize, mask.plane.size)
+            assertEquals(outside, mask.plane.outside)
+            assertArrayEquals(expectedExpandedMask(outside), mask.plane.copySamples())
+            assertTrue(partial.notes.any { it.layerId == layer.id && it.detail.contains("full layer bounds") })
+            val exported = ByteArrayOutputStream().also { ProPsdCodec.write(partial, it) }.toByteArray()
+            val raw = AndroidProPsdGroupFixture.rawLayerHeaders(exported, includeRasterSamples = true).single()
+            assertEquals(listOf(8, 8, 24, 24, outside, 0), raw.maskHeader)
+            assertEquals(expectedExpandedMask(outside).map { it.toInt() and 255 }, raw.maskSamples)
+        }
         for (unsupported in listOf(external(flags = 1), external(flags = 4), external(flags = 16),
-            external(maskLeft = 9), external(maskChannel = -3), external(extraMaskBytes = 16))) {
+            external(maskLeft = 9), external(maskTop = 9), external(maskChannel = -3), external(extraMaskBytes = 16),
+            externalSubrectangle(flags = 1), externalSubrectangle(outside = 128))) {
             assertThrows(ProPsdRejected::class.java) { ProPsdCodec.read(ByteArrayInputStream(unsupported)) }
         }
     }
 
     @Test
     fun normalPsdPickerKeepsMaskEditableAndSeparateFromProtectedSourceThroughPngAndNamedReopen() {
-        val inputBytes = external(packedMask = true, flags = 2)
+        val inputBytes = externalSubrectangle(flags = 2)
         val originalPsd = ProPsdCodec.read(ByteArrayInputStream(inputBytes))
         val owned = mutableListOf<Uri>()
         val named = "PSD mask " + System.nanoTime().toString().takeLast(8)
@@ -89,7 +103,8 @@ class AndroidProPsdPixelMaskTest {
         try {
             val source = download("source.psd", ProPsdCodec.MIME, inputBytes).also(owned::add)
             val output = download("out.png", "image/png", byteArrayOf(11, 23, 37)).also(owned::add)
-            val picker = FixturePicker(source, output)
+            val layered = download("out.psd", ProPsdCodec.MIME, byteArrayOf(11, 23, 41)).also(owned::add)
+            val picker = FixturePicker(source, output, psdDestination = layered)
             rule.setContent {
                 if (mounted.value) key(generation.intValue) {
                     CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
@@ -104,6 +119,7 @@ class AndroidProPsdPixelMaskTest {
             option("Import PSD…")
             waitText("PSD import details")
             waitText("The separate PSD pixel mask remains editable", substring = true)
+            waitText("The pixel mask uses full layer bounds in native work and PSD export.", substring = true)
             tapText("Done")
             val imported = rule.runOnIdle { live.value }
             val layer = imported.layers.single()
@@ -115,7 +131,7 @@ class AndroidProPsdPixelMaskTest {
             assertFalse(initialMask.enabled)
             assertEquals(layer.layerId, initialMask.layerId)
             assertEquals(layer.nativePlacementId, initialMask.placementId)
-            assertArrayEquals(expectedMask(), plane.copySamples())
+            assertArrayEquals(expectedExpandedMask(), plane.copySamples())
             val frozen = read(uri)
             assertEquals(initialMask.source.sha256, NativeWorkFiles.digest(frozen))
             val rawLayer = ProPsdPng.decode(ProOraPngCodec.inspect(frozen, checkActive = {}), checkActive = {})
@@ -133,6 +149,10 @@ class AndroidProPsdPixelMaskTest {
             assertEquals(96, alpha(enabled, 16, 16))
             assertEquals(0, alpha(enabled, 9, 16))
             assertEquals(192, alpha(enabled, 21, 16))
+            assertEquals(192, alpha(enabled, 9, 9))
+            assertEquals(0, alpha(enabled, 9, 10))
+            assertEquals(0, alpha(enabled, 9, 21))
+            assertEquals(192, alpha(enabled, 9, 22))
 
             tapTag("pro-mask-target-mask")
             tapTag("pro-mask-brush-mode-reveal")
@@ -193,9 +213,32 @@ class AndroidProPsdPixelMaskTest {
             tapText(named, scroll = true)
             rule.waitUntil(15_000) { live.value == edited && session.value.saveTarget.savedRef == written.project }
             assertEquals(192, alpha(live.value, 16, 16))
+            option("Export PSD…")
+            waitText("Export PSD")
+            waitText("separate editable pixel mask", substring = true)
+            tapText("Choose destination…")
+            waitText("PSD document exported.", substring = true)
+            rule.waitUntil(15_000) { PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null }
+            val psd = read(layered)
+            val header = AndroidProPsdGroupFixture.rawLayerHeaders(psd, includeRasterSamples = true).single()
+            assertEquals(listOf(8, 8, 24, 24, 255, 0), header.maskHeader)
+            assertEquals(258, header.maskChannelSize)
+            val samples = requireNotNull(header.maskSamples)
+            assertEquals(255, samples[1 * 16 + 1])
+            assertEquals(0, samples[2 * 16 + 1])
+            assertEquals(255, samples[8 * 16 + 8])
+            assertEquals(0, samples[13 * 16 + 1])
+            assertEquals(255, samples[14 * 16 + 1])
+            assertEquals(192, Color.alpha(AndroidProPsdGroupFixture.rawCompositePixel(psd, 9, 9)))
+            assertEquals(0, Color.alpha(AndroidProPsdGroupFixture.rawCompositePixel(psd, 9, 10)))
+            assertEquals(192, Color.alpha(AndroidProPsdGroupFixture.rawCompositePixel(psd, 16, 16)))
+            val reimported = ProPsdCodec.read(ByteArrayInputStream(psd)).layers.single()
+            assertEquals(layer.layerId, reimported.nativeId)
+            assertEquals(rawLayer, reimported.pixels)
             assertArrayEquals(frozen, read(uri))
             assertArrayEquals(inputBytes, read(source))
             assertEquals(1, picker.imports)
+            assertEquals(1, picker.psdDestinations)
         } finally {
             if (composed) {
                 rule.runOnIdle { mounted.value = false }
@@ -501,11 +544,29 @@ class AndroidProPsdPixelMaskTest {
         }
     }
 
+    private fun expectedExpandedMask(outside: Int = 255): ByteArray = ByteArray(256) { index ->
+        val x = index % 16
+        val y = index / 16
+        when {
+            x !in 1..11 || y !in 2..13 -> outside.toByte()
+            x <= 3 -> 0
+            else -> 128.toByte()
+        }
+    }
+
+    private fun externalSubrectangle(flags: Int = 0, outside: Int = 255): ByteArray =
+        external(flags = flags, maskLeft = 9, maskTop = 10, maskWidth = 11, maskHeight = 12,
+            maskOutside = outside, maskCompression = 2)
+
     /** Independent literal section/channel fixture from the PSD file tables. */
     private fun external(
         packedMask: Boolean = false,
         flags: Int = 0,
         maskLeft: Int = 8,
+        maskTop: Int = 8,
+        maskWidth: Int = 16,
+        maskHeight: Int = 16,
+        maskOutside: Int = 255,
         maskChannel: Int = -2,
         extraMaskBytes: Int = 0,
         layerCompression: Int = 0,
@@ -514,7 +575,14 @@ class AndroidProPsdPixelMaskTest {
     ): ByteArray = data {
         fun sourceColor(x: Int, y: Int): Int =
             if (x == 0 && y == 0) 0x00070b0d else 0xc0d74710.toInt()
-        val maskSamples = expectedMask()
+        val fullMask = expectedMask()
+        val maskRight = maskLeft + maskWidth
+        val maskBottom = maskTop + maskHeight
+        val maskSamples = ByteArray(maskWidth * maskHeight) { index ->
+            val x = maskLeft + index % maskWidth - 8
+            val y = maskTop + index / maskWidth - 8
+            if (x in 0 until 16 && y in 0 until 16) fullMask[y * 16 + x] else maskOutside.toByte()
+        }
         val shifts = listOf(16, 8, 0, 24)
         val channelIds = listOf(0, 1, 2, -1)
         val channels = shifts.map { shift ->
@@ -525,21 +593,22 @@ class AndroidProPsdPixelMaskTest {
             }
         } + listOf(data {
             if (packedMask) {
+                check(maskLeft == 8 && maskTop == 8 && maskWidth == 16 && maskHeight == 16)
                 writeShort(1)
                 repeat(16) { writeShort(6) }
                 repeat(16) { write(byteArrayOf(-3, 0, -7, 128.toByte(), -3, -1)) }
             } else {
                 writeShort(maskCompression)
-                write(psdFixturePlane(maskSamples, 16, maskCompression))
+                write(psdFixturePlane(maskSamples, maskWidth, maskCompression))
             }
         })
         val extra = data {
             writeInt(20 + extraMaskBytes)
-            writeInt(8)
+            writeInt(maskTop)
             writeInt(maskLeft)
-            writeInt(24)
-            writeInt(maskLeft + 16)
-            writeByte(255)
+            writeInt(maskBottom)
+            writeInt(maskRight)
+            writeByte(maskOutside)
             writeByte(flags)
             writeShort(0)
             write(ByteArray(extraMaskBytes))
@@ -593,7 +662,12 @@ class AndroidProPsdPixelMaskTest {
             val y = index / 32 % 32
             val x = index % 32
             val color = if (x in 8..23 && y in 8..23) sourceColor(x - 8, y - 8) else 0
-            val mask = if (flags and 2 != 0 || x !in 8..23) 255 else maskSamples[x - 8].toInt() and 255
+            val mask = when {
+                flags and 2 != 0 -> 255
+                x in maskLeft until maskRight && y in maskTop until maskBottom ->
+                    maskSamples[(y - maskTop) * maskWidth + x - maskLeft].toInt() and 255
+                else -> maskOutside
+            }
             (if (shift == 24) ((color ushr 24) * mask + 127) / 255 else color ushr shift).toByte()
         }
         write(psdFixturePlane(preview, 32, mergedCompression))
