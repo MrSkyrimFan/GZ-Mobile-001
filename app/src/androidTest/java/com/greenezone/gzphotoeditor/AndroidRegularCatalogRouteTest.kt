@@ -907,6 +907,183 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun manualCollectionRenameAndRemovalKeepTheCatalogPhotosAndEditsAcrossReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 42)
+            val source = fixture.createMedia(bytes)
+            val originalId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            val smartId = UUID.randomUUID()
+            val copyEdits = EditDocument(grade = Grade(exposure = -.35f))
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(), sha256(bytes), bytes.size.toLong())
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fun addMember(catalog: RegularCatalog, collection: UUID, item: UUID): RegularCatalog =
+                accept(catalog.setMembership(collection, requireNotNull(catalog.collection(collection)).version, item, true))
+            fixture.changeCatalog { empty ->
+                val original = accept(empty.importOriginal(asset, originalId, UUID.randomUUID(), "Street original"))
+                val copy = accept(original.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Street alternate",
+                    EditDocument(grade = Grade(exposure = .25f))))
+                val edited = accept(copy.edit(copyId, 1, UUID.randomUUID(), copyEdits))
+                val target = accept(edited.createCollection(collectionId, "Street selections"))
+                val selected = addMember(addMember(target, collectionId, originalId), collectionId, copyId)
+                val other = accept(selected.createCollection(otherId, "Keep this collection"))
+                addMember(other, otherId, originalId)
+                    .createSmartCollection(smartId, "Rating rule", RegularCatalog.SmartRule(minimumRating = 3))
+            }
+            val seed = fixture.catalog().dehydrate()
+            val originalCollection = seed.collections.single { it.id == collectionId }
+            val renamedName = "Sélection finale"
+            val removed = seed.copy(collections = seed.collections.filterNot { it.id == collectionId })
+
+            fun showCollection(id: UUID?) {
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                list.performScrollToKey(Tags.collection(id))
+                panelAction(Tags.collection(id))
+            }
+            fun manage() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.MANAGE_COLLECTION)
+                panelAction(Tags.MANAGE_COLLECTION)
+            }
+            fun retainedClick(tag: String): () -> Boolean = requireNotNull(
+                compose.onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action
+            )
+            fun expectFilter(name: String) {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                compose.onNodeWithTag(Tags.FILTER).assertTextEquals(name)
+            }
+
+            fun openRestoredCatalog() {
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                }
+                openCatalog()
+            }
+
+            lateinit var dirty: NativeRegularState
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(originalId)
+                panelAction(Tags.OPEN_ORIGINAL)
+                val active = awaitNative(fixture) { it.uri == source }
+                val golden = hasText("Golden", substring = false) and isEnabled()
+                compose.waitUntil(15_000) { compose.onAllNodes(golden).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNode(golden).assertIsDisplayed().performClick()
+                dirty = awaitNative(fixture) { it.ownerId == active.ownerId && it.document != active.document }
+
+                openCatalog()
+                showCollection(smartId)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                compose.onNodeWithTag(Tags.EDIT_SMART).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.MANAGE_COLLECTION).assertDoesNotExist()
+                showCollection(collectionId)
+                select(copyId)
+                manage()
+                compose.onNodeWithTag(Tags.SAVE_MANUAL_COLLECTION).assertIsNotEnabled()
+                compose.onNodeWithTag(Tags.MANUAL_COLLECTION_NAME).performTextReplacement("Canceled name")
+                val canceledSave = retainedClick(Tags.SAVE_MANUAL_COLLECTION)
+                panelAction(Tags.CANCEL_MANUAL_COLLECTION)
+                manage()
+                compose.onNodeWithTag(Tags.MANUAL_COLLECTION_NAME).performTextReplacement(renamedName)
+                compose.runOnIdle { assertTrue(canceledSave()) }
+                compose.onNodeWithTag(Tags.MANUAL_COLLECTION_NAME).assertIsDisplayed()
+                assertEquals(seed, fixture.catalog().dehydrate())
+
+                val externalName = "Concurrent name"
+                fixture.changeCatalog { it.renameCollection(collectionId, originalCollection.version, externalName) }
+                panelAction(Tags.SAVE_MANUAL_COLLECTION)
+                awaitText("The catalog changed. Check the refreshed entries before trying again.")
+                val external = originalCollection.copy(version = originalCollection.version + 1, name = externalName)
+                assertEquals(external, fixture.catalog().collection(collectionId))
+                expectFilter(externalName)
+                manage()
+                compose.onNodeWithTag(Tags.MANUAL_COLLECTION_NAME).performTextReplacement(renamedName)
+                panelAction(Tags.SAVE_MANUAL_COLLECTION)
+                awaitText("Collection renamed.")
+                expectFilter(renamedName)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(copyId))
+                compose.onNodeWithTag(Tags.item(copyId)).assertIsSelected()
+                val renamedCatalog = fixture.catalog().dehydrate()
+                assertEquals(seed.copy(collections = seed.collections.map {
+                    if (it.id == collectionId) external.copy(version = external.version + 1, name = renamedName) else it
+                }), renamedCatalog)
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openRestoredCatalog()
+                val list = compose.onNodeWithTag(Tags.LIST)
+                list.performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                list.performScrollToKey(Tags.collection(otherId))
+                val selectOther = retainedClick(Tags.collection(otherId))
+                list.performScrollToKey(Tags.collection(collectionId))
+                panelAction(Tags.collection(collectionId))
+                expectFilter(renamedName)
+                val beforeRemoval = fixture.catalog().dehydrate()
+                manage()
+                panelAction(Tags.REMOVE_MANUAL_COLLECTION)
+                awaitText("Remove collection?")
+                val canceledRemove = retainedClick(Tags.CONFIRM_REMOVE_MANUAL_COLLECTION)
+                panelAction(Tags.CANCEL_MANUAL_COLLECTION)
+                manage()
+                panelAction(Tags.REMOVE_MANUAL_COLLECTION)
+                compose.runOnIdle { assertTrue(canceledRemove()) }
+                compose.onNodeWithTag(Tags.CONFIRM_REMOVE_MANUAL_COLLECTION).assertIsDisplayed()
+                val staleRemove = retainedClick(Tags.CONFIRM_REMOVE_MANUAL_COLLECTION)
+                compose.runOnIdle {
+                    assertTrue(selectOther())
+                    assertTrue(staleRemove())
+                }
+                expectFilter("Keep this collection")
+                compose.onNodeWithTag(Tags.CONFIRM_REMOVE_MANUAL_COLLECTION).assertDoesNotExist()
+                assertEquals(beforeRemoval, fixture.catalog().dehydrate())
+
+                showCollection(collectionId)
+                select(copyId)
+                manage()
+                panelAction(Tags.REMOVE_MANUAL_COLLECTION)
+                panelAction(Tags.CONFIRM_REMOVE_MANUAL_COLLECTION)
+                awaitText("Collection removed. Its photos and edits are still in the catalog.")
+                expectFilter("All photos")
+                list.performScrollToKey(Tags.item(copyId))
+                compose.onNodeWithTag(Tags.item(copyId)).assertIsSelected()
+                val after = fixture.catalog()
+                assertEquals(removed, after.dehydrate())
+                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.ID_COLLISION),
+                    after.createCollection(collectionId, "Reused collection ID"))
+                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.WRONG_COLLECTION_KIND),
+                    after.deleteManualCollection(smartId, requireNotNull(after.collection(smartId)).version))
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openRestoredCatalog()
+                expectFilter("All photos")
+                panelAction(Tags.FILTER)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(otherId))
+                compose.onNodeWithTag(Tags.collection(collectionId)).assertDoesNotExist()
+                panelAction(Tags.collection(null))
+                select(copyId)
+                panelAction(Tags.OPEN_EDITS)
+                awaitText("Save this photo project, discard the unsaved changes, or cancel.")
+                compose.onNodeWithText("Discard", substring = true).assertIsEnabled().performClick()
+                val reopened = awaitNative(fixture) { it.ownerId != dirty.ownerId && it.uri == source && it.document == copyEdits }
+                assertEquals(copyEdits, reopened.document)
+                assertEquals(removed, fixture.catalog().dehydrate())
+                assertArrayEquals(bytes, fixture.read(source))
+            }
+        }
+    }
+
     @Test fun smartCollectionSurvivesColdNavigationAndTracksLiveDetailsWithoutTouchingCurrentEdits() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

@@ -500,6 +500,7 @@ fun PhotoEditorScreen(
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
     var catalogSelectedItem by remember(context) { mutableStateOf<UUID?>(null) }
     var catalogSelectedCollection by remember(context) { mutableStateOf<UUID?>(null) }
+    var catalogCollectionSelectionToken by remember(context) { mutableStateOf(Any()) }
     var catalogPickerRequest by remember(context) { mutableStateOf<CatalogPickerRequest?>(null) }
     val needsNativeRestore = remember(nativeStore, tileEntryBaseline) {
         tileEntryBaseline == null && nativeStore.hasRecoveryRecord()
@@ -1900,8 +1901,16 @@ fun PhotoEditorScreen(
             })
     }
 
+    fun selectRegularCatalogCollection(id: UUID?) {
+        if (catalogSelectedCollection != id) {
+            catalogSelectedCollection = id
+            catalogCollectionSelectionToken = Any()
+        }
+    }
+
     fun refreshRegularCatalog() {
         if (busy || exporting || catalogBusy || pendingDeparture != null || cancelDraft()) return
+        catalogCollectionSelectionToken = Any()
         showCatalog = true
         showRegularCatalogBackup = false
         catalogXmpSelection = null
@@ -1916,7 +1925,7 @@ fun PhotoEditorScreen(
                         catalogSnapshot = result.value
                         if (catalogSelectedItem?.let(result.value.catalog::item) == null) catalogSelectedItem = null
                         if (catalogSelectedCollection?.let(result.value.catalog::collection) == null) {
-                            catalogSelectedCollection = null
+                            selectRegularCatalogCollection(null)
                         }
                     }
                     is RegularCatalogStore.Result.Failed ->
@@ -1987,17 +1996,28 @@ fun PhotoEditorScreen(
         checkOwner: () -> Unit = {},
         selectCollectionAfter: UUID? = null,
         selectedTarget: RegularCatalogItemTarget? = null,
+        selectedCollectionTarget: RegularCatalogCollectionTarget? = null,
+        collectionSelectionToken: Any? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
         fun ownsSelection(): Boolean {
-            val target = selectedTarget ?: return true
-            return showCatalog && pendingDeparture == null && workspaceNavigation.current == WorkspaceMode.PHOTO &&
-                catalogSelectedItem == target.itemId && target.matches(catalogSnapshot?.catalog?.item(target.itemId))
+            if (selectedTarget == null && selectedCollectionTarget == null) return true
+            if (!showCatalog || pendingDeparture != null || workspaceNavigation.current != WorkspaceMode.PHOTO) return false
+            val catalog = catalogSnapshot?.catalog
+            if (selectedTarget != null && (catalogSelectedItem != selectedTarget.itemId ||
+                    !selectedTarget.matches(catalog?.item(selectedTarget.itemId)))) return false
+            return selectedCollectionTarget == null || (
+                catalogCollectionSelectionToken === collectionSelectionToken &&
+                    catalogSelectedCollection == selectedCollectionTarget.collectionId &&
+                    selectedCollectionTarget.matchesManual(catalog?.collection(selectedCollectionTarget.collectionId)) &&
+                    !showRegularBatch && !showRegularCatalogBackup && catalogXmpSelection == null &&
+                    catalogPickerRequest == null && catalogDuplicateReport == null
+                )
         }
         fun checkMutationOwner() {
             checkOwner()
-            if (!ownsSelection()) throw CancellationException("The selected Catalog photo changed.")
+            if (!ownsSelection()) throw CancellationException("The selected Catalog entry changed.")
         }
         if (!showCatalog || catalogBusy || (catalogDuplicateJob != null && !catalogDuplicateCancelling) ||
             busy || exporting || pendingDeparture != null || !ownsSelection()) return
@@ -2007,15 +2027,15 @@ fun PhotoEditorScreen(
         fun showSnapshot(snapshot: RegularCatalogStore.Snapshot?, adopted: Boolean) {
             catalogSnapshot = snapshot
             if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
-                catalogSelectedCollection = null
+                selectRegularCatalogCollection(null)
             val maySelect = adopted && ownsSelection()
             if (maySelect && selectAfter != null) {
                 catalogSelectedItem = selectAfter
-                catalogSelectedCollection = null
+                selectRegularCatalogCollection(null)
             }
             if (maySelect && selectCollectionAfter != null) {
                 catalogSelectedItem = null
-                catalogSelectedCollection = selectCollectionAfter
+                selectRegularCatalogCollection(selectCollectionAfter)
             }
         }
         scope.launch {
@@ -2024,7 +2044,8 @@ fun PhotoEditorScreen(
                 when (val update = change(expected.catalog)) {
                     is RegularCatalog.Update.Rejected -> catalogStatus = when (update.reason) {
                         RegularCatalog.Rejection.STALE, RegularCatalog.Rejection.MISSING ->
-                            "This catalog item changed. Reopen the catalog and try again."
+                            if (selectedCollectionTarget != null) "This collection changed. Reopen the catalog and try again."
+                            else "This catalog item changed. Reopen the catalog and try again."
                         RegularCatalog.Rejection.INVALID_METADATA -> "Enter a valid catalog name."
                         else -> "The catalog could not apply this change."
                     }
@@ -3728,6 +3749,7 @@ fun PhotoEditorScreen(
     }
 
     if (showCatalog && pendingDeparture == null) {
+        val mountedCollectionSelection = catalogCollectionSelectionToken
         RegularCatalogOverlay(
             snapshot = catalogSnapshot,
             catalogStore = regularCatalogStore,
@@ -3748,7 +3770,7 @@ fun PhotoEditorScreen(
             onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = true) },
             onSelectItem = { catalogSelectedItem = it },
             onSelectCollection = {
-                catalogSelectedCollection = it
+                selectRegularCatalogCollection(it)
                 catalogSelectedItem = null
             },
             onOpenItem = ::openRegularCatalogItem,
@@ -3767,7 +3789,7 @@ fun PhotoEditorScreen(
             onRestoreSnapshot = { latest ->
                 catalogSnapshot = latest
                 if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
-                if (catalogSelectedCollection?.let(latest.catalog::collection) == null) catalogSelectedCollection = null
+                if (catalogSelectedCollection?.let(latest.catalog::collection) == null) selectRegularCatalogCollection(null)
                 catalogStatus = null
             },
             onSelectXmp = { catalogXmpSelection = it },
@@ -3798,6 +3820,8 @@ fun PhotoEditorScreen(
                     selectAfter = mutation.selectAfter,
                     selectCollectionAfter = mutation.selectCollectionAfter,
                     selectedTarget = mutation.selectedTarget,
+                    selectedCollectionTarget = mutation.selectedCollectionTarget,
+                    collectionSelectionToken = mountedCollectionSelection,
                     change = mutation.change
                 )
             }

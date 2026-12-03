@@ -316,6 +316,16 @@ internal class RegularCatalog private constructor(private val state: State) {
         return accepted(state.copy(collections = state.collections - id))
     }
 
+    fun deleteManualCollection(id: UUID, expectedVersion: Long): Update {
+        val collection = collection(id) ?: return reject(Rejection.MISSING)
+        if (collection.version != expectedVersion) return reject(Rejection.STALE)
+        if (collection.rule != null) return reject(Rejection.WRONG_COLLECTION_KIND)
+        return accepted(state.copy(
+            collections = state.collections - id,
+            membershipCount = state.membershipCount - collection.itemIds.size
+        ))
+    }
+
     fun renameCollection(id: UUID, expectedVersion: Long, name: String): Update {
         val collection = collection(id) ?: return reject(Rejection.MISSING)
         if (collection.version != expectedVersion) return reject(Rejection.STALE)
