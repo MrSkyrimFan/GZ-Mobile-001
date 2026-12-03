@@ -148,7 +148,6 @@ class AndroidGifWorkspacePlaybackTest {
             rule.onNodeWithContentDescription("Redo").performClick()
             rule.runOnIdle { assertTrue(latest.video!!.reverse) }
 
-            rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
             fun editFrame(index: Int, label: String) {
                 val scrub = rule.onNodeWithContentDescription("Scrub GIF frames")
                     .performScrollTo().assertIsEnabled()
