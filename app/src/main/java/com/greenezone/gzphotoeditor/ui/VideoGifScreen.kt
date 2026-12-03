@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
@@ -166,8 +167,10 @@ internal fun VideoGifScreenContent(
             notice = "The remembered source is unavailable. Relink it from Options."
         } finally {
             if (verifiedPreview === owned) verifiedPreview = null
-            owned?.close()
             verificationVisible = false
+            // Export cancels this verifier on the UI path. Retire its private file without
+            // blocking the progress frame, and do not let cancellation skip cleanup.
+            if (owned != null) withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
         }
     }
     val custody = remember { GifDocumentCustody(document, session) }
