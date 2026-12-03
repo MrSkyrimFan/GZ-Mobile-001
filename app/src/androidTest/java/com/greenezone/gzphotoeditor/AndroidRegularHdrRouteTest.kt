@@ -26,6 +26,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -39,6 +40,7 @@ import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -811,9 +813,12 @@ class AndroidRegularHdrRouteTest {
                 val warningLabel = "$projectionLabel · gamut warning on"
                 val warning = compose.onNodeWithTag("regular-hdr-sdr-gamut-warning")
                 val proofSource = RegularHdrPqSource.open(originalBytes.inputStream(), identity) {}
-                fun proofPixels(markOutsideSrgb: Boolean) = proofSource.toneMappedSdrProxy(
-                    512, EditDocument(), RegularHdrWhitePoint.FOUR, workspace.storage.cacheDir,
-                    PrecisionTiff16.ColorSpace.DISPLAY_P3, markOutsideSrgb
+                fun proofPixels(
+                    markOutsideSrgb: Boolean, range: RegularProofWarningRange = RegularProofWarningRange.BOTH,
+                    exposure: Float = 0f
+                ) = proofSource.toneMappedSdrProxy(
+                    512, EditDocument(grade = Grade(exposure = exposure)), RegularHdrWhitePoint.FOUR,
+                    workspace.storage.cacheDir, PrecisionTiff16.ColorSpace.DISPLAY_P3, markOutsideSrgb, range
                 ).straightArgb
                 // Independent PQ EOTF, P3 tone map and P3-to-sRGB projection give
                 // (.73966, -.01645, .00168) for the warm patch. Its alpha rounds to 90.
@@ -821,6 +826,17 @@ class AndroidRegularHdrRouteTest {
                 val warned = intArrayOf(0x5aff00cc, unmarked[1], unmarked[2])
                 assertArrayEquals(unmarked + unmarked, proofPixels(markOutsideSrgb = false))
                 assertArrayEquals(warned + warned, proofPixels(markOutsideSrgb = true))
+                val below = RegularProofWarningRange.BELOW_BLACK
+                val above = RegularProofWarningRange.ABOVE_WHITE
+                assertArrayEquals(warned + warned, proofPixels(true, below))
+                assertArrayEquals(unmarked + unmarked, proofPixels(true, above))
+
+                // At +2 EV the warm patch projects to (1.16951, .21473, .23763).
+                // Its transparent twin stays unmarked and the neutral patch stays in range.
+                val raised = intArrayOf(0x5aff8086, 0x00ff8086, 0xffffffff.toInt())
+                val raisedWarned = intArrayOf(0x5aff00cc, raised[1], raised[2])
+                assertArrayEquals(raised + raised, proofPixels(true, below, exposure = 2f))
+                assertArrayEquals(raisedWarned + raisedWarned, proofPixels(true, above, exposure = 2f))
 
                 fun assertPending(owner: NativeRegularState) =
                     requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
@@ -860,6 +876,21 @@ class AndroidRegularHdrRouteTest {
                     editor.waitText(projectionLabel)
                     p3.assertIsSelected()
                     val unmarkedSwatches = hdrProofSwatches()
+                    fun selectWarning(current: String, next: String) {
+                        compose.onNodeWithText("Warnings · $current", substring = false).performScrollTo()
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        compose.onNodeWithText(current, substring = false).assertIsSelected()
+                        compose.onNodeWithText(next, substring = false).assertIsDisplayed().assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        editor.waitText("$projectionLabel · $next")
+                    }
+                    fun assertSwatchesMatch(expected: List<Color>) {
+                        for ((x, swatch) in hdrProofSwatches().withIndex()) {
+                            assertEquals(expected[x].red, swatch.red, .02f)
+                            assertEquals(expected[x].green, swatch.green, .02f)
+                            assertEquals(expected[x].blue, swatch.blue, .02f)
+                        }
+                    }
                     val staleUnmarkedExport = requireNotNull(
                         export.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action
                     )
@@ -877,6 +908,17 @@ class AndroidRegularHdrRouteTest {
                         assertEquals(unmarkedSwatches[x].green, markedSwatches[x].green, .02f)
                         assertEquals(unmarkedSwatches[x].blue, markedSwatches[x].blue, .02f)
                     }
+                    val staleBothExport = requireNotNull(
+                        export.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                    )
+                    selectWarning("Both limits", "Above sRGB white")
+                    assertSwatchesMatch(unmarkedSwatches)
+                    compose.runOnIdle { staleBothExport() }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    selectWarning("Above sRGB white", "Below sRGB black")
+                    assertSwatchesMatch(markedSwatches)
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+
                     val dismissedP3Export = requireNotNull(
                         export.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action
                     )
@@ -899,6 +941,7 @@ class AndroidRegularHdrRouteTest {
                     warning.performScrollTo().assertIsNotSelected().assertIsEnabled()
                         .performTouchInput { click(center) }
                     editor.waitText(warningLabel)
+                    selectWarning("Both limits", "Below sRGB black")
                     editor.expectHdrSdrPngDestination()
                     export.assertIsEnabled().performTouchInput { click(center) }
                     assertNotEquals(original, alias)

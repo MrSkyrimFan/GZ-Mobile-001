@@ -14,7 +14,7 @@ internal object ProCanvasExtent {
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
             document.layers.all { layer ->
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
-                    layer.layerId != null && layer.mask == null && layer.compoundMask == null &&
+                    layer.layerId != null && (layer.mask == null || layer.mask.anchor != null) &&
                     layer.advancedPrecision == null && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
             }
 
@@ -45,6 +45,10 @@ internal object ProCanvasExtent {
                 return ProCanvasExtentChange.Declined("${layer.name} would exceed the supported photo placement range.")
             }
             val placed = layer.copy(x = x, y = y, scale = scale)
+            val mask = placed.compoundMask
+            if (mask != null && mask.projectionFor(placed, next.width, next.height) == null) {
+                return ProCanvasExtentChange.Declined("${layer.name}'s mask would exceed the supported placement range.")
+            }
             if (exportSample(layer, before) != exportSample(placed, next)) {
                 return ProCanvasExtentChange.Declined("${layer.name} would be sampled at a different size for export.")
             }

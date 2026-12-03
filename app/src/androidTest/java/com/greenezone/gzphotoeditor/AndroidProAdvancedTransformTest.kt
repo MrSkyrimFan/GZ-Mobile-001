@@ -66,6 +66,8 @@ import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EmbeddedProProjectFile
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.ProCompoundMask
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerPrecision
@@ -82,6 +84,9 @@ import com.greenezone.gzphotoeditor.editor.ProPaintedMaskProjection
 import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 import com.greenezone.gzphotoeditor.editor.ProSelection
 import com.greenezone.gzphotoeditor.editor.ProSelectionKind
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProToolMath
 import com.greenezone.gzphotoeditor.editor.withLayerTree
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
@@ -1331,13 +1336,23 @@ class AndroidProAdvancedTransformTest {
         val originalSize = ProPixelSize(64, 64)
         val largeSize = ProPixelSize(96, 80)
         val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
-        val main = ProImageGeometry.recordImport(
+        val mainPhoto = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f).withNewLayerId(), originalSize
         )
-        val neighbor = ProImageGeometry.recordImport(
+        val compound = ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(4.0 / 64, 10.0 / 64, 44.0 / 64, 50.0 / 64)),
+            ProSelectionOperation(ProSelectionCombine.SUBTRACT,
+                ProSelectionShape.Rectangle(16.0 / 64, 27.0 / 64, 21.0 / 64, 37.0 / 64))
+        ))
+        val main = mainPhoto.copy(compoundMask = requireNotNull(ProCompoundMask.attach(compound, mainPhoto, 64, 64)))
+        val neighborPhoto = ProImageGeometry.recordImport(
             ProLayer(smallSource.toString(), name = "Neighbor", x = .84375f, y = .75f,
                 scale = .1875f, rotationDegrees = 90f).withNewLayerId(), ProPixelSize(12, 8)
         )
+        val crop = ProSelection(ProSelectionKind.RECTANGLE, centerX = .84375f, centerY = .75f,
+            width = .25f, height = .125f)
+        val neighbor = neighborPhoto.copy(mask = ProToolMath.applySelection(crop, neighborPhoto, originalSize.aspect))
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Photo pair",
             listOf(main, neighbor).map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
         val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base),
@@ -1346,6 +1361,9 @@ class AndroidProAdvancedTransformTest {
         val seedName = "Extent source"
         assertTrue(ProStore.save(work.context, seedName, initial, neutral))
         option("Open project…")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasText(seedName) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         tapText(seedName, scroll = true)
         rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
         waitForEditableCanvas()
@@ -1356,8 +1374,12 @@ class AndroidProAdvancedTransformTest {
         assertEquals(throughGroup(Color.GREEN), initialPixels[45 * 64 + 54])
         assertEquals(throughGroup(Color.YELLOW), initialPixels[51 * 64 + 54])
         assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
+        assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 2])
+        assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 18])
+        assertEquals(Color.TRANSPARENT, initialPixels[43 * 64 + 54])
 
         rule.openProTool("Canvas")
+        rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
         val before = snapshot(work)
         tag("pro-layered-canvas-size")
         waitText("Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.")
@@ -1412,6 +1434,9 @@ class AndroidProAdvancedTransformTest {
             work.generation.intValue++
         }
         option("Open project…")
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasText(work.name) and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
         tapText(work.name, scroll = true)
         rule.waitUntil(15_000) {
             work.document.value == resized.document && work.session.value.saveTarget.savedRef == saved.project

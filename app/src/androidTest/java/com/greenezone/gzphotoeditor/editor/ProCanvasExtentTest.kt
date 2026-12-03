@@ -68,6 +68,12 @@ class ProCanvasExtentTest {
         }
         checkImageSizeContributors()
         checkJointImageSizeContributors()
+        val artboardMask = ProSelection(ProSelectionKind.RECTANGLE)
+        val fixedLayer = document.layers.first().copy(mask = artboardMask)
+        val fixed = document.copy(layers = listOf(fixedLayer) + document.layers.drop(1))
+        assertFalse(ProCanvasExtent.supportsPhotos(fixed))
+        assertTrue(ProCanvasExtent.resizePhotos(fixed, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))

@@ -268,9 +268,9 @@ internal fun RegularDevelopDock(
                 }
                 if (proof.showsWarnings) {
                     androidx.compose.runtime.key(currentChoices) {
-                        RegularProofWarningMenu(proof.warningRange, workingRange, enabled) { range ->
-                            changeProof(proof.copy(warningRange = range))
-                        }
+                        RegularProofWarningMenu(proof.warningRange, enabled, label = {
+                            if (workingRange) it.workingLabel else it.label
+                        }) { range -> changeProof(proof.copy(warningRange = range)) }
                     }
                 }
             }
@@ -418,15 +418,14 @@ internal fun RegularDevelopDock(
 }
 
 @Composable
-private fun RegularProofWarningMenu(
+internal fun RegularProofWarningMenu(
     current: RegularProofWarningRange,
-    workingRange: Boolean,
     enabled: Boolean,
+    label: (RegularProofWarningRange) -> String,
     onSelect: (RegularProofWarningRange) -> Unit
 ) {
     var open by remember { mutableStateOf<Any?>(null) }
     val menu = open
-    fun label(range: RegularProofWarningRange) = if (workingRange) range.workingLabel else range.label
     Box {
         DockChip("Warnings · ${label(current)}", false, enabled) { open = Any() }
         DropdownMenu(expanded = menu != null, onDismissRequest = { if (open === menu) open = null }) {
