@@ -1126,9 +1126,10 @@ class AndroidProPassThroughGroupGestureTest {
         rule.openProTool("Effects")
         waitText("Inner group · Effects")
 
+        val budgetRefusal = "This group composition exceeds the current rendering budget."
         val beforeEnable = snapshot(work)
         tag("pro-group-effect-toggle")
-        waitText("This group composition exceeds the current rendering budget.")
+        waitText(budgetRefusal)
         assertEquals(beforeEnable.document, snapshot(work).document)
         assertEquals(beforeEnable.session.history, snapshot(work).session.history)
         assertEquals(beforeEnable.session.contentRevision, snapshot(work).session.contentRevision)
@@ -1137,10 +1138,13 @@ class AndroidProPassThroughGroupGestureTest {
         rule.waitUntil(15_000) {
             (work.document.value.layerTree?.node(innerId) as? ProLayerNode.Group)?.effectStack == null
         }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText(budgetRefusal, substring = false).fetchSemanticsNodes().isEmpty()
+        }
         val beforeAdd = snapshot(work)
         tag("pro-effects-add")
         tag("pro-effects-add-outer-stroke")
-        waitText("This group composition exceeds the current rendering budget.")
+        waitText(budgetRefusal)
         val afterAdd = snapshot(work)
         assertEquals(beforeAdd.document, afterAdd.document)
         assertEquals(beforeAdd.session.history, afterAdd.session.history)
