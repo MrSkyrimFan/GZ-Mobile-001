@@ -1396,8 +1396,15 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 }
                 val raceAliases = listOf(otherOriginalAlias, escapedFileProviderAlias(fixture.resolver, sourceUris[0]))
                 val refusal = AtomicReference<String?>()
+                val grantedFolders = java.util.concurrent.CopyOnWriteArrayList<Uri>()
+                val createCalls = AtomicInteger()
+                val writeCalls = AtomicInteger()
+                fun providerCalls() = Triple(grantedFolders.toList(), createCalls.get(), writeCalls.get())
                 val documents = object : RegularBatchDocuments {
-                    override fun persistScope(tree: Uri) = requireScope(tree)
+                    override fun persistScope(tree: Uri) {
+                        requireScope(tree)
+                        grantedFolders.add(tree)
+                    }
                     override fun requireScope(tree: Uri) {
                         check(tree == firstFolder || tree == secondFolder || tree == raceFolder || tree == raceRetryFolder)
                     }
@@ -1409,6 +1416,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                         val index = names.indexOf(plan.stem)
                         check(index >= 0)
                         beforeCreate()
+                        createCalls.incrementAndGet()
                         val target = when {
                             tree == raceFolder -> raceAliases[index]
                             tree == raceRetryFolder -> raceDestinations[index]
@@ -1423,6 +1431,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
                     override fun writeNativePng16(target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>): OutputStream =
                         try {
+                            writeCalls.incrementAndGet()
                             openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), originals)
                         } catch (failure: IOException) {
                             refusal.set(failure.message)
@@ -1551,37 +1560,45 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     tap("Choose output folder…")
                     deliver(picker, raceFolder)
-                    compose.waitUntil(60_000) {
-                        compose.onAllNodesWithText("Retry in a different folder…").fetchSemanticsNodes().size == 2
-                    }
-                    val bothUncertain = requireNotNull(runner(fixture.storage).active()).job
-                    val unresolved = itemIds.map { id -> bothUncertain.items.single { it.id == id }.outputs.single() }
-                    assertEquals(listOf(Phase.UNCERTAIN, Phase.UNCERTAIN), unresolved.map { it.phase })
-                    assertEquals(raceAliases.map(Uri::toString), unresolved.map { it.currentAttempt?.destination?.uri })
+                    await("0 of 2 verified", 60_000).assertIsDisplayed()
+                    val started = requireNotNull(runner(fixture.storage).active()).job
+                    val outputIds = itemIds.map { id -> started.items.single { it.id == id }.outputs.single().plan.id }
                     val outputList = compose.onNodeWithTag("regular-batch-outputs")
-                    outputList.performScrollToKey(unresolved[0].plan.id)
-                    fun retry(index: Int) = compose.onNodeWithTag("regular-batch-retry-destination-${unresolved[index].plan.id}")
-                    fun retryAction(index: Int) = requireNotNull(retry(index).assertIsDisplayed().assertIsEnabled()
+                    fun showRetry(index: Int, timeoutMillis: Long = 15_000): SemanticsNodeInteraction {
+                        val id = outputIds[index]
+                        outputList.performScrollToKey(id)
+                        val tag = "regular-batch-retry-destination-$id"
+                        compose.waitUntil(timeoutMillis) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+                        return compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    }
+                    fun retryAction(index: Int) = requireNotNull(showRetry(index)
                         .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
 
-                    retry(0).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    showRetry(0, 60_000).performTouchInput { click(center) }
+                    val bothUncertain = requireNotNull(runner(fixture.storage).active()).job
+                    val unresolved = outputIds.map { requireNotNull(bothUncertain.output(it)) }
+                    assertEquals(listOf(Phase.UNCERTAIN, Phase.UNCERTAIN), unresolved.map { it.phase })
+                    assertEquals(raceAliases.map(Uri::toString), unresolved.map { it.currentAttempt?.destination?.uri })
+                    val beforeRetry = providerCalls()
                     compose.waitUntil(15_000) { picker.pending != null }
                     val retired = requireNotNull(picker.pending)
                     deliver(picker, null)
-                    compose.waitUntil(15_000) { retry(0).isDisplayed() && retry(1).isDisplayed() }
                     assertEquals(bothUncertain.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                    assertEquals(beforeRetry, providerCalls())
 
-                    val first = retryAction(0)
                     val second = retryAction(1)
+                    val first = retryAction(0)
                     compose.runOnIdle {
                         first()
                         second()
                     }
                     compose.waitUntil(15_000) { picker.pending != null }
                     assertNotEquals(retired, picker.pending)
-                    compose.runOnIdle { picker.replay(retired, null) }
+                    compose.runOnIdle { picker.replay(retired, secondFolder) }
                     deliver(picker, raceRetryFolder)
                     await("1 of 2 verified", 60_000).assertIsDisplayed()
+                    assertEquals(Triple(beforeRetry.first + raceRetryFolder, beforeRetry.second + 1, beforeRetry.third + 1),
+                        providerCalls())
                     val firstRecovered = requireNotNull(runner(fixture.storage).active()).job
                     assertEquals(unresolved[1], firstRecovered.output(unresolved[1].plan.id))
                     assertEquals(0, fixture.read(raceDestinations[1]).size)
@@ -1596,8 +1613,21 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     assertEquals(RegularBatchExport.Bytes(sha256(recoveredBytes), recoveredBytes.size.toLong()),
                         acceptedReceipt.independentlyRead)
 
-                    outputList.performScrollToKey(unresolved[1].plan.id)
-                    retry(1).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    showRetry(1).performTouchInput { click(center) }
+                    compose.waitUntil(15_000) { picker.pending != null }
+                    val beforeCancel = providerCalls()
+                    val canceled = runner(fixture.storage).cancel(firstRecovered.jobId).job
+                    assertEquals(RegularBatchExport.JobStatus.CANCELED, canceled.status)
+                    deliver(picker, raceRetryFolder)
+                    await("This batch is no longer active.").assertIsDisplayed()
+                    assertEquals(beforeCancel, providerCalls())
+                    assertEquals(canceled.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+                    assertEquals(unresolved[1], canceled.output(unresolved[1].plan.id))
+                    assertEquals(accepted, canceled.output(accepted.plan.id))
+                    assertEquals(0, fixture.read(raceDestinations[1]).size)
+
+                    tap("Resume batch")
+                    showRetry(1).performTouchInput { click(center) }
                     deliver(picker, raceRetryFolder)
                     await("2 of 2 verified", 60_000).assertIsDisplayed()
                     val final = requireNotNull(runner(fixture.storage).active()).job
