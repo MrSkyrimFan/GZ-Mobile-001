@@ -420,18 +420,18 @@ class AndroidProPaintedMaskGestureTest {
         } }) { fixture ->
             val baseline = createMask(fixture)
             setProgress("pro-mask-brush-radius", .075f)
-            tapTag("pro-mask-adjust-softness")
+            tapMaskRowChoice("pro-mask-adjust-softness")
             setProgress("pro-mask-brush-softness", 0f)
-            tapTag("pro-mask-brush-mode-partial")
-            tapTag("pro-mask-adjust-coverage")
+            tapMaskRowChoice("pro-mask-brush-mode-partial")
+            tapMaskRowChoice("pro-mask-adjust-coverage")
             setProgress("pro-mask-brush-coverage", 80f)
             dab(.3125f, .4375f)
             dab(.6875f, .4375f)
             setProgress("pro-mask-brush-coverage", 128f)
             dab(.3125f, .75f)
             val before = rule.runOnIdle { fixture.document.value to fixture.session.value.history }
-            tapTag("pro-mask-brush-mode-reveal")
-            tapTag("pro-mask-adjust-opacity")
+            tapMaskRowChoice("pro-mask-brush-mode-reveal")
+            tapMaskRowChoice("pro-mask-adjust-opacity")
             setProgress("pro-mask-brush-opacity", 50f)
             rule.runOnIdle {
                 assertEquals(before.first, fixture.document.value)
@@ -496,8 +496,8 @@ class AndroidProPaintedMaskGestureTest {
             }
             waitForEditableCanvas()
             rule.openProTool("Mask")
-            tapTag("pro-mask-target-mask")
-            tapTag("pro-mask-adjust-opacity")
+            tapMaskRowChoice("pro-mask-target-mask")
+            tapMaskRowChoice("pro-mask-adjust-opacity")
             setProgress("pro-mask-brush-opacity", 50f)
             dab(.3125f, .4375f)
             rule.runOnIdle {
@@ -521,15 +521,15 @@ class AndroidProPaintedMaskGestureTest {
         val slider = rule.onNodeWithTag("pro-mask-density")
         fun showDensity() {
             if (rule.onAllNodesWithTag("pro-mask-density").fetchSemanticsNodes().isEmpty()) {
-                tapTag("pro-mask-density-open")
+                tapMaskRowChoice("pro-mask-density-open")
             }
         }
         showDensity()
         val oldSet = requireNotNull(slider.performScrollTo().fetchSemanticsNode()
             .config[SemanticsActions.SetProgress].action)
-        tapTag("pro-mask-target-content")
+        tapMaskRowChoice("pro-mask-target-content")
         slider.assertDoesNotExist()
-        tapTag("pro-mask-target-mask")
+        tapMaskRowChoice("pro-mask-target-mask")
         showDensity()
         rule.runOnIdle { oldSet(84f) }
         rule.runOnIdle {
@@ -565,7 +565,7 @@ class AndroidProPaintedMaskGestureTest {
         }
         rule.onNodeWithContentDescription("Undo", substring = false).performTouchInput { click(center) }
         rule.waitUntil(15_000) { fixture.document.value == before }
-        tapTag("pro-mask-target-mask")
+        tapMaskRowChoice("pro-mask-target-mask")
         showDensity()
         setProgress("pro-mask-density", 0f)
         rule.waitUntil(15_000) { mask(fixture) == originalMask.copy(density = 0) }
@@ -589,7 +589,7 @@ class AndroidProPaintedMaskGestureTest {
             assertEquals(revealed, fixture.session.value.history.undo.last().document)
             document
         }
-        tapTag("pro-mask-view-mask_only")
+        tapMaskRowChoice("pro-mask-view-mask_only")
         rule.waitUntil(15_000) {
             val plane = canvas.captureToImage().asAndroidBitmap()
             try {
@@ -1817,6 +1817,14 @@ class AndroidProPaintedMaskGestureTest {
         val target = rule.onNodeWithText(label, substring = false)
         if (scroll) target.performScrollTo()
         target.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+    }
+
+    private fun tapMaskRowChoice(tag: String) {
+        val choice = rule.onNodeWithTag(tag)
+        // Mount the horizontally scrolling row within the vertical Mask deck before touching its chip.
+        choice.onParent().performScrollTo()
+        choice.performScrollTo().assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
     }
 
     private fun tapTag(tag: String) {
