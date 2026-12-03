@@ -180,9 +180,12 @@ private data class CollageChildChoice(
     val entry: CollageTileEntry, val saved: CollageChildRecoveryStore.Snapshot
 )
 private data class TileSourceChoice(
-    val entry: CollageTileEntry, val keepEdits: Boolean,
+    val entry: CollageTileEntry,
+    val relinkSelection: Any? = null,
     val operationId: String = UUID.randomUUID().toString()
-)
+) {
+    val keepEdits: Boolean get() = relinkSelection != null
+}
 
 /** The registry key and callback both belong to one immutable picker launch. */
 @Composable
@@ -333,6 +336,7 @@ internal fun CollageWorkspaceScreenContent(
     var recoveredTileVersion by remember { mutableStateOf(session.recoveredTileVersion) }
     var selected by remember { mutableIntStateOf(session.selectedPhoto.coerceIn(
         0, document.photos.lastIndex.coerceAtLeast(0))) }
+    var relinkSelection by remember { mutableStateOf(Any()) }
     var history by remember { mutableStateOf(session.history) }
     var entryDocument by remember { mutableStateOf(session.entryDocument
         ?: session.savedDocument.takeIf { it.photos.isNotEmpty() } ?: document) }
@@ -418,6 +422,19 @@ internal fun CollageWorkspaceScreenContent(
 
     fun busy() = exporting || loadingProject || preparingSources || validatingRelink != null ||
         writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null
+
+    fun endRelinkSelection() {
+        relinkSelection = Any()
+        preparedRelink = null
+        validatingRelink = null
+    }
+
+    fun selectPhoto(index: Int, newSession: Boolean = false) {
+        if (selected == index && !newSession) return
+        selected = index
+        endRelinkSelection()
+    }
+
     fun hasCurrentWork() = latestDocument.photos.isNotEmpty() || savedProject != null ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
     fun baseline() = if (savedProject != null) savedDocument else entryDocument
@@ -492,7 +509,7 @@ internal fun CollageWorkspaceScreenContent(
     fun moveSelectionTo(next: CollageDocument) {
         val selectedId = latestDocument.photos.getOrNull(selected)?.id
         val index = next.photos.indexOfFirst { it.id == selectedId }
-        selected = if (index >= 0) index else selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0))
+        selectPhoto(if (index >= 0) index else selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0)))
     }
     fun undoCollage() {
         if (busy() || cancelLayout()) return
@@ -561,7 +578,7 @@ internal fun CollageWorkspaceScreenContent(
         savedDocument = if (reference != null) next else CollageDocument()
         savedHistory = CollageHistory()
         history = CollageHistory()
-        selected = next.photos.indexOfFirst { it.id == recoveredTileId }.coerceAtLeast(0)
+        selectPhoto(next.photos.indexOfFirst { it.id == recoveredTileId }.coerceAtLeast(0), newSession = true)
         editingTile = null
         childWork = null
         observedChild = null
@@ -595,7 +612,7 @@ internal fun CollageWorkspaceScreenContent(
         savedHistory = restored.savedHistory
         savedDocument = restored.savedDocument
         history = restored.history
-        selected = restored.selectedPhoto
+        selectPhoto(restored.selectedPhoto)
         section = restored.section
         control = restored.control
         toolsVisible = restored.toolsVisible
@@ -1240,7 +1257,7 @@ internal fun CollageWorkspaceScreenContent(
             if (recovered == null) notice = "No completed tile edit to recover."
             else if (recovered.document == latestDocument &&
                 (recovered.ownerId == documentId || snapshot.version == recoveredTileVersion)) {
-                selected = latestDocument.photos.indexOfFirst { it.id == recovered.selectedTileId }
+                selectPhoto(latestDocument.photos.indexOfFirst { it.id == recovered.selectedTileId })
                 section = CollageSection.TILES
                 notice = "That tile edit is already open."
             } else requestDeparture(CollageDestination.Recover(snapshot))
@@ -1288,7 +1305,7 @@ internal fun CollageWorkspaceScreenContent(
                 if (token.ownerId != documentId || token.contentRevision != contentRevision) return@launch
                 val before = latestDocument
                 commit(before.copy(photos = before.photos + added))
-                selected = before.photos.size
+                selectPhoto(before.photos.size)
                 notice = if (uris.size > remaining) "Only the first twenty photos were added."
                     else (before.photos.size + added.size).toString() + " photos in collage"
             } catch (canceled: CancellationException) { throw canceled }
@@ -1305,7 +1322,7 @@ internal fun CollageWorkspaceScreenContent(
         }
     }
     fun ownsRelinkSelection(choice: TileSourceChoice): Boolean =
-        !choice.keepEdits || tileEntry() == choice.entry
+        choice.relinkSelection == null || (choice.relinkSelection === relinkSelection && tileEntry() == choice.entry)
 
     CollageTileSourcePicker(tileSourceChoice) { choice, uri ->
         // An obsolete null, duplicate or late result cannot consume a newer choice.
@@ -1393,25 +1410,26 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun launchTileSource(choice: TileSourceChoice) {
-        if (busy() || tileSourceChoice != null || resolveTile(choice.entry, null) == null) return
+        if (busy() || tileSourceChoice != null || !ownsRelinkSelection(choice) ||
+            resolveTile(choice.entry, null) == null) return
         tileSourceChoice = choice
     }
     fun canRelink(entry: CollageTileEntry): Boolean =
         entry.tile.sourceIdentity != null || missingTileId == entry.tile.id
 
-    fun requestRelink(entry: CollageTileEntry, revision: Long) {
+    fun requestRelink(entry: CollageTileEntry, revision: Long, selection: Any) {
         if (editingTile != null || section != CollageSection.TILES || !toolsVisible || !toolsExpanded ||
             menuExpanded || toolsMenuOpen || showHelp || savedList || saveAttempt != null || conflictNotice != null ||
             pendingDeparture != null || showExport || showExportRecovery || deleteWorkRequest != null ||
             replaceConfirmation != null || preparedRelink != null || childChoice != null || rootChoices.isNotEmpty() ||
             mediaToken != null || layoutGestureStart != null ||
-            contentRevision != revision || tileEntry() != entry || !canRelink(entry)) return
-        launchTileSource(TileSourceChoice(entry, keepEdits = true))
+            contentRevision != revision || !canRelink(entry)) return
+        launchTileSource(TileSourceChoice(entry, relinkSelection = selection))
     }
 
     fun requestReplace() {
         val entry = tileEntry() ?: return
-        if (!busy()) replaceConfirmation = TileSourceChoice(entry, keepEdits = false)
+        if (!busy()) replaceConfirmation = TileSourceChoice(entry)
     }
     fun openMulti() {
         if (busy() || mediaToken != null || cancelLayout()) return
@@ -1478,7 +1496,7 @@ internal fun CollageWorkspaceScreenContent(
         }
         fun install() {
             commit(next)
-            selected = next.photos.indexOfFirst { it.id == entry.tile.id }.coerceAtLeast(0)
+            selectPhoto(next.photos.indexOfFirst { it.id == entry.tile.id }.coerceAtLeast(0))
             finishChild()
         }
         if (next == latestDocument) {
@@ -1721,7 +1739,10 @@ internal fun CollageWorkspaceScreenContent(
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer) }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            endRelinkSelection()
+        }
     }
     val checkpoint = if (layoutGestureStart == null && pendingDeparture == null &&
         !deletingWork && !writingProject && !recoveringTileEdit && !publishingTileEdit &&
@@ -1823,7 +1844,7 @@ internal fun CollageWorkspaceScreenContent(
         } catch (error: CollageRaster.MissingPhoto) {
             preview = null
             missingTileId = document.photos.getOrNull(error.position)?.id
-            selected = error.position
+            selectPhoto(error.position)
             section = CollageSection.TILES
             toolsVisible = true
             notice = "Photo " + (error.position + 1) +
@@ -1892,7 +1913,7 @@ internal fun CollageWorkspaceScreenContent(
                                 pointer.consume()
                             } while (pointer.pressed)
 
-                            if (hit >= 0) selected = hit
+                            if (hit >= 0) selectPhoto(hit)
                             toolsVisible = !toolsVisible
                         }
                     }) {
@@ -1974,37 +1995,40 @@ internal fun CollageWorkspaceScreenContent(
                     if (hasPhotos && toolsExpanded) {
                         val relinkEntry = tileEntry()?.takeIf(::canRelink)
                         val displayedRevision = contentRevision
+                        val displayedSelection = relinkSelection
                         CollageControls(
                             document = document, selected = selected, section = section, control = control,
                             enabled = !busy(),
                             onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
                             onLayoutFinished = ::finishLayout,
                             onSection = { section = it }, onControl = { control = it },
-                            onSelect = { selected = it },
+                            onSelect = { selectPhoto(it) },
                             onReplace = ::requestReplace,
                             relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
-                            onRelink = relinkEntry?.let { entry -> { requestRelink(entry, displayedRevision) } },
+                            onRelink = relinkEntry?.let { entry ->
+                                { requestRelink(entry, displayedRevision, displayedSelection) }
+                            },
                             onEdit = ::requestEditingTile,
                             onLeft = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
                                 val next = latestDocument.copy(photos =
                                     CollageMath.move(latestDocument.photos, selected, selected - 1))
                                 commit(next)
-                                selected = next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                                selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
                             },
                             onRight = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
                                 val next = latestDocument.copy(photos =
                                     CollageMath.move(latestDocument.photos, selected, selected + 1))
                                 commit(next)
-                                selected = next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0)
+                                selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
                             },
                             onRemove = {
                                 val next = latestDocument.copy(photos = latestDocument.photos.filterIndexed { index, _ ->
                                     index != selected
                                 })
                                 commit(next)
-                                selected = selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0))
+                                selectPhoto(selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0)))
                             }
                         )
                     }
