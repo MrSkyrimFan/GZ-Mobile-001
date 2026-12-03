@@ -493,6 +493,7 @@ fun PhotoEditorScreen(
     var showRegularCatalogBackup by remember(context) { mutableStateOf(false) }
     var catalogXmpSelection by remember(context) { mutableStateOf<RegularCatalogXmpSelection?>(null) }
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
+    var catalogSort by remember(context) { mutableStateOf(RegularCatalog.SortOrder.ADDED) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
     var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
     var catalogDuplicateJob by remember(context) { mutableStateOf<Job?>(null) }
@@ -3766,6 +3767,7 @@ fun PhotoEditorScreen(
             selectedItemId = catalogSelectedItem,
             selectedCollectionId = catalogSelectedCollection,
             filters = catalogFilters,
+            sort = catalogSort,
             status = catalogStatus,
             busy = catalogBusy,
             pickerPending = catalogPickerRequest != null,
@@ -3837,6 +3839,10 @@ fun PhotoEditorScreen(
                 if (catalog.query(filters.query(catalogSelectedCollection)).none { it.id == catalogSelectedItem }) {
                     catalogSelectedItem = null
                 }
+            },
+            onSortChange = { order ->
+                if (showCatalog && pendingDeparture == null && !showRegularBatch && !showRegularCatalogBackup &&
+                    catalogXmpSelection == null && catalogDuplicateReport == null) catalogSort = order
             },
             onMutation = { mutation ->
                 mutateRegularCatalog(

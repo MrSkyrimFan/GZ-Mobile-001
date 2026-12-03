@@ -570,22 +570,37 @@ class AndroidRegularCatalogRouteTest {
         Fixture(context).use { fixture ->
             val firstBytes = png(8, 17)
             val secondBytes = png(8, 83)
-            val firstSource = fixture.createMedia(firstBytes)
-            val secondSource = fixture.createMedia(secondBytes)
+            val thirdBytes = png(8, 123)
+            val firstSource = fixture.createCatalogDownload("Zulu", firstBytes)
+            val secondSource = fixture.createCatalogDownload("beta", secondBytes)
+            val thirdSource = fixture.createCatalogDownload("Alpha", thirdBytes)
             val pickers = PickerResults()
             lateinit var saved: RegularCatalog.Item
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, pickers)
                 openCatalog()
-                for ((i, source) in listOf(firstSource, secondSource).withIndex()) {
+                for ((i, source) in listOf(firstSource, secondSource, thirdSource).withIndex()) {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
                     panelAction(Tags.IMPORT)
                     deliver(pickers, ActivityResultContracts.OpenDocument::class.java, source)
                     compose.waitUntil(15_000) { fixture.catalog().query().size == i + 1 }
                 }
                 val baseline = fixture.catalog()
-                val first = baseline.query().single {
-                    baseline.sourceAsset(it.sourceAssetId)?.uri == firstSource.toString()
+                fun itemFor(source: Uri) = baseline.query().single {
+                    baseline.sourceAsset(it.sourceAssetId)?.uri == source.toString()
                 }
+                val first = itemFor(firstSource)
+                val second = itemFor(secondSource)
+                val third = itemFor(thirdSource)
+                select(second.id)
+                panelAction("regular-catalog-edit-details")
+                panelAction("regular-catalog-rating")
+                compose.onNodeWithTag("regular-catalog-rating-5").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-save-details")
+                awaitText("Photo details saved.")
+                val ratedSecond = requireNotNull(fixture.catalog().item(second.id))
+                assertEquals(5, ratedSecond.metadata.rating)
+                assertEquals(second.head, ratedSecond.head)
                 select(first.id)
                 panelAction("regular-catalog-edit-details")
                 panelAction("regular-catalog-rating")
@@ -604,6 +619,44 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(RegularCatalog.Flag.PICKED, saved.metadata.flag)
                 assertEquals(setOf("architecture, urban", "night"), saved.metadata.tags)
 
+                val list = compose.onNodeWithTag(Tags.LIST)
+                fun itemIndex(id: UUID): Int =
+                    list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey](Tags.item(id))
+
+                fun assertOrder(vararg ordered: UUID) {
+                    val indices = ordered.map(::itemIndex)
+                    assertTrue("Expected mounted order: ${ordered.toList()}, indices: $indices",
+                        indices.all { it >= 0 } && indices.zipWithNext().all { (a, b) -> b == a + 1 })
+                }
+
+                fun openSort() {
+                    list.performScrollToKey("metadata-filters")
+                    compose.onNodeWithTag(Tags.SORT).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                    awaitText("Sort photos")
+                }
+
+                fun sortAs(order: RegularCatalog.SortOrder) {
+                    openSort()
+                    compose.onNodeWithTag(Tags.sort(order)).assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click() }
+                }
+
+                val beforeSort = fixture.catalog().dehydrate()
+                assertOrder(first.id, second.id, third.id)
+                sortAs(RegularCatalog.SortOrder.TITLE)
+                assertOrder(third.id, second.id, first.id)
+                openSort()
+                compose.onNodeWithTag(Tags.sort(RegularCatalog.SortOrder.TITLE)).assertIsSelected()
+                tap("Cancel")
+                assertOrder(third.id, second.id, first.id)
+                sortAs(RegularCatalog.SortOrder.RATING)
+                assertOrder(second.id, first.id, third.id)
+                list.performScrollToKey(Tags.item(first.id))
+                compose.onNodeWithTag(Tags.item(first.id)).assertIsDisplayed().assertIsSelected()
+                sortAs(RegularCatalog.SortOrder.ADDED)
+                assertOrder(first.id, second.id, third.id)
+                assertEquals(beforeSort, fixture.catalog().dehydrate())
+
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
                 panelAction("regular-catalog-metadata-filter")
                 panelAction("regular-catalog-minimum")
@@ -615,8 +668,12 @@ class AndroidRegularCatalogRouteTest {
                 compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("  ArChItEcT  ")
                 compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo().performTextReplacement("NIGHT")
                 panelAction("regular-catalog-apply-filters")
+                sortAs(RegularCatalog.SortOrder.RATING)
+                assertOrder(saved.id)
+                assertEquals(-1, itemIndex(second.id))
+                assertEquals(-1, itemIndex(third.id))
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(saved.id))
-                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(saved.id)).assertIsDisplayed().assertIsSelected()
 
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
                 panelAction("regular-catalog-metadata-filter")
@@ -649,6 +706,7 @@ class AndroidRegularCatalogRouteTest {
                 assertNull(fixture.native())
                 assertArrayEquals(firstBytes, fixture.read(firstSource))
                 assertArrayEquals(secondBytes, fixture.read(secondSource))
+                assertArrayEquals(thirdBytes, fixture.read(thirdSource))
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { fresh ->

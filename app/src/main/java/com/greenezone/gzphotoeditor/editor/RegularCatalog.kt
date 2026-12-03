@@ -141,6 +141,10 @@ internal class RegularCatalog private constructor(private val state: State) {
         val searchText: String = ""
     )
 
+    enum class SortOrder(val label: String) {
+        ADDED("Added order"), TITLE("Title A–Z"), RATING("Highest rating")
+    }
+
     enum class Rejection {
         INVALID_ID, ID_COLLISION, INVALID_SOURCE, SOURCE_CONFLICT, MISSING, STALE,
         INVALID_METADATA, INVALID_RECIPE, EMPTY_HISTORY, HISTORY_LIMIT, LIMIT, WRONG_COLLECTION_KIND, STACK_MEMBERSHIP
@@ -167,19 +171,24 @@ internal class RegularCatalog private constructor(private val state: State) {
 
     fun stack(id: UUID): Stack? = state.stacks[id]
 
-    /** Matches the requested metadata and text in catalog insertion order. */
-    fun query(filter: Query = Query()): List<Item> {
+    /** Matches the requested metadata and text. Equal sort values retain catalog insertion order. */
+    fun query(filter: Query = Query(), sort: SortOrder = SortOrder.ADDED): List<Item> {
         val currentFilter = normalizedRule(
             SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly, filter.colorLabel)
         ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
         if (filter.searchText.length > MAX_NAME_CHARS || filter.searchText.any(Char::isISOControl)) return emptyList()
         val search = filter.searchText.trim()
-        return state.items.values.filter { item ->
+        val matches = state.items.values.filter { item ->
             val metadata = item.metadata
             if (!currentFilter.matches(metadata)) return@filter false
             if (!metadata.matchesSearch(search)) return@filter false
             selected?.rule?.matches(metadata) ?: (selected == null || item.id in selected.itemIds)
+        }
+        return when (sort) {
+            SortOrder.ADDED -> matches
+            SortOrder.TITLE -> matches.sortedBy { it.metadata.name.lowercase(Locale.ROOT) }
+            SortOrder.RATING -> matches.sortedByDescending { it.metadata.rating }
         }
     }
 
