@@ -334,7 +334,13 @@ internal object ProEffectActions {
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
             return ProActionPreflight.Declined("These groups would exceed the project's ordered effects limit.")
         }
-        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+        val plan = ProEffectActionPlan(document, action, mode, targets)
+        if (pattern.hasGroupShadow) {
+            // Evaluate the same resulting graph before offering an action that cannot render.
+            val draft = apply(plan, document)
+            if (draft is ProActionApplication.Declined) return ProActionPreflight.Declined(draft.message)
+        }
+        return ProActionPreflight.Ready(plan)
     }
 
     fun apply(
@@ -383,8 +389,13 @@ internal object ProEffectActions {
             })
         }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
-        if (pattern.hasGroupShadow && !ProRaster.supportsGroupExpandingEffectComposition(next)) {
-            return ProActionApplication.Declined("The resulting shadows exceed the group rendering budget.")
+        val softness = pattern.effects.firstNotNullOfOrNull { it.shadowSoftness }
+        if (softness != null) {
+            val canvas = ProMath.intendedCanvasSize(next)
+            if (!ProRaster.supportsGroupShadow(canvas, softness) ||
+                !ProRaster.supportsGroupComposition(next, canvas)) {
+                return ProActionApplication.Declined("The resulting shadows exceed the group rendering budget.")
+            }
         }
         return ProActionApplication.Applied(next)
     }
