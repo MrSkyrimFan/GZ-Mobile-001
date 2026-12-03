@@ -47,6 +47,7 @@ internal fun RegularCatalogOverlay(
     selectedItemId: UUID?,
     selectedCollectionId: UUID?,
     filters: RegularCatalogFilters,
+    sort: RegularCatalog.SortOrder,
     status: String?,
     busy: Boolean,
     pickerPending: Boolean,
@@ -73,6 +74,7 @@ internal fun RegularCatalogOverlay(
     onCloseXmp: (RegularCatalogXmpSelection) -> Unit,
     onApplyXmp: (RegularCatalogXmpSelection, RegularCatalogXmp.Patch) -> Unit,
     onFilterChange: (RegularCatalog, RegularCatalogFilters) -> Unit,
+    onSortChange: (RegularCatalog.SortOrder) -> Unit,
     onMutation: (RegularCatalogMutation) -> Unit,
     onImportDng: (() -> Unit)? = null
 ) {
@@ -135,6 +137,7 @@ internal fun RegularCatalogOverlay(
             busy = operationInProgress,
             status = status,
             filters = filters,
+            sort = sort,
             duplicateReport = duplicateReport,
             modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing),
             actions = RegularCatalogPanelActions(
@@ -253,7 +256,8 @@ internal fun RegularCatalogOverlay(
                 onUnstack = { target ->
                     mutateRegularCatalog("Photos unstacked.") { current -> current.unstack(target.id, target.version) }
                 },
-                onFilterChange = { onFilterChange(snapshot.catalog, it) }
+                onFilterChange = { onFilterChange(snapshot.catalog, it) },
+                onSortChange = onSortChange
             )
         )
         if (showBackup) RegularCatalogBackupDialog(
