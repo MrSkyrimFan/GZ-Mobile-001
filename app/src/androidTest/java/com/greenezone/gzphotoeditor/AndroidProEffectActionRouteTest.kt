@@ -114,6 +114,17 @@ class AndroidProEffectActionRouteTest {
             val opacityAction = library.read().filterIsInstance<ProActionLibraryEntry.Available>()
                 .single { it.action.name == "Half photo opacity" }.action
             assertEquals(ProPhotoOpacityActionPattern(.5f), opacityAction.pattern)
+            val largeArtboard = ProPixelSize(2_304, 2_304)
+            val clipped = destination.copy(
+                canvasSize = largeArtboard,
+                layers = listOf(mid, dark.copy(opacity = 0f)),
+                layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(2)), ProLayerNode.Layer(id(3), clippingBase = id(2))))
+            )
+            assertTrue(ProMath.valid(clipped))
+            assertTrue(ProRaster.supportsGroupComposition(clipped, largeArtboard))
+            assertEquals(ProActionPreflight.Declined("The resulting photo opacity exceeds the group rendering budget."),
+                ProEffectActions.preflight(clipped, setOf(id(3)), opacityAction))
+            assertEquals(0f, clipped.layers.last().opacity, 0f)
             val opacityWire = File(unknownDirectory, opacityAction.id + ".json").readText(Charsets.UTF_8)
             assertEquals("""{"version":5,"id":"${opacityAction.id}","name":"Half photo opacity","steps":[{"type":"setPhotoOpacity","opacityBits":1056964608}]}""",
                 opacityWire)

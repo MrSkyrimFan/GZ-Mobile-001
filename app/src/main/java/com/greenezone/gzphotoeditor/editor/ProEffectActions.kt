@@ -261,6 +261,11 @@ internal object ProEffectActions {
             sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
             ProOpacityActionTarget(id, layer.name, layer.opacity, pattern.opacity)
         }
+        val changing = targets.filter { it.changes }.mapTo(mutableSetOf()) { it.id }
+        if (changing.isNotEmpty()) {
+            val next = withPhotoOpacity(document, changing, pattern.opacity)
+            photoOpacityProblem(next)?.let { return ProActionPreflight.Declined(it) }
+        }
         return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
     }
 
@@ -366,11 +371,21 @@ internal object ProEffectActions {
     private fun applyPhotoOpacity(
         current: ProDocument, changing: Set<String>, pattern: ProPhotoOpacityActionPattern
     ): ProActionApplication {
-        val next = current.copy(layers = current.layers.map { layer ->
-            if (layer.layerId?.let(changing::contains) == true) layer.copy(opacity = pattern.opacity) else layer
-        })
-        if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting photo opacity does not fit this Pro project.")
+        val next = withPhotoOpacity(current, changing, pattern.opacity)
+        photoOpacityProblem(next)?.let { return ProActionApplication.Declined(it) }
         return ProActionApplication.Applied(next)
+    }
+
+    private fun withPhotoOpacity(document: ProDocument, changing: Set<String>, opacity: Float): ProDocument =
+        document.copy(layers = document.layers.map { layer ->
+            if (layer.layerId?.let(changing::contains) == true) layer.copy(opacity = opacity) else layer
+        })
+
+    private fun photoOpacityProblem(document: ProDocument): String? = when {
+        !ProMath.valid(document) -> "The resulting photo opacity does not fit this Pro project."
+        !ProRaster.supportsGroupComposition(document, ProMath.intendedCanvasSize(document)) ->
+            "The resulting photo opacity exceeds the group rendering budget."
+        else -> null
     }
 
     private fun applyGroupOpacity(
