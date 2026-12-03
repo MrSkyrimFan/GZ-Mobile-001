@@ -3802,6 +3802,7 @@ fun PhotoEditorScreen(
                 if (catalogSelectedCollection?.let(latest.catalog::collection) == null) selectRegularCatalogCollection(null)
                 catalogStatus = null
             },
+            ownsXmp = { catalogXmpSelection === it },
             onSelectXmp = selectMetadata@{ selection ->
                 if (catalogSelectedItem != selection.item.id ||
                     catalogSnapshot?.identity != selection.snapshot.identity) return@selectMetadata

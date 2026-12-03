@@ -117,6 +117,7 @@ internal fun RegularCatalogXmpDialog(
     selection: RegularCatalogXmpSelection,
     editorSource: Uri?,
     store: RegularCatalogStore,
+    ownsSelection: () -> Boolean,
     onApply: (RegularCatalogXmp.Patch) -> Unit,
     onClose: () -> Unit
 ) {
@@ -125,6 +126,7 @@ internal fun RegularCatalogXmpDialog(
     var draft by remember(selection) { mutableStateOf<XmpImportPreview?>(null) }
     var status by remember(selection) { mutableStateOf<String?>(null) }
     val busy = selection.isWorking
+    fun ownsReview(): Boolean = scope.isActive && ownsSelection()
     val original = selection.snapshot.catalog.sourceAsset(selection.item.sourceAssetId)
 
     LaunchedEffect(selection) {
@@ -146,7 +148,7 @@ internal fun RegularCatalogXmpDialog(
     }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (selection.picker == XmpPicker.READ) {
+        if (ownsReview() && selection.picker == XmpPicker.READ) {
             selection.picker = null
             if (uri != null) {
                 selection.checking = true
@@ -169,7 +171,7 @@ internal fun RegularCatalogXmpDialog(
         }
     }
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(RegularCatalogXmp.MIME)) { uri ->
-        if (selection.picker == XmpPicker.WRITE) {
+        if (ownsReview() && selection.picker == XmpPicker.WRITE) {
             selection.picker = null
             if (uri != null) {
                 selection.checking = true
@@ -206,13 +208,13 @@ internal fun RegularCatalogXmpDialog(
     }
 
     fun closeDialog() {
-        if (!scope.isActive || selection.isWorking) return
+        if (!ownsReview() || selection.isWorking) return
         draft = null
         onClose()
     }
 
     fun ownsPreview(preview: XmpImportPreview): Boolean =
-        scope.isActive && draft === preview && !selection.isWorking
+        ownsReview() && draft === preview && !selection.isWorking
 
     fun applyPreview(preview: XmpImportPreview, displayed: XmpFieldSelection) {
         val included = displayed.included
@@ -268,7 +270,7 @@ internal fun RegularCatalogXmpDialog(
                 if (preview == null) {
                     if (!selection.fromOriginalIptc) {
                         TextButton(onClick = {
-                            if (!scope.isActive || selection.isWorking) return@TextButton
+                            if (!ownsReview() || selection.isWorking) return@TextButton
                             status = null
                             selection.picker = XmpPicker.READ
                             importer.launch(arrayOf(RegularCatalogXmp.MIME, "application/xmp+xml", "application/xml",
@@ -277,7 +279,7 @@ internal fun RegularCatalogXmpDialog(
                             Text("Import XMP…")
                         }
                         TextButton(onClick = {
-                            if (!scope.isActive || selection.isWorking) return@TextButton
+                            if (!ownsReview() || selection.isWorking) return@TextButton
                             status = null
                             selection.picker = XmpPicker.WRITE
                             exporter.launch(suggestedXmpName(selection.item.metadata.name))

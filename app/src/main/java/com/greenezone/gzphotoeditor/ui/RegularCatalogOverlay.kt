@@ -70,6 +70,7 @@ internal fun RegularCatalogOverlay(
     onOpenBackup: () -> Unit,
     onCloseBackup: () -> Unit,
     onRestoreSnapshot: (RegularCatalogStore.Snapshot) -> Unit,
+    ownsXmp: (RegularCatalogXmpSelection) -> Boolean,
     onSelectXmp: (RegularCatalogXmpSelection) -> Unit,
     onCloseXmp: (RegularCatalogXmpSelection) -> Unit,
     onApplyXmp: (RegularCatalogXmpSelection, RegularCatalogXmp.Patch) -> Unit,
@@ -274,6 +275,7 @@ internal fun RegularCatalogOverlay(
                     selection = selection,
                     editorSource = editorSource,
                     store = catalogStore,
+                    ownsSelection = { ownsXmp(selection) },
                     onApply = { onApplyXmp(selection, it) },
                     onClose = { onCloseXmp(selection) }
                 )

@@ -3892,9 +3892,16 @@ class AndroidRegularCatalogRouteTest {
                     importXmp(replace)
                     awaitText("Creators\n" + imported.joinToString("\n"))
                     val applyFromCopy = retainClick(CatalogXmpTags.APPLY)
+                    val importFromCopy = retainClick(CatalogXmpTags.IMPORT)
+                    val exportFromCopy = retainClick(CatalogXmpTags.EXPORT)
                     compose.runOnIdle {
                         assertTrue(selectOriginal())
-                        if (openNewDialog) assertTrue(openOriginalSidecar())
+                        if (openNewDialog) {
+                            assertTrue(openOriginalSidecar())
+                            assertTrue(importFromCopy())
+                            assertTrue(exportFromCopy())
+                            assertNull(pickers.pendingContract)
+                        }
                         assertTrue(applyFromCopy())
                     }
                     compose.waitForIdle()
