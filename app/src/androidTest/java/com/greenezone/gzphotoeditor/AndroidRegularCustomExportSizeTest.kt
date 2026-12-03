@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -9,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -113,21 +116,67 @@ class AndroidRegularCustomExportSizeTest {
                 tap("Save PNG")
                 export(fixture, pickers, journal, source, fill, sentinel, ExportPlacement.FILL)
                 assertPixels(fixture.read(fill), edgeAlpha = 128)
+
+                val fixedEffort = Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                val lossless = ImageExportFormat.WEBP_LOSSLESS
+                val webp = requireNotNull(target.contentResolver.insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                    ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, "gz-custom-webp-${System.nanoTime()}.webp")
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/webp")
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                ))
+                try {
+                    requireNotNull(target.contentResolver.openOutputStream(webp, "wt")).use { it.write(sentinel) }
+                    tap("Options", touch = true)
+                    tap("Export image…", touch = true)
+                    tap("PNG · Lossless  ▾", touch = true)
+                    tap(lossless.label, touch = true)
+                    val effort = compose.onNodeWithText("WebP compression effort", substring = false)
+                    val fixed = compose.onNodeWithText("Lossless WebP uses fixed compression on this device.", substring = false)
+                    val chosenEffort = if (fixedEffort) {
+                        fixed.performScrollTo().assertIsDisplayed()
+                        effort.assertDoesNotExist()
+                        compose.onNodeWithText("80", substring = false).assertDoesNotExist()
+                        null
+                    } else {
+                        fixed.assertDoesNotExist()
+                        effort.performScrollTo().assertIsDisplayed()
+                        tap("80", touch = true)
+                        compose.onNodeWithText("80", substring = false).assertIsSelected()
+                        80
+                    }
+                    compose.runOnIdle { pickers.expectedFormat = lossless }
+                    tap("Save WEBP", touch = true)
+                    export(fixture, pickers, journal, source, webp, sentinel, ExportPlacement.FILL, lossless, chosenEffort)
+                    val encoded = fixture.read(webp)
+                    assertTrue("Expected a complete WebP image.", encoded.size > 16)
+                    assertEquals("RIFF", encoded.decodeToString(0, 4))
+                    assertEquals("WEBP", encoded.decodeToString(8, 12))
+                    assertEquals("VP8L", encoded.decodeToString(12, 16))
+                    assertPixels(encoded, edgeAlpha = 128)
+                } finally {
+                    target.contentResolver.delete(webp, null, null)
+                }
                 assertArrayEquals(original, fixture.read(source))
                 assertPixels(fixture.read(fit), edgeAlpha = 0)
+                assertPixels(fixture.read(fill), edgeAlpha = 128)
             }
         }
     }
 
     private fun export(
         fixture: RegularDngWorkspace, pickers: ExportPickers, journal: PendingExportJournal,
-        source: Uri, destination: Uri, sentinel: ByteArray, placement: ExportPlacement
+        source: Uri, destination: Uri, sentinel: ByteArray, placement: ExportPlacement,
+        format: ImageExportFormat = ImageExportFormat.PNG, quality: Int? = null
     ) {
         compose.waitUntil(15_000) { pickers.waitingForDestination }
         val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
         val frozen = requireNotNull(PhotoExportRequest.decode(pending))
         assertEquals(source, frozen.source)
-        assertEquals(ImageExportFormat.PNG, frozen.settings.format)
+        assertEquals(format, frozen.settings.format)
+        quality?.let { assertEquals(it, frozen.settings.quality) }
         assertEquals(ExportPixelSize(17, 13), frozen.settings.customSize)
         assertEquals(ExportBackground.TRANSPARENT, frozen.settings.background)
         assertEquals(placement, frozen.settings.placement)
@@ -143,21 +192,22 @@ class AndroidRegularCustomExportSizeTest {
     }
 
     private fun assertPixels(bytes: ByteArray, edgeAlpha: Int) {
-        val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
         try {
-            assertEquals(17, png.width)
-            assertEquals(13, png.height)
-            assertEquals(128, Color.alpha(png.getPixel(8, 6)))
-            assertTrue(Color.red(png.getPixel(8, 6)) > 180)
-            assertEquals(edgeAlpha, Color.alpha(png.getPixel(8, 0)))
-            assertEquals(edgeAlpha, Color.alpha(png.getPixel(8, 12)))
-        } finally { png.recycle() }
+            assertEquals(17, image.width)
+            assertEquals(13, image.height)
+            assertEquals(128, Color.alpha(image.getPixel(8, 6)))
+            assertTrue(Color.red(image.getPixel(8, 6)) > 180)
+            assertEquals(edgeAlpha, Color.alpha(image.getPixel(8, 0)))
+            assertEquals(edgeAlpha, Color.alpha(image.getPixel(8, 12)))
+        } finally { image.recycle() }
     }
 
-    private fun tap(label: String) {
+    private fun tap(label: String, touch: Boolean = false) {
         val node = compose.onNodeWithText(label, substring = false)
         if (!node.isDisplayed()) node.performScrollTo()
-        node.assertIsEnabled().assertIsDisplayed().performClick()
+        node.assertIsEnabled().assertIsDisplayed()
+        if (touch) node.performTouchInput { click(center) } else node.performClick()
     }
 
     private fun translucentPhoto(): ByteArray {
@@ -175,6 +225,7 @@ class AndroidRegularCustomExportSizeTest {
         @Volatile private var destination: Int? = null
         val waitingForSource: Boolean get() = source != null
         val waitingForDestination: Boolean get() = destination != null
+        var expectedFormat = ImageExportFormat.PNG
         override val activityResultRegistry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
@@ -184,8 +235,8 @@ class AndroidRegularCustomExportSizeTest {
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
-                        assertEquals("image/png", intent.type)
-                        assertEquals("GZEditorPro_Edit.png", intent.getStringExtra(Intent.EXTRA_TITLE))
+                        assertEquals(expectedFormat.mime, intent.type)
+                        assertEquals("GZEditorPro_Edit.${expectedFormat.extension}", intent.getStringExtra(Intent.EXTRA_TITLE))
                         destination = requestCode
                     }
                     else -> error("Unexpected export picker type " + contract.javaClass.name)
