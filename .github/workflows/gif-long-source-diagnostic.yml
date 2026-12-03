@@ -1,0 +1,181 @@
+name: GIF long-source API35 diagnostic
+
+on:
+  push:
+    branches: [diag/g08-api35-fixed-fixture]
+
+permissions:
+  contents: read
+
+jobs:
+  gif-long-source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      G08_SOURCE: 46d23166f18c589e059b809c1fa77e0b5f42745f
+      G08_SOURCE_TREE: 83339ed387afb65b6890ce93737eac58f34f1b70
+      G08_RECEIPTS: ${{ github.workspace }}/g08-receipts
+      GZ_SHARD_API: "35"
+      ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 3
+      - name: Verify frozen application and diagnostic-only source delta
+        run: |
+          mkdir -p "$G08_RECEIPTS/inputs"
+          test "$(git rev-parse "$G08_SOURCE^{tree}")" = "$G08_SOURCE_TREE"
+          git rev-parse HEAD > "$G08_RECEIPTS/checkout.txt"
+          printf '%s\n' "$G08_SOURCE" "$G08_SOURCE_TREE" > "$G08_RECEIPTS/frozen-application.txt"
+          git diff --name-only "$G08_SOURCE" HEAD > "$G08_RECEIPTS/source-delta.txt"
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/gif-long-source-diagnostic.yml|.github/scripts/g08-api35.sh|\
+              .github/scripts/g08-api35.pbtxt|.github/scripts/g08-api35-trace.py|\
+              .github/scripts/android-shard-runner.sh|.github/scripts/android-instrumentation-receipt.py|\
+              app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifPreparationProfileTest.kt) ;;
+              *) printf 'Unexpected frozen-source delta: %s\n' "$path" >&2; exit 1 ;;
+            esac
+          done < "$G08_RECEIPTS/source-delta.txt"
+          test "$(git rev-parse HEAD:app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifPreparationProfileTest.kt)" \
+            = 6eb1f86a839148848af091f694bcaa86c1fe76a5
+          for script in .github/scripts/g08-api35.sh .github/scripts/android-shard-runner.sh; do
+            bash -n "$script"
+          done
+          uname -a > "$G08_RECEIPTS/runner-kernel.txt"
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+        with:
+          gradle-version: "9.6.0"
+      - name: Build one signed diagnostic pair and prepare trace reading
+        run: |
+          gradle --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+          input="$G08_RECEIPTS/inputs"
+          cp app/build/outputs/apk/debug/app-debug.apk "$input/app.apk"
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk "$input/test.apk"
+          unzip -Z1 "$input/test.apk" > "$input/test-apk-entries.txt"
+          grep -Fxq assets/gif_portrait_motion_fixture.mp4 "$input/test-apk-entries.txt"
+          grep -Fxq assets/gif_aspect_anamorphic.mp4 "$input/test-apk-entries.txt"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          for part in app test; do
+            "$tools/apksigner" verify --verbose --print-certs "$input/$part.apk" > "$input/$part-signature.txt"
+            "$tools/aapt" dump badging "$input/$part.apk" > "$input/$part-badging.txt"
+          done
+          grep -Fxq 'application-debuggable' "$input/app-badging.txt"
+          app_id="$(sed -n "1s/^package: name='\([^']*\)'.*$/\1/p" "$input/app-badging.txt")"
+          test_id="$(sed -n "1s/^package: name='\([^']*\)'.*$/\1/p" "$input/test-badging.txt")"
+          test "$app_id" = com.greenezone.gzphotoeditor.phonetest.v29
+          test "$test_id" = "$app_id.test"
+          app_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$input/app-signature.txt")"
+          test_cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$input/test-signature.txt")"
+          [[ "$app_cert" =~ ^[0-9a-f]{64}$ && "$app_cert" == "$test_cert" ]]
+          (cd "$input" && sha256sum app.apk test.apk > apks.sha256)
+          python3 -m venv "$RUNNER_TEMP/g08-perfetto"
+          "$RUNNER_TEMP/g08-perfetto/bin/pip" install perfetto==0.57.1
+          trace_processor="$RUNNER_TEMP/g08-perfetto/trace_processor_shell"
+          curl --fail --silent --show-error --location \
+            https://commondatastorage.googleapis.com/perfetto-luci-artifacts/v56.1/linux-amd64/trace_processor_shell \
+            --output "$trace_processor"
+          printf '%s  %s\n' becb22d3f2c51dc234627a3ffd5b066602575b50ad4eb082815156f1bc7cb65a \
+            "$trace_processor" | sha256sum --check --strict > "$G08_RECEIPTS/trace-processor.sha256"
+          chmod +x "$trace_processor"
+          "$trace_processor" --version > "$G08_RECEIPTS/trace-processor-version.txt"
+          "$RUNNER_TEMP/g08-perfetto/bin/python" -m py_compile .github/scripts/g08-api35-trace.py
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Generate the exact shared AVC fixture once
+        id: generate
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          cores: 2
+          ram-size: 2048M
+          avd-name: g08-generator
+          force-avd-creation: true
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/g08-generator.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/g08-generator.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/g08-api35.sh generate
+      - name: Capture the ordinary isolated profile
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          cores: 2
+          ram-size: 2048M
+          avd-name: g08-isolated
+          force-avd-creation: true
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/g08-isolated.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/g08-isolated.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/g08-api35.sh isolated
+      - name: Capture the profile after the four original methods
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          cores: 2
+          ram-size: 2048M
+          avd-name: g08-prefix
+          force-avd-creation: true
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/g08-prefix.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/g08-prefix.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash .github/scripts/g08-api35.sh original-prefix
+      - name: Report both timing dispositions
+        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          root = Path(os.environ["G08_RECEIPTS"])
+          arms = ("isolated", "original-prefix")
+          pairs = [(arm, root / arm / "summary.json") for arm in arms]
+          summaries = {arm: json.loads(path.read_text()) for arm, path in pairs if path.is_file()}
+          result = {"expected_arms": list(arms), "observed_arms": summaries}
+          (root / "comparison.json").write_text(json.dumps(result, indent=2) + "\n")
+          for arm, summary in summaries.items():
+              checks = summary["job_ms"]
+              print(f"{arm}: picker {checks['startToPickerRequestMs']} ms, "
+                    f"progress acknowledgement {checks['startUiAcknowledgementMs']} ms")
+          if set(summaries) != set(arms):
+              raise SystemExit("Complete paired capture is unavailable. Inspect the raw receipts.")
+          if len({(item["fixture_sha256"], item["output_sha256"]) for item in summaries.values()}) != 1:
+              raise SystemExit("Fixed input or output differs between diagnostic arms.")
+          expected_environment = (root / arms[0] / "trace-environment.txt").read_bytes()
+          if any((root / arm / "trace-environment.txt").read_bytes() != expected_environment for arm in arms[1:]):
+              raise SystemExit("Guest fingerprint, heap or trace tool differs between diagnostic arms.")
+          if any(not item["picker_budget_met"] or not item["progress_budget_met"] for item in summaries.values()):
+              raise SystemExit("At least one measured GIF timing budget was missed. See comparison.json.")
+          PY
+      - name: Retain raw diagnostic inputs and receipts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: g08-api35-fixed-fixture
+          path: g08-receipts/
+          if-no-files-found: error
