@@ -274,6 +274,29 @@ private class ProEffectMaskBaseEdit(
 private const val FIXED_EFFECT_MASK_GEOMETRY_NOTICE =
     "Link the filter mask base to its photo before changing this geometry."
 
+@Composable
+private fun ProLayerTransformActions(
+    layer: ProLayer, artboardAspect: Float, enabled: Boolean,
+    onAdvanced: () -> Unit, onFlip: (ProLayer) -> Unit
+) {
+    if (layer.canFlipFilterPhoto(artboardAspect)) {
+        TextButton(enabled = enabled, onClick = { onFlip(layer) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-transform-filter-photo-flip-x")) {
+            Text("Flip photo horizontally")
+        }
+    }
+    if (ProLayerPrecision.supports(layer) && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase) {
+        TextButton(enabled = enabled, onClick = onAdvanced,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-open")) {
+            Text("Advanced transform")
+        }
+    } else if (layer.hasFixedEffectMaskBase || layer.paintedMask?.attachment != null) {
+        Text(if (layer.hasFixedEffectMaskBase) "Link the filter mask base to its photo before using advanced transforms."
+            else "Reset mask placement in Mask to use advanced transforms.",
+            color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
+    }
+}
+
 private data class ProEffectMaskStroke(
     val editor: ProEffectMaskEditor, val owner: ProLayerEditOwner, val brush: ProEditableMaskBrush,
     val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>,
@@ -3322,6 +3345,17 @@ internal fun ProWorkspaceScreenContent(
     fun filterRefinementDeckAvailable(): Boolean =
         !showFile && !showHelp && !showProjects && !showSave && !showExport && !showExportRecovery && !confirmDelete
 
+    fun flipFilterPhoto(layer: ProLayer) {
+        if (!ownsDocumentDeck() || section != ProSection.MOVE || !filterRefinementDeckAvailable() ||
+            finishedOutput || preciseTarget != null || advancedTransformOwner != null || layerEditDraft != null ||
+            !layer.visible || layer.opacity <= 0f) return
+        val owner = layerEditOwner(layer) ?: return
+        if (!layer.canFlipFilterPhoto(owner.document.canvasAspectRatio)) return
+        val flipped = layer.copy(edits = layer.edits.copy(mirrored = !layer.edits.mirrored))
+        if (commit(withEditedLayer(owner, flipped))) notice = "Photo flipped horizontally."
+        else notice = "This photo’s current edits cannot be kept through a horizontal flip."
+    }
+
     fun ownsEffectMaskBaseEdit(edit: ProEffectMaskBaseEdit): Boolean =
         effectMaskBaseEdit === edit && !finishedOutput && ownsDocumentDeck() && filterRefinementDeckAvailable() &&
             ownsLayerEdit(edit.owner) && ownsEffectMaskEditor(edit.editor, edit.owner.layer) &&
@@ -3337,7 +3371,7 @@ internal fun ProWorkspaceScreenContent(
         val range = mask.refinedRange ?: return
         val owner = layerEditOwner(layer) ?: return
         if (!supportsFixedEffectMaskBase(layer, owner.document.canvasAspectRatio)) {
-            notice = "A fixed filter base requires original photo geometry without crop, image rotation, flips or advanced transforms."
+            notice = "A fixed filter base supports an uncropped photo and a horizontal flip. Reset other image geometry first."
             return
         }
         effectMaskBaseEdit = ProEffectMaskBaseEdit(editor, owner, effect, mask, range)
@@ -3347,7 +3381,8 @@ internal fun ProWorkspaceScreenContent(
         if (!ownsEffectMaskBaseEdit(edit)) return
         val layer = edit.owner.layer
         val attachment = pose?.let { ProPaintedMaskAttachment(edit.owner.document.canvasAspectRatio, it) }
-        val range = edit.range.copy(fixedAttachment = attachment)
+        val range = edit.range.copy(fixedAttachment = attachment, fixedBaseMirrored = attachment != null &&
+            if (edit.range.fixedAttachment == null) layer.edits.mirrored else edit.range.fixedBaseMirrored)
         val effect = edit.effect.copy(paintedMask = edit.mask.copy(refinedRange = range))
         val stack = layer.effectStack?.replace(effect) ?: return
         effectMaskBaseEdit = null
@@ -3670,8 +3705,9 @@ internal fun ProWorkspaceScreenContent(
         } ?: return null
         val range = photoMask.colorRange ?: return null
         val refinement = photoMask.colorRangeRefinement ?: return null
-        return ProEffectMaskRange(range, refinement, mask.refinedRange?.fixedAttachment)
-            .takeUnless { it == mask.refinedRange }
+        val updated = mask.refinedRange?.copy(selection = range, refinement = refinement)
+            ?: ProEffectMaskRange(range, refinement)
+        return updated.takeUnless { it == mask.refinedRange }
     }
 
     fun copyEffectMaskRange(editor: ProEffectMaskEditor, layer: ProLayer) {
@@ -8164,26 +8200,15 @@ internal fun ProWorkspaceScreenContent(
                                     TextButton(enabled = available && active.opacity > 0f, onClick = {
                                         preciseTarget = layerEditOwner(active)
                                     }) { Text("Precise transform") }
-                                    if (ProLayerPrecision.supports(active) && active.paintedMask?.attachment == null &&
-                                        !active.hasFixedEffectMaskBase) {
-                                        TextButton(
-                                            enabled = available && active.opacity > 0f && canEditLayer(selected),
-                                            onClick = {
-                                                if (ownsDocumentDeck()) {
-                                                    cancelDeckSlider()
-                                                    advancedTransformOwner = layerEditOwner(active)
-                                                    notice = ""
-                                                }
-                                            },
-                                            modifier = Modifier.heightIn(min = 48.dp)
-                                                .testTag("pro-advanced-transform-open")
-                                        ) { Text("Advanced transform") }
-                                    } else if (active.hasFixedEffectMaskBase || active.paintedMask?.attachment != null) {
-                                        Text(if (active.hasFixedEffectMaskBase) FIXED_EFFECT_MASK_GEOMETRY_NOTICE
-                                            else "Reset mask placement in Mask to use advanced transforms.",
-                                            color = EditorMuted, fontSize = 12.sp,
-                                            modifier = Modifier.padding(horizontal = 14.dp))
-                                    }
+                                    ProLayerTransformActions(active, document.canvasAspectRatio,
+                                        enabled = available && active.opacity > 0f && canEditLayer(selected),
+                                        onAdvanced = {
+                                            if (ownsDocumentDeck()) {
+                                                cancelDeckSlider()
+                                                advancedTransformOwner = layerEditOwner(active)
+                                                notice = ""
+                                            }
+                                        }, onFlip = ::flipFilterPhoto)
                                     ProTransformViewOptions(
                                         snap = moveGuideSnap, rulers = artboardRulers,
                                         snapEnabled = available && active.opacity > 0f && layerEditDraft == null,

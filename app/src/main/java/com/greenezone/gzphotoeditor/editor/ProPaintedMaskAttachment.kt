@@ -62,13 +62,13 @@ data class ProPaintedMaskAttachment(
         private const val MIN_ASPECT = 1f / 16f
         private const val MAX_ASPECT = 16f
 
-        fun supports(layer: ProLayer, aspect: Float): Boolean {
+        fun supports(layer: ProLayer, aspect: Float, allowHorizontalFlip: Boolean = false): Boolean {
             val size = layer.sourceSize ?: return false
             if (layer.kind != ProLayerKind.IMAGE || layer.advancedPrecision != null ||
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect ||
                 aspect !in MIN_ASPECT..MAX_ASPECT) return false
             val geometry = PhotoGeometry.from(layer.edits)
-            return geometry.quarterTurns == 0 && !geometry.mirrored && !geometry.flipVertical &&
+            return geometry.quarterTurns == 0 && (!geometry.mirrored || allowHorizontalFlip) && !geometry.flipVertical &&
                 geometry.straightenDegrees == 0f && geometry.crop == CropRatio.ORIGINAL && geometry.cropFrame == null
         }
     }

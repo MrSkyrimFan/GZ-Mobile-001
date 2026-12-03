@@ -6,10 +6,12 @@ import android.graphics.Matrix
 data class ProEffectMaskRange(
     val selection: ProColorRangeMask,
     val refinement: ProColorRangeRefinement,
-    val fixedAttachment: ProPaintedMaskAttachment? = null
+    val fixedAttachment: ProPaintedMaskAttachment? = null,
+    val fixedBaseMirrored: Boolean = false
 ) {
     init {
         require(fixedAttachment?.isFixedEffectBase() != false)
+        require(!fixedBaseMirrored || fixedAttachment != null)
     }
 }
 
@@ -17,7 +19,11 @@ internal fun ProPaintedMaskAttachment.isFixedEffectBase(): Boolean =
     !linked && mask.scale in .1f..2f
 
 internal fun supportsFixedEffectMaskBase(layer: ProLayer, artboardAspect: Float): Boolean =
-    ProPaintedMaskAttachment.supports(layer, artboardAspect)
+    ProPaintedMaskAttachment.supports(layer, artboardAspect, allowHorizontalFlip = true)
+
+internal fun ProLayer.canFlipFilterPhoto(artboardAspect: Float): Boolean =
+    effectStack?.effects?.any { it.paintedMask?.refinedRange != null } == true &&
+        paintedMask?.attachment == null && retouches.isEmpty() && supportsFixedEffectMaskBase(this, artboardAspect)
 
 internal val ProLayer.hasFixedEffectMaskBase: Boolean
     get() = effectStack?.effects?.any { it.paintedMask?.refinedRange?.fixedAttachment != null } == true
@@ -26,6 +32,12 @@ internal val ProLayer.hasRotatedFixedEffectMaskBase: Boolean
     get() = effectStack?.effects?.any { effect ->
         val fixed = effect.paintedMask?.refinedRange?.fixedAttachment
         fixed != null && (rotationDegrees != 0f || fixed.mask.rotationDegrees != 0f)
+    } == true
+
+internal val ProLayer.hasMirroredFixedEffectMaskBase: Boolean
+    get() = effectStack?.effects?.any { effect ->
+        val range = effect.paintedMask?.refinedRange
+        range?.fixedAttachment != null && (edits.mirrored || range.fixedBaseMirrored)
     } == true
 
 internal fun ProLayer.fixedEffectMaskBasesFit(artboardAspect: Float): Boolean =
@@ -107,7 +119,7 @@ internal class ProEffectMaskBaseGrid(
     private val photoAspect: Float,
     private val preparedPhoto: ProMaskArtboardPose? = null
 ) {
-    fun projection(pose: ProMaskArtboardPose): (ProMaskRegion) -> ProMaskRegion {
+    fun projection(pose: ProMaskArtboardPose, mirrored: Boolean = false): (ProMaskRegion) -> ProMaskRegion {
         val fixed = pose.bounds(photoAspect, artboard.width, artboard.height)
         val width = (fixed.right - fixed.left).toDouble()
         val height = (fixed.bottom - fixed.top).toDouble()
@@ -129,10 +141,12 @@ internal class ProEffectMaskBaseGrid(
         val yy = affine[Matrix.MSCALE_Y].toDouble()
         val firstX = (xx * centerX + xy * centerY + affine[Matrix.MTRANS_X] - fixed.left) / width
         val firstY = (yx * centerX + yy * centerY + affine[Matrix.MTRANS_Y] - fixed.top) / height
+        // A fixed range keeps the source orientation at attachment time. Painted strokes still follow the photo.
+        val directionX = if (mirrored) -1.0 else 1.0
         return { region ->
-            region.copy(firstX = firstX, firstY = firstY,
-                columnX = xx * stepX / width, columnY = yx * stepX / height,
-                rowX = xy * stepY / width, rowY = yy * stepY / height)
+            region.copy(firstX = if (mirrored) 1.0 - firstX else firstX, firstY = firstY,
+                columnX = directionX * xx * stepX / width, columnY = yx * stepX / height,
+                rowX = directionX * xy * stepY / width, rowY = yy * stepY / height)
         }
     }
 }
@@ -148,8 +162,8 @@ internal class ProEffectMaskCoverageSampler(
         ProColorRangeRefinedCoverage.build(it.selection, it.refinement, checkActive)
     }
 
-    private val fixedBaseRegion = mask.refinedRange?.fixedAttachment?.let {
-        requireNotNull(fixedGrid).projection(it.mask)
+    private val fixedBaseRegion = mask.refinedRange?.let { range ->
+        range.fixedAttachment?.let { requireNotNull(fixedGrid).projection(it.mask, range.fixedBaseMirrored) }
     }
 
     fun write(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit) {
