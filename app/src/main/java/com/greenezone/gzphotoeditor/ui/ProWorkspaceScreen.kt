@@ -300,7 +300,15 @@ private fun visibleProEffectMaskBaseEdit(
     val pending = interaction.baseEdit.value
     val shown = pending?.takeIf(owns)
     LaunchedEffect(pending, shown) {
-        interaction.baseEdit.value?.let { if (!owns(it)) interaction.baseEdit.value = null }
+        if (pending != null) {
+            ProEffectMaskPositionProbe.record { if (shown === pending) "accepted-visible" else "accepted-hidden" }
+        }
+        interaction.baseEdit.value?.let {
+            if (!owns(it)) {
+                ProEffectMaskPositionProbe.record { "request-cleared-by-live-ownership" }
+                interaction.baseEdit.value = null
+            }
+        }
     }
     return shown
 }
@@ -3321,17 +3329,39 @@ internal fun ProWorkspaceScreenContent(
             colorRangeRefinementReview == null
 
     fun openEffectMaskBasePosition(editor: ProEffectMaskEditor, layer: ProLayer, effect: ProEffectInstance) {
+        ProEffectMaskPositionProbe.record { "physical-callback-received" }
         if (!ownsEffectMaskDeck(editor, layer) || !filterRefinementDeckAvailable() || finishedOutput ||
             selectedEffectOn(layer) !== effect || effect.isSpatial || !layer.visible || layer.opacity <= 0f ||
-            effectMaskStroke != null || effectMaskRangeCopy != null || layerEditDraft != null) return
-        val mask = effect.paintedMask?.takeIf { it.belongsTo(layer, effect) } ?: return
-        val range = mask.refinedRange ?: return
-        val owner = layerEditOwner(layer) ?: return
+            effectMaskStroke != null || effectMaskRangeCopy != null || layerEditDraft != null) {
+            ProEffectMaskPositionProbe.record {
+                "launch-rejected deck=${ownsDocumentDeck()} editor=${ownsEffectMaskEditor(editor, layer)} " +
+                    "baseEdit=${effectMaskBaseEdit != null} refinement=${colorRangeRefinementReview != null} " +
+                    "foreground=${filterRefinementDeckAvailable()} finished=$finishedOutput " +
+                    "selected=${selectedEffectOn(layer) === effect} spatial=${effect.isSpatial} " +
+                    "visible=${layer.visible} opaque=${layer.opacity > 0f} stroke=${effectMaskStroke != null} " +
+                    "rangeCopy=${effectMaskRangeCopy != null} layerDraft=${layerEditDraft != null}"
+            }
+            return
+        }
+        val mask = effect.paintedMask?.takeIf { it.belongsTo(layer, effect) } ?: run {
+            ProEffectMaskPositionProbe.record { "launch-rejected mask-owner" }
+            return
+        }
+        val range = mask.refinedRange ?: run {
+            ProEffectMaskPositionProbe.record { "launch-rejected missing-refined-range" }
+            return
+        }
+        val owner = layerEditOwner(layer) ?: run {
+            ProEffectMaskPositionProbe.record { "launch-rejected layer-owner" }
+            return
+        }
         if (!supportsFixedEffectMaskBase(layer, owner.document.canvasAspectRatio)) {
+            ProEffectMaskPositionProbe.record { "launch-rejected fixed-base-geometry" }
             notice = "A fixed filter base requires an uncropped, unrotated photo without flips or advanced transforms."
             return
         }
         effectMaskBaseEdit = ProEffectMaskBaseEdit(editor, owner, effect, mask, range)
+        ProEffectMaskPositionProbe.record { "request-accepted" }
     }
 
     fun finishEffectMaskBasePosition(edit: ProEffectMaskBaseEdit, pose: ProMaskArtboardPose?) {

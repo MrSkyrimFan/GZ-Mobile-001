@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -34,6 +35,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProEffectMaskPositionProbe
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -46,6 +48,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProPaintedEffectMaskGestureTest {
@@ -930,9 +934,44 @@ class AndroidProPaintedEffectMaskGestureTest {
             val fixedMask = grownMask.copy(refinedRange = requireNotNull(grownMask.refinedRange).copy(
                 fixedAttachment = ProPaintedMaskAttachment(1f, ProMaskArtboardPose(.625f, .5f, 1f, 0f))
             ))
-            fun openBasePosition(setX: Boolean = true) {
-                tag("$position-open")
-                waitText("Position filter mask base")
+            fun openBasePosition(setX: Boolean = true, probe: Boolean = false) {
+                val evidence = if (probe) CopyOnWriteArrayList<String>() else null
+                if (evidence != null) ProEffectMaskPositionProbe.observer = { evidence.add(it) }
+                try {
+                    val button = rule.onNodeWithTag("$position-open").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled()
+                    if (evidence != null) {
+                        val node = button.fetchSemanticsNode()
+                        val bounds = node.boundsInRoot
+                        val origin = node.positionInRoot
+                        val size = node.size
+                        val deck = rule.onNodeWithTag("pro-active-deck").fetchSemanticsNode().boundsInRoot
+                        val full = abs(bounds.left - origin.x) <= 1f && abs(bounds.top - origin.y) <= 1f &&
+                            abs(bounds.width - size.width) <= 1f && abs(bounds.height - size.height) <= 1f &&
+                            bounds.left >= deck.left - 1f && bounds.top >= deck.top - 1f &&
+                            bounds.right <= deck.right + 1f && bounds.bottom <= deck.bottom + 1f
+                        val target = "button=$bounds origin=$origin size=$size deck=$deck full=$full"
+                        evidence.add(target)
+                        assertTrue("Position button is clipped after scroll. $target", full)
+                        evidence.add("dispatch-physical-tap")
+                    }
+                    button.performTouchInput { click(center) }
+                    waitText("Position filter mask base")
+                    evidence?.add("dialog-title-visible-to-test")
+                } catch (failure: Throwable) {
+                    if (evidence != null) {
+                        val windows = runCatching {
+                            rule.onAllNodes(isDialog()).fetchSemanticsNodes().size
+                        }.getOrDefault(-1)
+                        failure.addSuppressed(AssertionError("Filter position dialogs=$windows events=$evidence"))
+                    }
+                    throw failure
+                } finally {
+                    if (evidence != null) {
+                        ProEffectMaskPositionProbe.observer = null
+                        Log.i("GzFilterPositionProbe", evidence.joinToString(" | "))
+                    }
+                }
                 if (setX) {
                     rule.onNodeWithTag("$position-x").assertIsDisplayed().performTextReplacement("62.5")
                 }
@@ -941,7 +980,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             openStack()
             openSelectedFilter()
             val beforePosition = snapshot(work)
-            openBasePosition()
+            openBasePosition(probe = true)
             val stalePositionApply = requireNotNull(rule.onNodeWithTag("$position-apply").assertIsEnabled()
                 .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
