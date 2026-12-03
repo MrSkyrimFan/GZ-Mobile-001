@@ -34,13 +34,15 @@ data class ProEffectInstance(
     val groupInsetBevel: Boolean = false,
     val groupBevelLight: ProGroupBevelLight = ProGroupBevelLight.UPPER_LEFT,
     val groupShadow: Boolean = false,
-    val groupOuterStroke: ProGroupStrokeColor? = null
+    val groupOuterStroke: ProGroupStrokeColor? = null,
+    val groupShadowSoftness: Int = 0
 ) {
     init {
         require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == isSpatial))
         require(insetBevel == null || displacement == null)
         require(!groupInsetBevel || (!groupShadow && groupOuterStroke == null))
         require(!groupShadow || groupOuterStroke == null)
+        require(groupShadowSoftness in ProGroupShadow.softnesses && (groupShadow || groupShadowSoftness == 0))
         require(!(groupInsetBevel || expandsGroupAlpha) || (spatialSource == null && maskId == null))
         require(groupInsetBevel || groupBevelLight == ProGroupBevelLight.UPPER_LEFT)
         require(amount in 0f..1f && strength in 0..255)
@@ -68,12 +70,24 @@ data class ProEffectInstance(
     }
 }
 
-/** The bounded hard shadow moves the group silhouette down and right on its native artboard. */
+/** The offset and box blur radius are measured in native artboard pixels. */
 internal object ProGroupShadow {
     val distances = 1..24
+    val softnesses = 0..16
     const val DEFAULT_DISTANCE = 8
     fun amount(distance: Int): Float = (distance - distances.first).toFloat() / (distances.last - distances.first)
     fun distance(amount: Float): Int = distances.first + (amount * (distances.last - distances.first)).roundToInt()
+
+    fun scalePixels(pixels: Int, length: Int, nativeLength: Int): Int =
+        ((pixels.toLong() * length + nativeLength / 2) / nativeLength).toInt()
+
+    fun bufferedRows(height: Int, radius: Int): Int = minOf(height.toLong(), 2L * radius + 1).toInt()
+
+    fun softScratchBytes(width: Int, height: Int, nativeSize: ProPixelSize, softness: Int): Long {
+        val radiusY = scalePixels(softness, height, nativeSize.height)
+        if (radiusY == 0 && scalePixels(softness, width, nativeSize.width) == 0) return 0L
+        return 4L * width * (bufferedRows(height, radiusY) + 2) + 256L
+    }
 }
 
 /** Applicative order is first to last. Operations preserve existing instance IDs. */

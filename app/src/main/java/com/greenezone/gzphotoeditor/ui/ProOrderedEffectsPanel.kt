@@ -242,17 +242,7 @@ internal fun ProOrderedEffectsPanel(
                 onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
                 onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
         } else if (current.groupShadow) {
-            val distances = ProGroupShadow.distances
-            val distance = ProGroupShadow.distance(displayed.amount)
-            EffectSlider(
-                "Offset down and right", "$distance px", "amount", distance.toFloat(),
-                distances.first.toFloat()..distances.last.toFloat(), steps = 0, enabled = settingsAvailable,
-                onChange = { next ->
-                    val selectedDistance = next.roundToInt().coerceIn(distances)
-                    stageGroupSettings { it.copy(amount = ProGroupShadow.amount(selectedDistance)) }
-                },
-                onFinished = {}
-            )
+            GroupShadowSettings(displayed, settingsAvailable, ::stageGroupSettings)
         } else if (current.groupOuterStroke != null) {
             val widths = ProGroupStroke.widths
             val width = ProGroupStroke.width(displayed.amount)
@@ -484,6 +474,33 @@ private fun EffectAction(
         .widthIn(min = 48.dp).testTag("$prefix-$tag")) {
         Text(label, color = if (enabled) EditorMint else EditorMuted, textAlign = TextAlign.Center)
     }
+}
+
+@Composable
+private fun GroupShadowSettings(
+    effect: ProEffectInstance,
+    enabled: Boolean,
+    onStage: ((ProEffectInstance) -> ProEffectInstance) -> Unit
+) {
+    val distances = ProGroupShadow.distances
+    val distance = ProGroupShadow.distance(effect.amount)
+    EffectSlider(
+        "Offset down and right", "$distance px", "amount", distance.toFloat(),
+        distances.first.toFloat()..distances.last.toFloat(), steps = 0, enabled = enabled,
+        onChange = { next ->
+            val selectedDistance = next.roundToInt().coerceIn(distances)
+            onStage { it.copy(amount = ProGroupShadow.amount(selectedDistance)) }
+        },
+        onFinished = {}
+    )
+    val softness = effect.groupShadowSoftness
+    val range = ProGroupShadow.softnesses
+    EffectSlider(
+        "Shadow softness", "$softness px", "shadow-softness", softness.toFloat(),
+        range.first.toFloat()..range.last.toFloat(), steps = 0, enabled = enabled,
+        onChange = { next -> onStage { it.copy(groupShadowSoftness = next.roundToInt().coerceIn(range)) } },
+        onFinished = {}
+    )
 }
 
 @Composable

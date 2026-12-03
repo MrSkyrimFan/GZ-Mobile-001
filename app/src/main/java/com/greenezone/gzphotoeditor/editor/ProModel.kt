@@ -425,14 +425,17 @@ object ProMath {
                 }
             }
         }
+        var hasSoftShadow = false
         for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
             if (stack.effects.any { it.groupOuterStroke != null } &&
                 !ProRaster.supportsGroupStroke(intendedCanvasSize(document))) return false
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                if (effect.groupShadowSoftness > 0) hasSoftShadow = true
             }
         }
-        return ids.intersect(masks).isEmpty()
+        return ids.intersect(masks).isEmpty() &&
+            (!hasSoftShadow || ProRaster.supportsGroupExpandingEffectComposition(document))
     }
 
     private fun validCubicPaths(document: ProDocument): Boolean {
