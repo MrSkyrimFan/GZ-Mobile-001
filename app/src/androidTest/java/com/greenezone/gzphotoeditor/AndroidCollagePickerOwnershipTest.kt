@@ -319,11 +319,15 @@ class AndroidCollagePickerOwnershipTest {
             rule.onNodeWithText("Collage project saved", substring = false).isDisplayed() &&
                 CollageStore.loadNamed(storage, name)?.content == relocated
         }
-        publisher.arm()
+        val saved = requireNotNull(CollageStore.loadNamed(storage, name)).project
+        rule.waitUntil(15_000) {
+            val checkpoint = CollageRootRecoveryStore.read(storage).draft
+            checkpoint?.document == relocated && checkpoint.session.savedProject == saved
+        }
+        rule.runOnIdle { publisher.arm() }
         try {
             rule.onNodeWithContentDescription("Undo").performClick()
-            rule.waitUntil(15_000) { current == initial }
-            assertTrue("The Collage recovery publisher is in flight", publisher.awaitEntered())
+            rule.waitUntil(15_000) { current == initial && publisher.hasEntered() }
             option("Open project…")
             rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
             rule.onNodeWithText(name, substring = false).performClick()

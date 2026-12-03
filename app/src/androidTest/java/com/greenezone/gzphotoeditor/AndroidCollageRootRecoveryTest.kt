@@ -310,6 +310,8 @@ class AndroidCollageRootRecoveryTest {
 
         fun arm() { armed.set(true) }
 
+        fun hasEntered(): Boolean = entered.count == 0L
+
         fun awaitEntered(): Boolean = entered.await(20, TimeUnit.SECONDS)
 
         fun release() { released.countDown() }
