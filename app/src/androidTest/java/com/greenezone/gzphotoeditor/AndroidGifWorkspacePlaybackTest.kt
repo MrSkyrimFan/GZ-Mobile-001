@@ -1792,14 +1792,31 @@ class AndroidGifWorkspacePlaybackTest {
             waitFrame(GifVideoMath.frameCount(doc.video!!))
 
             val removedIndex = 7
-            fun removeMiddleFrame() {
-                rule.onNodeWithContentDescription("Scrub GIF frames")
-                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(removedIndex.toFloat())) }
+            fun removeMiddleFrame(expected: GifDocument) {
+                val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
+                val target = removedIndex.toFloat()
+                fun progress() = scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                if (progress() != target) {
+                    scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(target)) }
+                }
+                val preview = hasContentDescription("GIF preview, frame ${removedIndex + 1}", substring = false)
                 val remove = hasText("Remove frame", substring = false) and isEnabled()
-                rule.waitUntil(15_000) { rule.onAllNodes(remove).fetchSemanticsNodes().size == 1 }
-                rule.onNode(remove).performScrollTo().performTouchInput { click(center) }
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(preview).fetchSemanticsNodes().size == 1 &&
+                        rule.onAllNodes(remove).fetchSemanticsNodes().size == 1
+                }
+                assertEquals(target, progress(), 0f)
+                rule.onNode(preview).assertIsDisplayed()
+                rule.runOnIdle {
+                    assertSame(expected, latest)
+                    val ownedClip = requireNotNull(latest.video)
+                    assertEquals(uri.toString(), ownedClip.uri)
+                    assertEquals(875L, GifVideoMath.frameTimesMs(ownedClip)[removedIndex])
+                }
+                rule.onNode(remove).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
             }
-            removeMiddleFrame()
+            removeMiddleFrame(doc)
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithText("Removing this frame would change the remaining timing or exceed the segment limits.")
                     .fetchSemanticsNodes().isNotEmpty()
@@ -1815,7 +1832,7 @@ class AndroidGifWorkspacePlaybackTest {
             val nativeTimes = List(16) { it * 125L }
             assertEquals(nativeTimes, GifVideoMath.frameTimesMs(originalClip))
             assertEquals(List(16) { 250 }, GifVideoMath.frameDelaysMs(originalClip))
-            removeMiddleFrame()
+            removeMiddleFrame(slowed)
             rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.segments != null } }
 
             val edited = rule.runOnIdle { latest }
