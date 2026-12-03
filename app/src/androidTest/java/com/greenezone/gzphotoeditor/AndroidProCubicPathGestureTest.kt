@@ -1031,9 +1031,11 @@ class AndroidProCubicPathGestureTest {
         assertEquals(three.style, unitedPath.style)
         assertEquals(bystander, united.document.layers.first())
         assertEquals(96, JSONObject(ProStore.encode(united.document)).getInt("version"))
-        val onlyOne = listOf(24 to 40, 84 to 30, 72 to 80)
+        // The centered layer maps each path-local pixel p to artboard pixel 22.4 + 0.65p.
+        val onlyOne = listOf(38 to 48, 77 to 42, 69 to 74)
+        val common = 59 to 56
         val unionPixels = export(work, owned, chooseFormat = false)
-        for ((x, y) in onlyOne + (56 to 52)) assertEquals(Color.RED, unionPixels[y * EDGE + x])
+        for ((x, y) in onlyOne + common) assertEquals(Color.RED, unionPixels[y * EDGE + x])
         assertEquals(0, unionPixels[90 * EDGE + 110])
 
         tag("pro-cubic-difference-open")
@@ -1046,7 +1048,7 @@ class AndroidProCubicPathGestureTest {
         assertCheckpoint(united, intersection)
         assertEquals(contours, intersection.document.layers.last().cubicPath?.contours)
         val intersectedPixels = export(work, owned, chooseFormat = false)
-        assertEquals(Color.RED, intersectedPixels[52 * EDGE + 56])
+        assertEquals(Color.RED, intersectedPixels[common.second * EDGE + common.first])
         for ((x, y) in onlyOne) assertEquals(0, intersectedPixels[y * EDGE + x])
         assertEquals(Color.BLUE, intersectedPixels[16 * EDGE + 16])
         history("Undo")
