@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import kotlin.math.roundToInt
+
 /** Downsample the whole editable photo composition on its existing normalized poses. */
 internal object ProImageSize {
     fun canDownsample(document: ProDocument, exportPixelBudget: Long): Boolean {
@@ -33,7 +35,10 @@ internal object ProImageSize {
     private fun supportsSamplingGroups(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
         when (node) {
             is ProLayerNode.Layer -> node.clippingBase == null
-            is ProLayerNode.Group -> node.visible && node.opacity == 1f && supportsSamplingGroups(node.children)
+            is ProLayerNode.Group -> node.visible &&
+                (node.opacity == 1f ||
+                    node.compositing == ProGroupCompositing.ISOLATED && opacityByte(node.opacity) > 0) &&
+                supportsSamplingGroups(node.children)
         }
     }
 
@@ -43,7 +48,8 @@ internal object ProImageSize {
         val before = document.canvasSize
         if (before == null || !supportsNativePhotos(document) || !ProMath.valid(document)) {
             return ProCanvasExtentChange.Declined(
-                "Image size needs unmasked native photos and visible, fully opaque groups without clipping."
+                "Image size needs unmasked native photos and visible groups with nonzero opacity and no clipping. " +
+                    "Pass-through groups need full opacity."
             )
         }
         if (before == next) return ProCanvasExtentChange.Unchanged
@@ -58,10 +64,7 @@ internal object ProImageSize {
         if (next.width >= previousOutput.width || next.height >= previousOutput.height) {
             return ProCanvasExtentChange.Declined("Enter dimensions smaller than the current full-image export.")
         }
-        if (document.layers.none { layer ->
-                layer.visible && layer.opacity > 0f &&
-                    exportSamplePixels(layer, next) < exportSamplePixels(layer, previousOutput)
-            }) {
+        if (!reducesVisiblePhoto(document, next, previousOutput)) {
             return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
         }
         val resized = document.copy(canvasSize = next)
@@ -70,6 +73,60 @@ internal object ProImageSize {
         }
         return ProCanvasExtentChange.Changed(resized)
     }
+
+    private fun opacityByte(opacity: Float): Int = (opacity * 255).roundToInt()
+
+    private fun reducesVisiblePhoto(document: ProDocument, next: ProPixelSize, previous: ProPixelSize): Boolean {
+        fun reducedAlpha(layer: ProLayer): Int {
+            val alpha = opacityByte(layer.opacity)
+            if (!layer.visible || alpha == 0) return 0
+            return if (exportSamplePixels(layer, next) < exportSamplePixels(layer, previous)) alpha else 0
+        }
+        val tree = document.layerTree ?: return document.layers.any { reducedAlpha(it) > 0 }
+        val layerIndex = tree.paintOrder.withIndex().associate { (index, id) -> id to index }
+        val alphas = document.layers.map(::reducedAlpha)
+        fun individual(node: ProLayerNode): Int = when (node) {
+            is ProLayerNode.Layer -> alphas[layerIndex.getValue(node.id)]
+            is ProLayerNode.Group -> {
+                val child = node.children.maxOfOrNull { individual(it) } ?: 0
+                scaleAlpha(child, opacityByte(node.opacity))
+            }
+        }
+        if (tree.roots.any { individual(it) > 0 }) return true
+
+        val reducing = alphas.indices.filter { alphas[it] > 0 }
+        if (reducing.size < 2) return false
+        fun composite(nodes: List<ProLayerNode>, covered: Int, backdrop: Int = 0): Int {
+            var alpha = backdrop
+            for (node in nodes) {
+                when (node) {
+                    is ProLayerNode.Layer -> {
+                        val index = layerIndex.getValue(node.id)
+                        if ((covered and (1 shl index)) != 0) alpha = over(alphas[index], alpha)
+                    }
+                    is ProLayerNode.Group -> {
+                        alpha = if (node.compositing == ProGroupCompositing.PASS_THROUGH) {
+                            composite(node.children, covered, alpha)
+                        } else {
+                            val output = scaleAlpha(composite(node.children, covered), opacityByte(node.opacity))
+                            over(output, alpha)
+                        }
+                    }
+                }
+            }
+            return alpha
+        }
+        val all = reducing.fold(0) { bits, index -> bits or (1 shl index) }
+        if (composite(tree.roots, all) == 0) return false
+        val checked = mutableSetOf<Int>()
+        return ProImageSizeOverlap.anyRegion(document, reducing) { covered ->
+            Integer.bitCount(covered) > 1 && checked.add(covered) && composite(tree.roots, covered) > 0
+        }
+    }
+
+    private fun scaleAlpha(alpha: Int, opacity: Int): Int = (alpha * opacity + 127) / 255
+
+    private fun over(source: Int, backdrop: Int): Int = source + scaleAlpha(backdrop, 255 - source)
 
     private fun exportSamplePixels(layer: ProLayer, canvas: ProPixelSize): Long {
         val source = requireNotNull(layer.sourceSize)

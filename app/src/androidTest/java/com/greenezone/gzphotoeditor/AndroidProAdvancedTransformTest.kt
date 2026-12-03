@@ -1535,7 +1535,121 @@ class AndroidProAdvancedTransformTest {
             assertEquals(targetSize, snapshot(work).document.canvasSize)
             assertArrayEquals(mainBytes, bytes(work.photo))
             assertArrayEquals(neighborBytes, bytes(neighborUri))
+            if (grouped) verifyFadedGroupImageSize(work, owned, initial, ::sourceSamples)
         }
+
+    private fun verifyFadedGroupImageSize(
+        work: Work, owned: MutableList<Uri>, original: ProDocument,
+        sourceSamples: (ProDocument) -> Map<String, ProPixelSize>
+    ) {
+        val sourceSize = requireNotNull(original.canvasSize)
+        val targetSize = ProPixelSize(128, 128)
+        val (main, neighbor) = original.layers
+        val small = requireNotNull(neighbor.sourceSize)
+        val uri = media("image-size-overlap") { output ->
+            val bitmap = Bitmap.createBitmap(small.width, small.height, Bitmap.Config.ARGB_8888)
+            try {
+                val pixels = IntArray(small.pixelCount.toInt()) {
+                    if (it % small.width < small.width / 2) Color.GREEN else Color.argb(128, 0, 255, 0)
+                }
+                bitmap.setPixels(pixels, 0, small.width, 0, 0, small.width, small.height)
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally { bitmap.recycle() }
+        }.also { owned += it }
+        val overlap = ProImageGeometry.recordImport(
+            ProLayer(uri.toString(), name = "Overlapping photo", scale = .125f).withNewLayerId(), small)
+        val roots = requireNotNull(original.layerTree).roots
+        val group = roots.first() as ProLayerNode.Group
+        val faded = group.copy(opacity = .5f, children = group.children + ProLayerNode.Layer(requireNotNull(overlap.layerId)))
+        val initial = original.copy(layers = listOf(main, overlap, neighbor),
+            layerTree = ProLayerTree(listOf(faded, roots.last())))
+        val sourceBytes = initial.layers.map { Uri.parse(it.uri) }.associateWith(::bytes)
+        val neutral = requireNotNull(ProImageGeometry.reset(initial))
+        val name = work.name + " fade"
+        assertTrue(ProStore.save(work.context, name, initial, neutral))
+        fun reopen(expected: ProDocument) {
+            val saved = requireNotNull(ProStore.loadNamed(work.context, name))
+            assertEquals(expected, saved.content.document)
+            assertEquals(neutral, saved.content.resetDocument)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            option("Open project…")
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+            }
+            waitForEditableCanvas()
+        }
+        fun checkPixels(pixels: IntArray, size: ProPixelSize) {
+            val factor = size.width / targetSize.width
+            fun at(x: Int, y: Int) = pixels[(y * factor) * size.width + x * factor]
+            assertEquals(Color.argb(128, 255, 0, 0), at(12, 64))
+            assertEquals(Color.argb(128, 0, 0, 255), at(80, 64))
+            // Both children cover these pixels. Their composed group contributes half opacity once.
+            assertEquals(Color.argb(128, 0, 255, 0), at(60, 64))
+            val mix = at(68, 64)
+            assertEquals(128, Color.alpha(mix))
+            assertEquals(0, Color.red(mix))
+            assertTrue(Color.green(mix) in 126..130 && Color.blue(mix) in 125..129)
+            assertEquals(Color.GREEN, at(99, 96))
+            assertEquals(Color.YELLOW, at(108, 96))
+            assertEquals(Color.TRANSPARENT, at(100, 64))
+        }
+        reopen(initial)
+        val priorPixels = exportPng(work, owned, chooseFormat = true, expectedSize = sourceSize)
+        checkPixels(priorPixels, sourceSize)
+        assertEquals(mapOf(main.uri to ProPixelSize(250, 250), overlap.uri to small, neighbor.uri to small), sourceSamples(initial))
+
+        rule.openProTool("Canvas")
+        val before = snapshot(work)
+        fun enterSize() {
+            rule.onNodeWithTag("pro-image-size-width").performTextReplacement("128")
+            rule.onNodeWithTag("pro-image-size-height").performTextReplacement("128")
+        }
+        tag("pro-image-size")
+        enterSize()
+        val staleApply = requireNotNull(rule.onNodeWithText("Apply image size", substring = false).fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action)
+        tapText("Cancel")
+        tag("pro-image-size")
+        rule.runOnIdle { staleApply() }
+        rule.runOnIdle {
+            assertEquals(initial, work.document.value)
+            assertEquals(before.session.history, work.session.value.history)
+        }
+        enterSize()
+        tapText("Apply image size")
+        val expected = initial.copy(canvasSize = targetSize)
+        rule.waitUntil(15_000) { work.document.value == expected }
+        val after = snapshot(work)
+        assertEquals(before.session.saveTarget, after.session.saveTarget)
+        assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+        assertEquals(before.session.contentRevision + 1, after.session.contentRevision)
+        assertEquals(before.session.selectedLayer, after.session.selectedLayer)
+        assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
+        assertEquals(initial, after.session.history.undo.last().document)
+        val wire = ProStore.encode(expected)
+        assertEquals(49, JSONObject(wire).getInt("version"))
+        assertEquals(expected, ProStore.decode(wire))
+        assertEquals(mapOf(main.uri to ProPixelSize(125, 125), overlap.uri to small, neighbor.uri to small), sourceSamples(expected))
+        val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = targetSize)
+        checkPixels(pixels, targetSize)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == expected }
+        option("Save project")
+        rule.waitUntil(15_000) {
+            val saved = ProStore.loadNamed(work.context, name)
+            saved != null && saved.content.document == expected && work.session.value.saveTarget.savedRef == saved.project
+        }
+        reopen(expected)
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
+        sourceBytes.forEach { (source, payload) -> assertArrayEquals(payload, bytes(source)) }
+    }
 
     @Test fun paintedAndAnalyticMaskBindingsUseTheSameAffineAsPhotoHitTesting() {
         val size = ProPixelSize(EDGE, EDGE)

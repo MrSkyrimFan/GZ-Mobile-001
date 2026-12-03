@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
 import org.junit.Test
@@ -55,13 +57,17 @@ class ProCanvasExtentTest {
             document.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
         val grouped = document.copy(layerTree = ProLayerTree(listOf(group)))
         val hidden = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(visible = false))))
-        val fading = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(opacity = .5f))))
-        for (unsupported in listOf(hidden, fading)) {
+        val passThroughFade = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(
+            opacity = .5f, compositing = ProGroupCompositing.PASS_THROUGH))))
+        val zero = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(opacity = .001f))))
+        for (unsupported in listOf(hidden, passThroughFade, zero)) {
             val downsampled = ProImageSize.downsample(unsupported, ProPixelSize(16, 16), budget)
             assertTrue(downsampled is ProCanvasExtentChange.Declined)
-            assertTrue((downsampled as ProCanvasExtentChange.Declined).reason.contains("visible, fully opaque groups"))
+            assertTrue((downsampled as ProCanvasExtentChange.Declined).reason.contains("visible groups"))
             assertEquals(originalSize, unsupported.canvasSize)
         }
+        checkImageSizeContributors()
+        checkJointImageSizeContributors()
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
@@ -78,6 +84,109 @@ class ProCanvasExtentTest {
         val oversized = ProCanvasExtent.resizePhotos(costly, ProPixelSize(3_000, 3_000), budget)
         assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."), oversized)
         assertEquals(largeCanvas, costly.canvasSize)
+    }
+
+    private fun checkImageSizeContributors() {
+        val size = ProPixelSize(256, 256)
+        val next = ProPixelSize(128, 128)
+        val big = ProImageGeometry.recordImport(ProLayer("content://fixture/reducing").withNewLayerId(), size)
+        val small = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/native", x = .875f, y = .875f, scale = .125f).withNewLayerId(), ProPixelSize(16, 16))
+        val outerId = "8e200000-0000-4000-8000-000000000080"
+        val innerId = "8e200000-0000-4000-8000-000000000081"
+        fun composition(photo: ProLayer, innerOpacity: Float, outerOpacity: Float): ProDocument {
+            val inner = ProLayerNode.Group(innerId, "Inner", listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))),
+                opacity = innerOpacity)
+            val outer = ProLayerNode.Group(outerId, "Outer", listOf(inner), opacity = outerOpacity)
+            val base = ProDocument(layers = listOf(photo, small), canvasSize = size,
+                layerTree = ProLayerTree(listOf(outer, ProLayerNode.Layer(requireNotNull(small.layerId)))))
+            return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        }
+        // The small sibling is visible and always decodes at 16 × 16. Only the large photo can witness resampling.
+        for (silent in listOf(composition(big.copy(visible = false), .5f, .5f),
+                composition(big.copy(opacity = .001f), .5f, .5f),
+                composition(big.copy(opacity = 4f / 255), .25f, .1f))) {
+            assertFalse(ProImageSize.canDownsample(silent, budget))
+            val refusal = ProImageSize.downsample(silent, next, budget) as ProCanvasExtentChange.Declined
+            assertTrue(refusal.reason.contains("reduces sampling"))
+        }
+        val visible = composition(big.copy(opacity = .25f), .25f, .5f)
+        assertTrue(ProImageSize.canDownsample(visible, budget))
+        assertEquals(visible.copy(canvasSize = next),
+            (ProImageSize.downsample(visible, next, budget) as ProCanvasExtentChange.Changed).document)
+        assertTrue(ProImageSize.downsample(visible, next, 10_000L) is ProCanvasExtentChange.Declined)
+
+        val roots = requireNotNull(visible.layerTree).roots
+        val outer = roots.first() as ProLayerNode.Group
+        val sibling = roots.last() as ProLayerNode.Layer
+        fun withNodes(group: ProLayerNode.Group, leaf: ProLayerNode.Layer = sibling) =
+            visible.copy(layerTree = ProLayerTree(listOf(group, leaf)))
+        assertTrue(ProImageSize.canDownsample(withNodes(outer.copy(opacity = 1f,
+            compositing = ProGroupCompositing.PASS_THROUGH)), budget))
+        assertFalse(ProImageSize.canDownsample(withNodes(outer, sibling.copy(clippingBase = outer.id)), budget))
+        val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, outer.id), listOf(
+            ProEffectInstance("8e200000-0000-4000-8000-000000000082", ProPixelEffect.INVERT)))
+        assertFalse(ProImageSize.canDownsample(withNodes(outer.copy(effectStack = effect)), budget))
+
+        val largeSize = ProPixelSize(4096, 4096)
+        val large = ProImageGeometry.recordImport(ProLayer("content://fixture/large").withNewLayerId(), largeSize)
+        var nodes: List<ProLayerNode> = listOf(ProLayerNode.Layer(requireNotNull(large.layerId)))
+        for (id in listOf(outerId, innerId, "8e200000-0000-4000-8000-000000000083")) {
+            nodes = listOf(ProLayerNode.Group(id, "Faded", nodes, opacity = .5f))
+        }
+        val base = ProDocument(layers = listOf(large), canvasSize = largeSize, layerTree = ProLayerTree(nodes))
+        val costly = base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+            ProImageSize.downsample(costly, ProPixelSize(2048, 2048), largeSize.pixelCount))
+    }
+
+    private fun checkJointImageSizeContributors() {
+        val size = ProPixelSize(512, 512)
+        val next = ProPixelSize(256, 256)
+        val photos = (1..3).map { index ->
+            ProImageGeometry.recordImport(ProLayer("content://fixture/joint-$index", scale = .5f,
+                opacity = 60f / 255).withNewLayerId(), ProPixelSize(1024, 64))
+        }
+        fun grouped(layers: List<ProLayer>, groupAlpha: Int = 2): ProDocument {
+            val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000084", "Faint photos",
+                layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = groupAlpha / 255f)
+            val base = ProDocument(layers = layers, canvasSize = size, background = ProBackground.TRANSPARENT,
+                layerTree = ProLayerTree(listOf(group)))
+            return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        }
+        fun checkEligibility(document: ProDocument, eligible: Boolean) {
+            assertEquals(eligible, ProImageSize.canDownsample(document, budget))
+            val change = ProImageSize.downsample(document, next, budget)
+            if (eligible) assertEquals(ProCanvasExtentChange.Changed(document.copy(canvasSize = next)), change)
+            else assertEquals(ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo."), change)
+        }
+        fun outputAlphas(document: ProDocument): List<Int> {
+            val bitmap = ProRaster.renderWithLoader(document, next.width, next.height, preview = false) { _, _, _ ->
+                Bitmap.createBitmap(16, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            }
+            return try { listOf(96, 128, 160).map { y -> Color.alpha(bitmap.getPixel(128, y)) } }
+            finally { bitmap.recycle() }
+        }
+
+        // 60 over 60 over 60 is 141. The isolated group at byte 2 retains one alpha level.
+        val overlap = grouped(photos)
+        val separated = photos.zip(listOf(.375f, .5f, .625f)) { layer, y -> layer.copy(y = y) }
+        val disjoint = grouped(separated)
+        checkEligibility(overlap, true)
+        checkEligibility(disjoint, false)
+        assertEquals(listOf(0, 1, 0), outputAlphas(overlap))
+        assertEquals(listOf(0, 0, 0), outputAlphas(disjoint))
+
+        // The rotated strips have overlapping bounding boxes while their painted rectangles stay separate.
+        checkEligibility(grouped(separated.map { it.copy(rotationDegrees = 45f) }), false)
+        checkEligibility(grouped(photos.map { it.copy(rotationDegrees = 45f) }), true)
+        val touching = photos.zip(listOf(.46875f, .5f, .53125f)) { layer, y -> layer.copy(y = y) }
+        checkEligibility(grouped(touching), false)
+
+        // Rounded source-over at 53 yields 95 then 128. Truncation yields 127 and loses the group.
+        val marginal = photos.map { it.copy(opacity = 53f / 255) }
+        checkEligibility(grouped(marginal, groupAlpha = 1), true)
+        checkEligibility(grouped(marginal.dropLast(1), groupAlpha = 1), false)
     }
 
     private fun composition(): ProDocument {
