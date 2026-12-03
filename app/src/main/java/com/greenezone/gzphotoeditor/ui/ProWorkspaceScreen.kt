@@ -608,6 +608,11 @@ internal data class ProWorkspaceSession(
     val initialNotice: String? = null
 )
 
+internal data class ProNamedSaveOutcome(
+    val result: ProjectSaveResult,
+    val awaitWorkingRecovery: (suspend (ProWorkspaceSession) -> NativeWorkFailure?)? = null
+)
+
 internal data class ProInlineSaveAcknowledgement(
     val ownerKey: String,
     val previousTarget: NamedProjectRef?,
@@ -716,7 +721,7 @@ internal fun ProWorkspaceScreenContent(
     onSession: (ProWorkspaceSession) -> Unit,
     onRequestRegularTransfer: ((ProDocument, ProWorkspaceSession) -> Unit)? = null,
     onRevokeWorkingSession: (suspend (String) -> Boolean)? = null,
-    saveCapturedProject: (suspend (ProjectSaveIntent, ProDocument, ProWorkspaceSession) -> ProjectSaveResult)? = null,
+    saveCapturedProject: (suspend (ProjectSaveIntent, ProDocument, ProWorkspaceSession) -> ProNamedSaveOutcome)? = null,
     prepareOpenedNamedProject: (suspend (NamedProject<ProStore.SavedProject>) -> Boolean)? = null,
     onOpenedNamedProject: ((NamedProject<ProStore.SavedProject>, ProWorkspaceSession) -> Unit)? = null,
     workingDrafts: List<Pair<String, String>> = emptyList(),
@@ -4125,6 +4130,45 @@ internal fun ProWorkspaceScreenContent(
         ProjectSaveFailure.TARGET_CHANGED -> "The saved project changed. Cancel and use Save project as, or reopen it before replacing."
         ProjectSaveFailure.STORAGE_FAILURE -> "Could not save. Check available storage and retry."
     }
+    suspend fun finishProjectSave(
+        request: ProSaveRequest,
+        project: NamedProjectRef,
+        awaitWorkingRecovery: (suspend (ProWorkspaceSession) -> NativeWorkFailure?)?
+    ) {
+        val sameOwner = request.token.ownerId == operationToken().ownerId
+        val exact = sameOwner && owns(request.token) && latestDocument == request.document
+        // A completed update may advance the baseline without taking over newer work's target.
+        if (sameOwner && (exact || saveTarget.savedRef?.id == project.id)) {
+            installMetadata(workspaceSnapshot().saved(request.document, project))
+        }
+        val recoveryFailure = if (exact && awaitWorkingRecovery != null) {
+            val savedSession = workspaceSnapshot()
+            try {
+                onSession(savedSession)
+                awaitWorkingRecovery(savedSession)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                NativeWorkFailure.STORAGE
+            }
+        } else null
+        showSave = false
+        retrySave = null
+        val departure = pendingDeparture
+        if (exact && departure?.token?.operationId == request.token.operationId) {
+            pendingDeparture = departure.copy(session = workspaceSnapshot())
+            departureStage = ProDepartureStage.READY
+        } else if (departure != null) {
+            cancelDeparture()
+        }
+        notice = when {
+            !exact || !owns(request.token) || latestDocument != request.document ->
+                "Captured Pro revision saved. Newer work remains unsaved."
+            recoveryFailure != null -> "Pro project saved. Working recovery could not be updated."
+            else -> "Editable Pro project saved"
+        }
+    }
+
     fun saveProject(request: ProSaveRequest) {
         if (busy || exporting) return
         if (!owns(request.token) || latestDocument != request.document) {
@@ -4135,37 +4179,22 @@ internal fun ProWorkspaceScreenContent(
         busy = true
         saveError = null
         retrySave = request
-        if (pendingDeparture != null) departureStage = ProDepartureStage.SAVING
+        val ordinarySave = pendingDeparture == null
+        if (!ordinarySave) departureStage = ProDepartureStage.SAVING
         draftName = request.name
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) {
-                    val save = saveCapturedProject
-                    if (save != null) save(request.intent, request.document, request.session)
-                    else ProStore.saveNamed(context, request.intent, request.document, request.session.resetDocument)
+                val outcome = withContext(Dispatchers.IO) {
+                    saveCapturedProject?.invoke(request.intent, request.document, request.session)
+                        ?: ProNamedSaveOutcome(ProStore.saveNamed(
+                            context, request.intent, request.document, request.session.resetDocument
+                        ))
                 }
                 pendingReplace = null
-                when (result) {
-                    is ProjectSaveResult.Saved -> {
-                        val sameOwner = request.token.ownerId == operationToken().ownerId
-                        val exact = sameOwner && owns(request.token) && latestDocument == request.document
-                        // An update of this same target can advance its persisted baseline even
-                        // when newer edits exist. A stale Save as must not hijack their target.
-                        if (sameOwner && (exact || saveTarget.savedRef?.id == result.project.id)) {
-                            installMetadata(workspaceSnapshot().saved(request.document, result.project))
-                        }
-                        showSave = false
-                        retrySave = null
-                        val departure = pendingDeparture
-                        if (exact && departure?.token?.operationId == request.token.operationId) {
-                            pendingDeparture = departure.copy(session = workspaceSnapshot())
-                            departureStage = ProDepartureStage.READY
-                        } else if (departure != null) {
-                            cancelDeparture()
-                        }
-                        notice = if (exact) "Editable Pro project saved"
-                            else "Captured Pro revision saved. Newer work remains unsaved."
-                    }
+                when (val result = outcome.result) {
+                    is ProjectSaveResult.Saved -> finishProjectSave(
+                        request, result.project, outcome.awaitWorkingRecovery.takeIf { ordinarySave }
+                    )
                     is ProjectSaveResult.Exists -> {
                         pendingReplace = request.copy(
                             name = result.project.name,

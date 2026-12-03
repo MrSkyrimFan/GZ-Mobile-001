@@ -167,6 +167,7 @@ import com.greenezone.gzphotoeditor.editor.PrivacyRaster
 import com.greenezone.gzphotoeditor.editor.SavedLooks
 import com.greenezone.gzphotoeditor.editor.SavedPhotoProjectMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -174,6 +175,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -185,6 +187,10 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
+
+private class ProWorkingSaveReceipt(val expected: NativeWorkState) {
+    val result = CompletableDeferred<NativeWorkFailure?>()
+}
 
 private data class PhotoReplacement(
     val uri: Uri,
@@ -501,6 +507,7 @@ fun PhotoEditorScreen(
     var nativeReady by remember(context, tileEntryBaseline) { mutableStateOf(!needsNativeRestore) }
     var nativeCatalog by remember(context) { mutableStateOf<NativeWorkCatalog?>(null) }
     var nativeActive by remember(context) { mutableStateOf<NativeWorkLoaded?>(null) }
+    var proWorkingSaveReceipt by remember(context) { mutableStateOf<ProWorkingSaveReceipt?>(null) }
     var stagedNamedPro by remember(context) { mutableStateOf<PreparedNamedWorkspace?>(null) }
     var inlineProSaveAcknowledgement by remember(context) { mutableStateOf<ProInlineSaveAcknowledgement?>(null) }
     var nativeOpenError by remember(context) { mutableStateOf<String?>(null) }
@@ -2733,12 +2740,44 @@ fun PhotoEditorScreen(
         }
     }
 
+    suspend fun awaitProWorkingSave(
+        written: NativeWorkState,
+        saved: NamedProjectRef,
+        mounted: ProWorkspaceSession
+    ): NativeWorkFailure? {
+        val previous = nativeActive ?: return NativeWorkFailure.STALE
+        val activePro = previous.state.pro ?: return NativeWorkFailure.STALE
+        val authored = requireNotNull(written.pro)
+        if (workspaceNavigation.current != WorkspaceMode.PRO || proWorkingSaveReceipt != null ||
+            previous.ref.id != written.id || previous.state.mode != NativeWorkMode.PRO ||
+            previous.state.regular != null || previous.state.link != null ||
+            activePro.ownerId != authored.ownerId || activePro.saveTarget.workId != authored.saveTarget.workId ||
+            activePro.nativeOwnerKey() != authored.nativeOwnerKey() ||
+            proDocument != authored.document || proSession != mounted ||
+            mounted.ownerId != authored.ownerId || mounted.saveTarget.workId != authored.saveTarget.workId ||
+            mounted.nativeOwnerKey() != authored.nativeOwnerKey() ||
+            mounted.contentRevision != authored.contentRevision || mounted.sourceRevision != authored.sourceRevision ||
+            mounted.saveTarget.savedRef != saved ||
+            mounted.baselines[mounted.saveTarget.workId]?.savedDocument != authored.document) {
+            return NativeWorkFailure.STALE
+        }
+        val expected = captureNativeWork(NativeWorkMode.PRO)
+        if (previous.state == expected) return null
+        val receipt = ProWorkingSaveReceipt(expected)
+        proWorkingSaveReceipt = receipt
+        return try {
+            receipt.result.await()
+        } finally {
+            if (proWorkingSaveReceipt === receipt) proWorkingSaveReceipt = null
+        }
+    }
+
     suspend fun saveCapturedPro(
         intent: ProjectSaveIntent,
         captured: ProDocument,
         session: ProWorkspaceSession
-    ): ProjectSaveResult {
-        val (managed, linked) = withContext(Dispatchers.Main.immediate) {
+    ): ProNamedSaveOutcome {
+        val (previous, work) = withContext(Dispatchers.Main.immediate) {
             val previous = nativeActive?.state?.takeIf {
                 it.pro?.nativeOwnerKey() == session.nativeOwnerKey()
             }
@@ -2747,23 +2786,28 @@ fun PhotoEditorScreen(
                 it.nativeOwnerKey() == session.nativeOwnerKey() &&
                     it.contentRevision == session.contentRevision && it.document == captured
             }
-            (previous != null) to if (expected == null) null else checkNotNull(state).copy(
+            previous to if (expected == null) null else checkNotNull(state).copy(
                 pro = expected.copy(reset = session.resetDocument, selectedLayer = session.selectedLayer,
                     saveTarget = session.saveTarget, baselines = session.baselines, history = session.history))
         }
-        if (!managed) return withContext(Dispatchers.IO) {
-            ProStore.saveNamed(context, intent, captured, session.resetDocument)
+        if (previous == null) return withContext(Dispatchers.IO) {
+            ProNamedSaveOutcome(ProStore.saveNamed(context, intent, captured, session.resetDocument))
         }
-        if (linked == null) return ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED)
-        val saved = when (val prepared = nativeStore.prepare(linked)) {
+        if (work == null) return ProNamedSaveOutcome(ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED))
+        val saved = when (val prepared = nativeStore.prepare(work)) {
             is NativeWorkResult.Ok -> try { nativeStore.saveNamed(intent, prepared.value) }
                 finally { nativeStore.release(prepared.value) }
             is NativeWorkResult.Failed -> ProjectSaveResult.Rejected(ProjectSaveFailure.STORAGE_FAILURE)
         }
-        if (saved is ProjectSaveResult.Saved) withContext(Dispatchers.Main.immediate) {
-            markLinkedRegularClean(linked.regular)
-        }
-        return saved
+        if (saved !is ProjectSaveResult.Saved) return ProNamedSaveOutcome(saved)
+        withContext(Dispatchers.Main.immediate) { markLinkedRegularClean(work.regular) }
+        val standalone = previous.id == work.id && previous.mode == NativeWorkMode.PRO &&
+            previous.regular == null && previous.link == null && work.regular == null && work.link == null
+        return if (standalone) {
+            ProNamedSaveOutcome(saved) { mounted ->
+                withContext(Dispatchers.Main.immediate) { awaitProWorkingSave(work, saved.project, mounted) }
+            }
+        } else ProNamedSaveOutcome(saved)
     }
 
     fun closeStandaloneRegular(
@@ -3080,19 +3124,8 @@ fun PhotoEditorScreen(
         nativeReady && switchRequest == null && !switchBusy && !busy && !exporting &&
             (standaloneRegularRoot() == null || gestureStart == null) && !liveGesture && !painting
 
-    LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
-        proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
-        proSession.saveTarget.savedRef, canCheckpointNativeWork()) {
-        val previous = nativeActive ?: return@LaunchedEffect
-        if (!canCheckpointNativeWork()) return@LaunchedEffect
-        val mode = when (workspaceNavigation.current) {
-            WorkspaceMode.PHOTO -> NativeWorkMode.REGULAR
-            WorkspaceMode.PRO -> NativeWorkMode.PRO
-            else -> return@LaunchedEffect
-        }
-        val current = captureNativeWork(mode)
-        if (current.id != previous.ref.id || previous.state == current) return@LaunchedEffect
-
+    suspend fun checkpointNativeWork(current: NativeWorkState): NativeWorkFailure? {
+        val mode = current.mode
         fun stillOwnsEdit(): Boolean = canCheckpointNativeWork() &&
             workspaceNavigation.current == mode.workspace() && nativeActive?.ref?.id == current.id &&
             captureNativeWork(mode) == current
@@ -3101,7 +3134,7 @@ fun PhotoEditorScreen(
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> {
                 if (stillOwnsEdit()) notice = nativeWorkMessage(result.reason)
-                return@LaunchedEffect
+                return result.reason
             }
         }
         try {
@@ -3112,35 +3145,67 @@ fun PhotoEditorScreen(
                         nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, prepared.state)
                     })
                 if (failed != null && stillOwnsEdit()) notice = nativeWorkMessage(failed)
-                return@LaunchedEffect
+                return failed
             }
             // A prior checkpoint can advance this root while its new generation is staged.
             // Re-read on one stale revision while the exact completed edit still owns the route.
             repeat(2) {
-                if (!stillOwnsEdit()) return@LaunchedEffect
+                if (!stillOwnsEdit()) return NativeWorkFailure.STALE
                 val catalog = when (val loaded = nativeStore.recover()) {
                     is NativeWorkResult.Ok -> loaded.value
                     is NativeWorkResult.Failed -> {
                         notice = nativeWorkMessage(loaded.reason)
-                        return@LaunchedEffect
+                        return loaded.reason
                     }
                 }
-                if (catalog.active?.ref?.id != current.id || !stillOwnsEdit()) return@LaunchedEffect
+                if (catalog.active?.ref?.id != current.id || !stillOwnsEdit()) return NativeWorkFailure.STALE
                 when (val result = nativeStore.acknowledge(catalog.revision, prepared)) {
                     is NativeWorkResult.Ok -> {
                         nativeCatalog = result.value
                         nativeActive = result.value.active?.let { NativeWorkLoaded(it.ref, prepared.state) }
-                        return@LaunchedEffect
+                        return null
                     }
                     is NativeWorkResult.Failed -> if (result.reason != NativeWorkFailure.STALE) {
                         if (stillOwnsEdit()) notice = nativeWorkMessage(result.reason)
-                        return@LaunchedEffect
+                        return result.reason
                     }
                 }
             }
             if (stillOwnsEdit()) notice = nativeWorkMessage(NativeWorkFailure.STALE)
+            return NativeWorkFailure.STALE
         } finally {
             withContext(NonCancellable) { nativeStore.release(prepared) }
+        }
+    }
+
+    val waitingProSave = proWorkingSaveReceipt
+    LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
+        proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
+        proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave) {
+        var failure: NativeWorkFailure? = NativeWorkFailure.STALE
+        try {
+            val previous = nativeActive ?: return@LaunchedEffect
+            if (!canCheckpointNativeWork()) return@LaunchedEffect
+            val mode = when (workspaceNavigation.current) {
+                WorkspaceMode.PHOTO -> NativeWorkMode.REGULAR
+                WorkspaceMode.PRO -> NativeWorkMode.PRO
+                else -> return@LaunchedEffect
+            }
+            val current = captureNativeWork(mode)
+            if (current.id != previous.ref.id) return@LaunchedEffect
+            if (waitingProSave != null && waitingProSave.expected != current) {
+                waitingProSave.result.complete(NativeWorkFailure.STALE)
+            }
+            failure = if (previous.state == current) null else checkpointNativeWork(current)
+        } finally {
+            if (waitingProSave != null && proWorkingSaveReceipt === waitingProSave &&
+                currentCoroutineContext().isActive) {
+                val exact = failure == null && canCheckpointNativeWork() &&
+                    workspaceNavigation.current == WorkspaceMode.PRO &&
+                    nativeActive?.state == waitingProSave.expected &&
+                    captureNativeWork(NativeWorkMode.PRO) == waitingProSave.expected
+                waitingProSave.result.complete(if (exact) null else failure ?: NativeWorkFailure.STALE)
+            }
         }
     }
 
