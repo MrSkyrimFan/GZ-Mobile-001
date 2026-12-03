@@ -177,7 +177,8 @@ private class MountedCollageChild(restored: CollageChildRecoveryStore.Snapshot?)
 }
 
 private data class CollageTileSelection(
-    val entry: CollageTileEntry, val parentRevision: Long, val session: Any
+    val entry: CollageTileEntry, val parentRevision: Long, val session: Any,
+    val addPhotosToken: WorkspaceOperationToken?
 )
 private class MountedCollageTileEdit(val target: CollageTileSelection) {
     var mounted = true
@@ -1195,11 +1196,12 @@ internal fun CollageWorkspaceScreenContent(
             toolsVisible && toolsExpanded && !menuExpanded && !toolsMenuOpen && !showHelp && !savedList &&
             saveAttempt == null && conflictNotice == null && pendingDeparture == null && !showExport &&
             !showExportRecovery && deleteWorkRequest == null && replaceConfirmation == null && preparedRelink == null &&
-            childChoice == null && rootChoices.isEmpty() && mediaToken == null && tileSourceChoice == null
+            childChoice == null && rootChoices.isEmpty() && tileSourceChoice == null
 
     fun requestEditingTile(action: MountedCollageTileEdit) {
         val target = action.target
-        fun canStart() = action.mounted && canOpenTileEditor(target)
+        // A fresh tile action may open while its displayed Add photos picker is pending.
+        fun canStart() = action.mounted && target.addPhotosToken === mediaToken && canOpenTileEditor(target)
         if (busy() || !canStart() || cancelLayout()) return
         recoveringTileEdit = true
         scope.launch {
@@ -1338,7 +1340,7 @@ internal fun CollageWorkspaceScreenContent(
     CollageAddPhotoPicker(mediaToken) { token, uris ->
         if (mediaToken?.operationId == token.operationId) {
             mediaToken = null
-            addPhotos(uris, token)
+            if (editingTile == null && childChoice == null) addPhotos(uris, token)
         }
     }
     fun ownsRelinkSelection(choice: TileSourceChoice): Boolean =
@@ -2030,7 +2032,9 @@ internal fun CollageWorkspaceScreenContent(
                             onRelink = relinkEntry?.let { entry ->
                                 { requestRelink(entry, displayedRevision, displayedSelection) }
                             },
-                            editTarget = displayedEntry?.let { CollageTileSelection(it, displayedRevision, displayedSelection) },
+                            editTarget = displayedEntry?.let {
+                                CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
+                            },
                             onEdit = ::requestEditingTile,
                             onLeft = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
