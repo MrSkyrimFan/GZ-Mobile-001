@@ -62,6 +62,8 @@ private enum class XmpPicker { READ, WRITE }
 
 private enum class XmpField { TITLE, RATING, COLOR, KEYWORDS, DESCRIPTION, CREDIT, COPYRIGHT, CREATORS }
 
+private class XmpFieldSelection(val included: Set<XmpField>)
+
 private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
     val fields = buildMap {
         patch.name?.let { put(XmpField.TITLE, "Title · $it") }
@@ -81,7 +83,14 @@ private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
             put(XmpField.CREATORS, if (it.isEmpty()) "Clear creators" else "Creators\n" + it.joinToString("\n"))
         }
     }
-    var included by mutableStateOf(fields.keys.toSet())
+    var selection by mutableStateOf(XmpFieldSelection(fields.keys.toSet()))
+        private set
+
+    fun setIncluded(field: XmpField, displayed: Boolean, include: Boolean) {
+        val current = selection.included
+        if (displayed != (field in current) || displayed == include) return
+        selection = XmpFieldSelection(if (include) current + field else current - field)
+    }
 
     fun selectedPatch(selection: Set<XmpField>): RegularCatalogXmp.Patch = patch.copy(
         name = patch.name.takeIf { XmpField.TITLE in selection },
@@ -212,15 +221,12 @@ internal fun RegularCatalogXmpDialog(
                 } else {
                     key(preview) {
                         for ((field, label) in preview.fields) {
-                            val checked = field in preview.included
+                            val checked = field in preview.selection.included
                             Row(
                                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
                                     .testTag("regular-catalog-xmp-field-${field.name.lowercase()}")
                                     .toggleable(value = checked, enabled = !busy, role = Role.Checkbox) { include ->
-                                        if (ownsPreview(preview)) {
-                                            preview.included = if (include) preview.included + field
-                                                else preview.included - field
-                                        }
+                                        if (ownsPreview(preview)) preview.setIncluded(field, checked, include)
                                     },
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -239,10 +245,11 @@ internal fun RegularCatalogXmpDialog(
                     Text("Close")
                 }
             } else {
-                val included = preview.included
-                key(preview, included) {
+                val displayed = preview.selection
+                val included = displayed.included
+                key(preview, displayed) {
                     TextButton(onClick = {
-                        if (ownsPreview(preview) && included.isNotEmpty() && preview.included == included) {
+                        if (ownsPreview(preview) && included.isNotEmpty() && preview.selection === displayed) {
                             draft = null
                             onApply(preview.selectedPatch(included))
                         }

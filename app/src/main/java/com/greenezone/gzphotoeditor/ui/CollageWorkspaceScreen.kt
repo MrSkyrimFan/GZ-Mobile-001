@@ -179,6 +179,10 @@ private class MountedCollageChild(restored: CollageChildRecoveryStore.Snapshot?)
 private data class CollageTileSelection(
     val entry: CollageTileEntry, val parentRevision: Long, val session: Any
 )
+private class MountedCollageTileEdit(val target: CollageTileSelection) {
+    var mounted = true
+}
+
 private data class CollageChildChoice(
     val target: CollageTileSelection, val saved: CollageChildRecoveryStore.Snapshot
 )
@@ -1193,18 +1197,20 @@ internal fun CollageWorkspaceScreenContent(
             !showExportRecovery && deleteWorkRequest == null && replaceConfirmation == null && preparedRelink == null &&
             childChoice == null && rootChoices.isEmpty() && mediaToken == null && tileSourceChoice == null
 
-    fun requestEditingTile(target: CollageTileSelection) {
-        if (busy() || !canOpenTileEditor(target) || cancelLayout()) return
+    fun requestEditingTile(action: MountedCollageTileEdit) {
+        val target = action.target
+        fun canStart() = action.mounted && canOpenTileEditor(target)
+        if (busy() || !canStart() || cancelLayout()) return
         recoveringTileEdit = true
         scope.launch {
             try {
                 val existing = withContext(Dispatchers.IO) { CollageChildRecoveryStore.available(context) }
-                if (!canOpenTileEditor(target)) return@launch
+                if (!canStart()) return@launch
                 if (existing.draft != null) childChoice = CollageChildChoice(target, existing)
                 else startChild(target.entry)
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) {
-                if (canOpenTileEditor(target)) {
+                if (canStart()) {
                     startChild(target.entry)
                     notice = "The saved tile recovery copy could not be read."
                 }
@@ -2402,7 +2408,7 @@ private fun CollageControls(
     relinkMissing: Boolean,
     onRelink: (() -> Unit)?,
     editTarget: CollageTileSelection?,
-    onEdit: (CollageTileSelection) -> Unit,
+    onEdit: (MountedCollageTileEdit) -> Unit,
     onLeft: () -> Unit,
     onRight: () -> Unit,
     onRemove: () -> Unit
@@ -2503,9 +2509,11 @@ private fun CollageControls(
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
-                    key(editTarget) {
-                        DockChip("Edit selected", false, enabled && editTarget != null) {
-                            editTarget?.let(onEdit)
+                    val action = remember(editTarget) { editTarget?.let(::MountedCollageTileEdit) }
+                    DisposableEffect(action) { onDispose { action?.mounted = false } }
+                    key(action) {
+                        DockChip("Edit selected", false, enabled && action != null) {
+                            action?.let(onEdit)
                         }
                     }
                 }
