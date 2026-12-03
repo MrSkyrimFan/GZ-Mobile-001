@@ -3267,8 +3267,13 @@ class AndroidRegularCatalogRouteTest {
                     }
                     openCatalog()
                     select(itemId)
+                    val iptcBehindDetails = retainedClick(Tags.IPTC_ORIGINAL)
                     panelAction("regular-catalog-edit-details")
-                    compose.onNodeWithTag(creditTag).performScrollTo().performTextReplacement(authored)
+                    val creditInput = compose.onNodeWithTag(creditTag).performScrollTo()
+                    creditInput.performTextReplacement(authored)
+                    compose.runOnIdle { iptcBehindDetails() }
+                    compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
+                    assertEquals(authored, creditInput.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                     panelAction("regular-catalog-save-details")
                     awaitText("Photo details saved.")
                     val authoredItem = initial.copy(version = initial.version + 1,
@@ -3291,6 +3296,20 @@ class AndroidRegularCatalogRouteTest {
                     val reopened = compose.onNodeWithTag(creditTag).performScrollTo()
                     assertEquals(authored, reopened.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                     compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+
+                    val iptcBehindBackup = retainedClick(Tags.IPTC_ORIGINAL)
+                    val iptcButton = compose.onNodeWithTag(Tags.IPTC_ORIGINAL)
+                    val iptcNodeId = iptcButton.fetchSemanticsNode().id
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+                    assertEquals(iptcNodeId, iptcButton.fetchSemanticsNode().id)
+                    compose.onNodeWithTag(Tags.BACKUP).assertIsDisplayed().assertIsEnabled()
+                        .performTouchInput { click() }
+                    awaitText("Catalog backup")
+                    compose.runOnIdle { iptcBehindBackup() }
+                    compose.onNodeWithText("Catalog backup").assertIsDisplayed()
+                    compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
+                    panelAction(CatalogBackupTags.CLOSE)
+                    assertEquals(authoredItem, fixture.catalog().item(itemId))
 
                     fun openXmp() {
                         select(itemId)

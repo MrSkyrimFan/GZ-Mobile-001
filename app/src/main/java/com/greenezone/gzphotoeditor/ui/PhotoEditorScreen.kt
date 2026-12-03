@@ -3798,8 +3798,13 @@ fun PhotoEditorScreen(
             },
             onSelectXmp = selectMetadata@{ selection ->
                 if (catalogXmpSelection != null) return@selectMetadata
-                if (selection.fromOriginalIptc && (catalogSelectedItem != selection.item.id ||
-                        catalogSnapshot?.identity != selection.snapshot.identity)) return@selectMetadata
+                if (selection.fromOriginalIptc &&
+                    (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                        pendingDeparture != null || showRegularBatch || showRegularCatalogBackup ||
+                        catalogPickerRequest != null || catalogDuplicateJob != null ||
+                        catalogBusy || busy || exporting || catalogSelectedItem != selection.item.id ||
+                        catalogSnapshot?.identity != selection.snapshot.identity)
+                ) return@selectMetadata
                 catalogXmpSelection = selection
             },
             onCloseXmp = { selection ->

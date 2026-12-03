@@ -156,6 +156,11 @@ internal fun RegularCatalogPanel(
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
+    val hasCatalogForeground = {
+        !showStacks && !editFilters && smartDraft == null && deleteSmart == null &&
+            syncDraft == null && nameDraft == null && membershipDraft == null &&
+            manualCollectionDraft == null
+    }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
     val liveActionsEnabled by rememberUpdatedState(!busy)
@@ -272,7 +277,8 @@ internal fun RegularCatalogPanel(
                         }
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
-                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync) {
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions,
+                                    startSync, hasCatalogForeground = hasCatalogForeground) {
                                     nameDraft = it
                                 }
                             }
@@ -398,7 +404,7 @@ internal fun RegularCatalogPanel(
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
                     CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions,
-                        startSync, startMembership) {
+                        startSync, startMembership, hasCatalogForeground) {
                         nameDraft = it
                     }
                 }
@@ -708,6 +714,7 @@ private fun CatalogItem(
     actions: RegularCatalogPanelActions,
     startSync: ((RegularCatalog.Item) -> Unit)?,
     startMembership: ((RegularCatalogItemTarget) -> Unit)? = null,
+    hasCatalogForeground: () -> Boolean,
     onNameRequested: (NameDraft) -> Unit
 ) {
     val target = item.target()
@@ -792,7 +799,8 @@ private fun CatalogItem(
                     var mounted by remember { mutableStateOf(true) }
                     DisposableEffect(Unit) { onDispose { mounted = false } }
                     CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
-                        if (mounted && liveMetadataTarget == target) read(target)
+                        if (mounted && liveMetadataTarget == target && metadataDraft == null &&
+                            hasCatalogForeground()) read(target)
                     })
                 }
             }
