@@ -13,6 +13,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
@@ -116,10 +117,16 @@ class AndroidCollageInheritedDevelopTest {
             val document = mutableStateOf(initial)
             val epoch = mutableIntStateOf(0)
             val journal = PendingExportJournal(storage.filesDir)
+            val addResult = mutableStateOf<(() -> Unit)?>(null)
             val picker = object : ActivityResultRegistryOwner {
                 override val activityResultRegistry = object : ActivityResultRegistry() {
                     override fun <I, O> onLaunch(code: Int, contract: ActivityResultContract<I, O>,
                         input: I, options: ActivityOptionsCompat?) {
+                        if (contract is ActivityResultContracts.PickMultipleVisualMedia) {
+                            check(input is PickVisualMediaRequest && addResult.value == null)
+                            addResult.value = { dispatchResult(code, Activity.RESULT_OK, Intent().setData(source)) }
+                            return
+                        }
                         check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, input.action)
                         assertEquals("image/png", input.type)
@@ -365,16 +372,73 @@ class AndroidCollageInheritedDevelopTest {
             assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))
             assertArrayEquals(originalBytes, sourceFile.readBytes())
 
+            fun mountedMove(label: String): SemanticsNodeInteraction {
+                val button = hasText(label, substring = false) and hasClickAction()
+                val row = hasTestTag("collage-tile-actions")
+                rule.onNode(row).performScrollToNode(button)
+                return rule.onNode(button and hasAnyAncestor(row)).assertIsDisplayed().assertIsEnabled()
+            }
+
+            fun captureMove(label: String) =
+                requireNotNull(mountedMove(label).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
             val moved = applied.copy(photos = applied.photos.reversed())
             rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
-            choose("collage-tile-actions", "Move left")
-            rule.runOnIdle { assertEquals(moved, document.value) }
+            val staleLeft = captureMove("Move left")
+            for (tile in listOf("Photo 1", "Photo 2")) {
+                tap(tile)
+                rule.runOnIdle {
+                    staleLeft()
+                    assertEquals("A stale Move left must preserve both tiles", applied, document.value)
+                }
+                rule.onNodeWithText(tile, substring = false).assertIsSelected()
+            }
+            val staleDeckMove = captureMove("Move left")
+            choose("collage-sections", "Style")
+            rule.onNodeWithTag("collage-tile-actions").assertDoesNotExist()
+            choose("collage-sections", "Photos")
+            val stalePickerMove = captureMove("Move left")
+            rule.runOnIdle {
+                staleDeckMove()
+                assertEquals(applied, document.value)
+            }
+            option("Add photos…")
+            rule.waitUntil(20_000) { addResult.value != null }
+            rule.runOnIdle {
+                stalePickerMove()
+                assertEquals(applied, document.value)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+            editSelectedTile()
+            selectCurve("Blue").assertIsDisplayed()
+            rule.onNodeWithText("+0.30", substring = false).assertIsDisplayed()
+            cancelMountedTile("Cancel edit with Add photos pending")
+            assertNotNull(addResult.value)
+
+            mountedMove("Move left").performTouchInput { click(center) }
+            rule.runOnIdle {
+                assertEquals(moved, document.value)
+                val deliverAdd = requireNotNull(addResult.value)
+                addResult.value = null
+                deliverAdd()
+            }
+            rule.waitForIdle()
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            val staleRight = captureMove("Move right")
+            tap("Photo 2")
+            tap("Photo 1")
+            rule.runOnIdle {
+                staleRight()
+                assertEquals("A stale Move right and a late Add result must preserve both tiles", moved, document.value)
+            }
             rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(applied, document.value) }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
             rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(moved, document.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
             rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
             editSelectedTile()
             selectCurve("Blue").assertIsDisplayed()

@@ -1232,6 +1232,18 @@ internal fun CollageWorkspaceScreenContent(
         selectPhoto(selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0)), newSession = true)
     }
 
+    fun moveSelectedTile(action: MountedCollageTileAction, offset: Int) {
+        val target = action.target
+        if (busy() || !action.mounted || target.addPhotosToken !== mediaToken ||
+            !canUseSelectedTileActions(target)) return
+        val current = latestDocument
+        val from = current.photos.indexOfFirst { it.id == target.entry.tile.id }
+        val to = from + offset
+        if (from !in current.photos.indices || to !in current.photos.indices) return
+        commit(current.copy(photos = CollageMath.move(current.photos, from, to)))
+        selectPhoto(to)
+    }
+
     fun discardPriorChild(choice: CollageChildChoice) {
         if (busy() || childChoice !== choice || !ownsTileSelection(choice.target)) return
         val exact = choice.saved
@@ -2049,20 +2061,7 @@ internal fun CollageWorkspaceScreenContent(
                                 CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
                             },
                             onEdit = ::requestEditingTile,
-                            onLeft = {
-                                val id = latestDocument.photos.getOrNull(selected)?.id
-                                val next = latestDocument.copy(photos =
-                                    CollageMath.move(latestDocument.photos, selected, selected - 1))
-                                commit(next)
-                                selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
-                            },
-                            onRight = {
-                                val id = latestDocument.photos.getOrNull(selected)?.id
-                                val next = latestDocument.copy(photos =
-                                    CollageMath.move(latestDocument.photos, selected, selected + 1))
-                                commit(next)
-                                selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
-                            },
+                            onMove = ::moveSelectedTile,
                             onRemove = ::removeSelectedTile
                         )
                     }
@@ -2436,8 +2435,7 @@ private fun CollageControls(
     onRelink: (() -> Unit)?,
     tileTarget: CollageTileSelection?,
     onEdit: (MountedCollageTileAction) -> Unit,
-    onLeft: () -> Unit,
-    onRight: () -> Unit,
+    onMove: (MountedCollageTileAction, Int) -> Unit,
     onRemove: (MountedCollageTileAction) -> Unit
 ) {
     val layout = document.layout
@@ -2544,8 +2542,14 @@ private fun CollageControls(
                     }
                 }
                 item { DockChip("Replace", false, enabled, onReplace) }
-                item { DockChip("Move left", false, enabled && selected > 0, onLeft) }
-                item { DockChip("Move right", false, enabled && selected < document.photos.lastIndex, onRight) }
+                item {
+                    CollageTileActionChip("Move left", tileTarget, enabled && selected > 0) { onMove(it, -1) }
+                }
+                item {
+                    CollageTileActionChip("Move right", tileTarget, enabled && selected < document.photos.lastIndex) {
+                        onMove(it, 1)
+                    }
+                }
                 item {
                     CollageTileActionChip("Remove", tileTarget,
                         enabled && tileTarget != null && tileTarget.addPhotosToken == null, onRemove)
