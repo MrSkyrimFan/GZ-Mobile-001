@@ -640,11 +640,21 @@ class AndroidRegularShapeActionsRouteTest {
     }
 
     private fun editSecondTile() {
-        compose.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos", substring = false))
-        tap("Photos")
-        tap("Photo 2")
-        compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected", substring = false))
-        tap("Edit selected")
+        val sections = hasTestTag("collage-sections")
+        val photos = hasText("Photos", substring = false)
+        compose.onNode(sections).performScrollToNode(photos)
+        compose.onNode(photos and hasAnyAncestor(sections)).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+
+        val tile = compose.onNodeWithText("Photo 2", substring = false)
+        tile.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        tile.assertIsSelected()
+
+        val tileActions = hasTestTag("collage-tile-actions")
+        val edit = hasText("Edit selected", substring = false)
+        compose.onNode(tileActions).performScrollToNode(edit)
+        compose.onNode(edit and hasAnyAncestor(tileActions)).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
     }
 
