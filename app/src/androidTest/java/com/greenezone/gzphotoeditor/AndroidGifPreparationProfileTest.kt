@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ContentValues
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -38,6 +39,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.GifMakerScreen
 import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,10 +47,14 @@ import java.io.File
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+
+private const val GIF_LONG_FIXTURE = "gz-g08-portrait-125s.mp4"
+private const val GIF_LONG_FIXTURE_HASH = "gifLongSourceSha256"
 
 /** Diagnostic workload bound only. This does not replace the existing 6 s / 15 s acceptance gates. */
 @RunWith(AndroidJUnit4::class)
@@ -78,10 +84,20 @@ class AndroidGifPreparationProfileTest {
     }
 
     private fun verifyPortraitExport(folder: File, longSource: Boolean) {
+        val fixtureHash = if (longSource) InstrumentationRegistry.getArguments().getString(GIF_LONG_FIXTURE_HASH)
+            else null
+        val fixedSource = fixtureHash?.let {
+            require(Regex("[0-9a-f]{64}").matches(it)) { "Expected a lowercase SHA-256 for the staged GIF fixture." }
+            File(context.cacheDir, GIF_LONG_FIXTURE).also { fixture ->
+                check(fixture.isFile && fixture.length() > 0) { "The staged GIF source is missing or empty." }
+            }
+        }
         val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-default-profile.mp4", "video/mp4") { output ->
-            if (longSource) buildRepeatedPortraitSource(folder).inputStream().use { it.copyTo(output) }
-            else instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
+            if (longSource) {
+                val input = fixedSource ?: buildRepeatedPortraitSource(folder, instrument.context.assets)
+                input.inputStream().use { it.copyTo(output) }
+            } else instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
         }
         val sentinel = byteArrayOf(91, 17, -22, 11)
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -91,6 +107,9 @@ class AndroidGifPreparationProfileTest {
             InstrumentationRegistry.getArguments().getString("gifStageBenchmark") == "true"
         val heldPicker = AtomicInteger(0)
         val originalHash = hash(source)
+        if (fixtureHash != null) {
+            assertEquals("The diagnostic source must match the staged fixture exactly", fixtureHash, hex(originalHash))
+        }
         val scanStartedAt = SystemClock.elapsedRealtime()
         val opened = VideoGifSource.document(context, source)
         val scanMs = SystemClock.elapsedRealtime() - scanStartedAt
@@ -181,6 +200,10 @@ class AndroidGifPreparationProfileTest {
                     " trimStartMs=" + clip.startMs + " trimEndMs=" + clip.endMs +
                     " canvas=1080x1920 fps=source speed=100 reverse=false neutral=true scheduledFrames=" + expectedTimes.size +
                     " preparationToPickerMs=" + if (pickerAt.get() > 0) (pickerAt.get() - began) / 1_000_000 else -1)
+                if (fixtureHash != null) {
+                    Log.i("GzGifLongSourceProfile",
+                        "actionBootNanos=$began pickerCallbackBootNanos=" + pickerAt.get())
+                }
             }
             val stagedDigest = if (holdRealStage) {
                 rule.waitUntil(15_000) { heldPicker.get() != 0 }
@@ -264,55 +287,6 @@ class AndroidGifPreparationProfileTest {
                 " runtimeMaxHeapBytes=" + Runtime.getRuntime().maxMemory() +
                 " encodedDurationMs=" + metadata.durationMs + " verifiedFrames=" + metadata.sourceTimesMs.size)
         }
-    }
-
-    private fun buildRepeatedPortraitSource(folder: File): File {
-        val original = File(folder, "portrait-segment.mp4")
-        instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { input ->
-            original.outputStream().use { input.copyTo(it) }
-        }
-        val output = File(folder, "portrait-125s.mp4")
-        val extractor = MediaExtractor()
-        try {
-            extractor.setDataSource(original.absolutePath)
-            val track = (0 until extractor.trackCount).first {
-                extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/avc"
-            }
-            extractor.selectTrack(track)
-            val format = extractor.getTrackFormat(track)
-            val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            try {
-                val destinationTrack = muxer.addTrack(format)
-                muxer.start()
-                val sample = ByteBuffer.allocate(256 * 1024)
-                val info = MediaCodec.BufferInfo()
-                repeat(25) { segment ->
-                    extractor.seekTo(0L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-                    var count = 0
-                    while (extractor.sampleTime >= 0L) {
-                        sample.clear()
-                        val size = extractor.readSampleData(sample, 0)
-                        check(size in 1..sample.capacity())
-                        val sourceTimeUs = extractor.sampleTime
-                        check(sourceTimeUs in 0L until 5_000_000L)
-                        val isSync = (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
-                        check(count != 0 || isSync)
-                        val codecFlags = if (isSync) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                        info.set(0, size, sourceTimeUs + segment * 5_000_000L, codecFlags)
-                        muxer.writeSampleData(destinationTrack, sample, info)
-                        count++
-                        if (!extractor.advance()) break
-                    }
-                    check(count == 150)
-                }
-                muxer.stop()
-            } finally {
-                muxer.release()
-            }
-        } finally {
-            extractor.release()
-        }
-        return output
     }
 
     @Test fun cancellationDuringOriginalSizePreparationStopsBeforeThePickerAndKeepsEdits() {
@@ -436,4 +410,72 @@ class AndroidGifPreparationProfileTest {
         resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
         return uri
     }
+}
+
+/** Generates the remux once for an API 35 diagnostic that shares exact input bytes between arms. */
+@RunWith(AndroidJUnit4::class)
+class AndroidGifLongSourceFixtureGenerator {
+    @Test fun stageTwoMinutePortraitSource() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("gifGenerateLongFixture") == "true")
+        val instrument = InstrumentationRegistry.getInstrumentation()
+        val cache = instrument.targetContext.cacheDir
+        val folder = Files.createTempDirectory(cache.toPath(), "gz-gif-long-source-generator-").toFile()
+        try {
+            val generated = buildRepeatedPortraitSource(folder, instrument.context.assets)
+            check(generated.length() > 0) { "The remuxed GIF source is empty." }
+            Files.move(generated.toPath(), File(cache, GIF_LONG_FIXTURE).toPath(),
+                StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+}
+
+private fun buildRepeatedPortraitSource(folder: File, assets: AssetManager): File {
+    val original = File(folder, "portrait-segment.mp4")
+    assets.open("gif_portrait_motion_fixture.mp4").use { input ->
+        original.outputStream().use { input.copyTo(it) }
+    }
+    val output = File(folder, "portrait-125s.mp4")
+    val extractor = MediaExtractor()
+    try {
+        extractor.setDataSource(original.absolutePath)
+        val track = (0 until extractor.trackCount).first {
+            extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME) == "video/avc"
+        }
+        extractor.selectTrack(track)
+        val format = extractor.getTrackFormat(track)
+        val muxer = MediaMuxer(output.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        try {
+            val destinationTrack = muxer.addTrack(format)
+            muxer.start()
+            val sample = ByteBuffer.allocate(256 * 1024)
+            val info = MediaCodec.BufferInfo()
+            repeat(25) { segment ->
+                extractor.seekTo(0L, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                var count = 0
+                while (extractor.sampleTime >= 0L) {
+                    sample.clear()
+                    val size = extractor.readSampleData(sample, 0)
+                    check(size in 1..sample.capacity())
+                    val sourceTimeUs = extractor.sampleTime
+                    check(sourceTimeUs in 0L until 5_000_000L)
+                    val isSync = (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0
+                    check(count != 0 || isSync)
+                    val codecFlags = if (isSync) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+                    info.set(0, size, sourceTimeUs + segment * 5_000_000L, codecFlags)
+                    muxer.writeSampleData(destinationTrack, sample, info)
+                    count++
+                    if (!extractor.advance()) break
+                }
+                check(count == 150)
+            }
+            muxer.stop()
+        } finally {
+            muxer.release()
+        }
+    } finally {
+        extractor.release()
+    }
+    return output
 }
