@@ -130,12 +130,14 @@ internal object ProGroupMaskCodec {
     private const val PIXEL_BASE_WIRE_VERSION = 5
     private const val PLACEMENT_WIRE_VERSION = 6
     private const val SCALE_WIRE_VERSION = 7
+    private const val ROTATION_WIRE_VERSION = 8
     private const val PIXEL_BASE = "pixelBase"
     private const val PLACEMENT = "placement"
 
     private fun wireVersion(
         refined: Boolean, pressured: Boolean, flow: Boolean, pixelBase: Boolean, placement: ProGroupMaskPlacement
     ): Int = when {
+        placement.isRotated -> ROTATION_WIRE_VERSION
         placement.isScaled -> SCALE_WIRE_VERSION
         !placement.isDefault -> PLACEMENT_WIRE_VERSION
         pixelBase -> PIXEL_BASE_WIRE_VERSION
@@ -157,6 +159,7 @@ internal object ProGroupMaskCodec {
                 put(PLACEMENT, JSONObject().put("x", mask.placement.x).put("y", mask.placement.y)
                     .put("linked", mask.placement.linked).apply {
                         if (mask.placement.isScaled) put("scalePercent", mask.placement.scalePercent)
+                        if (mask.placement.isRotated) put("rotationHundredths", mask.placement.rotationHundredths)
                     })
             }
             mask.pixelBase?.let { base ->
@@ -190,29 +193,39 @@ internal object ProGroupMaskCodec {
         return PixelBaseRecord(left, top, ProPixelSize(width, height), field.field("plane"))
     }
 
-    private fun readPlacement(json: JSONObject, allowPlacement: Boolean, allowScale: Boolean): ProGroupMaskPlacement {
+    private fun readPlacement(
+        json: JSONObject, allowPlacement: Boolean, allowScale: Boolean, allowRotation: Boolean
+    ): ProGroupMaskPlacement {
         if (!json.has(PLACEMENT)) return ProGroupMaskPlacement()
         require(allowPlacement)
         val value = json.field<JSONObject>(PLACEMENT)
         val hasScale = value.has("scalePercent")
-        require(value.length() == (if (hasScale) 4 else 3))
+        val hasRotation = value.has("rotationHundredths")
+        require(value.length() == 3 + (if (hasScale) 1 else 0) + (if (hasRotation) 1 else 0))
         val scale = if (hasScale) {
             require(allowScale)
             exactInteger(value.field("scalePercent"),
                 ProGroupMaskPlacement.MIN_SCALE_PERCENT.toLong()..ProGroupMaskPlacement.MAX_SCALE_PERCENT.toLong()
             ).toInt().also { require(it != ProGroupMaskPlacement.DEFAULT_SCALE_PERCENT) }
         } else ProGroupMaskPlacement.DEFAULT_SCALE_PERCENT
+        val rotation = if (hasRotation) {
+            require(allowRotation)
+            exactInteger(value.field("rotationHundredths"),
+                ProGroupMaskPlacement.MIN_ROTATION_HUNDREDTHS.toLong()..ProGroupMaskPlacement.MAX_ROTATION_HUNDREDTHS.toLong()
+            ).toInt().also { require(it != 0) }
+        } else 0
         return ProGroupMaskPlacement(value.field<Number>("x").toDouble(), value.field<Number>("y").toDouble(),
-            value.field("linked"), scale).also { require(!it.isDefault) }
+            value.field("linked"), scale, rotation).also { require(!it.isDefault) }
     }
 
     /** Accounts for alpha before any group plane is decoded or allocated. */
     fun pixelBaseBudget(
-        json: JSONObject, allowed: Boolean, allowPlacement: Boolean = false, allowScale: Boolean = false
+        json: JSONObject, allowed: Boolean, allowPlacement: Boolean = false, allowScale: Boolean = false,
+        allowRotation: Boolean = false
     ): Long {
         if (!json.has(PIXEL_BASE)) return 0
         require(allowed)
-        val placement = readPlacement(json, allowPlacement, allowScale)
+        val placement = readPlacement(json, allowPlacement, allowScale, allowRotation)
         val version = wireVersion(false, false, false, true, placement).toLong()
         exactInteger(json.field("version"), version..version)
         val record = pixelBaseRecord(json, artboard(json))
@@ -224,13 +237,14 @@ internal object ProGroupMaskCodec {
         allowPressure: Boolean = false, allowFlow: Boolean = false, allowPixelBase: Boolean = false,
         allowInversion: Boolean = false, allowRefinedInversion: Boolean = false, allowGroup: Boolean = false, allowCoverage: Boolean = false,
         allowExtendedCoverage: Boolean = false, allowCoverageFeather: Boolean = false,
-        allowCoverageGrowShrink: Boolean = false, allowPlacement: Boolean = false, allowScale: Boolean = false
+        allowCoverageGrowShrink: Boolean = false, allowPlacement: Boolean = false, allowScale: Boolean = false,
+        allowRotation: Boolean = false
     ): ProGroupMask {
         val refinement = ProAuthoredRefinementCodec.optional(json, allowRefinement)
         val hasOperations = json.has("operations")
         val hasPixelBase = json.has(PIXEL_BASE)
         val hasPlacement = json.has(PLACEMENT)
-        val placement = readPlacement(json, allowPlacement, allowScale)
+        val placement = readPlacement(json, allowPlacement, allowScale, allowRotation)
         require(refinement == null || hasOperations)
         require(!hasPixelBase || allowPixelBase)
         require(json.length() == 8 + (if (hasOperations) 1 else 0) +

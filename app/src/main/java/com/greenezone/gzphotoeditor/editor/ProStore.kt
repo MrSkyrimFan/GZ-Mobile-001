@@ -122,6 +122,7 @@ object ProStore {
     private const val LINKED_FILTER_RANGE_VERSION = 103
     private const val GROUP_MASK_PLACEMENT_VERSION = 104
     private const val GROUP_MASK_SCALE_VERSION = 105
+    private const val GROUP_MASK_ROTATION_VERSION = 106
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
@@ -444,7 +445,8 @@ object ProStore {
                     if (mask.has("operations")) countVector(mask)
                     importedGroupSamples += ProGroupMaskCodec.pixelBaseBudget(mask, version >= GROUP_PIXEL_BASE_VERSION,
                         allowPlacement = version >= GROUP_MASK_PLACEMENT_VERSION,
-                        allowScale = version >= GROUP_MASK_SCALE_VERSION)
+                        allowScale = version >= GROUP_MASK_SCALE_VERSION,
+                        allowRotation = version >= GROUP_MASK_ROTATION_VERSION)
                     require(importedSamples + importedGroupSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
                 }
                 countGroupMasks(node.getJSONArray("children"), depth + 1)
@@ -1134,7 +1136,8 @@ object ProStore {
                             allowCoverageFeather = version >= FEATHER_SELECTION_COVERAGE_VERSION,
                             allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION,
                             allowPlacement = version >= GROUP_MASK_PLACEMENT_VERSION,
-                            allowScale = version >= GROUP_MASK_SCALE_VERSION
+                            allowScale = version >= GROUP_MASK_SCALE_VERSION,
+                            allowRotation = version >= GROUP_MASK_ROTATION_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -1265,6 +1268,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupMasks?.any { it.placement.isRotated } == true -> GROUP_MASK_ROTATION_VERSION
                 document.layerTree?.groupMasks?.any { it.placement.isScaled } == true -> GROUP_MASK_SCALE_VERSION
                 document.layerTree?.groupMasks?.any { !it.placement.isDefault } == true -> GROUP_MASK_PLACEMENT_VERSION
                 document.layers.any { it.hasLinkedEffectMaskBase } -> LINKED_FILTER_RANGE_VERSION
@@ -1550,7 +1554,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_MASK_SCALE_VERSION) return null
+            if (version !in 1..GROUP_MASK_ROTATION_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1614,6 +1618,7 @@ object ProStore {
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == GROUP_MASK_PLACEMENT_VERSION && tree?.groupMasks?.any { !it.placement.isDefault } != true) return null
             if (version == GROUP_MASK_SCALE_VERSION && tree?.groupMasks?.any { it.placement.isScaled } != true) return null
+            if (version == GROUP_MASK_ROTATION_VERSION && tree?.groupMasks?.any { it.placement.isRotated } != true) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {

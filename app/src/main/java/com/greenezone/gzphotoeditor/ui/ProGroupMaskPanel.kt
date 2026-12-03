@@ -45,6 +45,7 @@ import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -68,7 +69,7 @@ internal fun ProGroupMaskPanel(
     onApplySelection: (String) -> Unit,
     ownsBasePosition: () -> Boolean,
     onSetBasePosition: (ProGroupMask, Int, Int) -> Unit,
-    onSetPosition: (ProGroupMask, Double, Double, Int) -> Unit,
+    onSetPosition: (ProGroupMask, Double, Double, Int, Int) -> Unit,
     onToggleLink: (ProGroupMask) -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onInvert: () -> Unit,
@@ -322,23 +323,25 @@ internal fun ProGroupMaskPanel(
             }
             GroupMaskPositionDialog(positioned, onDismiss = {
                 if (positionRequest === positioned) positionRequest = null
-            }) { left, top, scalePercent ->
+            }) { left, top, scalePercent, rotationHundredths ->
                 if (positionRequest === positioned && liveMask === positioned.mask && canPosition &&
                     positioned.ownsForeground()) {
                     positionRequest = null
                     if (positioned.baseOnly) onSetBasePosition(positioned.mask, left.toInt(), top.toInt())
-                    else onSetPosition(positioned.mask, left, top, scalePercent)
+                    else onSetPosition(positioned.mask, left, top, scalePercent, rotationHundredths)
                 }
             }
         }
     }
 }
 
-private class GroupMaskPositionInput(val left: String, val top: String, val scale: String)
+private data class GroupMaskPositionInput(val left: String, val top: String, val scale: String, val rotation: String)
+
+private val groupMaskAnglePattern = Regex("[+-]?(?:[0-9]{1,3}(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})")
 
 @Composable
 private fun GroupMaskPositionDialog(
-    request: GroupMaskPositionRequest, onDismiss: () -> Unit, onApply: (Double, Double, Int) -> Unit
+    request: GroupMaskPositionRequest, onDismiss: () -> Unit, onApply: (Double, Double, Int, Int) -> Unit
 ) {
     val mask = request.mask
     val base = if (request.baseOnly) requireNotNull(mask.pixelBase) else null
@@ -349,21 +352,22 @@ private fun GroupMaskPositionDialog(
     val originalLeft = base?.left?.toDouble() ?: mask.placement.x * mask.artboard.width
     val originalTop = base?.top?.toDouble() ?: mask.placement.y * mask.artboard.height
     val originalScale = mask.placement.scalePercent
+    val originalRotation = mask.placement.rotationHundredths
     val tags = if (request.baseOnly) "base-" else "position-"
     val inputLimit = if (request.baseOnly) 6 else 24
     var input by remember {
         mutableStateOf(GroupMaskPositionInput(
             originalLeft.toString().removeSuffix(".0"), originalTop.toString().removeSuffix(".0"),
-            originalScale.toString()
+            originalScale.toString(),
+            BigDecimal.valueOf(originalRotation.toLong(), 2).stripTrailingZeros().toPlainString()
         ))
     }
-    fun updateInput(left: String = input.left, top: String = input.top, scale: String = input.scale) {
-        val nextLeft = left.take(inputLimit)
-        val nextTop = top.take(inputLimit)
-        val nextScale = scale.take(4)
-        if (input.left != nextLeft || input.top != nextTop || input.scale != nextScale) {
-            input = GroupMaskPositionInput(nextLeft, nextTop, nextScale)
-        }
+    fun updateInput(
+        left: String = input.left, top: String = input.top,
+        scale: String = input.scale, rotation: String = input.rotation
+    ) {
+        val next = GroupMaskPositionInput(left.take(inputLimit), top.take(inputLimit), scale.take(4), rotation.take(24))
+        if (input != next) input = next
     }
     val displayed = input
     fun parse(value: String): Double? =
@@ -371,10 +375,14 @@ private fun GroupMaskPositionDialog(
     val x = parse(displayed.left)
     val y = parse(displayed.top)
     val scale = displayed.scale.toIntOrNull()
+    val rotation = displayed.rotation.takeIf(groupMaskAnglePattern::matches)
+        ?.toBigDecimalOrNull()?.movePointRight(2)?.toInt()
     val scaleRange = ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT
-    val canApply = x != null && y != null && scale != null && x in minimumLeft.toDouble()..maximumLeft.toDouble() &&
-        y in minimumTop.toDouble()..maximumTop.toDouble() && scale in scaleRange &&
-        (x != originalLeft || y != originalTop || scale != originalScale)
+    val rotationRange = ProGroupMaskPlacement.MIN_ROTATION_HUNDREDTHS..ProGroupMaskPlacement.MAX_ROTATION_HUNDREDTHS
+    val canApply = x != null && y != null && scale != null && rotation != null &&
+        x in minimumLeft.toDouble()..maximumLeft.toDouble() &&
+        y in minimumTop.toDouble()..maximumTop.toDouble() && scale in scaleRange && rotation in rotationRange &&
+        (x != originalLeft || y != originalTop || scale != originalScale || rotation != originalRotation)
     val keyboard = KeyboardOptions(keyboardType = if (request.baseOnly) KeyboardType.Number else KeyboardType.Text)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -393,6 +401,10 @@ private fun GroupMaskPositionDialog(
                         supportingText = { Text("${scaleRange.first}–${scaleRange.last}% · mask artboard center") },
                         singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.fillMaxWidth().then(maskAction("position-scale")))
+                    OutlinedTextField(displayed.rotation, { updateInput(rotation = it) }, label = { Text("Rotation (°)") },
+                        supportingText = { Text("−180–180° · positive turns clockwise") },
+                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
+                        modifier = Modifier.fillMaxWidth().then(maskAction("position-rotation")))
                 }
             }
         },
@@ -400,7 +412,7 @@ private fun GroupMaskPositionDialog(
             key(displayed) {
                 TextButton(enabled = canApply, onClick = {
                     if (input === displayed && canApply) {
-                        onApply(requireNotNull(x), requireNotNull(y), requireNotNull(scale))
+                        onApply(requireNotNull(x), requireNotNull(y), requireNotNull(scale), requireNotNull(rotation))
                     }
                 }, modifier = maskAction("${tags}apply")) { Text("Apply position") }
             }

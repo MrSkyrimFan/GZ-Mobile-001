@@ -144,17 +144,20 @@ internal fun ProGroupMaskWorkspace(
                 }
             }
         },
-        onSetPosition = { expected, x, y, scalePercent ->
+        onSetPosition = { expected, x, y, scalePercent, rotationHundredths ->
             val size = expected.artboard
             val previous = expected.placement
             if (x in -size.width.toDouble()..size.width.toDouble() &&
                 y in -size.height.toDouble()..size.height.toDouble() &&
-                scalePercent in ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT) {
+                scalePercent in ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT &&
+                rotationHundredths in ProGroupMaskPlacement.MIN_ROTATION_HUNDREDTHS..ProGroupMaskPlacement.MAX_ROTATION_HUNDREDTHS
+            ) {
                 val nextX = if (x == previous.x * size.width) previous.x else x / size.width
                 val nextY = if (y == previous.y * size.height) previous.y else y / size.height
                 controls.updateMask { current ->
                     if (current === expected) {
-                        expected.copy(placement = previous.copy(x = nextX, y = nextY, scalePercent = scalePercent))
+                        expected.copy(placement = previous.copy(x = nextX, y = nextY,
+                            scalePercent = scalePercent, rotationHundredths = rotationHundredths))
                     } else current
                 }
             }
