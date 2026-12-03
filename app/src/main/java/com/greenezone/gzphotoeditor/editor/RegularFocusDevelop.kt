@@ -130,6 +130,27 @@ internal object RegularFocusDevelop {
         return plan(revised, slices, checkActive)
     }
 
+    fun canReviseAlignment(
+        retained: RegularFocusSource.Recipe, sourceSha256: String, offset: RegularHdrAlignment.Offset
+    ): Boolean = canAdoptRevision(retained, withAlignment(retained, sourceSha256, offset))
+
+    fun reviseAlignment(
+        retained: RegularFocusSource.Recipe, slices: List<Slice>, sourceSha256: String,
+        offset: RegularHdrAlignment.Offset, checkActive: () -> Unit
+    ): Prepared {
+        val revised = withAlignment(retained, sourceSha256, offset)
+        require(canAdoptRevision(retained, revised)) {
+            "Move a retained non-reference focus photo within the saved crop."
+        }
+        return plan(revised, slices, checkActive)
+    }
+
+    private fun withAlignment(
+        retained: RegularFocusSource.Recipe, sourceSha256: String, offset: RegularHdrAlignment.Offset
+    ): RegularFocusSource.Recipe = RegularFocusSource.Recipe(retained.crop, retained.referenceSha256,
+        retained.inputs.map { if (it.identity.sha256 == sourceSha256) it.copy(offset = offset) else it },
+        retained.manualRegions)
+
     fun canAdoptRevision(retained: RegularFocusSource.Recipe, revised: RegularFocusSource.Recipe): Boolean {
         if (!canReviseRegion(retained) || revised.crop != retained.crop ||
             revised.referenceSha256 != retained.referenceSha256) return false
@@ -137,8 +158,13 @@ internal object RegularFocusDevelop {
         if (revised.inputs.size != retained.inputs.size) return false
         val (before, after) = retained.inputs.zip(revised.inputs).singleOrNull { (before, after) -> before != after }
             ?: return false
-        return before.identity.sha256 != retained.referenceSha256 &&
-            after.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS &&
+        if (before.identity.sha256 == retained.referenceSha256) return false
+        if (before.offset != after.offset) {
+            val first = retained.inputs.first().identity
+            return before.copy(offset = after.offset) == after &&
+                RegularHdrAlignment.coversCrop(first.width, first.height, retained.crop, revised.inputs.map { it.offset })
+        }
+        return after.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS &&
             before.copy(exposureQuarterStops = after.exposureQuarterStops) == after
     }
 
