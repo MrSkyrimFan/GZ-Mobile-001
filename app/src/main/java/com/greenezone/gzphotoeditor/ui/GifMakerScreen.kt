@@ -205,8 +205,11 @@ internal data class GifWorkspaceSession(
     val photoToolsExpanded: Boolean = true,
     val offerExportRecoveryOnEntry: Boolean = true,
     val contentRevision: Long = 0L,
-    val videoCaptionTick: Long? = null
+    val videoCaptionTick: Long? = null,
+    val photoCaptionTick: Long? = null
 )
+
+private data class GifPhotoCaptionView(val owner: WorkspaceOperationToken, val index: Int, val tick: Long)
 
 /** Native save state is outside Undo: undoing an edit cannot undo a completed publication. */
 internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSession) {
@@ -546,7 +549,8 @@ private fun GifMakerRouteContent(
                 project = named?.project, savedDocument = named?.content)
             onDocument(recovery.document)
             onSession(session.copy(route = route, savedName = named?.project?.name,
-                identity = identity, identities = mapOf(identity.ownerId to identity), videoCaptionTick = null))
+                identity = identity, identities = mapOf(identity.ownerId to identity),
+                videoCaptionTick = null, photoCaptionTick = null))
             restored = true
         }
         return
@@ -579,6 +583,8 @@ private fun GifMakerRouteContent(
 
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
+    val custody = remember { GifDocumentCustody(document, session) }
+    val photoViewOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
     var tool by remember { mutableStateOf(session.photoTool) }
     var index by remember {
         mutableIntStateOf(session.photoIndex.coerceIn(
@@ -586,10 +592,18 @@ private fun GifMakerRouteContent(
         ))
     }
     var playing by remember { mutableStateOf(false) }
-    var captionTick by remember(document.takeIf { it.timedCaptions != null }, document.frames,
-        document.delayMs, document.photoTrack, document.photoDirection, document.photoSpeedPercent) {
-        mutableStateOf<Long?>(null)
+    val recoveredCaptionView = remember {
+        session.photoCaptionTick?.takeIf { tick ->
+            session.route == GifWorkspaceRoute.PHOTOS && session.identity?.ownerId == photoViewOwner.ownerId &&
+                session.contentRevision == photoViewOwner.contentRevision && session.photoIndex == index &&
+                GifRootRecoveryStore.isNonDefaultPhotoCaptionTick(document, index, tick)
+        }?.let { GifPhotoCaptionView(photoViewOwner, index, it) }
     }
+    var captionTick by remember(document.takeIf { it.timedCaptions != null }, document.frames,
+        document.delayMs, document.photoTrack, document.photoDirection, document.photoSpeedPercent, photoViewOwner) {
+        mutableStateOf(recoveredCaptionView?.takeIf { it.owner === photoViewOwner }?.tick)
+    }
+    var acknowledgedPhotoCaption by remember { mutableStateOf(recoveredCaptionView) }
     var trimStartId by remember { mutableStateOf<String?>(null) }
     var photoPreview by remember { mutableStateOf<Pair<Any, Bitmap>?>(null) }
     var notice by remember { mutableStateOf("") }
@@ -614,7 +628,6 @@ private fun GifMakerRouteContent(
     }
     val exporting = gifExport.active
     var history by remember { mutableStateOf(session.history) }
-    val custody = remember { GifDocumentCustody(document, session) }
     val departure = remember { GifDepartureGate(custody) }
     val deletion = remember(custody, gifExport, rootRecovery) { GifWorkDeletion(custody, gifExport, rootRecovery) }
     val savedName = custody.savedName
@@ -654,17 +667,27 @@ private fun GifMakerRouteContent(
         if (current.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO, custody.identity,
         selectedPhotoId = current.photoTrack?.frames?.getOrNull(index)?.id)
 
-    fun capturePhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) =
-        custody.retain(session.copy(
+    fun capturePhotoSession(
+        route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS,
+        forRecovery: Boolean = false
+    ): GifWorkspaceSession {
+        // Keep the last displayed caption occurrence while another photo preview is decoding.
+        val view = acknowledgedPhotoCaption?.takeIf {
+            route == GifWorkspaceRoute.PHOTOS && (forRecovery || it.index == index) &&
+                it.owner === photoViewOwner && custody.matches(it.owner) && custody.current === document
+        }
+        return custody.retain(session.copy(
             route = route,
             photoTool = tool,
-            photoIndex = index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
+            photoIndex = view?.index ?: index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
             videoCaptionTick = null,
+            photoCaptionTick = view?.tick,
             history = history,
             savedName = custody.savedName,
             photoChromeVisible = chromeVisible,
             photoToolsExpanded = toolsExpanded
         ), history)
+    }
 
     fun persistPhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) =
         onSession(capturePhotoSession(route))
@@ -672,7 +695,7 @@ private fun GifMakerRouteContent(
     val rootCheckpoint = if (enabled && timingStart == null && !playing && custody.revision > 0 &&
         custody.current.video == null && custody.current.photoTrack != null &&
         GifMath.validForRecovery(custody.current)) {
-        GifRootRecoveryStore.Capture(custody.current, capturePhotoSession(), custody.revision)
+        GifRootRecoveryStore.Capture(custody.current, capturePhotoSession(forRecovery = true), custody.revision)
     } else null
     SideEffect { rootRecovery.offer(rootCheckpoint) }
 
@@ -1098,9 +1121,9 @@ private fun GifMakerRouteContent(
             plan.map { positions.getValue(it.frame.id) }
         }
     }
+    val requestedCaptionTick = captionTick
     val displayedCue = timed?.let {
-        val inspected = captionTick
-        if (inspected != null) it.partAt(inspected)?.appearance
+        if (requestedCaptionTick != null) it.partAt(requestedCaptionTick)?.appearance
         else {
             val firstOccurrence = playbackPositions.indexOf(index)
             if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().appearance
@@ -1218,6 +1241,18 @@ private fun GifMakerRouteContent(
                             chromeVisible = true; true
                         })
                     }, contentScale = ContentScale.Fit)
+            if (!playing && timed != null && photoPreview?.first === previewRequest) {
+                SideEffect {
+                    if (!playing && custody.matches(photoViewOwner) && custody.current === document &&
+                        index == previewIndex && captionTick == requestedCaptionTick &&
+                        photoPreview?.first === previewRequest) {
+                        val tick = requestedCaptionTick?.takeIf {
+                            GifRootRecoveryStore.isNonDefaultPhotoCaptionTick(document, previewIndex, it)
+                        }
+                        acknowledgedPhotoCaption = tick?.let { GifPhotoCaptionView(photoViewOwner, previewIndex, it) }
+                    }
+                }
+            }
         } else {
             Column(horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {

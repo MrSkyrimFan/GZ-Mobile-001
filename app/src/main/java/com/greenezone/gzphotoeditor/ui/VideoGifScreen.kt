@@ -261,6 +261,7 @@ internal fun VideoGifScreenContent(
             videoSeek = view?.frame ?: seek,
             videoPosition = view?.frame ?: position,
             videoCaptionTick = view?.captionTick,
+            photoCaptionTick = null,
             history = history,
             savedName = custody.savedName,
             videoCollapsed = collapsed,
