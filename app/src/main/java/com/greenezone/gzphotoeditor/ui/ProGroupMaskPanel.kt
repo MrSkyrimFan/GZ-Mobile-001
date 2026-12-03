@@ -18,10 +18,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -71,7 +73,10 @@ internal fun ProGroupMaskPanel(
     val current = mask?.takeIf { it.groupId == groupId }
     val available = enabled && (mask == null || current != null)
     var pickingSelection by remember(groupId) { mutableStateOf(false) }
-    var pickingPhotoRange by remember(groupId) { mutableStateOf(false) }
+    var photoRangePicker by remember(groupId) { mutableStateOf<Any?>(null) }
+    val visiblePhotoRangePicker = photoRangePicker
+    val livePhotoRanges by rememberUpdatedState(photoRanges)
+    val canChoosePhotoRange by rememberUpdatedState(available && !painting && !copyingPhotoRange)
     val channels = savedSelections.channels
 
     Column(
@@ -173,18 +178,29 @@ internal fun ProGroupMaskPanel(
                 Text("Cancel copy")
             }
         } else if (photoRanges.isNotEmpty() && !painting) {
-            TextButton(onClick = { pickingPhotoRange = !pickingPhotoRange }, enabled = available,
-                modifier = maskAction("photo-ranges").semantics {
-                    stateDescription = if (pickingPhotoRange) "Expanded" else "Collapsed"
-                }) {
-                Text(if (pickingPhotoRange) "Hide photos" else "Copy refined photo range…")
+            TextButton(onClick = {
+                if (canChoosePhotoRange && photoRangePicker === visiblePhotoRangePicker) {
+                    photoRangePicker = if (visiblePhotoRangePicker == null) Any() else null
+                }
+            }, enabled = available, modifier = maskAction("photo-ranges").semantics {
+                stateDescription = if (visiblePhotoRangePicker != null) "Expanded" else "Collapsed"
+            }) {
+                Text(if (visiblePhotoRangePicker != null) "Hide photos" else "Copy refined photo range…")
             }
-            if (pickingPhotoRange) {
+            if (visiblePhotoRangePicker != null) {
+                DisposableEffect(visiblePhotoRangePicker) {
+                    onDispose {
+                        if (photoRangePicker === visiblePhotoRangePicker) photoRangePicker = null
+                    }
+                }
                 for (photo in photoRanges) key(photo.layerId) {
                     TextButton(
                         onClick = {
-                            pickingPhotoRange = false
-                            onCopyPhotoRange(photo)
+                            if (canChoosePhotoRange && photoRangePicker === visiblePhotoRangePicker &&
+                                photo in livePhotoRanges) {
+                                photoRangePicker = null
+                                onCopyPhotoRange(photo)
+                            }
                         },
                         enabled = available,
                         modifier = Modifier.fillMaxWidth().then(maskAction("photo-range-${photo.layerId}"))
