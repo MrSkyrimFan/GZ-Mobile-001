@@ -21,7 +21,9 @@ import kotlin.math.sqrt
 object ProRaster {
     private const val MAX_GROUP_SCRATCH_BYTES = 32L * 1024 * 1024
 
-    internal fun supportsGroupShadow(size: ProPixelSize): Boolean = size.pixelCount * 4 <= MAX_GROUP_SCRATCH_BYTES
+    internal fun supportsGroupShadow(size: ProPixelSize, softness: Int = 0): Boolean =
+        size.pixelCount * 4 + ProGroupShadow.softScratchBytes(size.width, size.height, size, softness) <=
+            MAX_GROUP_SCRATCH_BYTES
 
     internal fun supportsGroupStroke(size: ProPixelSize): Boolean =
         size.pixelCount * 4 + ProGroupStroke.scratchBytes(size.width, size.height) <= MAX_GROUP_SCRATCH_BYTES
@@ -271,7 +273,7 @@ object ProRaster {
                     ProGroupStroke.render(bitmap, nativeSize, ProGroupStroke.width(effect.amount),
                         effect.strength, stroke, checkActive)
                 } else {
-                    renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount),
+                    renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount), effect.groupShadowSoftness,
                         effect.strength, nativeSize, checkActive)
                 }
                 segmentStart = index + 1
@@ -281,11 +283,17 @@ object ProRaster {
     }
 
     private fun renderGroupShadow(
-        bitmap: Bitmap, distance: Int, strength: Int, nativeSize: ProPixelSize, checkActive: () -> Unit
+        bitmap: Bitmap, distance: Int, softness: Int, strength: Int, nativeSize: ProPixelSize, checkActive: () -> Unit
     ) {
         checkActive()
-        val dx = ((distance.toLong() * bitmap.width + nativeSize.width / 2) / nativeSize.width).toInt()
-        val dy = ((distance.toLong() * bitmap.height + nativeSize.height / 2) / nativeSize.height).toInt()
+        val dx = ProGroupShadow.scalePixels(distance, bitmap.width, nativeSize.width)
+        val dy = ProGroupShadow.scalePixels(distance, bitmap.height, nativeSize.height)
+        val radiusX = ProGroupShadow.scalePixels(softness, bitmap.width, nativeSize.width)
+        val radiusY = ProGroupShadow.scalePixels(softness, bitmap.height, nativeSize.height)
+        if (radiusX > 0 || radiusY > 0) {
+            renderSoftGroupShadow(bitmap, dx, dy, radiusX, radiusY, strength, checkActive)
+            return
+        }
         if (dx >= bitmap.width || dy >= bitmap.height) return
         val capacity = minOf(512, bitmap.width - dx)
         val donor = IntArray(capacity)
@@ -307,6 +315,59 @@ object ProRaster {
                 bitmap.setPixels(row, 0, count, left, y, count, 1)
                 right = left
             }
+        }
+        checkActive()
+    }
+
+    private fun renderSoftGroupShadow(
+        bitmap: Bitmap, dx: Int, dy: Int, radiusX: Int, radiusY: Int, strength: Int, checkActive: () -> Unit
+    ) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val bufferedRows = ProGroupShadow.bufferedRows(height, radiusY)
+        val horizontalSums = IntArray(width * bufferedRows)
+        val verticalSums = IntArray(width)
+        val row = IntArray(width)
+        val opaqueWeight = (2L * radiusX + 1) * (2L * radiusY + 1) * 255
+
+        fun addSourceRow(y: Int) {
+            checkActive()
+            val offset = y % bufferedRows * width
+            bitmap.getPixels(row, 0, width, 0, y, width, 1)
+            var sum = 0
+            for (x in 0 until (radiusX - dx + 1).coerceIn(0, width)) sum += row[x] ushr 24
+            for (x in 0 until width) {
+                horizontalSums[offset + x] = sum
+                verticalSums[x] += sum
+                val leaving = x - dx - radiusX
+                val entering = x - dx + radiusX + 1
+                if (leaving in row.indices) sum -= row[leaving] ushr 24
+                if (entering in row.indices) sum += row[entering] ushr 24
+            }
+        }
+
+        // Walking upward keeps every entering source row unmodified. Ring rows keep the
+        // preceding stage's coverage even when its image row has since been composited.
+        val bottomCenter = height - 1 - dy
+        for (y in maxOf(0, bottomCenter - radiusY)..minOf(height - 1, bottomCenter + radiusY)) {
+            addSourceRow(y)
+        }
+        for (y in height - 1 downTo 0) {
+            checkActive()
+            bitmap.getPixels(row, 0, width, 0, y, width, 1)
+            for (x in 0 until width) {
+                val shadowAlpha = ((verticalSums[x].toLong() * strength + opaqueWeight / 2) / opaqueWeight).toInt()
+                row[x] = blackBehind(row[x], shadowAlpha)
+            }
+            bitmap.setPixels(row, 0, width, 0, y, width, 1)
+
+            val leaving = y - dy + radiusY
+            if (leaving in 0 until height) {
+                val offset = leaving % bufferedRows * width
+                for (x in 0 until width) verticalSums[x] -= horizontalSums[offset + x]
+            }
+            val entering = y - dy - radiusY - 1
+            if (entering in 0 until height) addSourceRow(entering)
         }
         checkActive()
     }
@@ -819,13 +880,21 @@ object ProRaster {
         }
     }
 
-    /** Check the complete native graph before an edit can publish an active group stroke. */
-    internal fun supportsGroupStrokeComposition(document: ProDocument): Boolean {
-        val tree = document.layerTree ?: return true
-        if (tree.groupEffectStacks.none { stack ->
-                stack.effects.any { it.groupOuterStroke != null && it.enabled && it.strength > 0 }
+    /** Check the native graph before an edit can publish an expanding group effect. */
+    internal fun supportsGroupExpandingEffectComposition(document: ProDocument): Boolean {
+        val stacks = document.layerTree?.groupEffectStacks ?: return true
+        if (stacks.isEmpty()) return true
+        val nativeSize = ProMath.intendedCanvasSize(document)
+        for (stack in stacks) {
+            val softness = stack.effects.firstOrNull { it.groupShadowSoftness > 0 }?.groupShadowSoftness
+            if (softness != null && !supportsGroupShadow(nativeSize, softness)) return false
+        }
+        if (stacks.none { stack ->
+                stack.effects.any {
+                    (it.groupOuterStroke != null || it.groupShadowSoftness > 0) && it.enabled && it.strength > 0
+                }
             }) return true
-        return supportsGroupComposition(document, ProMath.intendedCanvasSize(document))
+        return supportsGroupComposition(document, nativeSize)
     }
 
     internal fun supportsGroupComposition(document: ProDocument, size: ProPixelSize): Boolean {
@@ -845,7 +914,8 @@ object ProRaster {
         width: Int,
         height: Int,
         inspect: Boolean,
-        regionalGroupBounds: MutableMap<String, Rect>? = null
+        regionalGroupBounds: MutableMap<String, Rect>? = null,
+        nativeSize: ProPixelSize = ProMath.intendedCanvasSize(document)
     ): Long {
         val fullScratch = width.toLong() * height * 4
         var peak = 0L
@@ -881,13 +951,18 @@ object ProRaster {
                 node is ProLayerNode.Group -> {
                     val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
                         !ProPassThroughGroupRaster.needsBackdropCopy(node)
-                    val strokeScratch = if (node.effectStack?.effects?.any {
-                            it.groupOuterStroke != null && it.enabled && it.strength > 0
-                        } == true) {
-                        ProGroupStroke.scratchBytes(width, height)
-                    } else 0L
-                    maxOf(groupScratchBytes(document, node.children, width, height, inspect), strokeScratch) +
-                        if (direct) 0L else fullScratch
+                    val effectScratch = node.effectStack?.effects?.maxOfOrNull { effect ->
+                        when {
+                            !effect.enabled || effect.strength == 0 -> 0L
+                            effect.groupOuterStroke != null -> ProGroupStroke.scratchBytes(width, height)
+                            effect.groupShadowSoftness > 0 ->
+                                ProGroupShadow.softScratchBytes(width, height, nativeSize, effect.groupShadowSoftness)
+                            else -> 0L
+                        }
+                    } ?: 0L
+                    val childScratch = groupScratchBytes(document, node.children, width, height, inspect,
+                        nativeSize = nativeSize)
+                    maxOf(childScratch, effectScratch) + if (direct) 0L else fullScratch
                 }
                 else -> fullScratch
             }

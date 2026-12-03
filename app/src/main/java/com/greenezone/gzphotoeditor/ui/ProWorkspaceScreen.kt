@@ -1419,7 +1419,7 @@ internal fun ProWorkspaceScreenContent(
                     it.brushDynamics.isNotEmpty() || it.backdropGradient != null || it.localTone != null ||
                     it.paintedMask?.attachment != null }) &&
             !ProMath.valid(next)) return false
-        if (!ProRaster.supportsGroupStrokeComposition(next)) {
+        if (!ProRaster.supportsGroupExpandingEffectComposition(next)) {
             notice = "This group composition exceeds the current rendering budget."
             return false
         }
@@ -7948,7 +7948,15 @@ internal fun ProWorkspaceScreenContent(
                                         val before = group.effectStack ?: ProEffectStack(effectOwner)
                                         val next = edit(before) ?: return false
                                         return applyGroupEdit(groupTarget) {
-                                            it.groupEffectStack(group.id, next.takeIf { stack -> stack.effects.isNotEmpty() })
+                                            val updated = it.groupEffectStack(group.id,
+                                                next.takeIf { stack -> stack.effects.isNotEmpty() }) ?: return@applyGroupEdit null
+                                            if (next.effects.any { effect -> effect.groupShadowSoftness > 0 } &&
+                                                !ProRaster.supportsGroupExpandingEffectComposition(
+                                                    groupTarget.original.withLayerTree(updated)
+                                                )) {
+                                                notice = "This group composition exceeds the current rendering budget."
+                                                null
+                                            } else updated
                                         }
                                     }
 
@@ -8028,7 +8036,8 @@ internal fun ProWorkspaceScreenContent(
                                                 settings.id == request.effectId && updateGroupEffect(request) {
                                                     it.copy(strength = settings.strength, amount = settings.amount,
                                                         groupBevelLight = settings.groupBevelLight,
-                                                        groupOuterStroke = settings.groupOuterStroke)
+                                                        groupOuterStroke = settings.groupOuterStroke,
+                                                        groupShadowSoftness = settings.groupShadowSoftness)
                                                 }
                                             },
                                             onBrightnessRange = { request, range ->
