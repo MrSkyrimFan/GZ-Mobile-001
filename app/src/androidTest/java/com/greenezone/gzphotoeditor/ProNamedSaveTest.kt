@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
@@ -33,10 +34,11 @@ import org.junit.runner.RunWith
 class ProNamedSaveTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val recovery = ProFixtureNativeRecovery(context)
 
     private fun switchTo(mode: String) {
-        rule.onNodeWithContentDescription("Choose editing workspace").performClick()
-        rule.onNodeWithText(mode).performClick()
+        rule.awaitFixtureWorkspaceChooser().performTouchInput { click(center) }
+        rule.onNodeWithText(mode, substring = false).assertIsEnabled().performTouchInput { click(center) }
     }
 
     private fun shape(name: String, color: Int, x: Float = .5f) = ProLayer(
@@ -56,18 +58,50 @@ class ProNamedSaveTest {
         }
     }
 
-    private fun openProject(name: String) {
-        val saved = requireNotNull(ProStore.load(context, name))
+    private fun openProject(name: String): NativeWorkLoaded {
+        val saved = requireNotNull(ProStore.loadNamed(context, name))
+        val firstLayer = saved.content.document.layers.first().name + " ·"
         rule.onNodeWithText("Options").performClick()
         click("Open project…")
         rule.waitUntil(15_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(name).performScrollTo().performClick()
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("Saved Pro projects").fetchSemanticsNodes().isEmpty() &&
-                rule.onAllNodesWithText(saved.layers.first().name + " ·", substring = true)
-                    .fetchSemanticsNodes().isNotEmpty() &&
-                rule.onAllNodes(hasContentDescription("Choose editing workspace") and isEnabled())
-                    .fetchSemanticsNodes().isNotEmpty()
+        var active: NativeWorkLoaded? = null
+        var listClosed = false
+        var layerVisible = false
+        var chooserReady = false
+        try {
+            rule.waitUntil("the exact named Pro project $name", 15_000) {
+                active = recovery.observe(saved.project)?.takeIf { it.state.pro?.document == saved.content.document }
+                listClosed = rule.onAllNodesWithText("Saved Pro projects").fetchSemanticsNodes().isEmpty()
+                layerVisible = rule.onAllNodesWithText(firstLayer, substring = true).fetchSemanticsNodes().isNotEmpty()
+                chooserReady = rule.onAllNodes(fixtureWorkspaceChooser).fetchSemanticsNodes().isNotEmpty()
+                active != null && listClosed && layerVisible && chooserReady
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            Log.i("GzNamedPro", "Open $name: listClosed=$listClosed, layerVisible=$layerVisible, " +
+                "chooserReady=$chooserReady, exactNative=${active?.ref}, ${recovery.describeActive()}, " +
+                "dialogs=${rule.fixtureDialogText()}")
+            throw timeout
+        }
+        return requireNotNull(active)
+    }
+
+    private fun awaitRestoredSave(name: String, expected: ProDocument, prior: NativeWorkLoaded) {
+        val named = requireNotNull(ProStore.loadNamed(context, name))
+        assertEquals(expected, named.content.document)
+        try {
+            rule.waitUntil("the acknowledged $name after Activity recreation", 15_000) {
+                val restored = recovery.observe(named.project)
+                val pro = restored?.state?.pro
+                restored?.ref?.id == prior.ref.id && pro != null && pro.ownerId == prior.state.pro?.ownerId &&
+                    pro.document == expected && pro.baselines[pro.saveTarget.workId]?.savedDocument == expected &&
+                    rule.onAllNodesWithText("Photo Pro ▾", substring = false).fetchSemanticsNodes().isNotEmpty() &&
+                    rule.onAllNodes(fixtureWorkspaceChooser).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            Log.i("GzNamedPro", "Recreate $name: expectedSaved=${named.project}, prior=${prior.ref}, " +
+                "${recovery.describeActive()}, dialogs=${rule.fixtureDialogText()}")
+            throw timeout
         }
     }
 
@@ -196,18 +230,21 @@ class ProNamedSaveTest {
             openProject(nameA)
             assertSaveTarget(nameA)
 
-            openProject(nameB)
+            val openedB = openProject(nameB)
             rule.openProTool("Layers")
             rule.onNodeWithContentDescription("Hide B blue layer", substring = false)
                 .performScrollTo().performClick()
             openSave()
-            rule.waitUntil(15_000) { ProStore.load(context, nameB) == editedB }
-            rule.onAllNodesWithText("Save Pro project").assertCountEquals(0)
-            assertProject(nameA, a, Color.RED)
-            assertProject(nameB, editedB, Color.WHITE)
+            rule.waitUntil("the visible Save acknowledgement and exact edited B", 15_000) {
+                ProStore.load(context, nameB) == editedB &&
+                    rule.onNodeWithText("Editable Pro project saved", substring = false).isDisplayed() &&
+                    rule.onAllNodesWithText("Save Pro project").fetchSemanticsNodes().isEmpty()
+            }
 
             rule.activityRule.scenario.recreate()
-            switchTo("Photo editing Pro")
+            awaitRestoredSave(nameB, editedB, openedB)
+            assertProject(nameA, a, Color.RED)
+            assertProject(nameB, editedB, Color.WHITE)
             openProject(nameA)
             rule.onNodeWithText("Layers · A red layer · Shape", substring = false).assertExists()
             assertProject(nameA, a, Color.RED)
@@ -217,6 +254,7 @@ class ProNamedSaveTest {
             rule.onNodeWithText("Layers · B yellow layer · Shape", substring = false).assertExists()
             assertProject(nameB, editedB, Color.WHITE)
         } finally {
+            recovery.retireActive()
             ProStore.delete(context, nameA)
             ProStore.delete(context, nameB)
         }
@@ -282,6 +320,10 @@ class ProNamedSaveTest {
             click("Replace project")
             waitForDialogToClose("Save Pro project")
             assertProject(nameA, b, Color.BLUE)
+            val replacement = requireNotNull(ProStore.loadNamed(context, nameA)).project
+            rule.waitUntil("the acknowledged replacement target $nameA", 15_000) {
+                recovery.observe(replacement)?.state?.pro?.document == b
+            }
 
             rule.onNodeWithText("Options").performClick()
             click("Open project…")
@@ -299,9 +341,13 @@ class ProNamedSaveTest {
             }
             click("Close")
             assertNull(ProStore.load(context, nameA))
+            rule.waitUntil("the same working target unbound by deleting $nameA", 15_000) {
+                recovery.observeUnboundAfterDelete(replacement, b) != null
+            }
             openSave()
             rule.onNodeWithText("Save").assertIsNotEnabled()
         } finally {
+            recovery.retireActive()
             ProStore.delete(context, nameA)
             ProStore.delete(context, nameB)
             ProStore.delete(context, nameC)
