@@ -285,6 +285,13 @@ class AndroidRegularPanoramaRouteTest {
             node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         }
 
+        fun retainedClick(tag: String, scroll: Boolean = false): () -> Boolean {
+            val node = compose.onNodeWithTag(tag)
+            if (scroll) node.performScrollTo()
+            return requireNotNull(node.assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        }
+
         fun preview() {
             val tag = "regular-panorama-seam-preview-action"
             val ready = compose.onNode(hasTestTag(tag) and isEnabled())
@@ -310,7 +317,14 @@ class AndroidRegularPanoramaRouteTest {
                     assertEquals(inherited, stages())
                     assertNull((runBlocking { fixture.store.recover() } as NativeWorkResult.Ok).value.active)
 
-                    touch("regular-panorama-manual-placement", scroll = true)
+                    val manual = "regular-panorama-manual-placement"
+                    val retiredManual = retainedClick(manual, scroll = true)
+                    touch("regular-panorama-move-down-0", scroll = true)
+                    compose.runOnIdle { retiredManual() }
+                    compose.onNodeWithTag("regular-panorama-manual-x").assertDoesNotExist()
+                    touch("regular-panorama-move-up-1", scroll = true)
+
+                    touch(manual, scroll = true)
                     val x = compose.onNodeWithTag("regular-panorama-manual-x")
                     val y = compose.onNodeWithTag("regular-panorama-manual-y")
                     compose.onNodeWithTag("regular-panorama-seam-feather").performScrollTo().performTextReplacement("0")
@@ -325,6 +339,25 @@ class AndroidRegularPanoramaRouteTest {
                     y.performImeAction()
                     preview()
                     val reviewed = compose.onNodeWithTag("regular-panorama-seam-preview")
+                    compose.waitUntil(15_000) { compose.onAllNodesWithTag("regular-panorama-seam-preview")
+                        .fetchSemanticsNodes().isNotEmpty() }
+                    reviewed.performScrollTo().assertIsDisplayed()
+                    val obsoleteOpen = retainedClick("regular-panorama-stitch-submit")
+                    x.performScrollTo().performTextReplacement("41")
+                    x.performImeAction()
+                    compose.waitUntil(15_000) { stages() == inherited }
+                    compose.runOnIdle { obsoleteOpen() }
+                    compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().assertIsEnabled()
+                        .assertTextContains("Stitch and open")
+                    compose.onNodeWithTag("regular-panorama-seam-preview").assertDoesNotExist()
+                    assertEquals(inherited, stages())
+                    assertNull((runBlocking { fixture.store.recover() } as NativeWorkResult.Ok).value.active)
+                    assertArrayEquals(firstBytes, fixture.read(first))
+                    assertArrayEquals(secondBytes, fixture.read(second))
+
+                    x.performScrollTo().performTextReplacement("40")
+                    x.performImeAction()
+                    preview()
                     compose.waitUntil(15_000) { compose.onAllNodesWithTag("regular-panorama-seam-preview")
                         .fetchSemanticsNodes().isNotEmpty() }
                     reviewed.performScrollTo().assertIsDisplayed()
@@ -362,7 +395,7 @@ class AndroidRegularPanoramaRouteTest {
                         val offset = yPixel * (1 + 104 * 8) + 1 + xPixel * 8
                         assertEquals(0L, rows.getLong(offset))
                     }
-                    editor.saveProject(projectName)
+                    editor.saveProject(projectName, scrollToCommand = true)
                     saved = awaitRegular(fixture.store) { it.ownerId == opened.ownerId && it.savedRef != null }
                 }, afterRecreate = { editor ->
                     editor.awaitRecreatedPrecisionPhoto()

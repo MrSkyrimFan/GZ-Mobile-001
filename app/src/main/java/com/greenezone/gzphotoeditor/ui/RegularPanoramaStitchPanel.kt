@@ -69,6 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -380,11 +381,11 @@ internal fun RegularPanoramaStitchPanel(
         return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather, secondPosition)
     }
 
-    fun stitch(previewOnly: Boolean) {
-        if (working || pickPending || selectedPhotos.size < 2) return
-        val request = currentRequest() ?: return
+    fun stitch(request: PanoramaBlendRequest, displayedPreview: PanoramaPreview?, previewOnly: Boolean) {
+        if (working || pickPending || currentRequest() != request || preview !== displayedPreview) return
+        if (displayedPreview != null && (previewOnly || displayedPreview.request != request)) return
         focus.clearFocus()
-        val existing = preview?.takeIf { !previewOnly && it.request == request }?.preparation
+        val existing = displayedPreview?.preparation
         if (existing == null) clearPreview() else preview = null
         working = true
         status = when {
@@ -519,19 +520,25 @@ internal fun RegularPanoramaStitchPanel(
 
                 if (selectedPhotos.size == 2) {
                     val draft = manualPosition
-                    TextButton(
-                        onClick = {
-                            if (!working && !pickPending && selectedPhotos.size == 2 && manualPosition === draft) {
-                                clearPreview()
-                                status = null
-                                manualPosition = if (draft == null) {
-                                    PanoramaSecondPositionDraft(direction == RegularPanoramaSource.Direction.HORIZONTAL)
-                                } else null
-                            }
-                        },
-                        enabled = !working && !pickPending,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-placement")
-                    ) { Text(if (draft == null) "Set second shot position…" else "Use automatic alignment") }
+                    val displayedSelection = selection
+                    val displayedShots = selectedPhotos
+                    key(displayedSelection, displayedShots, draft) {
+                        val modeScope = rememberCoroutineScope()
+                        TextButton(
+                            onClick = {
+                                if (modeScope.isActive && !working && !pickPending && selection == displayedSelection &&
+                                    selectedPhotos === displayedShots && manualPosition === draft) {
+                                    clearPreview()
+                                    status = null
+                                    manualPosition = if (draft == null) {
+                                        PanoramaSecondPositionDraft(direction == RegularPanoramaSource.Direction.HORIZONTAL)
+                                    } else null
+                                }
+                            },
+                            enabled = !working && !pickPending,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-placement")
+                        ) { Text(if (draft == null) "Set second shot position…" else "Use automatic alignment") }
+                    }
 
                     if (draft != null) {
                         key(draft) {
@@ -573,17 +580,27 @@ internal fun RegularPanoramaStitchPanel(
                 }
             }
 
-            val ready = !working && !pickPending && selectedPhotos.size >= 2 && currentRequest() != null
-            TextButton(
-                enabled = ready && preview == null,
-                onClick = { stitch(previewOnly = true) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-preview-action")
-            ) { Text("Preview seam blend") }
-            Button(
-                enabled = ready,
-                onClick = { stitch(previewOnly = false) },
-                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-stitch-submit")
-            ) { Text(if (preview == null) "Stitch and open" else "Open previewed panorama") }
+            val displayedRequest = currentRequest()?.takeIf { selectedPhotos.size >= 2 }
+            val displayedPreview = preview
+            val ready = !working && !pickPending && displayedRequest != null
+            key(displayedRequest, displayedPreview) {
+                val submissionScope = rememberCoroutineScope()
+                fun submit(previewOnly: Boolean) {
+                    if (submissionScope.isActive && displayedRequest != null) {
+                        stitch(displayedRequest, displayedPreview, previewOnly)
+                    }
+                }
+                TextButton(
+                    enabled = ready && displayedPreview == null,
+                    onClick = { submit(previewOnly = true) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-preview-action")
+                ) { Text("Preview seam blend") }
+                Button(
+                    enabled = ready,
+                    onClick = { submit(previewOnly = false) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-stitch-submit")
+                ) { Text(if (displayedPreview == null) "Stitch and open" else "Open previewed panorama") }
+            }
             status?.let {
                 Text(it, modifier = Modifier.fillMaxWidth().testTag("regular-panorama-status")
                     .semantics { liveRegion = LiveRegionMode.Polite })
