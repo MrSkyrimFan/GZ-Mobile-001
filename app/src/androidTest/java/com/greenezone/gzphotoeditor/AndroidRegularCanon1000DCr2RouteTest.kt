@@ -193,6 +193,9 @@ class AndroidRegularCanon1000DCr2RouteTest {
                 }
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 witness.assertTiff(resolver, tiff, anchors)
+                compose.mainClock.advanceTimeBy(5_000L)
+                compose.onNodeWithTag("regular-export-completion").assertIsDisplayed()
+                    .assertTextEquals("Saved 3888 × 2592 · 16-bit TIFF · Display P3 • Original unchanged")
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             })
             assertArrayEquals(original, fixture.read(source))

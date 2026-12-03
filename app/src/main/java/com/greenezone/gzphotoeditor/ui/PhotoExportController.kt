@@ -475,6 +475,13 @@ internal data class PhotoExportRequest(
     }
 }
 
+private data class CompletedPhotoExport(
+    val nativeOwnerId: String?,
+    val source: Uri,
+    val document: EditDocument,
+    val message: String
+)
+
 internal class PhotoExportController(
     private val context: Context,
     private val scope: CoroutineScope,
@@ -494,6 +501,10 @@ internal class PhotoExportController(
     val recoveredOwnerId: String? = initial?.let { it.nativeOwnerId ?: it.id }
     private val running = mutableStateOf(false)
     val inProgress: State<Boolean> = running
+    private var completed by mutableStateOf<CompletedPhotoExport?>(null)
+
+    fun completedMessage(nativeOwnerId: String, source: Uri?, document: EditDocument): String? =
+        completed?.takeIf { it.nativeOwnerId == nativeOwnerId && it.source == source && it.document == document }?.message
 
     var pending by mutableStateOf(initial)
         private set
@@ -610,6 +621,7 @@ internal class PhotoExportController(
             return
         }
         try {
+            completed = null
             val request = buildRequest(source)
             requireSupportedDimensions(request.settings)
             val target = when {
@@ -652,6 +664,7 @@ internal class PhotoExportController(
         try {
             val active = journal.read(ExportWorkspace.PHOTO)?.takeIf { it.id == record.id } ?: return
             val next = journal.retry(active)
+            completed = null
             pending = next
             recoveryVisible = false
             launchId = next.id
@@ -713,7 +726,9 @@ internal class PhotoExportController(
                     else exportPrecision(output, request, record)
                 if (journal.discard(record) && pending?.id == record.id) {
                     pending = null
-                    report("Saved " + dimensions + " • Original unchanged")
+                    val message = "Saved " + dimensions + " • Original unchanged"
+                    completed = CompletedPhotoExport(record.nativeOwnerId, request.source, request.edits, message)
+                    report(message)
                 }
             } catch (cancelled: CancellationException) {
                 // Keep the recorded phase so a new host can offer a new destination.
