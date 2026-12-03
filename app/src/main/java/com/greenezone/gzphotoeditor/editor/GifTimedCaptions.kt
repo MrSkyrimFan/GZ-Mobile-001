@@ -304,6 +304,46 @@ internal class GifCaptionSchedule(
         }
     }
 
+    fun preservesAdjacentMove(firstFrame: Int, replacement: GifCaptionSchedule): Boolean {
+        if (firstFrame !in 0 until (frameCount - 1) || replacement.frameCount != frameCount ||
+            replacement.duration != duration) return false
+        val start = starts[firstFrame]
+        val firstEnd = starts[firstFrame + 1]
+        val end = starts[firstFrame + 2]
+        val firstDuration = firstEnd - start
+        val secondDuration = end - firstEnd
+        val middle = start + secondDuration
+        if (replacement.starts[firstFrame] != start || replacement.starts[firstFrame + 1] != middle ||
+            replacement.starts[firstFrame + 2] != end) return false
+
+        // The appearance is constant between events and the three time-mapping boundaries.
+        val boundaries = buildSet {
+            add(0L)
+            add(start)
+            add(middle)
+            add(end)
+            for (event in events) {
+                add(when (event.at) {
+                    in start until firstEnd -> event.at + secondDuration
+                    in firstEnd until end -> event.at - firstDuration
+                    else -> event.at
+                })
+            }
+            for (event in replacement.events) add(event.at)
+        }
+        return boundaries.all { tick ->
+            if (tick !in 0 until duration) true
+            else {
+                val originalTick = when (tick) {
+                    in start until middle -> tick + firstDuration
+                    in middle until end -> tick - secondDuration
+                    else -> tick
+                }
+                lastEventAt(originalTick)?.appearance == replacement.lastEventAt(tick)?.appearance
+            }
+        }
+    }
+
     private fun lastEventAt(tick: Long): Event? = events.lastOrNull { it.at <= tick }
 
     private fun snap(tick: Long): Long {

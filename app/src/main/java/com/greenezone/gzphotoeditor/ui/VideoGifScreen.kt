@@ -714,15 +714,7 @@ internal fun VideoGifScreenContent(
                     before.periodParts(frame).map { it.delay to it.appearance } ==
                     after.periodParts(frame + 1).map { it.delay to it.appearance }
                 GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER ->
-                    original.schedule.times.indices.all { index ->
-                        val previous = when (index) {
-                            frame -> nextFrame
-                            nextFrame -> frame
-                            else -> index
-                        }
-                        before.periodParts(previous).map { it.delay to it.appearance } ==
-                            after.periodParts(index).map { it.delay to it.appearance }
-                    }
+                    before.preservesAdjacentMove(minOf(frame, nextFrame), after)
             }
             if (!keepsAppearances) {
                 notice = when (action) {
