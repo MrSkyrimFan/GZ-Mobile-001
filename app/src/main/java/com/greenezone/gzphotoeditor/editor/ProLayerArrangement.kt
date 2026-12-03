@@ -76,7 +76,7 @@ internal object ProLayerArrangement {
                     true
                 }
                 is ProLayerNode.Group -> {
-                    node.compositing == ProGroupCompositing.ISOLATED && node.mask == null &&
+                    node.compositing == ProGroupCompositing.ISOLATED &&
                         node.opacity > 0f && node.children.isNotEmpty() && node.children.all { getLeaves(it, leaves) }
                 }
             }
@@ -134,6 +134,7 @@ internal object ProLayerArrangement {
             if (shifts[position] == 0) measured[position]
             else {
                 val expected = measured[position].moved(action, shifts[position])
+                // Group masks stay fixed to the artboard. Render the moved contribution before accepting its bounds.
                 val found = visibleBounds(moved, target, size, checkActive, render)
                 if (found == null || !found.matches(expected)) return cannotPlace()
                 found
