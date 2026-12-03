@@ -1032,6 +1032,15 @@ class AndroidProEffectActionRouteTest {
             val invalidRadius = JSONObject(wire)
             invalidRadius.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0).put("shadowSoftness", 17)
             assertTrue(runCatching { ProActionCodec.decode(invalidRadius, action.id) }.isFailure)
+            val pattern = action.pattern as ProEffectActionPattern
+            val hard = action.copy(pattern = ProEffectActionPattern(pattern.scope,
+                pattern.effects.map { it.copy(shadowSoftness = 0) }))
+            val large = destination.copy(canvasSize = ProPixelSize(3000, 3000))
+            assertTrue(ProMath.valid(large))
+            for (candidate in listOf(action, hard)) {
+                val refused = ProEffectActions.preflight(large, setOf(targetGroup.id), candidate)
+                assertEquals(ProActionPreflight.Declined("The resulting shadows exceed the group rendering budget."), refused)
+            }
             touch("Close")
 
             option("Open project…")
