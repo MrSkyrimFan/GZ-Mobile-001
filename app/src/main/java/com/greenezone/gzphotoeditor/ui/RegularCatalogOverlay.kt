@@ -53,7 +53,7 @@ internal fun RegularCatalogOverlay(
     pickerPending: Boolean,
     duplicateReport: RegularCatalogDuplicates.Report?,
     showBatch: Boolean,
-    showBackup: Boolean,
+    backupRequest: RegularCatalogBackupRequest?,
     xmpSelection: RegularCatalogXmpSelection?,
     onClose: () -> Unit,
     onImportPhotos: () -> Unit,
@@ -68,7 +68,9 @@ internal fun RegularCatalogOverlay(
     onOpenBatch: () -> Unit,
     onCloseBatch: () -> Unit,
     onOpenBackup: () -> Unit,
-    onCloseBackup: () -> Unit,
+    onRepairOriginal: (RegularCatalogItemTarget) -> Unit,
+    onCloseBackup: (RegularCatalogBackupRequest) -> Unit,
+    ownsTargetedRepair: (RegularCatalogBackupRequest) -> Boolean,
     onRestoreSnapshot: (RegularCatalogStore.Snapshot) -> Unit,
     ownsXmp: (RegularCatalogXmpSelection) -> Boolean,
     onSelectXmp: (RegularCatalogXmpSelection) -> Unit,
@@ -206,6 +208,7 @@ internal fun RegularCatalogOverlay(
                 onAddCurrentPhoto = onAddCurrentPhoto,
                 onBatchExport = onOpenBatch,
                 onBackup = onOpenBackup,
+                onRepairOriginal = onRepairOriginal.takeIf { duplicateReport == null },
                 onSidecar = { openMetadata(it, fromOriginalIptc = false) },
                 onReadOriginalIptc = if (canReadOriginalIptc) {
                     { target -> openMetadata(target, fromOriginalIptc = true) }
@@ -261,14 +264,20 @@ internal fun RegularCatalogOverlay(
                 onSortChange = onSortChange
             )
         )
-        if (showBackup) RegularCatalogBackupDialog(
-            snapshot = snapshot,
-            editorSource = editorSource,
-            store = catalogStore,
-            sourceLimit = sourceLimit,
-            onSnapshot = onRestoreSnapshot,
-            onClose = onCloseBackup
-        )
+        backupRequest?.let { request ->
+            key(request) {
+                RegularCatalogBackupDialog(
+                    snapshot = snapshot,
+                    editorSource = editorSource,
+                    store = catalogStore,
+                    sourceLimit = sourceLimit,
+                    onSnapshot = onRestoreSnapshot,
+                    onClose = { onCloseBackup(request) },
+                    targetedRepair = request.targeted,
+                    ownsTargetedRepair = { ownsTargetedRepair(request) }
+                )
+            }
+        }
         xmpSelection?.let { selection ->
             key(selection) {
                 RegularCatalogXmpDialog(

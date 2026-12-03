@@ -491,7 +491,7 @@ fun PhotoEditorScreen(
     val regularCatalogStore = remember(context) { RegularCatalogStore(context) }
     var showCatalog by remember(context) { mutableStateOf(false) }
     var showRegularBatch by remember(context) { mutableStateOf(false) }
-    var showRegularCatalogBackup by remember(context) { mutableStateOf(false) }
+    var regularCatalogBackup by remember(context) { mutableStateOf<RegularCatalogBackupRequest?>(null) }
     var catalogXmpSelection by remember(context) { mutableStateOf<RegularCatalogXmpSelection?>(null) }
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSort by remember(context) { mutableStateOf(RegularCatalog.SortOrder.ADDED) }
@@ -1930,7 +1930,7 @@ fun PhotoEditorScreen(
         if (busy || exporting || catalogBusy || pendingDeparture != null || cancelDraft()) return
         catalogCollectionSelectionToken = Any()
         showCatalog = true
-        showRegularCatalogBackup = false
+        regularCatalogBackup = null
         catalogXmpSelection = null
         catalogBusy = true
         catalogStatus = null
@@ -2029,7 +2029,7 @@ fun PhotoEditorScreen(
                 catalogCollectionSelectionToken === collectionSelectionToken &&
                     catalogSelectedCollection == selectedCollectionTarget.collectionId &&
                     selectedCollectionTarget.matchesManual(catalog?.collection(selectedCollectionTarget.collectionId)) &&
-                    !showRegularBatch && !showRegularCatalogBackup && catalogXmpSelection == null &&
+                    !showRegularBatch && regularCatalogBackup == null && catalogXmpSelection == null &&
                     catalogPickerRequest == null && catalogDuplicateReport == null
                 )
         }
@@ -3773,6 +3773,12 @@ fun PhotoEditorScreen(
 
     if (showCatalog && pendingDeparture == null) {
         val mountedCollectionSelection = catalogCollectionSelectionToken
+        val mountedCatalog = catalogSnapshot
+        fun ownsCatalogRepairTarget(target: RegularCatalogItemTarget): Boolean =
+            showCatalog && pendingDeparture == null && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+                !showRegularBatch && !catalogBusy && catalogXmpSelection == null && catalogPickerRequest == null &&
+                catalogDuplicateJob == null && catalogDuplicateReport == null && !busy && !exporting &&
+                catalogSelectedItem == target.itemId && target.matches(catalogSnapshot?.catalog?.item(target.itemId))
         RegularCatalogOverlay(
             snapshot = catalogSnapshot,
             catalogStore = regularCatalogStore,
@@ -3787,17 +3793,21 @@ fun PhotoEditorScreen(
             pickerPending = catalogPickerRequest != null,
             duplicateReport = catalogDuplicateReport,
             showBatch = showRegularBatch,
-            showBackup = showRegularCatalogBackup,
+            backupRequest = regularCatalogBackup,
             xmpSelection = catalogXmpSelection,
             onClose = { showCatalog = false },
             onImportPhotos = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = false) },
             onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = true) },
-            onSelectItem = { catalogSelectedItem = it },
+            onSelectItem = { if (regularCatalogBackup?.targeted == null) catalogSelectedItem = it },
             onSelectCollection = {
-                selectRegularCatalogCollection(it)
-                catalogSelectedItem = null
+                if (regularCatalogBackup?.targeted == null) {
+                    selectRegularCatalogCollection(it)
+                    catalogSelectedItem = null
+                }
             },
-            onOpenItem = ::openRegularCatalogItem,
+            onOpenItem = { target, originalSource ->
+                if (regularCatalogBackup?.targeted == null) openRegularCatalogItem(target, originalSource)
+            },
             onAddCurrentPhoto = if (original != null && precisionSource == null && sourceUri != null) ({
                 sourceUri?.let { uri -> original?.let { bitmap -> addRegularCatalogPhoto(uri, bitmap) } }
             }) else null,
@@ -3806,10 +3816,22 @@ fun PhotoEditorScreen(
             onCancelDuplicates = if (catalogDuplicateJob != null && !catalogDuplicateCancelling)
                 ::cancelRegularCatalogDuplicateScan else null,
             onCloseDuplicates = { catalogDuplicateReport = null },
-            onOpenBatch = { showRegularBatch = true },
+            onOpenBatch = { if (regularCatalogBackup?.targeted == null) showRegularBatch = true },
             onCloseBatch = { showRegularBatch = false },
-            onOpenBackup = { showRegularCatalogBackup = true },
-            onCloseBackup = { showRegularCatalogBackup = false },
+            onOpenBackup = {
+                if (regularCatalogBackup == null) regularCatalogBackup = RegularCatalogBackupRequest()
+            },
+            onRepairOriginal = repair@{ target ->
+                val expected = mountedCatalog ?: return@repair
+                if (regularCatalogBackup != null || catalogSnapshot !== expected || !ownsCatalogRepairTarget(target)) {
+                    return@repair
+                }
+                regularCatalogBackup = RegularCatalogBackupRequest(RegularCatalogTargetedRepair(expected, target))
+            },
+            onCloseBackup = { request -> if (regularCatalogBackup === request) regularCatalogBackup = null },
+            ownsTargetedRepair = { request ->
+                regularCatalogBackup === request && request.targeted?.let { ownsCatalogRepairTarget(it.target) } == true
+            },
             onRestoreSnapshot = { latest ->
                 catalogSnapshot = latest
                 if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
@@ -3818,7 +3840,7 @@ fun PhotoEditorScreen(
             },
             ownsXmp = { catalogXmpSelection === it },
             onSelectXmp = selectMetadata@{ selection ->
-                if (catalogSelectedItem != selection.item.id ||
+                if (regularCatalogBackup?.targeted != null || catalogSelectedItem != selection.item.id ||
                     catalogSnapshot?.identity != selection.snapshot.identity) return@selectMetadata
                 val previous = catalogXmpSelection
                 // An idle XMP review can retarget after the selected row changes.
@@ -3826,7 +3848,7 @@ fun PhotoEditorScreen(
                         selection.fromOriginalIptc || previous.item.id == selection.item.id)) return@selectMetadata
                 if (selection.fromOriginalIptc &&
                     (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
-                        pendingDeparture != null || showRegularBatch || showRegularCatalogBackup ||
+                        pendingDeparture != null || showRegularBatch || regularCatalogBackup != null ||
                         catalogPickerRequest != null || catalogDuplicateJob != null ||
                         catalogBusy || busy || exporting)
                 ) return@selectMetadata
@@ -3860,7 +3882,7 @@ fun PhotoEditorScreen(
                 }
             },
             onSortChange = { order ->
-                if (showCatalog && pendingDeparture == null && !showRegularBatch && !showRegularCatalogBackup &&
+                if (showCatalog && pendingDeparture == null && !showRegularBatch && regularCatalogBackup == null &&
                     catalogXmpSelection == null && catalogDuplicateReport == null) catalogSort = order
             },
             onMutation = { mutation ->
