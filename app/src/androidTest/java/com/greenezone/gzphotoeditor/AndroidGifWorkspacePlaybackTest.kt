@@ -1832,7 +1832,34 @@ class AndroidGifWorkspacePlaybackTest {
             val nativeTimes = List(16) { it * 125L }
             assertEquals(nativeTimes, GifVideoMath.frameTimesMs(originalClip))
             assertEquals(List(16) { 250 }, GifVideoMath.frameDelaysMs(originalClip))
-            removeMiddleFrame(slowed)
+
+            rule.onNodeWithText("Caption", substring = false).performScrollTo().performClick()
+            rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("Final frame")
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("3.75")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("4.00")
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+            val captioned = rule.runOnIdle { latest }
+            val caption = requireNotNull(captioned.timedCaptions).items.single()
+            assertEquals(375L, caption.start)
+            assertEquals(400L, caption.end)
+            val finalPart = requireNotNull(captioned.captionSchedule()).periodParts(nativeTimes.lastIndex).single()
+            assertEquals(caption, finalPart.caption)
+            assertEquals(375L, finalPart.start)
+            assertEquals(25, finalPart.delay)
+
+            rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
+            removeMiddleFrame(captioned)
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Removing this frame would change a timed overlay on a remaining frame.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertSame(captioned, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            val restored = rule.runOnIdle { latest }
+            assertEquals(slowed, restored)
+
+            removeMiddleFrame(restored)
             rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.segments != null } }
 
             val edited = rule.runOnIdle { latest }
@@ -1844,6 +1871,10 @@ class AndroidGifWorkspacePlaybackTest {
             val segments = requireNotNull(editedClip.segments).items
             assertEquals(listOf(0L to 875L, 1000L to 2000L), segments.map { it.startMs to it.endMs })
             assertEquals(2, segments.map { it.id }.toSet().size)
+            val staticTrack = GifTimedCaptions(listOf(caption.copy(start = 0L)))
+            val staticBefore = requireNotNull(restored.copy(timedCaptions = staticTrack).captionSchedule())
+            val staticAfter = requireNotNull(edited.copy(timedCaptions = staticTrack).captionSchedule())
+            assertTrue(staticBefore.preservesSurvivingAppearances(removedIndex, staticAfter))
             assertEquals(edited, GifStore.decode(GifStore.encode(edited)))
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             assertEquals(slowed, rule.runOnIdle { latest })

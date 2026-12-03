@@ -678,12 +678,21 @@ internal fun VideoGifScreenContent(
             }
             return
         }
+        val edited = captured.copy(video = updated)
+        if (action == GifSourceFrameAction.REMOVE && captured.timedCaptions != null) {
+            val before = requireNotNull(captured.captionSchedule())
+            val after = requireNotNull(edited.captionSchedule())
+            if (!before.preservesSurvivingAppearances(frame, after)) {
+                notice = "Removing this frame would change a timed overlay on a remaining frame."
+                return
+            }
+        }
         val nextFrame = when (action) {
             GifSourceFrameAction.DUPLICATE -> frame + 1
             GifSourceFrameAction.REMOVE -> frame.coerceAtMost(updated.schedule.times.lastIndex)
         }
         finishSlide()
-        commit(captured.copy(video = updated), nextFrame)
+        commit(edited, nextFrame)
         persistVideoSession()
     }
 

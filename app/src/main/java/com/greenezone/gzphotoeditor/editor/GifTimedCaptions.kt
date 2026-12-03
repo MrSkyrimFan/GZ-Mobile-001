@@ -278,6 +278,32 @@ internal class GifCaptionSchedule(
         return partAt(snap(caption.start + key.offset))?.takeIf { expected in it.appearance?.layers.orEmpty() }
     }
 
+    fun preservesSurvivingAppearances(removedFrame: Int, replacement: GifCaptionSchedule): Boolean {
+        if (removedFrame !in 0 until starts.lastIndex) return false
+        val cutStart = starts[removedFrame]
+        val cutEnd = starts[removedFrame + 1]
+        val removedDuration = cutEnd - cutStart
+        if (replacement.duration != duration - removedDuration) return false
+
+        // Appearances are constant between snapped events. Include the splice where the time mapping changes.
+        val boundaries = buildSet {
+            add(0L)
+            add(cutStart)
+            for (event in events) {
+                if (event.at < cutStart) add(event.at)
+                else if (event.at >= cutEnd) add(event.at - removedDuration)
+            }
+            for (event in replacement.events) add(event.at)
+        }
+        return boundaries.all { tick ->
+            if (tick !in 0 until replacement.duration) true
+            else {
+                val originalTick = if (tick < cutStart) tick else tick + removedDuration
+                lastEventAt(originalTick)?.appearance == replacement.lastEventAt(tick)?.appearance
+            }
+        }
+    }
+
     private fun lastEventAt(tick: Long): Event? = events.lastOrNull { it.at <= tick }
 
     private fun snap(tick: Long): Long {
