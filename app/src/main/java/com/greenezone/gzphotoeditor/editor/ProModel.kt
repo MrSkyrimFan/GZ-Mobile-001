@@ -409,7 +409,8 @@ object ProMath {
         val masks = mutableSetOf<String>()
         for (layer in document.layers) {
             val stack = layer.effectStack ?: continue
-            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty() ||
+                !layer.fixedEffectMaskBasesFit(document.canvasAspectRatio)) return false
             val expected = layer.boundPhotoSource()
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false

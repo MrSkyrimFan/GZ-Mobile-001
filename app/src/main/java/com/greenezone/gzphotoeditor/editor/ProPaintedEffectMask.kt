@@ -5,8 +5,28 @@ import android.graphics.Matrix
 /** Authored coverage and refinement copied from the filter's original photo. */
 data class ProEffectMaskRange(
     val selection: ProColorRangeMask,
-    val refinement: ProColorRangeRefinement
-)
+    val refinement: ProColorRangeRefinement,
+    val fixedAttachment: ProPaintedMaskAttachment? = null
+) {
+    init {
+        require(fixedAttachment?.isFixedEffectBase() != false)
+    }
+}
+
+internal fun ProPaintedMaskAttachment.isFixedEffectBase(): Boolean =
+    !linked && mask.rotationDegrees == 0f && mask.scale in .1f..2f
+
+internal fun supportsFixedEffectMaskBase(layer: ProLayer, artboardAspect: Float): Boolean =
+    layer.rotationDegrees == 0f && ProPaintedMaskAttachment.supports(layer, artboardAspect)
+
+internal val ProLayer.hasFixedEffectMaskBase: Boolean
+    get() = effectStack?.effects?.any { it.paintedMask?.refinedRange?.fixedAttachment != null } == true
+
+internal fun ProLayer.fixedEffectMaskBasesFit(artboardAspect: Float): Boolean =
+    effectStack?.effects?.all { effect ->
+        val fixed = effect.paintedMask?.refinedRange?.fixedAttachment
+        fixed == null || (fixed.artboardAspect == artboardAspect && supportsFixedEffectMaskBase(this, artboardAspect))
+    } != false
 
 /** Editable coverage belongs to one effect and one verified original Photo layer. */
 data class ProPaintedEffectMask(
@@ -73,18 +93,48 @@ internal fun ProLayer.rebindEffectMaskPlacement(): ProLayer {
     }))
 }
 
+/** Maps the same fixed base into either a prepared image grid or the inspection artboard grid. */
+internal class ProEffectMaskBaseGrid(
+    private val artboard: ProPixelSize,
+    private val grid: ProPixelSize,
+    private val bounds: ProRect,
+    private val photoAspect: Float
+) {
+    fun projection(pose: ProMaskArtboardPose): (ProMaskRegion) -> ProMaskRegion {
+        val fixed = pose.bounds(photoAspect, artboard.width, artboard.height)
+        val width = (fixed.right - fixed.left).toDouble()
+        val height = (fixed.bottom - fixed.top).toDouble()
+        val stepX = (bounds.right - bounds.left).toDouble() / grid.width
+        val stepY = (bounds.bottom - bounds.top).toDouble() / grid.height
+        val firstX = (bounds.left.toDouble() + stepX / 2 - fixed.left) / width
+        val firstY = (bounds.top.toDouble() + stepY / 2 - fixed.top) / height
+        return { region ->
+            region.copy(firstX = firstX, firstY = firstY, columnX = stepX / width, columnY = 0.0,
+                rowX = 0.0, rowY = stepY / height)
+        }
+    }
+}
+
 /** Shares original-pixel range and stroke compositing between effect tiles and mask inspection. */
-internal class ProEffectMaskCoverageSampler(mask: ProPaintedEffectMask, checkActive: () -> Unit) {
+internal class ProEffectMaskCoverageSampler(
+    mask: ProPaintedEffectMask,
+    checkActive: () -> Unit,
+    fixedGrid: ProEffectMaskBaseGrid? = null
+) {
     private val strokes = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
     private val base = mask.refinedRange?.let {
         ProColorRangeRefinedCoverage.build(it.selection, it.refinement, checkActive)
+    }
+
+    private val fixedBaseRegion = mask.refinedRange?.fixedAttachment?.let {
+        requireNotNull(fixedGrid).projection(it.mask)
     }
 
     fun write(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit) {
         if (base == null) {
             strokes.write(region, output, checkActive)
         } else {
-            base.write(region, output, checkActive)
+            base.write(fixedBaseRegion?.invoke(region) ?: region, output, checkActive)
             strokes.apply(region, output, checkActive)
         }
     }
@@ -97,10 +147,15 @@ internal class ProEffectImageMaskTiles(
     decodedSize: ProPixelSize,
     width: Int,
     height: Int,
+    artboard: ProPixelSize,
     private val checkActive: () -> Unit
 ) : ProEffectMaskReader {
     private val masks = stack.effects.associateBy(ProEffectInstance::id)
     private val samplers = mutableMapOf<String, ProEffectMaskCoverageSampler>()
+    private val fixedGrid = if (stack.effects.any { it.paintedMask?.refinedRange?.fixedAttachment != null }) {
+        ProEffectMaskBaseGrid(artboard, ProPixelSize(width, height),
+            ProMath.bounds(layer, artboard.width, artboard.height), layer.aspect)
+    } else null
     private val sourceX: DoubleArray
     private val sourceY: DoubleArray
 
@@ -128,7 +183,7 @@ internal class ProEffectImageMaskTiles(
         val mask = masks[effectId]?.paintedMask ?: return false
         if (mask.id != maskId || mask.effectId != effectId) return false
         val sampler = samplers.getOrPut(maskId) {
-            ProEffectMaskCoverageSampler(mask, checkActive)
+            ProEffectMaskCoverageSampler(mask, checkActive, fixedGrid)
         }
         val region = ProMaskRegion(tile.width, tile.height,
             sourceX[0] * .5 + sourceX[1] * .5 + sourceX[2],

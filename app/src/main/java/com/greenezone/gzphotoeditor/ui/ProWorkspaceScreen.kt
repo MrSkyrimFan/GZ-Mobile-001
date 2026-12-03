@@ -260,6 +260,19 @@ private class ProEffectMaskRangeCopy(
     val mask: ProPaintedEffectMask
 )
 
+private class ProEffectMaskBaseEdit(
+    val editor: ProEffectMaskEditor,
+    val owner: ProLayerEditOwner,
+    val effect: ProEffectInstance,
+    val mask: ProPaintedEffectMask,
+    val range: ProEffectMaskRange
+) {
+    val pose = range.fixedAttachment?.mask ?: ProMaskArtboardPose.photo(owner.layer)
+}
+
+private const val FIXED_EFFECT_MASK_GEOMETRY_NOTICE =
+    "Link the filter mask base to its photo before changing this geometry."
+
 private data class ProEffectMaskStroke(
     val editor: ProEffectMaskEditor, val owner: ProLayerEditOwner, val brush: ProEditableMaskBrush,
     val projection: ProPaintedMaskProjection, val width: Int, val height: Int, val points: List<ProMaskPoint>,
@@ -829,6 +842,7 @@ internal fun ProWorkspaceScreenContent(
     var effectMaskEditor by remember { mutableStateOf<ProEffectMaskEditor?>(null) }
     var effectMaskRequest by remember { mutableStateOf<ProEffectMaskRequest?>(null) }
     var effectMaskRangeCopy by remember { mutableStateOf<ProEffectMaskRangeCopy?>(null) }
+    var effectMaskBaseEdit by remember { mutableStateOf<ProEffectMaskBaseEdit?>(null) }
     var effectMaskStroke by remember { mutableStateOf<ProEffectMaskStroke?>(null) }
     var effectMaskBrush by remember { mutableStateOf(ProEditableMaskBrush(radius = .08f, softness = 0f)) }
     var pendingEffectSlider by remember {
@@ -1124,6 +1138,7 @@ internal fun ProWorkspaceScreenContent(
         effectMaskEditor = null
         effectMaskRequest = null
         effectMaskRangeCopy = null
+        effectMaskBaseEdit = null
         effectMaskStroke = null
     }
 
@@ -1325,6 +1340,12 @@ internal fun ProWorkspaceScreenContent(
         layeredExportReview == null && layeredImportReview == null && effectActionState == null && subjectOutline == null &&
         cloneCapture == null && colorRangeApplying == null && liquifyState.liquifyApplying == null && arrangementRequest == null
 
+    fun canChangeFixedEffectMaskGeometry(layer: ProLayer, canvasAspect: Float): Boolean {
+        if (layer.fixedEffectMaskBasesFit(canvasAspect)) return true
+        notice = FIXED_EFFECT_MASK_GEOMETRY_NOTICE
+        return false
+    }
+
     fun commit(
         next: ProDocument,
         nextReset: ProDocument? = resetDocument,
@@ -1333,6 +1354,7 @@ internal fun ProWorkspaceScreenContent(
         nextSelection: Int = selected
     ): Boolean {
         if (!allowBusy && !canEditDocument()) return false
+        if (!next.layers.all { canChangeFixedEffectMaskGeometry(it, next.canvasAspectRatio) }) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if (!ProLayerPrecision.validPhotoPerspectiveHierarchy(next)) {
             notice = "Reset the photo’s perspective before clipping it or adding a group mask."
@@ -1805,8 +1827,7 @@ internal fun ProWorkspaceScreenContent(
         layerEditDraft = null
         if (cancel || !ownsLayerEdit(draft.owner) || draft.layer == draft.owner.layer) return
         val frame = layerEditFrame?.takeIf { it.draft === draft }
-        commit(withEditedLayer(draft.owner, draft.layer))
-        if (frame != null) preview = frame.bitmap
+        if (commit(withEditedLayer(draft.owner, draft.layer)) && frame != null) preview = frame.bitmap
     }
 
     fun beginObjectEdit(layer: ProLayer): ProObjectDrag? {
@@ -1819,7 +1840,9 @@ internal fun ProWorkspaceScreenContent(
                 if (!ownsLayerEdit(owner)) return@update
                 val updated = layer.copy(x = value.x, y = value.y, scale = value.scale,
                     rotationDegrees = value.rotationDegrees)
-                if (draft.layer != updated) layerEditDraft = draft.copy(layer = updated)
+                if (draft.layer != updated && canChangeFixedEffectMaskGeometry(updated, owner.document.canvasAspectRatio)) {
+                    layerEditDraft = draft.copy(layer = updated)
+                }
             },
             finish = { cancel ->
                 layerEditDraft?.takeIf { it.owner === owner }?.let { finishLayerEdit(it, cancel) }
@@ -2744,12 +2767,17 @@ internal fun ProWorkspaceScreenContent(
             if (existing != null) {
                 if (existing.sliderControl !== sliderControl || !ownsLayerEdit(existing.owner)) return
                 val updated = transformer(existing.layer)
-                if (updated != existing.layer) layerEditDraft = existing.copy(layer = updated)
+                if (updated != existing.layer &&
+                    canChangeFixedEffectMaskGeometry(updated, existing.owner.document.canvasAspectRatio)) {
+                    layerEditDraft = existing.copy(layer = updated)
+                }
             } else {
                 if (current !== active) return
                 val owner = layerEditOwner(current) ?: return
                 val updated = transformer(current)
-                if (updated != current) layerEditDraft = ProLayerEditDraft(owner, updated, sliderControl)
+                if (updated != current && canChangeFixedEffectMaskGeometry(updated, owner.document.canvasAspectRatio)) {
+                    layerEditDraft = ProLayerEditDraft(owner, updated, sliderControl)
+                }
             }
         } else {
             if (current !== active) return
@@ -3218,7 +3246,8 @@ internal fun ProWorkspaceScreenContent(
             } == true
 
     fun ownsEffectMaskDeck(editor: ProEffectMaskEditor, layer: ProLayer): Boolean =
-        colorRangeRefinementReview == null && ownsDocumentDeck() && ownsEffectMaskEditor(editor, layer)
+        colorRangeRefinementReview == null && effectMaskBaseEdit == null &&
+            ownsDocumentDeck() && ownsEffectMaskEditor(editor, layer)
 
     fun ownsColorRangeRefinement(review: ProColorRangeRefinementReview): Boolean {
         if (colorRangeRefinementReview !== review || !chrome || !expanded || !ownsLayerEdit(review.owner)) return false
@@ -3234,6 +3263,46 @@ internal fun ProWorkspaceScreenContent(
 
     fun filterRefinementDeckAvailable(): Boolean =
         !showFile && !showHelp && !showProjects && !showSave && !showExport && !showExportRecovery && !confirmDelete
+
+    fun ownsEffectMaskBaseEdit(edit: ProEffectMaskBaseEdit): Boolean =
+        effectMaskBaseEdit === edit && !finishedOutput && ownsDocumentDeck() && filterRefinementDeckAvailable() &&
+            ownsLayerEdit(edit.owner) && ownsEffectMaskEditor(edit.editor, edit.owner.layer) &&
+            selectedEffectOn(edit.owner.layer) === edit.effect && edit.effect.paintedMask === edit.mask &&
+            effectMaskStroke == null && effectMaskRangeCopy == null && layerEditDraft == null &&
+            colorRangeRefinementReview == null
+
+    fun openEffectMaskBasePosition(editor: ProEffectMaskEditor, layer: ProLayer, effect: ProEffectInstance) {
+        if (!ownsEffectMaskDeck(editor, layer) || !filterRefinementDeckAvailable() || finishedOutput ||
+            selectedEffectOn(layer) !== effect || effect.isSpatial || !layer.visible || layer.opacity <= 0f ||
+            effectMaskStroke != null || effectMaskRangeCopy != null || layerEditDraft != null) return
+        val mask = effect.paintedMask?.takeIf { it.belongsTo(layer, effect) } ?: return
+        val range = mask.refinedRange ?: return
+        val owner = layerEditOwner(layer) ?: return
+        if (!supportsFixedEffectMaskBase(layer, owner.document.canvasAspectRatio)) {
+            notice = "A fixed filter base requires an uncropped, unrotated photo without flips or advanced transforms."
+            return
+        }
+        effectMaskBaseEdit = ProEffectMaskBaseEdit(editor, owner, effect, mask, range)
+    }
+
+    fun finishEffectMaskBasePosition(edit: ProEffectMaskBaseEdit, pose: ProMaskArtboardPose?) {
+        if (!ownsEffectMaskBaseEdit(edit)) return
+        val layer = edit.owner.layer
+        val attachment = pose?.let { ProPaintedMaskAttachment(edit.owner.document.canvasAspectRatio, it) }
+        val range = edit.range.copy(fixedAttachment = attachment)
+        val effect = edit.effect.copy(paintedMask = edit.mask.copy(refinedRange = range))
+        val stack = layer.effectStack?.replace(effect) ?: return
+        effectMaskBaseEdit = null
+        if (range != edit.range && commit(withEditedLayer(edit.owner, layer.copy(effectStack = stack)))) {
+            notice = if (attachment == null) "Filter mask base linked to the photo."
+            else "Filter mask base fixed on the artboard."
+        }
+    }
+
+    val shownEffectMaskBaseEdit = effectMaskBaseEdit?.takeIf(::ownsEffectMaskBaseEdit)
+    LaunchedEffect(effectMaskBaseEdit, shownEffectMaskBaseEdit) {
+        effectMaskBaseEdit?.let { if (!ownsEffectMaskBaseEdit(it)) effectMaskBaseEdit = null }
+    }
 
     fun canActOnColorRangeRefinement(review: ProColorRangeRefinementReview): Boolean =
         ownsColorRangeRefinement(review) &&
@@ -3546,7 +3615,8 @@ internal fun ProWorkspaceScreenContent(
         } ?: return null
         val range = photoMask.colorRange ?: return null
         val refinement = photoMask.colorRangeRefinement ?: return null
-        return ProEffectMaskRange(range, refinement).takeUnless { it == mask.refinedRange }
+        return ProEffectMaskRange(range, refinement, mask.refinedRange?.fixedAttachment)
+            .takeUnless { it == mask.refinedRange }
     }
 
     fun copyEffectMaskRange(editor: ProEffectMaskEditor, layer: ProLayer) {
@@ -3711,6 +3781,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun hasUnresolvedToolDraft(): Boolean {
+        if (effectMaskBaseEdit != null) {
+            notice = "Apply or cancel the filter mask base position first."
+            return true
+        }
         if (colorRangeRefinementReview?.changed == true) {
             notice = "Apply or cancel the current Color range refinement first."
             return true
@@ -7960,7 +8034,8 @@ internal fun ProWorkspaceScreenContent(
                                     TextButton(enabled = available && active.opacity > 0f, onClick = {
                                         preciseTarget = layerEditOwner(active)
                                     }) { Text("Precise transform") }
-                                    if (ProLayerPrecision.supports(active) && active.paintedMask?.attachment == null) {
+                                    if (ProLayerPrecision.supports(active) && active.paintedMask?.attachment == null &&
+                                        !active.hasFixedEffectMaskBase) {
                                         TextButton(
                                             enabled = available && active.opacity > 0f && canEditLayer(selected),
                                             onClick = {
@@ -7973,8 +8048,9 @@ internal fun ProWorkspaceScreenContent(
                                             modifier = Modifier.heightIn(min = 48.dp)
                                                 .testTag("pro-advanced-transform-open")
                                         ) { Text("Advanced transform") }
-                                    } else if (active.paintedMask?.attachment != null) {
-                                        Text("Reset mask placement in Mask to use advanced transforms.",
+                                    } else if (active.hasFixedEffectMaskBase || active.paintedMask?.attachment != null) {
+                                        Text(if (active.hasFixedEffectMaskBase) FIXED_EFFECT_MASK_GEOMETRY_NOTICE
+                                            else "Reset mask placement in Mask to use advanced transforms.",
                                             color = EditorMuted, fontSize = 12.sp,
                                             modifier = Modifier.padding(horizontal = 14.dp))
                                     }
@@ -9139,12 +9215,23 @@ internal fun ProWorkspaceScreenContent(
                                     val maskEditor = effectMaskEditor?.takeIf { ownsEffectMaskEditor(it, active) }
                                     if (maskEditor != null) {
                                         val effect = requireNotNull(selectedEffectOn(active))
-                                        if (effect.paintedMask?.refinedRange != null && !effect.isSpatial) {
+                                        val range = effect.paintedMask?.refinedRange
+                                        if (range != null && !effect.isSpatial) {
                                             TextButton(
                                                 onClick = { openEffectMaskRangeRefinement(maskEditor, active, effect) },
                                                 enabled = available && effectMaskStroke == null && effectMaskRangeCopy == null,
                                                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-refine-range")
                                             ) { Text("Refine effect range…") }
+                                            TextButton(
+                                                onClick = { openEffectMaskBasePosition(maskEditor, active, effect) },
+                                                enabled = available && effectMaskStroke == null && effectMaskRangeCopy == null,
+                                                modifier = Modifier.heightIn(min = 48.dp)
+                                                    .testTag("pro-effect-mask-base-position-open")
+                                            ) {
+                                                Text(if (range.fixedAttachment == null) {
+                                                    "Position filter mask base…"
+                                                } else "Position fixed filter mask base…")
+                                            }
                                         }
                                         ProEffectMaskPanel(
                                             effectName = effect.label, layerName = active.name,
@@ -9704,6 +9791,21 @@ internal fun ProWorkspaceScreenContent(
         busy = busy,
         error = deleteError
     )
+    shownEffectMaskBaseEdit?.let { edit ->
+        ProFixedMaskPositionDialog(
+            owner = edit,
+            pose = edit.pose,
+            enabled = true,
+            onDismiss = { if (effectMaskBaseEdit === edit) effectMaskBaseEdit = null },
+            onApply = { x, y -> finishEffectMaskBasePosition(edit, edit.pose.copy(x = x, y = y)) },
+            title = "Position filter mask base",
+            tagPrefix = "pro-effect-mask-base-position",
+            allowUnchanged = edit.range.fixedAttachment == null,
+            onReset = if (edit.range.fixedAttachment != null) {
+                { finishEffectMaskBasePosition(edit, null) }
+            } else null
+        )
+    }
     preciseTarget?.let { target ->
         ProPreciseTransformDialog(
             layer = target.layer,
