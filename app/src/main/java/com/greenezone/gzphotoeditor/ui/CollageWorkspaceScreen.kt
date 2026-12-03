@@ -1350,7 +1350,10 @@ internal fun CollageWorkspaceScreenContent(
     CollageAddPhotoPicker(mediaToken) { token, uris ->
         if (mediaToken?.operationId == token.operationId) {
             mediaToken = null
-            if (editingTile == null && childChoice == null) addPhotos(uris, token)
+            if (editingTile == null && childChoice == null &&
+                pendingDeparture?.destination !is CollageDestination.ResumeChild) {
+                addPhotos(uris, token)
+            }
         }
     }
     fun ownsRelinkSelection(choice: TileSourceChoice): Boolean =
