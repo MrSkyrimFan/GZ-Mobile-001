@@ -185,10 +185,20 @@ class AndroidProEffectActionRouteTest {
             rule.waitUntil(15_000) { work.document.value == result.first }
             history("Redo")
             rule.waitUntil(15_000) { work.document.value == lowered }
-            assertTrue(ProStore.save(storage, "Replayed photo opacity", lowered))
+            val projectName = "Replayed photo opacity"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == projectName }
+            val savedTarget = rule.runOnIdle { work.session.value.saveTarget }
+            assertEquals(lowered, ProStore.loadNamed(storage, projectName)?.content?.document)
             option("Open project…")
-            touch("Replayed photo opacity", scroll = true)
-            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == "Replayed photo opacity" }
+            touch(projectName, scroll = true)
+            rule.waitUntil(15_000) {
+                val target = work.session.value.saveTarget
+                target.savedRef == savedTarget.savedRef && target.workId != savedTarget.workId
+            }
             val reopened = rule.runOnIdle { work.document.value }
             assertEquals(lowered, reopened)
             assertEquals(expected, samples(storage, reopened))
