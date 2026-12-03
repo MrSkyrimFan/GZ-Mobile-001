@@ -148,7 +148,7 @@ internal fun RegularCatalogPanel(
     var collectionChooser by remember { mutableStateOf(false) }
     var editFilters by remember { mutableStateOf(false) }
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
-    var deleteSmart by remember { mutableStateOf<RegularCatalog.Collection?>(null) }
+    var deleteSmart by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var syncDraft by remember { mutableStateOf<CatalogSyncDraft?>(null) }
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
@@ -162,6 +162,8 @@ internal fun RegularCatalogPanel(
             nameDraft = null
             manualCollectionDraft = null
             syncDraft = null
+            smartDraft = null
+            deleteSmart = null
         }
     }
     LaunchedEffect(selectedTarget) {
@@ -183,9 +185,24 @@ internal fun RegularCatalogPanel(
     val activeCollection = selectedCollectionId?.let(catalog::collection)
     val manualTarget = activeCollection?.takeIf { it.rule == null }?.target()
     val liveManualTarget by rememberUpdatedState(manualTarget)
+    val smartTarget = activeCollection?.takeIf { it.rule != null }?.target()
+    val liveSmartTarget by rememberUpdatedState(smartTarget)
     LaunchedEffect(manualTarget) {
         if (manualCollectionDraft?.target != manualTarget) manualCollectionDraft = null
     }
+    LaunchedEffect(smartTarget) {
+        if (smartDraft?.target?.let { it != smartTarget } == true) smartDraft = null
+        if (deleteSmart?.target != smartTarget) deleteSmart = null
+    }
+
+    fun chooseCollection(id: UUID?) {
+        collectionChooser = false
+        manualCollectionDraft = null
+        smartDraft = null
+        deleteSmart = null
+        actions.onSelectCollection(id)
+    }
+
     val visible = remember(catalog, selectedCollectionId, filters) {
         catalog.query(filters.query(selectedCollectionId))
     }
@@ -298,19 +315,12 @@ internal fun RegularCatalogPanel(
                     if (collectionChooser) {
                         item(key = RegularCatalogPanelTags.collection(null)) {
                             CatalogSelectable("All photos", selectedCollectionId == null, !busy,
-                                RegularCatalogPanelTags.collection(null), {
-                                    collectionChooser = false
-                                    manualCollectionDraft = null
-                                    actions.onSelectCollection(null)
-                                })
+                                RegularCatalogPanelTags.collection(null), { chooseCollection(null) })
                         }
                         items(collections, key = { RegularCatalogPanelTags.collection(it.id) }) { collection ->
                             CatalogSelectable(collection.name, selectedCollectionId == collection.id, !busy,
-                                RegularCatalogPanelTags.collection(collection.id), {
-                                    collectionChooser = false
-                                    manualCollectionDraft = null
-                                    actions.onSelectCollection(collection.id)
-                                }, collection.rule?.let {
+                                RegularCatalogPanelTags.collection(collection.id), { chooseCollection(collection.id) },
+                                collection.rule?.let {
                                     buildList {
                                         add("Smart collection")
                                         if (it.favoritesOnly) add("Favorites only")
@@ -332,13 +342,20 @@ internal fun RegularCatalogPanel(
                 }
                 if (actions.onSaveSmartCollection != null) {
                     item(key = RegularCatalogPanelTags.CREATE_SMART) {
-                        CatalogAction("New smart collection…", RegularCatalogPanelTags.CREATE_SMART, !busy,
-                            { smartDraft = SmartCollectionDraft() })
+                        CatalogAction("New smart collection…", RegularCatalogPanelTags.CREATE_SMART, !busy, {
+                            if (liveActionsEnabled && smartDraft == null && deleteSmart == null) {
+                                smartDraft = SmartCollectionDraft()
+                            }
+                        })
                     }
-                    if (activeCollection?.rule != null) {
+                    if (activeCollection != null && smartTarget != null) {
                         item(key = RegularCatalogPanelTags.EDIT_SMART) {
-                            CatalogAction("Edit smart collection…", RegularCatalogPanelTags.EDIT_SMART, !busy,
-                                { smartDraft = SmartCollectionDraft(activeCollection) })
+                            CatalogAction("Edit smart collection…", RegularCatalogPanelTags.EDIT_SMART, !busy, {
+                                if (liveActionsEnabled && liveSmartTarget == smartTarget &&
+                                    smartDraft == null && deleteSmart == null) {
+                                    smartDraft = SmartCollectionDraft(activeCollection)
+                                }
+                            })
                         }
                     }
                 }
@@ -463,30 +480,38 @@ internal fun RegularCatalogPanel(
             }
         }
     }
-    smartDraft?.let { draft ->
-        val initial = draft.initial
-        val requestDelete = if (initial != null && actions.onDeleteSmartCollection != null) ({
+    smartDraft?.takeIf { it.target == null || it.target == smartTarget }?.let { draft ->
+        fun consumeDraft(): Boolean {
+            if (smartDraft !== draft || !liveActionsEnabled ||
+                (draft.target != null && liveSmartTarget != draft.target)) return false
             smartDraft = null
-            deleteSmart = initial
+            return true
+        }
+        val requestDelete = if (draft.target != null && actions.onDeleteSmartCollection != null) ({
+            if (consumeDraft()) deleteSmart = draft
         }) else null
-        RegularCatalogSmartCollectionForm(initial, !busy, { smartDraft = null }, requestDelete) { name, rule ->
-            smartDraft = null
-            val target = initial?.let { RegularCatalogCollectionTarget(it.id, it.version) }
-            actions.onSaveSmartCollection?.invoke(target, name, rule)
+        RegularCatalogSmartCollectionForm(draft.initial, !busy, { consumeDraft() }, requestDelete) { name, rule ->
+            if (consumeDraft()) actions.onSaveSmartCollection?.invoke(draft.target, name, rule)
         }
     }
-    deleteSmart?.let { collection ->
-        AlertDialog(onDismissRequest = { if (!busy) deleteSmart = null },
+    deleteSmart?.takeIf { it.target != null && it.target == smartTarget }?.let { draft ->
+        val collection = requireNotNull(draft.initial)
+        val target = requireNotNull(draft.target)
+        fun consumeRemoval(): Boolean {
+            if (deleteSmart !== draft || liveSmartTarget != target || !liveActionsEnabled) return false
+            deleteSmart = null
+            return true
+        }
+        AlertDialog(onDismissRequest = { consumeRemoval() },
             title = { Text("Delete smart collection?") },
             text = { Text("Remove “${collection.name}” from the catalog. Its photos and edits stay in the catalog.") },
             confirmButton = {
                 TextButton(enabled = !busy, onClick = {
-                    deleteSmart = null
-                    actions.onDeleteSmartCollection?.invoke(RegularCatalogCollectionTarget(collection.id, collection.version))
+                    if (consumeRemoval()) actions.onDeleteSmartCollection?.invoke(target)
                 }, modifier = Modifier.testTag("regular-catalog-smart-confirm-delete")) { Text("Delete collection") }
             },
             dismissButton = {
-                TextButton(enabled = !busy, onClick = { deleteSmart = null }) { Text("Cancel") }
+                TextButton(enabled = !busy, onClick = { consumeRemoval() }) { Text("Cancel") }
             }
         )
     }
@@ -496,7 +521,9 @@ private data class CatalogSyncDraft(val source: RegularCatalog.Item, val catalog
     val target = source.target()
 }
 
-private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null)
+private data class SmartCollectionDraft(val initial: RegularCatalog.Collection? = null) {
+    val target = initial?.target()
+}
 
 private class CatalogMembershipDraft(val target: RegularCatalogItemTarget)
 
