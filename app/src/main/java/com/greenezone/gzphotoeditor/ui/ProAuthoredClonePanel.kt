@@ -63,7 +63,6 @@ internal fun ProAuthoredClonePanel(
     onDonorMode: (ProCloneDonorMode) -> Unit = {},
     sampling: ProCloneSampling = ProCloneSampling.ORIGINAL,
     availableSampling: List<ProCloneSampling> = listOf(ProCloneSampling.ORIGINAL),
-    supportsAlignedStackDonor: Boolean = true,
     onSampling: (ProCloneSampling) -> Unit = {},
     onEditDonors: (() -> Unit)? = null,
     onEditFills: (() -> Unit)? = null
@@ -117,9 +116,7 @@ internal fun ProAuthoredClonePanel(
             FlowRow {
                 for (scope in ProCloneSampling.entries) {
                     FilterChip(selected = scope == sampling,
-                        enabled = enabled && !capturing && scope in availableSampling &&
-                            (scope == ProCloneSampling.ORIGINAL || supportsAlignedStackDonor ||
-                                donorMode == ProCloneDonorMode.FIXED),
+                        enabled = enabled && !capturing && scope in availableSampling,
                         onClick = { onSampling(scope) }, label = { Text(scope.label) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-sample-${scope.name.lowercase()}"))
                 }
@@ -128,15 +125,11 @@ internal fun ProAuthoredClonePanel(
         if (kind == ProAuthoredRepairKind.CLONE) {
             FlowRow {
                 for (mode in ProCloneDonorMode.entries) {
-                    FilterChip(selected = mode == donorMode, enabled = enabled && !capturing &&
-                        (mode == ProCloneDonorMode.FIXED || sampling == ProCloneSampling.ORIGINAL || supportsAlignedStackDonor),
+                    FilterChip(selected = mode == donorMode, enabled = enabled && !capturing,
                         onClick = { onDonorMode(mode) }, label = { Text(mode.label) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-donor-${mode.name.lowercase()}"))
                 }
             }
-        }
-        if (kind == ProAuthoredRepairKind.CLONE && !supportsAlignedStackDonor && availableSampling.size > 1) {
-            Text("Use Fixed donor to sample grouped photos.", color = EditorMuted, fontSize = 13.sp)
         }
         CloneBrushSlider("Brush radius", "${(brush.radius * 1000).roundToInt() / 10f}%",
             brush.radius, ProAuthoredClone.MIN_RADIUS..maximumRadius, enabled) {

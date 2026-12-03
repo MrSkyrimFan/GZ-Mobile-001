@@ -1620,8 +1620,6 @@ internal fun ProWorkspaceScreenContent(
         val owner = layerEditOwner(layer) ?: return false
         val target = ProAuthoredClone.basisFor(layer) ?: return false
         val sampling = if (kind.samplesStack) cloneSampling else ProCloneSampling.ORIGINAL
-        if (kind == ProAuthoredRepairKind.CLONE && cloneDonorMode == ProCloneDonorMode.ALIGNED &&
-            !ProCloneStackSample.supportsAlignedDonor(owner.document, sampling)) return false
         val stack = ProCloneStackSample.prepare(owner.document, layer, sampling, healing = kind == ProAuthoredRepairKind.HEAL)
         if (sampling != ProCloneSampling.ORIGINAL && stack == null) {
             notice = "This photo stack cannot be sampled at its native pixels. Choose Original photo."
@@ -1688,7 +1686,6 @@ internal fun ProWorkspaceScreenContent(
         } else cloneBrush
         val start = ProMaskPoint(image.x, image.y)
         val anchor = if (kind == ProAuthoredRepairKind.CLONE && cloneDonorMode == ProCloneDonorMode.ALIGNED) {
-            if (donor?.stack?.supportsAlignedDonor == false) return
             currentCloneAlignment(donor)?.anchor ?: start
         } else null
         cloneGesture = ProContinuousCloneGesture(owner, kind, donor, target, brush, width, height,
@@ -1758,9 +1755,6 @@ internal fun ProWorkspaceScreenContent(
         val owner = capture.gesture.owner
         val target = capture.gesture.target
         val stroke = requireNotNull(capture.stroke)
-        if (stroke.alignedDestination != null && !stack.supportsAlignedDonor) {
-            throw ProCloneStackSample.Declined("Use Fixed donor to sample grouped photos.")
-        }
         val recipe = owner.layer.authoredClone?.recipe ?: ProCloneRecipe()
         val footprint = stroke.donorRegionFor(target)?.pixelCount ?: 0
         if (footprint !in 1..ProAuthoredClone.MAX_PATCH_PIXELS ||
@@ -9248,8 +9242,6 @@ internal fun ProWorkspaceScreenContent(
                                         onBack = { if (ownsDocumentDeck()) clearCloneTool() },
                                         donorMode = cloneDonorMode,
                                         sampling = cloneSampling,
-                                        supportsAlignedStackDonor = ProCloneStackSample.supportsAlignedDonor(
-                                            document, ProCloneSampling.VISIBLE),
                                         availableSampling = ProCloneSampling.entries.filter { scope ->
                                             scope == ProCloneSampling.ORIGINAL || (repairKind.samplesStack &&
                                                 ProCloneStackSample.prepare(document, active, scope, healing) != null)
@@ -9257,8 +9249,6 @@ internal fun ProWorkspaceScreenContent(
                                         onSampling = { next ->
                                             if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null &&
                                                 authoredRepairKind == repairKind && repairKind.samplesStack && cloneSampling != next &&
-                                                (cloneDonorMode != ProCloneDonorMode.ALIGNED ||
-                                                    ProCloneStackSample.supportsAlignedDonor(latestDocument, next)) &&
                                                 (next == ProCloneSampling.ORIGINAL ||
                                                     ProCloneStackSample.prepare(latestDocument, active, next, healing) != null)) {
                                                 cloneSampling = next
@@ -9270,9 +9260,7 @@ internal fun ProWorkspaceScreenContent(
                                         alignmentSet = currentCloneAlignment(currentCloneDonor(active)) != null,
                                         onDonorMode = { mode ->
                                             if (ownsDocumentDeck() && cloneGesture == null && cloneCapture == null &&
-                                                authoredRepairKind == ProAuthoredRepairKind.CLONE && cloneDonorMode != mode &&
-                                                (mode == ProCloneDonorMode.FIXED ||
-                                                    ProCloneStackSample.supportsAlignedDonor(latestDocument, cloneSampling))) {
+                                                authoredRepairKind == ProAuthoredRepairKind.CLONE && cloneDonorMode != mode) {
                                                 cloneDonorMode = mode
                                                 cloneAlignment = null
                                             }
