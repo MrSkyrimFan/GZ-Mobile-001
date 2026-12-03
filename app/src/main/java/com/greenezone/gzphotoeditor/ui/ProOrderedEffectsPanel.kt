@@ -121,7 +121,7 @@ internal fun ProOrderedEffectsPanel(
         // A new owner, revision or locked state retires both the draft and its selection.
         var groupSettings by remember(target, available) { mutableStateOf<ProEffectInstance?>(null) }
         var groupSettingsEffectId by remember(target, available) { mutableStateOf(selectedId) }
-        var softnessSelectionRevision by remember(target, available) { mutableLongStateOf(0L) }
+        var groupSelectionRevision by remember(target, available) { mutableLongStateOf(0L) }
         val groupRange = remember(target, available) { mutableStateOf<EffectBrightnessDraft?>(null) }
         fun canChangeStack(): Boolean = !groupOutput || (groupSettings == null && groupRange.value == null)
         val stackAvailable = available && canChangeStack()
@@ -210,7 +210,7 @@ internal fun ProOrderedEffectsPanel(
                     if (canChangeStack()) {
                         if (groupOutput && groupSettingsEffectId != instance.id) {
                             groupSettingsEffectId = instance.id
-                            softnessSelectionRevision++
+                            groupSelectionRevision++
                         }
                         choosing = false
                         onSelect(ProOrderedEffectTarget(target, instance.id))
@@ -248,10 +248,10 @@ internal fun ProOrderedEffectsPanel(
                 onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
                 onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
         } else if (current.groupShadow) {
-            val selectedRevision = softnessSelectionRevision
+            val selectedRevision = groupSelectionRevision
             GroupShadowSettings(
                 effect, displayed, settingsAvailable,
-                ownsSoftness = { selectedRevision == softnessSelectionRevision && ownsGroupSelection() },
+                ownsSelection = { selectedRevision == groupSelectionRevision && ownsGroupSelection() },
                 onStage = ::stageGroupSettings
             )
         } else if (current.groupOuterStroke != null) {
@@ -492,13 +492,16 @@ private fun GroupShadowSettings(
     owner: ProOrderedEffectTarget,
     effect: ProEffectInstance,
     enabled: Boolean,
-    ownsSoftness: () -> Boolean,
+    ownsSelection: () -> Boolean,
     onStage: ((ProEffectInstance) -> ProEffectInstance) -> Unit
 ) {
     val mounted = remember(owner, enabled) { AtomicBoolean(false) }
     DisposableEffect(mounted) {
         mounted.set(true)
         onDispose { mounted.set(false) }
+    }
+    fun stage(edit: (ProEffectInstance) -> ProEffectInstance) {
+        if (enabled && mounted.get() && ownsSelection()) onStage(edit)
     }
     val distances = ProGroupShadow.distances
     val distance = ProGroupShadow.distance(effect.amount)
@@ -507,7 +510,7 @@ private fun GroupShadowSettings(
         distances.first.toFloat()..distances.last.toFloat(), steps = 0, enabled = enabled,
         onChange = { next ->
             val selectedDistance = next.roundToInt().coerceIn(distances)
-            onStage { it.copy(amount = ProGroupShadow.amount(selectedDistance)) }
+            stage { it.copy(amount = ProGroupShadow.amount(selectedDistance)) }
         },
         onFinished = {}
     )
@@ -517,9 +520,7 @@ private fun GroupShadowSettings(
         "Shadow softness", "$softness px", "shadow-softness", softness.toFloat(),
         range.first.toFloat()..range.last.toFloat(), steps = 0, enabled = enabled,
         onChange = { next ->
-            if (enabled && mounted.get() && ownsSoftness()) {
-                onStage { it.copy(groupShadowSoftness = next.roundToInt().coerceIn(range)) }
-            }
+            stage { it.copy(groupShadowSoftness = next.roundToInt().coerceIn(range)) }
         },
         onFinished = {}
     )
