@@ -461,7 +461,7 @@ internal data class PhotoExportRequest(
             val hasAssignment = source.has(PRECISION_ASSIGNMENT_FIELD)
             if (source.length() != (if (hasAssignment) 6 else 5)) return null
             val assignment = if (hasAssignment) {
-                if (format != RegularPrecisionFormat.PNG16 || protectCatalogOriginal) return null
+                if (!format.supportsWorkingProfile() || protectCatalogOriginal) return null
                 val proof = source.getJSONObject(PRECISION_ASSIGNMENT_FIELD)
                 if (proof.length() != 2 || proof.get("version") != PRECISION_ASSIGNMENT_VERSION) return null
                 RegularWorkingProfile.fromToken(proof.get("profile") as String) ?: return null
@@ -872,7 +872,9 @@ internal class PhotoExportController(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf { assignedOriginal || hdrSdrP3 },
                             sourceChangedMessage = sourceChanged,
-                            exactSource = identity.takeIf { hdrSdrP3 },
+                            exactSource = identity.takeIf {
+                                hdrSdrP3 || (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
+                            },
                             checkActive = { ensureActive() }
                         )
                     } else {

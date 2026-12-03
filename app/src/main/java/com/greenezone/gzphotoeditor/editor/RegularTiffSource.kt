@@ -95,10 +95,18 @@ internal class RegularTiffSource private constructor(
             expected: RegularPrecisionSource.Identity? = null,
             cancelCheck: () -> Unit = {}
         ): RegularTiffSource {
-            val frame = PrecisionTiff16Reader.read(source, cancelCheck)
+            val frame = PrecisionTiff16Reader.Frame.read(source, cancelCheck, assignment = expected?.assignedSourceProfile)
             if (expected != null && frame.identity != expected) throw SourceChanged()
             return RegularTiffSource(frame)
         }
+
+        fun openForPicker(source: InputStream, cancelCheck: () -> Unit): RegularPrecisionSource.OpenResult =
+            try {
+                val frame = PrecisionTiff16Reader.Frame.read(source, cancelCheck, inspectUntagged = true)
+                RegularPrecisionSource.OpenResult.Opened(RegularTiffSource(frame))
+            } catch (untagged: PrecisionTiff16Reader.AssignmentRequired) {
+                RegularPrecisionSource.OpenResult.AssignmentRequired(untagged.identity)
+            }
 
         private fun displaySample(linear: Float, factor: Double): Int {
             val clipped = (linear * factor).coerceIn(0.0, 1.0)

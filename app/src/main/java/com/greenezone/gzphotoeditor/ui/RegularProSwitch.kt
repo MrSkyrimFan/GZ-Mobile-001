@@ -102,12 +102,18 @@ internal suspend fun prepareRegularPhoto(
     }
 }
 
-internal suspend fun openPrecisionPngForPicker(
-    context: Context, uri: Uri
+internal suspend fun openPrecisionForPicker(
+    context: Context, uri: Uri, format: RegularPrecisionFormat
 ): RegularPrecisionSource.OpenResult = withContext(Dispatchers.IO) {
     val job = currentCoroutineContext()
     val stream = context.contentResolver.openInputStream(uri) ?: error("The photo source cannot be opened.")
-    stream.use { RegularPrecisionSource.openForPicker(it) { job.ensureActive() } }
+    stream.use {
+        when (format) {
+            RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.openForPicker(it) { job.ensureActive() }
+            RegularPrecisionFormat.TIFF16 -> RegularTiffSource.openForPicker(it) { job.ensureActive() }
+            else -> error("This precision format does not offer source profile assignment.")
+        }
+    }
 }
 
 internal suspend fun preparePrecisionPhoto(
