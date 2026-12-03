@@ -8,7 +8,12 @@ import com.greenezone.gzphotoeditor.editor.ProArrangementAction
 import com.greenezone.gzphotoeditor.editor.ProArrangementResult
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerArrangement
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
@@ -53,6 +58,26 @@ class AndroidProArrangementGroupTest {
         assertNotNull(ProLayerArrangement.unavailable(locked, owners))
         val direct = original.withLayerTree(requireNotNull(tree.groupCompositing(groupId, ProGroupCompositing.PASS_THROUGH)))
         assertNotNull(ProLayerArrangement.unavailable(direct, owners))
+
+        val fixed = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(0.0, .4, 1.0, 1.0))))
+        val mask = ProGroupMask(id(30), groupId, requireNotNull(original.canvasSize), selection = fixed)
+        val clipped = original.withLayerTree(requireNotNull(tree.groupMask(groupId, mask)))
+        assertNull(ProLayerArrangement.unavailable(clipped, owners))
+        val refused = ProLayerArrangement.arrange(clipped, owners, ProArrangementAction.TOP, {}) { probe, size, cancel ->
+            ProRaster.renderWithLoader(probe, size.width, size.height, preview = false, cancel = cancel) { _, _, _ ->
+                error("The fixture contains only native shape layers")
+            }
+        }
+        assertTrue(refused is ProArrangementResult.Declined)
+        assertEquals(mask, (clipped.layerTree?.node(groupId) as ProLayerNode.Group).mask)
+        assertEquals(original.layers, clipped.layers)
+
+        val outerId = id(11)
+        val outer = ProLayerNode.Group(outerId, "Outer clipping mask", requireNotNull(clipped.layerTree).roots,
+            mask = ProGroupMask(id(31), outerId, requireNotNull(original.canvasSize), selection = fixed))
+        val nested = original.withLayerTree(ProLayerTree(listOf(outer)))
+        assertNotNull(ProLayerArrangement.unavailable(nested, owners))
     }
 
     private fun shape(index: Int, x: Float, y: Float, color: Int) =

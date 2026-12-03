@@ -520,8 +520,21 @@ class AndroidRegularStickerRouteTest {
                 chooseCategory("Retired")
                 waitText("Restore")
                 compose.onNodeWithTag("regular-sticker-" + digest).assertIsDisplayed().assertIsNotEnabled()
-                compose.onNodeWithTag("regular-sticker-restore-" + digest).assertIsDisplayed().assertIsEnabled()
-                    .performTouchInput { click(center) }
+                val customStore = RegularCustomStickerStore(fixture.storage)
+                val restoreTag = "regular-sticker-restore-" + digest
+                val restore = compose.onNodeWithTag(restoreTag)
+                val staleRestore = requireNotNull(restore.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                val search = compose.onNodeWithTag("regular-sticker-query")
+                search.performTextReplacement("no matching retired sticker")
+                waitText("No retired stickers match this search.")
+                assertTrue(compose.onAllNodesWithTag(restoreTag).fetchSemanticsNodes().isEmpty())
+                search.performTextReplacement("")
+                waitText("Restore")
+                compose.runOnIdle { staleRestore() }
+                restore.assertIsDisplayed().assertIsEnabled()
+                assertEquals(listOf(ref), customStore.listing().retired.map { it.ref })
+                restore.performTouchInput { click(center) }
                 waitText("Sticker restored to Custom.")
                 waitText("No retired stickers match this search.")
                 chooseCategory("Custom")
@@ -532,7 +545,6 @@ class AndroidRegularStickerRouteTest {
                 assertChoice(digest)
                 tap("Close")
 
-                val customStore = RegularCustomStickerStore(fixture.storage)
                 assertEquals(listOf(ref), customStore.list().map { it.ref })
                 assertTrue(customStore.listing().retired.isEmpty())
                 assertArrayEquals(artwork, customStore.portable(digest) {}.source().use { it.readBytes() })

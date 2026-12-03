@@ -26,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -36,6 +37,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,6 +56,7 @@ import com.greenezone.gzphotoeditor.editor.choice
 import java.text.Normalizer
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -119,16 +124,24 @@ internal fun RegularStickerBrowser(
         if (!place(sticker)) message = "The photo changed while the sticker picker was open."
         else rememberPlacement(sticker)
     }
-    fun restore(sticker: RegularStickerChoice) {
-        if (!scope.isActive || working || pickPending || activeCategory != RETIRED_STICKERS ||
+    fun restore(sticker: RegularStickerChoice, buttonScope: CoroutineScope) {
+        if (!scope.isActive || !buttonScope.isActive || working || pickPending || credits || retiring != null ||
+            activeCategory != RETIRED_STICKERS || !customMatches(sticker, query) ||
             customs.retired.none { it.ref == sticker.ref }) return
         working = true
         message = null
         scope.launch {
             try {
-                val restored = withContext(Dispatchers.IO) { custom.restore(sticker.ref) { ensureActive() } }
+                val restored = withContext(Dispatchers.IO) {
+                    custom.restore(sticker.ref) {
+                        ensureActive()
+                        buttonScope.ensureActive()
+                    }
+                }
                 revision++
-                message = if (restored) "Sticker restored to Custom." else "The retired sticker is unavailable."
+                if (buttonScope.isActive) {
+                    message = if (restored) "Sticker restored to Custom." else "The retired sticker is unavailable."
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -292,7 +305,7 @@ internal fun RegularStickerBrowser(
                                     { retiring = item }
                                 } else null,
                                 onRestore = if (browsingRetired) {
-                                    { restore(item) }
+                                    { buttonScope -> restore(item, buttonScope) }
                                 } else null)
                         }
                     }
@@ -322,7 +335,7 @@ private fun customMatches(choice: RegularStickerChoice, query: String): Boolean 
 private fun RegularStickerCard(
     library: RegularStickerLibrary, custom: RegularCustomStickerStore, item: RegularStickerChoice,
     favorite: Boolean, enabled: Boolean, onPick: () -> Unit, onFavorite: () -> Unit,
-    onRetire: (() -> Unit)?, onRestore: (() -> Unit)?
+    onRetire: (() -> Unit)?, onRestore: ((CoroutineScope) -> Unit)?
 ) {
     val thumbnail by produceState<Bitmap?>(initialValue = null, key1 = library, key2 = item.ref) {
         value = try {
@@ -350,12 +363,22 @@ private fun RegularStickerCard(
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         if (onRestore != null) {
-            TextButton(
-                onClick = onRestore, enabled = enabled,
-                modifier = Modifier.heightIn(min = 48.dp)
-                    .testTag("regular-sticker-restore-" + item.ref.artwork)
-                    .semantics { contentDescription = "Restore " + item.name }
-            ) { Text("Restore") }
+            val buttonScope = rememberCoroutineScope()
+            var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+            key(buttonScope) {
+                TextButton(
+                    onClick = {
+                        val button = coordinates
+                        if (buttonScope.isActive && button != null && button.isAttached && !button.boundsInWindow().isEmpty) {
+                            onRestore(buttonScope)
+                        }
+                    }, enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp)
+                        .onGloballyPositioned { coordinates = it }
+                        .testTag("regular-sticker-restore-" + item.ref.artwork)
+                        .semantics { contentDescription = "Restore " + item.name }
+                ) { Text("Restore") }
+            }
         } else {
             TextButton(
                 onClick = onFavorite, enabled = enabled && thumbnail != null,

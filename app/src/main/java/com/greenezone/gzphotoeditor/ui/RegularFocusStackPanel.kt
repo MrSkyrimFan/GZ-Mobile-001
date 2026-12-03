@@ -68,6 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -740,11 +741,23 @@ private fun FocusRegionRevisionDialog(
     }
     DisposableEffect(source) { onDispose { discardPreview() } }
 
-    fun updateDraft(next: FocusRegionDraft) {
-        if (working || drafts.first { it.id == next.id } == next) return
+    fun replaceDrafts(next: List<FocusRegionDraft>) {
+        if (working || drafts == next) return
         discardPreview()
         status = null
-        drafts = drafts.map { if (it.id == next.id) next else it }
+        drafts = next
+    }
+
+    fun updateDraft(next: FocusRegionDraft) =
+        replaceDrafts(drafts.map { if (it.id == next.id) next else it })
+
+    fun canPrioritize(draft: FocusRegionDraft): Boolean =
+        !working && !editingBounds && draft.id == selectedId && draft in drafts &&
+            draft.toManualRegion() != null && drafts.lastOrNull { it.toManualRegion() != null }?.id != draft.id
+
+    fun prioritize(draft: FocusRegionDraft) {
+        if (!scope.isActive || !canPrioritize(draft)) return
+        replaceDrafts(drafts.filterNot { it.id == draft.id } + draft)
     }
 
     fun requestedRegions(): List<RegularFocusStack.ManualRegion> = drafts.mapNotNull(FocusRegionDraft::toManualRegion)
@@ -760,9 +773,7 @@ private fun FocusRegionRevisionDialog(
     fun appendRegion() {
         if (!canAppend()) return
         val id = (1..RegularFocusStack.MAX_MANUAL_REGIONS).first { next -> drafts.none { it.id == next } }
-        discardPreview()
-        status = null
-        drafts = drafts + FocusRegionDraft(id)
+        replaceDrafts(drafts + FocusRegionDraft(id))
         selectedId = id
     }
 
@@ -816,9 +827,17 @@ private fun FocusRegionRevisionDialog(
         if (drafts.size > 1) {
             Text("The last region supplies pixels where regions overlap.")
             drafts.forEach { draft ->
-                FilterChip(selected = selectedId == draft.id, onClick = { selectedId = draft.id }, enabled = !working,
-                    label = { Text("Region ${draft.id}") },
-                    modifier = Modifier.testTag("regular-focus-region-revision-slot-${draft.id}"))
+                key(draft.id) {
+                    FilterChip(selected = selectedId == draft.id, onClick = { selectedId = draft.id }, enabled = !working,
+                        label = { Text("Region ${draft.id}") },
+                        modifier = Modifier.testTag("regular-focus-region-revision-slot-${draft.id}"))
+                }
+            }
+            key(selected.id) {
+                TextButton(
+                    onClick = { prioritize(selected) }, enabled = canPrioritize(selected),
+                    modifier = Modifier.testTag("regular-focus-region-revision-priority")
+                ) { Text("Give region priority") }
             }
         }
         if (selected.sourceSha256 != null) {
