@@ -1118,7 +1118,8 @@ class AndroidProContinuousCloneGestureTest {
             openTargetClone()
             rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
             tag("pro-clone-sample-current_and_below")
-            rule.onNodeWithTag("pro-clone-donor-aligned").assertIsNotEnabled()
+            rule.onNodeWithTag("pro-clone-donor-aligned").assertIsEnabled()
+            rule.onNodeWithTag("pro-clone-donor-fixed").assertIsSelected()
             pickDonor(16.5f / EDGE, 16.5f / EDGE)
 
             rule.openProTool("Layers")
@@ -1218,7 +1219,7 @@ class AndroidProContinuousCloneGestureTest {
         assertEquals(donor.document, healDonor.document)
         assertTrue(donor.ownsGraph(nested, target))
         assertFalse(donor.ownsGraph(nested.copy(layerTree = tree(inner.copy(opacity = .75f))), target))
-        assertFalse(donor.supportsAlignedDonor)
+        assertEquals(sampling, donor.sampling)
         assertNull(ProCloneStackSample.prepare(nested, target, ProCloneSampling.VISIBLE))
         val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, inner.id),
             listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)))
@@ -1248,7 +1249,8 @@ class AndroidProContinuousCloneGestureTest {
         tag("pro-continuous-clone")
         rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
         tag("pro-clone-sample-current_and_below")
-        rule.onNodeWithTag("pro-clone-donor-aligned").assertIsNotEnabled()
+        rule.onNodeWithTag("pro-clone-donor-aligned").assertIsEnabled()
+        rule.onNodeWithTag("pro-clone-donor-fixed").assertIsSelected()
         pickDonor(16.5f / EDGE, 16.5f / EDGE)
         val before = snapshot(work)
         val lowerUri = Uri.parse(outerLower.uri)
@@ -1491,7 +1493,7 @@ class AndroidProContinuousCloneGestureTest {
             openTargetClone()
             tag("pro-clone-sample-visible")
             tag("pro-clone-donor-aligned")
-            pickDonor(16.5f / EDGE, 16.5f / EDGE)
+            pickDonor(16.5f / EDGE, 16.5f / EDGE, aligned = true)
             val beforeAligned = snapshot(work)
             drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
             waitText("2 clone strokes")
@@ -1615,12 +1617,13 @@ class AndroidProContinuousCloneGestureTest {
         Color.rgb(gray, gray, gray)
     }
 
-    private fun pickDonor(x: Float, y: Float) {
+    private fun pickDonor(x: Float, y: Float, aligned: Boolean = false) {
         canvas.performTouchInput {
             val edge = minOf(width, height).toFloat()
             click(center + Offset((x - .5f) * edge, (y - .5f) * edge))
         }
-        waitText("Drag on the photo to clone. Each stroke uses this donor.")
+        waitText(if (aligned) "Start a clone stroke to set the distance and direction from the donor."
+            else "Drag on the photo to clone. Each stroke uses this donor.")
     }
 
     private fun canvasPixel(x: Float, y: Float): Int {
