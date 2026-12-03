@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
+import com.greenezone.gzphotoeditor.editor.GifCaptionStack
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
@@ -209,7 +210,19 @@ internal data class GifWorkspaceSession(
     val photoCaptionTick: Long? = null
 )
 
-private data class GifPhotoCaptionView(val owner: WorkspaceOperationToken, val index: Int, val tick: Long)
+private data class GifPhotoPreviewRequest(
+    val owner: WorkspaceOperationToken,
+    val document: GifDocument,
+    val index: Int,
+    val appearance: GifCaptionStack?
+)
+
+private data class GifPhotoPausedView(
+    val owner: WorkspaceOperationToken,
+    val document: GifDocument,
+    val index: Int,
+    val tick: Long?
+)
 
 /** Native save state is outside Undo: undoing an edit cannot undo a completed publication. */
 internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSession) {
@@ -592,20 +605,22 @@ private fun GifMakerRouteContent(
         ))
     }
     var playing by remember { mutableStateOf(false) }
-    val recoveredCaptionView = remember {
-        session.photoCaptionTick?.takeIf { tick ->
-            session.route == GifWorkspaceRoute.PHOTOS && session.identity?.ownerId == photoViewOwner.ownerId &&
-                session.contentRevision == photoViewOwner.contentRevision && session.photoIndex == index &&
-                GifRootRecoveryStore.isNonDefaultPhotoCaptionTick(document, index, tick)
-        }?.let { GifPhotoCaptionView(photoViewOwner, index, it) }
+    val recoveredPhotoView = remember {
+        if (session.route == GifWorkspaceRoute.PHOTOS && session.identity?.ownerId == photoViewOwner.ownerId &&
+            session.contentRevision == photoViewOwner.contentRevision && session.photoIndex == index &&
+            document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null) {
+            val tick = session.photoCaptionTick?.takeIf {
+                GifRootRecoveryStore.isNonDefaultPhotoCaptionTick(document, index, it)
+            }
+            GifPhotoPausedView(photoViewOwner, document, index, tick)
+        } else null
     }
-    var captionTick by remember(document.takeIf { it.timedCaptions != null }, document.frames,
-        document.delayMs, document.photoTrack, document.photoDirection, document.photoSpeedPercent, photoViewOwner) {
-        mutableStateOf(recoveredCaptionView?.takeIf { it.owner === photoViewOwner }?.tick)
+    var captionTick by remember(document, photoViewOwner) {
+        mutableStateOf(recoveredPhotoView?.takeIf { it.owner === photoViewOwner }?.tick)
     }
-    var acknowledgedPhotoCaption by remember { mutableStateOf(recoveredCaptionView) }
+    var acknowledgedPhotoView by remember { mutableStateOf(recoveredPhotoView) }
     var trimStartId by remember { mutableStateOf<String?>(null) }
-    var photoPreview by remember { mutableStateOf<Pair<Any, Bitmap>?>(null) }
+    var photoPreview by remember { mutableStateOf<Pair<GifPhotoPreviewRequest, Bitmap>?>(null) }
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -667,14 +682,18 @@ private fun GifMakerRouteContent(
         if (current.video == null) GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO, custody.identity,
         selectedPhotoId = current.photoTrack?.frames?.getOrNull(index)?.id)
 
+    fun settledPhotoView() = acknowledgedPhotoView?.takeIf {
+        it.owner === photoViewOwner && custody.matches(it.owner) &&
+            it.document === document && custody.current === it.document
+    }
+
     fun capturePhotoSession(
         route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS,
         forRecovery: Boolean = false
     ): GifWorkspaceSession {
-        // Keep the last displayed caption occurrence while another photo preview is decoding.
-        val view = acknowledgedPhotoCaption?.takeIf {
-            route == GifWorkspaceRoute.PHOTOS && (forRecovery || it.index == index) &&
-                it.owner === photoViewOwner && custody.matches(it.owner) && custody.current === document
+        // While another photo decodes, recovery keeps the last displayed photo and optional caption tick.
+        val view = settledPhotoView()?.takeIf {
+            route == GifWorkspaceRoute.PHOTOS && (forRecovery || it.index == index)
         }
         return custody.retain(session.copy(
             route = route,
@@ -692,9 +711,10 @@ private fun GifMakerRouteContent(
     fun persistPhotoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS) =
         onSession(capturePhotoSession(route))
 
+    val verifiedPreviewRequested = document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null
     val rootCheckpoint = if (enabled && timingStart == null && !playing && custody.revision > 0 &&
         custody.current.video == null && custody.current.photoTrack != null &&
-        GifMath.validForRecovery(custody.current)) {
+        GifMath.validForRecovery(custody.current) && (!verifiedPreviewRequested || settledPhotoView() != null)) {
         GifRootRecoveryStore.Capture(custody.current, capturePhotoSession(forRecovery = true), custody.revision)
     } else null
     SideEffect { rootRecovery.offer(rootCheckpoint) }
@@ -1130,30 +1150,35 @@ private fun GifMakerRouteContent(
         }
     }
     val previewIndex = index
-    val previewRequest = remember(document.frames, document.photoTrack?.frames?.getOrNull(previewIndex)?.sourceIdentity,
-        previewIndex, document.fit, document.aspect, document.size, displayedCue) { Any() }
+    val previewRequest = remember(photoViewOwner, document, previewIndex, displayedCue) {
+        GifPhotoPreviewRequest(photoViewOwner, document, previewIndex, displayedCue)
+    }
     LaunchedEffect(previewRequest) {
-        if (previewIndex !in document.frames.indices) { photoPreview = null; return@LaunchedEffect }
+        val (owner, requestedDocument, requestedIndex, appearance) = previewRequest
+        if (requestedIndex !in requestedDocument.frames.indices) { photoPreview = null; return@LaunchedEffect }
+        fun stillCurrent() = custody.matches(owner) && custody.current === requestedDocument && index == requestedIndex
         try {
             val frame = withContext(Dispatchers.Default) {
                 val decoding = currentCoroutineContext()
-                val source = GifPhotoSource.decode(context, document, previewIndex,
-                    document.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
+                val source = GifPhotoSource.decode(context, requestedDocument, requestedIndex,
+                    requestedDocument.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
                 try {
-                    GifEncoder.renderCaptionFrame(source, document, appearance = displayedCue)
+                    GifEncoder.renderCaptionFrame(source, requestedDocument, appearance = appearance)
                 } finally {
                     if (!source.isRecycled) source.recycle()
                 }
             }
-            photoPreview = previewRequest to frame
+            if (stillCurrent()) photoPreview = previewRequest to frame else frame.recycle()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            photoPreview = null
-            playing = false
-            val verified = document.photoTrack?.frames?.getOrNull(previewIndex)?.sourceIdentity != null
-            notice = if (verified) "Photo ${previewIndex + 1} unavailable. Relink its original source."
-                else "Photo ${previewIndex + 1} unavailable. Remove or replace it."
+            if (stillCurrent()) {
+                photoPreview = null
+                playing = false
+                val verified = requestedDocument.photoTrack?.frames?.getOrNull(requestedIndex)?.sourceIdentity != null
+                notice = if (verified) "Photo ${requestedIndex + 1} unavailable. Relink its original source."
+                    else "Photo ${requestedIndex + 1} unavailable. Remove or replace it."
+            }
         }
     }
     LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
@@ -1230,7 +1255,7 @@ private fun GifMakerRouteContent(
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF080B10)),
         contentAlignment = Alignment.Center) {
         val deckHeight = maxHeight * .38f
-        val preview = photoPreview?.second
+        val preview = photoPreview?.takeIf { it.first.owner.ownerId == photoViewOwner.ownerId }?.second
         if (preview != null) {
             Image(bitmap = preview.asImageBitmap(),
                 contentDescription = "Animated GIF frame preview",
@@ -1241,15 +1266,16 @@ private fun GifMakerRouteContent(
                             chromeVisible = true; true
                         })
                     }, contentScale = ContentScale.Fit)
-            if (!playing && timed != null && photoPreview?.first === previewRequest) {
+            if (!playing && verifiedPreviewRequested && photoPreview?.first === previewRequest) {
                 SideEffect {
-                    if (!playing && custody.matches(photoViewOwner) && custody.current === document &&
-                        index == previewIndex && captionTick == requestedCaptionTick &&
-                        photoPreview?.first === previewRequest) {
+                    if (!playing && custody.matches(previewRequest.owner) &&
+                        custody.current === previewRequest.document && index == previewRequest.index &&
+                        captionTick == requestedCaptionTick && photoPreview?.first === previewRequest) {
                         val tick = requestedCaptionTick?.takeIf {
                             GifRootRecoveryStore.isNonDefaultPhotoCaptionTick(document, previewIndex, it)
                         }
-                        acknowledgedPhotoCaption = tick?.let { GifPhotoCaptionView(photoViewOwner, previewIndex, it) }
+                        acknowledgedPhotoView = GifPhotoPausedView(previewRequest.owner, previewRequest.document,
+                            previewRequest.index, tick)
                     }
                 }
             }
