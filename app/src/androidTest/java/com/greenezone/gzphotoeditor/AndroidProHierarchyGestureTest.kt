@@ -800,9 +800,21 @@ class AndroidProHierarchyGestureTest {
             openNamed(initial)
             openGroupMask()
             val before = snapshot(work)
+            val photoRow = rule.onNodeWithTag(candidate)
+            fun copyAction(): () -> Boolean = requireNotNull(photoRow.performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             openPicker()
-            val staleCopy = requireNotNull(rule.onNodeWithTag(candidate).performScrollTo()
-                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val dismissedCopy = copyAction()
+            tapTag(picker)
+            photoRow.assertDoesNotExist()
+            openPicker()
+            rule.runOnIdle { dismissedCopy() }
+            val staleCopy = copyAction()
+            val afterDismissedCopy = snapshot(work)
+            assertEquals(before.document, afterDismissedCopy.document)
+            assertEquals(before.session.history, afterDismissedCopy.session.history)
+            assertEquals(before.session.contentRevision, afterDismissedCopy.session.contentRevision)
+
             rule.openProTool("Layers")
             tapTag("pro-layer-2")
             rule.runOnIdle {
