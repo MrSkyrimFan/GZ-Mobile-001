@@ -787,7 +787,7 @@ private fun CatalogItem(
                 }
             }
             actions.onReadOriginalIptc?.let { read ->
-                CatalogAction("Read IPTC from original…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
                     if (liveMetadataTarget == target) read(target)
                 })
             }

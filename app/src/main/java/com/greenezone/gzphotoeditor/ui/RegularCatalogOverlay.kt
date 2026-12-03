@@ -88,6 +88,11 @@ internal fun RegularCatalogOverlay(
 
     val scanningDuplicates = onCancelDuplicates != null
     val operationInProgress = busy || pickerPending || scanningDuplicates
+    val selectedSource = snapshot?.catalog?.let { catalog ->
+        selectedItemId?.let(catalog::item)?.sourceAssetId?.let(catalog::sourceAsset)
+    }
+    val canReadOriginalIptc = selectedSource != null && selectedSource.precisionFormat == null
+
     fun openMetadata(target: RegularCatalogItemTarget, fromOriginalIptc: Boolean) {
         val current = snapshot ?: return
         val item = current.catalog.item(target.itemId)
@@ -196,7 +201,9 @@ internal fun RegularCatalogOverlay(
                 onBatchExport = onOpenBatch,
                 onBackup = onOpenBackup,
                 onSidecar = { openMetadata(it, fromOriginalIptc = false) },
-                onReadOriginalIptc = { openMetadata(it, fromOriginalIptc = true) },
+                onReadOriginalIptc = if (canReadOriginalIptc) {
+                    { target -> openMetadata(target, fromOriginalIptc = true) }
+                } else null,
                 onEditMetadata = { target, metadata ->
                     mutateRegularCatalog("Photo details saved.", selectedTarget = target) { current ->
                         if (!target.matches(current.item(target.itemId))) {

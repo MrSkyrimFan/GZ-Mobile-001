@@ -2123,6 +2123,7 @@ class AndroidRegularCatalogRouteTest {
                         assertEquals(format, asset.precisionFormat)
                         assertEquals(native, asset.precisionIdentity())
                         select(originalItem.id)
+                        compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                         tap("Batch export…")
                         awaitText(when {
                             bayerDng -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
