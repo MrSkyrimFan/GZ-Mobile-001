@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
@@ -44,6 +45,23 @@ internal data class RegularLensCalibration(
         get() = radial1 == 0.0 && radial2 == 0.0 && radial3 == 0.0 && tangent1 == 0.0 &&
             tangent2 == 0.0 && redRadial == 0.0 && blueRadial == 0.0 &&
             shading1 == 0.0 && shading2 == 0.0 && shading3 == 0.0
+
+    internal fun sourceRowWindow(height: Int): Int {
+        val x = max(centerX, 1.0 - centerX) / focalX
+        val y = max(centerY, 1.0 - centerY) / focalY
+        val xSquared = x * x
+        val ySquared = y * y
+        val radiusSquared = xSquared + ySquared
+        // At a fixed output Y, only the X-dependent terms spread the source rows.
+        val radialSpread = abs(radial1) * xSquared +
+            abs(radial2) * (radiusSquared * radiusSquared - ySquared * ySquared) +
+            abs(radial3) * (radiusSquared * radiusSquared * radiusSquared - ySquared * ySquared * ySquared)
+        val fringeSpread = (maxOf(0.0, redRadial, blueRadial) - minOf(0.0, redRadial, blueRadial)) * radiusSquared
+        val tangentSpread = abs(tangent1) * xSquared + 4 * abs(tangent2) * x * y
+        val span = (y * (radialSpread + fringeSpread) + tangentSpread) * focalY * height
+        // Include the integer source rows spanned and the extra bilinear neighbor.
+        return ceil(span).toInt() + 2
+    }
 }
 
 /**
@@ -66,7 +84,10 @@ internal class RegularOptics(
     private val rowSize = width * channels
     private val output = FloatArray(rowSize)
     private val sample = DoubleArray(2)
-    private val cache = Array(minOf(12, height)) { FloatArray(rowSize) }
+    private val cache = Array(minOf(
+        height, MAX_CACHE_ROWS, MAX_CACHE_FLOATS / rowSize,
+        maxOf(MIN_CACHE_ROWS, calibration.sourceRowWindow(height))
+    )) { FloatArray(rowSize) }
     private val rows = IntArray(cache.size) { -1 }
     private val use = LongArray(cache.size)
     private var generation = 0L
@@ -160,5 +181,9 @@ internal class RegularOptics(
     companion object {
         private const val MAX_EDGE = 5600
         private const val MAX_PIXELS = 24_000_000L
+        private const val MIN_CACHE_ROWS = 12
+        private const val MAX_CACHE_ROWS = 64
+        // Retain the previous worst-case sample payload of twelve maximum-width RGBA rows.
+        private const val MAX_CACHE_FLOATS = MIN_CACHE_ROWS * MAX_EDGE * 4
     }
 }
