@@ -28,7 +28,12 @@ internal class VideoGifProgressView(context: Context) : LinearLayout(context) {
         isClickable = true
         visibility = View.INVISIBLE
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        addView(ProgressBar(context), LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        val trackWidth = (120 * resources.displayMetrics.density).roundToInt()
+        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            isIndeterminate = false
+            max = 100
+        }
+        addView(progress, LayoutParams(trackWidth, LayoutParams.WRAP_CONTENT))
         status.setTextColor(Color.WHITE)
         status.gravity = Gravity.CENTER
         status.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE

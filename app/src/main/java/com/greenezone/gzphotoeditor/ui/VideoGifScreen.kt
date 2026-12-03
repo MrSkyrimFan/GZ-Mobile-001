@@ -138,8 +138,7 @@ internal fun VideoGifScreenContent(
         snapshotFlow { gifExport.uiAcknowledgement }.collectLatest { sequence ->
             if (sequence == 0L) return@collectLatest
             gifExport.noteStartAcknowledgementEffect(sequence)
-            gifExport.awaitStartProgressDraw(sequence)
-            withFrameNanos { }
+            gifExport.awaitAcknowledgementFrame(sequence)
             if (sequence != gifExport.uiAcknowledgement) return@collectLatest
             gifExport.noteStartAcknowledgementFrame(sequence)
             gifExport.acknowledgeVisibleState()
@@ -1213,7 +1212,13 @@ internal fun VideoGifScreenContent(
                     gifExport.finishEarlyProgress()
                 } else Modifier),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = EditorMint)
+            if (exporting) {
+                LinearProgressIndicator(
+                    progress = { gifExport.videoFrameProgress },
+                    modifier = Modifier.width(120.dp),
+                    color = EditorMint
+                )
+            } else CircularProgressIndicator(color = EditorMint)
             Text(when {
                 exporting -> gifExport.progress
                 sourceCheck != null || verificationVisible -> "Checking source…"
