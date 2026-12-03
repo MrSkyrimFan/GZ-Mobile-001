@@ -78,6 +78,7 @@ class AndroidRegularShapeActionsRouteTest {
         val placed = listOf(red, blue)
         val duplicated = listOf(red, clone, blue)
         val redInFront = listOf(red, blue, clone)
+        val ellipseInFront = listOf(red, blue, clone.copy(kind = ShapeKind.ELLIPSE))
         RegularDngWorkspace(context).use { workspace ->
             val source = workspace.png("shape-actions-original", original)
             val redOutput = workspace.png("shape-actions-front", sentinel)
@@ -118,34 +119,61 @@ class AndroidRegularShapeActionsRouteTest {
 
                 editor.sendOrdinaryPng(blueOutput) { assertArrayEquals(sentinel, workspace.read(blueOutput)) }
                 editor.waitText("Saved 96 × 72", substring = true)
-                assertPixels(workspace.read(blueOutput), Blue)
+                assertPixels(workspace.read(blueOutput), center = Blue, cloneCorner = Red)
                 editor.undo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == front.document }
                 editor.redo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == back.document }
                 editor.undo()
-                editor.awaitRegular { it.ownerId == entry.ownerId && it.document == front.document }
+                val beforeKind = editor.awaitRegular { it.ownerId == entry.ownerId && it.document == front.document }
+                selectShape("Rectangle 3")
+                openShapeActions()
+                shapeAction("change-kind")
+                compose.onNodeWithTag("regular-shape-kind-RECTANGLE").assertIsDisplayed().assertIsNotEnabled()
+                compose.onNodeWithTag("regular-shape-kind-cancel").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                compose.onNodeWithTag("regular-shape-kind-RECTANGLE").assertDoesNotExist()
+                assertEquals(beforeKind, editor.awaitRegular { it.ownerId == entry.ownerId })
+
+                openShapeActions()
+                shapeAction("change-kind")
+                compose.onNodeWithTag("regular-shape-kind-ELLIPSE").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                val converted = editor.awaitRegular {
+                    it.ownerId == entry.ownerId && it.document.creative.shapes == ellipseInFront
+                }
+                assertEquals(beforeKind.document.copy(creative = beforeKind.document.creative.copy(shapes = ellipseInFront)),
+                    converted.document)
+                assertEquals(beforeKind.history.undo + beforeKind.document, converted.history.undo)
+                assertEquals(source, converted.uri)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == entry.ownerId && it.document == beforeKind.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == entry.ownerId && it.document == converted.document }
+
                 editor.saveProject(projectName)
                 val named = requireNotNull(ProjectStore.loadNamed(workspace.storage, projectName))
                 assertEquals(projectName, named.project.name)
-                assertEquals(front.document, named.content.document)
+                assertEquals(converted.document, named.content.document)
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.savedRef == named.project &&
-                    it.clean == front.document }
+                    it.clean == converted.document }
             }, afterRecreate = { editor ->
-                val cold = editor.awaitRegular { it.savedRef != null && it.document.creative.shapes == redInFront }
-                editor.openProject(projectName)
-                val reopened = editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == cold.savedRef &&
+                val cold = editor.awaitRegular { it.savedRef != null && it.document.creative.shapes == ellipseInFront }
+                val saved = requireNotNull(cold.savedRef)
+                assertEquals(projectName, saved.name)
+                editor.openProject(saved.name)
+                val reopened = editor.awaitRegular { it.ownerId != cold.ownerId && it.savedRef == saved &&
                     it.document == cold.document && it.uri == source }
-                assertEquals(redInFront, reopened.document.creative.shapes)
+                assertEquals(ellipseInFront, reopened.document.creative.shapes)
                 selectShapes()
-                selectShape("Rectangle 3")
+                selectShape("Ellipse 3")
                 openAndDismissFocusedShapeMenuWithBack {
                     compose.onNodeWithTag("regular-shape-action-forward").assertIsDisplayed().assertIsNotEnabled()
                     compose.onNodeWithTag("regular-shape-action-backward").assertIsDisplayed().assertIsEnabled()
                 }
                 editor.sendOrdinaryPng(redOutput) { assertArrayEquals(sentinel, workspace.read(redOutput)) }
                 editor.waitText("Saved 96 × 72", substring = true)
-                assertPixels(workspace.read(redOutput), Red)
+                assertPixels(workspace.read(redOutput), center = Red, cloneCorner = Base)
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
             })
             assertArrayEquals(original, workspace.read(source))
@@ -523,12 +551,14 @@ class AndroidRegularShapeActionsRouteTest {
         }
     }.toByteArray()
 
-    private fun assertPixels(bytes: ByteArray, center: Int) {
+    private fun assertPixels(bytes: ByteArray, center: Int, cloneCorner: Int) {
         val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
         try {
             assertEquals(96, output.width)
             assertEquals(72, output.height)
             assertEquals(center, output.getPixel(48, 36))
+            // Inside the clone's rectangle and outside its ellipse and the two original shapes.
+            assertEquals(cloneCorner, output.getPixel(67, 45))
             assertEquals(Base, output.getPixel(5, 5))
         } finally {
             output.recycle()

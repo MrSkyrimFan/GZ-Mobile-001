@@ -70,7 +70,8 @@ internal fun RegularDevelopDock(
     onAutoTone: (() -> Unit)? = null,
     onHdrMotion: (() -> Unit)? = null,
     lookAccess: RegularDevelopLookAccess? = null,
-    assignedSourceProfile: RegularWorkingProfile? = null
+    assignedSourceProfile: RegularWorkingProfile? = null,
+    onWorkingProfileCommit: (EditDocument) -> Unit = onCommit
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
@@ -227,7 +228,7 @@ internal fun RegularDevelopDock(
     }
     if (profileOpen && inputProfile != null) {
         RegularWorkingProfileControls(inputProfile, document.precisionProfile, enabled, assignedSourceProfile) { edits ->
-            onCommit(document.copy(precisionProfile = edits))
+            if (profileOpen) onWorkingProfileCommit(document.copy(precisionProfile = edits))
         }
         return
     }

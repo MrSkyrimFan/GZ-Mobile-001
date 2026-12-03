@@ -526,17 +526,21 @@ class AndroidProCubicPathGestureTest {
         assertEquals(92, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
         assertEquals(sourceNative, ProStore.encode(requireNotNull(ProStore.loadNamed(work.context, sourceName)).content.document))
 
-        rule.runOnIdle {
-            work.document.value = ProDocument()
-            work.session.value = ProWorkspaceSession()
-            work.generation.intValue++
+        fun reopen(document: ProDocument, project: NamedProjectRef) {
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            waitText(project.name)
+            text(project.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == document && work.session.value.saveTarget.savedRef == project
+            }
         }
-        waitText("Open a photo or create a canvas from Options.")
-        option("Open project…")
-        text(work.name, scroll = true)
-        rule.waitUntil(15_000) {
-            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
-        }
+        reopen(authored.document, saved.project)
         assertArrayEquals(png, export(work, owned, chooseFormat = true))
         rule.openProTool("Shapes")
         val reopened = snapshot(work)
@@ -546,6 +550,68 @@ class AndroidProCubicPathGestureTest {
         tag("pro-cubic-stroke-cancel")
         assertEquals(reopened.document, snapshot(work).document)
         assertEquals(reopened.session.history, snapshot(work).session.history)
+
+        tag("pro-cubic-difference-clear")
+        val separate = snapshot(work)
+        assertCheckpoint(reopened, separate)
+        assertNull(separate.path.booleanOperation)
+        assertEquals(listOf(outer, extended), separate.path.contours)
+        assertEquals(expected.style, separate.path.style)
+
+        tag("pro-cubic-gradient-fill")
+        tag("pro-gradient-vertical")
+        tag("pro-gradient-end")
+        tag("pro-gradient-color")
+        text("Mix color", scroll = true)
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("0000FF")
+        text("Use color")
+        tag("pro-gradient-apply")
+        val styled = snapshot(work)
+        assertCheckpoint(separate, styled)
+        val style = expected.style.copy(fillArgb = null, gradientFill = ProBackdropGradient(Color.RED, Color.BLUE, 90))
+        assertEquals(separate.path.withStyle(style), styled.path)
+
+        tag("pro-cubic-difference-open")
+        tag("pro-cubic-boolean-intersect")
+        assertEquals(styled.document, snapshot(work).document)
+        assertEquals(styled.session.history, snapshot(work).session.history)
+        tag("pro-cubic-difference-apply")
+        val intersection = snapshot(work)
+        assertCheckpoint(styled, intersection)
+        val operation = ProCubicBoolean(ProCubicBooleanKind.INTERSECT, outer.id, extended.id)
+        val result = ProCubicPath(path.id, path.layerId, path.referenceSize, listOf(outer, extended), style, operation)
+        assertEquals(styled.document.copy(layers = listOf(styled.layer.copy(cubicPath = result))), intersection.document)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == styled.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == intersection.document }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val updated = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(saved.project.id, updated.project.id)
+        assertNotEquals(saved.project.version, updated.project.version)
+        assertEquals(intersection.document, updated.content.document)
+        assertEquals(92, JSONObject(ProStore.encode(updated.content.document)).getInt("version"))
+        assertEquals(sourceNative, ProStore.encode(requireNotNull(ProStore.loadNamed(work.context, sourceName)).content.document))
+        reopen(intersection.document, updated.project)
+
+        // At native scale the rectangles overlap at x=48..112, y=48..80. The vertical
+        // ramp spans just those 32 pixels. The green stroke is centered on that boundary.
+        val overlap = export(work, owned, chooseFormat = true)
+        for ((y, red, blue) in listOf(Triple(52, 219, 36), Triple(64, 124, 131), Triple(76, 28, 227))) {
+            val actual = overlap[y * EDGE + 72]
+            assertEquals(255, Color.alpha(actual))
+            assertTrue("Intersection red at y=$y", kotlin.math.abs(Color.red(actual) - red) <= 2)
+            assertEquals(0, Color.green(actual))
+            assertTrue("Intersection blue at y=$y", kotlin.math.abs(Color.blue(actual) - blue) <= 2)
+        }
+        assertEquals(0, overlap[64 * EDGE + 32])
+        assertEquals(0, overlap[64 * EDGE + 116])
+        assertEquals(0, overlap[28 * EDGE + 72])
+        val overlapEdge = (52..108).map { x -> overlap[47 * EDGE + x] }
+        assertTrue("Green dashes on the intersection", overlapEdge.count { it == Color.GREEN } >= 20)
+        assertTrue("Transparent gaps on the intersection", overlapEdge.count { it == 0 } >= 10)
     }
 
     @Test fun subtractingTwoRectanglesMakesAnEditableHoleAndKeepsUnrelatedLayers() = withWork { work, owned ->

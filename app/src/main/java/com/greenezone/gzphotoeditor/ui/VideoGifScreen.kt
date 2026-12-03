@@ -664,6 +664,18 @@ internal fun VideoGifScreenContent(
         persistVideoSession()
     }
 
+    fun duplicateGifFrame(captured: GifDocument, owner: WorkspaceOperationToken, frame: Int) {
+        if (!enabled || !custody.matches(owner) || custody.current !== captured) return
+        val updated = captured.video?.withDuplicatedGifFrame(frame)
+        if (updated == null) {
+            notice = "This frame cannot be duplicated at the current timing or segment limits."
+            return
+        }
+        finishSlide()
+        commit(captured.copy(video = updated), frame + 1)
+        persistVideoSession()
+    }
+
     fun trimTimeline(ownerId: String, requestedMs: Long, movingEnd: Boolean) {
         if (!enabled || custody.identity.ownerId != ownerId || tab != VideoGifTab.TIMELINE) return
         val live = custody.current
@@ -781,7 +793,7 @@ internal fun VideoGifScreenContent(
         playing, previewSuspended, verifiedPreview) {
         mutableStateOf<Pair<Int, Long?>?>(null)
     }
-    fun canTrimSelectedSegment(frame: Int): Boolean =
+    fun canEditSettledTimelineFrame(frame: Int): Boolean =
         tab == VideoGifTab.TIMELINE && chromeVisible && !collapsed && !playing && frame == position &&
             frame == seek && settledStill == (frame to currentCaptionTick()) && editingAvailable() &&
             dragStart == null && !gifExport.active && !(gifExport.recoveryOpen && gifExport.request != null) &&
@@ -978,12 +990,17 @@ internal fun VideoGifScreenContent(
                                         // Replace input nodes when the project owner changes, even if the timeline looks identical.
                                         key(timelineOwner) {
                                             GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
-                                                canTrimSegment = canTrimSelectedSegment(activeFrame),
+                                                canEditSettledFrame = canEditSettledTimelineFrame(activeFrame),
+                                                onDuplicateFrame = { frame ->
+                                                    if (canEditSettledTimelineFrame(frame)) {
+                                                        duplicateGifFrame(document, segmentOwner, frame)
+                                                    }
+                                                },
                                                 onSeek = { if (custody.identity.ownerId == timelineOwner) pauseAt(it) },
                                                 onTrim = { requested, end -> trimTimeline(timelineOwner, requested, end) },
                                                 onFinish = { if (custody.identity.ownerId == timelineOwner) finishSlide() },
                                                 onSegmentAction = { action, frame, segment ->
-                                                    if (!action.trimsSegment || canTrimSelectedSegment(frame)) {
+                                                    if (!action.trimsSegment || canEditSettledTimelineFrame(frame)) {
                                                         editSegment(action, document, segmentOwner, frame, segment)
                                                     }
                                                 })
@@ -1311,7 +1328,8 @@ private fun GifVideoClip.isReturnVisit(frame: Int): Boolean {
 
 @Composable
 private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boolean, canEditSegments: Boolean,
-    canTrimSegment: Boolean, onSeek: (Int) -> Unit, onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
+    canEditSettledFrame: Boolean, onDuplicateFrame: (Int) -> Unit, onSeek: (Int) -> Unit,
+    onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
     onSegmentAction: (GifSegmentAction, Int, String?) -> Unit) {
     fun label(value: String): Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .semantics { contentDescription = value }
@@ -1330,8 +1348,18 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
             Text(if (hold == null) "Hold frame +${GifVideoFrameHolds.DEFAULT_TICKS * 10} ms" else "Clear frame hold")
         }
     }
+    if (clip.canDuplicateGifFrame) key(clip, index) {
+        val mounted = remember { AtomicBoolean() }
+        DisposableEffect(mounted) {
+            mounted.set(true)
+            onDispose { mounted.set(false) }
+        }
+        TextButton(enabled = enabled && canEditSettledFrame, onClick = {
+            if (mounted.get()) onDuplicateFrame(index)
+        }) { Text("Duplicate frame") }
+    }
     if (track != null) {
-        GifSegmentDeck(clip, track, index, enabled, canEditSegments, canTrimSegment, onSeek, onSegmentAction)
+        GifSegmentDeck(clip, track, index, enabled, canEditSegments, canEditSettledFrame, onSeek, onSegmentAction)
         return
     }
     Text("Trim  ${timeLabel(clip.startMs)} – ${timeLabel(clip.endMs)}", Modifier.padding(start = 14.dp),
