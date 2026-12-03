@@ -40,9 +40,37 @@ internal object ProLayerPrecision {
             layer.compoundMask == null && layer.paintedMask == null && supports(layer)
 
     private fun supportsPhotoPerspective(layer: ProLayer): Boolean =
-        layer.kind == ProLayerKind.IMAGE && supports(layer) && layer.mask == null &&
+        layer.kind == ProLayerKind.IMAGE && supports(layer) &&
+            layer.mask?.let(::hardRectangleFitsPhoto) != false &&
             layer.compoundMask == null && layer.paintedMask == null &&
             layer.effectStack?.effects?.none { it.paintedMask != null } != false
+
+    private fun hardRectangleFitsPhoto(mask: ProSelection): Boolean {
+        val anchor = mask.anchor ?: return false
+        if (mask.kind != ProSelectionKind.RECTANGLE || mask.feather != 0f || !ProToolMath.valid(mask)) return false
+        val canvasAspect = anchor.canvasAspect.toDouble()
+        val imageAspect = anchor.imageAspect.toDouble()
+        val width = min(canvasAspect, imageAspect) * anchor.scale.toDouble()
+        val height = width / imageAspect
+        // Use coordinates relative to the authored pivot. One unit on the short axis
+        // keeps even thin native photos in the projection's supported extent.
+        val units = 1.0 / min(width, height)
+        val frame = ProPrecisionFrame(ProGeometryPoint(0.0, 0.0), width * units, height * units,
+            anchor.rotation.toDouble())
+        val authored = ProPrecisionProjection.create(frame, anchor.precision ?: neutral) ?: return false
+        val centerX = (mask.centerX.toDouble() - anchor.x) * canvasAspect * units
+        val centerY = (mask.centerY.toDouble() - anchor.y) * units
+        val halfWidth = mask.width.toDouble() * canvasAspect * units / 2.0
+        val halfHeight = mask.height.toDouble() * units / 2.0
+        val left = centerX - halfWidth
+        val right = centerX + halfWidth
+        val top = centerY - halfHeight
+        val bottom = centerY + halfHeight
+        fun inside(x: Double, y: Double) = authored.hit(ProGeometryPoint(x, y)) != null
+        // The affine authoring frame makes this contour convex. All four corners must
+        // stay in the local aperture whose current projective divisor is bounded.
+        return inside(left, top) && inside(right, top) && inside(right, bottom) && inside(left, bottom)
+    }
 
     fun supportsPerspective(document: ProDocument, layer: ProLayer): Boolean =
         supportsVectorPerspective(layer) ||

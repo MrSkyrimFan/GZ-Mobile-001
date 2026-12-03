@@ -34,7 +34,7 @@ internal class ProAdvancedLayerControls(
     val owner: Any,
     val draft: Any?,
     val frameReady: Boolean,
-    val changePose: (ProPrecisionTransform) -> Unit,
+    val updatePose: ((ProPrecisionTransform) -> ProPrecisionTransform) -> Unit,
     val setExactPose: (ProPrecisionTransform) -> Boolean,
     val apply: () -> Unit,
     val cancel: () -> Unit
@@ -52,7 +52,7 @@ internal fun ProAdvancedLayerTransform(controls: ProAdvancedLayerControls, enabl
         enabled = enabled,
         changed = controls.draftLayer != controls.layer && (!projectiveChange || controls.frameReady),
         allowPerspective = ProLayerPrecision.supportsPerspective(controls.document, controls.layer),
-        onPose = controls.changePose,
+        onUpdatePose = controls.updatePose,
         onExactPose = controls.setExactPose,
         onApply = controls.apply,
         onCancel = controls.cancel
@@ -70,7 +70,7 @@ internal fun ProAdvancedTransformPanel(
     allowPerspective: Boolean = false,
     owner: Any,
     draft: Any?,
-    onPose: (ProPrecisionTransform) -> Unit,
+    onUpdatePose: ((ProPrecisionTransform) -> ProPrecisionTransform) -> Unit,
     onExactPose: (ProPrecisionTransform) -> Boolean,
     onApply: () -> Unit,
     onCancel: () -> Unit
@@ -96,37 +96,37 @@ internal fun ProAdvancedTransformPanel(
         }
         Text("The pivot stays at the layer’s X/Y position.", color = EditorMuted, fontSize = 13.sp)
         AdvancedTransformSlider("Scale X", "scale-x", pose.scaleX, scaleRange, enabled) {
-            onPose(pose.copy(scaleX = it))
+            onUpdatePose { current -> current.copy(scaleX = it) }
         }
         AdvancedTransformSlider("Scale Y", "scale-y", pose.scaleY, scaleRange, enabled) {
-            onPose(pose.copy(scaleY = it))
+            onUpdatePose { current -> current.copy(scaleY = it) }
         }
         AdvancedTransformSlider("Skew X", "skew-x", pose.skewX, -skew..skew, enabled) {
-            onPose(pose.copy(skewX = it))
+            onUpdatePose { current -> current.copy(skewX = it) }
         }
         AdvancedTransformSlider("Skew Y", "skew-y", pose.skewY, -skew..skew, enabled) {
-            onPose(pose.copy(skewY = it))
+            onUpdatePose { current -> current.copy(skewY = it) }
         }
         AdvancedTransformSlider("Pivot X", "pivot-x", pose.pivotX, 0f..1f, enabled) {
-            onPose(pose.copy(pivotX = it))
+            onUpdatePose { current -> current.copy(pivotX = it) }
         }
         AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, enabled) {
-            onPose(pose.copy(pivotY = it))
+            onUpdatePose { current -> current.copy(pivotY = it) }
         }
         if (allowPerspective) {
             val perspective = ProLayerPrecision.MAX_PERSPECTIVE.toFloat()
             AdvancedTransformSlider("Perspective X", "perspective-x", pose.perspectiveX,
                 -perspective..perspective, enabled) {
-                onPose(pose.copy(perspectiveX = it))
+                onUpdatePose { current -> current.copy(perspectiveX = it) }
             }
             AdvancedTransformSlider("Perspective Y", "perspective-y", pose.perspectiveY,
                 -perspective..perspective, enabled) {
-                onPose(pose.copy(perspectiveY = it))
+                onUpdatePose { current -> current.copy(perspectiveY = it) }
             }
         } else Text("Perspective is available on eligible photos and editable vector paths without masks.",
             color = EditorMuted, fontSize = 13.sp)
         TextButton(enabled = enabled && pose != ProLayerPrecision.neutral,
-            onClick = { onPose(ProLayerPrecision.neutral) },
+            onClick = { onExactPose(ProLayerPrecision.neutral) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-reset")) {
             Text("Reset advanced transform")
         }

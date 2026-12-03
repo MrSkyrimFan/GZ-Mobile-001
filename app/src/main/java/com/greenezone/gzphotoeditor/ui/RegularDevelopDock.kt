@@ -73,6 +73,7 @@ internal fun RegularDevelopDock(
 ) {
     var control by remember { mutableStateOf(DevelopControl.EXPOSURE) }
     var proofOpen by remember { mutableStateOf(false) }
+    var proofChoices by remember { mutableStateOf(Any()) }
     var profileOpen by remember(inputProfile) { mutableStateOf(false) }
     var lensCalibrationOpen by remember(lensCalibrationAccess != null) { mutableStateOf(false) }
     var curveOpen by remember { mutableStateOf(false) }
@@ -152,6 +153,7 @@ internal fun RegularDevelopDock(
         }
         DockChip("Proof", proofOpen, enabled = enabled) {
             onCancel()
+            proofChoices = Any()
             proofOpen = !proofOpen
             mixerOpen = false
             curveOpen = false
@@ -231,51 +233,74 @@ internal fun RegularDevelopDock(
     if (proofOpen) {
         val srgb = PrecisionTiff16.ColorSpace.SRGB
         val p3 = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        val workingRange = proof?.workingRange == true
+        val currentChoices = proofChoices
+        fun changeProof(next: RegularOutputProof?) {
+            if (!proofOpen || proofChoices !== currentChoices || next == proof) return
+            proofChoices = Any()
+            onProofChange(next)
+        }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 9.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            DockChip("Off", proof == null, enabled = enabled) { onProofChange(null) }
-            DockChip("sRGB", proof?.target == srgb, enabled = enabled) {
-                onProofChange(proof?.copy(target = srgb) ?: RegularOutputProof(srgb))
+            DockChip("Off", proof == null, enabled = enabled) { changeProof(null) }
+            DockChip("sRGB", !workingRange && proof?.target == srgb, enabled = enabled) {
+                changeProof(proof?.copy(target = srgb, workingRange = false) ?: RegularOutputProof(srgb))
             }
-            DockChip("Display P3", proof?.target == p3, enabled = enabled) {
-                onProofChange(proof?.copy(target = p3) ?: RegularOutputProof(p3))
+            DockChip("Display P3", !workingRange && proof?.target == p3, enabled = enabled) {
+                changeProof(proof?.copy(target = p3, workingRange = false) ?: RegularOutputProof(p3))
             }
             if (proof != null) {
-                DockChip("Mark clipping", proof.markClipped, enabled = enabled) {
-                    onProofChange(proof.copy(markClipped = !proof.markClipped))
+                if (!workingRange) {
+                    DockChip("Mark clipping", proof.markClipped, enabled = enabled) {
+                        changeProof(proof.copy(markClipped = !proof.markClipped))
+                    }
                 }
-                if (proof.markClipped) {
-                    RegularProofWarningMenu(proof.warningRange, enabled) { range ->
-                        onProofChange(proof.copy(warningRange = range))
+                if (proof.showsWarnings) {
+                    androidx.compose.runtime.key(currentChoices) {
+                        RegularProofWarningMenu(proof.warningRange, workingRange, enabled) { range ->
+                            changeProof(proof.copy(warningRange = range))
+                        }
                     }
                 }
             }
         }
         if (proof != null && !widePreviewBefore) {
-            val target = if (proof.target == srgb) "sRGB" else "Display P3"
-            Text(
-                if (proofReady) "Output proof · $target" else "Preparing output proof…",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-output-proof-state")
-            )
+            val sampled = proof.sampleSpace(document.precisionProfile, inputProfile, if (widePreviewActive) p3 else srgb)
+            val profile = if (sampled == srgb) "sRGB" else "Display P3"
+            val state = when {
+                proofReady && workingRange -> "Working range · $profile"
+                proofReady -> "Output proof · $profile"
+                workingRange -> "Preparing working range…"
+                else -> "Preparing output proof…"
+            }
+            Text(state, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-output-proof-state"))
         }
-        if (onWidePreviewChange != null) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp)) {
-                DockChip("Display P3 preview", widePreviewRequested, enabled = enabled) {
-                    onWidePreviewChange(!widePreviewRequested)
+        if (onWidePreviewChange != null || inputProfile != null) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (onWidePreviewChange != null) {
+                    DockChip("Display P3 preview", widePreviewRequested, enabled = enabled) {
+                        onWidePreviewChange(!widePreviewRequested)
+                    }
+                }
+                if (inputProfile != null) {
+                    DockChip("Working range", workingRange, enabled = enabled) {
+                        changeProof((proof ?: RegularOutputProof(srgb)).copy(workingRange = true))
+                    }
                 }
             }
-            if (widePreviewRequested) {
-                val state = when {
-                    !widePreviewActive -> "sRGB preview · Display P3 unavailable"
-                    widePreviewReady -> "Display P3 SDR preview"
-                    else -> "Preparing Display P3 preview…"
-                }
-                Text(state, style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-display-preview-state"))
+        }
+        if (onWidePreviewChange != null && widePreviewRequested) {
+            val state = when {
+                !widePreviewActive -> "sRGB preview · Display P3 unavailable"
+                widePreviewReady -> "Display P3 SDR preview"
+                else -> "Preparing Display P3 preview…"
             }
+            Text(state, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(start = 14.dp, bottom = 5.dp).testTag("regular-display-preview-state"))
         }
         return
     }
@@ -383,21 +408,26 @@ internal fun RegularDevelopDock(
 @Composable
 private fun RegularProofWarningMenu(
     current: RegularProofWarningRange,
+    workingRange: Boolean,
     enabled: Boolean,
     onSelect: (RegularProofWarningRange) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var open by remember { mutableStateOf<Any?>(null) }
+    val menu = open
+    fun label(range: RegularProofWarningRange) = if (workingRange) range.workingLabel else range.label
     Box {
-        DockChip("Warnings · ${current.label}", false, enabled) { expanded = true }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        DockChip("Warnings · ${label(current)}", false, enabled) { open = Any() }
+        DropdownMenu(expanded = menu != null, onDismissRequest = { if (open === menu) open = null }) {
             for (range in RegularProofWarningRange.entries) {
                 DropdownMenuItem(
-                    text = { Text(range.label) },
+                    text = { Text(label(range)) },
                     enabled = enabled,
                     modifier = Modifier.semantics { selected = range == current },
                     onClick = {
-                        expanded = false
-                        onSelect(range)
+                        if (menu != null && open === menu) {
+                            open = null
+                            onSelect(range)
+                        }
                     }
                 )
             }

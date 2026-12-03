@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.ProRetouchKind
 import com.greenezone.gzphotoeditor.editor.ProSelection
 import com.greenezone.gzphotoeditor.editor.ProSelectionKind
 import com.greenezone.gzphotoeditor.editor.ProToolMath
+import com.greenezone.gzphotoeditor.editor.hasPhotoPerspective
 import kotlin.math.roundToInt
 
 /** Shape-based selection tools. Applying a selection creates or replaces the layer mask. */
@@ -106,6 +107,7 @@ internal fun ProAnalyticMaskPanel(
     }
 
     val mask = layer.mask
+    val warped = layer.hasPhotoPerspective
     Text(
         if (mask == null) "This layer has no mask. Use Select to choose an area."
         else "Layer mask · " + mask.kind.label,
@@ -115,13 +117,16 @@ internal fun ProAnalyticMaskPanel(
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).horizontalScroll(rememberScrollState())
         .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        DockChip("New selection", false, enabled = enabled, onClick = onOpenSelect)
+        DockChip("New selection", false, enabled = enabled && !warped, onClick = onOpenSelect)
         if (mask != null) {
             DockChip("Invert mask", mask.inverted, enabled = enabled, onClick = onInvert)
             DockChip("Remove mask", false, enabled = enabled, onClick = onRemove)
         }
     }
-    if (mask != null) {
+    if (mask != null && warped) {
+        Text("Reset photo perspective to replace this mask or change its feather.", color = EditorMuted,
+            fontSize = 12.sp, modifier = Modifier.padding(horizontal = 13.dp))
+    } else if (mask != null) {
         SingleAdjustment("Feather", mask.feather, 0f, .2f, enabled,
             onReset = onResetFeather, onChange = onFeather, onFinished = onFinish)
     }

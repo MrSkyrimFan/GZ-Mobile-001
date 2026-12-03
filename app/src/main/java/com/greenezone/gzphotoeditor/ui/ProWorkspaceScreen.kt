@@ -6792,7 +6792,9 @@ internal fun ProWorkspaceScreenContent(
 
     fun advancedLayerControls(owner: ProLayerEditOwner, draft: ProLayerEditDraft?): ProAdvancedLayerControls {
         fun ownsTransform(): Boolean =
-            ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner)
+            ownsDocumentDeck() && advancedTransformOwner === owner && ownsLayerEdit(owner) &&
+                !showFile && !showHelp && !showProjects && !showSave && !showExport &&
+                !showExportRecovery && !confirmDelete
 
         fun stagePose(requested: ProPrecisionTransform): Boolean {
             if (!ownsTransform() || !ProLayerPrecision.accepts(owner.layer, requested) ||
@@ -6806,9 +6808,11 @@ internal fun ProWorkspaceScreenContent(
         return ProAdvancedLayerControls(
             document = owner.document, layer = owner.layer, draftLayer = draft?.layer ?: owner.layer,
             owner = owner, draft = draft, frameReady = layerEditFrame?.draft === draft,
-            changePose = { requested ->
-                if (ownsTransform() && !stagePose(requested)) {
-                    notice = if (owner.layer.kind == ProLayerKind.IMAGE) {
+            updatePose = { update ->
+                if (ownsTransform()) {
+                    val liveLayer = layerEditDraft?.takeIf { it.owner === owner }?.layer ?: owner.layer
+                    val livePose = liveLayer.advancedPrecision ?: ProLayerPrecision.neutral
+                    if (!stagePose(update(livePose))) notice = if (owner.layer.kind == ProLayerKind.IMAGE) {
                         "This photo perspective exceeds the transform limit."
                     } else "This perspective would put part of the path beyond the transform limit."
                 }
@@ -6816,7 +6820,7 @@ internal fun ProWorkspaceScreenContent(
             setExactPose = { requested -> layerEditDraft === draft && stagePose(requested) },
             apply = {
                 if (ownsTransform()) {
-                    val edit = layerEditDraft?.takeIf { it.owner === owner }
+                    val edit = draft?.takeIf { it.owner === owner && layerEditDraft === it }
                     val frame = layerEditFrame?.takeIf { it.draft === edit }
                     val requiresFrame = owner.layer.advancedPrecision?.hasPerspective == true ||
                         edit?.layer?.advancedPrecision?.hasPerspective == true

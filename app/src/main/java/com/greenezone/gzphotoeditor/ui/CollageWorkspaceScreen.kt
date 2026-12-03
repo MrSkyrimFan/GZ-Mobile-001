@@ -1304,11 +1304,14 @@ internal fun CollageWorkspaceScreenContent(
             addPhotos(uris, token)
         }
     }
+    fun ownsRelinkSelection(choice: TileSourceChoice): Boolean =
+        !choice.keepEdits || tileEntry() == choice.entry
+
     CollageTileSourcePicker(tileSourceChoice) { choice, uri ->
         // An obsolete null, duplicate or late result cannot consume a newer choice.
         if (tileSourceChoice?.operationId == choice.operationId) {
             tileSourceChoice = null
-            if (uri != null && resolveTile(choice.entry, null) != null) {
+            if (uri != null && ownsRelinkSelection(choice) && resolveTile(choice.entry, null) != null) {
                 preparingSources = true
                 scope.launch {
                     try {
@@ -1332,7 +1335,7 @@ internal fun CollageWorkspaceScreenContent(
                                 matchesPreviousSource = expected != null)
                         }
                         preparingSources = false
-                        if (resolveTile(choice.entry, null) == null) {
+                        if (!ownsRelinkSelection(choice) || resolveTile(choice.entry, null) == null) {
                             conflictNotice = "The selected tile changed. Its current source and edits were preserved."
                             return@launch
                         }
@@ -1379,7 +1382,7 @@ internal fun CollageWorkspaceScreenContent(
         if (validatingRelink !== prepared || preparedRelink !== prepared) return@LaunchedEffect
         val next = resolveTile(prepared.choice.entry, prepared.photo.takeIf { failure == null })
         dismissRelink(prepared)
-        if (next == null || busy()) {
+        if (next == null || !ownsRelinkSelection(prepared.choice) || busy()) {
             conflictNotice = "The tile changed. Its existing source and edits were preserved."
         } else if (failure != null) notice = failure
         else {
@@ -1393,11 +1396,22 @@ internal fun CollageWorkspaceScreenContent(
         if (busy() || tileSourceChoice != null || resolveTile(choice.entry, null) == null) return
         tileSourceChoice = choice
     }
-    fun chooseTileSource(keepEdits: Boolean) {
+    fun canRelink(entry: CollageTileEntry): Boolean =
+        entry.tile.sourceIdentity != null || missingTileId == entry.tile.id
+
+    fun requestRelink(entry: CollageTileEntry, revision: Long) {
+        if (editingTile != null || section != CollageSection.TILES || !toolsVisible || !toolsExpanded ||
+            menuExpanded || toolsMenuOpen || showHelp || savedList || saveAttempt != null || conflictNotice != null ||
+            pendingDeparture != null || showExport || showExportRecovery || deleteWorkRequest != null ||
+            replaceConfirmation != null || preparedRelink != null || childChoice != null || rootChoices.isNotEmpty() ||
+            mediaToken != null || layoutGestureStart != null ||
+            contentRevision != revision || tileEntry() != entry || !canRelink(entry)) return
+        launchTileSource(TileSourceChoice(entry, keepEdits = true))
+    }
+
+    fun requestReplace() {
         val entry = tileEntry() ?: return
-        if (busy()) return
-        val choice = TileSourceChoice(entry, keepEdits)
-        if (keepEdits) launchTileSource(choice) else replaceConfirmation = choice
+        if (!busy()) replaceConfirmation = TileSourceChoice(entry, keepEdits = false)
     }
     fun openMulti() {
         if (busy() || mediaToken != null || cancelLayout()) return
@@ -1958,6 +1972,8 @@ internal fun CollageWorkspaceScreenContent(
                         WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (hasPhotos && toolsExpanded) {
+                        val relinkEntry = tileEntry()?.takeIf(::canRelink)
+                        val displayedRevision = contentRevision
                         CollageControls(
                             document = document, selected = selected, section = section, control = control,
                             enabled = !busy(),
@@ -1965,10 +1981,9 @@ internal fun CollageWorkspaceScreenContent(
                             onLayoutFinished = ::finishLayout,
                             onSection = { section = it }, onControl = { control = it },
                             onSelect = { selected = it },
-                            onReplace = { chooseTileSource(keepEdits = false) },
-                            onRelink = if (missingTileId != null &&
-                                document.photos.getOrNull(selected)?.id == missingTileId)
-                                ({ chooseTileSource(keepEdits = true) }) else null,
+                            onReplace = ::requestReplace,
+                            relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
+                            onRelink = relinkEntry?.let { entry -> { requestRelink(entry, displayedRevision) } },
                             onEdit = ::requestEditingTile,
                             onLeft = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
@@ -2221,7 +2236,9 @@ internal fun CollageWorkspaceScreenContent(
                 else -> "We could not compare the previous source bytes. Confirm the same photo and framing to keep the tile edits."
             }) },
             confirmButton = { TextButton(enabled = !busy(), onClick = {
-                if (!busy() && preparedRelink === prepared) validatingRelink = prepared
+                if (!busy() && preparedRelink === prepared && ownsRelinkSelection(prepared.choice)) {
+                    validatingRelink = prepared
+                }
             }) { Text("Use this source") } },
             dismissButton = { TextButton(onClick = { dismissRelink(prepared) }) { Text("Cancel") } })
     }
@@ -2273,7 +2290,7 @@ internal fun CollageWorkspaceScreenContent(
                 Text("Recover collage opens the last completed collage with its edit history when the original photos are still available.")
                 Text("Recover last tile edit opens the last completed tile change and its collage if the original photos can be verified.")
                 Text("Resume tile editing opens an unfinished tile draft. Choose Done to apply it to the collage.")
-                Text("Relink restores a missing original while keeping edits. Replace adopts a new photo and resets that tile's edits. Other tiles stay independent.")
+                Text("Relink points a tile to the same photo at another location and keeps its edits. You can also relink a missing original. Replace chooses a new photo and resets the tile's edits.")
             } }, confirmButton = { TextButton(onClick = { showHelp = false }) { Text("Close") } })
     }
 
@@ -2332,6 +2349,7 @@ private fun CollageControls(
     onControl: (FrameControl) -> Unit,
     onSelect: (Int) -> Unit,
     onReplace: () -> Unit,
+    relinkMissing: Boolean,
     onRelink: (() -> Unit)?,
     onEdit: () -> Unit,
     onLeft: () -> Unit,
@@ -2434,13 +2452,24 @@ private fun CollageControls(
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { DockChip("Edit selected", false, enabled, onEdit) }
-                if (onRelink != null) {
-                    item { DockChip("Relink source", false, enabled, onRelink) }
+                if (onRelink != null && relinkMissing) {
+                    item {
+                        key(document.photos.getOrNull(selected)) {
+                            DockChip("Relink source", false, enabled, onRelink)
+                        }
+                    }
                 }
                 item { DockChip("Replace", false, enabled, onReplace) }
                 item { DockChip("Move left", false, enabled && selected > 0, onLeft) }
                 item { DockChip("Move right", false, enabled && selected < document.photos.lastIndex, onRight) }
                 item { DockChip("Remove", false, enabled, onRemove) }
+                if (onRelink != null && !relinkMissing) {
+                    item {
+                        key(document.photos.getOrNull(selected)) {
+                            DockChip("Relink source", false, enabled, onRelink)
+                        }
+                    }
+                }
             }
         }
         CollageSection.QUALITY -> {

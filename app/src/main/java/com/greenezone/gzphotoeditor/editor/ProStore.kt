@@ -110,6 +110,7 @@ object ProStore {
     private const val FILTER_REFINED_RANGE_VERSION = 91
     private const val CUBIC_BOOLEAN_DASH_VERSION = 92
     private const val PHOTO_PERSPECTIVE_VERSION = 93
+    private const val MASKED_PHOTO_PERSPECTIVE_VERSION = 94
     private const val GROUP_OUTER_STROKE_VERSION = 95
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
     private const val ORIGINAL_IDENTITY = "originalIdentity"
@@ -1188,6 +1189,7 @@ object ProStore {
             put("version", when {
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupOuterStroke } == true ->
                     GROUP_OUTER_STROKE_VERSION
+                document.hasMaskedPhotoPerspective() -> MASKED_PHOTO_PERSPECTIVE_VERSION
                 document.hasPhotoPerspective() -> PHOTO_PERSPECTIVE_VERSION
                 document.layers.any { it.cubicPath?.hasBooleanDash == true } -> CUBIC_BOOLEAN_DASH_VERSION
                 document.layers.any { layer ->
@@ -1351,6 +1353,9 @@ object ProStore {
         layers.any { it.kind == ProLayerKind.SHAPE && it.advancedPrecision?.hasPerspective == true }
 
     private fun ProDocument.hasPhotoPerspective(): Boolean = layers.any { it.hasPhotoPerspective }
+
+    private fun ProDocument.hasMaskedPhotoPerspective(): Boolean =
+        layers.any { it.hasPhotoPerspective && it.mask != null }
 
     private fun ProDocument.hasAdvancedPrecision(): Boolean =
         layers.any { it.advancedPrecision != null || it.mask?.anchor?.precision != null }
@@ -1692,7 +1697,9 @@ object ProStore {
                     (version != AUTHORED_REFINEMENT_VERSION || it.hasAuthoredRefinement()) &&
                     (version != ADVANCED_PRECISION_VERSION || it.hasAdvancedPrecision()) &&
                     (version != VECTOR_PERSPECTIVE_VERSION || it.hasVectorPerspective()) &&
-                    (version != PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspective()) }
+                    (version != PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspective()) &&
+                    (version >= MASKED_PHOTO_PERSPECTIVE_VERSION || !it.hasMaskedPhotoPerspective()) &&
+                    (version != MASKED_PHOTO_PERSPECTIVE_VERSION || it.hasMaskedPhotoPerspective()) }
         } catch (_: Exception) { null }
     }
 
@@ -2099,7 +2106,7 @@ object ProStore {
 
     private fun JSONObject.usesAdvancedPrecisionWire(): Boolean {
         if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION,
-                PHOTO_PERSPECTIVE_VERSION)) return true
+                PHOTO_PERSPECTIVE_VERSION, MASKED_PHOTO_PERSPECTIVE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)

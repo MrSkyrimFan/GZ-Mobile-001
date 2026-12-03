@@ -72,7 +72,11 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProMaskStroke
 import com.greenezone.gzphotoeditor.editor.ProPaintedEffectMask
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
+import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
+import com.greenezone.gzphotoeditor.editor.ProSelection
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionKind
+import com.greenezone.gzphotoeditor.editor.ProToolMath
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
@@ -1067,6 +1071,14 @@ class AndroidProPassThroughGroupGestureTest {
         assertNull(ProStore.decode(foreign.toString()))
         assertNull(ProStore.decode(JSONObject(baselineWire).put("version", 95).toString()))
         assertEquals(baselineWire, ProStore.encode(baseline))
+        val linkedRectangle = ProToolMath.applySelection(
+            ProSelection(ProSelectionKind.RECTANGLE, width = .5f, height = .5f), photo, 1f)
+        val compound = reordered.document.copy(layers = listOf(sibling,
+            photo.copy(mask = linkedRectangle, advancedPrecision = ProPrecisionTransform(perspectiveX = .125))))
+        val compoundWire = ProStore.encode(compound)
+        assertEquals(95, JSONObject(compoundWire).getInt("version"))
+        assertEquals(compound, ProStore.decode(compoundWire))
+        assertNull(ProStore.decode(JSONObject(compoundWire).put("version", 94).toString()))
 
         option("Save project")
         waitText("Editable Pro project saved")

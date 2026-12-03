@@ -46,6 +46,39 @@ class RegularOutputProofTest {
         }
     }
 
+    @Test fun workingRangeUsesTheActiveDevelopmentSpaceAndMarksOnlyCoveredExcursions() {
+        val srgb = PrecisionTiff16.ColorSpace.SRGB
+        val p3 = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        val input = RegularWorkingProfile.DISPLAY_P3
+        val fixed = RegularProfileEdits(convertedTo = input)
+        val proof = RegularOutputProof(srgb, workingRange = true)
+        assertEquals(srgb, proof.sampleSpace(RegularProfileEdits(), input, srgb))
+        assertEquals(p3, proof.sampleSpace(RegularProfileEdits(), input, p3))
+        assertEquals(p3, proof.sampleSpace(fixed, input, srgb))
+        assertEquals(srgb, proof.copy(workingRange = false).sampleSpace(fixed, input, p3))
+
+        val samples = floatArrayOf(
+            1f, 0f, 0f, 1f,
+            1.5f, .3f, -.02f, .125f,
+            1.5f, .3f, -.02f, 0f,
+            -.025f, .2f, .3f, .75f,
+            1.0000001f, 0f, 0f, .4f
+        )
+        val expected = mapOf(
+            RegularProofWarningRange.BOTH to listOf(1, 3),
+            RegularProofWarningRange.ABOVE_WHITE to listOf(1),
+            RegularProofWarningRange.BELOW_BLACK to listOf(1, 3)
+        )
+        for ((range, markers) in expected) {
+            val row = samples.copyOf()
+            val checker = RegularProofRow(proof.copy(warningRange = range), 1.0, 5, hasAlpha = true,
+                displaySpace = p3, sampleSpace = p3)
+            checker.prepare(row) {}
+            assertEquals(markers, (0..4).filter(checker::isMarked))
+            assertArrayEquals(samples, row, 0f)
+        }
+    }
+
     @Test fun displayP3TargetChecksBeforeScreenConversionAndUpdatesEveryRow() {
         val proof = RegularProofRow(RegularOutputProof(PrecisionTiff16.ColorSpace.DISPLAY_P3, true), 1.0, 2, true)
         val red = floatArrayOf(1f, 0f, 0f, .55f, 1.0004f, .2f, .4f, .5f)
