@@ -418,7 +418,9 @@ private data class ProHierarchySelection(
     val original: ProDocument,
     val editable: ProDocument,
     val targets: Set<ProHierarchyTarget> = emptySet()
-)
+) {
+    val visibilityActionOwner = Any()
+}
 
 private data class ProArrangementRequest(
     val selection: ProHierarchySelection, val history: ProHistory, val workId: Long,
@@ -2641,8 +2643,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun setSelectedVisibility(selection: ProHierarchySelection, visible: Boolean) {
-        if (!ownsDocumentDeck() || showArrangement || grouping !== selection ||
-            selection.original !== latestDocument) return
+        if (!ownsDocumentDeck() || section != ProSection.LAYERS || showArrangement ||
+            grouping !== selection || selection.original !== latestDocument ||
+            showFile || showHelp || showProjects || showSave || showExport ||
+            showExportRecovery || confirmDelete || pendingSavedDelete != null || pendingReplace != null) return
         val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
         val edited = selection.editable.withSelectedVisibility(ids, visible) ?: return
         if (edited == selection.editable) return
@@ -7512,6 +7516,7 @@ internal fun ProWorkspaceScreenContent(
                                         document = selection?.editable ?: document,
                                         selected = selectedTarget,
                                         groupingSelection = selection?.targets,
+                                        visibilityActionOwner = selection?.visibilityActionOwner,
                                         enabled = available,
                                         onSelect = ::selectHierarchy,
                                         onStartGrouping = ::startGrouping,

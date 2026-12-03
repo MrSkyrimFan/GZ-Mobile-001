@@ -524,13 +524,23 @@ class AndroidProHierarchyGestureTest {
         val showTag = "pro-selected-layers-show"
         val retiredHide = requireNotNull(rule.onNodeWithTag(hideTag).performScrollTo().assertIsEnabled()
             .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-        tapTag("pro-group-${isolated.id}")
-        tapTag("pro-group-${isolated.id}")
-        rule.runOnIdle { retiredHide() }
-        val afterStaleHide = snapshot(work)
-        assertEquals(beforeBulk.document, afterStaleHide.document)
-        assertEquals(beforeBulk.session.history, afterStaleHide.session.history)
-        assertEquals(beforeBulk.session.contentRevision, afterStaleHide.session.contentRevision)
+        tapTag("pro-layer-5")
+        fun assertRetainedHideIgnored(action: () -> Boolean) {
+            rule.runOnIdle { action() }
+            val current = snapshot(work)
+            assertEquals(beforeBulk.document, current.document)
+            assertEquals(beforeBulk.session.history, current.session.history)
+            assertEquals(beforeBulk.session.contentRevision, current.session.contentRevision)
+        }
+        assertRetainedHideIgnored(retiredHide)
+        tapTag("pro-layer-5")
+        val obscuredHide = requireNotNull(rule.onNodeWithTag(hideTag).performScrollTo().assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        option("Export image…")
+        val cancelExport = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+        cancelExport.assertIsDisplayed()
+        assertRetainedHideIgnored(obscuredHide)
+        cancelExport.performTouchInput { click(center) }
 
         tapTag(hideTag)
         rule.waitUntil(15_000) { work.document.value == bothHidden.document }
