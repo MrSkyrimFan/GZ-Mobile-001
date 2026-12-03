@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import com.greenezone.gzphotoeditor.editor.GifTimedOverlayKind
 import java.math.BigDecimal
 import java.util.UUID
+import kotlin.math.abs
 
 private data class GifCaptionKeyDraft(
     val id: String,
@@ -84,6 +86,7 @@ internal fun GifTimedCaptionDeck(
 ) {
     var draft by remember(ownerId, track, duration) { mutableStateOf<GifCaptionDraft?>(null) }
     var selection by remember(ownerId) { mutableStateOf<GifCaptionSelection?>(null) }
+    val latestPlayhead by rememberUpdatedState(playhead)
     val mount = remember(ownerId, track, duration, enabled, draft != null) { GifCaptionDeckMount() }
     DisposableEffect(mount) {
         mount.active = true
@@ -228,9 +231,14 @@ internal fun GifTimedCaptionDeck(
             colorBarSize = size.getOrThrow())
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
-    val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
+    val appearanceKeys = keys.getOrNull()?.items.orEmpty()
+    val keyOffsets = appearanceKeys.map { it.offset }
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
+    val canAddKey = enabled && keys.isSuccess && current.keys.size < GifCaptionAppearanceKeys.LIMIT
+    val frameKey = if (start == null) null else playhead?.start?.minus(start)?.takeIf { offset ->
+        offset in 2..(length - 2) && keyOffsets.all { it <= length - 2 && abs(it - offset) >= 2 }
+    }
     val previous = items.firstOrNull { it.id == current.id }
     val removing = previous != null
     val overlappingText = if (!isBar && start != null && end != null) items.filter { item ->
@@ -361,14 +369,23 @@ internal fun GifTimedCaptionDeck(
                         else "Set unique key times at least 0.02 seconds apart and inside the caption.",
                         color = MaterialTheme.colorScheme.error)
                 }
-                TextButton(enabled = enabled && keys.isSuccess && newKey != null &&
-                    current.keys.size < GifCaptionAppearanceKeys.LIMIT, onClick = {
+                TextButton(enabled = canAddKey && newKey != null, onClick = {
                     if (isActive() && draft === current) newKey?.let { offset ->
                         draft = current.copy(keys = current.keys + GifCaptionKeyDraft(UUID.randomUUID().toString(),
                             seconds(offset), current.placement))
                     }
                 }, modifier = Modifier.testTag("gif-add-caption-appearance-key")) {
                     Text("Add appearance key")
+                }
+                TextButton(enabled = canAddKey && frameKey != null, onClick = {
+                    if (isActive() && draft === current && latestPlayhead == playhead) frameKey?.let { offset ->
+                        val held = appearanceKeys.lastOrNull { it.offset < offset }
+                        val key = GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(offset),
+                            held?.placement ?: current.placement, held?.tone ?: GifCaptionTone.WHITE)
+                        draft = current.copy(keys = (current.keys + key).sortedBy { parseSeconds(it.time) })
+                    }
+                }, modifier = Modifier.testTag("gif-add-caption-key-at-frame")) {
+                    Text("Add key at frame")
                 }
                 if (stackOrder == null && cue != null && next == null) {
                     Text(if (isBar) "Color bars must have separate time ranges."

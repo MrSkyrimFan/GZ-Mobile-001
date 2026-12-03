@@ -488,18 +488,36 @@ class AndroidGifWorkspacePlaybackTest {
             val captionTab = hasText("Caption") and isEnabled() and hasClickAction()
             rule.waitUntil(15_000) { rule.onAllNodes(captionTab).fetchSemanticsNodes().isNotEmpty() }
             rule.onNode(captionTab).performScrollTo().performClick()
+            val previewCaption = hasText("Preview", substring = false) and
+                hasAnyAncestor(hasTestTag("gif-overlay-row-${caption.id}")) and hasClickAction()
+            rule.onNode(previewCaption).performScrollTo().assertIsEnabled().performClick()
+            waitFrame(2)
             rule.onNodeWithTag("gif-add-timed-color-bar").performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
             rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
             rule.onNodeWithText("Top", substring = false).performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
-            rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.20")
-            rule.onNodeWithTag("gif-key-tone-0-CYAN").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.10")
+            rule.onNodeWithTag("gif-key-tone-0-GOLD").performScrollTo().assertIsEnabled().performClick()
+            val addAtFrame = hasTestTag("gif-add-caption-key-at-frame") and isEnabled()
+            rule.waitUntil(15_000) { rule.onAllNodes(addAtFrame).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(addAtFrame).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            val timedKey = rule.onNodeWithTag("gif-appearance-key-time-1").performScrollTo().fetchSemanticsNode()
+            assertEquals("0.2", timedKey.config[SemanticsProperties.EditableText].text)
+            rule.onNodeWithTag("gif-key-tone-1-GOLD").performScrollTo().assertIsSelected()
+            rule.onNodeWithTag("gif-add-caption-key-at-frame").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithTag("gif-key-tone-1-CYAN").performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithText("Apply color bar").assertIsEnabled().performClick()
             val authored = rule.runOnIdle { latest }
             val track = requireNotNull(authored.timedCaptions)
             assertTrue(track.hasOverlap)
             assertEquals(caption, track.items.single { it.kind == GifTimedOverlayKind.TEXT })
+            val bar = track.items.single { it.kind == GifTimedOverlayKind.COLOR_BAR }
+            assertEquals(listOf(
+                GifCaptionAppearanceKey(10L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD),
+                GifCaptionAppearanceKey(20L, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+            ), requireNotNull(bar.appearanceKeys).items)
             assertTrue(GifStore.save(context, name, authored))
             assertEquals(authored, requireNotNull(GifStore.loadNamed(context, name)).content)
             val wire = org.json.JSONObject(GifStore.encode(authored))
@@ -518,6 +536,7 @@ class AndroidGifWorkspacePlaybackTest {
             val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
             val clip = requireNotNull(VideoGifSource.document(context, destination).video)
             assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(clip))
+            assertEquals(GifMath.dimensions(original), movie.width() to movie.height())
             assertEquals(600, movie.duration())
             val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
             try {
@@ -539,6 +558,8 @@ class AndroidGifWorkspacePlaybackTest {
 
                 assertTrue(Color.red(sample(50).first) >= 231)
                 assertTrue(Color.blue(sample(150).first) >= 231)
+                val gold = sample(250).first
+                assertTrue(Color.red(gold) >= 231 && Color.green(gold) in 170..232 && Color.blue(gold) in 65..150)
                 val overlap = sample(350)
                 assertTrue("Bar must remain visible next to the text", cyan(overlap.first))
                 assertTrue("White caption must render above the cyan bar", overlap.second > 0)
