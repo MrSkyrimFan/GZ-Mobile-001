@@ -268,7 +268,13 @@ private class ProEffectMaskBaseEdit(
     val mask: ProPaintedEffectMask,
     val range: ProEffectMaskRange
 ) {
-    val pose = range.fixedAttachment?.mask ?: ProMaskArtboardPose.photo(owner.layer)
+    val pose = range.fixedAttachment?.resolve(owner.layer) ?: ProMaskArtboardPose.photo(owner.layer)
+    val linkedRange = range.linkKeepingPosition(owner.layer, owner.document.canvasAspectRatio)
+
+    fun fixedAt(next: ProMaskArtboardPose) = range.copy(
+        fixedAttachment = ProPaintedMaskAttachment(owner.document.canvasAspectRatio, next),
+        fixedBaseMirrored = if (range.fixedAttachment == null) owner.layer.edits.mirrored else range.fixedBaseMirrored
+    )
 }
 
 private const val FIXED_EFFECT_MASK_GEOMETRY_NOTICE =
@@ -292,8 +298,11 @@ private fun ProLayerTransformActions(
             Text("Advanced transform")
         }
     } else if (layer.hasFixedEffectMaskBase || layer.paintedMask?.attachment != null) {
-        Text(if (layer.hasFixedEffectMaskBase) "Link the filter mask base to its photo before using advanced transforms."
-            else "Reset mask placement in Mask to use advanced transforms.",
+        Text(when {
+            layer.hasLinkedEffectMaskBase -> "Use Reset and link to photo in the filter mask before using advanced transforms."
+            layer.hasFixedEffectMaskBase -> "Link the filter mask base to its photo before using advanced transforms."
+            else -> "Reset mask placement in Mask to use advanced transforms."
+        },
             color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
     }
 }
@@ -336,7 +345,7 @@ private fun visibleProEffectMaskBaseEdit(
 private fun ProEffectMaskBasePositionDialog(
     edit: ProEffectMaskBaseEdit?,
     interaction: ProEffectMaskInteraction,
-    onApply: (ProEffectMaskBaseEdit, ProMaskArtboardPose?) -> Unit
+    onApply: (ProEffectMaskBaseEdit, ProEffectMaskRange) -> Unit
 ) {
     if (edit == null) return
     ProFixedMaskPositionDialog(
@@ -344,13 +353,17 @@ private fun ProEffectMaskBasePositionDialog(
         pose = edit.pose,
         enabled = true,
         onDismiss = { if (interaction.baseEdit.value === edit) interaction.baseEdit.value = null },
-        onApply = { onApply(edit, it) },
+        onApply = { onApply(edit, edit.fixedAt(it)) },
         title = "Position filter mask base",
         allowRotation = true,
         tagPrefix = "pro-effect-mask-base-position",
-        allowUnchanged = edit.range.fixedAttachment == null,
+        allowUnchanged = edit.range.fixedAttachment?.linked != false,
         onReset = if (edit.range.fixedAttachment != null) {
-            { onApply(edit, null) }
+            { onApply(edit, edit.range.copy(fixedAttachment = null, fixedBaseMirrored = false)) }
+        } else null,
+        onLinkKeepingPosition = edit.linkedRange?.let { linked -> { onApply(edit, linked) } },
+        positionUnavailable = if (edit.pose.scale !in .1f..2f) {
+            "To fix this base independently, scale the photo until the base is between 10% and 200%."
         } else null
     )
 }
@@ -1431,7 +1444,9 @@ internal fun ProWorkspaceScreenContent(
 
     fun canChangeFixedEffectMaskGeometry(layer: ProLayer, canvasAspect: Float): Boolean {
         if (layer.fixedEffectMaskBasesFit(canvasAspect)) return true
-        notice = FIXED_EFFECT_MASK_GEOMETRY_NOTICE
+        notice = if (layer.hasLinkedEffectMaskBase) {
+            "Use Reset and link to photo in the filter mask before changing this geometry."
+        } else FIXED_EFFECT_MASK_GEOMETRY_NOTICE
         return false
     }
 
@@ -3392,18 +3407,18 @@ internal fun ProWorkspaceScreenContent(
         effectMaskBaseEdit = ProEffectMaskBaseEdit(editor, owner, effect, mask, range)
     }
 
-    fun finishEffectMaskBasePosition(edit: ProEffectMaskBaseEdit, pose: ProMaskArtboardPose?) {
+    fun finishEffectMaskBasePosition(edit: ProEffectMaskBaseEdit, range: ProEffectMaskRange) {
         if (!ownsEffectMaskBaseEdit(edit)) return
         val layer = edit.owner.layer
-        val attachment = pose?.let { ProPaintedMaskAttachment(edit.owner.document.canvasAspectRatio, it) }
-        val range = edit.range.copy(fixedAttachment = attachment, fixedBaseMirrored = attachment != null &&
-            if (edit.range.fixedAttachment == null) layer.edits.mirrored else edit.range.fixedBaseMirrored)
         val effect = edit.effect.copy(paintedMask = edit.mask.copy(refinedRange = range))
         val stack = layer.effectStack?.replace(effect) ?: return
         effectMaskBaseEdit = null
         if (range != edit.range && commit(withEditedLayer(edit.owner, layer.copy(effectStack = stack)))) {
-            notice = if (attachment == null) "Filter mask base linked to the photo."
-            else "Filter mask base fixed on the artboard."
+            notice = when (range.fixedAttachment?.linked) {
+                true -> "Filter mask base linked without moving."
+                false -> "Filter mask base fixed on the artboard."
+                null -> "Filter mask base linked to the photo."
+            }
         }
     }
 
@@ -7984,7 +7999,7 @@ internal fun ProWorkspaceScreenContent(
                                         val positionTarget = ProGroupEdit(document, activeGroup.id, saveTarget.workId, contentRevision)
                                         val ownsControls = {
                                             mounted.value && foreground && groupMaskInForeground() &&
-                                                latestDocument.layerTree?.node(activeGroup.id) === activeGroup
+                                                activeGroupId == activeGroup.id && latestDocument.layerTree?.node(activeGroup.id) === activeGroup
                                         }
                                         val ownsBasePosition = remember(sliderControl, activeGroup.id, ownerId) {
                                             {

@@ -45,7 +45,7 @@ internal object ProPaintedMaskRaster {
         val projection = ProRaster.maskPreviewProjection(layer, width, height)
         val fixedGrid = mask.refinedRange?.fixedAttachment?.let {
             val artboard = ProPixelSize(width, height)
-            ProEffectMaskBaseGrid(artboard, artboard, ProRect(0f, 0f, width.toFloat(), height.toFloat()), layer.aspect)
+            ProEffectMaskBaseGrid(artboard, artboard, ProRect(0f, 0f, width.toFloat(), height.toFloat()), layer)
         }
         val sampler = ProEffectMaskCoverageSampler(mask, checkActive, fixedGrid)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

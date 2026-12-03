@@ -1267,6 +1267,12 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(gray(64), baseTurnPixel(24, 48))
             assertEquals(gray(223), baseTurnPixel(48, 24))
             assertEquals(gray(64), baseTurnPixel(13, 32))
+            verifyFilterLinkKeepingPosition(work, owned, baseTurnPixels,
+                openMask = {
+                    openStack()
+                    openSelectedFilter()
+                },
+                openPosition = { openBasePosition(setX = false) }, openNamed = ::openNamed)
             assertArrayEquals(original, bytes(work.photo))
         }
 
@@ -1453,6 +1459,117 @@ class AndroidProPaintedEffectMaskGestureTest {
             in 48..55 -> Color.argb(128, 200, 0, 0)
             else -> Color.TRANSPARENT
         }
+    }
+
+    private fun verifyFilterLinkKeepingPosition(
+        work: Work, owned: MutableList<Uri>, fixedPixels: IntArray,
+        openMask: () -> Unit, openPosition: () -> Unit, openNamed: (ProDocument) -> Unit
+    ) {
+        val position = "pro-effect-mask-base-position"
+        val keep = rule.onNodeWithTag("$position-keep-position")
+        openMask()
+        val before = snapshot(work)
+        val filter = before.effects.first()
+        val mask = requireNotNull(filter.paintedMask)
+        val range = requireNotNull(mask.refinedRange)
+        val fixed = requireNotNull(range.fixedAttachment)
+        val photoPose = ProMaskArtboardPose(.5f, .5f, 1f, 0f)
+        assertEquals(ProMaskArtboardPose(.625f, .5f, 1f, 90f), fixed.mask)
+        assertEquals(photoPose, ProMaskArtboardPose.photo(before.layer))
+        val aligned = range.copy(fixedAttachment = fixed.copy(mask = photoPose))
+        assertEquals(aligned.copy(fixedAttachment = null), aligned.linkKeepingPosition(before.layer, 1f))
+        assertNull(range.copy(fixedBaseMirrored = true).linkKeepingPosition(before.layer, 1f))
+        assertNull(range.linkKeepingPosition(before.layer.copy(edits = before.layer.edits.copy(mirrored = true)), 1f))
+
+        openPosition()
+        val staleKeep = requireNotNull(keep.performScrollTo().assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val changeAngle = requireNotNull(rule.onNodeWithTag("$position-rotation")
+            .fetchSemanticsNode().config[SemanticsActions.SetText].action)
+        rule.runOnIdle {
+            assertTrue(changeAngle(AnnotatedString("45")))
+            staleKeep()
+            assertEquals(before.document, work.document.value)
+        }
+        keep.assertIsNotEnabled()
+        rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().performTouchInput { click(center) }
+        assertEquals(before, snapshot(work))
+        openPosition()
+        rule.runOnIdle { staleKeep() }
+        assertEquals(before, snapshot(work))
+        keep.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        waitText("Filter mask base linked without moving.")
+
+        val stack = requireNotNull(before.layer.effectStack)
+        val linkedMask = mask.copy(refinedRange = range.copy(fixedAttachment = fixed.copy(linkedPhoto = photoPose)))
+        val linkedLayer = before.layer.copy(effectStack = requireNotNull(stack.replace(filter.copy(paintedMask = linkedMask))))
+        val linked = before.document.copy(layers = listOf(linkedLayer))
+        val after = snapshot(work)
+        assertCheckpoint(before, after)
+        assertEquals(linked, after.document)
+        val wire = ProStore.encode(linked)
+        assertEquals(103, JSONObject(wire).getInt("version"))
+        assertEquals(linked, ProStore.decode(wire))
+        for (version in 97..102) assertNull(ProStore.decode(JSONObject(wire).put("version", version).toString()))
+        assertNull(ProStore.decode(JSONObject(ProStore.encode(before.document)).put("version", 103).toString()))
+        val invalidMirror = JSONObject(wire)
+        invalidMirror.getJSONArray("layers").getJSONObject(0).getJSONObject("effectStack")
+            .getJSONArray("instances").getJSONObject(0).getJSONObject("filterMask").put("fixedRangeMirrored", true)
+        assertNull(ProStore.decode(invalidMirror.toString()))
+        val mirroredLayer = linkedLayer.copy(edits = linkedLayer.edits.copy(mirrored = true))
+        assertFalse(ProMath.valid(linked.copy(layers = listOf(mirroredLayer))))
+        val bypassed = filter.copy(paintedMask = linkedMask.copy(enabled = false))
+        val mixedLayer = linkedLayer.copy(paintedMask = requireNotNull(linkedLayer.paintedMask).copy(density = 91),
+            effectStack = requireNotNull(stack.replace(bypassed)))
+        val mixed = linked.copy(layers = listOf(mixedLayer))
+        val mixedWire = ProStore.encode(mixed)
+        assertEquals(103, JSONObject(mixedWire).getInt("version"))
+        assertEquals(mixed, ProStore.decode(mixedWire))
+
+        assertArrayEquals(fixedPixels, exportPng(work, owned, chooseFormat = false))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == linked }
+        rule.openProTool("Transform")
+        rule.onNodeWithTag("pro-transform-filter-photo-flip-x").assertDoesNotExist()
+        tapText("X", scroll = true)
+        val beforeMove = snapshot(work)
+        rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.75f)) }
+        val moved = linked.copy(layers = listOf(linkedLayer.copy(x = .75f)))
+        rule.waitUntil(15_000) { work.document.value == moved }
+        assertCheckpoint(beforeMove, snapshot(work))
+        option("Save project")
+        rule.waitUntil(15_000) {
+            val saved = ProStore.loadNamed(work.context, work.name)
+            saved != null && saved.content.document == moved && work.session.value.saveTarget.savedRef == saved.project
+        }
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(moved)
+        openMask()
+        tag("pro-effect-mask-view-mask_only")
+        fun coverage(x: Int, y: Int) = canvasPixel((x + .5f) / EDGE, (y + .5f) / EDGE)
+        rule.waitUntil(15_000) {
+            coverage(20, 24) == Color.BLACK && coverage(34, 24) == Color.WHITE && coverage(29, 32) == Color.BLACK
+        }
+        val movedPixels = exportPng(work, owned, chooseFormat = true)
+        fun gray(level: Int) = Color.rgb(level, level, level)
+        // Photo moved 16 px. The rotated base now starts at x=24, and the source dab moved to x=29.
+        assertEquals(gray(191), fixedPixels[24 * EDGE + 20])
+        assertEquals(gray(64), movedPixels[24 * EDGE + 20])
+        assertEquals(gray(191), movedPixels[24 * EDGE + 34])
+        assertEquals(gray(64), movedPixels[32 * EDGE + 29])
+        assertEquals(gray(223), movedPixels[24 * EDGE + 48])
+        rule.openProTool("Transform")
+        tapText("Center on canvas", scroll = true)
+        rule.waitUntil(15_000) { work.document.value == linked }
+        assertArrayEquals(fixedPixels, exportPng(work, owned, chooseFormat = false))
     }
 
     private fun brightnessSource(): IntArray = IntArray(EDGE * EDGE) { index ->

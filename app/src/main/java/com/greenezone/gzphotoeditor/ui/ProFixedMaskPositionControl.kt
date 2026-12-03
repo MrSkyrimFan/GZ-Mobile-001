@@ -57,7 +57,9 @@ internal fun ProFixedMaskPositionDialog(
     tagPrefix: String = "pro-mask-position",
     allowRotation: Boolean = false,
     allowUnchanged: Boolean = false,
-    onReset: (() -> Unit)? = null
+    onReset: (() -> Unit)? = null,
+    onLinkKeepingPosition: (() -> Unit)? = null,
+    positionUnavailable: String? = null
 ) {
     val originalX = (pose.x * 100f).toString().removeSuffix(".0")
     val originalY = (pose.y * 100f).toString().removeSuffix(".0")
@@ -73,7 +75,9 @@ internal fun ProFixedMaskPositionDialog(
     val next = if (x != null && y != null && rotation != null) {
         pose.copy(x = x, y = y, rotationDegrees = rotation).takeIf { it.isSerializable() }
     } else null
-    val canApply = enabled && next != null && (allowUnchanged || next != pose)
+    val canPosition = enabled && positionUnavailable == null
+    val canApply = canPosition && next != null && (allowUnchanged || next != pose)
+    val canKeepPosition = enabled && next == pose
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -81,7 +85,7 @@ internal fun ProFixedMaskPositionDialog(
             val fields = if (allowRotation) Modifier.heightIn(max = 300.dp).verticalScroll(rememberScrollState())
                 else Modifier
             Column(fields, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Set the mask center relative to the artboard. The left and top edges are 0%.")
+                Text(positionUnavailable ?: "Set the mask center relative to the artboard. The left and top edges are 0%.")
                 OutlinedTextField(
                     value = xText,
                     onValueChange = {
@@ -94,7 +98,7 @@ internal fun ProFixedMaskPositionDialog(
                     modifier = Modifier.testTag("$tagPrefix-x"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = xText.isNotEmpty() && (x == null || !pose.copy(x = x).isSerializable()),
-                    enabled = enabled,
+                    enabled = canPosition,
                     singleLine = true
                 )
                 OutlinedTextField(
@@ -109,7 +113,7 @@ internal fun ProFixedMaskPositionDialog(
                     modifier = Modifier.testTag("$tagPrefix-y"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = yText.isNotEmpty() && (y == null || !pose.copy(y = y).isSerializable()),
-                    enabled = enabled,
+                    enabled = canPosition,
                     singleLine = true
                 )
                 if (allowRotation) {
@@ -126,9 +130,16 @@ internal fun ProFixedMaskPositionDialog(
                         modifier = Modifier.testTag("$tagPrefix-rotation"),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = rotationText.isNotEmpty() && (rotation == null || rotation !in -180f..180f),
-                        enabled = enabled,
+                        enabled = canPosition,
                         singleLine = true
                     )
+                }
+                if (onLinkKeepingPosition != null) {
+                    TextButton(enabled = canKeepPosition, onClick = {
+                        if (canKeepPosition && displayedInputRevision == inputRevision) onLinkKeepingPosition()
+                    }, modifier = Modifier.testTag("$tagPrefix-keep-position")) {
+                        Text("Link and keep position")
+                    }
                 }
                 if (onReset != null) {
                     TextButton(enabled = enabled, onClick = onReset, modifier = Modifier.testTag("$tagPrefix-link")) {

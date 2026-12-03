@@ -36,6 +36,13 @@ Evidence-driven profiling, comparative measurements and repair/validation iterat
 
 Escalate only a genuine owner-only product/scope decision, missing essential access/input without an authorized alternative, a higher-priority restriction, or a material limitation that cannot responsibly be resolved within agreed scope. Identify the exact blocked action and continue independent authorized work. Formal workspace locks and public publication remain owner decisions. Continue across internal batches and report one consolidated integrated pre-Video package or a precise unavoidable blocker. Do not stop for a relay after a passing slice or ordinary failure. Continue the next unblocked authorized ledger work; preserve accurate checkpoints if execution limits require them.
 
+## Batching and Codex usage
+
+- Keep one list of confirmed issues and their evidence. Group related application and fixture changes, review their affected paths together, and use one targeted run on the combined revision. Add new findings to that list as they appear. Preserve all required candidate and exact-merge gates.
+- Work directly by default. Use at most one active subagent for a bounded independent task that replaces work or addresses a specific material risk. Close it when it finishes. Reuse the evidence and verify the decisive claim before repeating any part of the work.
+- Read only the relevant paths and receipts. Reuse evidence already verified for the same revision. While CI runs, check at meaningful milestones. When no completion notification is available, check every three to five minutes by default. Start another run for a material change, a diagnosed infrastructure failure, or a required verification gate.
+- Report meaningful changes with evidence. Flag a repeated search, review, or test before spending more usage and give the concrete reason it is needed.
+
 ## Engineering behavior
 
 - Select the first unblocked ledger slice. State the user-visible result, exact baseline, owned files, failing reproduction, observable exits and next decisive check. One owner per shared file; delegate independent research/tests/review without concurrent conflicting writes.
