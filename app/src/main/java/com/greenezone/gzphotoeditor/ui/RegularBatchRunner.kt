@@ -272,20 +272,30 @@ internal class RegularBatchRunner(
     }
 
     suspend fun retryUncertain(jobId: UUID, outputId: UUID, attemptId: UUID, tree: Uri): State = serialized {
+        if (activeId() != jobId) throw IOException("This batch is no longer active.")
         val store = store(jobId)
-        val job = requireNotNull(read(store).job)
-        val output = requireNotNull(job.output(outputId))
+        val opened = read(store)
+        val job = opened.job?.takeIf { it.status == JobStatus.ACTIVE }
+            ?: throw IOException("This batch is no longer active.")
+        val output = job.output(outputId) ?: throw IOException("The selected uncertain output changed.")
         val uncertain = output.currentAttempt?.takeIf { output.phase == Phase.UNCERTAIN && it.id == attemptId }
             ?: throw IOException("The selected uncertain output changed.")
-        if (uncertain.destination.scopeUri == tree.toString()) throw IOException("Choose a different folder for this retry.")
-        documents.persistScope(tree)
+        val scopeUri = tree.toString()
+        if (uncertain.destination.scopeUri == scopeUri) throw IOException("Choose a different folder for this retry.")
         val files = stages(jobId)
         if (output.attempts.size >= RegularBatchExport.MAX_ATTEMPTS_PER_OUTPUT) {
             throw IOException("This output has reached its recorded attempt limit.")
         }
         if (files.unconfirmedReservation(output)) throw IOException("Destination setup remains unconfirmed for this output.")
+
+        val authorization = store.withCurrentSnapshot(requireNotNull(opened.identity)) {
+            documents.persistScope(tree)
+        }
+        if (authorization is RegularBatchExportStore.Result.Failed) {
+            throw IOException("The batch changed before this retry folder could be authorized.")
+        }
         val source = job.items.single { item -> item.outputs.any { it.plan.id == outputId } }.source
-        publish(store, files, source, output, output.plan.copy(scopeUri = tree.toString()), attemptId)
+        publish(store, files, source, output, output.plan.copy(scopeUri = scopeUri), attemptId)
         state(requireNotNull(read(store).job))
     }
 

@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -92,12 +93,12 @@ private enum class BatchFormatChoice(
 private class BatchSizeDialog(val format: BatchFormatChoice)
 
 private sealed interface BatchFolderRequest {
-    data class New(
+    class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
         val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean, val displayP3Png: Boolean,
         val nativePng16: Boolean, val nativeTiff16Profile: PrecisionTiff16.ColorSpace?
     ) : BatchFolderRequest
-    data class Fresh(val jobId: UUID, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
+    class Fresh(val displayed: RegularBatchRunner.State, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
 
 internal val LocalRegularBatchRunnerFactory = staticCompositionLocalOf<(Context) -> RegularBatchRunner> {
@@ -151,10 +152,10 @@ internal fun RegularBatchCatalogPanel(
     var canceling by remember { mutableStateOf(false) }
     var newPlan by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
-    var folder by remember { mutableStateOf<BatchFolderRequest?>(null) }
     val mountedView = remember(catalog, selectedCollectionId, selectedItemId, catalogStore, filters, runner) {
         mutableStateOf(false)
     }
+    var folder by remember(mountedView) { mutableStateOf<BatchFolderRequest?>(null) }
     DisposableEffect(mountedView) {
         mountedView.value = true
         onDispose { mountedView.value = false }
@@ -179,7 +180,7 @@ internal fun RegularBatchCatalogPanel(
     }
 
     fun launchWork(block: suspend () -> RegularBatchRunner.State) {
-        if (running || canceling || loading) return
+        if (!mountedView.value || isBusy()) return
         running = true
         status = null
         work = scope.launch {
@@ -204,7 +205,7 @@ internal fun RegularBatchCatalogPanel(
     }
 
     fun cancelBatch(jobId: UUID) {
-        if (canceling) return
+        if (!mountedView.value || canceling || folder != null) return
         canceling = true
         scope.launch {
             try {
@@ -222,25 +223,49 @@ internal fun RegularBatchCatalogPanel(
         }
     }
 
-    val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val request = folder
-        folder = null
-        if (uri != null && request != null) launchWork {
-            when (request) {
-                is BatchFolderRequest.New -> {
-                    val started = runner.startWithSettings(
-                        catalogStore, request.items, uri, request.settings, request.numberedNames,
-                        embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png,
-                        nativePng16 = request.nativePng16, nativeTiff16Profile = request.nativeTiff16Profile
-                    )
-                    report(started)
-                    embedCatalogCredit = false
-                    displayP3Png = false
-                    newPlan = false
-                    runner.run(started.job.jobId, ::reportProgress)
+    folder?.let { request ->
+        key(request) {
+            val chooseFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) result@{ uri ->
+                if (!mountedView.value || folder !== request) return@result
+                folder = null
+                if (uri == null) return@result
+                if (request is BatchFolderRequest.Fresh && (current !== request.displayed || newPlan)) {
+                    status = "This output changed. Choose its retry folder again."
+                    return@result
                 }
-                is BatchFolderRequest.Fresh ->
-                    runner.retryUncertain(request.jobId, request.outputId, request.attemptId, uri)
+                launchWork {
+                    when (request) {
+                        is BatchFolderRequest.New -> {
+                            val started = runner.startWithSettings(
+                                catalogStore, request.items, uri, request.settings, request.numberedNames,
+                                embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png,
+                                nativePng16 = request.nativePng16, nativeTiff16Profile = request.nativeTiff16Profile
+                            )
+                            report(started)
+                            embedCatalogCredit = false
+                            displayP3Png = false
+                            newPlan = false
+                            runner.run(started.job.jobId, ::reportProgress)
+                        }
+                        is BatchFolderRequest.Fresh ->
+                            runner.retryUncertain(request.displayed.job.jobId, request.outputId, request.attemptId, uri)
+                    }
+                }
+            }
+            LaunchedEffect(request) {
+                if (!mountedView.value || folder !== request) return@LaunchedEffect
+                val unavailable = try {
+                    chooseFolder.launch(null)
+                    false
+                } catch (_: ActivityNotFoundException) {
+                    true
+                } catch (_: IllegalStateException) {
+                    true
+                }
+                if (unavailable && folder === request) {
+                    folder = null
+                    status = "The folder picker is unavailable."
+                }
             }
         }
     }
@@ -462,7 +487,6 @@ internal fun RegularBatchCatalogPanel(
                                     (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
                                 displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile
                             )
-                            chooseFolder.launch(null)
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
                     ) { Text("Choose output folder…") }
@@ -583,10 +607,17 @@ internal fun RegularBatchCatalogPanel(
                                     launchWork { runner.reconcile(job.jobId, output.plan.id) }
                                 }) { Text("Verify existing output") }
                                 if (!creationUnresolved && job.status == JobStatus.ACTIVE) {
-                                    TextButton(onClick = {
-                                        folder = BatchFolderRequest.Fresh(job.jobId, output.plan.id, attempt.id)
-                                        chooseFolder.launch(null)
-                                    }) { Text("Retry in a different folder…") }
+                                    key(job.jobId, output.plan.id, attempt.id) {
+                                        var mountedRetry by remember { mutableStateOf(true) }
+                                        DisposableEffect(Unit) { onDispose { mountedRetry = false } }
+                                        TextButton(onClick = retry@{
+                                            if (!mountedRetry || !mountedView.value || isBusy() || newPlan ||
+                                                current !== displayed) return@retry
+                                            folder = BatchFolderRequest.Fresh(displayed, output.plan.id, attempt.id)
+                                        }, modifier = Modifier.testTag("regular-batch-retry-destination-${output.plan.id}")) {
+                                            Text("Retry in a different folder…")
+                                        }
+                                    }
                                 }
                             }
                         }
