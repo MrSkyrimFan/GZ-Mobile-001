@@ -41,6 +41,12 @@ import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinementOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangeSettings
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProSavedSelectionChannel
+import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPhotoRange
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
@@ -930,8 +936,12 @@ class AndroidProHierarchyGestureTest {
         )))
         val group = ProLayerNode.Group(id(4), "Inspected group", listOf(ProLayerNode.Layer(id(2))),
             opacity = .5f, mask = mask)
+        val selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(0.0, 0.0, .625, 1.0))))
+        val channel = ProSavedSelectionChannel(id(5), "Left coverage", selection)
         val source = ProDocument(listOf(outsideLayer, insideLayer), background = ProBackground.TRANSPARENT,
-            canvasSize = size, layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(1)), group)))
+            canvasSize = size, layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(1)), group)),
+            savedSelections = ProSavedSelections(listOf(channel)))
         assertTrue(ProStore.save(work.context, work.name, source))
 
         fun openNamed() {
@@ -1027,6 +1037,39 @@ class AndroidProHierarchyGestureTest {
         tapTag("pro-group-mask-view-mask_only")
         rule.waitUntil(15_000) { sampleCanvas() == (gray(127) to Color.WHITE) }
         assertArrayEquals(output, exportPng(work, owned, chooseFormat = true))
+
+        tapTag("pro-group-mask-view-composite")
+        val chooser = "pro-group-mask-channels"
+        val row = "pro-group-mask-channel-${channel.id}"
+        val beforeSelection = snapshot(work)
+        tapTag(chooser)
+        val stale = requireNotNull(rule.onNodeWithTag(row).performScrollTo().fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action)
+        fun verifyRetiredChannelAction() {
+            rule.runOnIdle { stale() }
+            val current = snapshot(work)
+            assertEquals(beforeSelection.document, current.document)
+            assertEquals(beforeSelection.session.history, current.session.history)
+            assertEquals(beforeSelection.session.contentRevision, current.session.contentRevision)
+        }
+        tapTag(chooser)
+        rule.onNodeWithTag(row).assertDoesNotExist()
+        verifyRetiredChannelAction()
+        tapTag(chooser)
+        verifyRetiredChannelAction()
+        tapTag(row)
+        waitForGroup(work) { it.mask?.selection == selection }
+        val applied = snapshot(work)
+        assertCheckpoint(beforeSelection, applied)
+        assertEquals(mask.copy(selection = selection), applied.group.mask)
+        assertEquals(source.savedSelections, applied.document.savedSelections)
+        val clipped = exportPng(work, owned, chooseFormat = true)
+        assertEquals(128, Color.alpha(clipped[32 * 64 + 16]))
+        assertEquals(64, Color.alpha(clipped[32 * 64 + 48]))
+        assertEquals(255, Color.blue(clipped[32 * 64 + 48]))
+        rule.onNodeWithContentDescription("Undo", substring = false)
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == beforeSelection.document }
         assertArrayEquals(redBytes, bytes(work.red))
         assertArrayEquals(blueBytes, bytes(work.blue))
     }
