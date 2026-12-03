@@ -9,6 +9,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +69,15 @@ internal fun ProFixedMaskPositionDialog(
     val canApply = enabled && next != null && (allowUnchanged || next != pose)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = {
+            if (tagPrefix == "pro-effect-mask-base-position") {
+                DisposableEffect(owner) {
+                    ProEffectMaskPositionProbe.record { "dialog-title-mounted" }
+                    onDispose { ProEffectMaskPositionProbe.record { "dialog-title-disposed" } }
+                }
+            }
+            Text(title)
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Set the mask center relative to the artboard. The left and top edges are 0%.")

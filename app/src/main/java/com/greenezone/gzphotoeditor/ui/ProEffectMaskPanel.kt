@@ -40,6 +40,7 @@ internal fun ProEffectMaskRangeActions(
         onClick = onPosition,
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-base-position-open")
+            .probeEffectMaskPositionPointer()
     ) {
         Text(if (range.fixedAttachment == null) {
             "Position filter mask base…"

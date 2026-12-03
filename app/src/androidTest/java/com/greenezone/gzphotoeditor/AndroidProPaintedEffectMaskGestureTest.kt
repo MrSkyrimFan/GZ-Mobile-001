@@ -10,6 +10,9 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
+import android.view.MotionEvent
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -34,6 +37,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProEffectMaskPositionProbe
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -46,6 +50,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
@@ -932,22 +937,48 @@ class AndroidProPaintedEffectMaskGestureTest {
                 fixedAttachment = ProPaintedMaskAttachment(1f, ProMaskArtboardPose(.625f, .5f, 1f, 0f))
             ))
             fun openBasePosition(setX: Boolean = true, verifyReach: Boolean = false) {
-                val button = rule.onNodeWithTag("$position-open").performScrollTo()
-                    .assertIsDisplayed().assertIsEnabled()
-                if (verifyReach) {
-                    val node = button.fetchSemanticsNode()
-                    val bounds = node.boundsInRoot
-                    val origin = node.positionInRoot
-                    val size = node.size
-                    val deck = rule.onNodeWithTag("pro-active-deck").fetchSemanticsNode().boundsInRoot
-                    val full = abs(bounds.left - origin.x) <= 1f && abs(bounds.top - origin.y) <= 1f &&
-                        abs(bounds.width - size.width) <= 1f && abs(bounds.height - size.height) <= 1f &&
-                        bounds.left >= deck.left - 1f && bounds.top >= deck.top - 1f &&
-                        bounds.right <= deck.right + 1f && bounds.bottom <= deck.bottom + 1f
-                    assertTrue("Position button is clipped after scroll. button=$bounds deck=$deck", full)
+                val evidence = if (verifyReach) CopyOnWriteArrayList<String>() else null
+                if (evidence != null) ProEffectMaskPositionProbe.observer = { evidence.add(it) }
+                var restoreWindow: (() -> Unit)? = null
+                try {
+                    val button = rule.onNodeWithTag("$position-open").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled()
+                    if (verifyReach) {
+                        val node = button.fetchSemanticsNode()
+                        val bounds = node.boundsInRoot
+                        val origin = node.positionInRoot
+                        val size = node.size
+                        val deck = rule.onNodeWithTag("pro-active-deck").fetchSemanticsNode().boundsInRoot
+                        val full = abs(bounds.left - origin.x) <= 1f && abs(bounds.top - origin.y) <= 1f &&
+                            abs(bounds.width - size.width) <= 1f && abs(bounds.height - size.height) <= 1f &&
+                            bounds.left >= deck.left - 1f && bounds.top >= deck.top - 1f &&
+                            bounds.right <= deck.right + 1f && bounds.bottom <= deck.bottom + 1f
+                        evidence?.add("button=$bounds origin=$origin size=$size deck=$deck full=$full")
+                        assertTrue("Position button is clipped after scroll. button=$bounds deck=$deck", full)
+                        restoreWindow = observePositionWindow()
+                        evidence?.add("dispatch-physical-tap")
+                    }
+                    button.performTouchInput { click(center) }
+                    waitText("Position filter mask base")
+                    evidence?.add("dialog-title-visible-to-test")
+                } catch (failure: Throwable) {
+                    if (evidence != null) {
+                        val windows = runCatching {
+                            rule.onAllNodes(isDialog()).fetchSemanticsNodes().size
+                        }.getOrDefault(-1)
+                        failure.addSuppressed(AssertionError("Filter position dialogs=$windows events=$evidence"))
+                    }
+                    throw failure
+                } finally {
+                    if (evidence != null) {
+                        ProEffectMaskPositionProbe.observer = null
+                        restoreWindow?.let { restore ->
+                            runCatching { rule.runOnIdle { restore() } }
+                                .onFailure { evidence.add("window-probe-cleanup-failed ${it.javaClass.simpleName}") }
+                        }
+                        Log.i("GzFilterPositionProbe", evidence.joinToString(" | "))
+                    }
                 }
-                button.performTouchInput { click(center) }
-                waitText("Position filter mask base")
                 if (setX) {
                     rule.onNodeWithTag("$position-x").assertIsDisplayed().performTextReplacement("62.5")
                 }
@@ -1073,6 +1104,31 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(gray(32), movedPixels[32 * EDGE + 48])
             assertArrayEquals(original, bytes(work.photo))
         }
+
+    private fun observePositionWindow(): () -> Unit = rule.runOnIdle {
+        val window = rule.activity.window
+        val previous = requireNotNull(window.callback)
+        ProEffectMaskPositionProbe.record { "window-focus=${window.decorView.hasWindowFocus()}" }
+        val observer = object : Window.Callback by previous {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                val action = event.actionMasked
+                val trace = action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_UP ||
+                    action == MotionEvent.ACTION_CANCEL
+                val time = event.eventTime
+                if (trace) {
+                    ProEffectMaskPositionProbe.record {
+                        "window-dispatch action=$action time=$time raw=(${event.rawX},${event.rawY})"
+                    }
+                }
+                val handled = previous.dispatchTouchEvent(event)
+                if (trace) ProEffectMaskPositionProbe.record { "window-result action=$action time=$time handled=$handled" }
+                return handled
+            }
+        }
+        val restore: () -> Unit = { if (window.callback === observer) window.callback = previous }
+        window.callback = observer
+        restore
+    }
 
     private fun refinedRangeSource(): IntArray = IntArray(EDGE * EDGE) { index ->
         val level = if (index % EDGE < EDGE / 2) 64 else 32
