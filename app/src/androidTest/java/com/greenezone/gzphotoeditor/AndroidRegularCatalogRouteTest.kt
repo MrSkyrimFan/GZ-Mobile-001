@@ -3865,8 +3865,12 @@ class AndroidRegularCatalogRouteTest {
                 val selectOriginal = retainClick(Tags.item(originalId))
                 val openOriginalSidecar = retainClick(Tags.XMP_SIDECAR)
                 openXmp()
+                val importFromIdleCopy = retainClick(CatalogXmpTags.IMPORT)
+                val exportFromIdleCopy = retainClick(CatalogXmpTags.EXPORT)
                 exportCreators(clearedExport, emptyList()) {
                     compose.runOnIdle {
+                        assertTrue(importFromIdleCopy())
+                        assertTrue(exportFromIdleCopy())
                         assertTrue(selectOriginal())
                         assertTrue(openOriginalSidecar())
                     }
