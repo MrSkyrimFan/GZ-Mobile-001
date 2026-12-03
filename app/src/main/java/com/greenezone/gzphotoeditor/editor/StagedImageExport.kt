@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.system.Os
 import android.system.OsConstants
 import java.io.File
@@ -60,7 +61,18 @@ internal data class ExportDocumentIdentity(
     val fileKey: Pair<Long, Long>?
 ) {
     fun aliases(other: ExportDocumentIdentity): Boolean =
-        uri == other.uri || canonical == other.canonical || fileKey != null && fileKey == other.fileKey
+        uri == other.uri || canonical == other.canonical ||
+            fileKey != null && fileKey == other.fileKey ||
+            documentKeys().any(other.documentKeys()::contains)
+
+    private fun documentKeys(): List<Pair<String, String>> =
+        listOfNotNull(documentKey(uri), documentKey(canonical))
+
+    private fun documentKey(uri: Uri): Pair<String, String>? {
+        val authority = uri.authority ?: return null
+        val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        return authority to id
+    }
 }
 
 internal fun regularExportFileKey(descriptor: ParcelFileDescriptor): Pair<Long, Long>? {

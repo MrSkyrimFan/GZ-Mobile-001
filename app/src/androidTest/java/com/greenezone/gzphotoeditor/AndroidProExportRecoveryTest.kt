@@ -24,6 +24,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ExportDocumentIdentity
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.inspectExportDocument
@@ -130,6 +131,12 @@ class AndroidProExportRecoveryTest {
             val originalIdentity = inspectExportDocument(resolver, source)
             val aliasIdentity = inspectExportDocument(resolver, alias)
             assertNotEquals(source, alias)
+            val singleDocument = Uri.parse("content://fixture.example/document/original")
+            val treeDocument = Uri.parse("content://fixture.example/tree/folder/document/original")
+            val siblingDocument = Uri.parse("content://fixture.example/tree/folder/document/sibling")
+            val writeOnly = ExportDocumentIdentity(treeDocument, treeDocument, null)
+            assertTrue(writeOnly.aliases(ExportDocumentIdentity(singleDocument, singleDocument, null)))
+            assertFalse(writeOnly.aliases(ExportDocumentIdentity(siblingDocument, siblingDocument, null)))
             assertNotNull(originalIdentity.fileKey)
             assertEquals(originalIdentity.fileKey, aliasIdentity.fileKey)
             rule.runOnIdle { picker.deliver(Activity.RESULT_OK, alias) }
