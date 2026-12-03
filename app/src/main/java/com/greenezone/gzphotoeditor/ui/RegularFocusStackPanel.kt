@@ -55,6 +55,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularFocusDevelop
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusStack
+import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import java.io.File
 import java.io.FileOutputStream
@@ -115,6 +116,10 @@ private sealed interface FocusRevision {
     data class Exposure(
         override val retained: RegularFocusSource.Recipe, val sourceSha256: String, val quarterStops: Int
     ) : FocusRevision
+
+    data class Alignment(
+        override val retained: RegularFocusSource.Recipe, val sourceSha256: String, val offset: RegularHdrAlignment.Offset
+    ) : FocusRevision
 }
 
 private val focusWriter = Mutex()
@@ -173,6 +178,9 @@ private suspend fun prepareFocus(
                         RegularFocusDevelop.reviseRegion(revision.retained, sources, revision.regions, ::ensureActive)
                     is FocusRevision.Exposure -> RegularFocusDevelop.reviseExposure(
                         revision.retained, sources, revision.sourceSha256, revision.quarterStops, ::ensureActive
+                    )
+                    is FocusRevision.Alignment -> RegularFocusDevelop.reviseAlignment(
+                        revision.retained, sources, revision.sourceSha256, revision.offset, ::ensureActive
                     )
                 }
                 val stage = File.createTempFile("stage-", ".part", directory)
@@ -560,7 +568,7 @@ internal fun RegularFocusStackPanel(
     }
 }
 
-private class FocusExposureTarget(val index: Int)
+private class FocusInputRevisionTarget(val index: Int, val alignment: Boolean)
 
 @Composable
 internal fun RegularFocusMapDialog(
@@ -569,21 +577,20 @@ internal fun RegularFocusMapDialog(
     onDismiss: () -> Unit
 ) {
     var revising by remember(source) { mutableStateOf(false) }
-    var exposureTarget by remember(source) { mutableStateOf<FocusExposureTarget?>(null) }
+    var inputTarget by remember(source) { mutableStateOf<FocusInputRevisionTarget?>(null) }
     val manualRegions = source.recipe.manualRegions
     val canRevise = onAdoptRevision != null && RegularFocusDevelop.canReviseRegion(source.recipe)
     if (revising && canRevise && onAdoptRevision != null) {
         FocusRegionRevisionDialog(source, onAdoptRevision) { revising = false }
         return
     }
-    val target = exposureTarget
+    val target = inputTarget
     if (target != null && canRevise && onAdoptRevision != null) {
         key(target) {
-            FocusExposureRevisionDialog(
-                source, target.index,
-                onAdopt = { stage -> exposureTarget === target && onAdoptRevision(stage) },
-                onDismiss = { if (exposureTarget === target) exposureTarget = null }
-            )
+            fun adopt(stage: PreparedFocusStack) = inputTarget === target && onAdoptRevision(stage)
+            fun dismiss() { if (inputTarget === target) inputTarget = null }
+            if (target.alignment) FocusAlignmentRevisionDialog(source, target.index, ::adopt, ::dismiss)
+            else FocusExposureRevisionDialog(source, target.index, ::adopt, ::dismiss)
         }
         return
     }
@@ -606,7 +613,7 @@ internal fun RegularFocusMapDialog(
             Text("$label · ${rect.left}, ${rect.top} to ${rect.right}, ${rect.bottom} px")
         }
         if (canRevise) {
-            TextButton(onClick = { if (exposureTarget == null) revising = true },
+            TextButton(onClick = { if (inputTarget == null) revising = true },
                 modifier = Modifier.testTag("regular-focus-region-revise")) {
                 Text(when (manualRegions.size) {
                     0 -> "Add focus region…"
@@ -626,10 +633,16 @@ internal fun RegularFocusMapDialog(
             }
             if (canRevise && !isReference) {
                 TextButton(
-                    onClick = { if (!revising && exposureTarget == null) exposureTarget = FocusExposureTarget(index) },
+                    onClick = { if (!revising && inputTarget == null) inputTarget = FocusInputRevisionTarget(index, alignment = false) },
                     modifier = Modifier.testTag("regular-focus-exposure-revise-$index")
                 ) {
                     Text("Revise exposure for photo ${index + 1}…")
+                }
+                TextButton(
+                    onClick = { if (!revising && inputTarget == null) inputTarget = FocusInputRevisionTarget(index, alignment = true) },
+                    modifier = Modifier.testTag("regular-focus-alignment-revise-$index")
+                ) {
+                    Text("Revise alignment for photo ${index + 1}…")
                 }
             }
         }
@@ -657,19 +670,82 @@ private fun FocusExposureRevisionDialog(
         return
     }
 
+    FocusInputRevisionPreview(FocusRevision.Exposure(source.recipe, input.identity.sha256, correction),
+        "Revised focus exposure", "regular-focus-exposure-revision", "$photoName · ${focusExposureLabel(correction)}",
+        onAdopt, onDismiss)
+}
+
+@Composable
+private fun FocusAlignmentRevisionDialog(
+    source: RegularFocusSource, index: Int, onAdopt: (PreparedFocusStack) -> Boolean, onDismiss: () -> Unit
+) {
+    val input = source.recipe.inputs[index]
+    val photoName = "Focus photo ${index + 1} · ${input.identity.sha256.take(8)}"
+    val scope = rememberCoroutineScope()
+    var draft by remember { mutableStateOf(input.offset) }
+    var requested by remember { mutableStateOf<RegularHdrAlignment.Offset?>(null) }
+    val offset = requested
+    if (offset != null) {
+        FocusInputRevisionPreview(FocusRevision.Alignment(source.recipe, input.identity.sha256, offset),
+            "Revised focus alignment", "regular-focus-alignment-revision", "$photoName · X ${offset.dx}, Y ${offset.dy} px",
+            onAdopt, onDismiss)
+        return
+    }
+
+    val displayed = draft
+    val changed = displayed != input.offset
+    val canPreview = changed && RegularFocusDevelop.canReviseAlignment(source.recipe, input.identity.sha256, displayed)
+    fun update(offset: RegularHdrAlignment.Offset) {
+        if (scope.isActive && requested == null && draft == displayed) draft = offset
+    }
+
+    RegularCompositeInspectionDialog("Revise focus alignment", "regular-focus-alignment",
+        { if (requested == null) onDismiss() }) {
+        Text(photoName)
+        Text("Offsets change where the selected photo is sampled. The reference and saved crop stay fixed.")
+        FocusAlignmentAxis("x", displayed.dx) { update(displayed.copy(dx = it)) }
+        FocusAlignmentAxis("y", displayed.dy) { update(displayed.copy(dy = it)) }
+        if (changed && !canPreview) {
+            Text("This alignment would leave part of the saved crop uncovered.")
+        }
+        Button(onClick = {
+            if (scope.isActive && requested == null && draft == displayed && canPreview) requested = displayed
+        }, enabled = canPreview, modifier = Modifier.testTag("regular-focus-alignment-preview")) {
+            Text("Preview revised alignment")
+        }
+    }
+}
+
+@Composable
+private fun FocusAlignmentAxis(axis: String, value: Int, onChange: (Int) -> Unit) {
+    val limit = RegularHdrAlignment.MAX_SHIFT
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("${axis.uppercase()} offset: $value px", modifier = Modifier.weight(1f))
+        TextButton(onClick = { if (value > -limit) onChange(value - 1) }, enabled = value > -limit,
+            modifier = Modifier.testTag("regular-focus-alignment-$axis-minus")) { Text("−1 px") }
+        TextButton(onClick = { if (value < limit) onChange(value + 1) }, enabled = value < limit,
+            modifier = Modifier.testTag("regular-focus-alignment-$axis-plus")) { Text("+1 px") }
+    }
+}
+
+@Composable
+private fun FocusInputRevisionPreview(
+    revision: FocusRevision, title: String, tag: String, summary: String,
+    onAdopt: (PreparedFocusStack) -> Boolean, onDismiss: () -> Unit
+) {
     val context = LocalContext.current
-    var preview by remember { mutableStateOf<FocusPreparation?>(null) }
-    var status by remember { mutableStateOf<String?>(null) }
-    DisposableEffect(Unit) {
+    var preview by remember(revision) { mutableStateOf<FocusPreparation?>(null) }
+    var status by remember(revision) { mutableStateOf<String?>(null) }
+    DisposableEffect(revision) {
         onDispose {
             preview?.staged?.discard()
             preview = null
         }
     }
-    LaunchedEffect(correction) {
+    LaunchedEffect(revision) {
         var unsubmitted: FocusPreparation? = null
         try {
-            val prepared = prepareFocusRevision(context, FocusRevision.Exposure(source.recipe, input.identity.sha256, correction))
+            val prepared = prepareFocusRevision(context, revision)
             unsubmitted = prepared
             currentCoroutineContext().ensureActive()
             preview = prepared
@@ -685,9 +761,9 @@ private fun FocusExposureRevisionDialog(
         }
     }
 
-    RegularCompositeInspectionDialog("Revised focus exposure", "regular-focus-exposure-revision", onDismiss) {
-        Text("$photoName · ${focusExposureLabel(correction)}")
-        status?.let { Text(it, modifier = Modifier.testTag("regular-focus-exposure-revision-status")) }
+    RegularCompositeInspectionDialog(title, tag, onDismiss) {
+        Text(summary)
+        status?.let { Text(it, modifier = Modifier.testTag("$tag-status")) }
         val rendered = preview
         if (rendered != null) {
             RegularFocusPreviewDisplay(requireNotNull(rendered.proof), emptyList(), true, onDismiss)
@@ -699,7 +775,7 @@ private fun FocusExposureRevisionDialog(
                         status = "This focus stack changed. Open its source map again."
                     }
                 }
-            }, modifier = Modifier.testTag("regular-focus-exposure-revision-adopt")) {
+            }, modifier = Modifier.testTag("$tag-adopt")) {
                 Text("Open revised copy")
             }
         } else if (status == null) {
