@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -331,6 +332,12 @@ class AndroidProSubjectOutlineRouteTest {
             tag("pro-subject-background-close")
             assertEquals(moved, requireNotNull(ProStore.loadNamed(storage, project)).content.document)
             assertArrayEquals(original, bytes(photoUri))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == moved }
+            val corrected = paintOutlineAndEditBackground(work, storage, moved, original)
+            verifyCorrectedOutlineDelivery(work, storage, project, corrected, output, delivered)
+            assertArrayEquals(original, bytes(photoUri))
         } finally {
             mounted?.let { work ->
                 rule.runOnIdle { work.mounted.value = false }
@@ -341,9 +348,175 @@ class AndroidProSubjectOutlineRouteTest {
         }
     }
 
+    private fun paintOutlineAndEditBackground(
+        work: Work, storage: Context, moved: ProDocument, original: ByteArray
+    ): ProDocument {
+        val photo = moved.layers[1]
+        val linked = requireNotNull(photo.compoundMask)
+        val blue = 0xff368fff.toInt()
+        val points = listOf(4 to 4, 24 to 32, 40 to 32, 52 to 32)
+        fun withPhoto(layer: ProLayer) = moved.copy(layers = listOf(moved.layers.first(), layer, moved.layers.last()))
+        fun completedEdit(before: ProDocument, session: ProWorkspaceSession) = rule.runOnIdle {
+            val current = work.session.value
+            assertEquals(session.contentRevision + 1, current.contentRevision)
+            assertEquals(session.sourceRevision, current.sourceRevision)
+            assertEquals(session.history.undo.size + 1, current.history.undo.size)
+            assertEquals(before, current.history.undo.last().document)
+            assertEquals(photo.layerId, work.document.value.layers[current.selectedLayer].layerId)
+            work.document.value
+        }
+
+        rule.openProTool("Mask")
+        waitEnabled("pro-compound-mask-paint")
+        val beforeConversion = rule.runOnIdle { work.session.value }
+        tag("pro-compound-mask-paint")
+        rule.waitUntil(15_000) { work.document.value.layers[1].paintedMask?.linkedSelection == linked }
+        val converted = completedEdit(moved, beforeConversion)
+        val mask = requireNotNull(converted.layers[1].paintedMask)
+        assertEquals(withPhoto(photo.copy(compoundMask = null, paintedMask = mask)), converted)
+        assertEquals(photo.layerId, mask.layerId)
+        assertEquals(photo.nativePlacementId, mask.placementId)
+        assertEquals(ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(), size), mask.source)
+        assertEquals(listOf(blue, blue, Color.GREEN, Color.GREEN), samples(storage, converted, points))
+        rule.onNodeWithTag("pro-mask-target-mask").assertIsSelected()
+
+        fun setProgress(tag: String, value: Float) {
+            rule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+        setProgress("pro-mask-brush-radius", .075f)
+        tag("pro-mask-adjust-softness")
+        setProgress("pro-mask-brush-softness", 0f)
+        tag("pro-mask-brush-mode-conceal")
+        rule.onNodeWithTag("pro-mask-brush-mode-conceal").assertIsSelected()
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val beforePaint = rule.runOnIdle { work.session.value }
+        val dab = Offset(40.5f / size.width - .5f, 32.5f / size.height - .5f)
+        rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
+            val edge = minOf(width, height).toFloat()
+            click(center + dab * edge)
+        }
+        rule.waitUntil(15_000) { work.document.value.layers[1].paintedMask?.coverage?.strokes?.size == 1 }
+        val corrected = completedEdit(converted, beforePaint)
+        val editedPhoto = corrected.layers[1]
+        val correctedMask = requireNotNull(editedPhoto.paintedMask)
+        assertEquals(mask.copy(coverage = correctedMask.coverage), correctedMask)
+        assertEquals(0, correctedMask.coverage.strokes.single().target)
+        assertEquals(withPhoto(converted.layers[1].copy(paintedMask = correctedMask)), corrected)
+        assertEquals(listOf(blue, blue, blue, Color.GREEN), samples(storage, corrected, points))
+        assertNull(ProSubjectBackground.cutoutState(editedPhoto.copy(paintedMask = correctedMask.copy(linkedSelection = null))))
+        assertNull(ProSubjectBackground.cutoutState(editedPhoto.copy(layerId = id(77))))
+        val wire = ProStore.encode(corrected)
+        assertEquals(90, org.json.JSONObject(wire).getInt("version"))
+        assertEquals(corrected, ProStore.decode(wire))
+
+        rule.openProTool("Subject")
+        tag("pro-subject-background-open")
+        val staleShow = requireNotNull(rule.onNodeWithTag("pro-subject-background-cutout")
+            .performScrollTo().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val beforeShow = rule.runOnIdle { work.session.value }
+        tag("pro-subject-background-solid")
+        tag("pro-subject-background-close")
+        tag("pro-subject-background-open")
+        rule.runOnIdle { staleShow() }
+        rule.runOnIdle {
+            assertEquals(corrected, work.document.value)
+            assertEquals(beforeShow.history, work.session.value.history)
+            assertEquals(beforeShow.contentRevision, work.session.value.contentRevision)
+        }
+
+        tag("pro-subject-background-cutout")
+        waitText("Original photo shown.")
+        val shown = completedEdit(corrected, beforeShow)
+        assertEquals(withPhoto(editedPhoto.copy(paintedMask = correctedMask.copy(enabled = false))), shown)
+        assertEquals(listOf(blue, Color.GREEN, Color.GREEN, Color.GREEN), samples(storage, shown, points))
+        val beforeRestore = rule.runOnIdle { work.session.value }
+        tag("pro-subject-background-cutout")
+        waitText("Subject cutout restored.")
+        assertEquals(corrected, completedEdit(shown, beforeRestore))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == shown }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == corrected }
+
+        tag("pro-subject-background-open")
+        tag("pro-subject-background-solid")
+        val beforeColor = rule.runOnIdle { work.session.value }
+        rule.onNodeWithContentDescription("White", substring = false).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        waitText("Background color set.")
+        val white = completedEdit(corrected, beforeColor)
+        assertEquals(corrected.layers.first().layerId, white.layers.first().layerId)
+        assertEquals(corrected.layers.drop(1), white.layers.drop(1))
+        assertEquals(listOf(Color.WHITE, Color.WHITE, Color.WHITE, Color.GREEN), samples(storage, white, points))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == corrected }
+        return corrected
+    }
+
+    private fun verifyCorrectedOutlineDelivery(
+        work: Work, storage: Context, project: String, corrected: ProDocument, output: Uri, previousPng: ByteArray
+    ) {
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(storage, project))
+        assertEquals(corrected, saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        option("Open project…")
+        touch(project, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == corrected && work.session.value.saveTarget.savedRef == saved.project }
+        rule.selectProLayer("Subject photo")
+        rule.openProTool("Subject")
+        tag("pro-subject-background-open")
+        rule.onNodeWithText("Show original photo").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        tag("pro-subject-background-close")
+        option("Export image…")
+        touch("JPEG · JPG  ▾")
+        touch("PNG · Lossless")
+        touch("Save PNG")
+        rule.waitUntil(15_000) {
+            val result = bytes(output)
+            result.size > PNG_END.size && !result.contentEquals(previousPng) && result.takeLast(PNG_END.size) == PNG_END &&
+                PendingExportJournal(storage.filesDir).read(ExportWorkspace.PRO) == null
+        }
+        val result = bytes(output)
+        val png = requireNotNull(BitmapFactory.decodeByteArray(result, 0, result.size))
+        try {
+            assertEquals(size.width, png.width)
+            assertEquals(size.height, png.height)
+            val blue = 0xff368fff.toInt()
+            assertEquals(blue, png.getPixel(4, 4))
+            assertEquals(blue, png.getPixel(24, 32))
+            assertEquals(blue, png.getPixel(40, 32))
+            assertEquals(Color.GREEN, png.getPixel(52, 32))
+            val expected = ProRaster.renderBoundSources(storage, corrected, size.width, size.height, preview = false)
+            try {
+                fun pixels(bitmap: Bitmap) = IntArray(size.width * size.height).also {
+                    bitmap.getPixels(it, 0, size.width, 0, 0, size.width, size.height)
+                }
+                assertArrayEquals(pixels(expected), pixels(png))
+            } finally { expected.recycle() }
+        } finally { png.recycle() }
+    }
+
     @Test
     fun nativeGuidedStrandSurvivesNamedReopenAndAnOwnedMaskCorrection() {
-        val native = ProPixelSize(1200, 900)
+        verifyNativeGuidedStrand(ProPixelSize(1200, 900))
+    }
+
+    @Test
+    fun nativeGuidedStrandNearThreeMegapixelsReopensAndExportsTheAuthoredMask() {
+        verifyNativeGuidedStrand(ProPixelSize(1728, 1728))
+    }
+
+    private fun verifyNativeGuidedStrand(native: ProPixelSize) {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-native-guided-strand-").toFile()
         val storage = object : ContextWrapper(context) {
             override fun getFilesDir() = folder

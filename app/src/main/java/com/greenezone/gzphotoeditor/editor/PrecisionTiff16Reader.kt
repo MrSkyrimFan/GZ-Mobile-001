@@ -8,7 +8,7 @@ import java.security.MessageDigest
 import java.util.TreeMap
 import kotlin.math.pow
 
-/** Strict single-image classic TIFF RGB/RGBA, with native unsigned samples and an ICC working profile. */
+/** Strict single-image classic TIFF RGB/RGBA, with native unsigned samples and a verified working profile. */
 internal object PrecisionTiff16Reader {
     const val MAX_SOURCE_BYTES = PrecisionPng16.MAX_SOURCE_BYTES
     private const val MAX_IFD_ENTRIES = 64
@@ -30,6 +30,8 @@ internal object PrecisionTiff16Reader {
 
     class Malformed(message: String) : IOException(message)
     class Unsupported(message: String) : IOException(message)
+    internal class AssignmentRequired(val identity: RegularPrecisionSource.Identity) :
+        IOException("This TIFF has no ICC profile.")
 
     data class Info(
         val width: Int,
@@ -87,10 +89,20 @@ internal object PrecisionTiff16Reader {
             stripOffsets[y / rowsPerStrip] + (y % rowsPerStrip) * samplesPerRow * 2
 
         companion object {
-            internal fun read(source: InputStream, cancelCheck: () -> Unit): Frame {
+            internal fun read(
+                source: InputStream, cancelCheck: () -> Unit,
+                assignment: RegularWorkingProfile? = null, inspectUntagged: Boolean = false
+            ): Frame {
                 val bytes = capture(source, cancelCheck)
                 val file = Directory(bytes)
                 val layout = file.readLayout(cancelCheck)
+                val embedded = layout.embeddedProfile
+                if (embedded != null && assignment != null) {
+                    throw Unsupported("A profile can only be assigned to a TIFF without an ICC profile.")
+                }
+                if (embedded == null && assignment == null && !inspectUntagged) {
+                    throw Unsupported("TIFF must contain an RGB working ICC profile.")
+                }
                 cancelCheck()
                 val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
                 cancelCheck()
@@ -102,8 +114,11 @@ internal object PrecisionTiff16Reader {
                         append(hex[value and 15])
                     }
                 }
-                val info = layout.info
-                val identity = RegularPrecisionSource.Identity(sha256, bytes.size.toLong(), info.width, info.height)
+                val identity = RegularPrecisionSource.Identity(
+                    sha256, bytes.size.toLong(), layout.width, layout.height, assignment
+                )
+                val color = embedded ?: assignment?.space ?: throw AssignmentRequired(identity)
+                val info = Info(layout.width, layout.height, layout.hasAlpha, color)
                 return Frame(info, identity, file.input, layout.rowsPerStrip, layout.stripOffsets)
             }
         }
@@ -144,7 +159,10 @@ internal object PrecisionTiff16Reader {
         return if (length == buffer.size) buffer else buffer.copyOf(length)
     }
 
-    private data class Layout(val info: Info, val rowsPerStrip: Int, val stripOffsets: IntArray)
+    private data class Layout(
+        val width: Int, val height: Int, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
+        val rowsPerStrip: Int, val stripOffsets: IntArray
+    )
 
     private data class Field(val type: Int, val count: Int, val offset: Int)
 
@@ -210,8 +228,7 @@ internal object PrecisionTiff16Reader {
                 valid(lengths[index] == actualRows * width * channels * 2, "Incorrect uncompressed TIFF strip byte count.")
                 reserve(offsets[index], lengths[index], "image strip")
             }
-            val color = readProfile(directory)
-            return Layout(Info(width.toInt(), height.toInt(), hasAlpha, color), rows, strips)
+            return Layout(width.toInt(), height.toInt(), hasAlpha, readProfile(directory), rows, strips)
         }
 
         private fun readDirectory(cancelCheck: () -> Unit): Map<Int, Field> {
@@ -270,8 +287,8 @@ internal object PrecisionTiff16Reader {
             valid(number(directory, 296, default = 2) in 1L..3L, "Invalid TIFF resolution unit.")
         }
 
-        private fun readProfile(directory: Map<Int, Field>): PrecisionTiff16.ColorSpace {
-            val profile = directory[ICC_PROFILE] ?: throw Unsupported("TIFF must contain an RGB working ICC profile.")
+        private fun readProfile(directory: Map<Int, Field>): PrecisionTiff16.ColorSpace? {
+            val profile = directory[ICC_PROFILE] ?: return null
             valid(profile.type == UNDEFINED, "The TIFF ICC field must use type UNDEFINED.")
             supported(profile.count in 132..PrecisionTiff16.MAX_PROFILE_BYTES, "Unsupported TIFF ICC profile size.")
             return try {

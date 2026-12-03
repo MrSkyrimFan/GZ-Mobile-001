@@ -99,7 +99,8 @@ class RegularPrecisionSourceTest {
         assertEquals(RegularWorkingProfile.SRGB, srgb.inputWorkingProfile())
         assertEquals(RegularWorkingProfile.DISPLAY_P3, p3.inputWorkingProfile())
         assertTrue(assignedP3.matchesFormat(RegularPrecisionFormat.PNG16))
-        assertFalse(assignedP3.matchesFormat(RegularPrecisionFormat.TIFF16))
+        assertTrue(assignedP3.matchesFormat(RegularPrecisionFormat.TIFF16))
+        assertFalse(assignedP3.matchesFormat(RegularPrecisionFormat.DNG))
         assertThrows(IOException::class.java) {
             RegularDevelopSource.open(bytes.inputStream(), RegularPrecisionFormat.TIFF16, assignedP3) {}
         }

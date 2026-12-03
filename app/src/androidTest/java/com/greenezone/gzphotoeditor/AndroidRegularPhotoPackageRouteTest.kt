@@ -249,7 +249,13 @@ class AndroidRegularPhotoPackageRouteTest {
                 unsupported[4 + "PNG16_ASSIGNED_V1".length] = 'X'.code.toByte()
                 assertThrows(IOException::class.java) { RegularPortablePhotoRecipe.decode(unsupported) {} }
                 assertThrows(IllegalArgumentException::class.java) {
-                    recipe.copy(precisionFormat = RegularPrecisionFormat.TIFF16)
+                    recipe.copy(precisionFormat = RegularPrecisionFormat.DNG)
+                }
+                val mislabeled = recipe.copy(precisionFormat = RegularPrecisionFormat.TIFF16)
+                assertThrows(IOException::class.java) {
+                    RegularPortablePhotoFile.create(
+                        fixture.storage, source, mislabeled, fingerprint, withOriginal
+                    ) {}.close()
                 }
                 assertThrows(IOException::class.java) {
                     RegularPortablePhotoFile.create(

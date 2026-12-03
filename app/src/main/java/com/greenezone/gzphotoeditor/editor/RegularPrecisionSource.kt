@@ -29,7 +29,7 @@ internal sealed interface RegularDevelopSource {
             cancelCheck: () -> Unit
         ): RegularDevelopSource {
             if (expected?.assignedSourceProfile != null && !expected.matchesFormat(format)) {
-                throw IOException("A source profile assignment requires an untagged 16-bit PNG.")
+                throw IOException("A source profile assignment requires an untagged 16-bit PNG or TIFF.")
             }
             return when (format) {
                 RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.openManaged(source, expected, cancelCheck)
@@ -42,7 +42,8 @@ internal sealed interface RegularDevelopSource {
                 RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
                 RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
                 RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
-                RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2 -> {
+                RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2,
+                RegularPrecisionFormat.CANON_20D_CR2 -> {
                     val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
                     RegularRawCameraSource.open(source, camera, expected, cancelCheck)
                 }
@@ -83,7 +84,7 @@ internal class RegularPrecisionSource private constructor(
         frame.writeLinearRow(y, row, colorSpace, cancelCheck)
     }
 
-    /** Exact provider bytes and the explicit source interpretation for a verified untagged PNG. */
+    /** Exact provider bytes and the explicit source interpretation for a verified untagged PNG or TIFF. */
     data class Identity(
         val sha256: String, val byteLength: Long, val width: Int, val height: Int,
         val assignedSourceProfile: RegularWorkingProfile? = null
@@ -101,14 +102,14 @@ internal class RegularPrecisionSource private constructor(
         }
 
         fun matchesFormat(format: RegularPrecisionFormat): Boolean {
-            if (assignedSourceProfile != null && format != RegularPrecisionFormat.PNG16) return false
+            if (assignedSourceProfile != null && !format.supportsWorkingProfile()) return false
             return RegularRawCameraCapability.forFormat(format)?.acceptsIdentity(this)
                 ?: PrecisionPng16.supportsStandardDimensions(width, height)
         }
     }
 
     internal sealed interface OpenResult {
-        data class Opened(val source: RegularPrecisionSource) : OpenResult
+        data class Opened(val source: RegularDevelopSource) : OpenResult
 
         data class AssignmentRequired internal constructor(val identity: Identity) : OpenResult {
             fun assign(profile: RegularWorkingProfile): Identity = identity.copy(assignedSourceProfile = profile)

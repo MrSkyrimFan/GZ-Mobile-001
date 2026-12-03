@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.editor
 import android.content.ContentResolver
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.system.Os
 import android.system.OsConstants
 import java.io.File
@@ -60,7 +61,18 @@ internal data class ExportDocumentIdentity(
     val fileKey: Pair<Long, Long>?
 ) {
     fun aliases(other: ExportDocumentIdentity): Boolean =
-        uri == other.uri || canonical == other.canonical || fileKey != null && fileKey == other.fileKey
+        uri == other.uri || canonical == other.canonical ||
+            fileKey != null && fileKey == other.fileKey ||
+            documentKeys().any(other.documentKeys()::contains)
+
+    private fun documentKeys(): List<Pair<String, String>> =
+        listOfNotNull(documentKey(uri), documentKey(canonical))
+
+    private fun documentKey(uri: Uri): Pair<String, String>? {
+        val authority = uri.authority ?: return null
+        val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        return authority to id
+    }
 }
 
 internal fun regularExportFileKey(descriptor: ParcelFileDescriptor): Pair<Long, Long>? {
@@ -80,6 +92,18 @@ internal fun inspectExportDocument(resolver: ContentResolver, uri: Uri): ExportD
         null
     }
     return ExportDocumentIdentity(uri, canonical, fileKey)
+}
+
+/** Reject known source aliases before a truncating write, including providers with multiple readable URIs. */
+internal fun requireSeparateStagedImageDestination(
+    resolver: ContentResolver,
+    destination: Uri,
+    originalSources: Collection<Uri>
+) {
+    val target = inspectExportDocument(resolver, destination)
+    if (originalSources.any { target.aliases(inspectExportDocument(resolver, it)) }) {
+        throw IOException("Export cannot overwrite an original image.")
+    }
 }
 
 /** Verify that the provider returned exactly the bytes accepted by the staged copy. */

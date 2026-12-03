@@ -20,6 +20,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,7 +74,10 @@ fun ExportDialog(
     onDismiss: () -> Unit,
     originalOutput: String = "Original edited image dimensions",
     customPixelLimit: Long? = null,
-    jpegMetadataControl: (@Composable () -> Unit)? = null
+    jpegMetadataControl: (@Composable () -> Unit)? = null,
+    actionOwner: Any? = null,
+    ownsControls: () -> Boolean = { true },
+    pngOutputControl: (@Composable () -> Unit)? = null
 ) {
     var custom by remember(customPixelLimit) {
         mutableStateOf(customPixelLimit != null && settings.customSize != null)
@@ -87,105 +91,117 @@ fun ExportDialog(
         w.toLong() * h <= minOf(customPixelLimit, ExportPixelSize.MAX_PIXELS)) ExportPixelSize(w, h) else null
     val dimensions: List<SocialPreset?> = if (customPixelLimit == null) SocialPreset.entries
         else listOf(SocialPreset.ORIGINAL, null) + SocialPreset.entries.drop(1)
+    val scroll = rememberScrollState()
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Export image", color = EditorWhite) },
         text = {
-            Column(
-                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
-            ) {
-                PickerLine(
-                    "FILE FORMAT", settings.format, ImageExportFormat.entries,
-                    { it.label }, { onSettings(settings.copy(format = it)) }
-                )
-                PickerLine(
-                    "SOCIAL PLATFORM / DIMENSIONS", if (custom) null else settings.preset, dimensions,
-                    { it?.label ?: "Custom dimensions" }, { choice ->
-                        custom = choice == null
-                        if (choice != null) onSettings(settings.copy(preset = choice, customSize = null))
-                    }
-                )
-                if (custom) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
-                        TextField(width,
-                            { if (it.length <= 5 && it.all { ch -> ch in '0'..'9' }) width = it },
-                            label = { Text("Width (px)") }, singleLine = true, keyboardOptions = numbers,
-                            modifier = Modifier.weight(1f).testTag("export-custom-width"))
-                        TextField(height,
-                            { if (it.length <= 5 && it.all { ch -> ch in '0'..'9' }) height = it },
-                            label = { Text("Height (px)") }, singleLine = true, keyboardOptions = numbers,
-                            modifier = Modifier.weight(1f).testTag("export-custom-height"))
-                    }
-                    if (customSize == null && width.isNotEmpty() && height.isNotEmpty()) {
-                        Text("Enter 1–5000 pixels per side within this device's export limit.",
-                            color = EditorMuted, fontSize = 12.sp)
-                    }
-                }
-                if (custom || settings.preset != SocialPreset.ORIGINAL) {
-                    val size = if (custom) customSize else ExportPixelSize(settings.preset.width, settings.preset.height)
-                    size?.let {
-                        Text("Output: ${it.width} × ${it.height} pixels", color = EditorMint, fontSize = 13.sp)
-                    }
+            key(actionOwner) {
+                Column(
+                    modifier = Modifier.heightIn(max = 420.dp).verticalScroll(scroll),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
                     PickerLine(
-                        "FRAME CONTENT", settings.placement, ExportPlacement.entries,
-                        { it.label }, { onSettings(settings.copy(placement = it)) }
+                        "FILE FORMAT", settings.format, ImageExportFormat.entries,
+                        { it.label }, { onSettings(settings.copy(format = it)) }
                     )
-                    if (settings.placement == ExportPlacement.FIT || custom) {
-                        PickerLine(
-                            if (settings.placement == ExportPlacement.FIT) "SPACE AROUND PHOTO" else "PHOTO BACKGROUND",
-                            settings.background, ExportBackground.entries,
-                            { it.label }, { onSettings(settings.copy(background = it)) }
-                        )
-                    }
-                    if (settings.placement == ExportPlacement.FILL) {
-                        Text("Fill may crop the image's outer edges.",
-                            color = EditorMuted, fontSize = 12.sp)
-                    }
-                } else {
-                    Text("Output: " + originalOutput,
-                        color = EditorMuted, fontSize = 12.sp)
-                }
-                val losslessWebp = settings.format == ImageExportFormat.WEBP_LOSSLESS
-                val fixedLosslessEffort = losslessWebp && Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-                val qualityApplicable = settings.format == ImageExportFormat.JPEG ||
-                    settings.format == ImageExportFormat.WEBP || (losslessWebp && !fixedLosslessEffort)
-                if (qualityApplicable) {
-                    Text(if (losslessWebp)
-                        "WebP compression effort" else "Image quality",
-                        color = EditorWhite, fontSize = 12.sp)
-                    Row(
-                        Modifier.horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        listOf(80, 90, 95, 100).forEach { quality ->
-                            DockChip(quality.toString(), settings.quality == quality) {
-                                onSettings(settings.copy(quality = quality))
+                    PickerLine(
+                        "SOCIAL PLATFORM / DIMENSIONS", if (custom) null else settings.preset, dimensions,
+                        { it?.label ?: "Custom dimensions" }, { choice ->
+                            if (ownsControls()) {
+                                custom = choice == null
+                                if (choice != null) onSettings(settings.copy(preset = choice, customSize = null))
                             }
                         }
+                    )
+                    if (custom) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
+                            TextField(width,
+                                { if (ownsControls() && it.length <= 5 && it.all { ch -> ch in '0'..'9' }) width = it },
+                                label = { Text("Width (px)") }, singleLine = true, keyboardOptions = numbers,
+                                modifier = Modifier.weight(1f).testTag("export-custom-width"))
+                            TextField(height,
+                                { if (ownsControls() && it.length <= 5 && it.all { ch -> ch in '0'..'9' }) height = it },
+                                label = { Text("Height (px)") }, singleLine = true, keyboardOptions = numbers,
+                                modifier = Modifier.weight(1f).testTag("export-custom-height"))
+                        }
+                        if (customSize == null && width.isNotEmpty() && height.isNotEmpty()) {
+                            Text("Enter 1–5000 pixels per side within this device's export limit.",
+                                color = EditorMuted, fontSize = 12.sp)
+                        }
                     }
-                } else if (fixedLosslessEffort) {
-                    Text("Lossless WebP uses fixed compression on this device.", color = EditorMuted, fontSize = 12.sp)
+                    if (custom || settings.preset != SocialPreset.ORIGINAL) {
+                        val size = if (custom) customSize else ExportPixelSize(settings.preset.width, settings.preset.height)
+                        size?.let {
+                            Text("Output: ${it.width} × ${it.height} pixels", color = EditorMint, fontSize = 13.sp)
+                        }
+                        PickerLine(
+                            "FRAME CONTENT", settings.placement, ExportPlacement.entries,
+                            { it.label }, { onSettings(settings.copy(placement = it)) }
+                        )
+                        if (settings.placement == ExportPlacement.FIT || custom) {
+                            PickerLine(
+                                if (settings.placement == ExportPlacement.FIT) "SPACE AROUND PHOTO" else "PHOTO BACKGROUND",
+                                settings.background, ExportBackground.entries,
+                                { it.label }, { onSettings(settings.copy(background = it)) }
+                            )
+                        }
+                        if (settings.placement == ExportPlacement.FILL) {
+                            Text("Fill may crop the image's outer edges.",
+                                color = EditorMuted, fontSize = 12.sp)
+                        }
+                    } else {
+                        Text("Output: " + originalOutput,
+                            color = EditorMuted, fontSize = 12.sp)
+                    }
+                    val losslessWebp = settings.format == ImageExportFormat.WEBP_LOSSLESS
+                    val fixedLosslessEffort = losslessWebp && Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                    val qualityApplicable = settings.format == ImageExportFormat.JPEG ||
+                        settings.format == ImageExportFormat.WEBP || (losslessWebp && !fixedLosslessEffort)
+                    if (qualityApplicable) {
+                        Text(if (losslessWebp)
+                            "WebP compression effort" else "Image quality",
+                            color = EditorWhite, fontSize = 12.sp)
+                        Row(
+                            Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            listOf(80, 90, 95, 100).forEach { quality ->
+                                DockChip(quality.toString(), settings.quality == quality) {
+                                    onSettings(settings.copy(quality = quality))
+                                }
+                            }
+                        }
+                    } else if (fixedLosslessEffort) {
+                        Text("Lossless WebP uses fixed compression on this device.", color = EditorMuted, fontSize = 12.sp)
+                    }
+                    if (settings.format == ImageExportFormat.JPEG) jpegMetadataControl?.invoke()
+                    if (settings.format == ImageExportFormat.PNG) pngOutputControl?.invoke()
+                    Text(
+                        "New file only. No watermark. JPEG, BMP, TIFF and PDF flatten " +
+                            "transparency over white. Some photo apps cannot display TIFF or BMP.",
+                        color = EditorMuted, fontSize = 11.sp
+                    )
                 }
-                if (settings.format == ImageExportFormat.JPEG) jpegMetadataControl?.invoke()
-                Text(
-                    "New file only. No watermark. JPEG, BMP, TIFF and PDF flatten " +
-                        "transparency over white. Some photo apps cannot display TIFF or BMP.",
-                    color = EditorMuted, fontSize = 11.sp
-                )
             }
         },
         confirmButton = {
-            TextButton(enabled = !custom || customSize != null, onClick = {
-                if (custom) onSettings(settings.copy(preset = SocialPreset.ORIGINAL, customSize = requireNotNull(customSize)))
-                onSave()
-            }) {
-                Text("Save " + settings.format.extension.uppercase(), color = EditorMint)
+            key(actionOwner) {
+                TextButton(enabled = !custom || customSize != null, onClick = {
+                    if (ownsControls()) {
+                        if (custom) onSettings(settings.copy(preset = SocialPreset.ORIGINAL, customSize = requireNotNull(customSize)))
+                        onSave()
+                    }
+                }) {
+                    Text("Save " + settings.format.extension.uppercase(), color = EditorMint)
+                }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) }
+            key(actionOwner) {
+                TextButton(onClick = onDismiss) { Text("Cancel", color = EditorMuted) }
+            }
         }
     )
 }

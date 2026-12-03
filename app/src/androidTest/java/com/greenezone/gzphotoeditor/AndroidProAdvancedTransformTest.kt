@@ -1395,6 +1395,12 @@ class AndroidProAdvancedTransformTest {
     }
 
     @Test fun imageSizeDownsamplesThePhotoCompositionWithOriginalsAndHistoryIntact() =
+        verifyImageSizeDownsampling(grouped = false)
+
+    @Test fun imageSizeDownsamplesAnEditablePhotoGroupWithoutChangingItsLayerTree() =
+        verifyImageSizeDownsampling(grouped = true)
+
+    private fun verifyImageSizeDownsampling(grouped: Boolean) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
             val sourceSize = ProPixelSize(256, 256)
@@ -1422,7 +1428,17 @@ class AndroidProAdvancedTransformTest {
                     scale = .125f).withNewLayerId(), neighborSize
             )
             val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = sourceSize)
-            val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base))
+            val roots = if (grouped) {
+                val mainNode = ProLayerNode.Layer(requireNotNull(main.layerId))
+                val neighborNode = ProLayerNode.Layer(requireNotNull(neighbor.layerId))
+                val group = ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f7f", "Photo group", listOf(mainNode))
+                ProLayerTree(listOf(group, neighborNode))
+            } else null
+            val initial = base.copy(
+                layers = listOf(main, neighbor),
+                sourceCanvasSetup = ProCanvasSetup.from(base),
+                layerTree = roots
+            )
             fun nativePhotoAt(size: ProPixelSize): ProDocument {
                 val photo = ProImageGeometry.recordImport(
                     ProLayer("content://fixture/image-size").withNewLayerId(), size
@@ -1498,6 +1514,7 @@ class AndroidProAdvancedTransformTest {
             rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
             val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
             assertEquals(expected, saved.content.document)
+            assertEquals(roots, saved.content.document.layerTree)
             assertEquals(neutral, saved.content.resetDocument)
             rule.runOnIdle {
                 work.document.value = ProDocument()

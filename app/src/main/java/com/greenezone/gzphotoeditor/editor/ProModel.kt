@@ -53,9 +53,11 @@ data class ProPaintedMask(
     val importedPixelMask: ProImportedPixelMask? = null,
     val attachment: ProPaintedMaskAttachment? = null,
     val colorRangeRefinement: ProColorRangeRefinement? = null,
-    val linkedSelection: ProCompoundMask? = null
+    val linkedSelection: ProCompoundMask? = null,
+    val density: Int = 255
 ) {
     init {
+        require(density in 0..255)
         require(subject == null || subject.mask.basis == ProSubjectBasis(layerId, placementId, source))
         require(colorRange == null || (subject == null && colorRange.size == source.size))
         require(importedPixelMask == null ||
@@ -71,6 +73,8 @@ data class ProPaintedMask(
         }
         require(coverage.strokes.all { it.reservedDabs(source.size) <= ProMaskPressureReplay.MAX_DABS })
     }
+
+    internal fun coverageAtDensity(gray: Int): Int = 255 - ((255 - gray) * density + 127) / 255
 
     internal val hasRasterCoverage: Boolean get() =
         subject != null || colorRange != null || importedPixelMask != null ||
@@ -409,7 +413,8 @@ object ProMath {
         val masks = mutableSetOf<String>()
         for (layer in document.layers) {
             val stack = layer.effectStack ?: continue
-            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty()) return false
+            if (stack.owner != layer.effectOwner() || stack.effects.isEmpty() ||
+                !layer.fixedEffectMaskBasesFit(document.canvasAspectRatio)) return false
             val expected = layer.boundPhotoSource()
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
@@ -424,14 +429,17 @@ object ProMath {
                 }
             }
         }
+        var hasSoftShadow = false
         for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
             if (stack.effects.any { it.groupOuterStroke != null } &&
                 !ProRaster.supportsGroupStroke(intendedCanvasSize(document))) return false
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
+                if (effect.groupShadowSoftness > 0) hasSoftShadow = true
             }
         }
-        return ids.intersect(masks).isEmpty()
+        return ids.intersect(masks).isEmpty() &&
+            (!hasSoftShadow || ProRaster.supportsGroupExpandingEffectComposition(document))
     }
 
     private fun validCubicPaths(document: ProDocument): Boolean {

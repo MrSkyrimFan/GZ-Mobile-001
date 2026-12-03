@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import com.greenezone.gzphotoeditor.ui.CollageRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import org.junit.Assert.*
@@ -57,6 +58,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Actual picker routes plus the named publication boundary used by nested photo saves. */
 @RunWith(AndroidJUnit4::class)
@@ -233,7 +236,8 @@ class AndroidCollagePickerOwnershipTest {
                 cornerRadius = 0f, quality = CollageQuality.STANDARD))
         val relocated = initial.copy(photos = listOf(tile.copy(uri = copy.toString()), other))
         val picker = DelayedPicker()
-        mount(storage.filesDir, initial, picker)
+        val publisher = AndroidCollageRootRecoveryTest.HeldRootPublish()
+        mount(storage.filesDir, initial, picker, publisher)
         rule.waitUntil(15_000) {
             rule.onNodeWithContentDescription("Photo collage preview").isDisplayed()
         }
@@ -315,17 +319,44 @@ class AndroidCollagePickerOwnershipTest {
             rule.onNodeWithText("Collage project saved", substring = false).isDisplayed() &&
                 CollageStore.loadNamed(storage, name)?.content == relocated
         }
-        rule.onNodeWithContentDescription("Undo").performClick()
-        rule.waitUntil(15_000) { current == initial }
-        option("Open project…")
-        rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
-        rule.onNodeWithText(name, substring = false).performClick()
-        rule.onNodeWithText("Open", substring = false).performClick()
-        rule.waitUntil(15_000) { rule.onNodeWithText("Keep your collage edits?", substring = false).isDisplayed() }
-        rule.onNodeWithText("Discard", substring = false).performClick()
+        val saved = requireNotNull(CollageStore.loadNamed(storage, name)).project
         rule.waitUntil(15_000) {
-            current == relocated && rule.onNodeWithText("Saved collage opened", substring = false).isDisplayed()
+            val checkpoint = CollageRootRecoveryStore.read(storage).draft
+            checkpoint != null && checkpoint.document == relocated && checkpoint.session.savedProject == saved
         }
+        rule.runOnIdle { publisher.arm() }
+        try {
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.waitUntil(15_000) { current == initial && publisher.hasEntered() }
+            option("Open project…")
+            rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
+            rule.onNodeWithText(name, substring = false).performClick()
+            rule.onNodeWithText("Open", substring = false).performClick()
+            rule.waitUntil(15_000) {
+                rule.onNodeWithText("Keep your collage edits?", substring = false).isDisplayed()
+            }
+            val discard = requireNotNull(rule.onNodeWithText("Discard", substring = false)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val returned = CountDownLatch(1)
+            rule.activity.runOnUiThread {
+                discard()
+                returned.countDown()
+            }
+            assertTrue("Discard must leave the main thread free while recovery publishes",
+                returned.await(10, TimeUnit.SECONDS))
+            assertEquals(initial, current)
+        } finally {
+            publisher.release()
+        }
+        val opened = rule.onNodeWithText("Saved collage opened", substring = false)
+        try {
+            rule.waitUntil(15_000) { current == relocated && opened.isDisplayed() }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Named Collage reopen: exactDocument=${current == relocated}, " +
+                "savedNotice=${opened.isDisplayed()}, workPreserved=" +
+                rule.onNodeWithText("Work preserved", substring = false).isDisplayed(), timeout)
+        }
+        assertNull("The previous recovery revision was retired", CollageRootRecoveryStore.read(storage).draft)
 
         val destination = photo("gz-readable-tile-export.png", Color.WHITE)
         option("Export image…")
@@ -447,12 +478,18 @@ class AndroidCollagePickerOwnershipTest {
         }
     }
 
-    private fun mount(folder: File, initial: CollageDocument, picker: DelayedPicker) {
+    private fun mount(folder: File, initial: CollageDocument, picker: DelayedPicker,
+        publisher: AndroidCollageRootRecoveryTest.HeldRootPublish? = null) {
         current = initial
         rule.setContent {
             val base = LocalContext.current
             val context = remember(base, folder) {
-                object : ContextWrapper(base) { override fun getFilesDir(): File = folder }
+                object : ContextWrapper(base) {
+                    override fun getFilesDir(): File {
+                        publisher?.beforeFilesDir()
+                        return folder
+                    }
+                }
             }
             CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
                 MaterialTheme(colorScheme = darkColorScheme()) {

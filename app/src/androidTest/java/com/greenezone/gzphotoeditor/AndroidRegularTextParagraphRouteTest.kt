@@ -17,6 +17,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -435,6 +436,9 @@ class AndroidRegularTextParagraphRouteTest {
     }
 
     private fun selectText() {
+        // Named work can be acknowledged on disk before its editor is mounted.
+        val tools = compose.onNodeWithTag("photo-tools", useUnmergedTree = true)
+        compose.waitUntil(15_000) { tools.isDisplayed() }
         deckChoice("photo-tools", "Text").assertIsEnabled().performClick()
     }
 

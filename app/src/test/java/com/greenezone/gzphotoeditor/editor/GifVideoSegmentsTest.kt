@@ -147,5 +147,30 @@ class GifVideoSegmentsTest {
         assertEquals(GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247))), cleared)
     }
 
+    @Test fun reversedSourceEditsKeepTheSelectedVisitAndEverySurvivingDelay() {
+        val clip = GifVideoClip("content://fixture/reversed", 700, reverse = true,
+            sourceTimesMs = listOf(0L, 100L, 300L, 450L),
+            frameHolds = GifVideoFrameHolds(listOf(GifVideoFrameHold(300L, 25))))
+        assertEquals(listOf(450L, 300L, 100L, 0L), clip.schedule.times)
+        assertEquals(listOf(250, 400, 200, 100), clip.schedule.delays)
+
+        val duplicated = requireNotNull(clip.withDuplicatedGifFrame(1))
+        val track = requireNotNull(duplicated.segments).items
+        assertTrue(duplicated.reverse)
+        assertEquals(listOf(450L, 300L, 300L, 100L, 0L), duplicated.schedule.times)
+        assertEquals(listOf(250, 400, 400, 200, 100), duplicated.schedule.delays)
+        val visits = requireNotNull(duplicated.schedule.segments)
+        assertEquals(track[2].id, visits[1])
+        assertEquals(track[1].id, visits[2])
+        assertEquals(track[2].frameHolds, track[1].frameHolds)
+
+        val removed = requireNotNull(clip.withoutSourceFrame(1))
+        assertTrue(removed.reverse)
+        assertEquals(listOf(450L, 100L, 0L), removed.schedule.times)
+        assertEquals(listOf(250, 200, 100), removed.schedule.delays)
+        assertNull(clip.copy(pingPong = true).withDuplicatedGifFrame(1))
+        assertNull(clip.copy(pingPong = true).withoutSourceFrame(1))
+    }
+
     private fun id(number: Int) = "40000000-0000-4000-8000-" + number.toString().padStart(12, '0')
 }

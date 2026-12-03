@@ -107,10 +107,11 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
         return GifVideoSegments(items.toMutableList().apply { this[index] = trimmed })
     }
 
-    internal fun duplicate(id: String, newId: String): GifVideoSegments? {
+    internal fun duplicate(id: String, newId: String, insertBefore: Boolean = false): GifVideoSegments? {
         val index = items.indexOfFirst { it.id == id }
         if (index < 0 || !canInsert(newId)) return null
-        return GifVideoSegments(items.toMutableList().apply { add(index + 1, items[index].copy(id = newId)) })
+        val destination = if (insertBefore) index else index + 1
+        return GifVideoSegments(items.toMutableList().apply { add(destination, items[index].copy(id = newId)) })
     }
 
     internal fun move(id: String, offset: Int): GifVideoSegments? {
@@ -135,7 +136,7 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
 }
 
 internal val GifVideoClip.canDuplicateGifFrame: Boolean
-    get() = isGif && fps == 0 && !reverse && !pingPong
+    get() = (isGif || sourceTimesMs.isNotEmpty()) && fps == 0 && !pingPong
 
 /** Duplicate one source-timed visit only when the existing segment wire keeps every delay exact. */
 internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
@@ -148,8 +149,9 @@ internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
         if (endMs - startMs < GifVideoSegments.MIN_SPAN_MS) return null
         GifVideoSegment(UUID.randomUUID().toString(), startMs, endMs, frameHolds)
     } else originalTrack.items.firstOrNull { it.id == segmentId } ?: return null
-    val frameEnd = before.times.getOrNull(frame + 1)
-        ?.takeIf { before.segments?.getOrNull(frame + 1) == segmentId } ?: segment.endMs
+    val followingSourceFrame = if (reverse) frame - 1 else frame + 1
+    val frameEnd = before.times.getOrNull(followingSourceFrame)
+        ?.takeIf { before.segments?.getOrNull(followingSourceFrame) == segmentId } ?: segment.endMs
     if (frameEnd - frameStart < GifVideoSegments.MIN_SPAN_MS) return null
 
     var track = originalTrack ?: GifVideoSegments(listOf(segment))
@@ -163,7 +165,8 @@ internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
         track = track.split(visitId, frameEnd, UUID.randomUUID().toString()) ?: return null
     }
     val duplicateId = UUID.randomUUID().toString()
-    val next = copy(segments = track.duplicate(visitId, duplicateId) ?: return null, frameHolds = null)
+    val duplicated = track.duplicate(visitId, duplicateId, insertBefore = reverse) ?: return null
+    val next = copy(segments = duplicated, frameHolds = null)
     if (!GifVideoMath.valid(next)) return null
 
     val after = next.schedule
@@ -176,7 +179,7 @@ internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
 }
 
 internal val GifVideoClip.canRemoveSourceFrame: Boolean
-    get() = sourceTimesMs.isNotEmpty() && fps == 0 && !reverse && !pingPong
+    get() = sourceTimesMs.isNotEmpty() && fps == 0 && !pingPong
 
 /** Remove a visit only when its surviving source times and delays can stay exact. */
 internal fun GifVideoClip.withoutSourceFrame(frame: Int): GifVideoClip? {
@@ -188,8 +191,9 @@ internal fun GifVideoClip.withoutSourceFrame(frame: Int): GifVideoClip? {
     val originalTrack = segments
     val selected = originalTrack?.let { track -> track.items.firstOrNull { it.id == selectedId } ?: return null }
     val spanEnd = selected?.endMs ?: endMs
-    val cutEnd = before.times.getOrNull(frame + 1)
-        ?.takeIf { before.segments?.getOrNull(frame + 1) == selectedId } ?: spanEnd
+    val followingSourceFrame = if (reverse) frame - 1 else frame + 1
+    val cutEnd = before.times.getOrNull(followingSourceFrame)
+        ?.takeIf { before.segments?.getOrNull(followingSourceFrame) == selectedId } ?: spanEnd
 
     val next = if (originalTrack == null && (cutStart == startMs || cutEnd == endMs)) {
         val newStart = if (cutStart == startMs) cutEnd else startMs

@@ -7,10 +7,14 @@ temporary="$(mktemp "$assets/.canon-original.XXXXXX")"
 trap 'rm -f "$temporary"' EXIT
 
 download_fixture() {
-    local url="$1" digest="$2" name="$3"
+    local url="$1" digest="$2" name="$3" size="${4:-}"
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         --max-time 90 --max-filesize 25165824 "$url" --output "$temporary"
     printf '%s  %s\n' "$digest" "$temporary" | sha256sum --check --strict
+    if [[ -n "$size" && "$(wc -c < "$temporary")" -ne "$size" ]]; then
+        printf 'Unexpected byte count for %s\n' "$name" >&2
+        return 1
+    fi
     mv -- "$temporary" "$assets/$name"
 }
 
@@ -27,3 +31,5 @@ download_fixture 'https://raw.pixls.us/getfile.php/1791/nice/Canon%20-%20EOS%203
     'fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f' 'canon_30d_raw_pixls_1791.cr2'
 download_fixture 'https://raw.pixls.us/getfile.php/1616/nice/Canon%20-%20EOS%201000D%20-%20RAW%20%283%3A2%29.CR2' \
     '08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c' 'canon_1000d_raw_pixls_1616.cr2'
+download_fixture 'https://raw.pixls.us/getfile.php/1018/nice/Canon%20-%20EOS%2020D%20-%20RAW%20%283%3A2%29.CR2' \
+    'db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033' 'canon_20d_raw_pixls_1018.cr2' 7489116

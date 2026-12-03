@@ -7,7 +7,7 @@ import java.io.OutputStream
 import java.util.concurrent.CancellationException
 import kotlin.math.abs
 
-/** Adobe PSD v1, independent 8-bit RGB[A], aligned user masks and a bounded isolated folder subset. */
+/** Adobe PSD v1, independent 8-bit RGB[A], absolute user masks and a bounded isolated folder subset. */
 internal object ProPsdCodec {
     const val MIME = "image/vnd.adobe.photoshop"
 
@@ -21,6 +21,9 @@ internal object ProPsdCodec {
     private data class Channel(val id: Int, val bytes: Int)
     private data class SectionDivider(val type: Int, val compositing: ProGroupCompositing)
     private data class UserMaskHeader(val outside: Int, val enabled: Boolean)
+    private data class LayerMaskHeader(
+        val offsetX: Int, val offsetY: Int, val size: ProPixelSize, val mask: UserMaskHeader
+    )
     private data class FolderMaskHeader(
         val x: Int, val y: Int, val size: ProPixelSize, val mask: UserMaskHeader
     )
@@ -28,7 +31,7 @@ internal object ProPsdCodec {
         val id: Int?, val name: String, val x: Int, val y: Int, val size: ProPixelSize?,
         val channels: List<Channel>, val opacity: Int, val visible: Boolean,
         val blend: ProBlend, val protection: Int, val nativeId: String?, val extraNotes: List<String>,
-        val userMask: UserMaskHeader?, val section: Int, val clipped: Boolean, val blendClipsAsGroup: Boolean,
+        val userMask: LayerMaskHeader?, val section: Int, val clipped: Boolean, val blendClipsAsGroup: Boolean,
         val folderMask: FolderMaskHeader?, val folderCompositing: ProGroupCompositing
     )
 
@@ -56,6 +59,7 @@ internal object ProPsdCodec {
                 "This PSD contains unsupported extra alpha or spot-channel data.")
             var reservedBytes = size.pixelCount * channelCount
             var maskSamples = 0L
+            var maskExpansionScratch = 0L
             var leafCount = 0
             val records = List(layerCount) { index ->
                 checkActive()
@@ -65,10 +69,11 @@ internal object ProPsdCodec {
                         requirePsd(++leafCount <= ProPsdLimits.MAX_LAYERS, "The PSD raster layer limit was exceeded.")
                         reservedBytes += leaf.pixelCount * layer.channels.size
                         requirePsd(reservedBytes <= ProPsdLimits.MAX_DECODED_BYTES, "The PSD decoded raster budget was exceeded.", layer.id)
-                        if (layer.userMask != null) {
+                        layer.userMask?.let { mask ->
                             maskSamples += leaf.pixelCount
                             requirePsd(maskSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES,
                                 "The PSD exceeds Pro’s total editable mask size.", layer.id)
+                            if (mask.size != leaf) maskExpansionScratch = maxOf(maskExpansionScratch, mask.size.pixelCount)
                         }
                     }
                     layer.folderMask?.let { mask ->
@@ -81,6 +86,8 @@ internal object ProPsdCodec {
                     }
                 }
             }
+            requirePsd(reservedBytes + maskExpansionScratch <= ProPsdLimits.MAX_DECODED_BYTES,
+                "The PSD decoded raster budget was exceeded while expanding an editable pixel mask.")
             requirePsd(leafCount > 0, "This PSD has no supported separate raster layers.")
             validateFolderOrder(records)
             val namedRecords = records.filter { it.section != GROUP_BOUNDARY }
@@ -131,15 +138,20 @@ internal object ProPsdCodec {
                 val planes = record.channels.associate { channel ->
                     checkActive()
                     val part = layerSection.slice(channel.bytes)
+                    val channelSize = if (channel.id == USER_MASK_CHANNEL) requireNotNull(record.userMask).size else leaf
                     channel.id to try {
-                        ProPsdChannelCodec.layer(part, leaf, id, checkActive)
+                        ProPsdChannelCodec.layer(part, channelSize, id, checkActive)
                     } catch (failure: ProPsdRejected) {
                         throw ProPsdRejected("Layer ${record.name}: ${failure.message}", id)
                     }
                 }
                 val userMask = record.userMask?.let { header ->
-                    ProPsdUserMask(ProImportedPixelMask(leaf, header.outside, planes.getValue(USER_MASK_CHANNEL)),
-                        header.enabled)
+                    if (header.size != leaf) {
+                        notes += ProPsdNote(record.name,
+                            "The pixel mask uses full layer bounds in native work and PSD export. " +
+                                "The original mask rectangle remains in the source PSD.", id)
+                    }
+                    layerMask(leaf, header, planes.getValue(USER_MASK_CHANNEL), checkActive)
                 }
                 val layer = ProPsdLayer(id, record.name, record.x, record.y,
                     ProPsdPixels.takeOwned(leaf, planes - USER_MASK_CHANNEL),
@@ -294,7 +306,9 @@ internal object ProPsdCodec {
             null
         }
         val hasMask = USER_MASK_CHANNEL in ids
-        val userMask = if (hasMask && size != null) readUserMask(mask, name, id, left, top, right, bottom, size) else null
+        val userMask = if (hasMask && size != null) {
+            readUserMask(mask, name, id, left, top, right, bottom, size, canvas)
+        } else null
         val folderMask = if (hasMask && size == null) readFolderMask(mask, name, id, canvas) else null
         requirePsd(hasMask || mask.remaining == 0,
             "Layer $name has unsupported user mask metadata without its pixel channel.", id)
@@ -379,22 +393,44 @@ internal object ProPsdCodec {
 
     private fun readUserMask(
         input: ProPsdInput, name: String, id: Int?,
-        left: Int, top: Int, right: Int, bottom: Int, size: ProPixelSize
-    ): UserMaskHeader {
+        left: Int, top: Int, right: Int, bottom: Int, size: ProPixelSize, canvas: ProPixelSize
+    ): LayerMaskHeader {
         requirePsd(input.remaining == 20 && ProImportedPixelMask.supports(size),
             "Layer $name uses an unsupported or oversized pixel mask.", id)
         val maskTop = input.i32()
         val maskLeft = input.i32()
         val maskBottom = input.i32()
         val maskRight = input.i32()
-        requirePsd(maskTop == top && maskLeft == left && maskBottom == bottom && maskRight == right,
-            "Layer $name has a pixel mask with independent bounds.", id)
+        val sameBounds = maskTop == top && maskLeft == left && maskBottom == bottom && maskRight == right
+        requirePsd(sameBounds || (left >= 0 && top >= 0 && right <= canvas.width && bottom <= canvas.height &&
+            maskLeft >= left && maskTop >= top && maskRight <= right && maskBottom <= bottom &&
+            maskLeft < maskRight && maskTop < maskBottom),
+            "Layer $name needs its independent pixel mask bounds inside an on-canvas source layer.", id)
         val outside = input.u8()
         val flags = input.u8()
         requirePsd((outside == 0 || outside == 255) && (flags == 0 || flags == USER_MASK_DISABLED),
             "Layer $name has unsupported positioning or blending flags on its pixel mask.", id)
         input.zeroPadding(2, "user mask")
-        return UserMaskHeader(outside, flags == 0)
+        return LayerMaskHeader(maskLeft - left, maskTop - top,
+            if (sameBounds) size else ProPixelSize(maskRight - maskLeft, maskBottom - maskTop),
+            UserMaskHeader(outside, flags == 0))
+    }
+
+    private fun layerMask(
+        leaf: ProPixelSize, header: LayerMaskHeader, samples: ByteArray, checkActive: () -> Unit
+    ): ProPsdUserMask {
+        val outside = header.mask.outside
+        val full = if (header.size == leaf) samples else {
+            ByteArray(leaf.pixelCount.toInt()) { outside.toByte() }.also { expanded ->
+                repeat(header.size.height) { row ->
+                    checkActive()
+                    val first = row * header.size.width
+                    samples.copyInto(expanded, (header.offsetY + row) * leaf.width + header.offsetX,
+                        first, first + header.size.width)
+                }
+            }
+        }
+        return ProPsdUserMask(ProImportedPixelMask(leaf, outside, full), header.mask.enabled)
     }
 
     private fun readFolderMask(input: ProPsdInput, name: String, id: Int?, canvas: ProPixelSize): FolderMaskHeader {

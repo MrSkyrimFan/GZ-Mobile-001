@@ -8,19 +8,30 @@ import java.util.UUID
 /** Only source-independent values can move from one native effect owner to another. */
 internal data class ProPortableEffect(
     val kind: ProPixelEffect, val amount: Float, val strength: Int, val enabled: Boolean,
-    val brightnessRange: ProEffectBrightnessRange? = null
+    val brightnessRange: ProEffectBrightnessRange? = null,
+    val shadowSoftness: Int? = null
 ) {
     init {
-        require(kind != ProPixelEffect.NONE && amount in 0f..1f && amount.toRawBits() >= 0 && strength in 0..255)
+        require(amount in 0f..1f && amount.toRawBits() >= 0 && strength in 0..255)
+        require((kind == ProPixelEffect.NONE) == (shadowSoftness != null))
+        if (shadowSoftness != null) {
+            require(brightnessRange == null && shadowSoftness in ProGroupShadow.softnesses)
+            require(amount == ProGroupShadow.amount(ProGroupShadow.distance(amount)))
+        }
     }
 
+    val label: String get() = if (shadowSoftness == null) kind.label else "Offset shadow"
+    val shadowDistance: Int? get() = shadowSoftness?.let { ProGroupShadow.distance(amount) }
+
     fun instantiate(id: String): ProEffectInstance =
-        ProEffectInstance(id, kind, amount, strength, enabled, brightnessRange = brightnessRange)
+        ProEffectInstance(id, kind, amount, strength, enabled, brightnessRange = brightnessRange,
+            groupShadow = shadowSoftness != null, groupShadowSoftness = shadowSoftness ?: 0)
 
     companion object {
         fun from(instance: ProEffectInstance): ProPortableEffect = ProPortableEffect(
             instance.kind, if (instance.amount == 0f) 0f else instance.amount,
-            instance.strength, instance.enabled, instance.brightnessRange
+            instance.strength, instance.enabled, instance.brightnessRange,
+            instance.groupShadowSoftness.takeIf { instance.groupShadow }
         )
     }
 }
@@ -34,10 +45,14 @@ internal class ProEffectActionPattern(
 ) : ProActionPattern {
     val effects: List<ProPortableEffect> = Collections.unmodifiableList(ArrayList(effects))
     val hasBrightnessRanges: Boolean get() = effects.any { it.brightnessRange != null }
+    val hasGroupShadow: Boolean get() = effects.any { it.shadowSoftness != null }
 
     init {
         require(this.effects.size in 1..ProEffectStack.MAX_EFFECTS)
-        require(scope != ProEffectScope.GROUP_OUTPUT || this.effects.all { it.kind.supportsIsolatedGroupOutput() })
+        require(!hasGroupShadow || scope == ProEffectScope.GROUP_OUTPUT)
+        require(this.effects.count { it.shadowSoftness != null } <= 1)
+        require(scope != ProEffectScope.GROUP_OUTPUT ||
+            this.effects.all { it.shadowSoftness != null || it.kind.supportsIsolatedGroupOutput() })
     }
 
     override fun equals(other: Any?): Boolean =
@@ -141,7 +156,7 @@ internal object ProEffectActions {
         if (group != null) {
             groupProblem(tree, group)?.let { return ProActionCapture.Declined(it) }
             val stack = group.effectStack?.takeIf { it.effects.isNotEmpty() }
-                ?: return ProActionCapture.Declined("Add a point effect to ${group.name} before saving its action.")
+                ?: return ProActionCapture.Declined("Add an effect to ${group.name} before saving its action.")
             if (stack.effects.any { !portableGroupEffect(it) }) {
                 return ProActionCapture.Declined(unsupportedGroupStack(group))
             }
@@ -299,11 +314,14 @@ internal object ProEffectActions {
             val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
             groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
             val effects = group.effectStack?.effects.orEmpty()
-            if (!append && effects.any { !portableGroupEffect(it) }) {
+            if (!append && effects.any { !portableGroupEffect(it) || (it.groupShadow && !pattern.hasGroupShadow) }) {
                 return ProActionPreflight.Declined(unsupportedGroupStack(group))
             }
             if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
                 return ProActionPreflight.Declined("${group.name} uses an effect range. Its stack was kept.")
+            }
+            if (append && pattern.hasGroupShadow && effects.any { it.groupShadow }) {
+                return ProActionPreflight.Declined("${group.name} already has an offset shadow. Replace its stack to apply this shadow.")
             }
             val count = pattern.effects.size + if (append) effects.size else 0
             if (count > ProEffectStack.MAX_EFFECTS) {
@@ -316,7 +334,13 @@ internal object ProEffectActions {
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
             return ProActionPreflight.Declined("These groups would exceed the project's ordered effects limit.")
         }
-        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+        val plan = ProEffectActionPlan(document, action, mode, targets)
+        if (pattern.hasGroupShadow) {
+            // Evaluate the same resulting graph before offering an action that cannot render.
+            val draft = apply(plan, document)
+            if (draft is ProActionApplication.Declined) return ProActionPreflight.Declined(draft.message)
+        }
+        return ProActionPreflight.Ready(plan)
     }
 
     fun apply(
@@ -364,6 +388,14 @@ internal object ProEffectActions {
                 }
             })
         }
+        val softness = pattern.effects.firstNotNullOfOrNull { it.shadowSoftness }
+        if (softness != null) {
+            val canvas = ProMath.intendedCanvasSize(next)
+            if (!ProRaster.supportsGroupShadow(canvas, softness) ||
+                !ProRaster.supportsGroupComposition(next, canvas)) {
+                return ProActionApplication.Declined("The resulting shadows exceed the group rendering budget.")
+            }
+        }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
         return ProActionApplication.Applied(next)
     }
@@ -408,7 +440,8 @@ internal object ProEffectActions {
     }
 
     private fun portableGroupEffect(instance: ProEffectInstance): Boolean =
-        instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial && !hasOwnedMask(instance)
+        !hasOwnedMask(instance) &&
+            (instance.groupShadow || (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial))
 
     private fun unsupportedGroupStack(group: ProLayerNode.Group): String =
         "${group.name} has a spatial or masked effect that cannot be replaced by a saved action."

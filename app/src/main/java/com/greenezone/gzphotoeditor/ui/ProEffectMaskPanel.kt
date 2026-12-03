@@ -19,7 +19,33 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import kotlin.math.roundToInt
+
+@Composable
+internal fun ProEffectMaskRangeActions(
+    effect: ProEffectInstance,
+    enabled: Boolean,
+    onRefine: () -> Unit,
+    onPosition: () -> Unit
+) {
+    val range = effect.paintedMask?.refinedRange ?: return
+    if (effect.isSpatial) return
+    TextButton(
+        onClick = onRefine,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-refine-range")
+    ) { Text("Refine effect range…") }
+    TextButton(
+        onClick = onPosition,
+        enabled = enabled,
+        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-base-position-open")
+    ) {
+        Text(if (range.fixedAttachment == null) {
+            "Position filter mask base…"
+        } else "Position fixed filter mask base…")
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

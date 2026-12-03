@@ -108,10 +108,23 @@ internal object RegularHdrAlignment {
         val top = maxOf(0, -offsets.minOf { it.dy })
         val bottom = minOf(height, height - offsets.maxOf { it.dy })
         val crop = Crop(left, top, right - left, bottom - top)
-        require(crop.width >= MIN_EDGE / 2 && crop.height >= MIN_EDGE / 2 &&
-            crop.width.toLong() * crop.height >= width.toLong() * height * 3 / 4) {
-            "The aligned bracket has too little common coverage."
-        }
+        require(hasRequiredArea(width, height, crop)) { "The aligned bracket has too little common coverage." }
         return crop
     }
+
+    fun coversCrop(width: Int, height: Int, crop: Crop, offsets: List<Offset>): Boolean {
+        if (crop.left < 0 || crop.top < 0 || offsets.isEmpty() || !hasRequiredArea(width, height, crop)) return false
+        val left = crop.left.toLong()
+        val top = crop.top.toLong()
+        val right = left + crop.width
+        val bottom = top + crop.height
+        return right <= width && bottom <= height && offsets.all { offset ->
+            left + offset.dx >= 0 && right + offset.dx <= width &&
+                top + offset.dy >= 0 && bottom + offset.dy <= height
+        }
+    }
+
+    private fun hasRequiredArea(width: Int, height: Int, crop: Crop): Boolean =
+        crop.width >= MIN_EDGE / 2 && crop.height >= MIN_EDGE / 2 &&
+            crop.width.toLong() * crop.height >= width.toLong() * height * 3 / 4
 }

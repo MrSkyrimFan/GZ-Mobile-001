@@ -622,6 +622,8 @@ internal class RegularDngEditor(
 
     fun openCanon1000dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 1000D CR2…", uri)
 
+    fun openCanon20dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 20D CR2…", uri)
+
     private fun openCanonCr2Input(command: String, uri: Uri?) {
         tap("Options")
         waitText(command)
@@ -728,7 +730,10 @@ internal class RegularDngEditor(
         compose.runOnIdle { pickers.deliverDestination(destination) }
     }
 
-    fun sendOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) {
+    fun sendOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) =
+        sendOrdinaryPng(destination, configure = {}, beforeDelivery = beforeDelivery)
+
+    fun sendOrdinaryPng(destination: Uri, configure: () -> Unit, beforeDelivery: () -> Unit) {
         option("Export image…", scrollToCommand = true)
         val jpegFormat = compose.onNodeWithText("JPEG · JPG  ▾", substring = false)
         val pngFormat = compose.onNodeWithText("PNG · Lossless  ▾", substring = false)
@@ -739,6 +744,7 @@ internal class RegularDngEditor(
             compose.waitUntil(15_000) { pngChoice.isDisplayed() }
             pngChoice.assertIsEnabled().performTouchInput { click(center) }
         }
+        configure()
         val save = compose.onNodeWithText("Save PNG", substring = false)
         compose.waitUntil(15_000) { save.isDisplayed() }
         compose.runOnIdle { pickers.expectOrdinaryDestination = true }
@@ -746,6 +752,14 @@ internal class RegularDngEditor(
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }
+    }
+
+    fun retryOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) {
+        val retry = compose.onNodeWithText("Retry export", substring = false)
+        compose.waitUntil(15_000) { retry.isDisplayed() }
+        compose.runOnIdle { pickers.expectOrdinaryDestination = true }
+        retry.assertIsEnabled().performTouchInput { click(center) }
+        deliverPngExport(destination, beforeDelivery)
     }
 
     fun sendTiff(profile: String, destination: Uri, beforeDelivery: () -> Unit) =

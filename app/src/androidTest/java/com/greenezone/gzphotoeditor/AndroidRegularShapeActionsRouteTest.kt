@@ -16,10 +16,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -47,6 +49,8 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -317,12 +321,171 @@ class AndroidRegularShapeActionsRouteTest {
         }
     }
 
+    @Test fun mirrorPlacementReflectsTheSelectedArrowAndSurvivesNamedOpen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = solidSource(width = 384, height = 288)
+        val sentinel = byteArrayOf(22, 15, 40)
+        val project = "Mirrored arrow fixture"
+        val arrow = ShapeOverlay(kind = ShapeKind.ARROW, x = .25f, y = .25f, rotation = 45f, color = Red)
+        val mirror = arrow.copy(x = .75f, rotation = 135f)
+        val verticalArrow = mirror.copy(y = .75f, rotation = -135f)
+        val sibling = ShapeOverlay(kind = ShapeKind.ELLIPSE, color = Blue, filled = true)
+        val triangle = sibling.copy(kind = ShapeKind.TRIANGLE, y = .375f)
+        val verticalTriangle = triangle.copy(y = .625f, rotation = 180f)
+        RegularDngWorkspace(target).use { fixture ->
+            val source = fixture.png("shape-mirror-source", original)
+            val originalPlacement = fixture.png("shape-mirror-before", sentinel)
+            val finalPlacement = fixture.png("shape-mirror-after", sentinel)
+            val verticalPlacement = fixture.png("shape-mirror-up-down", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openOrdinary(source, scrollToCommand = true)
+                val opened = editor.awaitRegular { it.uri == source }
+                selectShapes()
+                tap("+ Rectangle")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes.size == 1 }
+                openShapeActions()
+                shapeAction("change-kind")
+                compose.onNodeWithTag("regular-shape-kind-ARROW").performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().performTouchInput { click(center) }
+                color("Red")
+                openPreciseShape()
+                setShapePlacement("x", "25")
+                setShapePlacement("y", "25")
+                setShapePlacement("rotation", "45")
+                applyShapePlacement()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(arrow) }
+
+                tap("+ Ellipse")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.creative.shapes.size == 2 }
+                color("Blue")
+                fillShape()
+                val before = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(arrow, sibling)
+                }
+                editor.sendOrdinaryPng(originalPlacement) {
+                    assertArrayEquals(sentinel, fixture.read(originalPlacement))
+                }
+                editor.waitText("Saved 384 × 288", substring = true)
+                assertMirroredArrow(fixture.read(originalPlacement), headX = 140, clearX = 243)
+
+                val siblingChip = compose.onNodeWithText("Ellipse 2", substring = false)
+                compose.onNodeWithTag("regular-shape-layers")
+                    .performScrollToNode(hasText("Ellipse 2", substring = false))
+                val selectSibling = requireNotNull(siblingChip.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                selectShape("Arrow 1")
+                openShapeActions()
+                val mirrorAction = compose.onNodeWithTag("regular-shape-action-mirror-placement")
+                val staleAfterSelection = requireNotNull(mirrorAction.performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    assertTrue(selectSibling())
+                    assertTrue(staleAfterSelection())
+                }
+                siblingChip.assertIsDisplayed().assertIsSelected()
+                assertEquals(before, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                selectShape("Arrow 1")
+                openShapeActions()
+                val stale = requireNotNull(compose.onNodeWithTag("regular-shape-action-mirror-placement")
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                shapeAction("mirror-placement")
+                val mirrored = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.document.creative.shapes == listOf(mirror, sibling)
+                }
+                compose.runOnIdle { stale() }
+                assertEquals(mirrored, editor.awaitRegular { it.ownerId == opened.ownerId })
+                assertEquals(before.history.undo + before.document, mirrored.history.undo)
+                assertEquals(source, mirrored.uri)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == before.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document == mirrored.document }
+
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(mirrored.document, named.content.document)
+                editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == mirrored.document
+                }
+            }, afterRecreate = { editor ->
+                val cold = editor.awaitRegular {
+                    it.savedRef?.name == project && it.document.creative.shapes == listOf(mirror, sibling)
+                }
+                val saved = requireNotNull(cold.savedRef)
+                editor.openProject(saved.name, restoredPhoto = true)
+                val namedHorizontal = editor.awaitRegular {
+                    it.ownerId != cold.ownerId && it.savedRef == saved && it.uri == source && it.document == cold.document
+                }
+                editor.sendOrdinaryPng(finalPlacement) {
+                    assertArrayEquals(sentinel, fixture.read(finalPlacement))
+                }
+                editor.waitText("Saved 384 × 288", substring = true)
+                assertMirroredArrow(fixture.read(finalPlacement), headX = 243, clearX = 140)
+
+                selectShapes()
+                selectShape("Arrow 1")
+                mirrorUpDown()
+                val arrowMoved = editor.awaitRegular {
+                    it.ownerId == namedHorizontal.ownerId && it.uri == source &&
+                        it.document.creative.shapes == listOf(verticalArrow, sibling)
+                }
+                assertEquals(namedHorizontal.history.undo + namedHorizontal.document, arrowMoved.history.undo)
+
+                selectShape("Ellipse 2")
+                openShapeActions()
+                shapeAction("change-kind")
+                compose.onNodeWithTag("regular-shape-kind-TRIANGLE").performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().performTouchInput { click(center) }
+                openPreciseShape()
+                setShapePlacement("y", "37.5")
+                applyShapePlacement()
+                val beforeUpDown = editor.awaitRegular {
+                    it.ownerId == namedHorizontal.ownerId && it.document.creative.shapes == listOf(verticalArrow, triangle)
+                }
+                mirrorUpDown()
+                val moved = editor.awaitRegular {
+                    it.ownerId == namedHorizontal.ownerId && it.uri == source &&
+                        it.document.creative.shapes == listOf(verticalArrow, verticalTriangle)
+                }
+                assertEquals(beforeUpDown.history.undo + beforeUpDown.document, moved.history.undo)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == moved.ownerId && it.document == beforeUpDown.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == moved.ownerId && it.document == moved.document }
+
+                editor.openMountedPhotoOption("Save project")
+                editor.waitText("Project saved on your phone")
+                val updated = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(moved.document, updated.content.document)
+                editor.awaitRegular {
+                    it.ownerId == moved.ownerId && it.savedRef == updated.project && it.clean == moved.document
+                }
+                editor.openProject(updated.project.name, restoredPhoto = true)
+                val reopened = editor.awaitRegular {
+                    it.ownerId != moved.ownerId && it.uri == source && it.savedRef == updated.project &&
+                        it.document == moved.document
+                }
+                editor.sendOrdinaryPng(verticalPlacement) {
+                    assertEquals(reopened.ownerId, requireNotNull(journal.read(ExportWorkspace.PHOTO)).nativeOwnerId)
+                    assertArrayEquals(sentinel, fixture.read(verticalPlacement))
+                }
+                compose.waitUntil(15_000) { journal.read(ExportWorkspace.PHOTO) == null }
+                editor.waitText("Saved 384 × 288", substring = true)
+                assertUpDownPixels(fixture.read(verticalPlacement))
+            })
+            assertArrayEquals(original, fixture.read(source))
+        }
+    }
+
     @Test fun precisePlacementStaysWithTheSelectedCollageTileAcrossDoneAndNamedOpen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val original = solidSource()
         val name = "Tile shape placement"
         val shape = ShapeOverlay(kind = ShapeKind.RECTANGLE, color = Red, filled = true)
         val placed = shape.copy(x = .71f, rotation = -25f)
+        val mirror = placed.copy(x = .29000002f, rotation = 25f)
         RegularDngWorkspace(context).use { fixture ->
             val uri = fixture.png("tile-shape-placement-source", original)
             val hash = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -333,6 +496,8 @@ class AndroidRegularShapeActionsRouteTest {
             val before = CollageDocument(listOf(first, second))
             val changed = second.copy(edits = edits.copy(creative = edits.creative.copy(shapes = listOf(placed))))
             val after = before.copy(photos = listOf(first, changed))
+            val mirroredTile = changed.copy(edits = edits.copy(creative = edits.creative.copy(shapes = listOf(mirror))))
+            val mirrored = before.copy(photos = listOf(first, mirroredTile))
             assertTrue(CollageStore.save(fixture.storage, name, before))
             mountCollage(fixture) { observed ->
                 openCollage(name)
@@ -348,18 +513,35 @@ class AndroidRegularShapeActionsRouteTest {
                 tap("Done")
                 compose.waitUntil(15_000) { observed.get() == after }
                 assertEquals(first, observed.get().photos.first())
+
+                editSecondTile()
+                selectShapes()
+                selectShape("Rectangle 1")
+                openShapeActions()
+                compose.onNodeWithTag("regular-shape-action-mirror-placement").performScrollTo()
+                shapeAction("mirror-placement")
+                assertEquals(after, observed.get())
+                tap("Done")
+                compose.waitUntil(15_000) { observed.get() == mirrored }
+                assertEquals(first, observed.get().photos.first())
                 chooseCollageCommand("Save project")
                 dialogAction("Save")
-                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == after }
+                compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == mirrored }
             }
             mountCollage(fixture) { observed ->
                 openCollage(name)
-                compose.waitUntil(15_000) { observed.get() == after }
+                compose.waitUntil(15_000) { observed.get() == mirrored }
                 assertEquals(first, observed.get().photos.first())
                 assertEquals(source, observed.get().photos[1].sourceIdentity)
             }
             assertArrayEquals(original, fixture.read(uri))
         }
+    }
+
+    private fun mirrorUpDown() {
+        openShapeActions()
+        compose.onNodeWithTag("regular-shape-action-mirror-placement-vertical").performScrollTo()
+        shapeAction("mirror-placement-vertical")
     }
 
     private fun openPreciseShape() {
@@ -522,11 +704,21 @@ class AndroidRegularShapeActionsRouteTest {
     }
 
     private fun editSecondTile() {
-        compose.onNodeWithTag("collage-sections").performScrollToNode(hasText("Photos", substring = false))
-        tap("Photos")
-        tap("Photo 2")
-        compose.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Edit selected", substring = false))
-        tap("Edit selected")
+        val sections = hasTestTag("collage-sections")
+        val photos = hasText("Photos", substring = false)
+        compose.onNode(sections).performScrollToNode(photos)
+        compose.onNode(photos and hasAnyAncestor(sections)).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+
+        val tile = compose.onNodeWithText("Photo 2", substring = false)
+        tile.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        tile.assertIsSelected()
+
+        val tileActions = hasTestTag("collage-tile-actions")
+        val edit = hasText("Edit selected", substring = false)
+        compose.onNode(tileActions).performScrollToNode(edit)
+        compose.onNode(edit and hasAnyAncestor(tileActions)).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
         compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -541,15 +733,44 @@ class AndroidRegularShapeActionsRouteTest {
         compose.onNode(item).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
-    private fun solidSource(): ByteArray = ByteArrayOutputStream().also { destination ->
-        val bitmap = Bitmap.createBitmap(96, 72, Bitmap.Config.ARGB_8888)
+    private fun solidSource(width: Int = 96, height: Int = 72): ByteArray =
+        ByteArrayOutputStream().also { destination ->
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Base)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, destination))
+            } finally {
+                bitmap.recycle()
+            }
+        }.toByteArray()
+
+    private fun assertMirroredArrow(bytes: ByteArray, headX: Int, clearX: Int) {
+        val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
         try {
-            bitmap.eraseColor(Base)
-            assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, destination))
+            assertEquals(384, output.width)
+            assertEquals(288, output.height)
+            // The upper arrow arm passes within 0.31 px of this center and over 14 px away from the shaft.
+            assertEquals(Red, output.getPixel(headX, 96))
+            assertEquals(Base, output.getPixel(clearX, 96))
+            assertEquals(Blue, output.getPixel(192, 144))
+            assertEquals(Base, output.getPixel(5, 5))
         } finally {
-            bitmap.recycle()
+            output.recycle()
         }
-    }.toByteArray()
+    }
+
+    private fun assertUpDownPixels(bytes: ByteArray) {
+        val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        try {
+            assertEquals(384, output.width)
+            assertEquals(288, output.height)
+            assertEquals(Red, output.getPixel(243, 191)) // The prior arrowhead row reflected across the photo center.
+            assertEquals(Base, output.getPixel(243, 96))
+            assertEquals(Blue, output.getPixel(230, 157)) // Wide end of the reflected triangle, outside an upright one.
+            assertEquals(Base, output.getPixel(230, 127))
+            assertEquals(Base, output.getPixel(5, 5))
+        } finally { output.recycle() }
+    }
 
     private fun assertPixels(bytes: ByteArray, center: Int, cloneCorner: Int) {
         val output = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))

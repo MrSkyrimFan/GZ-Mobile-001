@@ -7,7 +7,10 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -17,20 +20,30 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -121,6 +134,172 @@ class AndroidRegularWorkingProfileTest {
                 assertEquals(captured.sample(0, 0, 3), convertedFrame.sample(0, 0, 3))
             }
             assertArrayEquals(bytes, fixture.read(input))
+        }
+    }
+
+    @Test fun untaggedTiffAssignmentRetainsSamplesAndTheConvertedProfileSurvivesNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val taggedBytes = sampleSrgbTiff()
+        val untaggedBytes = taggedBytes.copyOf().also { bytes ->
+            val directory = littleEndianTiff(bytes)
+            val ifd = directory.getInt(4)
+            val count = directory.getShort(ifd).toInt()
+            val tag = iccEntry(directory)
+            // Remove the last IFD entry and move the zero next-IFD pointer. Keep all pixel offsets.
+            assertEquals(ifd + 2 + (count - 1) * 12, tag)
+            directory.putShort(ifd, (count - 1).toShort())
+            directory.putInt(tag, 0)
+        }
+        val malformedIcc = taggedBytes.copyOf().also { bytes ->
+            val directory = littleEndianTiff(bytes)
+            val offset = directory.getInt(iccEntry(directory) + 8)
+            bytes[offset + 36] = 0 // Invalid ICC signature with the ICC field still present.
+        }
+        val digest = MessageDigest.getInstance("SHA-256").digest(untaggedBytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularPrecisionSource.Identity(
+            digest, untaggedBytes.size.toLong(), 2, 2, RegularWorkingProfile.DISPLAY_P3
+        )
+        val converted = EditDocument(precisionProfile = RegularProfileEdits(convertedTo = RegularWorkingProfile.SRGB))
+        val project = "Untagged TIFF colors"
+        val sentinel = byteArrayOf(17, 23, 57)
+        val assignLabel = "This 16-bit TIFF has no color profile. Choose the profile that describes its original colors."
+        val insideDialog = hasAnyAncestor(isDialog())
+
+        RegularDngWorkspace(context).use { fixture ->
+            val tagged = fixture.tiff("tagged-profile-source", taggedBytes)
+            val invalid = fixture.tiff("malformed-icc-source", malformedIcc)
+            val input = fixture.tiff("untagged-profile-source", untaggedBytes)
+            val alias = input.buildUpon().fragment("assigned-tiff-alias").build()
+            val assignedOutput = fixture.tiff("assigned-profile-output", sentinel)
+            val convertedOutput = fixture.tiff("converted-profile-output", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+
+            fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openTiff(tagged)
+                val previous = editor.awaitRegular { it.uri == tagged && it.precisionFormat == RegularPrecisionFormat.TIFF16 }
+                assertNull(previous.precision?.assignedSourceProfile)
+
+                editor.openTiff(invalid)
+                editor.waitText("This TIFF is unsupported or unreadable. Your current work is unchanged.")
+                compose.onNodeWithText("Assign source profile", substring = false).assertDoesNotExist()
+                assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
+
+                editor.openTiff(input)
+                editor.waitText(assignLabel)
+                assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
+                compose.onNode(hasText("Cancel", substring = false) and insideDialog)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithText("Assign source profile", substring = false).assertDoesNotExist()
+                assertEquals(previous, editor.awaitRegular { it.ownerId == previous.ownerId })
+
+                editor.openTiff(input)
+                editor.waitText(assignLabel)
+                compose.onNode(hasText("Display P3", substring = false) and insideDialog)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val opened = editor.awaitRegular { it.uri == input && it.precision == identity && it.ownerId != previous.ownerId }
+                assertEquals(RegularPrecisionFormat.TIFF16, opened.precisionFormat)
+                assertEquals(EditDocument(), opened.document)
+                selectTool("Color profile")
+                editor.waitText("Source · Untagged · Assigned Display P3   Interpreted · Display P3   Working · Automatic")
+
+                assertNotEquals(input, alias)
+                assertArrayEquals(untaggedBytes, fixture.read(alias))
+                editor.sendTiff("Display P3", alias) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(identity, request.precision)
+                    assertEquals(opened.ownerId, pending.nativeOwnerId)
+                    assertEquals(pending.recipe, request.encode())
+                }
+                editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                val blocked = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                assertEquals(PendingExportPhase.RETRY, blocked.phase)
+                assertEquals(alias.toString(), blocked.destination)
+                assertArrayEquals(untaggedBytes, fixture.read(input))
+                editor.retryTiff(assignedOutput) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(blocked.recipe, pending.recipe)
+                    assertEquals(opened.ownerId, pending.nativeOwnerId)
+                    assertArrayEquals(sentinel, fixture.read(assignedOutput))
+                }
+                editor.waitText("Saved 2 × 2 · 16-bit TIFF · Display P3", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                assertTiffSamples(fixture.read(assignedOutput), PrecisionTiff16.ColorSpace.DISPLAY_P3,
+                    intArrayOf(43_593, 27_760, 19_226, 23_593), intArrayOf(65_246, 9_942, 0, 53_083))
+
+                if (!compose.onNodeWithTag("regular-working-profile-state").isDisplayed()) selectTool("Color profile")
+                compose.onNodeWithText("Convert working", substring = false).assertIsEnabled().performClick()
+                chooseProfile("Convert to sRGB")
+                val edited = editor.awaitRegular {
+                    it.ownerId == opened.ownerId && it.precision == identity && it.document == converted
+                }
+                assertEquals(listOf(opened.document), edited.history.undo)
+                editor.saveProject(project, scrollToCommand = true)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                assertEquals(converted, named.content.document)
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == converted }
+            }, afterRecreate = { editor ->
+                val cold = editor.awaitRegular { it.uri == input && it.precision == identity && it.document == converted }
+                val saved = requireNotNull(cold.savedRef)
+                editor.openProject(saved.name, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.uri == input && it.ownerId != cold.ownerId &&
+                    it.precision == identity && it.savedRef == saved && it.document == converted }
+                selectTool("Color profile")
+                editor.waitText("Source · Untagged · Assigned Display P3   Interpreted · Display P3   Working · sRGB")
+                editor.sendTiff("sRGB", convertedOutput) {
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                    assertEquals(identity, request.precision)
+                    assertEquals(converted, request.edits)
+                    assertEquals(PrecisionTiff16.ColorSpace.SRGB, request.tiffColorSpace)
+                    assertArrayEquals(sentinel, fixture.read(convertedOutput))
+                }
+                editor.waitText("Saved 2 × 2 · 16-bit TIFF · sRGB", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                // Independent Display P3 → XYZ D65 → sRGB, quantized after conversion.
+                assertTiffSamples(fixture.read(convertedOutput), PrecisionTiff16.ColorSpace.SRGB,
+                    intArrayOf(46_252, 26_825, 17_388, 23_593), intArrayOf(65_535, 0, 0, 53_083))
+            })
+            val recipe = RegularPortablePhotoRecipe(converted, EditDocument(),
+                EditHistory(undo = listOf(EditDocument())), RegularPrecisionFormat.TIFF16,
+                identity.width, identity.height, identity.assignedSourceProfile)
+            val recipeBytes = recipe.encode {}
+            DataInputStream(recipeBytes.inputStream()).use { encoded ->
+                assertEquals("TIFF16_ASSIGNED_V1", encoded.readUTF())
+                assertEquals(RegularWorkingProfile.DISPLAY_P3.token, encoded.readUTF())
+            }
+            assertEquals(recipe, RegularPortablePhotoRecipe.decode(recipeBytes) {})
+            val fingerprint = RegularPortablePhotoFile.Fingerprint(identity.sha256, identity.byteLength)
+            for (withOriginal in listOf(true, false)) {
+                val archive = fixture.photoPackage(if (withOriginal) "assigned-tiff-embedded" else "assigned-tiff-linked")
+                RegularPortablePhotoFile.create(fixture.storage, input, recipe, fingerprint, withOriginal) {}.use {
+                    it.write(fixture.storage, archive) {}
+                }
+                val imported = if (withOriginal) {
+                    RegularPortablePhotoFile.open(fixture.storage, archive) {}
+                } else {
+                    val missing = assertThrows(RegularPortablePhotoFile.LinkedOriginalRequired::class.java) {
+                        RegularPortablePhotoFile.open(fixture.storage, archive) {}
+                    }
+                    assertEquals(fingerprint, missing.link.original)
+                    assertThrows(RegularPortablePhotoFile.LinkedOriginalMismatch::class.java) {
+                        RegularPortablePhotoFile.openLinked(fixture.storage, archive, tagged, missing.link) {}.close()
+                    }
+                    RegularPortablePhotoFile.openLinked(fixture.storage, archive, input, missing.link) {}
+                }
+                imported.use {
+                    assertEquals(recipe, it.recipe)
+                    assertEquals(identity, it.precision)
+                    assertNotEquals(input, it.uri)
+                    assertArrayEquals(untaggedBytes, fixture.read(it.uri))
+                    assertEquals(identity, recipe.nativeState("tiff-package", it.uri, 1, it.precision).precision)
+                }
+            }
+            assertArrayEquals(taggedBytes, fixture.read(tagged))
+            assertArrayEquals(malformedIcc, fixture.read(invalid))
+            assertArrayEquals(untaggedBytes, fixture.read(input))
         }
     }
 
@@ -235,6 +414,32 @@ class AndroidRegularWorkingProfileTest {
     private fun chooseProfile(label: String) {
         compose.onNodeWithTag("regular-working-profile-targets").performScrollToNode(hasText(label))
         compose.onNodeWithText(label, substring = false).assertIsEnabled().performClick()
+    }
+
+    private fun littleEndianTiff(bytes: ByteArray): ByteBuffer =
+        ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+
+    private fun iccEntry(directory: ByteBuffer): Int {
+        val ifd = directory.getInt(4)
+        val count = directory.getShort(ifd).toInt()
+        return (0 until count).map { ifd + 2 + it * 12 }
+            .single { (directory.getShort(it).toInt() and 0xffff) == 34_675 }
+    }
+
+    private fun assertTiffSamples(bytes: ByteArray, space: PrecisionTiff16.ColorSpace, vararg samples: IntArray) {
+        val data = littleEndianTiff(bytes)
+        val entry = iccEntry(data)
+        val count = data.getInt(entry + 4)
+        val offset = data.getInt(entry + 8)
+        assertArrayEquals(PrecisionWorkingProfiles.bytes(space), bytes.copyOfRange(offset, offset + count))
+        val frame = PrecisionTiff16Reader.read(bytes.inputStream())
+        assertEquals(space, frame.info.colorSpace)
+        assertTrue(frame.info.hasAlpha)
+        assertEquals(2, frame.info.width)
+        assertEquals(2, frame.info.height)
+        for (y in 0..1) for (x in samples.indices) {
+            assertArrayEquals(samples[x], IntArray(4) { frame.sample(x, y, it) })
+        }
     }
 
     private fun sampleSrgbTiff(): ByteArray = ByteArrayOutputStream().also { output ->

@@ -83,6 +83,7 @@ import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportDestination
 import com.greenezone.gzphotoeditor.editor.CollageExportStages
 import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
@@ -106,6 +107,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -399,6 +401,7 @@ internal fun CollageWorkspaceScreenContent(
     var acknowledgedChild by remember { mutableStateOf<CollageChildRecoveryStore.Snapshot?>(null) }
     var childChoice by remember { mutableStateOf<CollageChildChoice?>(null) }
     var pendingDeparture by remember { mutableStateOf<CollageDeparture?>(null) }
+    var committingDeparture by remember { mutableStateOf(false) }
     var showDeparture by remember { mutableStateOf(false) }
     var saveAttempt by remember { mutableStateOf<CollageSaveAttempt?>(null) }
     var saveIntent by remember { mutableStateOf<ProjectSaveIntent?>(null) }
@@ -428,7 +431,7 @@ internal fun CollageWorkspaceScreenContent(
     var showExportRecovery by remember { mutableStateOf(recoveredExport != null) }
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
-    fun busy() = exporting || loadingProject || preparingSources || validatingRelink != null ||
+    fun busy() = committingDeparture || exporting || loadingProject || preparingSources || validatingRelink != null ||
         writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null
 
     fun endTileSelection() {
@@ -660,10 +663,11 @@ internal fun CollageWorkspaceScreenContent(
         return CollageCompletedTileTarget(matching.key, matching.value, restoreMatchingRoot = true)
     }
 
-    fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
+    suspend fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
         resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false,
         embeddedDocument: CollageDocument? = null, childParent: CollageChildRecoveryStore.VerifiedParent? = null,
         completedTileTarget: CollageCompletedTileTarget? = null, onCommitted: () -> Unit = {}) {
+        if (committingDeparture || pendingDeparture !== departure) return
         val destination = departure.destination
         val sourceRecovery = destination is CollageDestination.Recover ||
             destination is CollageDestination.RecoverRoot || destination is CollageDestination.ResumeChild ||
@@ -856,20 +860,29 @@ internal fun CollageWorkspaceScreenContent(
             }
             true
         }
-        val accepted = if (destination is CollageDestination.Switch) {
-            try {
-                onTrySwitch?.invoke(destination.mode, commitPrepared) ?: run {
-                    if (commitPrepared()) { onSwitch(destination.mode); true } else false
+        committingDeparture = true
+        try {
+            rootRecoveryMutation.withLock {
+                // Publication acknowledges the on-disk revision before retirement can read it.
+                if (pendingDeparture !== departure) return@withLock
+                val accepted = if (destination is CollageDestination.Switch) {
+                    try {
+                        onTrySwitch?.invoke(destination.mode, commitPrepared) ?: run {
+                            if (commitPrepared()) { onSwitch(destination.mode); true } else false
+                        }
+                    } catch (_: Exception) { false }
+                } else commitPrepared()
+                if (!accepted) {
+                    clearDeparture()
+                    conflictNotice = failureMessage ?:
+                        "The workspace could not be opened. Your collage and unapplied tile edits are still open."
+                } else {
+                    onCommitted()
+                    if (destination == CollageDestination.Back) onBack()
                 }
-            } catch (_: Exception) { false }
-        } else commitPrepared()
-        if (!accepted) {
-            clearDeparture()
-            conflictNotice = failureMessage ?:
-                "The workspace could not be opened. Your collage and unapplied tile edits are still open."
-        } else {
-            onCommitted()
-            if (destination == CollageDestination.Back) onBack()
+            }
+        } finally {
+            committingDeparture = false
         }
     }
 
@@ -882,7 +895,7 @@ internal fun CollageWorkspaceScreenContent(
         pendingDeparture = departure
         menuExpanded = false
         if (dirty(candidate)) showDeparture = true
-        else completeDeparture(departure, candidate, departure.candidateHistory)
+        else scope.launch { completeDeparture(departure, candidate, departure.candidateHistory) }
     }
 
     fun startLinkedTransfer(action: CollageFileAction) {
@@ -1228,6 +1241,18 @@ internal fun CollageWorkspaceScreenContent(
         val next = current.copy(photos = current.photos.filterNot { it.id == target.entry.tile.id })
         commit(next)
         selectPhoto(selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0)), newSession = true)
+    }
+
+    fun moveSelectedTile(action: MountedCollageTileAction, offset: Int) {
+        val target = action.target
+        if (busy() || !action.mounted || target.addPhotosToken !== mediaToken ||
+            !canUseSelectedTileActions(target)) return
+        val current = latestDocument
+        val from = current.photos.indexOfFirst { it.id == target.entry.tile.id }
+        val to = from + offset
+        if (from !in current.photos.indices || to !in current.photos.indices) return
+        commit(current.copy(photos = CollageMath.move(current.photos, from, to)))
+        selectPhoto(to)
     }
 
     fun discardPriorChild(choice: CollageChildChoice) {
@@ -1638,17 +1663,18 @@ internal fun CollageWorkspaceScreenContent(
             exportRecoveryError = null
             notice = "Exporting collage…"
             try {
-                val refusal = withContext(Dispatchers.IO) {
-                    when {
-                        exportStages.destinationMatchesSource(resolver, uri,
-                            pending.uncertainDestinations.map(Uri::parse)) ->
-                            "Choose a different destination. The earlier collage export may be incomplete."
-                        exportStages.destinationMatchesSource(resolver, uri,
-                            request.collage.photos.map { Uri.parse(it.uri) }) ->
-                            "Export destination cannot overwrite a source photo."
-                        else -> null
-                    }
+                val destination = withContext(Dispatchers.IO) {
+                    CollageExportDestination(
+                        inspectExportDocument(resolver, uri),
+                        request.collage.photos.map { it.uri }.distinct().map {
+                            inspectExportDocument(resolver, Uri.parse(it))
+                        },
+                        pending.uncertainDestinations.distinct().map {
+                            inspectExportDocument(resolver, Uri.parse(it))
+                        }
+                    )
                 }
+                val refusal = destination.initialRefusal()
                 if (refusal != null) {
                     retainExportForRetry(pending, refusal)
                     return@launch
@@ -1683,10 +1709,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 withContext(Dispatchers.IO) {
                     exportStages.publishToDestination(
-                        pending, stage,
-                        openDestination = { resolver.openOutputStream(uri, "wt") },
-                        openReadback = { resolver.openInputStream(uri) },
-                        checkActive = { ensureActive() }
+                        pending, stage, resolver, destination, checkActive = { ensureActive() }
                     )
                 }
                 pendingExport = null
@@ -2049,20 +2072,7 @@ internal fun CollageWorkspaceScreenContent(
                                 CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
                             },
                             onEdit = ::requestEditingTile,
-                            onLeft = {
-                                val id = latestDocument.photos.getOrNull(selected)?.id
-                                val next = latestDocument.copy(photos =
-                                    CollageMath.move(latestDocument.photos, selected, selected - 1))
-                                commit(next)
-                                selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
-                            },
-                            onRight = {
-                                val id = latestDocument.photos.getOrNull(selected)?.id
-                                val next = latestDocument.copy(photos =
-                                    CollageMath.move(latestDocument.photos, selected, selected + 1))
-                                commit(next)
-                                selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
-                            },
+                            onMove = ::moveSelectedTile,
                             onRemove = ::removeSelectedTile
                         )
                     }
@@ -2123,11 +2133,16 @@ internal fun CollageWorkspaceScreenContent(
             message = if (savedProject != null)
                 "Save changes to “${savedProject!!.name}”, discard only the unsaved changes, or cancel."
                 else "Save an editable collage, discard the unsaved changes, or cancel.",
-            saveEnabled = !recoveringTileEdit && CollageMath.validCount(departure.candidate.photos.size),
+            saveEnabled = !committingDeparture && !recoveringTileEdit &&
+                CollageMath.validCount(departure.candidate.photos.size),
             saveDisabledReason = if (!CollageMath.validCount(departure.candidate.photos.size))
                 "Add at least one photo before saving this collage." else null,
             onSave = { beginSave(departure = departure) },
-            onDiscard = { completeDeparture(departure, baseline(), baselineHistory(), discard = true) },
+            onDiscard = {
+                val saved = baseline()
+                val savedHistory = baselineHistory()
+                scope.launch { completeDeparture(departure, saved, savedHistory, discard = true) }
+            },
             onCancel = ::clearDeparture
         )
     }
@@ -2436,8 +2451,7 @@ private fun CollageControls(
     onRelink: (() -> Unit)?,
     tileTarget: CollageTileSelection?,
     onEdit: (MountedCollageTileAction) -> Unit,
-    onLeft: () -> Unit,
-    onRight: () -> Unit,
+    onMove: (MountedCollageTileAction, Int) -> Unit,
     onRemove: (MountedCollageTileAction) -> Unit
 ) {
     val layout = document.layout
@@ -2544,8 +2558,14 @@ private fun CollageControls(
                     }
                 }
                 item { DockChip("Replace", false, enabled, onReplace) }
-                item { DockChip("Move left", false, enabled && selected > 0, onLeft) }
-                item { DockChip("Move right", false, enabled && selected < document.photos.lastIndex, onRight) }
+                item {
+                    CollageTileActionChip("Move left", tileTarget, enabled && selected > 0) { onMove(it, -1) }
+                }
+                item {
+                    CollageTileActionChip("Move right", tileTarget, enabled && selected < document.photos.lastIndex) {
+                        onMove(it, 1)
+                    }
+                }
                 item {
                     CollageTileActionChip("Remove", tileTarget,
                         enabled && tileTarget != null && tileTarget.addPhotosToken == null, onRemove)

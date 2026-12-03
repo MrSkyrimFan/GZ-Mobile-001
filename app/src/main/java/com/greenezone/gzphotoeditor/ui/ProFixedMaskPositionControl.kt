@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,26 +32,56 @@ internal fun ProFixedMaskPositionControl(
         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-position-open")) {
         Text("Position mask…")
     }
-    if (!editing) return
+    if (editing) {
+        ProFixedMaskPositionDialog(
+            ownerId, pose, enabled,
+            onDismiss = { editing = false },
+            onApply = { x, y ->
+                editing = false
+                onCommit(x, y)
+            }
+        )
+    }
+}
 
+@Composable
+internal fun ProFixedMaskPositionDialog(
+    owner: Any,
+    pose: ProMaskArtboardPose,
+    enabled: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (Float, Float) -> Unit,
+    title: String = "Position mask",
+    tagPrefix: String = "pro-mask-position",
+    allowUnchanged: Boolean = false,
+    onReset: (() -> Unit)? = null
+) {
     val originalX = (pose.x * 100f).toString().removeSuffix(".0")
     val originalY = (pose.y * 100f).toString().removeSuffix(".0")
-    var xText by remember(ownerId, pose) { mutableStateOf(originalX) }
-    var yText by remember(ownerId, pose) { mutableStateOf(originalY) }
+    var xText by remember(owner, pose) { mutableStateOf(originalX) }
+    var yText by remember(owner, pose) { mutableStateOf(originalY) }
+    var inputRevision by remember(owner, pose) { mutableLongStateOf(0L) }
+    val displayedInputRevision = inputRevision
     val x = if (xText == originalX) pose.x else xText.toFloatOrNull()?.div(100f)
     val y = if (yText == originalY) pose.y else yText.toFloatOrNull()?.div(100f)
     val next = if (x != null && y != null) pose.copy(x = x, y = y).takeIf { it.isSerializable() } else null
+    val canApply = enabled && next != null && (allowUnchanged || next != pose)
     AlertDialog(
-        onDismissRequest = { editing = false },
-        title = { Text("Position mask") },
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Set the mask center relative to the artboard. The left and top edges are 0%.")
                 OutlinedTextField(
                     value = xText,
-                    onValueChange = { if (it.length <= 16) xText = it },
+                    onValueChange = {
+                        if (it.length <= 16 && it != xText) {
+                            xText = it
+                            inputRevision++
+                        }
+                    },
                     label = { Text("Horizontal position (%)") },
-                    modifier = Modifier.testTag("pro-mask-position-x"),
+                    modifier = Modifier.testTag("$tagPrefix-x"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = xText.isNotEmpty() && (x == null || !pose.copy(x = x).isSerializable()),
                     enabled = enabled,
@@ -58,26 +89,37 @@ internal fun ProFixedMaskPositionControl(
                 )
                 OutlinedTextField(
                     value = yText,
-                    onValueChange = { if (it.length <= 16) yText = it },
+                    onValueChange = {
+                        if (it.length <= 16 && it != yText) {
+                            yText = it
+                            inputRevision++
+                        }
+                    },
                     label = { Text("Vertical position (%)") },
-                    modifier = Modifier.testTag("pro-mask-position-y"),
+                    modifier = Modifier.testTag("$tagPrefix-y"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     isError = yText.isNotEmpty() && (y == null || !pose.copy(y = y).isSerializable()),
                     enabled = enabled,
                     singleLine = true
                 )
+                if (onReset != null) {
+                    TextButton(enabled = enabled, onClick = onReset, modifier = Modifier.testTag("$tagPrefix-link")) {
+                        Text("Reset and link to photo")
+                    }
+                }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = enabled && next != null && next != pose,
+                enabled = canApply,
                 onClick = {
-                    editing = false
-                    next?.let { onCommit(it.x, it.y) }
+                    if (canApply && displayedInputRevision == inputRevision) {
+                        next?.let { onApply(it.x, it.y) }
+                    }
                 },
-                modifier = Modifier.testTag("pro-mask-position-apply")
+                modifier = Modifier.testTag("$tagPrefix-apply")
             ) { Text("Apply position") }
         },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

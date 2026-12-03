@@ -18,13 +18,16 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ExportDocumentIdentity
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -105,12 +108,55 @@ class AndroidProExportRecoveryTest {
         }
 
     @Test fun originalSourceCannotBeOverwrittenAfterRecreation() =
-        withRecreatedWorkspace { picker, source, _, _ ->
+        withRecreatedWorkspace { picker, source, destination, duplicate ->
             val original = bytes(source)
+            val first = requireNotNull(journal.read(ExportWorkspace.PRO))
+            val retry = rule.onNodeWithText("Retry export")
+            val discard = rule.onNodeWithText("Discard request")
+            val oldRetry = requireNotNull(retry.assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val oldDiscard = requireNotNull(discard.assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             rule.runOnIdle { picker.deliver(Activity.RESULT_OK, source) }
             waitForNotice("Export cannot overwrite an original image.")
             rule.waitUntil(15_000) { journal.read(ExportWorkspace.PRO)?.phase == PendingExportPhase.RETRY }
             assertArrayEquals(original, bytes(source))
+
+            retry.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { picker.launches == 2 }
+            val second = requireNotNull(journal.read(ExportWorkspace.PRO))
+            assertNotEquals(first.id, second.id)
+            assertEquals(first.recipe, second.recipe)
+            val alias = source.buildUpon().fragment("different-uri-same-original").build()
+            val originalIdentity = inspectExportDocument(resolver, source)
+            val aliasIdentity = inspectExportDocument(resolver, alias)
+            assertNotEquals(source, alias)
+            val singleDocument = Uri.parse("content://fixture.example/document/original")
+            val treeDocument = Uri.parse("content://fixture.example/tree/folder/document/original")
+            val siblingDocument = Uri.parse("content://fixture.example/tree/folder/document/sibling")
+            val writeOnly = ExportDocumentIdentity(treeDocument, treeDocument, null)
+            assertTrue(writeOnly.aliases(ExportDocumentIdentity(singleDocument, singleDocument, null)))
+            assertFalse(writeOnly.aliases(ExportDocumentIdentity(siblingDocument, siblingDocument, null)))
+            assertNotNull(originalIdentity.fileKey)
+            assertEquals(originalIdentity.fileKey, aliasIdentity.fileKey)
+            rule.runOnIdle { picker.deliver(Activity.RESULT_OK, alias) }
+            waitForNotice("Export failed: Export cannot overwrite an original image.")
+            rule.waitUntil(15_000) {
+                journal.read(ExportWorkspace.PRO)?.let { it.id == second.id && it.phase == PendingExportPhase.RETRY } == true &&
+                    discard.isDisplayed()
+            }
+            val current = requireNotNull(journal.read(ExportWorkspace.PRO))
+            rule.runOnIdle {
+                oldDiscard()
+                oldRetry()
+            }
+            assertEquals(current, journal.read(ExportWorkspace.PRO))
+            assertEquals(2, picker.launches)
+            discard.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { journal.read(ExportWorkspace.PRO) == null && !discard.isDisplayed() }
+            assertArrayEquals(original, bytes(source))
+            assertArrayEquals(SENTINEL, bytes(destination))
+            assertArrayEquals(SENTINEL, bytes(duplicate))
         }
 
     private fun withRecreatedWorkspace(test: (DelayedDestination, Uri, Uri, Uri) -> Unit) {

@@ -86,7 +86,7 @@ internal object RegularJpegXmp {
         checkActive()
     }
 
-    private fun walkHeader(
+    internal fun walkHeader(
         input: DataInputStream,
         checkActive: () -> Unit,
         onSegment: (marker: Int, prefixCount: Int, size: Int, bytes: ByteArray) -> Unit

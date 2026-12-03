@@ -303,12 +303,14 @@ class AndroidCollageRootRecoveryTest {
         }
     }
 
-    private class HeldRootPublish {
+    internal class HeldRootPublish {
         private val armed = AtomicBoolean()
         private val entered = CountDownLatch(1)
         private val released = CountDownLatch(1)
 
         fun arm() { armed.set(true) }
+
+        fun hasEntered(): Boolean = entered.count == 0L
 
         fun awaitEntered(): Boolean = entered.await(20, TimeUnit.SECONDS)
 
