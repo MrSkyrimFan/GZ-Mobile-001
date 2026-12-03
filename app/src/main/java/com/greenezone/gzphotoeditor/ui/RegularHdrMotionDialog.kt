@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,13 +8,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,13 +26,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun RegularHdrMotionDialog(
@@ -38,8 +47,20 @@ internal fun RegularHdrMotionDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentPolicy = source.recipe.motionProtection
+    val recipe = source.recipe
+    val currentPolicy = recipe.motionProtection
+    val currentStops = remember(source.identity) { recipe.inputs.map { it.stops } }
     var policy by remember(source.identity) { mutableStateOf(currentPolicy) }
+    var exposureText by remember(source.identity) { mutableStateOf(currentStops.map { it.toString() }) }
+    var showExposures by remember(source.identity) { mutableStateOf(false) }
+    var bracketNames by remember(source.identity) { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(source.identity, showExposures) {
+        if (showExposures && bracketNames == null) {
+            bracketNames = withContext(Dispatchers.IO) {
+                recipe.inputs.mapIndexed { index, input -> hdrBracketName(context, Uri.parse(input.uri), index) }
+            }
+        }
+    }
     var preview by remember(source.identity) { mutableStateOf<HdrMotionPreview?>(null) }
     var working by remember(source.identity) { mutableStateOf(false) }
     var status by remember(source.identity) { mutableStateOf<String?>(null) }
@@ -51,20 +72,33 @@ internal fun RegularHdrMotionDialog(
 
     DisposableEffect(source.identity) { onDispose { discardPreview() } }
 
+    fun approvedStops(): List<Double>? {
+        val stops = exposureText.mapNotNull(::parseBracketStops)
+        return stops.takeIf { it.size == currentStops.size && RegularHdrDevelop.hasExposureSpan(it) }
+    }
+
+    fun hasExposureEdits(stops: List<Double>) = stops.indices.any { stops[it] != currentStops[it] }
+
+    fun hasRevision(stops: List<Double>) = policy != currentPolicy || hasExposureEdits(stops)
+
     fun render() {
-        if (working || policy == currentPolicy) return
+        if (working) return
+        val stops = approvedStops() ?: return
+        if (!hasRevision(stops)) return
         val requested = policy
+        val approvedText = exposureText
         discardPreview()
         status = null
         working = true
         scope.launch {
             var unsubmitted: HdrMotionPreview? = null
             try {
-                val revised = prepareHdrMotionRevision(context, source, requested)
+                val revised = prepareHdrMotionRevision(context, source, requested, stops)
                 unsubmitted = revised
                 currentCoroutineContext().ensureActive()
-                if (policy == requested) {
+                if (policy == requested && exposureText === approvedText) {
                     preview = revised
+                    showExposures = false
                     unsubmitted = null
                 }
             } catch (canceled: CancellationException) {
@@ -102,6 +136,39 @@ internal fun RegularHdrMotionDialog(
                 }
                 Text("Off blends usable exposures. Strong favors the reference sooner where exposures disagree.",
                     style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { showExposures = !showExposures }, enabled = !working,
+                    modifier = Modifier.testTag("regular-hdr-bracket-exposures")) {
+                    Text(if (showExposures) "Hide bracket exposures" else "Adjust bracket exposures")
+                }
+                if (showExposures) {
+                    recipe.inputs.forEachIndexed { index, input ->
+                        val name = bracketNames?.get(index) ?: "Photo ${index + 1}"
+                        if (input.identity.sha256 == recipe.referenceSha256) {
+                            Text("$name · Reference · ${input.stops} EV", style = MaterialTheme.typography.bodyMedium)
+                        } else {
+                            OutlinedTextField(
+                                value = exposureText[index],
+                                onValueChange = { value ->
+                                    if (!working && value.length <= 16 && value != exposureText[index]) {
+                                        discardPreview()
+                                        status = null
+                                        exposureText = exposureText.toMutableList().also { it[index] = value }
+                                    }
+                                },
+                                enabled = !working,
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                isError = parseBracketStops(exposureText[index]) == null,
+                                label = { Text("Exposure stops for $name", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                modifier = Modifier.fillMaxWidth().testTag("regular-hdr-bracket-exposure-$index")
+                            )
+                        }
+                    }
+                    if (approvedStops() == null) {
+                        Text("Enter exposures from −12 to +12 EV with at least two distinct stops no more than 12 apart.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
                 if (working) Text("Verifying and merging retained brackets…")
                 status?.let { Text(it, modifier = Modifier.testTag("regular-hdr-motion-status")) }
                 preview?.let { revised ->
@@ -113,8 +180,11 @@ internal fun RegularHdrMotionDialog(
         confirmButton = {
             val rendered = preview
             if (rendered == null) {
-                TextButton(onClick = ::render, enabled = !working && policy != currentPolicy,
-                    modifier = Modifier.testTag("regular-hdr-motion-preview-action")) { Text("Preview motion protection") }
+                val stops = approvedStops()
+                TextButton(onClick = ::render, enabled = !working && stops?.let(::hasRevision) == true,
+                    modifier = Modifier.testTag("regular-hdr-motion-preview-action")) {
+                    Text(if (stops?.let(::hasExposureEdits) == true) "Preview HDR revision" else "Preview motion protection")
+                }
             } else {
                 TextButton(onClick = {
                     if (!working && preview === rendered) {

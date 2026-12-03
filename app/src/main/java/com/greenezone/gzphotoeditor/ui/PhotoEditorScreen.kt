@@ -110,6 +110,7 @@ import com.greenezone.gzphotoeditor.editor.RegularDngSource
 import com.greenezone.gzphotoeditor.editor.inputWorkingProfile
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_PEAK
 import com.greenezone.gzphotoeditor.editor.HDR_PQ_REFERENCE_WHITE
+import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusDevelop
@@ -1886,7 +1887,7 @@ fun PhotoEditorScreen(
                     if (failed != null && stillOwned()) {
                         reportOpenFailure(when {
                             reblendExportHeld -> when {
-                                hdrMotionRevision -> "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
+                                hdrMotionRevision -> "Finish or dismiss the previous export before revising this HDR merge. Your HDR merge is unchanged."
                                 focusRevision -> "Finish or dismiss the previous export before revising this focus stack. Your focus stack is unchanged."
                                 else -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
                             }
@@ -4612,9 +4613,7 @@ fun PhotoEditorScreen(
                             val revised = stage.revisedRecipe ?: return@adopt false
                             val retained = source.recipe
                             if (prior.id != root.ref.id || old.precision != source.identity ||
-                                revised.inputs != retained.inputs || revised.crop != retained.crop ||
-                                revised.referenceSha256 != retained.referenceSha256 ||
-                                revised.motionProtection == retained.motionProtection) return@adopt false
+                                !RegularHdrDevelop.canAdoptRevision(retained, revised)) return@adopt false
                             val candidate = PhotoReplacement(stage.uri, edits = old.document,
                                 precisionFormat = RegularPrecisionFormat.HDR_FLOAT, hdrMerge = stage, reblendPrior = prior)
                             hdrMotionToken = null
