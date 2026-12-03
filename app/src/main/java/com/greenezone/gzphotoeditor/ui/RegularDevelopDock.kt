@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -235,8 +236,15 @@ internal fun RegularDevelopDock(
         val p3 = PrecisionTiff16.ColorSpace.DISPLAY_P3
         val workingRange = proof?.workingRange == true
         val currentChoices = proofChoices
+        // A retained action can outlive the proof body that supplied it.
+        var proofBodyMounted by remember { mutableStateOf(false) }
+        DisposableEffect(Unit) {
+            proofBodyMounted = true
+            onDispose { proofBodyMounted = false }
+        }
+        fun ownsProofBody() = proofBodyMounted && proofOpen && proofChoices === currentChoices
         fun changeProof(next: RegularOutputProof?) {
-            if (!proofOpen || proofChoices !== currentChoices || next == proof) return
+            if (!ownsProofBody() || next == proof) return
             proofChoices = Any()
             onProofChange(next)
         }
@@ -283,7 +291,7 @@ internal fun RegularDevelopDock(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (onWidePreviewChange != null) {
                     DockChip("Display P3 preview", widePreviewRequested, enabled = enabled) {
-                        onWidePreviewChange(!widePreviewRequested)
+                        if (ownsProofBody()) onWidePreviewChange(!widePreviewRequested)
                     }
                 }
                 if (inputProfile != null) {

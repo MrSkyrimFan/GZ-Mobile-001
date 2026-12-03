@@ -227,17 +227,38 @@ class AndroidCollagePickerOwnershipTest {
         fun retainedRelink(): () -> Boolean = requireNotNull(
             relinkControl().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
 
-        val oldSelection = retainedRelink()
-        rule.onNodeWithText("Photo 2", substring = false).performClick()
-        rule.runOnIdle { oldSelection() }
-        rule.waitForIdle()
-        assertTrue(picker.codes.isEmpty())
-        assertEquals(initial, current)
+        fun selectPhoto(number: Int) {
+            rule.onNodeWithText("Photo $number", substring = false).assertIsDisplayed().performClick()
+        }
 
-        rule.onNodeWithText("Photo 1", substring = false).performClick()
+        val oldSelection = retainedRelink()
+        fun assertOldActionCannotLaunch() {
+            rule.runOnIdle { oldSelection() }
+            rule.waitForIdle()
+            assertTrue("A retained Relink action cannot launch after leaving its selection", picker.codes.isEmpty())
+            assertEquals(initial, current)
+        }
+
+        selectPhoto(2)
+        assertOldActionCannotLaunch()
+        selectPhoto(1)
+        assertOldActionCannotLaunch()
+
         relinkControl().performClick()
         awaitLaunches(picker, 1)
-        deliver(picker, picker.codes[0], copy)
+        val oldPicker = picker.codes.single()
+        selectPhoto(2)
+        selectPhoto(1)
+        deliver(picker, oldPicker, copy)
+        rule.onNodeWithText("Confirm tile source", substring = false).assertDoesNotExist()
+        assertEquals(initial, current)
+
+        relinkControl().performClick()
+        awaitLaunches(picker, 2)
+        val currentPicker = picker.codes.last()
+        assertNotEquals(oldPicker, currentPicker)
+        deliver(picker, oldPicker, copy)
+        deliver(picker, currentPicker, copy)
         rule.waitUntil(15_000) {
             rule.onAllNodesWithText("The file matches the tile's source bytes exactly.", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
@@ -256,14 +277,14 @@ class AndroidCollagePickerOwnershipTest {
         val oldSource = retainedRelink()
         rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Replace", substring = false))
         replaceSelected()
-        awaitLaunches(picker, 2)
-        deliver(picker, picker.codes[1], sibling)
+        awaitLaunches(picker, 3)
+        deliver(picker, picker.codes.last(), sibling)
         val replaced = relocated.copy(photos = listOf(tile.copy(uri = sibling.toString(),
             edits = EditDocument(), sourceIdentity = other.sourceIdentity), other))
         rule.waitUntil(15_000) { current == replaced }
         rule.runOnIdle { oldSource() }
         rule.waitForIdle()
-        assertEquals(2, picker.codes.size)
+        assertEquals(3, picker.codes.size)
         assertEquals(replaced, current)
         rule.onNodeWithContentDescription("Undo").performClick()
         rule.waitUntil(15_000) { current == relocated }
@@ -293,8 +314,8 @@ class AndroidCollagePickerOwnershipTest {
         rule.onNodeWithText("JPEG · JPG  ▾", substring = false).performClick()
         rule.onNodeWithText("PNG · Lossless", substring = false).performClick()
         rule.onNodeWithText("Save PNG", substring = false).performClick()
-        awaitLaunches(picker, 3)
-        deliver(picker, picker.codes[2], destination)
+        awaitLaunches(picker, 4)
+        deliver(picker, picker.codes.last(), destination)
         rule.waitUntil(15_000) {
             rule.onNodeWithText("Collage saved • 1600 × 1600", substring = true).isDisplayed()
         }
