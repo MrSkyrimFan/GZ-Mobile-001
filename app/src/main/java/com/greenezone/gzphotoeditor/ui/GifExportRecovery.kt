@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.SystemClock
 import android.system.Os
 import android.system.OsConstants
 import androidx.activity.result.ActivityResult
@@ -168,12 +169,13 @@ internal class GifExportOperation(
         private set
     private var earlyProgress: VideoGifProgressView? = null
     private var requestedPaintAt: Long? = null
+    private var startHandoffSequence: Long? = null
     private var firstProgressLayoutAt: Long? = null
     private var firstProgressDrawAt: Long? = null
 
     internal fun attachEarlyProgress(view: VideoGifProgressView) {
         earlyProgress = view
-        view.bind(::noteStartProgressLayout, ::noteStartProgressDraw)
+        view.bind(::noteStartProgressLayout) { noteStartProgressDraw("native") }
     }
 
     internal fun detachEarlyProgress(view: VideoGifProgressView) {
@@ -182,7 +184,7 @@ internal class GifExportOperation(
 
     internal fun finishEarlyProgress() {
         noteStartProgressLayout()
-        noteStartProgressDraw()
+        noteStartProgressDraw("compose")
         val view = earlyProgress ?: return
         val request = requestedPaintAt
         if (view.visibility == android.view.View.VISIBLE) view.post {
@@ -198,12 +200,28 @@ internal class GifExportOperation(
         timing?.add("startProgressLayout", now - start)
     }
 
-    private fun noteStartProgressDraw() {
+    private fun noteStartProgressDraw(source: String) {
         val start = requestedPaintAt ?: return
         if (firstProgressDrawAt != null) return
         val now = System.nanoTime()
         firstProgressDrawAt = now
         timing?.add("startProgressDraw", now - start)
+        traceStartHandoff("progress-draw-$source")
+    }
+
+    internal fun noteStartAcknowledgementEffect(sequence: Long) {
+        traceStartHandoff("effect-entry", sequence)
+    }
+
+    internal fun noteStartAcknowledgementFrame(sequence: Long) {
+        traceStartHandoff("frame-resumed", sequence)
+    }
+
+    private fun traceStartHandoff(phase: String, sequence: Long? = startHandoffSequence) {
+        if (sequence == null || sequence != startHandoffSequence ||
+            !Log.isLoggable("GzGifStartHandoff", Log.DEBUG)) return
+        Log.d("GzGifStartHandoff",
+            "operation=$sequence phase=$phase bootNanos=" + SystemClock.elapsedRealtimeNanos())
     }
 
     var active by mutableStateOf(false)
@@ -296,6 +314,8 @@ internal class GifExportOperation(
         if (active || cancellationRequested) return
         val requestedAt = System.nanoTime()
         requestedPaintAt = requestedAt
+        startHandoffSequence = if (recipe.document.video != null && !previewEncoded) uiAcknowledgement + 1 else null
+        traceStartHandoff("start-request")
         firstProgressLayoutAt = null
         firstProgressDrawAt = null
         diagnosticId = operationId
@@ -356,6 +376,7 @@ internal class GifExportOperation(
         val requestedAt = System.nanoTime()
         val prior = request ?: return
         if (active || cancellationRequested) return
+        startHandoffSequence = null
         active = true
         // A verified journal publication has one commit point. Do not cancel the
         // old attempt during publication and accidentally leave its new ID outstanding.
@@ -580,6 +601,7 @@ internal class GifExportOperation(
 
     private fun requestPreparationStop(): Job? {
         timing?.cancelRequested = System.nanoTime()
+        startHandoffSequence = null
         uiAcknowledgement++
         progress = "Stopping GIF preparation…"
         return job.also { it?.cancel() }

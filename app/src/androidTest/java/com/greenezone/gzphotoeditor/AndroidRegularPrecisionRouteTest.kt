@@ -397,8 +397,31 @@ class AndroidRegularPrecisionRouteTest {
                 tap("Open project…")
                 compose.onNodeWithText(name, substring = false).performScrollTo().performClick()
                 tap("Open project")
-                awaitRegular(fixture.store) {
+                val reopened = awaitRegular(fixture.store) {
                     it.ownerId != restored.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
+                        it.precision == digest && it.document == recipe && it.clean == recipe
+                }
+                // Durable ownership can advance before named Open releases the editor lease.
+                val exposure = hasContentDescription("Adjust Exposure", substring = false)
+                val readyHeader = hasContentDescription("Choose editing workspace", substring = false) and isEnabled()
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText("Open project", substring = false).fetchSemanticsNodes().isEmpty() &&
+                        compose.onAllNodes(readyHeader).fetchSemanticsNodes().isNotEmpty() &&
+                        compose.onAllNodes(exposure and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+                }
+                exposureValue("+0.00")
+                val adjustedRecipe = recipe.copy(grade = recipe.grade.copy(exposure = 0.25f))
+                compose.onNode(exposure).assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(0.25f)) }
+                val adjusted = awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
+                        it.precision == digest && it.document == adjustedRecipe && it.clean == recipe
+                }
+                assertEquals(recipe, adjusted.history.undo.last())
+                exposureValue("+0.25")
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.uri == source && it.savedRef == savedState.savedRef &&
                         it.precision == digest && it.document == recipe && it.clean == recipe
                 }
                 exposureValue("+0.00")

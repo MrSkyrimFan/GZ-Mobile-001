@@ -1,0 +1,1328 @@
+===== Pasted-text attachment 1 =====
+# Verdict — **CHANGES REQUIRED**
+
+**I recommend holding the combined phone test.** I independently verified the build, the four final test receipts, the earlier failures, and the exact APK. Those verification claims largely check out. The source review still found **two issues that should be corrected before sending you back to test**, plus remaining drawing and selection defects.
+
+The two main problems are:
+
+- **Adding a privacy cover and then manually cropping can still break the crop gesture.** There is also a conditional path that can move the cover away from the source pixels it was meant to hide.
+- **Regular can report a successful project save even when its reader will reject the saved recipe**, potentially replacing a healthy named save with an unusable one.
+
+These findings come from exact source tracing and executed host probes. **I did not launch this APK on a phone or emulator.** I independently inspected the supplied Android executions and kept the repository and application unchanged.
+
+## Audit bundle
+
+GZ_Editor_Pro_0.12.8_PR26_Independent_Audit.zip[GZ_Editor_Pro_0.12.8_PR26_Independent_Audit.zip](sandbox:/workspace/scratch/660c00568f4e/deliverables/GZ_Editor_Pro_0.12.8_PR26_Independent_Audit.zip)
+
+[Alternate download](https://chatgpt.com/library?file_id=libfile_fde3_f-2cddd5a46bd08191887c7be0f3c37efb_7fa635c401748191a20af6c50227761c&account_id=personal)
+
+The **14.5 MB bundle** contains the consolidated report, a disposition table for all **22 previous Audit 2 findings**, a Codex prompt, source-linked repair guidance, reproducible probes, and **14 raw test-receipt archives** covering the final results and earlier failures.
+
+---
+
+## 1. High — Manual Crop still bypasses part of the privacy-cover repair
+
+### What is wrong
+
+The repaired general edit paths preserve the geometry under which a cover was drawn. **The manual crop-handle callback does not.**
+
+In `PhotoEditorScreen.kt`, `commit` and `slide` call `PrivacyMath.retainAuthoringGeometry`. The actual crop overlay instead calls `moveCrop`, which directly changes the crop frame. Entering the Crop tab does not establish the missing anchor first. [General edit paths](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L227-L245) · [Manual crop callback](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L783-L797)
+
+### What that means for a user
+
+The missing sequence is straightforward:
+
+1. Open a photo.
+2. Add and position a fresh cover.
+3. Go directly to Crop.
+4. Drag a handle and keep your finger down while the interface updates.
+
+The first movement changes the temporary crop-preview recipe. The previously rendered preview no longer matches that recipe, so `readyCrop` becomes null. That removes the crop overlay while its gesture is active. The overlay’s cleanup calls `cancelCrop`, restoring the earlier crop.
+
+**The source therefore contains a path that can make the crop cancel or snap back during ordinary held input.** This is directly relevant to your complaint about having to fight the crop controls. [Preview construction and readiness](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L820-L886) · [Gesture cancellation on overlay removal](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeCanvasOverlays.kt#L86-L112)
+
+There is a second consequence **if the unanchored crop commits before that cancellation occurs**. The cover can be interpreted relative to the newly cropped image, instead of staying attached to the protected source pixels.
+
+The coordinate probe demonstrates this with a 256 × 128 image. A cover initially protects columns 6–121. After cropping to the left 128 × 128 region, the unanchored cover occupies columns 3–60. A retained detail at pixel `(64,64)` becomes uncovered.
+
+**That is a conditional committed-recipe result. I have not reproduced the quick-release timing on Android, and I am not claiming every crop gesture exposes pixels.**
+
+### Why the passing tests missed it
+
+The UI privacy test flips the image first. That goes through the repaired edit path and establishes the anchor. The direct raster crop tests explicitly invoke the anchoring helper.
+
+Neither proves **fresh cover → direct manual crop-handle drag**. [Privacy regression tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidPrivacyCoverTest.kt)
+
+### What Codex needs to prove
+
+The fix needs stable cover anchoring **and** stable gesture ownership throughout the drag. Merely adding the helper to `moveCrop` can still change preview identity on the first movement and remove the overlay.
+
+The regression should exercise held input across multiple interface updates, quick release, exported pixels, Undo/Redo, reopening the saved project, and the same interaction inside a Collage tile. This can be repaired while preserving the current layout and style.
+
+---
+
+## 2. High data-integrity impact — Regular can save a recipe it cannot reopen
+
+**This has a conditional dense-input trigger.** It is a storage-contract defect, not an observed failure of an ordinary short sketch.
+
+### The mismatch
+
+Regular’s `ProjectStore.save` uses the unbounded encoder and writes the result over the requested named project. It returns whether the storage commit succeeded.
+
+The reader rejects recipes longer than **2,000,000 characters**. When loading the project list, Regular silently omits entries that fail decoding. [Regular save/load](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProjectStore.kt#L15-L47) · [Unbounded encoder](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt#L16-L52) · [Reader limit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditDocumentCodec.kt#L173-L180)
+
+The UI trusts the successful storage result. It can then:
+
+- Mark the active document clean.
+- Display “Project saved on your phone.”
+- Close the current photo.
+- Replace the current photo when saving before another open.
+
+It does not first establish that the saved project can reopen. [Save-success handling](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1323-L1344)
+
+### I checked the input limits
+
+Regular permits **160 strokes with 500 points each**. It also filters out movements that are too small, so simply reusing the earlier Pro stress fixture would have been insufficient.
+
+The new Java probe uses coordinate changes that pass Regular’s actual movement threshold. At the allowed stroke and point counts, the serialized coordinates alone occupy **2,079,840 characters**, before the rest of the recipe. A simpler control occupies 951,200 characters.
+
+This establishes an allowed model/input boundary that exceeds the reader’s limit. The probe executes actual Java float formatting. It does **not** execute Android’s storage API or reproduce the full touchscreen sequence. [Regular authoring limits and movement filter](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L689-L734)
+
+### What Codex needs to prove
+
+Regular needs a matching serialization budget **before replacing the healthy save**. A rejected save must preserve the existing project and the active dirty document. It must not report success, close the photo, or proceed with replacement.
+
+The Android regression should cover:
+
+- A healthy named save.
+- An oversized replacement under that same name.
+- Unchanged healthy stored content and successful reopening.
+- A below-limit successful save.
+- Save-and-close and save-before-replace failure handling.
+
+The Regular export request also uses the unbounded encoder and decodes the recipe after destination selection. That should be validated before opening the picker. [Export recipe encode/decode](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoExportController.kt#L42-L65)
+
+**Pro’s equivalent protection was repaired and tested. This remaining gap is in Regular.**
+
+---
+
+## 3. Medium — Regular Draw still stops accepting a long stroke
+
+Regular’s drawing path still returns immediately once the current stroke reaches **500 points**. Movement after that point is silently ignored. The selected Collage tile editor uses this same path. [Stroke limit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L708-L739)
+
+There is also a cancellation inconsistency. `DrawTouchOverlay` invokes the same finish callback for normal release and cancellation, so interrupted drawing or erasing can become a committed edit. [End/cancel callbacks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/CreativeCanvasOverlays.kt#L237-L244)
+
+These are remaining defects in **Regular Draw**. The repaired Regular Blur brush and Pro Paint sampler use different paths.
+
+Codex should preserve a bounded representation of the entire gesture, including late bends and its endpoint, and verify cancellation behavior. Simply raising the point limit would increase memory and recipe-size pressure and interact with the save defect above.
+
+---
+
+## 4. Medium — Pro Lasso silently stops recording the selection outline
+
+Pro’s new stroke sampler handles Paint. **Lasso still stops appending after 450 points.** The renderer then closes the incomplete contour back to its starting point. [Lasso capture](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1038-L1050) · [Limit and path closure](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProTools.kt#L143-L159)
+
+The host model retains all 400 samples in a control. For a 600-sample circle, it retains only the first 450 and loses approximately **9.13% of the intended polygon area** when closing the path.
+
+That is a model of the source branch, not a physical-finger measurement. It establishes why the silent cutoff can select the wrong area.
+
+The regression should draw a long contour through the actual UI, inspect the selected pixels, apply an operation through that selection, and verify history and persistence. The implementation should preserve meaningful corners and the final part of the contour within a safe budget.
+
+---
+
+## 5. Compatibility limitation — The GIF aspect repair does not cover every older saved project
+
+The new sample-aspect correction is exercised for **new imports and v5 recipes**. Older v4 projects with existing frame timestamps can retain the old dimensions.
+
+The new test explicitly expects a legacy anamorphic project to remain **320 × 256**, while the corrected display shape is **320 × 180**. [Legacy expectation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifAspectTest.kt#L97-L102) · [Restoration logic](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/main/java/com/greenezone/gzphotoeditor/editor/GifStore.kt#L55-L155)
+
+This does not independently block a fresh v20 install, because the earlier test packages ordinarily retain their private projects separately. It should remain an explicit compatibility limitation until migration is addressed.
+
+---
+
+## What I independently verified as correct
+
+The earlier work produced meaningful repairs. I checked the source and the assertions behind the following areas.
+
+| Area | What the evidence actually supports |
+|---|---|
+| **Pro and GIF named-save identity** | Opening B after A changes the ordinary Save target correctly. Relevant tests reopen both projects and verify their independence. |
+| **Pro oversized-save protection** | Rejected current/reset recipes preserve the healthy save’s exact bytes and reopening. Legacy recovery has a separate test. |
+| **Regular → Pro handoff** | The test now performs an actual **80 × 80 PNG export through the UI**, checks decoded pixels, reopens the named project and exports again. It also checks the retained Regular draft/source. |
+| **Live Pro brush and eraser** | Held compositing, late stroke endpoints, history and persistence have relevant regression coverage. |
+| **Pro image geometry** | Panorama and EXIF-oriented imports, coordinate mapping and native export size have concrete tests. |
+| **Collage independence** | Duplicate-source tiles retain separate edits through reorder/Undo. Relink preserves the recipe. Failed rendering clears stale preview. The 20-tile export remains exercised. |
+| **Regular repairs** | Dirty-work prompts, confirmed deletion, Blur cancellation, grapheme-aware spaced text, histogram source/recipe matching and truthful Original output dimensions have substantive implementations and tests. |
+| **GIF library and timing** | Empty-state Redo, confirmed deletion/quota recovery, new-import aspect and long-hold frame-delay splitting are covered. |
+
+Representative source tests are [Pro named saves](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProNamedSaveTest.kt), [Pro atomic storage](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProAtomicStoreTest.kt), [the handoff export test](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidBackNavigationTest.kt#L735-L873), and [Collage reopening tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/CollageReopenUiTest.kt).
+
+The bundle’s `PREVIOUS_FINDINGS.md` maps every earlier Audit 2 ID to its current status, including partial repairs and remaining evidence limits.
+
+## The CI and APK claims check out
+
+The audited merged commit is:
+
+`372e0e947caacb2ceaf603bc4ff5a60e44cc33ec`
+
+The candidate is:
+
+`6a8cceba719dc990d663768f626ab87d9436aad4`
+
+Both have Git tree:
+
+`8222cee20633f8d4af2bfd36d32225eccdfdac46`
+
+At the closing comparison, `main` was still identical to the audited merge. There were no later app, test, Gradle or CI changes to account for. [PR #26](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/26) · [Audited merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec)
+
+### Raw final test results
+
+| Execution | Android 10 | Android 15 |
+|---|---:|---:|
+| Candidate run `45337105839` | 174 passed | 174 passed |
+| Merged-main run `45339000608` | 174 passed | 174 passed |
+| Failures, errors or skips in each receipt | 0 / 0 / 0 | 0 / 0 / 0 |
+
+I independently parsed the raw XML, checked the exit-code files, counted **174 per-test logcats in each archive**, and verified that all four runs contain the same 174 unique test identities. All four downloaded receipt hashes match their GitHub artifact digests. The final Verify logs also show the JVM test task and successful assembly. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45337105839) · [Merged Android 10 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14895404392) · [Merged Android 15 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14894984798)
+
+### Exact APK
+
+I downloaded artifact **14895803102**, extracted the APK, read its binary manifest, and independently verified its Android v2 signature with Google’s APK-signature verifier.
+
+| Property | Verified value |
+|---|---|
+| Label | GZ Editor Pro 0.12.8 Test |
+| Package | `com.greenezone.gzphotoeditor.phonetest.v20` |
+| Version | `0.12.8`, code `20` |
+| Minimum / target Android API | 29 / 36 |
+| APK size | 32,866,349 bytes |
+| Signature | Valid Android Debug v2 signature, no verifier errors or warnings |
+
+**APK SHA-256**
+
+```text
+47dbecda29cdb326eaf797594e14a5840e8517133f8e5445b56f8a7b604d957c
+```
+
+The artifact is tied to the merged-main Android 15 emulator job’s upload. I did not claim an independent reproducible rebuild. [Exact APK artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45339000608/artifacts/14895803102)
+
+## GIF performance — the Save numbers are valid, with narrower playback evidence
+
+The merged raw logs support these measurements:
+
+| Metric | Android 10 | Android 15 |
+|---|---:|---:|
+| UI Save to completed result | **4.557 s** | **5.867 s** |
+| Five distinct sampled pictures, including the initial paused picture | **1.035 s** | **1.950 s** |
+
+The source fixture is **1080 × 1920**. Its exported GIF is **180 × 320, 88 frames, 2.950 seconds**. The test checks every frame delay, the reverse endpoints, reopening the saved file and playback to the end. These are meaningful checks. [Playback/export test](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt)
+
+Two qualifications matter:
+
+- **“Five pictures after Play” overstates the test slightly.** The sample set already contains the paused initial picture before Play. The result proves four additional distinct sampled pictures within the reported time.
+- The test first waits for the correct edited still. **The timer excludes edit/seek-to-first-correct-picture latency.** It also does not establish continuous full-rate playback or independently inspect every intermediate portrait frame.
+
+Those details are visible in the [warm-up, sampling and timer construction](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/372e0e947caacb2ceaf603bc4ff5a60e44cc33ec/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt#L489-L532).
+
+Your original clip, longer footage, higher export sizes, heat and physical responsiveness still need handset testing after the known defects are corrected.
+
+## I read the earlier failures too
+
+The audit did not rely solely on the final green runs.
+
+| Earlier execution | What the raw evidence showed |
+|---|---|
+| First implementation revisions | Compilation failures in GIF history integration, a missing test import and Pro geometry integration. |
+| Run `45328742651` | 161 cases per API, with five failures on Android 10 and four on Android 15. |
+| Run `45330197238` | A real ART bytecode verification failure in the Regular editor. Only 20 cases were reported per lane, with 18 failures. |
+| Run `45331433706` | A Pro fixture assertion failure and an Android 15 histogram timeout. |
+| Run `45333194811` | Two Android 10 out-of-memory failures while building dense test fixtures. Those runs did not reach the intended storage assertions. |
+| Run `45335432058` | Correct portrait GIF output and reopening, but **17.237 seconds** to save, exceeding the 15-second threshold. |
+
+The later changes address those failures, and the final receipts pass. The portrait Save threshold was retained. The last optimization changes row-reading and repeated-color processing, with an additional cached-versus-uncached pixel regression. [Failure history in PR #26](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/26) · [Bytecode-failure run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45330197238) · [Memory-failure run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45333194811) · [Slow-export run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45335432058)
+
+## What remains genuinely unverified
+
+The **11 dedicated recovery cases passed**, but they use controlled activity recreation and a retained custom result registry. They exercise real workspace code, request ownership, duplicate-result handling and output bytes.
+
+They do not reproduce Android reclaiming the process while a real external picker remains open. Android’s documentation explicitly requires result callbacks and additional request state to survive reconstruction, so that separate acceptance case remains necessary. [developer.android.com](https://developer.android.com/training/basics/intents/result?utm_source=chatgpt.com)
+
+The supplied handoff correctly leaves the following open:
+
+- Physical Back from both edges, half-gesture cancellation and rapid double Back.
+- Keyboard and picker precedence.
+- Actual process reclamation during picker use.
+- Provider-specific aliases and partial writes.
+- Lost source permissions and prolonged device use.
+- Your original media and its real performance.
+
+The new journal improves pending-export recovery. It does not establish general autosave durability for every unsaved workspace.
+
+## What to send Codex
+
+The first two findings justify holding this phone pass. The remaining Draw and Lasso defects should be included in the focused correction work, while preserving the repairs that already checked out.
+
+You can paste this directly:
+
+```text
+Please address the independent PR #26 audit before issuing another
+combined GZ Editor Pro phone candidate.
+
+Audited baseline:
+372e0e947caacb2ceaf603bc4ff5a60e44cc33ec
+GZ Editor Pro 0.12.8 Test
+
+First compare current main with that commit and preserve newer work.
+Read AUDIT_REPORT.md, PREVIOUS_FINDINGS.md and CODEX_REVIEW_PROMPT.txt
+from the audit bundle.
+
+The existing 174/174 results on both Android APIs and the exact APK
+hash/signature were independently verified. Preserve those repairs.
+
+The remaining correction priorities are:
+
+1. Fresh cover → Crop → first manual handle drag.
+   moveCrop bypasses privacy anchoring. The changed preview recipe can
+   invalidate readyCrop and cancel a held gesture. A committed unanchored
+   crop can misplace the cover. Fix anchor and preview ownership for the
+   whole gesture. A helper call alone may still cause first-movement
+   cancellation. Test held input across recompositions, quick completion,
+   exported pixels, Undo/Redo, reopen and Collage tile use.
+
+2. Regular project-save integrity.
+   ProjectStore.save uses an unbounded encoder while the reader rejects
+   more than 2,000,000 characters. Validate before mutation and before
+   export-picker launch. Preserve the healthy save and active dirty work.
+   Do not report success or close/replace work on rejection. The supplied
+   dense-input probe passes Regular's actual movement threshold.
+
+3. Complete gesture capture.
+   Regular Draw still stops at 500 points and commits cancellation.
+   Pro Lasso stops at 450 points and closes an incomplete contour.
+   Preserve meaningful complete input within safe budgets and verify
+   actual rendered/selected pixels, cancellation and history.
+
+Use your engineering judgment. Keep the existing layout/style,
+workspace separation and independent Collage behavior.
+
+Demonstrate the new reproductions failing before the repair and passing
+afterward. Run complete JVM, API 29 and API 35 verification on the exact
+candidate and qualify the final APK. Preserve the current GIF timing and
+fidelity gates.
+
+Describe the evidence precisely. The five-picture playback measurement
+includes the initial paused picture. The recovery tests use controlled
+Activity recreation. Physical acceptance remains with the owner.
+```
+
+===== Pasted-text attachment 2 =====
+## Part 1 is complete and merged into the repository
+
+Your phone-test results, updated UI requirements, the full handoff, and **exactly 25 questions for Codex** are now on `main`.
+
+- **[Read the complete Codex alignment handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/CODEX_ALIGNMENT_HANDOFF_2026-11-24.md)**
+- **[Merged pull request #34](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/34)**
+- **[Current work ledger and exchange status](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/WORK_LEDGER.md)**
+
+Merge commit: `b9b5ff14ec5a833416b972c4b670a7e9157a2e0a`.
+
+**The repository now records that you completed the supplied phone checks and that the checks you did not flag worked.** The issues you named remain open. Application engineering is paused for the question-and-answer exchange you requested.
+
+## What I documented for Codex
+
+The handoff turns your feedback into concrete requirements and acceptance criteria:
+
+| Area | Required result |
+|---|---|
+| **Collage UI visibility** | A single tap hides or restores the interface reliably. That gesture must coexist correctly with tile selection, dragging, drawing, and pinch gestures. |
+| **Leaving workspaces** | Regular, Pro, and Collage must protect unsaved work with appropriate **Save / Discard / Cancel** handling. Cancel keeps the work open. A canceled or failed save must not silently discard the work or complete the departure. |
+| **GIF saving** | Your reported **2–5-minute save time** is an open performance problem. Codex must identify where the time goes and improve it while preserving output dimensions, frames, timing, quality, and edits. The earlier automated fixture passing does not resolve this phone report. |
+| **One Options menu** | Each workspace gets a top-right dropdown explicitly labeled **Options**, containing its applicable major commands: Save, Open projects, Export, Help, New/Open photo or media, and other appropriate document actions. |
+| **Regular cleanup** | Remove the **More section**, **Create collage entry**, and **Histogram entry** from Regular’s UI. Moving those last two entries into Regular’s Options menu would not satisfy your request. |
+| **Consistent presentation** | Regular, Pro, Collage, GIF, and eventually Video must share a consistent header, layout, styling, and command presentation while retaining their own editing tools. I selected common **Undo/Redo arrow icons** as the proposed convention across workspaces. |
+| **No duplicate major actions** | Codex must inventory the current commands and give each major action a clear location, removing redundant copies scattered around the interface. |
+
+These requirements are in the [committed handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/CODEX_ALIGNMENT_HANDOFF_2026-11-24.md). I also updated the existing instructions and active documents so old directions about preserving every current UI placement, using More, or immediately starting R1.1 do not conflict with your latest request.
+
+The existing **[R0–R11 engineering roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/GZ_ENGINEERING_ROADMAP.md)** and **[all 77 capability families](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/CAPABILITY_MATRIX.md)** remain intact. R1.1 and R1.2 remain queued; the exchange will establish the exact correction sequence and subsequent engineering batches.
+
+The product constraints remain recorded: fully offline, no runtime AI, no ads, no subscriptions, no microtransactions, no watermark, and a **$2.99 one-time purchase**.
+
+## How the exchange will work
+
+**Question 2 explicitly requires Codex’s complete, actual existing roadmap.** Codex must return its tasks, child tasks, statuses, dependencies, acceptance criteria, and deferred work. It must distinguish that existing roadmap from any proposed changes and compare its coverage against the repository’s 77 capability families.
+
+The other questions cover the reported defects, shared UI, project recovery, GIF performance, Regular and Pro capabilities, Collage, catalog and batch work, stickers, quality standards, and the gated Video/onboarding/release work.
+
+The three stages are now documented as follows:
+
+| Stage | Responsibility | Required outcome |
+|---|---|---|
+| **1 — Completed** | Me | Publish your report, requirements, full handoff, and 25 questions. |
+| **2 — Next** | Codex | Read the handoff, answer all 25 questions, return its full existing roadmap, ask me exactly 50 substantive questions, commit the documents, and give you a return prompt. |
+| **3 — After you return** | Me | Read Codex’s actual response, answer all 50 questions in the repository, reconcile the canonical documents, and give you the final prompt authorizing Codex to begin the agreed engineering batch. |
+
+The repository will carry the documents and evidence. You only need to pass the activation prompts between the two sessions.
+
+I verified the merged result against the reviewed documentation: **nine documentation files changed, exactly 25 question headings, all 77 capability identifiers retained, and the published handoff matches the reviewed text.** This step made no application-source changes or new APK build. [PR #34](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/34)
+
+## Copy this prompt into Codex
+
+Continue development coordination for **GZ Editor Pro**, owned by Greenezone Software LLC, in **MrSkyrimFan/GZ-Mobile-001**.
+
+This is **Stage 2 of the owner-requested three-stage ChatGPT/Codex alignment exchange**. ChatGPT completed Stage 1 and merged PR #34 into main.
+
+Stage 1 merge commit:
+`b9b5ff14ec5a833416b972c4b670a7e9157a2e0a`
+
+**Start here and read the entire document:**
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/CODEX_ALIGNMENT_HANDOFF_2026-11-24.md
+
+Read the current AGENTS.md, WORK_LEDGER, CONTINUITY, PRODUCT_SPEC, GZ_ENGINEERING_ROADMAP, CAPABILITY_MATRIX, RELEASE_GATE, and the referenced active engineering documents. Inspect current repository state and any actual unpublished work you hold. Account for changes after the Stage 1 merge without overwriting another contributor’s work.
+
+The owner completed the supplied 0.12.10 phone checks and reports that unmentioned checks worked. The remaining reported issues are Collage requiring a quick double tap to hide/show UI, missing dirty-exit protection in Regular/Pro/Collage, and GIF Save taking 2–5 minutes. The owner also requests a consistent shared header, one top-right Options dropdown, removal of duplicated major commands, consistent Undo/Redo presentation, and removal of Regular’s More section, Create collage entry, and Histogram entry. The handoff contains the detailed requirements.
+
+**Your required work:**
+
+1. Answer all **Q01–Q25** from the handoff, using actual repository evidence and clearly identifying unresolved facts.
+
+2. Return your **complete existing operative roadmap**, including its task hierarchy, statuses, dependencies, acceptance criteria, deferred work, and necessary referenced child-document content. Preserve it as an explicitly identified snapshot of your existing plan. Do not substitute a short summary or newly reconstructed plan without disclosing that distinction.
+
+3. Compare that roadmap with the canonical repository roadmap, all **77 capability families**, and the latest owner requirements. Identify discrepancies, missing scope, ordering conflicts, and proposed corrections. Keep the original roadmap snapshot separate from your proposed reconciliation.
+
+4. Write your answers and full roadmap response to:
+   `docs/coordination/CODEX_RESPONSE_TO_25_2026-11-24.md`
+
+5. After reviewing the requirements and source, author **exactly 50 substantive questions for ChatGPT**, with headings `## CQ01` through `## CQ50`, in:
+   `docs/coordination/CODEX_QUESTIONS_50_2026-11-24.md`
+
+   For each question, include the decision to resolve, your current understanding, relevant evidence, why the answer affects implementation or acceptance, and a proposed default where useful. Cover the full app and roadmap. Treat settled owner constraints as inputs. Investigate technical facts available in the source yourself.
+
+6. Update the existing WORK_LEDGER with the actual response paths and exchange status:
+   **“Stage 2 complete — awaiting ChatGPT answers.”**
+   Keep application engineering paused.
+
+7. Commit the documentation through a reviewable repository branch and PR. A reviewed documentation-only merge is authorized under the repository instructions. If merging is blocked, provide the readable committed branch and exact ref. Verify all 25 answers, the complete roadmap snapshot, all 77 family mappings/dispositions, and exactly 50 questions before handing back.
+
+**Scope for this stage:** read-only engineering inspection and coordination documentation. Do not begin application corrections, change app/test/build/CI files, rebuild the APK, rerun completed audits, or start R1.1/R1.2. Preserve the qualified application, historical evidence, workspace boundaries, and full product scope.
+
+**Your final response must give me a copy-ready prompt to bring back to ChatGPT.** Fill it with the real commit, branch or merged PR, and exact links to your two response documents. Tell ChatGPT to read them in full, answer CQ01–CQ50 in the repository, reconcile the canonical requirements and roadmap, and produce the final Codex engineering-resume prompt.
+
+Stop after completing Stage 2 and delivering that return prompt. Engineering resumes after ChatGPT completes Stage 3 and I relay the final resume prompt.
+
+When Codex finishes, bring back the return prompt it produces. I’ll then read its committed response, answer its 50 questions, and complete the reconciliation before handing engineering back to it.
+
+===== Pasted-text attachment 3 =====
+**Stage 3 is complete, merged, and verified on `main`.** The repository now contains all 50 answers, the reconciled requirements and roadmap, and the engineering-resume instruction.
+
+[**PR #36 — Completed Stage 3 alignment and engineering resume**](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/36)  
+**Merged commit:** `6f7c574f223e5349a74e622e97433736a07f4a44`
+
+## The completed handoff
+
+These links point to the exact merged version:
+
+- [**All 50 ChatGPT answers — CQ01 through CQ50**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md)
+- [**Engineering-resume instruction — scope, file ownership, reproductions and completion requirements**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/coordination/ENGINEERING_RESUME_2026-11-24.md)
+- [**Updated work ledger**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/WORK_LEDGER.md)
+- [**Reconciled complete engineering roadmap**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/GZ_ENGINEERING_ROADMAP.md)
+
+The ledger now states:
+
+> **Alignment complete — ready for owner to relay Codex resume prompt.**
+
+I read Codex’s complete Stage 2 response, including both historical roadmap snapshots and their child documents, and all 50 questions. Each answer distinguishes existing requirements and recorded facts from engineering decisions, remaining uncertainty, and decisions that genuinely belong to you.
+
+**All 77 capability families remain, with their existing statuses and required roadmap scope preserved.** Three independent document-review scopes checked the answers and reconciliation; the completed resume instruction received a separate focused review. The final repository contents match the reviewed documents. [Review and verification record](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/36)
+
+## What is now settled
+
+The [updated product specification](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/PRODUCT_SPEC.md#agreed-interaction-contract--stage-3) gives Codex concrete behavior to implement:
+
+| Area | Agreed behavior |
+|---|---|
+| **Consistent interface** | Regular, Pro, Collage and both current GIF routes use a shared header style, consistent Undo/Redo arrows and one clearly labeled **Options** menu at the top right. |
+| **Easy access to major actions** | Supported New/Open, project Save/Save as/Open, Export and Help actions belong in Options. Duplicate major actions are removed. Editing tools remain directly accessible where they belong. |
+| **Regular cleanup** | Remove **More**, **Create collage** and **Histogram** from Regular’s visible interface. Those entries do not get moved into another Regular menu. |
+| **Collage tapping** | One completed free tap toggles the interface. Tapping a tile also selects it. Painting, dragging, cropping and pinching must not accidentally toggle the controls. |
+| **Leaving changed work** | Relevant Back, workspace-switch, New/Open and replacement routes protect changes with **Save / Discard / Cancel**. A failed or canceled save must preserve the work and keep the user in place. |
+| **Selected Collage tile** | Saving a standalone photo project remains separate from applying that tile’s changes to the Collage. Back from a changed tile resolves the tile and returns only to the parent Collage. It must not also leave the Collage. |
+| **Nested cancellation** | If the user begins leaving a tile and later cancels the parent departure—or the parent save fails—the unapplied tile work and parent state remain protected. |
+| **GIF performance** | Measure the actual slow workload and fix the demonstrated bottleneck while preserving the requested output. The small passing fixture cannot close your reported 2–5-minute phone result. |
+
+The header and tool controls will hide together during canvas viewing, while active editing guides remain usable. These are agreed implementation requirements; this documentation work does not claim those changes are already in the APK.
+
+## What Codex will do next
+
+The selected sequence is:
+
+1. **B1 — Common interface and safe departures:** implement the shared header/Options, remove duplicate and unwanted Regular entries, correct Collage tapping, and protect parent/child editing and cancellation.
+2. **B2 — Measured GIF performance correction:** investigate and address the demonstrated timing bottleneck. Independent measurement can run alongside B1.
+3. **R1.1, then R1.2:** continue bounded saved-project loading and recoverable drafts, followed by the remaining full roadmap.
+
+The exact details of your GIF workload remain unknown. That can hold the specific GIF finding open, but it does **not** create a reason to stop unrelated authorized engineering. The handoff also explicitly requires delivering a coherent candidate **before** asking you to confirm that candidate’s fixes on your phone. [Agreed execution and qualification requirements](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/coordination/ENGINEERING_RESUME_2026-11-24.md)
+
+**Only 11 documentation files changed.** No application source, tests, build configuration or CI changed; no APK was rebuilt and no test suite was rerun. PR #31 remains the qualified application, with its recorded candidate and merged results of **193/193 on Android 10 and 193/193 on Android 15**. Your successful phone checks retain their scoped credit. [Merged change record](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/36)
+
+## Copy this prompt to Codex
+
+Continue GZ Editor Pro development in MrSkyrimFan/GZ-Mobile-001.
+
+ChatGPT Stage 3 is complete, reviewed, merged and verified through PR #36:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/36
+
+Exact Stage 3 merged commit:
+6f7c574f223e5349a74e622e97433736a07f4a44
+
+This owner-relayed message activates the agreed application engineering after you complete the required reads below. Do not begin another 25/50-question exchange or ask me to authorize the same engineering again.
+
+FIRST: Read AGENTS.md and the current WORK_LEDGER.md. Compare live main with the supplied Stage 3 commit once, preserve any newer authorized work, and record the exact engineering baseline.
+
+Then read BOTH completed documents IN FULL at the supplied commit, using consecutive batches with sufficient output limits if necessary:
+
+1. Every ChatGPT answer, CQ01–CQ50:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md
+
+2. The engineering-resume instruction:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f7c574f223e5349a74e622e97433736a07f4a44/docs/coordination/ENGINEERING_RESUME_2026-11-24.md
+
+Read the reconciled PRODUCT_SPEC.md, GZ_ENGINEERING_ROADMAP.md, CAPABILITY_MATRIX.md, RELEASE_GATE.md and CONTINUITY.md. The resume instruction links the exact completed contract snapshot. Historical roadmap appendices remain comparison evidence, not competing active plans.
+
+After those reads, begin the agreed work:
+
+- Activate B1 in the existing ledger. Assign one writer per production/test file and an independent reviewer, following the recorded ownership boundaries.
+- Reproduce the specific affected UI, Collage tap, dirty-departure, child, cancellation and asynchronous-result failures. Implement the agreed shared header/Options/arrows, command cleanup and safe editing contracts.
+- Preserve the selected-tile distinction between standalone photo Save and Apply to Collage. Child Back returns only to the parent. Later canceled or failed parent departure must preserve provisional child work.
+- Follow the agreed Regular-to-Pro and zero-layer Pro behavior; do not silently discard or transfer the wrong document state.
+- Begin independent B2 GIF measurement where feasible. Identify and correct a demonstrated bottleneck without reducing requested output fidelity. The owner-reported 120–300-second workload remains open until relevant evidence supports closure.
+- Missing phone media/settings or a physical observation holds only that affected reproduction or closure. Continue independent agreed work.
+- Continue R1.1, then R1.2 and the remaining full roadmap in the recorded order. Preserve all 77 capability families and required child scope.
+
+Maintain all existing 193-case behavioral coverage. Any test migration required by the authorized removal of File/More/Histogram UI routes must have a traceable assertion mapping and retain numerical, output, saved-state and unrelated regression checks. Preserve the existing 6-second sampled-motion and 15-second GIF Save fixture gates.
+
+Qualify the coherent application candidate and merged application with the required JVM, API29/API35, build/signing and independent-output evidence. Preserve original failures and fix demonstrated causes. Do not rebuild or rerun the completed documentation-only baseline, restart settled audits, weaken gates or issue serial partial APKs.
+
+Deliver one coherent verified correction candidate with exact source/run/artifact identity, a working direct APK link, checksum and focused phone-test instructions. Deliver the candidate before requesting its post-fix phone confirmation. Keep any unresolved GIF phone evidence explicit; do not claim all fixes complete while a known reproduced high-impact regression remains.
+
+Preserve the existing dark image-first styling and distinct workspaces while making the specifically authorized common-UI changes. No Regular Masks authoring or Pro Text authoring; preserve compatible legacy data and all successful repairs.
+
+The product remains fully offline, $2.99 one-time purchase, with no runtime AI, ads, subscriptions, microtransactions, watermark, telemetry or cloud-account dependency.
+
+Video implementation still requires four explicit workspace locks. Final English/Spanish onboarding follows completion and acceptance of all five editing workspaces. Play Console setup remains last, after both the finished app and Greenezone website. Public publication requires my explicit approval.
+
+Keep the repository as the shared working record. Update the existing ledger and roadmap in place, report concrete progress and evidence, and proceed with the agreed engineering.
+
+===== Pasted-text attachment 4 =====
+# Independent review of GZ Editor Pro 0.12.11 Test
+
+## A. Three explicit verdicts
+
+### 1. Is PR #37 suitable for the focused phone run?
+
+**Yes—for the focused diagnostic run described below. It is not yet a clean B1 acceptance or release candidate.**
+
+The delivered APK matches the recorded application checkpoint. I independently checked the four final Android XML reports, the inherited test identities, the APK bytes and manifest, the changed implementation and tests, and relevant CI logs.
+
+I found three interaction issues that warrant a small follow-up: Pro layer commands can change selection while their document edit is rejected; Collage’s header lacks its former system-bar inset; and Collage’s tap handling does not fully implement the agreed pointer contract. These findings do not establish a general crash or data-loss blocker for the six ordinary phone checks. They do prevent an unqualified claim that the shared UI work is finished.
+
+You can use the existing **0.12.11 Test** to collect the remaining phone evidence. Codex should address these findings before treating the corrected UI as accepted.
+
+### 2. What remains defective or unproven?
+
+**Three interaction findings, two durability defects, a specific nested-transaction test gap, and the disclosed GIF performance misses remain.**
+
+The representative full-resolution GIF preparation improved, but still misses the **10-second maximum and 50% improvement targets on both APIs**. The actual reported **120–300-second handset workload remains unresolved**. The small passing GIF fixture does not close it.
+
+### 3. How far is the complete product from professional release?
+
+**Substantial required engineering remains across R1–R7, followed by physical qualification and the gated Video, onboarding and release phases.** This is a repaired and increasingly protected application foundation, not the finished professional product.
+
+All **77 capability families** remain accounted for. The canonical inventory contains four bounded engineering-verified corrections, 31 partial families, 25 open families, one compatibility limitation, 12 gated families, three owner gates and one owner dependency. Those categories are not a completion percentage. Their full reconciliation appears below. [Canonical capability inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/CAPABILITY_MATRIX.md)
+
+**Review boundary:** I made no repository changes, builds, application executions or test reruns. Three read-only review scopes assisted with Regular/Collage, Pro/storage and GIF; I reconciled their findings with the source and artifact evidence.
+
+---
+
+## B. Prioritized actionable findings
+
+All application references in this section are pinned to **`46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30`**. The review IDs below distinguish these observations from the existing owner findings F01–F06.
+
+### RV1 — P2: Pro layer actions can change selection while Save/export rejects their edit
+
+**Evidence:** `commit()` returns immediately when Pro is busy, exporting or handling a departure. The Behind, Above, Duplicate and Delete handlers can nevertheless change `selected`, call `selectLayer()` or clear drafts after that rejected call. The availability condition is not applied to the entire action. An ordinary asynchronous update of a named save leaves these controls present. [Commit guard, lines 330–343](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L330-L343) · [Layer handlers, lines 1555–1588](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1555-L1588)
+
+**Trigger and impact:** Start a delayed Save of a dirty, named, multilayer Pro project, then use one of those layer commands. The document operation is refused, but selection can move anyway. Duplicate on the final layer can select an index beyond the unchanged list. The next edit may target an unexpected layer, or the active-layer controls may disappear.
+
+**Expected:** An unavailable action changes neither content nor associated selection/drafts/history.
+
+**Smallest correction:** Guard each complete action, including callback-time validation, or make the transaction report acceptance and perform its selection changes only when accepted.
+
+**Decisive test:** Hold Save/export behind a controllable latch; attempt all four actions; assert unchanged document, selection, drafts and history. Release the operation and verify normal actions and Undo/Redo once each.
+
+**Disposition:** Source-confirmed; not executed during this review. This is a bounded B1 correction before broad new implementation, not evidence of corrupted saved bytes.
+
+### RV2 — P2: Collage’s header lost its system-bar protection
+
+**Evidence:** `MainActivity` enables edge-to-edge rendering. Collage is rendered directly without an outer safe-area wrapper, and its new top-aligned header column has no status-bar/cutout padding. PR #37 removed the previous Collage `statusBarsPadding()` wrapper; the shared header does not replace it. [MainActivity, lines 15–18](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/MainActivity.kt#L15-L18) · [Collage header, lines 1038–1047](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L1038-L1047) · [Shared header, lines 60–70](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/EditorWorkspaceHeader.kt#L60-L70)
+
+**Trigger and impact:** Open empty or populated Collage through the actual activity with visible system bars or a cutout. Its top controls begin in the unsafe area and can overlap system content.
+
+**Expected:** The common header’s actionable bounds remain inside the usable window area.
+
+**Smallest correction:** Restore inset handling at one consistent boundary, without double-padding the other workspaces.
+
+**Decisive test:** Use the actual `MainActivity` → Collage route, visible insets, portrait and landscape/cutout configurations, and a real touch on Options. Retain the narrow-width and large-font checks.
+
+**Evidence gap explaining the miss:** The current layout test mounts the header in a generic `ComponentActivity`; its internal geometry checks do not exercise this edge-to-edge hierarchy. [Layout test, lines 65–84](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidWorkspaceHeaderLayoutTest.kt#L65-L84)
+
+**Disposition:** Confirmed source regression; phone appearance was not reproduced here. Blocks clean header acceptance, not document integrity.
+
+### RV3 — P2: Collage’s tap ownership is incomplete
+
+**Evidence:** The parent canvas uses `detectTapGestures(onTap = …)`, hit-tests the callback’s **release position**, and toggles chrome. It does not explicitly capture the hit at pointer-down or implement the agreed movement/second-pointer rejection. CQ05 requires those distinctions. [Collage handler, lines 975–999](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L975-L999) · [CQ05 contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/coordination/CHATGPT_RESPONSE_TO_50_2026-11-24.md#cq05)
+
+**Trigger and impact:** A valid tap that drifts across a tile boundary can select the release-point tile instead of the down-point tile. In-bounds swipes and multipointer streams also need decisive testing: the caller currently provides no explicit safeguards against treating them as a free tap.
+
+**Confidence:** The down-versus-up contract mismatch is visible in application code. The additional drag/multipointer behavior is source-supported, but I did not execute it against the APK’s Foundation 1.11.0 dependency.
+
+**Smallest correction:** Give the recognizer explicit pointer-down ownership, tap-slop rejection, second-pointer/cancel handling and one completed toggle. Preserve its accessible reveal action.
+
+**Decisive test:** Cover selected/unselected tiles and margins, both chrome states, down-in-A/up-in-B below slop, in-bounds movement beyond slop, two pointers and cancellation. Assert selection, visibility and unchanged document/history.
+
+**Disposition:** Resolve this bounded contract issue before accepting Collage tap behavior. Do not restart the whole gesture audit.
+
+### RV4 — P2: An unreadable Pro save consumes a slot but cannot be deleted through the UI
+
+**Evidence:** Pro lists saved names without decoding their recipes. However, both the Delete UI and `deleteNamed()` require `loadNamed()` to decode the project successfully first. A malformed, unsupported or over-budget recipe therefore remains listed but cannot reach confirmed deletion. It still counts toward the twelve-save limit. [ProStore, lines 302–314 and 381–394](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProStore.kt#L302-L394) · [Delete UI, lines 2037–2046](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L2037-L2046)
+
+**Expected:** Record identity and expected stored-byte version should support an explicit, safe deletion even when the editable payload cannot be decoded.
+
+**Smallest correction:** Expose lightweight record identity/status independently of recipe decoding. Keep stale-target protection; do not revert to unchecked deletion by name.
+
+**Decisive test:** Seed unreadable A beside healthy B. Cancel preserves A; confirmed deletion removes only A and frees its slot; stale/recreated A is rejected; failure/recovery cannot resurrect A or damage B.
+
+**Disposition:** Source-confirmed regression, not device-executed. Include it in **R1.1 acceptance**. It does not block a healthy-project phone run. This finding is specifically traced for Pro, not claimed uniformly across all stores.
+
+### RV5 — P2: Failed GIF stage transfer can destroy the only prepared retry output
+
+**Evidence:** Retry writes a new journal request, then transfers the completed stage. `transfer()` ignores `renameTo()`’s result and deletes the previous stage regardless. If the move fails, the good bytes can be lost and the new request must regenerate them. [Retry, lines 199–215](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt#L199-L215) · [Transfer, lines 508–511](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt#L508-L511) · [Journal replacement, lines 102–109](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/editor/PendingExportJournal.kt#L102-L109)
+
+**Trigger and impact:** Inject a failed stage rename during retry. If source permission is also unavailable, an already encoded export can no longer finish from its prepared bytes.
+
+**Smallest correction:** Coordinate journal replacement and stage custody. Retain a usable reference and the old bytes until the new stage is positively established; checking the rename alone is insufficient if the journal has already moved on.
+
+**Decisive test:** Prepared stage exists, source access is revoked, first transfer fails, recovery remains usable, then a successful retry publishes those bytes without reopening the source.
+
+**Disposition:** Existing code, unchanged by PR #37. This is a bounded **R1 export-recovery correction**, not a newly measured handset regression or ordinary phone-run blocker.
+
+### EG1 — Missing evidence: the complete nested Collage cancellation transaction
+
+The source deliberately stages child and parent work, but the inspected tests do not establish this entire real-screen sequence:
+
+**Dirty child → workspace departure → Apply to tile → parent Cancel**, or **failed parent Save → Cancel**.
+
+The standalone child test verifies a callback payload; it does not mount and resolve the actual parent transaction. Add one integration test covering those two failures and successful parent Save/departure, checking child draft, parent content, route, tile identity, saved baseline and history. **This is a verification gap, not a claim that the transaction is broken.** [Child test, lines 345–365](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularDepartureContractTest.kt#L345-L365) · [Parent transaction implementation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/ui/CollageWorkspaceScreen.kt#L443-L575)
+
+### DOC1 — P3: the product specification’s “current result” paragraph is stale
+
+`PRODUCT_SPEC.md` still calls PR #31 / 0.12.10 the current engineering result and describes B1 activation as future work. Correct that paragraph to identify PR #37 while preserving the historical evidence. The completed Stage 3 records may retain their historical wording; they must not reinstate an activation hold. [Stale paragraph, lines 84–92](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/PRODUCT_SPEC.md#L84-L92)
+
+---
+
+## C. Evidence reconciliation
+
+### Exact source and artifact custody
+
+Live `main` still matched the supplied review-brief commit at the end of inspection.
+
+| Item | Verified identity |
+|---|---|
+| Current main / PR #39 brief | `ac4e1ee2652db139d8862d91a660abe82450bc57` |
+| Canonical documentation checkpoint / PR #38 | `3cd1ed578d73610548465c29a27bae8e2cef1480` |
+| Actual PR #37 base | `6f7c574f223e5349a74e622e97433736a07f4a44` |
+| Final application candidate | `044e93321292a3678b92394b5efda50aae2e07b9` |
+| Qualified application merge | `46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30` |
+| Identical candidate/merge tree | `57b3ff2510e059184bfaefee2e781d350bf0930f` |
+| Candidate run | [45596352650](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45596352650) |
+| Application-merge run | [45600142592](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45600142592) |
+| Delivered APK | [Merged API35 artifact 15017086053](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45600142592/artifacts/15017086053) |
+| APK manifest | 0.12.11, code 23, `com.greenezone.gzphotoeditor.phonetest.v23`, minSdk 29 / targetSdk 36 |
+| APK size | **33,767,477 bytes** |
+
+**APK SHA-256**
+
+```text
+969d2c095f856a65f3d6de905e253dfd6e225e479a451edf4b21b2989362f971
+```
+
+**Artifact ZIP SHA-256**
+
+```text
+a3aee3437252cf3df4bd7091094baa1c5ad7a4124200e6bcc349256003de0065
+```
+
+I downloaded and hashed the actual artifact in memory and parsed its manifest and v2 signer certificate. The certificate fingerprint matches the receipt. **I did not rerun `apksigner`; cryptographic signature acceptance remains supported by the existing verification evidence.** PR #38 changed eight Markdown files; PR #39 changed only the review brief. Neither produced a new application. [Verification receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/B1_WORKSPACE_VERIFICATION.md#exact-checkpoint-and-artifact-custody)
+
+### Tests and assertions
+
+The four final XML reports independently show:
+
+| Checkpoint | Android 10 / API29 | Android 15 / API35 |
+|---|---:|---:|
+| Candidate | 258 passed; 0 failures/errors/skips | 258 passed; 0 failures/errors/skips |
+| Application merge | 258 passed; 0 failures/errors/skips | 258 passed; 0 failures/errors/skips |
+
+All four contain the same **258 unique identities**. Comparison with the prior qualified report retains all **193 inherited identities**, with 65 additions. The documented sorted-ID digest matches:
+
+```text
+8daa78d5f2580cdf8fc86f2811e34e5d70c403cf846ad6a6e458b3eab669cbed
+```
+
+The source review went beyond counting names. The inspected migrations retain the material geometry, source-byte, raster, saved-state, history and GIF fidelity assertions. Removed File/More routes were moved to Options; the Histogram test retains numerical processing checks while asserting absence of the production UI. Failed Save-before-replacement now prevents the picker, a stronger expectation.
+
+The **6-second edited-motion** and **15-second small-export** assertions remain. The larger profile’s 360-second wait is diagnostic, not a new performance acceptance limit. [Assertion migration record](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/B1_WORKSPACE_VERIFICATION.md#existing-assertion-migration) · [Retained playback and export tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidGifWorkspacePlaybackTest.kt)
+
+### Failed CI attempts and heap correction
+
+The receipt retains the intended red reproductions, test-setup/compiler failures, integrated runtime failures and the later observation race. I additionally inspected the raw final XML, relevant verification logs, the intermediate OOM XML/logs and the failed preflight log.
+
+The API29 OOM run really had a **16,777,216-byte growth limit**. Failures included exact-frame arrays, reverse storage, original-size GIF preparation and the inherited Regular save/read fixture. They were not passing results.
+
+The eventual CI correction uses the actual AVD `vm.heapSize` setting, explicit guest maximum/growth properties and a freshly started init-owned zygote. The intermediate two-PID preflight failed before Android tests ran; the corrected selector verifies the proper process. Final measured maxima are **256 MiB on API29** and **192 MiB on API35**. No app `largeHeap`, test exclusion or relaxed fidelity limit was introduced. [CI workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/.github/workflows/android-ci.yml) · [Guarded test script](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/.github/scripts/android-test-with-receipts.sh) · [Retained failure history](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/B1_WORKSPACE_VERIFICATION.md#reproductions-and-diagnosed-failures)
+
+**Assessment:** These are valid environment and diagnostic corrections. They do not establish that the app supports a 16 MiB heap, and the exact cause of the earlier effective guest limit cannot be reconstructed from properties that were never recorded.
+
+### GIF gains and misses
+
+The representative workload is a 1080×1920 source, a 0–2665 ms trim, original dimensions/source timing, neutral forward playback, and 80 output frames.
+
+| Measurement | API29 baseline → merge | API35 baseline → merge | Assessment |
+|---|---:|---:|---|
+| Tap → destination picker | 20,932 → **14,159 ms** | 26,262 → **14,893 ms** | About 32.4% / 43.3% faster; both targets missed |
+| Source-reader wall time | 15,199 → **8,371 ms** | 22,354 → **10,255 ms** | About 44.9% / 54.1%; API29 misses 50% |
+| Final start acknowledgement | **83 ms** | **92 ms** | Final samples below 250 ms |
+| Final cancel acknowledgement | **49 ms** | **50 ms** | Final samples below 250 ms |
+| Worker stop after cancellation | **34 ms** | **17 ms** | Final samples below 1,000 ms |
+| Observed canceled result | **138 ms** | **132 ms** | Final samples below 1,000 ms |
+
+The earlier **257 ms start acknowledgement miss remains part of the record**. These are individual observations from separate hosts, not matched cold/warm performance evidence.
+
+The row-read optimization and reader-local exact YUV cache preserve the reviewed conversion semantics. The cache uses 32,768 bytes of array payload, includes matrix/range identity and recomputes collisions. No new retained reverse-frame cache was added. Selected full-ARGB comparisons, complete schedule checks and independent sampled GIF decoding support bounded fidelity. They do not establish every frame of every media type on every device. [Reader implementation](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30/app/src/main/java/com/greenezone/gzphotoeditor/editor/EditedVideoPreviewReader.kt#L202-L378) · [Measured results and limitations](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/B1_WORKSPACE_VERIFICATION.md)
+
+**Still unavailable:** the owner’s exact original source/device workload and a new handset result. Real process-loss, broader provider/OEM behavior, production same-package upgrades and release acceptance also remain unproven. No required repository source or final artifact was inaccessible during this review.
+
+---
+
+## D. Complete roadmap reconciliation
+
+### All 77 capability families
+
+These are the existing canonical statuses, not new completion claims:
+
+- **EV:** engineering verified for the bounded correction.
+- **P:** partial foundation/evidence; full outcome remains.
+- **O:** required work or evidence remains open.
+- **L:** known compatibility limitation.
+- **G:** gated by the specified prerequisite.
+- **OG / OD:** owner gate / owner dependency.
+
+The following tables retain every ID and capability. The package descriptions afterward preserve the child scope behind the compact validation column. [Canonical matrix](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/CAPABILITY_MATRIX.md)
+
+#### Historical corrections and shared foundations — 12 families
+
+| ID | Capability | Status | Required evidence / remaining outcome | Package |
+|---|---|---|---|---|
+| D01 | Fresh cover then manual crop | EV | Retain anchor, held-pointer, history/reopen/output protection | R0 |
+| D02 | Readable bounded named saves and export requests | EV | Retain pre-mutation refusal and healthy/dirty-state preservation | R0 |
+| D03 | Complete long Draw and cancel | EV | Retain whole gesture, endpoint, cancellation and output evidence | R0 |
+| D04 | Complete long lasso and cancel | EV | Retain full contour, mask pixels, history and reopen | R0 |
+| S01 | Original media, independent documents and target identity | P | Complete source/owner protection across history, async results and duplicates | R1 |
+| S02 | Reader/writer schema limits and transactional migrations | P | Old/new/malformed/budget cases retain last healthy generation | R1 |
+| S03 | Durable draft autosave, snapshots and recovery | O | Acknowledged edits/history/route recover in a new process | R1 |
+| S04 | Back, transient surfaces and gesture transactions | P | Resolve RV1–RV3, nested evidence and full navigation ownership | R1 |
+| S05 | Provider write ownership and recovery | P | Resolve RV5; external picker/process loss, aliases and uncertain writes | R1 |
+| S06 | Explicit saved repeated revision exchange | P | Repeated Regular↔Pro retains native parents, alpha/profile/versions | R1 |
+| S07 | Portable native bundle, backup and relink | O | Verified second-device import, source custody and missing-media recovery | R1 |
+| S08 | Command ownership and complete actual-control inventory | P | Complete common Options/header/accessibility and unique command ownership | R1 |
+
+#### Pro — 16 families
+
+| ID | Capability | Status | Required evidence / remaining outcome | Package |
+|---|---|---|---|---|
+| P01 | Image/shape/paint/adjustment layer foundation and legacy text | P | Complete workflows while preserving blends, legacy records and current limits | R2 |
+| P02 | Layer tree, groups, clipping, locks and multiselect | O | Reference pixels for nested groups, clipping, opacity and history | R2 |
+| P03 | Bounded tiled compositor and device capacity tiers | O | Seam/halo/alpha parity, aggregate memory and measured capacity | R2 |
+| P04 | Canvas and object geometry | P | Distinct resize/resample; valid zero-layer save/reopen/export | R2 |
+| P05 | Compound selections, channels and refined masks | P | Complete selection algebra, channels and mask ownership | R3 |
+| P06 | Perspective, skew, nonuniform transform, guides and snapping | O | Precise transforms agree across view, reopen and output | R3 |
+| P07 | Vector shape/path authoring | P | Bézier/boolean/fill/stroke workflows and decoded output | R3 |
+| P08 | Professional brush/eraser dynamics | P | Deterministic pressure/flow/spacing/stabilization and touch fallback | R3 |
+| P09 | Non-destructive clone/heal/patch/inpaint | P | Frozen donor/sampling, editable operations and output quality | R3 |
+| P10 | Ordered effects/styles and blend conditions | P | Correct scope, order, alpha and style interactions | R3 |
+| P11 | Declared layered interchange and reusable actions | O | Supported records/loss reports, native fidelity and atomic actions | R3 |
+| P12 | Guided non-AI subject selection and editable extraction | O | Correctable extraction with retained original and matte | R4 |
+| P13 | Background removal/replacement and mask restore | O | Image/color/gradient replacement, restore and reopened alpha | R4 |
+| P14 | Edge refinement, feather and fringe cleanup | O | Difficult-edge corpus and manual correction | R4 |
+| P15 | Conventional object removal | O | Editable removal with unchanged pixels outside declared support | R4 |
+| P16 | Liquify/mesh warp, reshaping and material retexture | O | Reversible deformation/freeze/retexture through reopen/export | R4 |
+
+#### Regular and selected-tile creativity — 18 families
+
+| ID | Capability | Status | Required evidence / remaining outcome | Package |
+|---|---|---|---|---|
+| R01 | Photo import, orientation, view, before/after | P | Format/orientation/source fidelity and physical usability | R5 |
+| R02 | Tone/color/HSL/curves/grade and Looks | P | Every advertised adjustment matches recipe and output | R5 |
+| R03 | Histogram/clipping and numerical inspection | P | Retain correct diagnostic math; no Regular Histogram UI | R5 |
+| R04 | Float/16-bit managed image pipeline | O | Reference precision, alpha and profile-domain behavior | R5 |
+| R05 | DNG intake and sensor development | O | Declared sensor variants and genuine development evidence | R5 |
+| R06 | Broader camera RAW and profiles | O | Qualified camera variants, samples and dependency rights | R5 |
+| R07 | ICC/wide gamut, soft proof and high-bit exports | O | Assign/convert/proof and actual tagged high-bit samples | R5 |
+| R08 | Optics, perspective and photographic detail | P | Lens/detail quality against numerical and photographic references | R5 |
+| R09 | HDR bracket merge, panorama and focus stacking | O | Alignment, correction, source lineage and final output | R5 |
+| R10 | Local catalog, collections, metadata and rules | O | Full organization/metadata/search and duplicate verification | R6 |
+| R11 | Virtual copies, sidecars, sync and catalog recovery | O | Independent copies, selective sync, backup and relink | R6 |
+| R12 | Durable batch processing and export | O | Frozen jobs, per-output receipts and interruption-safe resume | R6 |
+| R13 | Text and typography | P | Unicode/font/layout/editability and output fidelity | R6 |
+| R14 | Draw, Shapes and decoration | P | Retain Eraser repairs; finish independent objects, frames/borders | R6 |
+| R15 | Privacy cover/blur/pixelation | P | Geometry/output protection; truthful concealment claims | R0/R6 |
+| R16 | Finished offline sticker library | O | At least 500 finished usable rights-cleared assets | R6 |
+| R17 | Sticker browser, transform, custom PNG/WebP | O | Discovery, transforms, durable assets and independent tile output | R6 |
+| R18 | Image formats, dimensions and metadata policy | P | Exact format/dimensions/alpha plus precision/privacy extensions | R5/R6 |
+
+#### GIF and Collage — 12 families
+
+| ID | Capability | Status | Required evidence / remaining outcome | Package |
+|---|---|---|---|---|
+| G01 | Neutral video/GIF import and correct displayed aspect | P | VFR/rotation/non-square pixels/HDR policy and neutral intake | R7 |
+| G02 | Edited playback, scrub, reverse, trim, speed | P | Correct still/motion/cadence across media and physical devices | R7 |
+| G03 | Palette, disposal, transparency, loops and holds | P | Independent decoder corpus and temporal appearance | R7 |
+| G04 | Named project identity/quota and recovery | P | Missing-source relink, true process loss and migration | R7 |
+| G05 | Legacy v4 anamorphic project upgrade | L | Reversible inspected copy preserving old/manual framing | R7 |
+| G06 | Photo-sequence creation and frame/segment assembly | P | New creation, holds, split/remove/duplicate/reorder | R7 |
+| G07 | Timed captions/overlays, ping-pong and encoded preview | O | Exact schedules and preview decoded from staged output | R7 |
+| G08 | Export responsiveness and full saved animation fidelity | P | B2 targets, actual F03 workload and sustained device fidelity | R7 |
+| C01 | 1–20 independent tiles and duplicate-source identity | P | All twenty marked outputs survive reorder/history/reopen | R7 |
+| C02 | Seven layouts and full layout controls | P | Complete layout/count/control geometry and raster coverage | R7 |
+| C03 | Selected-tile transactions and Regular features | P | RV2/RV3/EG1 plus full child creativity and ownership | R0/R6/R7 |
+| C04 | Project/relink/storage/export resilience | P | Missing-source, interrupted storage/output and physical tiers | R7 |
+
+#### Qualification, Video and release — 19 families
+
+| ID | Capability | Status | Required evidence / remaining outcome | Package |
+|---|---|---|---|---|
+| Q01 | Full handset/OEM/codec/memory/UX qualification | O | Named physical/resource/accessibility workflows | R8 |
+| Q02 | Four formal owner workspace locks | OG | Explicit Regular, Pro, Collage and GIF acceptance | R8 |
+| V01 | Single-clip project/player/trim/export foundation | G | Real Video media/timing/project/recovery/output | R9 |
+| V02 | Multitrack assembly and precision editorial tools | G | Complete editorial operations with decoded timing proof | R9 |
+| V03 | User sound/music, recording and professional mixing | G | Audio processing, sync, mixing, buses/stems and rights | R9 |
+| V04 | Compositing, keyframes, transitions and motion | G | Compositing/motion/nested/multicam and photo-plus-audio slideshow | R9 |
+| V05 | Color, scopes, Looks and qualified LUT/HDR | G | Declared color processing, conform, tags and pixels | R9 |
+| V06 | Moving region effects and privacy redaction | G | Verified affected frames, streams and thumbnails | R9 |
+| V07 | Media management, mastering and exchange | G | Media organization, mastering, interchange and archives | R9 |
+| V08 | Qualified 1080p/4K/HEVC/HDR device tiers | G | Actual codec/resource/thermal/audio qualification | R9 |
+| Q03 | Final complete editing and usability acceptance | OG | All five completed editing workspaces accepted | R10 |
+| L01 | English/Spanish localization and contextual help | G | Complete bilingual functionality/layout/accessibility | R10 |
+| L02 | Welcome, legal notices and acceptance/access flow | G | Approved offline fresh/upgrade/decline/reaccept behavior | R10 |
+| L03 | Greenezone website complete | OD | Owner confirms completion of the separate website | R11 |
+| L04 | Play Console setup and verified identity/payment | G | Finished app and website, then actual account requirements | R11 |
+| L05 | SBOM, assets/licenses/notices/security and legal review | O | Exact shipped dependency/asset/notice evidence | Continuous/R11 |
+| L06 | Production signing, AAB, split install and upgrades | O | Secure signing, actual splits and same-ID migrations | R11 |
+| L07 | Store listing/policies/rating/privacy/pricing/testing | G | Current account/policy evidence and truthful listing | R11 |
+| L08 | Owner publication approval and maintenance | OG | Exact public-build approval and data-safe maintenance | R11 |
+
+### Required package scope and dependencies
+
+The following is a reconciliation of the existing roadmap, not a replacement backlog. **All canonical child requirements continue to govern even where a table cell uses shorthand.** [Full R0–R11 roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/3cd1ed578d73610548465c29a27bae8e2cef1480/docs/GZ_ENGINEERING_ROADMAP.md)
+
+**R0 and the current correction work.** Preserve the completed crop, bounded-save, Draw, lasso and Eraser evidence. Follow up only on the named review findings and affected dependencies. B1 still needs focused handset confirmation; B2/F03 retain their measured misses and actual-workload gap.
+
+**R1.1 — the next independent package.** Replace eager whole-map Regular project loading with lightweight metadata and selected-only recipe loading. Use per-project records/generations and a verified authoritative index. Migration must copy, validate and publish one legacy entry at a time while preserving identities, versions, names/order, twelve slots, source URIs and healthy bytes. Merely replacing `prefs.all` with `getString` does not prevent the preference map from being materialized. Include corrupt/unavailable records, failed publication, stale saves, index/cleanup interruption and deletion recovery. RV4 needs a bounded Pro metadata/deletion adapter, not a wholesale Pro rewrite.
+
+**R1.2 and remaining R1.** Persist acknowledged completed edits with visible pending/failed persistence, atomic generations and deduplicated history retaining logical Undo depth. Restore actual new-process document/source permission, baselines, history, route, selection, tool, viewport, child and playhead state. Never checkpoint a partial gesture as accepted work or auto-Apply a child. Continue versioned migrations, bounded serialization, source grants/relink, aliases/write-only/partial/uncertain provider results, low-storage behavior, immutable jobs, complete Back ownership, repeated native Regular↔Pro exchanges, portable embedded/link-only bundles, checksum fidelity and genuine same-ID upgrades.
+
+**R2 — Pro foundations.** Build stable layer trees, isolated groups by default, explicit pass-through semantics, group mask/opacity applied once, clipping-base identity, locks, multiselect/alignment and declared alpha/blend domains. Preserve legacy flat rendering. The compositor needs independent reference parity, bounded tiles/halos/intermediates/caches/proxies and preview/final agreement. Keep **12 layers / 4096-edge limits** until aggregate device evidence supports expansion; retain the unresolved 16 MiB read condition. Valid zero-layer projects must preserve size/background/alpha through save, reopen and export.
+
+**R3 — complete Pro tools.** Retain contiguous/global color and luminance selection, boolean selection operations, grow/shrink/invert/feather, saved channels and linked/unlinked layer/group/filter masks. Complete nonuniform scale, skew/perspective, pivots, numeric controls, rulers/snapping/guides, cubic paths, booleans, gradients and joins/caps/dashes. Brush/eraser work includes flow, hardness, pressure/tilt, spacing, stabilization, deterministic finger fallback and texture rights. Retouch includes clone/heal/patch/inpaint/dodge/burn, fixed/aligned sampling and frozen donors; explicit resampling is undoable. Finish ordered blur/sharpen/grain and shadow/stroke/bevel/displacement/conditional-blend scopes. Native fidelity precedes declared OpenRaster/PSD subsets, loss reporting, inert unsupported-record preservation and atomic actions. Preserve legacy Pro text without adding Text authoring.
+
+**R4 — conventional Subject & Background and reshaping.** Complete manual/assisted trace and keep/remove correction, editable alpha for hair/fur/glass/holes, feather/choke/expand and fringe cleanup. Replacement includes image/color/gradient backgrounds and linked subject transforms. Bounded object removal preserves pixels outside declared support. Liquify/mesh, push/pull/expand/shrink, freeze/thaw, face/body-region reshaping and material retexture/reskin remain reversible, source-bound and versioned. Geometry, shading, resource limits and dependency rights need their own evidence; runtime AI remains excluded.
+
+**R5 — professional photographic processing.** Finish tone/WB/HSL/curves/Looks/presets/before-after and numerical clipping diagnostics. Add managed float/16-bit processing while preserving legacy appearance. DNG development needs declared Bayer/linear, compression/opcode, black/white/linearization, CFA/demosaic, WB/calibration/profile and highlight behavior. Broader RAW follows qualified camera samples and licensing; embedded JPEG is only a preview. ICC assignment/conversion, wide gamut, proofing and real tagged high-bit samples remain required. HDR import/edit/display/tone-map/output are separate claims. Finish distortion, lateral CA, vignetting/upright, luminance/chroma denoise and output sharpening, then bracket HDR, panorama and focus stacking with inspectable alignment/correction and source lineage. No Regular Masks authoring or Histogram UI returns.
+
+**R6 — organization, batch and everyday creativity.** Keep distinct source/catalog/copy/revision identities; deliver folders, collections, ratings/tags, EXIF/IPTC/XMP, search/smart collections, byte-confirmed duplicates, stacks and virtual copies. Sidecars, backup/relink and selective sync must reject incompatible source-anchored edits. Qualify the 100-file catalog/recovery exercise. Batch needs frozen recipes, naming/profile/metadata policies and per-output staged/published/uncertain receipts, without duplicate completed outputs on resume. Typography includes Unicode shaping/font custody and independent text/draw/shapes/frames/borders. Deliver **at least 500 finished usable rights-cleared stickers**, visually checked with stable asset manifests, browser/search/favorites/recents, custom PNG/WebP, transforms/history and selected-tile independence. Retired/custom references must remain usable; 648 concepts and trivial duplicates do not meet the asset count.
+
+**R7 — GIF and Collage completion.** Qualify VFR/B-frames/rotation/non-square pixels/HDR policy, transparency/disposal/loops, neutral intake and real edited playback. Measure source-open, first correct still, scrub, first motion, sustained cadence, reverse, Save and provider copy separately. Finish photo-sequence creation, frame/segment split/remove/clone/order/holds, single-endpoint ping-pong, cumulative tick rounding, timed overlays, palette/dither and preview decoded from actual staged GIF bytes. Durable background custody remains later work. Legacy v4 upgrades require source reinspection, before/after preview, explicit adoption and an untouched original/manual framing; missing sources cannot justify guessed migration. Collage retains seven layouts, 1–20 independently edited tiles, repeated-source independence, all layout styling, complete child features, relink-versus-replace semantics, history/recovery, alpha/orientation/memory and interrupted-output proof.
+
+**R8 — physical qualification and four locks.** Complete applicable pre-Video families or obtain an explicit owner scope disposition. Use named physical devices, actual heaps, media and providers for memory/thermal/storage/codec/OEM evidence. Qualify 48 dp controls, 320 dp width, 200% fonts, system insets/IME, TalkBack, keyboard and practical workflows. Proposed resource tiers are test samples, not approved shipping exclusions. Produce four finite dossiers and obtain four explicit owner locks.
+
+**R9 — professional Video, only after those four locks.** Preserve rational source/sequence clocks, half-open intervals, source timestamps and reversible proxy mapping. Scope includes In/Out, append/insert/overwrite, lift/extract, split/join, ripple/roll/slip/slide/J-L, snapping/markers/frame nudging and track targeting/locks/sync. Audio includes user music/voice, waveforms, clip/track/master gain, mute/solo/range mute, fades/pan, channel/sample-rate policy, EQ/dynamics/limiter, conventional noise reduction, automation/ducking and buses/stems. Finish PiP/compositing/keyframes/captions/masks/keying, ramps/reverse/freezes/transitions/stabilization/nested/multicam, and photo-plus-music slideshows with per-photo duration, deterministic pan/zoom and optional beat-sync. Keep Looks/scopes/LUT/log/SDR/HDR, reviewed moving redaction with real re-encoding and all affected streams/thumbnails checked, bins/versions/conform/mastering/ranges/audio-only/subtitles/burn-in/sidecars/interchange/archive/relink and measured codec/resolution tiers. The first H.264/AAC SDR lane is a sequence step, not the finished Video scope.
+
+**R10 — all-five acceptance, then final bilingual onboarding.** Complete and accept all five editing workspaces before final English/Spanish UI/help/accessibility and welcome/language/privacy/terms/license/access flows. Use a shared glossary and versioned local acknowledgements. Decline/cancel preserves projects. Qualify fresh, returning, offline and same-ID-upgrade behavior in both languages. Final terms, reacceptance and access consequences remain owner decisions.
+
+**R11 — release last.** The functioning qualified app **and finished Greenezone website** precede Play Console setup. Then verify actual account-specific identity/testing and current policy requirements; exact shipped SBOM/assets/notices and packaging exclusions; production key custody, Play Signing, AAB/installed splits, release behavior, same-ID upgrades and applicable ABI/native page-size support. Finish truthful price/listing/privacy/Data safety/rating/ads/territories/support/store evidence, explicit publication approval and maintenance/forward-migration/recovery policies. Do not assume a schema downgrade is safe.
+
+The fixed business and product requirements remain **$2.99 once, fully offline, no runtime AI/ML, ads, subscriptions, IAP, watermark, telemetry or cloud-account dependence**. Shipping device/camera/interchange exclusions and specialized additions outside the canonical scope still require explicit owner decisions.
+
+---
+
+## E. Focused phone script and separate engineering plan
+
+### Phone setup
+
+Use **GZ Editor Pro 0.12.11 Test**, leaving older test installations and their projects intact. Choose ordinary photos and export to new filenames. These are the six focused checks; no dense stress fixtures or repeat of the entire historical script is needed.
+
+| Check | Actions | Expected result / what to report |
+|---|---|---|
+| **1. Common header and Options** | Visit Regular, Pro, Collage and both photo/video GIF routes. Open Options; check Undo/Redo. Use your normal text size, including large text if enabled. In Collage, inspect the top edge and briefly rotate. | Consistent arrows/header; major commands in one Options menu; no Regular More/Histogram/Create collage. Report clipping or unreachable Options. The Collage inset observation specifically checks RV2. |
+| **2. Collage tap and child cancellation** | Add two photos. Tap a tile once, then a margin once. Edit one tile, request a workspace change, choose Apply to tile, then Cancel the parent departure. Also try one canvas swipe and a two-finger touch. | Each ordinary tap toggles once; margin preserves selection; drag/two-finger input should not toggle. Parent cancellation preserves child work and parent state. The extra gesture observations target RV3; the nested flow targets EG1. |
+| **3. Dirty departures** | In Regular, Pro and Collage, make a small change and try Back/workspace switching. Check Cancel, then Save-before-leave, then Discard using a separate small change. In a tile, distinguish standalone photo Save from Done/Apply. | Cancel retains work; Save succeeds before leaving; Discard affects only the stated branch. Photo Save does not silently Apply to the parent. Record the workspace and choice if anything differs. |
+| **4. Named project identity** | Use Pro for this focused check: save A, change and Save again, Save as B, then reopen A and B. Start a conflicting-name save and cancel it. | A updates correctly; B is independent; canceled collision retains the current work. No need to damage a project or manufacture a storage failure. |
+| **5. Default-quality GIF timing** | Use the former slow source if still available; otherwise trim an ordinary video to roughly 2–3 seconds with other options at defaults. Time Export → destination picker, then destination confirmation → completion separately. Open the result. | Record both times, movement, crop/orientation and duration. Note whether the command visibly responds promptly. Optional device/source details are useful only if readily available. |
+| **6. GIF preparation cancellation** | Start another export and cancel while it is preparing, before destination copying. | Observe acknowledgement, a truthful stopping/canceled sequence, no late picker, and retained editable work. Report visible delays; instrumentation must establish actual worker/resource termination. |
+
+A pass supplies focused handset evidence. It does not grant the four workspace locks, prove process-death recovery or establish production upgrades/release readiness.
+
+**Simple result template**
+
+```text
+Build: GZ Editor Pro 0.12.11 Test
+Phone / Android, only if readily available:
+
+1. Options/header: PASS / FAIL — details:
+2. Collage taps + nested Cancel: PASS / FAIL — details:
+3. Dirty departures: PASS / FAIL — workspace and choice:
+4. Save A / update A / Save as B / collision Cancel: PASS / FAIL:
+5. GIF:
+   Export → picker:
+   Destination confirmed → completion:
+   Output movement/orientation/crop/duration:
+6. GIF Cancel:
+   Visible response:
+   Finished cancellation:
+   Edits retained / late picker:
+
+Screenshot or short recording of any failure, if convenient:
+```
+
+### Proposed engineering tests — not executed in this review
+
+1. **Bounded B1 follow-up:** Actual-activity inset tests for RV2; controlled busy-state layer actions for RV1; real pointer-stream tests for RV3; actual nested parent/child Cancel, failed Save and successful departure for EG1. Capture a failing reproduction before its corresponding correction; retain any disproving result honestly.
+
+2. **R1.1 baseline before migration:** Twelve independently identifiable near-budget projects, with corrupt/unavailable variants. Measure actual peak heap—including raw preference/XML/map costs—and list/open latency. Pin justified numerical exits before implementation. Steady-state listing should decode zero recipes; selected Open should decode only its selected payload.
+
+3. **R1.1 fault and identity acceptance:** Interrupt copy, validation, payload publication, index publication and cleanup; recover cold. Preserve IDs/order/versions/slots, healthy neighbors, dirty work and originals. Reject stale saves/deletes and prevent deletion resurrection. Include RV4’s unreadable Pro deletion through the real UI.
+
+4. **R1 recovery:** Exercise RV5 with source access unavailable and injected transfer failure. R1.2 later requires a verified PID change and restoration of acknowledged document/history/route/child state—not merely Activity recreation.
+
+5. **B2 measured performance:** Use pinned workloads/options and matched baseline/candidate cold/warm samples on recorded device/heap configurations. Separate queue/decode/render/palette/encode/stage/provider/UI intervals; overlapping counters must not be added. Preserve dimensions, schedule, quality, source hashes, decoded output, memory bounds and cancellation/failure behavior. Keep the existing absolute/relative targets and earlier misses.
+
+6. **Changed-candidate qualification:** Run required JVM, full API29/API35, build/signing and output checks on the final changed candidate and its merge; retain the 258 inherited identities and substantive assertions plus justified additions. Record exact source/run/artifact hashes. Documentation-only changes do not justify rebuilding the app. Broader device/provider/accessibility/upgrade and release checks remain at their named gates.
+
+---
+
+## F. Finite handoff to Codex
+
+The first action is a **small B1 follow-up for RV1–RV3 and EG1**, with the stale status paragraph corrected. **R1.1 remains the next independent package**, including RV4; RV5 belongs to the bounded export-recovery work. Missing owner-specific GIF information must not stop unrelated authorized engineering.
+
+No additional product questionnaire is needed for those actions. Formal workspace locks, material scope/support exclusions, final legal/access decisions, website/account/key decisions and public publication remain owner decisions at their established gates.
+
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001 from the completed independent read-only review.
+
+Exact reviewed checkpoints:
+- Current main / PR #39 brief: ac4e1ee2652db139d8862d91a660abe82450bc57
+- Canonical documentation checkpoint: 3cd1ed578d73610548465c29a27bae8e2cef1480
+- Qualified PR #37 application: 46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30
+- Final candidate: 044e93321292a3678b92394b5efda50aae2e07b9
+- Identical candidate/merge tree: 57b3ff2510e059184bfaefee2e781d350bf0930f
+
+Read AGENTS.md, the current ledger, the complete review brief, PRODUCT_SPEC, roadmap, matrix, release gates and B1 verification receipt. The prior 25/50 alignment is complete and activated. Compare live main once and preserve any newer authorized work.
+
+First bounded action: reproduce and correct these B1 findings, using one writer per shared file and independent review.
+
+RV1 — ProWorkspaceScreen.kt:
+commit() at lines 330–343 rejects edits while busy/exporting/departing, but layer handlers at 1555–1588 can still change selection or clear drafts. Guard the whole action or tie selection to accepted transactions. Test Behind/Above/Duplicate/Delete during a controlled pending Save/export; document, selection, drafts and history must remain unchanged until the command is available.
+
+RV2 — CollageWorkspaceScreen.kt:
+The header at 1038–1047 lost status-bar/cutout protection in the edge-to-edge MainActivity hierarchy. Restore inset handling once at the correct boundary. Test actual MainActivity → empty/populated Collage, visible system insets, portrait/landscape, physical Options hit targets, narrow width and large fonts.
+
+RV3 — CollageWorkspaceScreen.kt:
+The canvas handler at 975–999 hit-tests release position and lacks explicit CQ05 down/slop/second-pointer ownership. Add actual-pointer regressions for down-in-one-tile/up-in-another below slop, movement beyond slop, multiple pointers, cancel and normal tile/margin taps in both chrome states. Correct demonstrated mismatches without changing the agreed single-tap behavior or accessible reveal action. Record evidence if a suspected stream behavior does not reproduce.
+
+EG1 — Add the missing real parent+child integration evidence:
+Dirty child → workspace departure → Apply to tile → parent Cancel;
+Apply → failed parent Save → Cancel;
+and successful Apply → parent Save → departure.
+Check exact child draft, parent document, route, stable tile, saved baseline and history. A standalone child callback test is insufficient.
+
+DOC1 — Correct PRODUCT_SPEC.md’s stale “current engineering result” paragraph at lines 84–92. PR #31 remains historical evidence; PR #37 is the qualified 0.12.11 application. Do not revive the old activation hold.
+
+Keep the first follow-up bounded. Capture the relevant red reproduction before each correction; preserve previous repairs and existing test assertions. Qualify one coherent changed candidate and its merge with JVM, full API29/API35, build/signing, independent output checks and exact APK/source/run/hash custody. Do not rebuild merely for documentation.
+
+Completion criteria:
+- Rejected Pro actions leave all related state unchanged.
+- Collage header controls remain reachable outside unsafe system areas.
+- Collage pointer grammar satisfies CQ05 without document/history changes.
+- Nested child/parent cancel and failed-save paths preserve both states.
+- Existing 258 identities and substantive assertions remain, with justified new cases.
+- Failures and limitations remain recorded; no claim that B2/F03 is fixed.
+
+Then continue the canonical next independent package, R1.1, without waiting for unrelated GIF information:
+- Measure the twelve-project/list/selected-open baseline and pin numerical heap/latency exits before migration.
+- Likely Regular files: ProjectStore.kt, PhotoEditorScreen.kt, EditorDialogs.kt, plus a bounded record/index helper.
+- Preserve stable IDs, versions, names/order, quota, URIs, healthy bytes and B1 ownership.
+- Use metadata-only steady-state listing and selected-only decoding; migrate legacy storage one entry at a time with verified publication and cold recovery.
+- Include RV4: ProStore.kt lines 302–394 and ProWorkspaceScreen.kt lines 2037–2046 make unreadable saves undeletable. Provide record identity/status independently of payload decoding and safely confirm deletion with stale-version protection. Treat this as a bounded Pro adapter, not a wholesale migration.
+- R1.2 follows with acknowledged completed-edit drafts and genuine new-process recovery.
+
+Retain RV5 in R1 export recovery:
+GifExportRecovery.kt lines 199–215 replaces the journal request before transfer; lines 508–511 ignore rename failure and delete the prior stage. Coordinate stage/journal custody so a failed transfer preserves usable prepared bytes. Test failed transfer with source permission revoked, followed by successful retry without source access. This is preexisting code, not a PR #37 regression.
+
+B2/F03 remain open:
+The representative merge takes 14,159/14,893 ms before the picker on API29/API35. Both miss the <=10,000 ms AND >=50% improvement targets. API29 also misses 50% reader reduction. Preserve the earlier 257 ms acknowledgement miss, the unchanged 6-second motion/15-second small-fixture gates, fidelity and quality. Obtain matched measurements before another optimization; the owner’s actual 120–300-second workload still needs relevant phone evidence.
+
+Return a finite receipt for the bounded follow-up: findings reproduced or disproved, exact corrections and tests, candidate/merge/artifact identities, remaining evidence gaps, and the next R1.1 measurement/action. Avoid serial partial APKs and another broad planning cycle.
+
+Preserve all 77 families and every roadmap child. Keep the paid-once/offline/no-AI/no-ads/no-subscription/no-IAP/no-watermark/no-telemetry constraints, original media, dark styling and workspace ownership. Video waits for four explicit owner locks; final bilingual onboarding follows all-five editing acceptance; Play Console follows the finished app AND website; public publication requires explicit owner approval.
+
+===== Pasted-text attachment 5 =====
+**Yes, it makes sense. I’ve updated the controlling instructions, reconciled the blueprint and roadmap, and merged the complete Codex handoff into the repository.**
+
+### [PR #45 — Align the owner’s workspace corrections](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/45)
+
+**Verified merged commit:** `ffecb3e23a0acd85c0d164166e9e6ae72c33195e`
+
+This was a **documentation-only change across 12 files**. The application fixes are now precisely specified for Codex; **0.12.13 itself has not changed**, and no APK was rebuilt or application test suite rerun.
+
+## What I found
+
+Your report is supported by concrete implementation problems:
+
+- **Blend choices can be deliberately disabled while still looking available.** Pro disables every non-Normal choice when certain backdrop conditions apply or the selected layer is hidden. Separately, some controls look available during operations even though their callbacks reject changes. Those are real usability problems. The exact state on your phone remains unconfirmed, so the handoff requires reproducing these conditions and testing actual taps. [Exact blend-control source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0f0d0e5e2d879ddddedede442ba92ef30b69a78/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1828)
+- **“Delete current work” really does restore the starting document.** That explains why the photo remains. The blueprint now requires separate Delete and Reset implementations. [Exact Delete source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0f0d0e5e2d879ddddedede442ba92ef30b69a78/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L592)
+- **The extra switching dialogs were written into the previous instructions and implementation.** I replaced that active requirement, including its Resume/Start another and Yes/No stages. Changing button labels alone would have left the underlying contradiction intact. [Existing switching sequence](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b0f0d0e5e2d879ddddedede442ba92ef30b69a78/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1821)
+
+The current Pro workspace also implements only part of the intended professional scope. Passing its existing tests did not establish complete Photoshop-style capability or prove every advertised control worked through real finger input. The updated handoff requires those distinctions to remain explicit.
+
+## About drawing, shapes and color tools in Pro
+
+**Brushes, vector shapes and adjustment layers do belong in a Photoshop-style editor.** Photoshop uses brushes for painting, editable shapes and paths for vector work, and adjustment layers for reversible tonal/color changes. Masks can limit adjustments to particular areas. [Photoshop](https://helpx.adobe.com/photoshop/desktop/apply-painting-techniques/brushes-presets/paint-with-brush-or-pencil-tool.html?utm_source=chatgpt.com)
+
+The revised GZ contract makes their purposes clear:
+
+| Regular | Pro |
+|---|---|
+| Develop a photograph: exposure, white balance, color, curves, detail, optics, crop and Looks. | Build and edit a composition: layers, selections, masks, object transforms, blending, retouching and independently editable adjustments. |
+| Preserve its approved Draw, Shapes, Text, privacy and decoration tools. | **Paint layer**, **Shape layer** and **Adjustment layer**, with a clearly identified target and purpose. |
+
+For example, a Pro brush should paint a selected paint layer. A Pro adjustment should be an identifiable adjustment object with clear scope. **The copied general-purpose Regular development deck is to be removed from Pro’s primary workflow**, while preserving editable legacy projects and the professional capabilities already promised. [Committed tool-ownership contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORKSPACE_UX_BLUEPRINT.md#professional-tool-ownership)
+
+## The interaction rules are now explicit
+
+### Delete and Reset
+
+- **Delete:** clears the active working session and leaves an empty workspace. Original media and previously saved projects remain available.
+- **Reset all edits:** keeps the current media, removes its edits according to the workspace’s defined reset rules, and supports Undo.
+
+The blueprint covers Regular, Pro, parent/selected-photo Collage and both GIF routes, including preventing deleted work from returning through stale callbacks or recovery.
+
+### Regular ↔ Pro
+
+Both directions use **one decision surface**:
+
+| Choice | Result |
+|---|---|
+| **Discard** | Discard the unsaved working changes and open a blank destination. |
+| **Save current work** | Save successfully, then open a blank destination. |
+| **Bring current work** | Continue with the current edited work in the other mode, without a naming prompt or forced named save. |
+| **Cancel** | Keep the current work and location unchanged. |
+
+I documented **Save → blank** as an engineering interpretation that gives Save a distinct purpose from Bring. Its consequence must be stated in the interface.
+
+The handoff also requires the important part behind that simple interface: **repeated switching and the eventual Save must preserve editable Pro layers and Regular edits**. Carrying a flattened picture while keeping the original layers only temporarily in memory does not pass. Unrelated work already in the destination must remain recoverable without another mandatory dialog. [Complete switching contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORKSPACE_UX_BLUEPRINT.md#regular--pro-one-four-choice-switch)
+
+### Shared layout and protected work
+
+The blueprint fixes the shared positions of **Options, workspace selection, Undo/Redo, Tools and contextual controls** across the app. It preserves the dark, image-first styling and working canvas gestures.
+
+Your **unmentioned phone checks 1–5 are recorded as passed and protected**. The new changes and their necessary dependencies are specifically identified. Codex is instructed to preserve unrelated working behavior and avoid repeating the complete successful phone script.
+
+**All 77 capability families remain.** Independent comparison confirmed that the complete R2–R11 roadmap content is unchanged. The outstanding professional features, existing GIF numerical evidence gaps, recovery work and release gates remain recorded. [Updated roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/GZ_ENGINEERING_ROADMAP.md)
+
+## Committed documents
+
+Three independent documentation-review scopes checked the contract. Their findings were corrected and the merged contents were verified on GitHub.
+
+- [**Complete Codex implementation handoff**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md)
+- [**Workspace UI and interaction blueprint**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORKSPACE_UX_BLUEPRINT.md)
+- [**Your phone findings and exact implementation evidence**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md)
+- [**Updated AGENTS.md operating instructions**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/AGENTS.md)
+- [**Active work ledger**](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/WORK_LEDGER.md)
+
+AGENTS.md now requires Codex to inspect and reconcile the **actual applicable project instructions and task notes in its environment**, record their paths and governing commit, and use the repository’s single active contract.
+
+## Copy this prompt into Codex
+
+```text
+Begin the authorized GZ Editor Pro U1 workspace correction in:
+MrSkyrimFan/GZ-Mobile-001
+
+ChatGPT completed the owner-report investigation, official Adobe/GIMP research, blueprint reconciliation and three independent documentation-review scopes. The documentation is merged through PR #45:
+
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/45
+
+Exact merged documentation commit:
+ffecb3e23a0acd85c0d164166e9e6ae72c33195e
+
+Reviewed behavioral contract:
+9514b574a859ef547ec4a854cb23806cf24e0df8
+
+START by reading this COMPLETE final handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ffecb3e23a0acd85c0d164166e9e6ae72c33195e/docs/coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md
+
+Read its required documents IN FULL:
+- AGENTS.md
+- docs/coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md
+- docs/WORKSPACE_UX_BLUEPRINT.md
+- docs/PRODUCT_SPEC.md
+- docs/WORK_LEDGER.md
+- docs/GZ_ENGINEERING_ROADMAP.md
+- docs/CAPABILITY_MATRIX.md
+- docs/RELEASE_GATE.md
+- docs/CONTINUITY.md
+
+Compare live main with the supplied commit and preserve newer authorized work. The qualified application baseline remains:
+b0f0d0e5e2d879ddddedede442ba92ef30b69a78
+0.12.13 Test / code25 / phonetest.v25
+Candidate and merge: 279/279 on API29 and API35, plus JVM/build/signing.
+
+Those results do not resolve the newly reported Pro failures.
+
+Before application edits, inspect every applicable project AGENTS.md and active project-local blueprint/task instruction available in your actual environment. Reconcile stale directions with the committed contract. Record actual paths, refs, conflicts resolved, the first bounded slice and file ownership in the ledger. Do not claim unseen instructions were changed, alter global/system rules, or create another master roadmap.
+
+This prompt activates U1. Proceed with the agreed engineering without another plan-approval or 25/50-question cycle.
+
+Implement the complete finite U1 wave:
+1. Working, discoverable Pro blend selection through actual pointer input for all16 supported modes, with honest target/availability state and correct history/native persistence/export.
+2. Distinct Regular photographic and Pro layered workflows. Remove Pro’s copied generic Regular development deck and ambiguous Draw / Brush entries. Preserve authentic paint, vector, mask, adjustment and legacy-project capabilities.
+3. Consistent shared Tools/Options/Undo-Redo/context locations and one major-command home across all current workspaces and both GIF routes.
+4. Separate Options → Delete and Reset all edits. Delete empties the active working session; Reset retains its defined media and is undoable. Preserve originals, named saves, unrelated drafts and independent export retry custody.
+5. Symmetric Regular↔Pro switching with one Discard / Save current work / Bring current work / Cancel surface. No mandatory Resume/Yes-No/target-dialog cascade. Bring must not create or require a named Save.
+6. Preserve editable native lineage through repeated mixed edits and final Save from either workspace. Implement only the necessary R1.2/S03/S06 durable custody dependency now; a bitmap handoff with memory-only old layers fails.
+
+Follow the blueprint’s exact reset profiles, selected-Collage-photo scope, zero-layer handling, cancellation/stale-result rules and final-save requirements. Preserve PR #41 selection/inset/tap repairs, R1.1 metadata-only listing and migration/RV4, earlier Eraser fixes and all unrelated owner-passed behavior.
+
+My unmentioned supplied phone checks1–5 passed and are protected. The named U1 changes and necessary dependencies are authorized exceptions. Do not redesign unrelated passing behavior or ask me to repeat the entire successful phone script.
+
+Use the handoff’s source references, baseline reproductions, file ownership and observable exits. Keep one writer per shared file. Independent blend/menu and custody work may proceed in parallel. Do not rebuild the application shell or silently reduce any of the77 capability families.
+
+Preserve meaningful inherited tests and budgets. Map any obsolete assertions explicitly superseded by these new requirements while retaining their safety intent. Use real pointer tests for the reported controls, independent output checks, and genuine new-process recovery tests. Diagnose failures before correcting or retrying.
+
+Qualify the final application candidate and exact merged application with the required JVM/build/signing and full API29/API35 suites. Deliver one coherent U1 handset candidate with exact source/run/artifact/size/SHA-256/signature, review dispositions and the focused phone script. Do not label a partial menu or one-way transfer fix as complete.
+
+Keep B2 numerical/F03 workload evidence, RV5 and all remaining roadmap work explicit. Preserve the offline $2.99-once/no-runtime-AI product rules and all existing Video, onboarding, website/Console and publication gates.
+
+On completion, update the canonical ledger and evidence. Give me the APK instructions and a copy-ready return prompt for ChatGPT containing the exact merged implementation, review receipt and artifact so ChatGPT can independently review the changed work.
+```
+
+===== Pasted-text attachment 6 =====
+**Not yet. I found two concrete U1 defects that should be corrected before your next phone run.** The existing qualification results are valid, and the blend repair is supported by substantial evidence. The remaining problems are in linked Pro tool activation and cleanup after failed project opens.
+
+**I completed the review, created the correction handoff, updated the active instructions, and merged everything through [PR #48](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/48).**
+
+Verified documentation merge on `main`:
+
+`b2ecc80481d10ee47097037d6616199e50bf4be7`
+
+No application source, tests, build configuration, or CI was changed. I did not rebuild the APK or rerun the application suites.
+
+## 1. Pro still has a path that opens tools with an unresponsive canvas
+
+**Severity: P2 — medium.**
+
+This occurs after a composition has acquired a linked Regular edit:
+
+1. Bring Pro work into Regular.
+2. Make a Regular edit and bring it back to Pro.
+3. In Pro’s **Layers** panel, choose **Select / mask** or **Clone / repair**.
+4. Follow the displayed selection or retouch instructions.
+
+The shortcut changes the tool panel, but leaves the canvas in finished-output preview. That state disables its gesture handling. Consequently, the selection or retouch panel appears ready while its canvas does nothing.
+
+The normal **Tools** chooser performs the additional transition needed to activate native editing. These two shortcuts bypass it. The code establishes that mismatch directly: [shortcut callbacks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1743-L1750), [normal tool transition](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L313-L326), and [canvas disabling](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/ProWorkspaceScreen.kt#L1562-L1571).
+
+**The prescribed fix is small:** route both shortcuts through the existing guarded tool transition. Preserve the native layers, Regular finishes, selected target, history, and busy-operation protections.
+
+Codex must test the **actual Layers shortcuts** with real pointer input, then create a mask or retouch mark. Selecting the same tool through the ordinary Tools menu would miss this defect.
+
+This is directly relevant to your original complaint: an enabled control must lead to a usable tool.
+
+## 2. Failed linked-project opens retain temporary document state
+
+**Severity: P2 — medium.**
+
+A linked project Open first prepares its native working state, then loads the associated photo. If that photo is unavailable, unreadable, or cannot be allocated, some failure paths return without releasing the prepared state.
+
+The store retains that preparation through a strong reference. This includes the document and history graph, and it protects the associated manifest from collection. Repeated failed opens can therefore accumulate retained memory and storage until the process exits. The per-operation memory limit does not bound that accumulated state. [Failed preparation path](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1286-L1310) · [Stage retention and collection](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/editor/NativeWorkStore.kt#L423-L442).
+
+Related cleanup gaps exist in failed or canceled **Working draft Open** and **Regular linked-project Open**. Successful acknowledgement already releases its handles correctly; the correction concerns unsuccessful exits. [Working draft path](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L1337-L1367) · [Regular linked Open](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6321322526521ace13a45c231b25bb08f91c565/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L2388-L2399).
+
+**The prescribed fix:** give each prepared object an explicit lifetime and release that operation’s objects on failure, cancellation, stale results, and completion. Saved projects, other drafts, and export retries must keep their own valid references.
+
+The instructions also cover cancellation while a suspended preparation result is being returned. Kotlin documents cancellation at that boundary, so merely adding cleanup after a successful assignment is insufficient coverage. [kotlinx.coroutines – Kotlin Programming Language](https://kotlinlang.org/api/kotlinx.coroutines/kotlinx-coroutines-core/kotlinx.coroutines/with-context.html?utm_source=chatgpt.com)
+
+**I have not observed an out-of-memory crash or lost project bytes.** The retained-resource defect is established by the source; Codex must now reproduce it with controlled failed Opens and prove that outstanding preparations return to their starting count.
+
+## 3. One additional Save scenario needs a controlled test
+
+I recorded a separate validation item for this sequence:
+
+- Start **Save current work** in the Pro→Regular switch dialog.
+- Cancel the switch while the save is still completing.
+- Let the save succeed.
+- Use ordinary Save again.
+
+The source suggests that the saved project can exist while the still-open Pro editor fails to retain its updated save binding or clean baseline. The host updates its session, while the child retains separate remembered state. Compose’s documented state behavior supports investigating that concern. [developer.android.com](https://developer.android.com/develop/ui/compose/state?utm_source=chatgpt.com)
+
+**Its runtime impact remains unconfirmed.** Codex is instructed to run one deterministic held-save test. If it passes, record the result and close the concern. If it fails, correct only the acknowledgement of the captured saved revision, while keeping newer edits dirty and respecting Cancel.
+
+The relevant source and exact test expectations are in [U1R-V1 in the committed review](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md#u1r-v1--finite-validation-item-canceled-inline-pro-save-acknowledgement).
+
+## What passed independent review
+
+I checked the downloaded raw receipts and APK bytes, alongside the implementation and changed tests.
+
+| Evidence | Independent result |
+|---|---|
+| Candidate and application merge | Identical complete application trees |
+| Candidate Android 10 and Android 15 | **303 unique cases each; zero failures, errors, or skips** |
+| Merged Android 10 and Android 15 | **303 unique cases each; zero failures, errors, or skips** |
+| Inherited inventory | **All 279 previous identities retained; 24 added** |
+| Separate process recovery | Different seed/reopen PIDs in all four lanes; both named project Opens and durable native-layer edits recorded |
+| JVM/build/signing | Successful results confirmed in the archived verification logs |
+| Merged handset APK | Correct size, SHA-256, binary manifest, v2 signature, and APK content digest |
+
+The evidence comes from the [candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45749303161), [merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847), their downloaded receipt archives, and the [merged handset artifact](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847/artifacts/15085954966). Exact hashes and verification details are preserved in the [review’s evidence section](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md#independently-inspected-raw-qualification).
+
+The inspected implementation and tests support these completed repairs:
+
+- **All sixteen blend modes:** real pointer selection, correct target and history, per-mode named persistence and decoded PNG checks, plus a representative complete UI-to-file workflow.
+- **Repeated Regular↔Pro editing:** native layers and Regular finishes survive final Save from either workspace.
+- **Identical-PNG replay protection:** equal rendered pixels do not incorrectly imply an unchanged native parent.
+- **Delete and Reset:** their distinct ownership and history behavior is covered across the reviewed Pro, Collage, and GIF paths.
+- **Protected GIF provider copy:** the real held-copy test verifies that Delete cannot disrupt that write.
+- **R1.1:** raw listing, selected-open, migration, decode-count, and memory observations remain within the established limits.
+
+Those successes remain credited. The two findings identify uncovered paths; they do not justify restarting the application or replacing working systems. The full positive findings and their limits are in the [committed review](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md).
+
+## What is now in the repository
+
+| Document | Purpose |
+|---|---|
+| [Independent U1 review](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md) | Findings, exact code references, severity, triggers, impact, verified receipts, APK checks, and evidence limits |
+| [Codex U1 follow-up](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/CODEX_U1_FOLLOWUP_2026-11-26.md) | Finite repair instructions, file ownership, reproductions, regression requirements, and completion criteria |
+| [Updated workspace blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/WORKSPACE_UX_BLUEPRINT.md) | Consistent native-tool activation and explicit preparation ownership |
+| [Updated work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/WORK_LEDGER.md#next-engineering-action--u1-review-follow-up) | **U1 review follow-up first, remaining R1.2 afterward** |
+
+I also reconciled `AGENTS.md`, the README, product specification, roadmap, capability matrix, continuity document, and release gates.
+
+**All 77 capability rows are unchanged. The roadmap from R1 through its end is unchanged.** Three independent documentation-review scopes checked the work and approved the final documentation head. Two historical dispatch sentences were clarified so they cannot be mistaken for current instructions. [Merged PR and review record](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/48).
+
+B2/F03 GIF performance, RV5, broader device/accessibility checks, formal workspace locks, and release gates remain open. The small GIF fixtures do not resolve your reported wait. No C++ change, UI overhaul, new questionnaire, or unrelated repair campaign is included.
+
+## Copy this prompt to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+The independent U1 review and finite correction handoff are merged through PR #48:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/48
+
+Exact documentation merge:
+b2ecc80481d10ee47097037d6616199e50bf4be7
+
+Read BOTH documents IN FULL at that exact commit:
+
+1. Independent review, findings, source references, raw evidence and limits:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/GPT_6_PRO_U1_REVIEW_2026-11-26.md
+
+2. Finite engineering continuation, file ownership, reproductions and exits:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/b2ecc80481d10ee47097037d6616199e50bf4be7/docs/coordination/CODEX_U1_FOLLOWUP_2026-11-26.md
+
+Then read the reconciled AGENTS.md, PRODUCT_SPEC.md,
+WORKSPACE_UX_BLUEPRINT.md, WORK_LEDGER.md, GZ_ENGINEERING_ROADMAP.md,
+CAPABILITY_MATRIX.md, RELEASE_GATE.md and CONTINUITY.md.
+
+Compare live main with the supplied documentation commit and preserve
+newer authorized work. Reconcile actual applicable project-local
+instructions/routing notes in your environment to the current repository
+dispatch. Record real paths and refs; do not claim to modify unseen files
+or global instructions.
+
+The reviewed application remains PR #46 merge:
+e6321322526521ace13a45c231b25bb08f91c565
+GZ Editor Pro 0.12.14 Test / code 26 / phonetest.v26.
+
+Its recorded qualification remains credited: candidate and merge each
+passed 303/303 on API29 and API35, JVM/build/signing, and separate actual
+new-process recovery. All 279 inherited identities remain.
+
+The immediate task is the bounded U1 review follow-up:
+
+U1R-01 / P2:
+After linked Regular edits return to Pro, the Layers shortcuts
+“Select / mask” and “Clone / repair” change section without leaving
+finished-output preview. The displayed tool opens with an inert canvas.
+Reuse the guarded native-edit transition, preserving native layers,
+linked finishes, selected target, history and busy guards.
+Reproduce and verify using the actual Layers shortcuts and real gestures.
+
+U1R-02 / P2:
+Failed linked named-project and working-draft Opens abandon prepared
+native handles, retaining document/history graphs and protected manifests.
+Correct explicit acquisition/transfer/release ownership across helper and
+caller failures, stale results, cancellation and acquisition/result delivery.
+Preserve current work, named saves, unrelated drafts and export retries.
+Do not clear global stages or delete shared assets to hide the leak.
+
+U1R-V1 / finite validation:
+Run the documented held inline Pro Save → Cancel → successful publication
+test. Verify the completed save remains correctly acknowledged, ordinary
+Save reuses its target, Cancel retains the route, and newer edits stay dirty.
+If the test passes, record that and close the concern without production
+changes. If it fails, make only the demonstrated acknowledgement correction.
+
+U1R-N1 is an optional “Remove photo” wording correction, not a separate
+delivery hold or permission for Collage behavior changes.
+
+Assign one writer per shared file. Preserve the original failed evidence.
+Use targeted tests during development, then independently review the
+cumulative correction and qualify the final candidate and exact application
+merge with full JVM/build/signing and API29/API35 suites.
+
+Retain all 303 existing Android identities and meaningful assertions,
+all-mode blend evidence, equal-PNG/different-parent replay protection,
+mixed edits ending in Save from both modes, R1.1 limits, GIF assertions,
+export-retry custody, and the separate force-stop/new-PID lane with both
+named Opens and durable native-layer edits.
+
+Deliver one coherent corrected handset APK after those exits, with exact
+source/run/artifact identity, size, SHA-256, signature verification and a
+short focused phone script. Engineers own injected failures, cancellation,
+lease accounting and process-loss tests; do not ask Lance to repeat the
+complete already-passed handset script.
+
+Keep one active ledger and roadmap. All 77 families and required children
+remain. Remaining R1.2 follows this bounded correction. B2/F03, RV5,
+broader device checks and formal release gates remain explicit.
+No application rewrite, C++ change, new 25/50-question cycle, unrelated
+cleanup, scope reduction, or documentation-only APK rebuild.
+
+Proceed under the standing authorized branch/PR/review/verified-merge
+workflow without asking Lance to approve this same finite plan again.
+
+Upon completion, update the canonical records and give Lance a copy-ready
+return prompt for ChatGPT identifying the exact merged application and
+documentation commits, review dispositions, raw qualification runs and
+corrected APK. Request a focused independent review of these corrections
+and their evidence before the next handset recommendation.
+```
+

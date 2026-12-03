@@ -50,6 +50,9 @@ import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
+private const val GIF_LONG_FIXTURE = "gz-g08-portrait-125s.mp4"
+private const val GIF_LONG_FIXTURE_HASH = "gifLongSourceSha256"
+
 /** Diagnostic workload bound only. This does not replace the existing 6 s / 15 s acceptance gates. */
 @RunWith(AndroidJUnit4::class)
 class AndroidGifPreparationProfileTest {
@@ -78,10 +81,20 @@ class AndroidGifPreparationProfileTest {
     }
 
     private fun verifyPortraitExport(folder: File, longSource: Boolean) {
+        val fixtureHash = if (longSource) InstrumentationRegistry.getArguments().getString(GIF_LONG_FIXTURE_HASH)
+            else null
+        val fixedSource = fixtureHash?.let {
+            require(Regex("[0-9a-f]{64}").matches(it)) { "Expected a lowercase SHA-256 for the staged GIF fixture." }
+            File(context.cacheDir, GIF_LONG_FIXTURE).also { fixture ->
+                check(fixture.isFile && fixture.length() > 0) { "The staged GIF source is missing or empty." }
+            }
+        }
         val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-default-profile.mp4", "video/mp4") { output ->
-            if (longSource) buildRepeatedPortraitSource(folder).inputStream().use { it.copyTo(output) }
-            else instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
+            if (longSource) {
+                val input = fixedSource ?: buildRepeatedPortraitSource(folder)
+                input.inputStream().use { it.copyTo(output) }
+            } else instrument.context.assets.open("gif_portrait_motion_fixture.mp4").use { it.copyTo(output) }
         }
         val sentinel = byteArrayOf(91, 17, -22, 11)
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -91,6 +104,9 @@ class AndroidGifPreparationProfileTest {
             InstrumentationRegistry.getArguments().getString("gifStageBenchmark") == "true"
         val heldPicker = AtomicInteger(0)
         val originalHash = hash(source)
+        if (fixtureHash != null) {
+            assertEquals("The diagnostic source must match the staged fixture exactly", fixtureHash, hex(originalHash))
+        }
         val scanStartedAt = SystemClock.elapsedRealtime()
         val opened = VideoGifSource.document(context, source)
         val scanMs = SystemClock.elapsedRealtime() - scanStartedAt
@@ -181,6 +197,10 @@ class AndroidGifPreparationProfileTest {
                     " trimStartMs=" + clip.startMs + " trimEndMs=" + clip.endMs +
                     " canvas=1080x1920 fps=source speed=100 reverse=false neutral=true scheduledFrames=" + expectedTimes.size +
                     " preparationToPickerMs=" + if (pickerAt.get() > 0) (pickerAt.get() - began) / 1_000_000 else -1)
+                if (fixtureHash != null) {
+                    Log.i("GzGifLongSourceProfile",
+                        "actionBootNanos=$began pickerCallbackBootNanos=" + pickerAt.get())
+                }
             }
             val stagedDigest = if (holdRealStage) {
                 rule.waitUntil(15_000) { heldPicker.get() != 0 }

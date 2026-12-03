@@ -1,0 +1,169 @@
+{
+  "schema": 1,
+  "title": "GZ Editor Pro — Sol Ultra Continuation",
+  "threadId": "01a21467-d6c4-73e0-8bbe-0ed1ac204b8d",
+  "firstVisibleUtc": "2026-11-25T20:31:20.317Z",
+  "lastVisibleUtc": "2026-12-03T19:22:13.722Z",
+  "totalVisibleEntries": 886,
+  "roleCounts": {
+    "delegated setup": 2,
+    "assistant": 813,
+    "user": 71
+  },
+  "sourceIntervals": [
+    {
+      "start": 0,
+      "endExclusive": 1085470942,
+      "lines": 170966,
+      "sha256": "192337d3df997c50d8847f08a892d740742cebbdc8dcbeaf8423706ba18adb53"
+    },
+    {
+      "start": 1085470942,
+      "endExclusive": 1086184715,
+      "bytes": 713773,
+      "lines": 69,
+      "sha256": "d771e75ef197141d5625ddab190cad2525f13046b128e988905919f7c4e26cc0"
+    }
+  ],
+  "sourceNote": "The two intervals are contiguous, end on complete JSONL lines, and include the explicit safe-halt turn. Transcript parts are UTF-8 text. Concatenate by filename order within each kind for the aggregate digest.",
+  "concatenatedTranscriptSha256": "57a3b637ece42a30c3d837b0868bf55a6d0567a443d98103d2cbc4a849e631b9",
+  "concatenatedPastedTextSha256": "b66de770668e793f0557e7ad59cd74493b63dff8d52771d271ae53352155407d",
+  "parts": [
+    {
+      "file": "TRANSCRIPT_01.txt",
+      "kind": "transcript",
+      "utf8Bytes": 134704,
+      "sha256": "ad9ab4dd26f22fc8be46ce05e81377f7ddb83bc17dc0180c10b348e3b390209d"
+    },
+    {
+      "file": "TRANSCRIPT_02.txt",
+      "kind": "transcript",
+      "utf8Bytes": 134610,
+      "sha256": "752c1d0f061819bf21ebed6b004ebcce6caf3e348af3c27714f9d2a92013a080"
+    },
+    {
+      "file": "TRANSCRIPT_03.txt",
+      "kind": "transcript",
+      "utf8Bytes": 134900,
+      "sha256": "30f55b2978901bc92e3c222f8ebde62afa849b956d3c4868d37acde5214d491e"
+    },
+    {
+      "file": "TRANSCRIPT_04.txt",
+      "kind": "transcript",
+      "utf8Bytes": 46361,
+      "sha256": "25fe18f8475e2e5b13163ff0c17b947d38f223f2197a73f7bd83415332908428"
+    },
+    {
+      "file": "PASTED_TEXT_01.txt",
+      "kind": "attachments",
+      "utf8Bytes": 129069,
+      "sha256": "ac01d809c789c39202d321597275b6b6e5d3adb362ed1ae4971450abc9b0189b"
+    },
+    {
+      "file": "PASTED_TEXT_02.txt",
+      "kind": "attachments",
+      "utf8Bytes": 86002,
+      "sha256": "ef6a6dd1326ed4d35cf59bea7c7cc61ba823bf268a16ddfcad3e268fbf5b24aa"
+    },
+    {
+      "file": "TRANSCRIPT_05.txt",
+      "kind": "transcript",
+      "utf8Bytes": 549,
+      "sha256": "afa5462de98a55b88bffeccab0230d8ec58619819e835a7ed4a6f866eb11667c"
+    }
+  ],
+  "attachments": [
+    {
+      "number": 1,
+      "originalBytes": 24304,
+      "originalSha256": "ec019ac8ef48e4367ce981e1ba49bb8680d1359c2d129ed1373d8b049250dd58"
+    },
+    {
+      "number": 2,
+      "originalBytes": 9776,
+      "originalSha256": "e3eaeb1ae8a1622c141ff4e4d5b5ea4d5bed5983fbe3b108e3375744c198ee4b"
+    },
+    {
+      "number": 3,
+      "originalBytes": 10422,
+      "originalSha256": "3c03d5dfd13ba1a4389a166559c4cf4899a47c6b3164ba028100b83cfd1c0252"
+    },
+    {
+      "number": 4,
+      "originalBytes": 55279,
+      "originalSha256": "0d4d437fe828272e0107d56ac7f2f1cd00cad63ef9bc081b5dd1c3c51daa7eef"
+    },
+    {
+      "number": 5,
+      "originalBytes": 13051,
+      "originalSha256": "c6827dd24e180649fc23e5328a56a68d5f34f1cba9cb79178c18d82852cccfb6"
+    },
+    {
+      "number": 6,
+      "originalBytes": 16003,
+      "originalSha256": "b98f24828cf096401ada9fd8efe8d3ebbd4ba1825482605cf93fb436945559ae"
+    },
+    {
+      "number": 7,
+      "originalBytes": 7919,
+      "originalSha256": "a8964aa9f46f7cfac2f6c23e88eb24c4e1d252e2c43a37e4425c1fd294104661"
+    },
+    {
+      "number": 8,
+      "originalBytes": 6352,
+      "originalSha256": "9528ab0b624059d7bcef31291c3e35b9d7bf44a25e07c55e80f6e85cdbbc1bf4"
+    },
+    {
+      "number": 9,
+      "originalBytes": 5051,
+      "originalSha256": "732c6d9a4e55efae46e9a65992f77fc35bec68e46e19c2084046be93b642c7f0"
+    },
+    {
+      "number": 10,
+      "originalBytes": 12834,
+      "originalSha256": "ba46dde7ac43271722e8600d117dbfdda73dc14b914921d311b73ea550b46a64"
+    },
+    {
+      "number": 11,
+      "originalBytes": 12558,
+      "originalSha256": "fe1e894e70318dd366a923c72001b0f328f08a5d42a013b6773dd0afc8374346"
+    },
+    {
+      "number": 12,
+      "originalBytes": 15138,
+      "originalSha256": "bd182ddfe561762006cc86c4eda542cbc6cc9637c457ca7e2e1c80d8e1e87699"
+    },
+    {
+      "number": 13,
+      "originalBytes": 25873,
+      "originalSha256": "394280bc2082a158befb9459b25704319d29832161c203d02890dc2daee83148"
+    }
+  ],
+  "scope": {
+    "includes": [
+      "User-visible user and assistant messages",
+      "Visible async question cards",
+      "Two delegated setup messages",
+      "All thirteen referenced pasted-text attachments"
+    ],
+    "excludes": [
+      "Hidden reasoning",
+      "General tool data and outputs",
+      "System and developer messages",
+      "Injected environment and local instruction messages"
+    ],
+    "prefixExclusions": {
+      "environment": 10,
+      "localInstructionInjection": 1,
+      "nontextBlocks": 0,
+      "corruptRelevantRecords": 0
+    },
+    "tailExclusions": 0,
+    "redactions": {
+      "localPaths": 21,
+      "credentials": 0,
+      "email": 0
+    }
+  },
+  "verification": "Every part was generated from the closed source intervals. The repository copy is verified by content readback after staging."
+}

@@ -132,9 +132,12 @@ internal fun VideoGifScreenContent(
             lastExport = uri
             notice = "GIF saved"
         }, initiallyShowRecovery = session.offerExportRecoveryOnEntry)
-    LaunchedEffect(gifExport.uiAcknowledgement) {
-        if (gifExport.uiAcknowledgement > 0) {
+    val exportAcknowledgement = gifExport.uiAcknowledgement
+    LaunchedEffect(exportAcknowledgement) {
+        if (exportAcknowledgement > 0) {
+            gifExport.noteStartAcknowledgementEffect(exportAcknowledgement)
             withFrameNanos { }
+            gifExport.noteStartAcknowledgementFrame(exportAcknowledgement)
             gifExport.acknowledgeVisibleState()
         }
     }
