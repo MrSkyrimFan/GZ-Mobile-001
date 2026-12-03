@@ -201,6 +201,11 @@ class AndroidRegularTiffSharpeningRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val original = ordinaryDetailChart()
         val project = "SDR Detail"
+        fun captureClick(label: String): () -> Boolean = requireNotNull(
+            compose.onNodeWithText(label, substring = false).assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action
+        )
+
         fun touch(label: String) {
             val node = compose.onNodeWithText(label, substring = false)
             if (!node.isDisplayed()) node.performScrollTo()
@@ -209,6 +214,7 @@ class AndroidRegularTiffSharpeningRouteTest {
 
         RegularDngWorkspace(context).use { fixture ->
             val source = fixture.png("sdr-detail-original", original)
+            val alias = sameProviderFileAlias(context, source)
             val plain = fixture.png("sdr-detail-plain", SENTINEL)
             val sharpened = fixture.png("sdr-detail-sharpened", SENTINEL)
             val journal = PendingExportJournal(fixture.storage.filesDir)
@@ -235,6 +241,32 @@ class AndroidRegularTiffSharpeningRouteTest {
                         .performScrollTo().assertIsDisplayed()
                     compose.onNodeWithText("Output sharpening · Off", substring = false)
                         .performScrollTo().assertIsDisplayed()
+                    val retiredSave = captureClick("Save PNG")
+                    val retiredCancel = captureClick("Cancel")
+                    val retiredSharpening = captureClick("Output sharpening · Off")
+                    touch("PNG · Lossless  ▾")
+                    touch("JPEG · JPG")
+                    compose.runOnIdle {
+                        retiredSave()
+                        retiredCancel()
+                    }
+                    compose.onNodeWithText("Save JPG", substring = false).assertIsDisplayed()
+                    compose.onNodeWithText("Output sharpening · Off", substring = false).assertDoesNotExist()
+                    editor.assertLaunchCounts(dng = 0, ordinary = 1, destination = 0)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                    touch("JPEG · JPG  ▾")
+                    touch("PNG · Lossless")
+                    compose.runOnIdle {
+                        retiredSharpening()
+                        retiredSave()
+                    }
+                    compose.onNodeWithText("Output sharpening · Off", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithText("Output: 8 × 4 pixels", substring = false)
+                        .performScrollTo().assertIsDisplayed()
+                    editor.assertLaunchCounts(dng = 0, ordinary = 1, destination = 0)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
                 }) {
                     val pending = read(journal)
                     val request = requireNotNull(PhotoExportRequest.decode(pending))
@@ -248,7 +280,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertOrdinaryDetail(fixture.read(plain), 96, 160)
 
-                editor.sendOrdinaryPng(source, configure = {
+                editor.sendOrdinaryPng(alias, configure = {
                     touch("Output sharpening · Off")
                     compose.onNodeWithText("Output sharpening · On", substring = false).assertIsDisplayed()
                 }) {
@@ -261,16 +293,19 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(master.ownerId, pending.nativeOwnerId)
                     assertEquals(master.document, request.edits)
                     assertEquals(pending.recipe, request.encode())
+                    assertArrayEquals(original, fixture.read(alias))
                     val image = requireNotNull(PendingImageRecipe.decode(pending.recipe))
                     val invalid = JSONObject(image.payload).put("sdrPngOutputSharpening", "unknown")
                     assertNull(PhotoExportRequest.decode(pending.copy(
                         recipe = image.copy(payload = invalid.toString()).encode()
                     )))
                 }
-                editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                editor.waitText("Export failed: Export destination cannot overwrite the original.", substring = true)
                 failed = read(journal)
                 assertEquals(PendingExportPhase.RETRY, failed.phase)
+                assertEquals(alias.toString(), failed.destination)
                 assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(original, fixture.read(alias))
             }, afterRecreate = { editor ->
                 assertEquals(master, editor.awaitRegular { it.ownerId == master.ownerId })
                 editor.waitText("Resume export")

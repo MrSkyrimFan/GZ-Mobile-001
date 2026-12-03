@@ -126,6 +126,9 @@ private val precisionExportSettings = ExportSettings(
     background = ExportBackground.TRANSPARENT
 )
 
+private fun canSharpenSdrPng(source: Uri?): Boolean =
+    source != null && source.scheme == "content" && !source.authority.isNullOrEmpty()
+
 internal data class PhotoExportRequest(
     val source: Uri,
     val settings: ExportSettings,
@@ -192,7 +195,7 @@ internal data class PhotoExportRequest(
             edits.precisionTone.isNeutral && edits.precisionCurve.isNeutral && edits.precisionSaturation.isNeutral &&
             edits.precisionComponentCurves.isNeutral && edits.precisionColorMixer.isNeutral))
         require(!sharpenSdrPng || (precision == null && settings.format == ImageExportFormat.PNG &&
-            source.scheme == "content" && !source.authority.isNullOrEmpty())) {
+            canSharpenSdrPng(source))) {
             "Ordinary output sharpening requires an SDR PNG export."
         }
         if (catalogIdentity != null) {
@@ -865,7 +868,7 @@ internal class PhotoExportController(
                         request.displayP3Png || request.protectCatalogOriginal) {
                         val sourceChanged = if (hdrSdrP3) "The HDR original changed while preparing export. Open the photo again."
                             else "The assigned original changed while preparing export. Open the photo again."
-                        openProtectedPrecisionDestination(
+                        openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf { assignedOriginal || hdrSdrP3 },
                             sourceChangedMessage = sourceChanged,
@@ -918,7 +921,7 @@ internal class PhotoExportController(
         try { Os.fstat(descriptor.fileDescriptor).takeIf { OsConstants.S_ISREG(it.st_mode) } }
         catch (_: ErrnoException) { null }
 
-    private fun openProtectedPrecisionDestination(
+    private fun openProtectedPhotoDestination(
         output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
         sourceToRecheck: Uri?, sourceChangedMessage: String,
         exactSource: RegularPrecisionSource.Identity?, checkActive: () -> Unit
@@ -979,69 +982,94 @@ internal class PhotoExportController(
         require(size.pixels <= customExportPixelLimit) { "Custom dimensions exceed this device's export limit." }
     }
 
-    private suspend fun export(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
-        withContext(Dispatchers.Default) {
-            requireSupportedDimensions(request.settings)
-            var decoded: Bitmap? = null
-            var rendered: Bitmap? = null
-            var sized: Bitmap? = null
-            try {
-                val metadata = request.jpegMetadata
-                val source = when {
-                    metadata != null -> withContext(Dispatchers.IO) {
-                        RegularJpegMetadata.decodeVerified(context, request.source, metadata.source,
-                            ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels) { ensureActive() }.also { decoded = it }
-                    }
-                    request.catalogIdentity != null ->
-                        readCatalogMedia(context, request.source, request.catalogIdentity,
-                            ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels).bitmap
-                    else -> withContext(Dispatchers.IO) {
-                        val proof = RegularPortablePhotoFile.retainedRasterProof(context, request.source)
-                        val exact = if (proof == null) {
-                            ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
-                        } else {
-                            ProMaskSource.open(context, request.source, ImagePipeline.EXPORT_MAX_EDGE,
-                                exportMaxPixels, proof) { ensureActive() }.bitmap
-                        }
-                        exact.also { decoded = it }
-                    }
+    private suspend fun export(output: Uri, request: PhotoExportRequest, record: PendingExport): String {
+        if (!request.sharpenSdrPng) return exportOrdinary(output, request, record)
+        return withContext(Dispatchers.IO) {
+            val lease = resolver.openAssetFileDescriptor(request.source, "r")
+                ?: throw IOException("The original is unavailable for protected PNG export.")
+            lease.use { original ->
+                val stat = regularFileStat(original.parcelFileDescriptor)
+                    ?: throw IOException("Output sharpening needs an original stored as a regular document.")
+                exportOrdinary(output, request, record, protectedSource = stat)
+            }
+        }
+    }
+
+    private suspend fun exportOrdinary(
+        output: Uri, request: PhotoExportRequest, record: PendingExport,
+        protectedSource: StructStat? = null
+    ): String = withContext(Dispatchers.Default) {
+        requireSupportedDimensions(request.settings)
+        var decoded: Bitmap? = null
+        var rendered: Bitmap? = null
+        var sized: Bitmap? = null
+        try {
+            val metadata = request.jpegMetadata
+            val source = when {
+                metadata != null -> withContext(Dispatchers.IO) {
+                    RegularJpegMetadata.decodeVerified(context, request.source, metadata.source,
+                        ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels) { ensureActive() }.also { decoded = it }
                 }
-                decoded = source
-                val full = ImagePipeline.renderWithStickers(source, request.edits, regularStickerBitmaps(context)) {
-                    ensureActive()
+                request.catalogIdentity != null ->
+                    readCatalogMedia(context, request.source, request.catalogIdentity,
+                        ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels).bitmap
+                else -> withContext(Dispatchers.IO) {
+                    val proof = RegularPortablePhotoFile.retainedRasterProof(context, request.source)
+                    val exact = if (proof == null) {
+                        ImagePipeline.decode(resolver, request.source, ImagePipeline.EXPORT_MAX_EDGE, exportMaxPixels)
+                    } else {
+                        ProMaskSource.open(context, request.source, ImagePipeline.EXPORT_MAX_EDGE,
+                            exportMaxPixels, proof) { ensureActive() }.bitmap
+                    }
+                    exact.also { decoded = it }
                 }
-                rendered = full
-                val photo = ExportSizing.layout(full, request.settings)
-                sized = photo
-                withContext(Dispatchers.IO) {
-                    val openDestination = {
+            }
+            decoded = source
+            val full = ImagePipeline.renderWithStickers(source, request.edits, regularStickerBitmaps(context)) {
+                ensureActive()
+            }
+            rendered = full
+            val photo = ExportSizing.layout(full, request.settings)
+            sized = photo
+            withContext(Dispatchers.IO) {
+                val openDestination = {
+                    if (protectedSource != null) {
+                        openProtectedPhotoDestination(
+                            output, protectedSource, "Export destination cannot overwrite the original.", record,
+                            sourceToRecheck = request.source,
+                            sourceChangedMessage = "The original changed while preparing export. Open the photo again.",
+                            exactSource = null,
+                            checkActive = { ensureActive() }
+                        )
+                    } else {
                         journal.copying(record)
                         resolver.openOutputStream(output, "wt")
                     }
-                    if (metadata == null) {
-                        writeStagedImage(context.cacheDir, openDestination = openDestination,
-                            checkActive = { ensureActive() }) { stream ->
-                            if (request.sharpenSdrPng) {
-                                PrecisionPng16.writeSharpenedSdr8(
-                                    photo.width, photo.height, stream, photo.hasAlpha(), { ensureActive() }
-                                ) { y, row ->
-                                    photo.getPixels(row, 0, photo.width, 0, y, photo.width, 1)
-                                }
-                                true
-                            } else ImageExportWriter.write(photo, request.settings, stream)
-                        }
-                    } else {
-                        RegularJpegMetadata.writeStaged(context.cacheDir, photo, request.settings, metadata,
-                            openDestination = openDestination, checkActive = { ensureActive() })
-                    }
                 }
-                photo.width.toString() + " × " + photo.height
-            } finally {
-                sized?.let { if (it !== rendered && !it.isRecycled) it.recycle() }
-                rendered?.let { if (it !== decoded && !it.isRecycled) it.recycle() }
-                decoded?.let { if (!it.isRecycled) it.recycle() }
+                if (metadata == null) {
+                    writeStagedImage(context.cacheDir, openDestination = openDestination,
+                        checkActive = { ensureActive() }) { stream ->
+                        if (request.sharpenSdrPng) {
+                            PrecisionPng16.writeSharpenedSdr8(
+                                photo.width, photo.height, stream, photo.hasAlpha(), { ensureActive() }
+                            ) { y, row ->
+                                photo.getPixels(row, 0, photo.width, 0, y, photo.width, 1)
+                            }
+                            true
+                        } else ImageExportWriter.write(photo, request.settings, stream)
+                    }
+                } else {
+                    RegularJpegMetadata.writeStaged(context.cacheDir, photo, request.settings, metadata,
+                        openDestination = openDestination, checkActive = { ensureActive() })
+                }
             }
+            photo.width.toString() + " × " + photo.height
+        } finally {
+            sized?.let { if (it !== rendered && !it.isRecycled) it.recycle() }
+            rendered?.let { if (it !== decoded && !it.isRecycled) it.recycle() }
+            decoded?.let { if (!it.isRecycled) it.recycle() }
         }
+    }
 }
 
 @Composable
@@ -1122,40 +1150,62 @@ internal fun PhotoExportDialogs(
         var metadata by remember(dialogId, photo) { mutableStateOf<RegularJpegMetadata.Selection?>(null) }
         var editingMetadata by remember(dialogId, photo) { mutableStateOf(false) }
         var sharpenSdrPng by remember(dialogId, photo) { mutableStateOf(false) }
+        var formatMount by remember(dialogId, photo) { mutableStateOf(Any()) }
+        val visibleMount = formatMount
         val format = owner.settings.format
         val jpeg = format == ImageExportFormat.JPEG
+        val sharpeningAvailable = canSharpenSdrPng(source)
+        fun ownsFormat() = ownsDialog() && formatMount === visibleMount && owner.settings.format == format
+        fun ownsForm() = ownsFormat() && !editingMetadata
         if (editingMetadata && source != null && jpeg) {
             RegularJpegMetadataDialog(
                 uri = source,
                 expected = catalogIdentity?.let { RegularJpegMetadata.Source(it.sha256, it.byteLength) },
                 initial = metadata,
-                onApply = { metadata = it; editingMetadata = false },
-                onDismiss = { editingMetadata = false }
+                onApply = {
+                    if (ownsFormat() && editingMetadata) {
+                        metadata = it
+                        editingMetadata = false
+                    }
+                },
+                onDismiss = { if (ownsFormat()) editingMetadata = false }
             )
         } else {
             ExportDialog(
                 settings = owner.settings,
-                onSettings = { if (ownsDialog()) owner.updateSettings(it) },
-                onSave = {
-                    if (ownsDialog() && owner.settings.format == format) {
-                        owner.request(source, document, nativeOwnerId, catalogIdentity,
-                            metadata.takeIf { jpeg }, sharpenSdrPng && format == ImageExportFormat.PNG)
+                onSettings = { next ->
+                    if (ownsForm()) {
+                        if (next.format != format) formatMount = Any()
+                        owner.updateSettings(next)
                     }
                 },
-                onDismiss = { if (ownsDialog()) owner.closeDialog() },
+                onSave = {
+                    if (ownsForm()) {
+                        owner.request(source, document, nativeOwnerId, catalogIdentity, metadata.takeIf { jpeg },
+                            sharpenSdrPng && sharpeningAvailable && format == ImageExportFormat.PNG)
+                    }
+                },
+                onDismiss = { if (ownsForm()) owner.closeDialog() },
                 originalOutput = owner.originalOutput(sourceSize, document),
                 customPixelLimit = owner.customExportPixelLimit,
+                actionOwner = visibleMount,
+                ownsControls = ::ownsForm,
                 jpegMetadataControl = if (source == null) null else {
                     {
-                        TextButton(onClick = { editingMetadata = true }) {
+                        TextButton(onClick = {
+                            if (ownsForm()) {
+                                formatMount = Any()
+                                editingMetadata = true
+                            }
+                        }) {
                             Text(if (metadata == null) "JPEG metadata…" else "JPEG metadata · Selected")
                         }
                     }
                 },
-                pngOutputControl = if (source == null) null else {
+                pngOutputControl = if (!sharpeningAvailable) null else {
                     {
                         TextButton(onClick = {
-                            if (ownsDialog() && owner.settings.format == ImageExportFormat.PNG) {
+                            if (ownsForm() && format == ImageExportFormat.PNG) {
                                 sharpenSdrPng = !sharpenSdrPng
                             }
                         }) {
