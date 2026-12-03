@@ -52,10 +52,11 @@ internal fun RegularHdrMotionDialog(
     val currentStops = remember(source.identity) { recipe.inputs.map { it.stops } }
     var policy by remember(source.identity) { mutableStateOf(currentPolicy) }
     var exposureText by remember(source.identity) { mutableStateOf(currentStops.map { it.toString() }) }
-    var showExposures by remember(source.identity) { mutableStateOf(false) }
+    var exposurePanel by remember(source.identity) { mutableStateOf<Any?>(null) }
+    val visibleExposurePanel = exposurePanel
     var bracketNames by remember(source.identity) { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(source.identity, showExposures) {
-        if (showExposures && bracketNames == null) {
+    LaunchedEffect(source.identity, visibleExposurePanel != null) {
+        if (visibleExposurePanel != null && bracketNames == null) {
             bracketNames = withContext(Dispatchers.IO) {
                 recipe.inputs.mapIndexed { index, input -> hdrBracketName(context, Uri.parse(input.uri), index) }
             }
@@ -70,7 +71,12 @@ internal fun RegularHdrMotionDialog(
         preview = null
     }
 
-    DisposableEffect(source.identity) { onDispose { discardPreview() } }
+    DisposableEffect(source.identity) {
+        onDispose {
+            exposurePanel = null
+            discardPreview()
+        }
+    }
 
     fun approvedStops(): List<Double>? {
         val stops = exposureText.mapNotNull(::parseBracketStops)
@@ -98,7 +104,7 @@ internal fun RegularHdrMotionDialog(
                 currentCoroutineContext().ensureActive()
                 if (policy == requested && exposureText === approvedText) {
                     preview = revised
-                    showExposures = false
+                    exposurePanel = null
                     unsubmitted = null
                 }
             } catch (canceled: CancellationException) {
@@ -136,11 +142,11 @@ internal fun RegularHdrMotionDialog(
                 }
                 Text("Off blends usable exposures. Strong favors the reference sooner where exposures disagree.",
                     style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { showExposures = !showExposures }, enabled = !working,
-                    modifier = Modifier.testTag("regular-hdr-bracket-exposures")) {
-                    Text(if (showExposures) "Hide bracket exposures" else "Adjust bracket exposures")
+                TextButton(onClick = { exposurePanel = if (exposurePanel == null) Any() else null },
+                    enabled = !working, modifier = Modifier.testTag("regular-hdr-bracket-exposures")) {
+                    Text(if (visibleExposurePanel != null) "Hide bracket exposures" else "Adjust bracket exposures")
                 }
-                if (showExposures) {
+                if (visibleExposurePanel != null) {
                     recipe.inputs.forEachIndexed { index, input ->
                         val name = bracketNames?.get(index) ?: "Photo ${index + 1}"
                         if (input.identity.sha256 == recipe.referenceSha256) {
@@ -149,7 +155,8 @@ internal fun RegularHdrMotionDialog(
                             OutlinedTextField(
                                 value = exposureText[index],
                                 onValueChange = { value ->
-                                    if (!working && value.length <= 16 && value != exposureText[index]) {
+                                    if (!working && exposurePanel === visibleExposurePanel &&
+                                        value.length <= 16 && value != exposureText[index]) {
                                         discardPreview()
                                         status = null
                                         exposureText = exposureText.toMutableList().also { it[index] = value }

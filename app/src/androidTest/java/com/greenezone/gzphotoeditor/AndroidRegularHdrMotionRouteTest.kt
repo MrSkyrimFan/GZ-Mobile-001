@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,8 +20,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -308,9 +311,15 @@ class AndroidRegularHdrMotionRouteTest {
                     compose.onNodeWithTag("regular-hdr-motion-preview-action").assertIsNotEnabled()
                     assertEquals(beforeExposure, stages())
                     exposure.performTextReplacement("1")
+                    lateinit var departedExposureEdit: (AnnotatedString) -> Boolean
+                    exposure.performSemanticsAction(SemanticsActions.SetText) { departedExposureEdit = it }
                     exposure.performImeAction()
-                    val exposureBytes = previewRevision(beforeExposure).readBytes()
+                    val exposureStage = previewRevision(beforeExposure)
+                    val exposureBytes = exposureStage.readBytes()
                     assertBracketExposurePixels(exposureBytes)
+                    compose.runOnIdle { departedExposureEdit(AnnotatedString("2")) }
+                    compose.onNodeWithTag("regular-hdr-motion-adopt").assertIsEnabled()
+                    assertArrayEquals(exposureBytes, exposureStage.readBytes())
                     assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
 
                     touch("regular-hdr-motion-adopt")
