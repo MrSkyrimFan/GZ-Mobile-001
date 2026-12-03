@@ -957,6 +957,18 @@ class AndroidProPassThroughGroupGestureTest {
         waitText("6 px", substring = true)
         val beforeSoftness = snapshot(work)
         val softness = "pro-effects-shadow-softness"
+        val staleSoftness = requireNotNull(rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed()
+            .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+        tag("pro-effect-instance-${invert.id}")
+        rule.onNodeWithTag(softness).assertDoesNotExist()
+        tag("pro-effect-instance-${shadow.id}")
+        rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        rule.runOnIdle { staleSoftness(7f) }
+        rule.onNodeWithTag("pro-effects-apply-setting").assertDoesNotExist()
+        assertEquals(0f, rule.onNodeWithTag(softness).fetchSemanticsNode()
+            .config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        assertEquals(beforeSoftness, snapshot(work))
+
         setProgress(softness, 4f)
         tag("pro-effects-cancel-setting")
         assertEquals(beforeSoftness, snapshot(work))

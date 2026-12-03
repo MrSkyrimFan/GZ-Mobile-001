@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +58,7 @@ import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.supportsIsolatedGroupOutput
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 internal data class ProOrderedEffectsTarget(
@@ -119,6 +121,7 @@ internal fun ProOrderedEffectsPanel(
         // A new owner, revision or locked state retires both the draft and its selection.
         var groupSettings by remember(target, available) { mutableStateOf<ProEffectInstance?>(null) }
         var groupSettingsEffectId by remember(target, available) { mutableStateOf(selectedId) }
+        var softnessSelectionRevision by remember(target, available) { mutableLongStateOf(0L) }
         val groupRange = remember(target, available) { mutableStateOf<EffectBrightnessDraft?>(null) }
         fun canChangeStack(): Boolean = !groupOutput || (groupSettings == null && groupRange.value == null)
         val stackAvailable = available && canChangeStack()
@@ -205,7 +208,10 @@ internal fun ProOrderedEffectsPanel(
             records.forEachIndexed { index, instance ->
                 EffectOrderChoice(instance, index + 1, selected = index == selection, enabled = stackAvailable) {
                     if (canChangeStack()) {
-                        if (groupOutput) groupSettingsEffectId = instance.id
+                        if (groupOutput && groupSettingsEffectId != instance.id) {
+                            groupSettingsEffectId = instance.id
+                            softnessSelectionRevision++
+                        }
                         choosing = false
                         onSelect(ProOrderedEffectTarget(target, instance.id))
                     }
@@ -242,7 +248,12 @@ internal fun ProOrderedEffectsPanel(
                 onChange = { if (it != current.amount) onAmount?.invoke(effect, it) },
                 onFinished = { onValueFinished?.invoke(effect, ProOrderedEffectSetting.AMOUNT) })
         } else if (current.groupShadow) {
-            GroupShadowSettings(displayed, settingsAvailable, ::stageGroupSettings)
+            val selectedRevision = softnessSelectionRevision
+            GroupShadowSettings(
+                effect, displayed, settingsAvailable,
+                ownsSoftness = { selectedRevision == softnessSelectionRevision && ownsGroupSelection() },
+                onStage = ::stageGroupSettings
+            )
         } else if (current.groupOuterStroke != null) {
             val widths = ProGroupStroke.widths
             val width = ProGroupStroke.width(displayed.amount)
@@ -478,10 +489,17 @@ private fun EffectAction(
 
 @Composable
 private fun GroupShadowSettings(
+    owner: ProOrderedEffectTarget,
     effect: ProEffectInstance,
     enabled: Boolean,
+    ownsSoftness: () -> Boolean,
     onStage: ((ProEffectInstance) -> ProEffectInstance) -> Unit
 ) {
+    val mounted = remember(owner, enabled) { AtomicBoolean(false) }
+    DisposableEffect(mounted) {
+        mounted.set(true)
+        onDispose { mounted.set(false) }
+    }
     val distances = ProGroupShadow.distances
     val distance = ProGroupShadow.distance(effect.amount)
     EffectSlider(
@@ -498,7 +516,11 @@ private fun GroupShadowSettings(
     EffectSlider(
         "Shadow softness", "$softness px", "shadow-softness", softness.toFloat(),
         range.first.toFloat()..range.last.toFloat(), steps = 0, enabled = enabled,
-        onChange = { next -> onStage { it.copy(groupShadowSoftness = next.roundToInt().coerceIn(range)) } },
+        onChange = { next ->
+            if (enabled && mounted.get() && ownsSoftness()) {
+                onStage { it.copy(groupShadowSoftness = next.roundToInt().coerceIn(range)) }
+            }
+        },
         onFinished = {}
     )
 }
