@@ -4307,6 +4307,7 @@ fun PhotoEditorScreen(
                         },
                         inputProfile = precisionSource?.inputWorkingProfile(),
                         assignedSourceProfile = developSource?.identity?.assignedSourceProfile,
+                        onWorkingProfileCommit = { if (ownsVisibleProofHost()) commit(it) },
                         widePreviewRequested = widePreviewRequested,
                         widePreviewActive = widePreviewActive,
                         widePreviewReady = widePreviewReady,

@@ -6,6 +6,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -18,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -86,9 +88,20 @@ class AndroidRegularPinnedWorkingProfileRouteTest {
 
                 openTool("Color profile")
                 editor.waitText(AutomaticProfileSummary)
-                press("Convert working")
+                val staleAssign = requireNotNull(profileChoice("Assign sRGB").assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                touch("Convert working")
                 profileChoice("Automatic working").assertIsSelected()
-                profileChoice(PinP3).assertIsEnabled().performClick()
+                compose.runOnIdle { staleAssign() }
+                editor.waitText(AutomaticProfileSummary)
+                touch("Assign source")
+                profileChoice("Use source profile").assertIsSelected()
+                compose.runOnIdle { staleAssign() }
+                editor.waitText(AutomaticProfileSummary)
+                assertEquals(curved, editor.awaitRegular { it.ownerId == source.ownerId })
+
+                touch("Convert working")
+                profileChoice(PinP3).assertIsEnabled().performTouchInput { click(center) }
                 val fixed = curved.document.copy(
                     precisionProfile = RegularProfileEdits(convertedTo = RegularWorkingProfile.DISPLAY_P3)
                 )
@@ -142,6 +155,11 @@ class AndroidRegularPinnedWorkingProfileRouteTest {
 
     private fun press(label: String) {
         compose.onNodeWithText(label, substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+    }
+
+    private fun touch(label: String) {
+        compose.onNodeWithText(label, substring = false)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
     }
 
     private fun profileChoice(label: String): SemanticsNodeInteraction {
