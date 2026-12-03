@@ -52,6 +52,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.Fixture
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.Grade
@@ -968,7 +969,11 @@ class AndroidRegularBatchOwnerAtScaleTest {
         Fixture().use { fixture ->
             val sourceBytes = ByteArrayOutputStream().use { stream ->
                 val colors = intArrayOf(Color.RED, Color.GREEN, Color.BLUE)
-                val pixels = IntArray(120 * 40) { colors[(it % 120) / 40] }
+                val pixels = IntArray(120 * 40) { index ->
+                    val x = index % 120
+                    val y = index / 120
+                    if (x in 53..57 && y in 9..13) Color.TRANSPARENT else colors[x / 40]
+                }
                 val bitmap = Bitmap.createBitmap(pixels, 120, 40, Bitmap.Config.ARGB_8888)
                 try {
                     assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
@@ -1025,8 +1030,16 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 touchTag("regular-batch-placement-JPEG")
                 compose.runOnIdle { dismissedFill() }
                 touchTag("regular-batch-placement-JPEG-FILL")
-                await("PNG · Fit entire image").assertIsDisplayed()
-                await("JPEG · Fill frame, crop edges").assertIsDisplayed()
+                await("PNG · Fit entire image").performScrollTo().assertIsDisplayed()
+                await("JPEG · Fill frame, crop edges").performScrollTo().assertIsDisplayed()
+
+                touchTag("regular-batch-background-PNG")
+                touchTag("regular-batch-background-PNG-TRANSPARENT")
+                await("PNG background · Transparent").assertIsDisplayed()
+                touchTag("regular-batch-background-JPEG")
+                compose.onNodeWithTag("regular-batch-background-JPEG-TRANSPARENT").assertDoesNotExist()
+                touchTag("regular-batch-background-JPEG-WHITE")
+                await("JPEG background · White").assertIsDisplayed()
                 tap("Apply sizes")
                 await("PNG 1080 × 1080 · JPEG 1080 × 1350 · Fill · 1 selected · 2 files").assertIsDisplayed()
 
@@ -1042,9 +1055,11 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(ImageExportFormat.PNG, fit.plan.settings.format)
             assertEquals(SocialPreset.INSTAGRAM_SQUARE, fit.plan.settings.preset)
             assertEquals(ExportPlacement.FIT, fit.plan.settings.placement)
+            assertEquals(ExportBackground.TRANSPARENT, fit.plan.settings.background)
             assertEquals(ImageExportFormat.JPEG, waiting.plan.settings.format)
             assertEquals(SocialPreset.INSTAGRAM_PORTRAIT, waiting.plan.settings.preset)
             assertEquals(ExportPlacement.FILL, waiting.plan.settings.placement)
+            assertEquals(ExportBackground.WHITE, waiting.plan.settings.background)
             assertEquals(Failure.LOW_STORAGE, waiting.failure)
             assertTrue(waiting.attempts.isEmpty())
 
@@ -1062,7 +1077,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
             try {
                 assertEquals(1080, padded.width)
                 assertEquals(1080, padded.height)
-                assertEquals(Color.BLACK, padded.getPixel(540, 30))
+                assertTrue(padded.hasAlpha())
+                assertEquals(Color.TRANSPARENT, padded.getPixel(540, 30))
+                assertEquals(Color.TRANSPARENT, padded.getPixel(499, 463))
                 assertEquals(Color.RED, padded.getPixel(90, 540))
                 assertEquals(Color.GREEN, padded.getPixel(540, 540))
                 assertEquals(Color.BLUE, padded.getPixel(990, 540))
@@ -1076,8 +1093,13 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 mount(host, fixture, FolderPicker(), makeRunner)
                 openBatch()
                 await("1 of 2 verified").assertIsDisplayed()
+                val outputs = compose.onNodeWithTag("regular-batch-outputs")
+                outputs.performScrollToKey(fit.plan.id)
                 await("Fit entire image").assertIsDisplayed()
+                await("Background · Transparent").assertIsDisplayed()
+                outputs.performScrollToKey(waiting.plan.id)
                 await("Fill frame, crop edges").assertIsDisplayed()
+                await("Background · White").assertIsDisplayed()
                 assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
                 lowSpace.set(false)
                 tap("Retry storage and resume")
@@ -1101,6 +1123,9 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(1080 to 1350, baselineJpegFrame(fillBytes))
             val cropped = requireNotNull(BitmapFactory.decodeByteArray(fillBytes, 0, fillBytes.size))
             try {
+                val matte = cropped.getPixel(388, 388)
+                assertTrue("JPEG should flatten the transparent area over white",
+                    Color.red(matte) >= 250 && Color.green(matte) >= 250 && Color.blue(matte) >= 250)
                 for ((x, y) in listOf(96 to 60, 540 to 675, 984 to 1290)) {
                     val pixel = cropped.getPixel(x, y)
                     assertTrue("Fill should retain only the center stripe at $x, $y",

@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -380,7 +381,8 @@ internal fun RegularBatchCatalogPanel(
                     val defaults = ExportSettings(
                         format = outputFormat,
                         preset = size?.preset ?: SocialPreset.ORIGINAL,
-                        placement = size?.placement ?: ExportPlacement.FIT
+                        placement = size?.placement ?: ExportPlacement.FIT,
+                        background = size?.background ?: ExportBackground.BLACK
                     )
                     if (outputFormat == ImageExportFormat.JPEG) defaults.copy(quality = displayedJpegQuality)
                     else defaults
@@ -544,6 +546,10 @@ internal fun RegularBatchCatalogPanel(
                             }
                             if (settings.preset != SocialPreset.ORIGINAL) {
                                 Text(settings.placement.label, style = MaterialTheme.typography.bodySmall)
+                                if (settings.background != ExportBackground.BLACK) {
+                                    Text("Background · ${settings.background.label}",
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
                             }
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)

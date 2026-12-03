@@ -11,6 +11,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -18,16 +20,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 
 internal data class RegularBatchDeliverySize(
     val preset: SocialPreset,
-    val placement: ExportPlacement
+    val placement: ExportPlacement,
+    val background: ExportBackground = ExportBackground.BLACK
 )
 
-private class PlacementMenu(val format: ImageExportFormat)
+private enum class SizeOption(val tag: String) { PLACEMENT("placement"), BACKGROUND("background") }
+
+private class SizeOptionMenu(val format: ImageExportFormat, val option: SizeOption)
 
 internal fun batchDeliveryFormatName(format: ImageExportFormat): String =
     if (format == ImageExportFormat.JPEG) "JPEG" else "PNG"
@@ -41,7 +47,10 @@ internal fun RegularBatchDeliverySizesDialog(
 ) {
     var draft by remember(formats, existing) { mutableStateOf(existing) }
     var choosingPreset by remember { mutableStateOf<ImageExportFormat?>(null) }
-    var choosingPlacement by remember { mutableStateOf<PlacementMenu?>(null) }
+    val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
+    DisposableEffect(choosingOption) {
+        onDispose { choosingOption.value = null }
+    }
 
     AlertDialog(
         onDismissRequest = onClose,
@@ -67,8 +76,9 @@ internal fun RegularBatchDeliverySizesDialog(
                                     draft = if (preset == SocialPreset.ORIGINAL) {
                                         draft - format
                                     } else {
-                                        val placement = draft[format]?.placement ?: ExportPlacement.FIT
-                                        draft + (format to RegularBatchDeliverySize(preset, placement))
+                                        val next = draft[format]?.copy(preset = preset)
+                                            ?: RegularBatchDeliverySize(preset, ExportPlacement.FIT)
+                                        draft + (format to next)
                                     }
                                     choosingPreset = null
                                 }, modifier = Modifier.testTag("regular-batch-preset-${preset.name}"))
@@ -76,48 +86,73 @@ internal fun RegularBatchDeliverySizesDialog(
                         }
                     }
                     if (size != null) {
-                        Box(Modifier.fillMaxWidth()) {
-                            TextButton(
-                                onClick = {
-                                    if (choosingPlacement == null) choosingPlacement = PlacementMenu(format)
-                                },
-                                modifier = Modifier.testTag("regular-batch-placement-$label")
-                            ) {
-                                Text("$label · ${size.placement.label}")
-                            }
-                            val menu = choosingPlacement?.takeIf { it.format == format }
-                            if (menu != null) {
-                                key(menu) {
-                                    DropdownMenu(
-                                        expanded = true,
-                                        onDismissRequest = {
-                                            if (choosingPlacement === menu) choosingPlacement = null
-                                        }
-                                    ) {
-                                        for (placement in ExportPlacement.entries) {
-                                            DropdownMenuItem(
-                                                text = { Text(placement.label) },
-                                                onClick = choosePlacement@{
-                                                    if (choosingPlacement !== menu) return@choosePlacement
-                                                    choosingPlacement = null
-                                                    val current = draft[format] ?: return@choosePlacement
-                                                    draft = draft + (format to current.copy(placement = placement))
-                                                },
-                                                modifier = Modifier.testTag(
-                                                    "regular-batch-placement-$label-${placement.name}"
-                                                )
-                                            )
-                                        }
-                                    }
-                                }
-                            }
+                        BatchSizeChoice(
+                            format, SizeOption.PLACEMENT, "$label · ${size.placement.label}", choosingOption,
+                            ExportPlacement.entries, ExportPlacement::label
+                        ) { placement ->
+                            val current = draft[format] ?: return@BatchSizeChoice
+                            draft = draft + (format to current.copy(placement = placement))
+                        }
+
+                        val backgrounds = ExportBackground.entries.filter {
+                            format == ImageExportFormat.PNG || it != ExportBackground.TRANSPARENT
+                        }
+                        BatchSizeChoice(
+                            format, SizeOption.BACKGROUND, "$label background · ${size.background.label}",
+                            choosingOption, backgrounds, ExportBackground::label
+                        ) { background ->
+                            val current = draft[format] ?: return@BatchSizeChoice
+                            draft = draft + (format to current.copy(background = background))
                         }
                     }
                 }
-                Text("Fit adds black padding where needed.")
+                Text("Fit uses the selected background for padding.")
             }
         },
         confirmButton = { TextButton(onClick = { onApply(draft) }) { Text("Apply sizes") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun <T : Enum<T>> BatchSizeChoice(
+    format: ImageExportFormat,
+    option: SizeOption,
+    title: String,
+    choosing: MutableState<SizeOptionMenu?>,
+    values: List<T>,
+    optionLabel: (T) -> String,
+    onChoose: (T) -> Unit
+) {
+    val tag = "regular-batch-${option.tag}-${batchDeliveryFormatName(format)}"
+    Box(Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = {
+                if (choosing.value == null) choosing.value = SizeOptionMenu(format, option)
+            },
+            modifier = Modifier.testTag(tag)
+        ) { Text(title) }
+
+        val menu = choosing.value?.takeIf { it.format == format && it.option == option }
+        if (menu != null) {
+            key(menu) {
+                DropdownMenu(
+                    expanded = true,
+                    onDismissRequest = { if (choosing.value === menu) choosing.value = null }
+                ) {
+                    for (value in values) {
+                        DropdownMenuItem(
+                            text = { Text(optionLabel(value)) },
+                            onClick = choose@{
+                                if (choosing.value !== menu) return@choose
+                                choosing.value = null
+                                onChoose(value)
+                            },
+                            modifier = Modifier.testTag("$tag-${value.name}")
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
