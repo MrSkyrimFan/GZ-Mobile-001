@@ -57,6 +57,10 @@ internal object ProArtboardGuides {
             addTarget(position + (authoredGuide - leading), authoredGuide)
             addTarget(position + (authoredGuide - trailing), authoredGuide)
         }
+        for (guide in positions) {
+            addTarget(position + (guide - leading), guide)
+            addTarget(position + (guide - trailing), guide)
+        }
     }
 
     fun withAuthoredGuide(targets: List<ProGuideAxisSnap>, position: Float?): List<ProGuideAxisSnap> =

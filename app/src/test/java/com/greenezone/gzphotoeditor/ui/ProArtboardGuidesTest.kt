@@ -42,5 +42,17 @@ class ProArtboardGuidesTest {
         assertNull(ProArtboardGuides.snapAxis(.16f, .5f, 400f, left, 8f, 12f, candidates))
         assertEquals(right, ProArtboardGuides.snapAxis(.86f, .5f, 400f, null, 8f, 12f, candidates))
         assertNull(ProArtboardGuides.snapAxis(.125f, .125f, 400f, null, 8f, 12f, candidates))
+
+        val leadingAtThird = ProGuideAxisSnap(.5f + (third - .375f), third)
+        val trailingAtCenter = ProGuideAxisSnap(.375f, .5f)
+        assertEquals(leadingAtThird, ProArtboardGuides.snapAxis(leadingAtThird.layerPosition + .01f,
+            .5f, 400f, null, 8f, 12f, candidates))
+        assertEquals(trailingAtCenter, ProArtboardGuides.snapAxis(.38f, .5f, 400f, null, 8f, 12f, candidates))
+        val authored = ProArtboardGuides.withPhotoEdges(.5f, .375f, .625f, .375f)
+        assertEquals(ProGuideAxisSnap(.375f, .375f),
+            ProArtboardGuides.snapAxis(.375f, .5f, 400f, null, 8f, 12f, authored))
+        val coincident = ProArtboardGuides.withPhotoEdges(.5f, third, 2f / 3f)
+        assertEquals(ProGuideAxisSnap(.5f, .5f),
+            ProArtboardGuides.snapAxis(.5f, .75f, 400f, null, 8f, 12f, coincident))
     }
 }
