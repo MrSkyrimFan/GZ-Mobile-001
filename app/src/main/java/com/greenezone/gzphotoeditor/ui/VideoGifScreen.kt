@@ -664,15 +664,26 @@ internal fun VideoGifScreenContent(
         persistVideoSession()
     }
 
-    fun duplicateGifFrame(captured: GifDocument, owner: WorkspaceOperationToken, frame: Int) {
+    fun editSourceFrame(action: GifSourceFrameAction, captured: GifDocument, owner: WorkspaceOperationToken, frame: Int) {
         if (!enabled || !custody.matches(owner) || custody.current !== captured) return
-        val updated = captured.video?.withDuplicatedGifFrame(frame)
+        val original = captured.video ?: return
+        val updated = when (action) {
+            GifSourceFrameAction.DUPLICATE -> original.withDuplicatedGifFrame(frame)
+            GifSourceFrameAction.REMOVE -> original.withoutSourceFrame(frame)
+        }
         if (updated == null) {
-            notice = "This frame cannot be duplicated at the current timing or segment limits."
+            notice = when (action) {
+                GifSourceFrameAction.DUPLICATE -> "This frame cannot be duplicated at the current timing or segment limits."
+                GifSourceFrameAction.REMOVE -> "Removing this frame would change the remaining timing or exceed the segment limits."
+            }
             return
         }
+        val nextFrame = when (action) {
+            GifSourceFrameAction.DUPLICATE -> frame + 1
+            GifSourceFrameAction.REMOVE -> frame.coerceAtMost(updated.schedule.times.lastIndex)
+        }
         finishSlide()
-        commit(captured.copy(video = updated), frame + 1)
+        commit(captured.copy(video = updated), nextFrame)
         persistVideoSession()
     }
 
@@ -991,9 +1002,9 @@ internal fun VideoGifScreenContent(
                                         key(timelineOwner) {
                                             GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
                                                 canEditSettledFrame = canEditSettledTimelineFrame(activeFrame),
-                                                onDuplicateFrame = { frame ->
+                                                onSourceFrameAction = { action, frame ->
                                                     if (canEditSettledTimelineFrame(frame)) {
-                                                        duplicateGifFrame(document, segmentOwner, frame)
+                                                        editSourceFrame(action, document, segmentOwner, frame)
                                                     }
                                                 },
                                                 onSeek = { if (custody.identity.ownerId == timelineOwner) pauseAt(it) },
@@ -1315,6 +1326,8 @@ private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit,
     }
 }
 
+private enum class GifSourceFrameAction { DUPLICATE, REMOVE }
+
 private enum class GifSegmentAction {
     SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD, TRIM_START, TRIM_END;
 
@@ -1328,7 +1341,7 @@ private fun GifVideoClip.isReturnVisit(frame: Int): Boolean {
 
 @Composable
 private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boolean, canEditSegments: Boolean,
-    canEditSettledFrame: Boolean, onDuplicateFrame: (Int) -> Unit, onSeek: (Int) -> Unit,
+    canEditSettledFrame: Boolean, onSourceFrameAction: (GifSourceFrameAction, Int) -> Unit, onSeek: (Int) -> Unit,
     onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
     onSegmentAction: (GifSegmentAction, Int, String?) -> Unit) {
     fun label(value: String): Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
@@ -1348,15 +1361,24 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
             Text(if (hold == null) "Hold frame +${GifVideoFrameHolds.DEFAULT_TICKS * 10} ms" else "Clear frame hold")
         }
     }
-    if (clip.canDuplicateGifFrame) key(clip, index) {
+    if (clip.canDuplicateGifFrame || clip.canRemoveSourceFrame) key(clip, index) {
         val mounted = remember { AtomicBoolean() }
         DisposableEffect(mounted) {
             mounted.set(true)
             onDispose { mounted.set(false) }
         }
-        TextButton(enabled = enabled && canEditSettledFrame, onClick = {
-            if (mounted.get()) onDuplicateFrame(index)
-        }) { Text("Duplicate frame") }
+        GifOptions {
+            if (clip.canDuplicateGifFrame) {
+                TextButton(enabled = enabled && canEditSettledFrame, onClick = {
+                    if (mounted.get()) onSourceFrameAction(GifSourceFrameAction.DUPLICATE, index)
+                }) { Text("Duplicate frame") }
+            }
+            if (clip.canRemoveSourceFrame) {
+                TextButton(enabled = enabled && canEditSettledFrame && count > 1, onClick = {
+                    if (mounted.get() && count > 1) onSourceFrameAction(GifSourceFrameAction.REMOVE, index)
+                }) { Text("Remove frame") }
+            }
+        }
     }
     if (track != null) {
         GifSegmentDeck(clip, track, index, enabled, canEditSegments, canEditSettledFrame, onSeek, onSegmentAction)
