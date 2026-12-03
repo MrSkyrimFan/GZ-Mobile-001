@@ -388,7 +388,6 @@ internal object ProEffectActions {
                 }
             })
         }
-        if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
         val softness = pattern.effects.firstNotNullOfOrNull { it.shadowSoftness }
         if (softness != null) {
             val canvas = ProMath.intendedCanvasSize(next)
@@ -397,6 +396,7 @@ internal object ProEffectActions {
                 return ProActionApplication.Declined("The resulting shadows exceed the group rendering budget.")
             }
         }
+        if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
         return ProActionApplication.Applied(next)
     }
 
