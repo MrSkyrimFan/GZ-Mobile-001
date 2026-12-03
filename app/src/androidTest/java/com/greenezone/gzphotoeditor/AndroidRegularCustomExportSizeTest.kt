@@ -39,6 +39,8 @@ import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -142,19 +144,20 @@ class AndroidRegularCustomExportSizeTest {
                         null
                     } else {
                         fixed.assertDoesNotExist()
-                        effort.performScrollTo().assertIsDisplayed()
-                        tap("80", touch = true)
-                        compose.onNodeWithText("80", substring = false).assertIsSelected()
+                        effort.assertExists()
+                        // Scroll the vertical dialog via the notice below the horizontal effort row.
+                        compose.onNodeWithText("New file only. No watermark.", substring = true)
+                            .performScrollTo().assertIsDisplayed()
+                        val effortOption = compose.onNodeWithText("80", substring = false)
+                        effortOption.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        effortOption.assertIsSelected()
                         80
                     }
                     compose.runOnIdle { pickers.expectedFormat = lossless }
                     tap("Save WEBP", touch = true)
                     export(fixture, pickers, journal, source, webp, sentinel, ExportPlacement.FILL, lossless, chosenEffort)
                     val encoded = fixture.read(webp)
-                    assertTrue("Expected a complete WebP image.", encoded.size > 16)
-                    assertEquals("RIFF", encoded.decodeToString(0, 4))
-                    assertEquals("WEBP", encoded.decodeToString(8, 12))
-                    assertEquals("VP8L", encoded.decodeToString(12, 16))
+                    assertLosslessWebp(encoded)
                     assertPixels(encoded, edgeAlpha = 128)
                 } finally {
                     target.contentResolver.delete(webp, null, null)
@@ -189,6 +192,32 @@ class AndroidRegularCustomExportSizeTest {
         assertArrayEquals(sentinel, fixture.read(destination))
         compose.runOnIdle { pickers.deliver(destination) }
         compose.waitUntil(15_000) { journal.read(ExportWorkspace.PHOTO) == null }
+    }
+
+    private fun assertLosslessWebp(bytes: ByteArray) {
+        assertTrue("Expected a complete WebP image.", bytes.size >= 20)
+        assertEquals("RIFF", bytes.decodeToString(0, 4))
+        assertEquals("WEBP", bytes.decodeToString(8, 12))
+        val riff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(bytes.size - 8, riff.getInt(4))
+        var offset = 12
+        var lossless = 0
+        while (offset <= bytes.size - 8) {
+            val kind = bytes.decodeToString(offset, offset + 4)
+            val size = riff.getInt(offset + 4)
+            val end = offset.toLong() + 8 + size + (size and 1)
+            assertTrue("Invalid WebP chunk length for $kind.", size >= 0 && end <= bytes.size)
+            when (kind) {
+                "VP8L" -> {
+                    assertTrue("Missing lossless bitstream header.", size >= 5 && bytes[offset + 8] == 0x2F.toByte())
+                    lossless++
+                }
+                "VP8 ", "ANIM", "ANMF" -> fail("Expected a single lossless image. Found WebP chunk '$kind'.")
+            }
+            offset = end.toInt()
+        }
+        assertEquals("Complete padded RIFF chunks.", bytes.size, offset)
+        assertEquals("Expected one actual lossless bitstream.", 1, lossless)
     }
 
     private fun assertPixels(bytes: ByteArray, edgeAlpha: Int) {
