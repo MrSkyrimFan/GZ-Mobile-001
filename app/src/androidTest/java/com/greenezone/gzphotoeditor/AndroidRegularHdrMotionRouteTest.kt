@@ -342,9 +342,11 @@ class AndroidRegularHdrMotionRouteTest {
 
                     editor.saveProject(exposureCopyName)
                     val savedExposure = editor.awaitRegular { it.ownerId == corrected.ownerId && it.savedRef != null }
-                    editor.openProject(exposureCopyName)
+                    val savedExposureRef = requireNotNull(savedExposure.savedRef)
+                    assertEquals("Bracket exposure revised cop", savedExposureRef.name)
+                    editor.openProject(savedExposureRef.name)
                     val reopenedExposure = editor.awaitRegular {
-                        it.ownerId != savedExposure.ownerId && it.uri == savedExposure.uri && it.savedRef == savedExposure.savedRef
+                        it.ownerId != savedExposure.ownerId && it.uri == savedExposure.uri && it.savedRef == savedExposureRef
                     }
                     val reopenedBytes = workspace.read(reopenedExposure.uri)
                     assertArrayEquals(exposureBytes, reopenedBytes)
