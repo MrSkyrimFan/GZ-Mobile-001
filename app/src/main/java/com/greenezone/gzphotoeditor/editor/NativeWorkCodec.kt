@@ -25,7 +25,8 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.PNG16 -> if (state.regular?.precision?.assignedSourceProfile != null)
                 ASSIGNED_PNG_PRECISION_VERSION else PNG_PRECISION_VERSION
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
-            RegularPrecisionFormat.TIFF16 -> TIFF_PRECISION_VERSION
+            RegularPrecisionFormat.TIFF16 -> if (state.regular?.precision?.assignedSourceProfile != null)
+                ASSIGNED_TIFF_PRECISION_VERSION else TIFF_PRECISION_VERSION
             RegularPrecisionFormat.HDR_FLOAT -> HDR_FLOAT_VERSION
             RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_FLOAT_VERSION
             RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_FLOAT_VERSION
@@ -77,7 +78,8 @@ internal class NativeWorkCodec(
                 val regular = state.optJSONObject("regular")
                 val precision = regular?.optJSONObject(PRECISION_SOURCE)
                 val version = state.get("version")
-                require(version == ASSIGNED_PNG_PRECISION_VERSION || precision?.has(ASSIGNED_SOURCE_PROFILE) != true)
+                require(version == ASSIGNED_PNG_PRECISION_VERSION || version == ASSIGNED_TIFF_PRECISION_VERSION ||
+                    precision?.has(ASSIGNED_SOURCE_PROFILE) != true)
                 when (version) {
                     VERSION -> require(regular?.has(PRECISION_SOURCE) != true)
                     PNG_PRECISION_VERSION -> require(precision != null &&
@@ -91,6 +93,11 @@ internal class NativeWorkCodec(
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.DNG.name && !state.has("link"))
                     TIFF_PRECISION_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name && !state.has("link"))
+                    ASSIGNED_TIFF_PRECISION_VERSION -> {
+                        require(precision != null && precision.length() == 6 &&
+                            precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name && !state.has("link"))
+                        precision.assignedSourceProfile()
+                    }
                     HDR_FLOAT_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.HDR_FLOAT.name &&
                         state.getString("mode") == NativeWorkMode.REGULAR.name &&
@@ -143,7 +150,7 @@ internal class NativeWorkCodec(
         val json = open(ref)
         val format = when (json.get("version")) {
             DNG_PRECISION_VERSION -> RegularPrecisionFormat.DNG
-            TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
+            TIFF_PRECISION_VERSION, ASSIGNED_TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
             HDR_FLOAT_VERSION -> RegularPrecisionFormat.HDR_FLOAT
             FOCUS_FLOAT_VERSION -> RegularPrecisionFormat.FOCUS_FLOAT
             PANORAMA_FLOAT_VERSION -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -252,8 +259,8 @@ internal class NativeWorkCodec(
     private fun validatePrecisionRegular(state: NativeRegularState) {
         val identity = requireNotNull(state.precision)
         if (identity.assignedSourceProfile != null) {
-            require(state.precisionFormat == RegularPrecisionFormat.PNG16 && identity.matchesFormat(state.precisionFormat)) {
-                "A precision source assignment requires a supported PNG16 original."
+            require(identity.matchesFormat(state.precisionFormat)) {
+                "A precision source assignment requires a supported PNG16 or TIFF16 original."
             }
         }
         if (state.precisionFormat == RegularPrecisionFormat.HDR_FLOAT) {
@@ -568,6 +575,7 @@ internal class NativeWorkCodec(
         private const val CANON_1000D_CR2_VERSION = 16
         private const val ASSIGNED_PNG_PRECISION_VERSION = 17
         private const val CANON_20D_CR2_VERSION = 18
+        private const val ASSIGNED_TIFF_PRECISION_VERSION = 19
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val ASSIGNED_SOURCE_PROFILE = "assignedSourceProfile"

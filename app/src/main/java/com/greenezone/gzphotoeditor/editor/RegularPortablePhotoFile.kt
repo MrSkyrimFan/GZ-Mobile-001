@@ -206,7 +206,7 @@ internal object RegularPortablePhotoFile {
                         capture(input, output, expectedOriginal.bytes, checkActive)
                     }
                     assigned != null -> {
-                        verifyAssignedPng(input, assigned, checkActive)
+                        verifyAssignedSource(input, requireNotNull(recipe.precisionFormat), assigned, checkActive)
                         expectedOriginal
                     }
                     else -> capture(input, null, expectedOriginal.bytes, checkActive)
@@ -216,7 +216,9 @@ internal object RegularPortablePhotoFile {
                 throw IOException("The original changed after opening. Reopen the intended photo to create its package.")
             }
             if (assigned != null && captured != null) {
-                captured.inputStream().use { verifyAssignedPng(it, assigned, checkActive) }
+                captured.inputStream().use {
+                    verifyAssignedSource(it, requireNotNull(recipe.precisionFormat), assigned, checkActive)
+                }
             }
             val path = File.createTempFile("regular-package-", ".part", cache).also { archive = it }
             val hash = MessageDigest.getInstance("SHA-256")
@@ -370,7 +372,9 @@ internal object RegularPortablePhotoFile {
                 raw.fd.sync()
             }
             if (proof?.assignedSourceProfile != null) {
-                stagedOriginal.inputStream().use { verifyAssignedPng(it, proof, checkActive) }
+                stagedOriginal.inputStream().use {
+                    verifyAssignedSource(it, requireNotNull(recipe.precisionFormat), proof, checkActive)
+                }
             }
             val stickerStore = RegularCustomStickerStore(app)
             for ((id, countBytes) in artwork) {
@@ -419,10 +423,10 @@ internal object RegularPortablePhotoFile {
         }
     }
 
-    private fun verifyAssignedPng(
-        source: InputStream, proof: RegularPrecisionSource.Identity, checkActive: () -> Unit
+    private fun verifyAssignedSource(
+        source: InputStream, format: RegularPrecisionFormat, proof: RegularPrecisionSource.Identity, checkActive: () -> Unit
     ) {
-        RegularDevelopSource.open(source, RegularPrecisionFormat.PNG16, proof, checkActive)
+        RegularDevelopSource.open(source, format, proof, checkActive)
     }
 
     private fun readRecipe(

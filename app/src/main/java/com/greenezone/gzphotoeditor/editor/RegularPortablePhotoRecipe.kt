@@ -23,9 +23,9 @@ internal data class RegularPortablePhotoRecipe(
     init {
         require(width in 1..65_535 && height in 1..65_535)
         require(history.undo.size <= HISTORY_LIMIT && history.redo.size <= HISTORY_LIMIT)
-        require(assignedSourceProfile == null || (precisionFormat == RegularPrecisionFormat.PNG16 &&
+        require(assignedSourceProfile == null || (precisionFormat?.supportsWorkingProfile() == true &&
             PrecisionPng16.supportsStandardDimensions(width, height))) {
-            "A portable source assignment requires a bounded 16-bit PNG."
+            "A portable source assignment requires a bounded 16-bit PNG or TIFF."
         }
     }
 
@@ -73,7 +73,7 @@ internal data class RegularPortablePhotoRecipe(
             if (assignedSourceProfile == null) {
                 output.writeUTF(precisionFormat?.name ?: "RASTER")
             } else {
-                output.writeUTF(ASSIGNED_PNG16_V1)
+                output.writeUTF(if (precisionFormat == RegularPrecisionFormat.TIFF16) ASSIGNED_TIFF16_V1 else ASSIGNED_PNG16_V1)
                 output.writeUTF(assignedSourceProfile.token)
             }
             output.writeInt(width)
@@ -107,18 +107,20 @@ internal data class RegularPortablePhotoRecipe(
         private const val HISTORY_LIMIT = 40
         private const val RECIPE_BYTES = 2_000_000
         private const val ASSIGNED_PNG16_V1 = "PNG16_ASSIGNED_V1"
+        private const val ASSIGNED_TIFF16_V1 = "TIFF16_ASSIGNED_V1"
 
         fun decode(bytes: ByteArray, checkActive: () -> Unit): RegularPortablePhotoRecipe {
             require(bytes.size in 1..MAX_BYTES)
             return DataInputStream(ByteArrayInputStream(bytes)).use { input ->
                 val type = input.readUTF()
-                val assigned = if (type == ASSIGNED_PNG16_V1) {
+                val assigned = if (type == ASSIGNED_PNG16_V1 || type == ASSIGNED_TIFF16_V1) {
                     RegularWorkingProfile.fromToken(input.readUTF())
                         ?: throw IOException("Unsupported assigned source profile in a photo package.")
                 } else null
                 val format = when (type) {
                     "RASTER" -> null
                     ASSIGNED_PNG16_V1 -> RegularPrecisionFormat.PNG16
+                    ASSIGNED_TIFF16_V1 -> RegularPrecisionFormat.TIFF16
                     else -> RegularPrecisionFormat.valueOf(type)
                 }
                 val width = input.readInt()

@@ -205,12 +205,13 @@ private data class PhotoReplacement(
     val panorama: PreparedPanorama? = null,
     val reblendPrior: NativeWorkState? = null,
     val packagedPhoto: RegularPortablePhotoFile.Imported? = null,
-    val assignedPngSource: RegularPrecisionSource.Identity? = null
+    val assignedPrecisionSource: RegularPrecisionSource.Identity? = null
 )
 
-private data class PngSourceProfileChoice(
+private data class PrecisionSourceProfileChoice(
     val token: WorkspaceOperationToken,
     val uri: Uri,
+    val format: RegularPrecisionFormat,
     val untagged: RegularPrecisionSource.OpenResult.AssignmentRequired
 )
 
@@ -621,7 +622,7 @@ fun PhotoEditorScreen(
     var contentRevision by remember { mutableStateOf(0L) }
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
-    var pngSourceProfileChoice by remember { mutableStateOf<PngSourceProfileChoice?>(null) }
+    var precisionSourceProfileChoice by remember { mutableStateOf<PrecisionSourceProfileChoice?>(null) }
     var photoPackageTransfer by remember { mutableStateOf<RegularPhotoPackageTransfer?>(null) }
     var photoPackageChoice by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     DisposableEffect(context) {
@@ -800,9 +801,14 @@ fun PhotoEditorScreen(
     fun departureOwned(pending: PhotoDeparture): Boolean =
         pending.token.ownerId == photoOwnerId && pending.token.contentRevision == contentRevision
 
-    fun ownsPngSourceProfileChoice(choice: PngSourceProfileChoice): Boolean {
+    fun ownsPrecisionSourceProfileChoice(choice: PrecisionSourceProfileChoice): Boolean {
         val pending = pendingDeparture ?: return false
-        return pngSourceProfileChoice === choice && pending.kind == PhotoDepartureKind.PICK_PRECISION &&
+        val picker = when (choice.format) {
+            RegularPrecisionFormat.PNG16 -> PhotoDepartureKind.PICK_PRECISION
+            RegularPrecisionFormat.TIFF16 -> PhotoDepartureKind.PICK_TIFF
+            else -> return false
+        }
+        return precisionSourceProfileChoice === choice && pending.kind == picker &&
             pending.token == choice.token && departureOwned(pending) &&
             workspaceNavigation.current == WorkspaceMode.PHOTO
     }
@@ -825,7 +831,7 @@ fun PhotoEditorScreen(
         packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
-        onPngProfileRequired: ((RegularPrecisionSource.OpenResult.AssignmentRequired) -> Unit)? = null,
+        onPrecisionProfileRequired: ((RegularPrecisionSource.OpenResult.AssignmentRequired) -> Unit)? = null,
         onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
@@ -843,12 +849,15 @@ fun PhotoEditorScreen(
                     // Some pickers grant access only for this session.
                 }
                 val prepared = when {
-                    onPngProfileRequired != null -> when (val picked = openPrecisionPngForPicker(context, uri)) {
-                        is RegularPrecisionSource.OpenResult.Opened ->
-                            prepareDecodedPrecisionPhoto(context, picked.source, restored)
-                        is RegularPrecisionSource.OpenResult.AssignmentRequired -> {
-                            if (request == loadingToken && beforePublish()) onPngProfileRequired(picked)
-                            return@launch
+                    onPrecisionProfileRequired != null -> {
+                        val format = requireNotNull(precisionFormat)
+                        when (val picked = openPrecisionForPicker(context, uri, format)) {
+                            is RegularPrecisionSource.OpenResult.Opened ->
+                                prepareDecodedPrecisionPhoto(context, picked.source, restored)
+                            is RegularPrecisionSource.OpenResult.AssignmentRequired -> {
+                                if (request == loadingToken && beforePublish()) onPrecisionProfileRequired(picked)
+                                return@launch
+                            }
                         }
                     }
                     precisionFormat != null -> {
@@ -921,7 +930,7 @@ fun PhotoEditorScreen(
                 onLoadFinished()
                 if (request == loadingToken) {
                     busy = false
-                    if (pngSourceProfileChoice?.let(::ownsPngSourceProfileChoice) != true &&
+                    if (precisionSourceProfileChoice?.let(::ownsPrecisionSourceProfileChoice) != true &&
                         pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_HDR_PQ,
                             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
@@ -984,7 +993,7 @@ fun PhotoEditorScreen(
         contentRevision += 1
         activePhotoProject = null
         pendingDeparture = null
-        pngSourceProfileChoice = null
+        precisionSourceProfileChoice = null
         sourceUri = null
         collageSourceIdentity = null
         original = null
@@ -1510,7 +1519,7 @@ fun PhotoEditorScreen(
         photoUiEpoch += 1
         photoRetryIntent = null
         pendingDeparture = null
-        pngSourceProfileChoice = null
+        precisionSourceProfileChoice = null
         photoPickerToken = null
         stickerPickerToken = null
         hdrMergeToken = null
@@ -1648,7 +1657,7 @@ fun PhotoEditorScreen(
         val compositeRevision = hdrMotionRevision || focusRevision || panorama?.reblendInputs != null
         fun finishOpen() {
             pendingDeparture = null
-            pngSourceProfileChoice = null
+            precisionSourceProfileChoice = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
@@ -1710,15 +1719,18 @@ fun PhotoEditorScreen(
 
         val owner = UUID.randomUUID().toString()
         val initialDocument = candidate.edits ?: EditDocument()
-        val inspectPngProfile = pending.kind == PhotoDepartureKind.PICK_PRECISION &&
-            candidate.precisionFormat == RegularPrecisionFormat.PNG16 && candidate.assignedPngSource == null
+        val inspectSourceProfile = candidate.assignedPrecisionSource == null && when (pending.kind) {
+            PhotoDepartureKind.PICK_PRECISION -> candidate.precisionFormat == RegularPrecisionFormat.PNG16
+            PhotoDepartureKind.PICK_TIFF -> candidate.precisionFormat == RegularPrecisionFormat.TIFF16
+            else -> false
+        }
         var packageInstallation = false
         var compositePublicationSubmitted = false
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            expectedPrecision = candidate.assignedPngSource ?: packaged?.precision ?: hdrMerge?.identity
+            expectedPrecision = candidate.assignedPrecisionSource ?: packaged?.precision ?: hdrMerge?.identity
                 ?: focusStack?.identity ?: panorama?.identity ?: catalogOpen?.source?.precisionIdentity(),
             expectedCollageSource = packaged?.takeIf { it.precision == null }?.let {
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
@@ -1731,9 +1743,11 @@ fun PhotoEditorScreen(
                 packageInstallation = packaged?.beginInstallation() == true
                 packaged == null || packageInstallation
             },
-            onPngProfileRequired = if (inspectPngProfile) { untagged ->
+            onPrecisionProfileRequired = if (inspectSourceProfile) { untagged ->
                 if (workspaceNavigation.current == WorkspaceMode.PHOTO) {
-                    pngSourceProfileChoice = PngSourceProfileChoice(pending.token, candidate.uri, untagged)
+                    precisionSourceProfileChoice = PrecisionSourceProfileChoice(
+                        pending.token, candidate.uri, requireNotNull(candidate.precisionFormat), untagged
+                    )
                     notice = ""
                 }
             } else null,
@@ -3264,11 +3278,11 @@ fun PhotoEditorScreen(
         }
     }
 
-    LaunchedEffect(pngSourceProfileChoice, pendingDeparture, photoOwnerId, contentRevision,
+    LaunchedEffect(precisionSourceProfileChoice, pendingDeparture, photoOwnerId, contentRevision,
         workspaceNavigation.current) {
-        val choice = pngSourceProfileChoice ?: return@LaunchedEffect
-        if (!ownsPngSourceProfileChoice(choice)) {
-            pngSourceProfileChoice = null
+        val choice = precisionSourceProfileChoice ?: return@LaunchedEffect
+        if (!ownsPrecisionSourceProfileChoice(choice)) {
+            precisionSourceProfileChoice = null
             if (pendingDeparture?.token == choice.token) cancelDeparture()
         }
     }
@@ -4543,24 +4557,27 @@ fun PhotoEditorScreen(
             if (onDoneCollagePhoto == null) {
                 PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
             }
-            pngSourceProfileChoice?.takeIf(::ownsPngSourceProfileChoice)?.let { choice ->
+            precisionSourceProfileChoice?.takeIf(::ownsPrecisionSourceProfileChoice)?.let { choice ->
                 fun dismissChoice() {
-                    if (ownsPngSourceProfileChoice(choice)) cancelDeparture()
+                    if (ownsPrecisionSourceProfileChoice(choice)) cancelDeparture()
                 }
 
                 AlertDialog(
                     onDismissRequest = ::dismissChoice,
                     title = { Text("Assign source profile") },
-                    text = { Text("This 16-bit PNG has no color profile. Choose the profile that describes its original colors.") },
+                    text = {
+                        val format = if (choice.format == RegularPrecisionFormat.TIFF16) "TIFF" else "PNG"
+                        Text("This 16-bit $format has no color profile. Choose the profile that describes its original colors.")
+                    },
                     confirmButton = {
                         Row {
                             for (profile in RegularWorkingProfile.entries) {
                                 TextButton(onClick = {
-                                    if (!busy && !exporting && ownsPngSourceProfileChoice(choice)) {
-                                        pngSourceProfileChoice = null
+                                    if (!busy && !exporting && ownsPrecisionSourceProfileChoice(choice)) {
+                                        precisionSourceProfileChoice = null
                                         openPreparedPhoto(PhotoReplacement(choice.uri,
-                                            precisionFormat = RegularPrecisionFormat.PNG16,
-                                            assignedPngSource = choice.untagged.assign(profile)))
+                                            precisionFormat = choice.format,
+                                            assignedPrecisionSource = choice.untagged.assign(profile)))
                                     }
                                 }, enabled = !busy && !exporting) { Text(profile.label) }
                             }
