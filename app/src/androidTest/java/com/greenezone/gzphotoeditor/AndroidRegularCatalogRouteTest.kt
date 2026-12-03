@@ -2632,6 +2632,7 @@ class AndroidRegularCatalogRouteTest {
             val missingUri = fixture.createMedia(missingBytes)
             val linkedUri = fixture.createMedia(linkedBytes)
             val replacement = fixture.createMedia(originalBytes)
+            val missingReplacement = fixture.createMedia(missingBytes)
             fun source(uri: Uri, bytes: ByteArray) =
                 RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
             val originalSource = source(originalUri, originalBytes)
@@ -2639,17 +2640,20 @@ class AndroidRegularCatalogRouteTest {
             val linkedSource = source(linkedUri, linkedBytes)
             val originalId = UUID.randomUUID()
             val copyId = UUID.randomUUID()
+            val missingId = UUID.randomUUID()
             val linkedId = UUID.randomUUID()
             val collectionId = UUID.randomUUID()
             val originalRecipe = EditDocument(grade = Grade(exposure = .25f))
             val copyRecipe = EditDocument(grade = Grade(exposure = -.5f))
+            val missingRecipe = EditDocument(grade = Grade(exposure = .75f))
             fun accept(result: RegularCatalog.Update) = (result as RegularCatalog.Update.Accepted).catalog
             fixture.changeCatalog { initial ->
                 val original = accept(initial.importOriginal(originalSource, originalId, UUID.randomUUID(),
                     "Original with edits", originalRecipe))
                 val copy = accept(original.virtualCopy(originalId, 1, copyId, UUID.randomUUID(), "Independent copy"))
                 val edited = accept(copy.edit(copyId, 1, UUID.randomUUID(), copyRecipe))
-                val missing = accept(edited.importOriginal(missingSource, UUID.randomUUID(), UUID.randomUUID(), "Unlocated photo"))
+                val missing = accept(edited.importOriginal(missingSource, missingId, UUID.randomUUID(),
+                    "Unlocated photo", missingRecipe))
                 val linked = accept(missing.importOriginal(linkedSource, linkedId, UUID.randomUUID(), "Available photo"))
                 val collection = accept(linked.createCollection(collectionId, "Portfolio"))
                 accept(collection.setMembership(collectionId, 1, copyId, present = true))
@@ -2659,8 +2663,12 @@ class AndroidRegularCatalogRouteTest {
             val published = fixture.contextFor(context).filesDir.resolve(RegularCatalogStore.DIRECTORY_NAME)
                 .resolve(RegularCatalogStore.PUBLISHED_FILE_NAME)
             val catalogBytes = published.readBytes()
+            val backup = fixture.createMedia(catalogBytes)
             val expected = seed.copy(sources = seed.sources.map {
                 if (it.id == originalSource.id) it.copy(uri = replacement.toString()) else it
+            })
+            val fullyRestored = expected.copy(sources = expected.sources.map {
+                if (it.id == missingSource.id) it.copy(uri = missingReplacement.toString()) else it
             })
             fixture.replace(originalUri, linkedBytes)
             fixture.removeMedia(missingUri)
@@ -2706,24 +2714,24 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithTag(CatalogBackupTags.link(missingSource.id)).assertIsDisplayed()
                     apply.assertIsNotEnabled()
                 }
-                fun chooseOriginal(uri: Uri?) {
-                    val tag = CatalogBackupTags.link(originalSource.id)
+                fun chooseSource(sourceId: UUID, uri: Uri?) {
+                    val tag = CatalogBackupTags.link(sourceId)
                     backupList.performScrollToKey(tag)
                     touch(tag)
                     deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
                 }
                 fun verifyReplacement() {
-                    chooseOriginal(replacement)
+                    chooseSource(originalSource.id, replacement)
                     awaitText("Original photo verified.")
                     awaitText("One replacement verified and ready to apply.")
                     apply.assertIsEnabled()
                 }
 
                 scan()
-                chooseOriginal(null)
+                chooseSource(originalSource.id, null)
                 apply.assertIsNotEnabled()
                 assertUnchanged()
-                chooseOriginal(linkedUri)
+                chooseSource(originalSource.id, linkedUri)
                 awaitText("The selected photo does not match the catalog original.")
                 apply.assertIsNotEnabled()
                 assertUnchanged()
@@ -2761,6 +2769,23 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(expected, fixture.catalog().dehydrate())
                 assertEquals(dirty, fixture.native())
                 assertMedia()
+
+                // A backup from before the repair can still see the old location.
+                touch(CatalogBackupTags.CANCEL)
+                fixture.replace(originalUri, originalBytes)
+                backupList.performScrollToKey(CatalogBackupTags.READ)
+                touch(CatalogBackupTags.READ)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, backup)
+                awaitText("One original photo needs relinking.")
+                val restore = compose.onNodeWithTag(CatalogBackupTags.RESTORE)
+                restore.assertIsNotEnabled()
+                chooseSource(missingSource.id, missingReplacement)
+                awaitText("Original photo verified.")
+                touch(CatalogBackupTags.RESTORE)
+                awaitText("Catalog backup restored.")
+                assertEquals(fullyRestored, fixture.catalog().dehydrate())
+                assertEquals(dirty, fixture.native())
+                assertMedia(originalAtUri = originalBytes)
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
@@ -2780,8 +2805,28 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(Tags.OPEN_EDITS)
                 val copy = awaitNative(fixture) { it.ownerId != original.ownerId && it.uri == replacement && it.document == copyRecipe }
                 assertEquals(original.sourceId, copy.sourceId)
-                assertEquals(expected, fixture.catalog().dehydrate())
-                assertMedia()
+
+                openCatalog()
+                select(missingId)
+                panelAction(Tags.OPEN_EDITS)
+                val recovered = awaitNative(fixture) {
+                    it.ownerId != copy.ownerId && it.uri == missingReplacement && it.document == missingRecipe
+                }
+                assertEquals("regular-catalog:${missingSource.id}", recovered.sourceId)
+                assertEquals(fullyRestored, fixture.catalog().dehydrate())
+                assertMedia(originalAtUri = originalBytes)
+                assertArrayEquals(catalogBytes, fixture.read(backup))
+                val external = fixture.read(recovered.uri)
+                assertArrayEquals(missingBytes, external)
+                val pixels = requireNotNull(BitmapFactory.decodeByteArray(external, 0, external.size))
+                try {
+                    assertEquals(3, pixels.width)
+                    assertEquals(2, pixels.height)
+                    assertEquals(0xff295e93.toInt(), pixels.getPixel(0, 0))
+                    assertEquals(0xff5287bc.toInt(), pixels.getPixel(2, 1))
+                } finally {
+                    pixels.recycle()
+                }
             }
         }
     }
