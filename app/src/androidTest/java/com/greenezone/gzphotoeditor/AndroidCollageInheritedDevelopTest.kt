@@ -361,15 +361,20 @@ class AndroidCollageInheritedDevelopTest {
             assertEquals(previousCompletedTile, CollageTileRecoveryStore.read(storage))
             rule.runOnIdle { assertEquals(initial, document.value) }
 
-            val currentDone = requireNotNull(done.assertIsDisplayed().assertIsEnabled()
-                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-            val back = requireNotNull(rule.onNodeWithContentDescription("Back", substring = false)
-                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
-            rule.runOnIdle {
-                currentDone()
-                back()
+            waitText("Project saved on your phone")
+            rule.mainClock.autoAdvance = false
+            try {
+                val currentDone = requireNotNull(done.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                rule.runOnIdle {
+                    currentDone()
+                    activity.onBackPressedDispatcher.onBackPressed()
+                }
+                rule.mainClock.advanceTimeBy(32L)
+                rule.onNodeWithText("Tile apply canceled. Your edits are still open.").assertExists()
+            } finally {
+                rule.mainClock.autoAdvance = true
             }
-            waitText("Tile apply canceled. Your edits are still open.")
             rule.waitUntil(20_000) {
                 rule.onAllNodes(hasText("Done", substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
             }
