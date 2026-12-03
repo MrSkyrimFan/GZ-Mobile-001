@@ -171,11 +171,13 @@ class AndroidProSubjectOutlineRouteTest {
         val storage = object : ContextWrapper(context) {
             override fun getFilesDir() = folder
         }
-        var uri: Uri? = null
+        val owned = mutableListOf<Uri>()
         var mounted: Work? = null
         try {
-            val photoUri = source().also { uri = it }
+            val photoUri = source().also(owned::add)
             val original = bytes(photoUri)
+            val sentinel = byteArrayOf(19, 41, 83)
+            val output = media("moved-outline-out") { it.write(sentinel) }.also(owned::add)
             val photo = ProImageGeometry.recordImport(
                 ProLayer(photoUri.toString(), name = "Subject photo", layerId = id(1)), size, placementId = id(5))
             val outline = listOf(ProGeometryPoint(.15, .15), ProGeometryPoint(.85, .15),
@@ -187,7 +189,7 @@ class AndroidProSubjectOutlineRouteTest {
                     ProVectorStyle(fillArgb = Color.BLUE)))
             val initial = ProDocument(listOf(photo, guide), background = ProBackground.TRANSPARENT, canvasSize = size)
             val work = Work(initial).also { mounted = it }
-            mount(work, storage)
+            mount(work, storage, destination(output))
 
             rule.selectProLayer("Subject photo")
             rule.openProTool("Subject")
@@ -228,19 +230,58 @@ class AndroidProSubjectOutlineRouteTest {
                 document
             }
             val backedPixels = listOf(0xff368fff.toInt(), Color.GREEN)
-            assertEquals(backedPixels, samples(storage, backed))
+            assertEquals(listOf(backedPixels[0], Color.GREEN, Color.GREEN),
+                samples(storage, backed, listOf(4 to 4, 14 to 32, 32 to 32)))
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == cutout }
             history("Redo")
             rule.waitUntil(15_000) { work.document.value == backed }
+
+            rule.openProTool("Subject")
+            tag("pro-subject-outline-open")
+            tag("pro-subject-outline-guide-${id(2)}")
+            waitText("This outline is already applied.")
+            rule.onNodeWithTag("pro-subject-outline-apply").assertIsNotEnabled()
+            touch("Cancel")
+
+            val beforeMove = rule.runOnIdle { work.session.value }
+            rule.openProTool("Transform")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithTag("pro-canvas").assertIsDisplayed().performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                swipe(center, center + Offset(.19f * edge, 0f), durationMillis = 350)
+            }
+            rule.waitUntil(15_000) {
+                work.document.value.layers.getOrNull(1)?.x?.let { it in 0.66f..0.72f } == true &&
+                    work.session.value.contentRevision > beforeMove.contentRevision
+            }
+            val moved = rule.runOnIdle {
+                val movedDocument = work.document.value
+                val movedPhoto = movedDocument.layers[1]
+                assertEquals(subject.copy(x = movedPhoto.x), movedPhoto)
+                assertEquals(listOf(backed.layers.first(), movedPhoto, backed.layers.last()), movedDocument.layers)
+                assertEquals(beforeMove.contentRevision + 1, work.session.value.contentRevision)
+                assertEquals(beforeMove.sourceRevision, work.session.value.sourceRevision)
+                assertEquals(beforeMove.history.undo.size + 1, work.session.value.history.undo.size)
+                assertEquals(backed, work.session.value.history.undo.last().document)
+                movedDocument
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == backed }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == moved }
 
             val project = "Outline with backdrop"
             option("Save project")
             rule.onNode(hasSetTextAction()).performTextReplacement(project)
             touch("Save")
             waitText("Editable Pro project saved")
-            assertEquals(backed, requireNotNull(ProStore.loadNamed(storage, project)).content.document)
-            assertEquals(backed, ProStore.decode(ProStore.encode(backed)))
+            val saved = requireNotNull(ProStore.loadNamed(storage, project))
+            assertEquals(moved, saved.content.document)
+            assertEquals(moved, ProStore.decode(ProStore.encode(moved)))
 
             rule.runOnIdle {
                 work.document.value = ProDocument()
@@ -249,34 +290,52 @@ class AndroidProSubjectOutlineRouteTest {
             }
             option("Open project…")
             touch(project, scroll = true)
-            rule.waitUntil(15_000) { work.document.value == backed }
-            assertEquals(backedPixels, samples(storage, rule.runOnIdle { work.document.value }))
+            rule.waitUntil(15_000) {
+                work.document.value == moved && work.session.value.saveTarget.savedRef == saved.project
+            }
+            option("Export image…")
+            touch("JPEG · JPG  ▾")
+            touch("PNG · Lossless")
+            touch("Save PNG")
+            rule.waitUntil(15_000) {
+                val delivered = bytes(output)
+                delivered.size > sentinel.size && delivered.takeLast(PNG_END.size) == PNG_END &&
+                    PendingExportJournal(storage.filesDir).read(ExportWorkspace.PRO) == null
+            }
+            val delivered = bytes(output)
+            val png = requireNotNull(BitmapFactory.decodeByteArray(delivered, 0, delivered.size))
+            try {
+                assertEquals(size.width, png.width)
+                assertEquals(size.height, png.height)
+                // The traced left edge starts at x=.15 and moves beyond x=.31.
+                // Pixel 14 crosses from the subject into the stationary blue backdrop.
+                assertEquals(backedPixels[0], png.getPixel(4, 4))
+                assertEquals(backedPixels[0], png.getPixel(14, 32))
+                assertEquals(Color.GREEN, png.getPixel(32, 32))
+            } finally { png.recycle() }
 
             rule.selectProLayer("Tracing guide")
             rule.openProTool("Subject")
             rule.onNodeWithTag("pro-subject-background-open").assertDoesNotExist()
-            assertEquals(backed, rule.runOnIdle { work.document.value })
+            assertEquals(moved, rule.runOnIdle { work.document.value })
             rule.selectProLayer("Subject photo")
             rule.openProTool("Subject")
             tag("pro-subject-background-open")
             tag("pro-subject-background-remove")
             waitText("Background layer removed.")
-            assertEquals(cutout, rule.runOnIdle { work.document.value })
-            assertEquals(listOf(Color.TRANSPARENT, Color.GREEN), samples(storage, cutout))
+            val movedCutout = cutout.copy(layers = moved.layers.drop(1))
+            assertEquals(movedCutout, rule.runOnIdle { work.document.value })
+            assertEquals(listOf(Color.TRANSPARENT, Color.GREEN), samples(storage, movedCutout))
 
             tag("pro-subject-background-close")
-            tag("pro-subject-outline-open")
-            tag("pro-subject-outline-guide-${id(2)}")
-            waitText("This outline is already applied.")
-            rule.onNodeWithTag("pro-subject-outline-apply").assertIsNotEnabled()
-            touch("Cancel")
+            assertEquals(moved, requireNotNull(ProStore.loadNamed(storage, project)).content.document)
             assertArrayEquals(original, bytes(photoUri))
         } finally {
             mounted?.let { work ->
                 rule.runOnIdle { work.mounted.value = false }
                 rule.waitForIdle()
             }
-            uri?.let { resolver.delete(it, null, null) }
+            owned.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
         }
     }
@@ -868,13 +927,15 @@ class AndroidProSubjectOutlineRouteTest {
 
     private fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
-    private fun samples(env: Context, doc: ProDocument): List<Int> {
+    private fun samples(
+        env: Context, doc: ProDocument, points: List<Pair<Int, Int>> = listOf(4 to 4, 32 to 32)
+    ): List<Int> {
         val image = ProRaster.renderBoundSources(env, doc, size.width, size.height, preview = false)
         val png = try {
             ByteArrayOutputStream().also { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }.toByteArray()
         } finally { image.recycle() }
         val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
-        return try { listOf(decoded.getPixel(4, 4), decoded.getPixel(32, 32)) } finally { decoded.recycle() }
+        return try { points.map { (x, y) -> decoded.getPixel(x, y) } } finally { decoded.recycle() }
     }
 
     private fun waitEnabled(value: String, timeoutMillis: Long = 15_000) {
