@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.compose.ui.graphics.toArgb
@@ -957,6 +958,21 @@ class AndroidProPaintedEffectMaskGestureTest {
             openBasePosition()
             rule.runOnIdle { stalePositionApply() }
             assertEquals(beforePosition.document, snapshot(work).document)
+
+            val xField = rule.onNodeWithTag("$position-x")
+            val replaceX = requireNotNull(xField.fetchSemanticsNode().config[SemanticsActions.SetText].action)
+            val applyBeforeInput = requireNotNull(rule.onNodeWithTag("$position-apply").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            rule.runOnIdle {
+                // The old Apply still has a valid parsed pose until the dialog recomposes.
+                assertTrue(replaceX(AnnotatedString("")))
+                applyBeforeInput()
+                assertEquals(beforePosition.document, work.document.value)
+                assertEquals(beforePosition.session.history, work.session.value.history)
+                assertEquals(beforePosition.session.contentRevision, work.session.value.contentRevision)
+            }
+            rule.onNodeWithTag("$position-apply").assertIsNotEnabled()
+            xField.performTextReplacement("62.5")
             rule.onNodeWithTag("$position-apply").assertIsDisplayed().assertIsEnabled().performClick()
             waitText("Filter mask base fixed on the artboard.")
             val fixed = snapshot(work)

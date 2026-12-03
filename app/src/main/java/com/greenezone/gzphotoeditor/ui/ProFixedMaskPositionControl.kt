@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,9 +60,12 @@ internal fun ProFixedMaskPositionDialog(
     val originalY = (pose.y * 100f).toString().removeSuffix(".0")
     var xText by remember(owner, pose) { mutableStateOf(originalX) }
     var yText by remember(owner, pose) { mutableStateOf(originalY) }
+    var inputRevision by remember(owner, pose) { mutableLongStateOf(0L) }
+    val displayedInputRevision = inputRevision
     val x = if (xText == originalX) pose.x else xText.toFloatOrNull()?.div(100f)
     val y = if (yText == originalY) pose.y else yText.toFloatOrNull()?.div(100f)
     val next = if (x != null && y != null) pose.copy(x = x, y = y).takeIf { it.isSerializable() } else null
+    val canApply = enabled && next != null && (allowUnchanged || next != pose)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
@@ -70,7 +74,12 @@ internal fun ProFixedMaskPositionDialog(
                 Text("Set the mask center relative to the artboard. The left and top edges are 0%.")
                 OutlinedTextField(
                     value = xText,
-                    onValueChange = { if (it.length <= 16) xText = it },
+                    onValueChange = {
+                        if (it.length <= 16 && it != xText) {
+                            xText = it
+                            inputRevision++
+                        }
+                    },
                     label = { Text("Horizontal position (%)") },
                     modifier = Modifier.testTag("$tagPrefix-x"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -80,7 +89,12 @@ internal fun ProFixedMaskPositionDialog(
                 )
                 OutlinedTextField(
                     value = yText,
-                    onValueChange = { if (it.length <= 16) yText = it },
+                    onValueChange = {
+                        if (it.length <= 16 && it != yText) {
+                            yText = it
+                            inputRevision++
+                        }
+                    },
                     label = { Text("Vertical position (%)") },
                     modifier = Modifier.testTag("$tagPrefix-y"),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -97,8 +111,12 @@ internal fun ProFixedMaskPositionDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = enabled && next != null && (allowUnchanged || next != pose),
-                onClick = { next?.let { onApply(it.x, it.y) } },
+                enabled = canApply,
+                onClick = {
+                    if (canApply && displayedInputRevision == inputRevision) {
+                        next?.let { onApply(it.x, it.y) }
+                    }
+                },
                 modifier = Modifier.testTag("$tagPrefix-apply")
             ) { Text("Apply position") }
         },
