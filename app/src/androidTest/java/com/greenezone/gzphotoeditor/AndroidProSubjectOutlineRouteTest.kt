@@ -231,7 +231,7 @@ class AndroidProSubjectOutlineRouteTest {
             }
             val backedPixels = listOf(0xff368fff.toInt(), Color.GREEN)
             assertEquals(listOf(backedPixels[0], Color.GREEN, Color.GREEN),
-                samples(storage, backed, listOf(4 to 4, 14 to 32, 32 to 32)))
+                samples(storage, backed, listOf(4 to 4, 24 to 32, 36 to 32)))
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == cutout }
             history("Redo")
@@ -307,11 +307,11 @@ class AndroidProSubjectOutlineRouteTest {
             try {
                 assertEquals(size.width, png.width)
                 assertEquals(size.height, png.height)
-                // The traced left edge starts at x=.15 and moves beyond x=.31.
-                // Pixel 14 crosses from the subject into the stationary blue backdrop.
+                // The neutral vector guide spans 65% of the canvas. Its .15 left edge projects
+                // to x=17.44, then moves at least 10.24 px. Pixel 24 changes from green to blue.
                 assertEquals(backedPixels[0], png.getPixel(4, 4))
-                assertEquals(backedPixels[0], png.getPixel(14, 32))
-                assertEquals(Color.GREEN, png.getPixel(32, 32))
+                assertEquals(backedPixels[0], png.getPixel(24, 32))
+                assertEquals(Color.GREEN, png.getPixel(36, 32))
             } finally { png.recycle() }
 
             rule.selectProLayer("Tracing guide")
@@ -325,7 +325,8 @@ class AndroidProSubjectOutlineRouteTest {
             waitText("Background layer removed.")
             val movedCutout = cutout.copy(layers = moved.layers.drop(1))
             assertEquals(movedCutout, rule.runOnIdle { work.document.value })
-            assertEquals(listOf(Color.TRANSPARENT, Color.GREEN), samples(storage, movedCutout))
+            assertEquals(listOf(Color.TRANSPARENT, Color.GREEN),
+                samples(storage, movedCutout, listOf(24 to 32, 36 to 32)))
 
             tag("pro-subject-background-close")
             assertEquals(moved, requireNotNull(ProStore.loadNamed(storage, project)).content.document)
