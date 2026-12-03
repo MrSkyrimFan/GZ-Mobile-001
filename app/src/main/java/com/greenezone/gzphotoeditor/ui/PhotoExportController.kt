@@ -106,6 +106,7 @@ private const val CANON_400D_CR2_SCHEMA = "canon-400d-cr2-to-srgb-png16-v1"
 private const val CANON_40D_CR2_SCHEMA = "canon-40d-cr2-to-srgb-png16-v1"
 private const val CANON_30D_CR2_SCHEMA = "canon-30d-cr2-to-srgb-png16-v1"
 private const val CANON_1000D_CR2_SCHEMA = "canon-1000d-cr2-to-srgb-png16-v1"
+private const val CANON_20D_CR2_SCHEMA = "canon-20d-cr2-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val OUTPUT_SHARPENING_FIELD = "outputSharpening"
@@ -251,6 +252,7 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.CANON_40D_CR2 -> CANON_40D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.CANON_20D_CR2 -> CANON_20D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -419,6 +421,7 @@ internal data class PhotoExportRequest(
                 CANON_40D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_40D_CR2
                 CANON_30D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_30D_CR2
                 CANON_1000D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_1000D_CR2
+                CANON_20D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_20D_CR2
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -758,6 +761,7 @@ internal class PhotoExportController(
             val protectedCr2Model = when (request.precisionFormat) {
                 RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D"
                 RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D"
+                RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D"
                 else -> null
             }
             var sourceStat: StructStat? = null

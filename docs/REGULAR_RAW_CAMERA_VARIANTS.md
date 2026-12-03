@@ -157,3 +157,29 @@ Choose **Options → Open Canon EOS 1000D CR2…** for the declared full RAW var
 The CC0 Raw PIXLS item 1616 is 10,994,015 bytes with SHA-256 `08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c`. Test preparation verifies that hash. Production carries the Kotlin decoder and camera characterization. The specimen is provisioned as an Android test asset. [Registry and specimen license](https://raw.pixls.us/json/getrepository.php) · [Original 1616](https://raw.pixls.us/getfile.php/1616/nice/Canon%20-%20EOS%201000D%20-%20RAW%20%283%3A2%29.CR2) · [RawSpeed camera data and masked area](https://raw.githubusercontent.com/darktable-org/rawspeed/develop/data/cameras.xml#L1273) · [Unrestricted dcraw record](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/).
 
 The independently decoded 10,351,656-code row-major big-endian sensor lattice has SHA-256 `7cd016f8b9e6fe23b12612170a3c81e555c76dfddfdd36134077cea9964c1f24`. The captured gain values are 2503/1024/1024/1407 and the masked-site medians are 256/255/256/256. Eleven independent RGB16 anchors at +0.5 EV include both sides of the slice seam, corners and chromatic interior positions. The mounted test covers actual picker adoption, same-output-dimensions wrong-model refusal, Cancel, named Activity recreation, protected PNG retry, TIFF delivery and original-byte custody. Android qualification is pending.
+
+## Canon EOS 20D lossless 12-bit CR2
+
+Choose **Options → Open Canon EOS 20D CR2…** to develop this full-resolution RAW. Named work retains the original content URI, SHA-256, byte count and output size. [Canon EOS 20D specifications](https://global.canon/en/c-museum/product/dslr786.html)
+
+| Property | Registered scope |
+| --- | --- |
+| Identity and bounds | Canon Make, exact `Canon EOS 20D` Model, normal orientation, little-endian CR2 v2 with an original no larger than 16 MiB. |
+| Native custody | `CANON_20D_CR2`, native manifest version 18, protected sRGB PNG16 retry recipe `canon-20d-cr2-to-srgb-png16-v1`, and managed Display P3 TIFF16. |
+| Sensor and crop | 3596 × 2360 stored 12-bit RGGB samples with the captured 3504 × 2336 rectangle at (84, 19). Interpolation retains the original CFA phase and sensor neighbors. |
+| Lossless scan | One unsliced 1798 × 2360 SOF3 frame with two unit-sampled components, predictor 1, point transform 0 and exact JPEG EOI. |
+| Footer | MakerNote `0x0083` locates the 160-byte Original Decision Data v2 footer at the end of the tagged RAW strip. The reader checks its four ranges against the strip and the TIFF orientation and metadata-offset fields. The footer reaches EOF and its authentication values are opaque. |
+| Color | 582-word ColorData1, As Shot RGGB at word 25 with matching greens, fixed reference black 126 and white 4095, and the EOS 20D XYZ-to-camera matrix. |
+| Excluded inputs | Other camera models and orientations, sliced or alternate RAW geometries, different ColorData layouts, and other footer layouts. |
+
+Raw PIXLS record 1018 supplies the **7,489,116-byte** camera original under **CC0 1.0**. Its SHA-256 is `db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033`. The fixture provisioning script verifies the size and digest and stages the original only in Android test assets. [Raw PIXLS registry](https://raw.pixls.us/json/getrepository.php) · [Original 1018](https://raw.pixls.us/getfile.php/1018/nice/Canon%20-%20EOS%2020D%20-%20RAW%20%283%3A2%29.CR2) · [EXIF receipt](https://raw.pixls.us/getfile.php/1018/exif/IMG_3893.CR2.exif.txt) · [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+
+An independent Huffman and predictor decode counted all 8,486,560 raw codes. The row-major unsigned big-endian 16-bit sensor lattice has SHA-256 `fdf70777cc5e703d2b6da417d4926da3fe0bafe08d9efb1bb1c48711c14073a3`. The specimen records gains 1774/1144/1144/2487 and masked-site medians 128/128/128/128. The renderer uses the published fixed reference black 126. The nine matrix coefficients come from the unrestricted dcraw 9.28 record and agree with RawSpeed. [RawSpeed camera record](https://github.com/darktable-org/rawspeed/blob/develop/data/cameras.xml#L249-L270) · [dcraw calibration and notice](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/) · [ExifTool footer reference](https://raw.githubusercontent.com/exiftool/exiftool/master/lib/Image/ExifTool/Canon.pm#L11413)
+
+Independent bilinear interpolation, Bradford adaptation and SDR transfer at +0.50 EV produced eleven RGB16 witnesses. The mounted test is prepared to check source admission and refusals, Activity recreation and named reopen, same-source destination refusal, exact PNG retry, both export formats, and original byte custody. Android qualification is pending.
+
+| Cropped x, y | sRGB PNG16 | Display P3 TIFF16 |
+| --- | --- | --- |
+| 0, 0 | 35266, 27257, 21728 | 34016, 27571, 22498 |
+| 1714, 1150 | 16581, 15571, 17232 | 16407, 15606, 17107 |
+| 3503, 2335 | 17589, 12978, 16775 | 16875, 13161, 16548 |

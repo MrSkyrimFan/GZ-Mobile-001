@@ -622,6 +622,8 @@ internal class RegularDngEditor(
 
     fun openCanon1000dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 1000D CR2…", uri)
 
+    fun openCanon20dCr2(uri: Uri?) = openCanonCr2Input("Open Canon EOS 20D CR2…", uri)
+
     private fun openCanonCr2Input(command: String, uri: Uri?) {
         tap("Options")
         waitText(command)
