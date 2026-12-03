@@ -62,6 +62,26 @@ class RegularOpticsTest {
             row.copyOfRange(12, 16), .000001f)
     }
 
+    @Test fun manualVignetteWithLongFocalCalibrationKeepsStraightAlpha() {
+        val profile = RegularLensProfile("1a".repeat(32), 5, 5, 10.0, 10.0, 2.0, 2.0,
+            -.1, 0.0, 0.0, 0.0, 0.0)
+        val edits = RegularLensEdits(edgeLight = .5f, calibrationProfile = profile, useVignetteWithCalibration = true)
+        val sample = floatArrayOf(.8f, .45f, .25f, .375f)
+        val frame = RegularOptics(5, 5, true, edits.calibration(5, 5)) { _, row ->
+            repeat(5) { x -> sample.copyInto(row, x * sample.size) }
+        }
+        val row = FloatArray(20)
+        frame.writeRow(0, row)
+        // Pixel (0, 0) has r²=.08. The farthest image boundary has r²=.125, so the divisor is 1.16.
+        assertArrayEquals(floatArrayOf(.8f / 1.16f, .45f / 1.16f, .25f / 1.16f, .375f),
+            row.copyOfRange(0, 4), .000001f)
+        frame.writeRow(2, row)
+        assertArrayEquals(sample, row.copyOfRange(8, 12), 0f)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularLensCalibration(focalX = 2.0, focalY = 2.0, shading1 = 2.0)
+        }
+    }
+
     @Test fun linearResamplingUsesPremultipliedColorOnlyDuringInterpolation() {
         val frame = RegularOptics(5, 5, true, RegularLensCalibration(radial1 = .125)) { _, row ->
             repeat(5) { x ->
