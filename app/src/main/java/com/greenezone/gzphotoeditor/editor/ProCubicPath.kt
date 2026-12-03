@@ -121,6 +121,12 @@ data class ProCubicBoolean(
     init {
         require(validVectorId(firstContourId) && validVectorId(secondContourId) && firstContourId != secondContourId)
     }
+
+    internal fun matchesContourOrder(ids: List<String>): Boolean {
+        if (ids.size < 2 || firstContourId !in ids) return false
+        return if (kind == ProCubicBooleanKind.DIFFERENCE) ids.firstOrNull { it != firstContourId } == secondContourId
+        else ids[0] == firstContourId && ids[1] == secondContourId
+    }
 }
 
 /** One immutable layer-owned path. Geometry, node identities and style remain separately editable. */
@@ -137,14 +143,9 @@ class ProCubicPath(
         require(referenceSize.edge <= MAX_REFERENCE_EDGE)
         require(contours.size in 1..MAX_CONTOURS && contours.sumOf { it.nodes.size } <= MAX_NODES)
         if (booleanOperation != null) {
-            require(contours.size == 2 && contours.all { it.closed } &&
+            require(contours.size >= 2 && contours.all { it.closed } &&
                 contours.sumOf { it.nodes.size } <= MAX_BOOLEAN_NODES)
-            require(contours.any { it.id == booleanOperation.firstContourId } &&
-                contours.any { it.id == booleanOperation.secondContourId })
-            if (booleanOperation.kind != ProCubicBooleanKind.DIFFERENCE) {
-                require(contours[0].id == booleanOperation.firstContourId &&
-                    contours[1].id == booleanOperation.secondContourId)
-            }
+            require(booleanOperation.matchesContourOrder(contours.map { it.id }))
         }
         val seen = mutableSetOf(id, layerId)
         for (contour in contours) {
@@ -155,6 +156,7 @@ class ProCubicPath(
     val contours: List<ProCubicContour> = immutableVectorList(contours)
     internal val hasBooleanGradient: Boolean get() = booleanOperation != null && style.gradientFill != null
     internal val hasBooleanDash: Boolean get() = booleanOperation != null && style.stroke?.dash != null
+    internal val hasMultiContourBoolean: Boolean get() = booleanOperation != null && contours.size > 2
 
     internal val controlBounds: ProGeometryBounds
     internal val controlLengthPx: Double
@@ -210,7 +212,7 @@ class ProCubicPath(
 
     internal fun withBoolean(kind: ProCubicBooleanKind, keepContourId: String, added: ProCubicContour?): ProCubicPath? {
         val operands = if (added == null) contours else contours + added
-        if (operands.size != 2 || operands[0].id == operands[1].id) return null
+        if (operands.size < 2) return null
         val operation = when (kind) {
             ProCubicBooleanKind.DIFFERENCE -> {
                 if (operands.none { it.id == keepContourId }) return null

@@ -112,9 +112,14 @@ internal object ProCubicPathRaster {
         }
         val result = Path()
         if (!result.op(first, second, operator)) return null
+        for (contour in vector.contours) {
+            if (contour.id == operation.firstContourId || contour.id == operation.secondContourId) continue
+            checkActive()
+            if (!result.op(outline(contour.id), operator)) return null
+        }
         val dash = vector.style.stroke?.dash
         if (dash != null && !result.isEmpty) {
-            // An operation can produce more contours than its two operands. Each restarts the dash pattern.
+            // An operation can produce more contours than its operands. Each restarts the dash pattern.
             val measure = PathMeasure(result, false)
             var contourCount = 0
             do {
