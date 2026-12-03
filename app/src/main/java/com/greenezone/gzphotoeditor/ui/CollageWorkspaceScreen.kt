@@ -177,7 +177,8 @@ private class MountedCollageChild(restored: CollageChildRecoveryStore.Snapshot?)
 }
 
 private data class CollageTileSelection(
-    val entry: CollageTileEntry, val parentRevision: Long, val session: Any
+    val entry: CollageTileEntry, val parentRevision: Long, val session: Any,
+    val addPhotosToken: WorkspaceOperationToken?
 )
 private class MountedCollageTileAction(val target: CollageTileSelection) {
     var mounted = true
@@ -1195,11 +1196,12 @@ internal fun CollageWorkspaceScreenContent(
             toolsVisible && toolsExpanded && !menuExpanded && !toolsMenuOpen && !showHelp && !savedList &&
             saveAttempt == null && conflictNotice == null && pendingDeparture == null && !showExport &&
             !showExportRecovery && deleteWorkRequest == null && replaceConfirmation == null && preparedRelink == null &&
-            childChoice == null && rootChoices.isEmpty() && mediaToken == null && tileSourceChoice == null
+            childChoice == null && rootChoices.isEmpty() && tileSourceChoice == null
 
     fun requestEditingTile(action: MountedCollageTileAction) {
         val target = action.target
-        fun canStart() = action.mounted && canUseSelectedTileActions(target)
+        // Bind fresh Edit to the outstanding picker shown with the selected tile.
+        fun canStart() = action.mounted && target.addPhotosToken === mediaToken && canUseSelectedTileActions(target)
         if (busy() || !canStart() || cancelLayout()) return
         recoveringTileEdit = true
         scope.launch {
@@ -1220,7 +1222,7 @@ internal fun CollageWorkspaceScreenContent(
 
     fun removeSelectedTile(action: MountedCollageTileAction) {
         val target = action.target
-        if (busy() || !action.mounted || !canUseSelectedTileActions(target) || cancelLayout()) return
+        if (busy() || !action.mounted || mediaToken != null || !canUseSelectedTileActions(target) || cancelLayout()) return
         val current = latestDocument
         val next = current.copy(photos = current.photos.filterNot { it.id == target.entry.tile.id })
         commit(next)
@@ -1347,7 +1349,7 @@ internal fun CollageWorkspaceScreenContent(
     CollageAddPhotoPicker(mediaToken) { token, uris ->
         if (mediaToken?.operationId == token.operationId) {
             mediaToken = null
-            addPhotos(uris, token)
+            if (editingTile == null && childChoice == null) addPhotos(uris, token)
         }
     }
     fun ownsRelinkSelection(choice: TileSourceChoice): Boolean =
@@ -2039,7 +2041,9 @@ internal fun CollageWorkspaceScreenContent(
                             onRelink = relinkEntry?.let { entry ->
                                 { requestRelink(entry, displayedRevision, displayedSelection) }
                             },
-                            tileTarget = displayedEntry?.let { CollageTileSelection(it, displayedRevision, displayedSelection) },
+                            tileTarget = displayedEntry?.let {
+                                CollageTileSelection(it, displayedRevision, displayedSelection, mediaToken)
+                            },
                             onEdit = ::requestEditingTile,
                             onLeft = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
