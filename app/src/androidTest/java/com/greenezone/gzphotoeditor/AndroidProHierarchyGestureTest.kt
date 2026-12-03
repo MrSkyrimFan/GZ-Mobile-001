@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -924,10 +925,21 @@ class AndroidProHierarchyGestureTest {
             waitText("Position mask base")
             val left = rule.onNodeWithTag("pro-group-mask-base-left")
             val applyPosition = rule.onNodeWithTag("pro-group-mask-base-apply")
-            left.performTextReplacement("33")
-            applyPosition.assertIsNotEnabled()
-            assertEquals(beforeMove.document, snapshot(work).document)
             left.performTextReplacement("16")
+            val oldApply = requireNotNull(applyPosition.assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val setLeft = requireNotNull(left.fetchSemanticsNode().config[SemanticsActions.SetText].action)
+            rule.runOnIdle {
+                assertTrue(setLeft(AnnotatedString("33")))
+                oldApply()
+            }
+            applyPosition.assertIsNotEnabled()
+            val afterInvalid = snapshot(work)
+            assertEquals(beforeMove.document, afterInvalid.document)
+            assertEquals(beforeMove.session.history, afterInvalid.session.history)
+            assertEquals(beforeMove.session.contentRevision, afterInvalid.session.contentRevision)
+            left.performTextReplacement("16")
+            rule.runOnIdle { oldApply() }
             applyPosition.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             rule.waitUntil(15_000) { currentMask()?.pixelBase?.left == 16 }
             val moved = snapshot(work)

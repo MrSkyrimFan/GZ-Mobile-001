@@ -311,15 +311,22 @@ internal fun ProGroupMaskPanel(
     }
 }
 
+private class GroupMaskPositionInput(val left: String, val top: String)
+
 @Composable
 private fun GroupMaskPositionDialog(mask: ProGroupMask, onDismiss: () -> Unit, onApply: (Int, Int) -> Unit) {
     val base = requireNotNull(mask.pixelBase)
     val maximumLeft = mask.artboard.width - base.plane.size.width
     val maximumTop = mask.artboard.height - base.plane.size.height
-    var left by remember { mutableStateOf(base.left.toString()) }
-    var top by remember { mutableStateOf(base.top.toString()) }
-    val x = left.toIntOrNull()
-    val y = top.toIntOrNull()
+    var input by remember { mutableStateOf(GroupMaskPositionInput(base.left.toString(), base.top.toString())) }
+    fun updateInput(left: String = input.left, top: String = input.top) {
+        val nextLeft = left.take(6)
+        val nextTop = top.take(6)
+        if (input.left != nextLeft || input.top != nextTop) input = GroupMaskPositionInput(nextLeft, nextTop)
+    }
+    val displayed = input
+    val x = displayed.left.toIntOrNull()
+    val y = displayed.top.toIntOrNull()
     val canApply = x != null && y != null && x in 0..maximumLeft && y in 0..maximumTop &&
         (x != base.left || y != base.top)
     val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
@@ -328,18 +335,20 @@ private fun GroupMaskPositionDialog(mask: ProGroupMask, onDismiss: () -> Unit, o
         title = { Text("Position mask base") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(left, { left = it.take(6) }, label = { Text("Left (px)") },
+                OutlinedTextField(displayed.left, { updateInput(left = it) }, label = { Text("Left (px)") },
                     supportingText = { Text("0–$maximumLeft") }, singleLine = true, keyboardOptions = keyboard,
                     modifier = Modifier.fillMaxWidth().testTag("pro-group-mask-base-left"))
-                OutlinedTextField(top, { top = it.take(6) }, label = { Text("Top (px)") },
+                OutlinedTextField(displayed.top, { updateInput(top = it) }, label = { Text("Top (px)") },
                     supportingText = { Text("0–$maximumTop") }, singleLine = true, keyboardOptions = keyboard,
                     modifier = Modifier.fillMaxWidth().testTag("pro-group-mask-base-top"))
             }
         },
         confirmButton = {
-            TextButton(enabled = canApply, onClick = {
-                if (canApply) onApply(requireNotNull(x), requireNotNull(y))
-            }, modifier = maskAction("base-apply")) { Text("Apply position") }
+            key(displayed) {
+                TextButton(enabled = canApply, onClick = {
+                    if (input === displayed && canApply) onApply(requireNotNull(x), requireNotNull(y))
+                }, modifier = maskAction("base-apply")) { Text("Apply position") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
