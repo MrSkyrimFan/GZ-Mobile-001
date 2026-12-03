@@ -101,6 +101,7 @@ import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
@@ -178,6 +179,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -456,7 +458,7 @@ private data class PhotoDeparture(
     val discard: Boolean = false
 )
 
-
+private class CollageTileExit(val workspace: WorkspaceMode?)
 
 /**
  * Image-first editor. The image covers the entire canvas behind lightweight chrome.
@@ -615,7 +617,8 @@ fun PhotoEditorScreen(
     var switchError by remember { mutableStateOf<String?>(null) }
     var switchBusy by remember { mutableStateOf(false) }
     var switchCommitting by remember { mutableStateOf(false) }
-    var showTileExit by remember { mutableStateOf(false) }
+    var tileExit by remember { mutableStateOf<CollageTileExit?>(null) }
+    var tileApplyCheck by remember { mutableStateOf<Job?>(null) }
     var closeAfterProjectSave by remember { mutableStateOf(false) }
 
     var photoOwnerId by remember { mutableStateOf(UUID.randomUUID().toString()) }
@@ -651,7 +654,6 @@ fun PhotoEditorScreen(
     var photoRetryAllowed by remember { mutableStateOf(true) }
     var photoSaveAs by remember { mutableStateOf(false) }
     var photoCollision by remember { mutableStateOf<NamedProjectRef?>(null) }
-    var tileWorkspace by remember { mutableStateOf<WorkspaceMode?>(null) }
     var gestureEpoch by remember { mutableStateOf(0L) }
     var stickerSelectionGeneration by remember { mutableStateOf(0L) }
     var paragraphToolGeneration by remember { mutableStateOf(0L) }
@@ -674,7 +676,7 @@ fun PhotoEditorScreen(
         val settledCloseRevision = remember(photoExport) {
             {
                 if (!busy && !photoExport.inProgress.value && !painting && !liveGesture &&
-                    gestureStart == null && pendingDeparture == null && !showTileExit &&
+                    gestureStart == null && pendingDeparture == null && tileExit == null &&
                     !showTextDialog && !showSaveProject && !showSaveLook
                 ) CollageChildRevision(photoOwnerId, contentRevision) else null
             }
@@ -956,13 +958,58 @@ fun PhotoEditorScreen(
         workspaceNavigation.commitBack()?.let { workspaceNavigation = it }
     }
 
-    fun finishCollageTile() {
-        val originalTile = initialCollagePhoto ?: return
-        if (busy || exporting || cancelDraft()) return
-        val image = sourceUri?.toString() ?: originalTile.uri
-        showTileExit = false
-        onDoneCollagePhoto?.invoke(originalTile.copy(uri = image, edits = document,
-            sourceIdentity = if (sourceUri == null) originalTile.sourceIdentity else collageSourceIdentity))
+    fun finishCollageTile(exit: CollageTileExit? = null) {
+        val entry = initialCollagePhoto ?: return
+        if (!scope.isActive || busy || exporting || tileExit !== exit || pendingDeparture != null || cancelDraft()) return
+        val uri = sourceUri
+        val source = collageSourceIdentity
+        val edited = entry.copy(uri = uri?.toString() ?: entry.uri,
+            edits = document, sourceIdentity = if (uri == null) entry.sourceIdentity else source)
+        val mode = exit?.workspace
+        fun apply() {
+            if (mode == null) onDoneCollagePhoto?.invoke(edited)
+            else onRequestCollageWorkspace?.invoke(mode, edited)
+        }
+
+        tileExit = null
+        if (edited == entry || uri == null || source == null) {
+            apply()
+            return
+        }
+
+        val owner = photoOwnerId
+        val revision = contentRevision
+        val epoch = gestureEpoch
+        val previousNotice = notice
+        val checkingNotice = "Checking the tile source…"
+        notice = checkingNotice
+        busy = true
+        tileApplyCheck = scope.launch {
+            val job = currentCoroutineContext()
+            val failure = try {
+                runInterruptible(Dispatchers.IO) {
+                    ProMaskSource.snapshot(context, uri, source) { job.ensureActive() }.close()
+                }
+                job.ensureActive()
+                null
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: ProMaskSource.Changed) {
+                "The tile source changed. Your edits are still open."
+            } catch (_: OutOfMemoryError) {
+                "Not enough memory to verify the tile source. Your edits are still open."
+            } catch (_: Exception) {
+                "Could not verify the tile source. Your edits are still open."
+            } finally {
+                tileApplyCheck = null
+                busy = false
+                if (notice == checkingNotice) notice = previousNotice
+            }
+            if (photoOwnerId != owner || contentRevision != revision || gestureEpoch != epoch ||
+                sourceUri != uri || collageSourceIdentity != source || document !== edited.edits ||
+                exporting || painting || liveGesture || gestureStart != null ||
+                pendingDeparture != null || tileExit != null) return@launch
+            if (failure == null) apply() else notice = failure
+        }
     }
 
     fun isPhotoDirty(): Boolean {
@@ -1028,7 +1075,7 @@ fun PhotoEditorScreen(
         photoExport.closeDialog()
         showTextDialog = false
         showRegularExit = false
-        showTileExit = false
+        tileExit = null
         showPhotoDelete = false
         photoPickerToken = null
         stickerPickerToken = null
@@ -1051,6 +1098,11 @@ fun PhotoEditorScreen(
     }
 
     fun requestTileBack() {
+        tileApplyCheck?.let {
+            it.cancel()
+            notice = "Tile apply canceled. Your edits are still open."
+            return
+        }
         if (busy || exporting) {
             notice = if (exporting) "Finish or cancel the export before leaving this tile."
                 else "Wait for the current photo operation to finish."
@@ -1059,8 +1111,7 @@ fun PhotoEditorScreen(
         } else if (!chromeVisible) {
             chromeVisible = true
         } else if (isPhotoDirty()) {
-            tileWorkspace = null
-            showTileExit = true
+            tileExit = CollageTileExit(null)
         } else {
             onCancelCollagePhoto?.invoke()
         }
@@ -1083,7 +1134,7 @@ fun PhotoEditorScreen(
             photoToolsExpanded && chromeVisible && workspaceNavigation.current == WorkspaceMode.PHOTO &&
             !exporting && !optionsExpanded && pendingDeparture == null && switchRequest == null &&
             !showCatalog && !showProjects && !showSaveProject && !showSaveLook && !showTextDialog &&
-            !showTileExit && !showRegularExit && !showPhotoHelp && !showPhotoReset && !showPhotoDelete &&
+            tileExit == null && !showRegularExit && !showPhotoHelp && !showPhotoReset && !showPhotoDelete &&
             !photoExport.dialogVisible && !photoExport.recoveryVisible
 
         if (busy || !ownsResult() || cancelDraft()) return
@@ -3006,8 +3057,7 @@ fun PhotoEditorScreen(
         if (onDoneCollagePhoto != null) {
             if (onRequestCollageWorkspace == null || cancelDraft()) return@changeWorkspace
             if (isPhotoDirty()) {
-                tileWorkspace = mode
-                showTileExit = true
+                tileExit = CollageTileExit(mode)
             } else onRequestCollageWorkspace(mode, null)
             return@changeWorkspace
         }
@@ -4079,7 +4129,7 @@ fun PhotoEditorScreen(
                                 if (photoOwnerId != stickerOwner.ownerId || contentRevision != stickerOwner.contentRevision ||
                                     gestureEpoch != stickerEpoch || stickerSelectionGeneration != stickerSelection ||
                                     document !== stickerDocument || compare || zoom > 1.001f || showCatalog ||
-                                    stickerPickerToken != null || showTileExit || showSaveLook || showSaveProject ||
+                                    stickerPickerToken != null || tileExit != null || showSaveLook || showSaveProject ||
                                     showProjects || photoRetryIntent != null || photoCollision != null) {
                                     return@transform false
                                 }
@@ -4415,7 +4465,7 @@ fun PhotoEditorScreen(
                                     val lens = document.precisionLens
                                     ownsVisibleProofHost() && currentLensCalibrationTarget() == target &&
                                         !showSaveProject && !showProjects && !showPhotoHelp && !showPhotoReset &&
-                                        !showPhotoDelete && !showTileExit && !showRegularExit && photoCollision == null &&
+                                        !showPhotoDelete && tileExit == null && !showRegularExit && photoCollision == null &&
                                         photoRetryIntent == null && dngPreviewToken == null && tiffExportToken == null &&
                                         photoPackageChoice == null && photoPackageTransfer == null &&
                                         lens.calibrationProfile != null && lens.useVignetteWithCalibration != useVignette &&
@@ -4516,7 +4566,7 @@ fun PhotoEditorScreen(
                                 busy || exporting || gestureStart != null || liveGesture || painting ||
                                 pendingDeparture != null || switchRequest != null || optionsExpanded ||
                                 showTextDialog || showSaveProject || showSaveLook || showProjects ||
-                                showTileExit || showRegularExit || showCatalog || showPhotoReset ||
+                                tileExit != null || showRegularExit || showCatalog || showPhotoReset ||
                                 showPhotoDelete || showPhotoHelp || photoCollision != null || photoRetryIntent != null ||
                                 photoExport.dialogVisible || photoExport.recoveryVisible) return@align
                             val captions = document.creative.text
@@ -4545,7 +4595,7 @@ fun PhotoEditorScreen(
                                         !photoToolsExpanded || !chromeVisible ||
                                         workspaceNavigation.current != WorkspaceMode.PHOTO || busy || exporting ||
                                         gestureStart != null || pendingDeparture != null || switchRequest != null ||
-                                        optionsExpanded || stickerPickerToken != null || showCatalog || showTileExit ||
+                                        optionsExpanded || stickerPickerToken != null || showCatalog || tileExit != null ||
                                         showSaveLook || showSaveProject || showProjects || photoRetryIntent != null ||
                                         photoCollision != null || photoExport.dialogVisible || photoExport.recoveryVisible)
                                 ) return@commitAndSelect
@@ -4570,7 +4620,7 @@ fun PhotoEditorScreen(
                         TextButton(onClick = { if (!busy && !exporting) {
                             cancelDraft(); onCancelCollagePhoto?.invoke()
                         } }, enabled = !busy && !exporting) { Text("Cancel", color = EditorWhite) }
-                        TextButton(onClick = ::finishCollageTile, enabled = !busy && !exporting) {
+                        TextButton(onClick = { finishCollageTile() }, enabled = !busy && !exporting) {
                             Text("Done", color = EditorMint)
                         }
                     }
@@ -5048,33 +5098,27 @@ fun PhotoEditorScreen(
                 },
                 onCancel = ::cancelDeparture
             )
-            if (showTileExit) WorkspaceDepartureDialog(
-                title = "Apply tile changes?",
-                message = if (tileWorkspace == null) "Apply the changes to this tile or discard them and return to the collage."
-                    else "Resolve this tile first. The collage will remain open until its own departure is resolved.",
-                saveLabel = "Apply to tile",
-                discardLabel = "Discard tile changes",
-                onSave = {
-                    val mode = tileWorkspace
-                    if (mode == null) finishCollageTile()
-                    else {
-                        val entry = initialCollagePhoto
-                        if (entry != null) {
-                            showTileExit = false
-                            onRequestCollageWorkspace?.invoke(mode,
-                                entry.copy(uri = sourceUri?.toString() ?: entry.uri, edits = document,
-                                    sourceIdentity = if (sourceUri == null) entry.sourceIdentity else collageSourceIdentity))
-                        }
-                    }
-                },
-                onDiscard = {
-                    showTileExit = false
-                    val mode = tileWorkspace
-                    if (mode == null) onCancelCollagePhoto?.invoke()
-                    else onRequestCollageWorkspace?.invoke(mode, null)
-                },
-                onCancel = { showTileExit = false; tileWorkspace = null }
-            )
+            tileExit?.let { exit ->
+                key(exit) {
+                    WorkspaceDepartureDialog(
+                        title = "Apply tile changes?",
+                        message = if (exit.workspace == null) "Apply the changes to this tile or discard them and return to the collage."
+                            else "Resolve this tile first. The collage will remain open until its own departure is resolved.",
+                        saveLabel = "Apply to tile",
+                        discardLabel = "Discard tile changes",
+                        onSave = { finishCollageTile(exit) },
+                        onDiscard = {
+                            if (tileExit === exit && !busy && !exporting) {
+                                tileExit = null
+                                val mode = exit.workspace
+                                if (mode == null) onCancelCollagePhoto?.invoke()
+                                else onRequestCollageWorkspace?.invoke(mode, null)
+                            }
+                        },
+                        onCancel = { if (tileExit === exit) tileExit = null }
+                    )
+                }
+            }
         }
     )
 }
