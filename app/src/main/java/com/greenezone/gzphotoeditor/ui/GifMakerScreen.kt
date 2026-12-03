@@ -687,18 +687,31 @@ private fun GifMakerRouteContent(
             it.document === document && custody.current === it.document
     }
 
+    fun previousRecoveryPhotoIndex(current: GifDocument): Int? {
+        val previous = acknowledgedPhotoView?.takeIf { it.owner.ownerId == custody.identity.ownerId } ?: return null
+        val photo = previous.document.photoTrack?.frames?.getOrNull(previous.index) ?: return null
+        val identity = photo.sourceIdentity ?: return null
+        return current.photoTrack?.frames?.indexOfFirst {
+            it.id == photo.id && it.uri == photo.uri && it.sourceIdentity == identity
+        }?.takeIf { it >= 0 }
+    }
+
     fun capturePhotoSession(
         route: GifWorkspaceRoute = GifWorkspaceRoute.PHOTOS,
         forRecovery: Boolean = false
     ): GifWorkspaceSession {
-        // While another photo decodes, recovery keeps the last displayed photo and optional caption tick.
         val view = settledPhotoView()?.takeIf {
             route == GifWorkspaceRoute.PHOTOS && (forRecovery || it.index == index)
         }
+        // Keep edits independently of the render. Carry an older photo only when the exact frame
+        // still exists in this owner, and retain a caption tick only for the exact rendered revision.
+        val previousIndex = if (forRecovery && route == GifWorkspaceRoute.PHOTOS && view == null) {
+            previousRecoveryPhotoIndex(custody.current)
+        } else null
         return custody.retain(session.copy(
             route = route,
             photoTool = tool,
-            photoIndex = view?.index ?: index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
+            photoIndex = view?.index ?: previousIndex ?: index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
             videoCaptionTick = null,
             photoCaptionTick = view?.tick,
             history = history,
@@ -714,7 +727,7 @@ private fun GifMakerRouteContent(
     val verifiedPreviewRequested = document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null
     val rootCheckpoint = if (enabled && timingStart == null && !playing && custody.revision > 0 &&
         custody.current.video == null && custody.current.photoTrack != null &&
-        GifMath.validForRecovery(custody.current) && (!verifiedPreviewRequested || settledPhotoView() != null)) {
+        GifMath.validForRecovery(custody.current)) {
         GifRootRecoveryStore.Capture(custody.current, capturePhotoSession(forRecovery = true), custody.revision)
     } else null
     SideEffect { rootRecovery.offer(rootCheckpoint) }

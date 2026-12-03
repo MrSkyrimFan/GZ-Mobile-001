@@ -93,7 +93,7 @@ class AndroidGifProjectRecoveryTest {
                 override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
                     if (mode == "r" && uri == heldPhoto.get()) {
                         heldReadStarted.countDown()
-                        check(releaseHeldRead.await(30, TimeUnit.SECONDS)) { "The held GIF photo was not released." }
+                        check(releaseHeldRead.await(120, TimeUnit.SECONDS)) { "The held GIF photo was not released." }
                     }
                     return resolver.openAssetFileDescriptor(uri, mode)
                 }
@@ -247,6 +247,7 @@ class AndroidGifProjectRecoveryTest {
                             it.photoTool == GifTool.FRAMES && it.photoIndex == 1 && it.photoChromeVisible
                         } ?: false
                     }
+                    val heldEditRevision = requireNotNull(recovery.read(storage).draft).capture.revision + 1
                     heldPhoto.set(sourceUri("red.png"))
                     try {
                         tapVisible("Photo 1")
@@ -260,9 +261,24 @@ class AndroidGifProjectRecoveryTest {
                         rule.waitUntil(24_000) {
                             recovery.read(storage).draft?.capture?.session?.photoTool == GifTool.TIMING
                         }
-                        val stillBlue = requireNotNull(recovery.read(storage).draft).capture.session
-                        assertEquals(1, stillBlue.photoIndex)
-                        assertNull(stillBlue.photoCaptionTick)
+                        val beforeEdit = requireNotNull(recovery.read(storage).draft).capture
+                        assertEquals(1, beforeEdit.session.photoIndex)
+                        assertNull(beforeEdit.session.photoCaptionTick)
+                        assertEquals(1, JSONObject(checkpointFile.readText()).getInt("version"))
+                        waitPreviewCenter(Color.BLUE)
+
+                        tapVisible("Ping-pong")
+                        rule.waitUntil(24_000) {
+                            val capture = recovery.read(storage).draft?.capture
+                            capture != null && capture.revision == heldEditRevision &&
+                                capture.document.photoDirection == GifPhotoDirection.PING_PONG
+                        }
+                        val heldEdit = requireNotNull(recovery.read(storage).draft).capture
+                        assertEquals(beforeEdit.session.identity, heldEdit.session.identity)
+                        assertEquals(beforeEdit.document.photoTrack, heldEdit.document.photoTrack)
+                        assertEquals(beforeEdit.document, heldEdit.session.history.undo.last().document)
+                        assertEquals(1, heldEdit.session.photoIndex)
+                        assertNull(heldEdit.session.photoCaptionTick)
                         assertEquals(1, JSONObject(checkpointFile.readText()).getInt("version"))
                         waitPreviewCenter(Color.BLUE)
                     } finally {
@@ -270,7 +286,19 @@ class AndroidGifProjectRecoveryTest {
                         releaseHeldRead.countDown()
                     }
                     waitPreviewCenter(Color.RED)
-                    rule.waitUntil(24_000) { recovery.read(storage).draft?.capture?.session?.photoIndex == 0 }
+                    rule.waitUntil(24_000) {
+                        recovery.read(storage).draft?.capture?.let {
+                            it.revision == heldEditRevision && it.document.photoDirection == GifPhotoDirection.PING_PONG &&
+                                it.session.photoIndex == 0
+                        } ?: false
+                    }
+                    rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                    rule.waitUntil(24_000) {
+                        recovery.read(storage).draft?.capture?.let {
+                            it.document.photoDirection == GifPhotoDirection.REVERSE &&
+                                it.session.history.redo.singleOrNull()?.document?.photoDirection == GifPhotoDirection.PING_PONG
+                        } ?: false
+                    }
                     tapVisible("Photos")
                     tapVisible("Photo 2")
                     waitPreviewCenter(Color.BLUE)
