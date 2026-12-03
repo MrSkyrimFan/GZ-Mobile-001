@@ -214,10 +214,12 @@ class AndroidRegularStickerRouteTest {
                     compose.onNode(row).performScrollToIndex(index)
                     return compose.onNode(hasText(label, substring = false) and hasAnyAncestor(row))
                 }
-                val selectMiddle = selectStickerAction(2)
-                val sendBack = orderControl(8, "Send sticker to back")
-                val staleSendBack = requireNotNull(sendBack.assertIsDisplayed().assertIsEnabled()
+                fun retainSendBack(): () -> Boolean = requireNotNull(orderControl(8, "Send sticker to back")
+                    .assertIsDisplayed().assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+                val selectMiddle = selectStickerAction(2)
+                val staleSendBack = retainSendBack()
                 compose.runOnIdle {
                     assertTrue(selectMiddle())
                     assertTrue(staleSendBack())
@@ -227,6 +229,33 @@ class AndroidRegularStickerRouteTest {
 
                 layerList.performScrollToIndex(3)
                 tap("Sticker 3")
+                val dockActions = compose.onNodeWithTag("regular-sticker-layer-actions")
+                val beforeCollapse = retainSendBack()
+                compose.onNodeWithContentDescription("Collapse tools", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                dockActions.assertDoesNotExist()
+                compose.onNodeWithContentDescription("Expand tools", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                dockActions.assertIsDisplayed()
+                compose.runOnIdle { assertTrue(beforeCollapse()) }
+                layerList.performScrollToIndex(3)
+                compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
+                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+
+                val beforeHide = retainSendBack()
+                val photoCanvas = compose.onNodeWithContentDescription(
+                    "Photo editing canvas. Tap to hide or show tools.", substring = false
+                )
+                photoCanvas.assertIsDisplayed().performClick()
+                dockActions.assertDoesNotExist()
+                photoCanvas.assertIsDisplayed().performClick()
+                dockActions.assertIsDisplayed()
+                compose.runOnIdle { assertTrue(beforeHide()) }
+                layerList.performScrollToIndex(3)
+                compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
+                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+
+                val sendBack = orderControl(8, "Send sticker to back")
                 sendBack.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 val back = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document.creative.stickers == backStack }
                 assertEquals(three.history.undo + three.document, back.history.undo)

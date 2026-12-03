@@ -4373,6 +4373,11 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
+                if (selectedTab == EditTab.STICKERS) {
+                    DisposableEffect(Unit) {
+                        onDispose { stickerSelectionGeneration += 1 }
+                    }
+                }
                 val dockOwner = photoOwnerId
                 val dockRevision = contentRevision
                 val dockDocument = document
