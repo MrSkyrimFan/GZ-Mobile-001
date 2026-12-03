@@ -675,6 +675,8 @@ private fun FocusExposureRevisionDialog(
         onAdopt, onDismiss)
 }
 
+private class FocusAlignmentDraft(val offset: RegularHdrAlignment.Offset)
+
 @Composable
 private fun FocusAlignmentRevisionDialog(
     source: RegularFocusSource, index: Int, onAdopt: (PreparedFocusStack) -> Boolean, onDismiss: () -> Unit
@@ -682,7 +684,7 @@ private fun FocusAlignmentRevisionDialog(
     val input = source.recipe.inputs[index]
     val photoName = "Focus photo ${index + 1} · ${input.identity.sha256.take(8)}"
     val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf(input.offset) }
+    var draft by remember { mutableStateOf(FocusAlignmentDraft(input.offset)) }
     var requested by remember { mutableStateOf<RegularHdrAlignment.Offset?>(null) }
     val offset = requested
     if (offset != null) {
@@ -693,25 +695,29 @@ private fun FocusAlignmentRevisionDialog(
     }
 
     val displayed = draft
-    val changed = displayed != input.offset
-    val canPreview = changed && RegularFocusDevelop.canReviseAlignment(source.recipe, input.identity.sha256, displayed)
+    val proposed = displayed.offset
+    val changed = proposed != input.offset
+    val canPreview = changed && RegularFocusDevelop.canReviseAlignment(source.recipe, input.identity.sha256, proposed)
+    fun isCurrentDraft() = scope.isActive && requested == null && draft === displayed
     fun update(offset: RegularHdrAlignment.Offset) {
-        if (scope.isActive && requested == null && draft == displayed) draft = offset
+        if (isCurrentDraft()) draft = FocusAlignmentDraft(offset)
     }
 
     RegularCompositeInspectionDialog("Revise focus alignment", "regular-focus-alignment",
         { if (requested == null) onDismiss() }) {
         Text(photoName)
         Text("Offsets change where the selected photo is sampled. The reference and saved crop stay fixed.")
-        FocusAlignmentAxis("x", displayed.dx) { update(displayed.copy(dx = it)) }
-        FocusAlignmentAxis("y", displayed.dy) { update(displayed.copy(dy = it)) }
-        if (changed && !canPreview) {
-            Text("This alignment would leave part of the saved crop uncovered.")
-        }
-        Button(onClick = {
-            if (scope.isActive && requested == null && draft == displayed && canPreview) requested = displayed
-        }, enabled = canPreview, modifier = Modifier.testTag("regular-focus-alignment-preview")) {
-            Text("Preview revised alignment")
+        key(displayed) {
+            FocusAlignmentAxis("x", proposed.dx) { update(proposed.copy(dx = it)) }
+            FocusAlignmentAxis("y", proposed.dy) { update(proposed.copy(dy = it)) }
+            if (changed && !canPreview) {
+                Text("This alignment would leave part of the saved crop uncovered.")
+            }
+            Button(onClick = {
+                if (isCurrentDraft() && canPreview) requested = proposed
+            }, enabled = canPreview, modifier = Modifier.testTag("regular-focus-alignment-preview")) {
+                Text("Preview revised alignment")
+            }
         }
     }
 }
