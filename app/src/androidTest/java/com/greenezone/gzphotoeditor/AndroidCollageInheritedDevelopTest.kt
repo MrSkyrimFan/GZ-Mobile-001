@@ -173,6 +173,8 @@ class AndroidCollageInheritedDevelopTest {
             rule.runOnIdle { assertEquals(initial, document.value) }
 
             rule.onNodeWithContentDescription("Back", substring = false).performClick()
+            val staleApply = requireNotNull(tileExitButton("Apply to tile").fetchSemanticsNode()
+                .config[SemanticsActions.OnClick].action)
             tileExitAction("Cancel")
             rule.onNodeWithContentDescription("Adjust Red • Mid", substring = false).assertIsDisplayed()
 
@@ -212,7 +214,12 @@ class AndroidCollageInheritedDevelopTest {
 
             editSecondTile()
             selectCurve("Blue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.3f)) }
+            val liveBlue = childCheckpoint(storage, tileEdit)
+            assertNotEquals(editingCheckpoint.draft?.child?.editorOwner, liveBlue.draft?.child?.editorOwner)
             rule.onNodeWithContentDescription("Back", substring = false).performClick()
+            tileExitButton("Apply to tile")
+            rule.runOnIdle { staleApply() }
+            assertEquals("A canceled child must not retire the new draft", liveBlue, CollageChildRecoveryStore.read(storage))
             tileExitAction("Apply to tile")
             rule.waitUntil(30_000) { document.value == applied }
             awaitParent("Apply to tile")
@@ -351,13 +358,18 @@ class AndroidCollageInheritedDevelopTest {
         assertEquals(latest, store.read(isolated))
     }
 
-    private fun tileExitAction(label: String) {
-        val prompt = "Apply tile changes?"
-        val title = rule.onNodeWithText(prompt, substring = false)
+    private fun tileExitButton(label: String): SemanticsNodeInteraction {
+        val title = rule.onNodeWithText("Apply tile changes?", substring = false)
         rule.waitUntil(20_000) { title.isDisplayed() }
-        rule.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()) and hasClickAction())
-            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-        rule.waitUntil(20_000) { rule.onAllNodesWithText(prompt, substring = false).fetchSemanticsNodes().isEmpty() }
+        return rule.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()) and hasClickAction())
+            .assertIsDisplayed().assertIsEnabled()
+    }
+
+    private fun tileExitAction(label: String) {
+        tileExitButton(label).performTouchInput { click(center) }
+        rule.waitUntil(20_000) {
+            rule.onAllNodesWithText("Apply tile changes?", substring = false).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     private fun cancelMountedTile(operation: String) {

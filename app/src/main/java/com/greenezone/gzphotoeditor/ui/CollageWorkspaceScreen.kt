@@ -550,7 +550,7 @@ internal fun CollageWorkspaceScreenContent(
         departure.token.ownerId == documentId &&
             departure.token.contentRevision == contentRevision &&
             departure.original == latestDocument &&
-            (departure.child == null || departure.child == editingTile)
+            (departure.child == null || departure.child === editingTile)
 
     fun clearDeparture() {
         (pendingDeparture?.destination as? CollageDestination.Linked)?.embedded?.close()
@@ -885,12 +885,12 @@ internal fun CollageWorkspaceScreenContent(
 
     fun validDelete(request: CollageDeleteRequest): Boolean =
         request.token.ownerId == documentId && request.token.contentRevision == contentRevision &&
-            request.document == latestDocument && request.child == editingTile &&
+            request.document == latestDocument && request.child === editingTile &&
             (request.child == null || resolveTile(request.child, null) != null)
 
     fun requestDeleteWork(child: CollageTileEntry? = null) {
         if (busy() || pendingDeparture != null || saveAttempt != null || deleteWorkRequest != null ||
-            !hasCurrentWork() || child != editingTile || cancelLayout()) return
+            !hasCurrentWork() || child !== editingTile || cancelLayout()) return
         val request = CollageDeleteRequest(WorkspaceOperationToken(documentId, contentRevision),
             latestDocument, child)
         if (!validDelete(request)) return
@@ -1488,7 +1488,8 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     fun applyCompletedTile(entry: CollageTileEntry, edited: CollagePhoto?) {
-        if (editingTile != entry || busy() || pendingDeparture != null) return
+        // An unchanged tile can be opened again by a different child editor.
+        if (editingTile !== entry || busy() || pendingDeparture != null) return
         val next = resolveTile(entry, edited)
         if (next == null) {
             conflictNotice = "This tile changed elsewhere. Your unapplied photo edits remain open; no other tile was changed."
@@ -1532,7 +1533,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 publishingTileEdit = false
                 if (!busy() && token.ownerId == documentId && token.contentRevision == contentRevision &&
-                    editingTile == entry && resolveTile(entry, edited) == next) {
+                    editingTile === entry && resolveTile(entry, edited) == next) {
                     install()
                     installed = true
                 }
@@ -1560,14 +1561,14 @@ internal fun CollageWorkspaceScreenContent(
             restoredCollageChild = restoredChild?.draft?.child,
             registerCollageChildCloseState = mountedChild?.registerCloseState,
             onCollageChildCheckpoint = {
-                if (editingTile == entry) {
+                if (editingTile === entry) {
                     childWork = it
                     if (it != null) observedChild = CollageChildRevision(it.editorOwner, it.revision)
                 }
             },
             onDeleteCollageWork = { requestDeleteWork(entry) },
             onRequestCollageWorkspace = { mode, edited ->
-                if (editingTile == entry && !busy() && pendingDeparture == null) {
+                if (editingTile === entry && !busy() && pendingDeparture == null) {
                     val next = resolveTile(entry, edited)
                     if (next == null) conflictNotice = "This tile changed elsewhere. Your unapplied photo edits remain open."
                     else if (mode == WorkspaceMode.COLLAGE) applyCompletedTile(entry, edited)
