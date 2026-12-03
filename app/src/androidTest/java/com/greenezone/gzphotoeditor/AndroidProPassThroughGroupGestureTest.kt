@@ -53,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProGroupBevelLight
+import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -948,6 +949,142 @@ class AndroidProPassThroughGroupGestureTest {
         openEffects()
         tag("pro-effect-instance-${shadow.id}")
         waitText("6 px", substring = true)
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
+    @Test fun outerGroupStrokePreservesEditableOrderAndReopensDecodedPixels() = withWork(
+        sourcePixel = { index ->
+            val x = index % EDGE
+            val y = index / EDGE
+            when {
+                x in 12..27 && y in 12..27 -> Color.RED
+                x in 28..31 && y in 20..25 -> Color.argb(128, 255, 0, 0)
+                else -> Color.TRANSPARENT
+            }
+        }
+    ) { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        fun child(name: String) = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = name).withNewLayerId(), size)
+        val photo = child("Original")
+        val sibling = child("Independent sibling")
+        val siblingNode = ProLayerNode.Group(UUID.randomUUID().toString(), "Sibling",
+            listOf(ProLayerNode.Layer(requireNotNull(sibling.layerId))), visible = false)
+        val groupId = UUID.randomUUID().toString()
+        val group = ProLayerNode.Group(groupId, "Stroke group", listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))))
+        val baseline = ProDocument(listOf(sibling, photo), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(siblingNode, group)))
+        val baselineWire = ProStore.encode(baseline)
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+
+        fun stack() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)?.effectStack
+        fun effects() = stack()?.effects.orEmpty()
+        fun openEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("Stroke group · Effects")
+        }
+        fun setProgress(tag: String, value: Float) {
+            rule.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+        fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+
+        openEffects()
+        tag("pro-effects-add")
+        tag("pro-effects-add-outer-stroke")
+        rule.waitUntil(15_000) { effects().singleOrNull()?.groupOuterStroke == ProGroupStrokeColor.BLACK }
+        val added = snapshot(work)
+        val stroke = effects().single()
+        assertEquals(baseline, added.session.history.undo.last().document)
+        setProgress("pro-effects-amount", 10f)
+        waitText("10 px", substring = true)
+        tag("pro-effects-stroke-white")
+        tag("pro-effects-cancel-setting")
+        waitText("4 px", substring = true)
+        assertEquals(added, snapshot(work))
+        setProgress("pro-effects-amount", 6f)
+        waitText("6 px", substring = true)
+        setProgress("pro-effects-strength", 128f)
+        tag("pro-effects-stroke-white")
+        tag("pro-effects-apply-setting")
+        val tuned = stroke.copy(amount = 5f / 15f, strength = 128, groupOuterStroke = ProGroupStrokeColor.WHITE)
+        rule.waitUntil(15_000) { effects().singleOrNull() == tuned }
+        assertEquals(added.document, snapshot(work).session.history.undo.last().document)
+        val white = exportPng(work, outputFolder, chooseFormat = true)
+        assertEquals(Color.RED, at(white, 15, 15))
+        assertEquals(Color.argb(128, 255, 255, 255), at(white, 6, 6))
+        assertEquals(Color.TRANSPARENT, at(white, 5, 6))
+        assertEquals(Color.TRANSPARENT, at(white, 6, 5))
+        assertEquals(Color.argb(128, 255, 255, 255), at(white, 33, 12))
+        assertEquals(Color.TRANSPARENT, at(white, 34, 12))
+        assertEquals(Color.argb(64, 255, 255, 255), at(white, 37, 25))
+        assertEquals(Color.argb(192, 255, 85, 85), at(white, 29, 22))
+
+        openEffects()
+        tag("pro-effects-add")
+        rule.onNodeWithTag("pro-effects-add-outer-stroke").assertDoesNotExist()
+        tag("pro-effects-add-invert")
+        rule.waitUntil(15_000) { effects().size == 2 && effects().last().kind == ProPixelEffect.INVERT }
+        val invert = effects().last()
+        val ordered = work.document.value
+        val black = exportPng(work, outputFolder, chooseFormat = false)
+        assertEquals(Color.argb(128, 0, 0, 0), at(black, 6, 6))
+        assertEquals(Color.CYAN, at(black, 15, 15))
+
+        openEffects()
+        tag("pro-effect-instance-${invert.id}")
+        tag("pro-effects-move-up")
+        rule.waitUntil(15_000) { effects().map { it.id } == listOf(invert.id, stroke.id) }
+        val reordered = snapshot(work)
+        val styled = reordered.document.layerTree?.node(groupId) as ProLayerNode.Group
+        assertEquals(group.children, styled.children)
+        assertEquals(siblingNode, reordered.document.layerTree?.node(siblingNode.id))
+        assertEquals(baseline.layers, reordered.document.layers)
+        assertEquals(added.session.sourceRevision, reordered.session.sourceRevision)
+        assertEquals(ordered, reordered.session.history.undo.last().document)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == ordered }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == reordered.document }
+
+        val finalPixels = exportPng(work, outputFolder, chooseFormat = false)
+        assertEquals(Color.argb(128, 255, 255, 255), at(finalPixels, 6, 6))
+        assertEquals(Color.CYAN, at(finalPixels, 15, 15))
+        val wire = ProStore.encode(reordered.document)
+        assertEquals(95, JSONObject(wire).getInt("version"))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 93).toString()))
+        val foreign = JSONObject(wire)
+        foreign.getJSONArray("layerTree").getJSONObject(1).getJSONObject("groupEffectStack")
+            .getJSONArray("instances").getJSONObject(1).put("strokeColor", "OUT_OF_RANGE")
+        assertNull(ProStore.decode(foreign.toString()))
+        assertNull(ProStore.decode(JSONObject(baselineWire).put("version", 95).toString()))
+        assertEquals(baselineWire, ProStore.encode(baseline))
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(reordered.document, named.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(finalPixels, exportPng(work, outputFolder, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 

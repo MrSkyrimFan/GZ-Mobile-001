@@ -7711,15 +7711,23 @@ internal fun ProWorkspaceScreenContent(
                                         request: ProOrderedEffectsTarget,
                                         kind: ProPixelEffect,
                                         bevel: Boolean = false,
-                                        shadow: Boolean = false
+                                        shadow: Boolean = false,
+                                        stroke: Boolean = false
                                     ) {
                                         if (!ownsGroupEffects(request) ||
                                             latestDocument.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES) return
-                                        if (shadow && !ProRaster.supportsGroupShadow(ProMath.intendedCanvasSize(latestDocument))) return
+                                        val artboard = ProMath.intendedCanvasSize(latestDocument)
+                                        if (shadow && !ProRaster.supportsGroupShadow(artboard) ||
+                                            stroke && !ProRaster.supportsGroupStroke(artboard)) return
                                         val effect = ProEffectInstance(
                                             java.util.UUID.randomUUID().toString(), kind,
-                                            amount = if (shadow) ProGroupShadow.amount(ProGroupShadow.DEFAULT_DISTANCE) else .5f,
-                                            groupInsetBevel = bevel, groupShadow = shadow
+                                            amount = when {
+                                                shadow -> ProGroupShadow.amount(ProGroupShadow.DEFAULT_DISTANCE)
+                                                stroke -> ProGroupStroke.amount(ProGroupStroke.DEFAULT_WIDTH)
+                                                else -> .5f
+                                            },
+                                            groupInsetBevel = bevel, groupShadow = shadow,
+                                            groupOuterStroke = if (stroke) ProGroupStrokeColor.BLACK else null
                                         )
                                         if (changeGroupStack(request) { it.append(effect) }) {
                                             selectedOrderedEffect = effect.id
@@ -7760,6 +7768,9 @@ internal fun ProWorkspaceScreenContent(
                                             onAddGroupShadow = if (ProRaster.supportsGroupShadow(nativeArtboardSize)) {
                                                 { request -> addGroupEffect(request, ProPixelEffect.NONE, shadow = true) }
                                             } else null,
+                                            onAddGroupOuterStroke = if (ProRaster.supportsGroupStroke(nativeArtboardSize)) {
+                                                { request -> addGroupEffect(request, ProPixelEffect.NONE, stroke = true) }
+                                            } else null,
                                             onSelect = { request ->
                                                 if (ownsGroupEffects(request.layer) && effects.any { it.id == request.effectId }) {
                                                     selectedOrderedEffect = request.effectId
@@ -7768,11 +7779,12 @@ internal fun ProWorkspaceScreenContent(
                                             onEnabled = { request, enabled ->
                                                 updateGroupEffect(request) { it.copy(enabled = enabled) }
                                             },
-                                            onApplyGroupSettings = { request, strength, amount, light ->
-                                                strength in 0..255 && amount in 0f..1f &&
-                                                    updateGroupEffect(request) {
-                                                        it.copy(strength = strength, amount = amount, groupBevelLight = light)
-                                                    }
+                                            onApplyGroupSettings = { request, settings ->
+                                                settings.id == request.effectId && updateGroupEffect(request) {
+                                                    it.copy(strength = settings.strength, amount = settings.amount,
+                                                        groupBevelLight = settings.groupBevelLight,
+                                                        groupOuterStroke = settings.groupOuterStroke)
+                                                }
                                             },
                                             onBrightnessRange = { request, range ->
                                                 updateGroupEffect(request) { it.copy(brightnessRange = range) }

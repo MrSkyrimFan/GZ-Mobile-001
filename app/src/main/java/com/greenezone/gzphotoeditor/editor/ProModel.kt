@@ -425,6 +425,8 @@ object ProMath {
             }
         }
         for (stack in document.layerTree?.groupEffectStacks.orEmpty()) {
+            if (stack.effects.any { it.groupOuterStroke != null } &&
+                !ProRaster.supportsGroupStroke(intendedCanvasSize(document))) return false
             for (effect in stack.effects) {
                 if (!ids.add(effect.id) || ids.size > MAX_EFFECT_INSTANCES) return false
             }

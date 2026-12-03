@@ -23,6 +23,9 @@ object ProRaster {
 
     internal fun supportsGroupShadow(size: ProPixelSize): Boolean = size.pixelCount * 4 <= MAX_GROUP_SCRATCH_BYTES
 
+    internal fun supportsGroupStroke(size: ProPixelSize): Boolean =
+        size.pixelCount * 4 + ProGroupStroke.scratchBytes(size.width, size.height) <= MAX_GROUP_SCRATCH_BYTES
+
     class MissingLayer(val position: Int, cause: Throwable) :
         IllegalStateException("Layer " + (position + 1) + " cannot access its source photo", cause)
 
@@ -248,29 +251,33 @@ object ProRaster {
     private fun renderGroupEffects(
         bitmap: Bitmap, stack: ProEffectStack, document: ProDocument, checkActive: () -> Unit
     ) {
-        val index = stack.effects.indexOfFirst { it.groupShadow }
-        if (index < 0) {
+        if (stack.effects.none { it.expandsGroupAlpha }) {
             renderOrderedImage(bitmap, stack, canReuse = true, checkActive = checkActive)
             return
         }
-        val shadow = stack.effects[index]
-        if (!shadow.enabled || shadow.strength == 0) {
-            val visible = stack.effects.filterNot { it.groupShadow }
-            if (visible.isNotEmpty()) {
-                renderOrderedImage(bitmap, ProEffectStack(stack.owner, visible), canReuse = true, checkActive = checkActive)
+        val effects = stack.effects.filter { !it.expandsGroupAlpha || it.enabled && it.strength > 0 }
+        val nativeSize = ProMath.intendedCanvasSize(document)
+        var segmentStart = 0
+        fun renderSegment(end: Int) {
+            if (segmentStart == end) return
+            val segment = ProEffectStack(stack.owner, effects.subList(segmentStart, end))
+            renderOrderedImage(bitmap, segment, canReuse = true, checkActive = checkActive)
+        }
+        effects.forEachIndexed { index, effect ->
+            if (effect.expandsGroupAlpha) {
+                renderSegment(index)
+                val stroke = effect.groupOuterStroke
+                if (stroke != null) {
+                    ProGroupStroke.render(bitmap, nativeSize, ProGroupStroke.width(effect.amount),
+                        effect.strength, stroke, checkActive)
+                } else {
+                    renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount),
+                        effect.strength, nativeSize, checkActive)
+                }
+                segmentStart = index + 1
             }
-            return
         }
-        val before = stack.effects.take(index)
-        if (before.isNotEmpty()) {
-            renderOrderedImage(bitmap, ProEffectStack(stack.owner, before), canReuse = true, checkActive = checkActive)
-        }
-        renderGroupShadow(bitmap, ProGroupShadow.distance(shadow.amount), shadow.strength,
-            ProMath.intendedCanvasSize(document), checkActive)
-        val after = stack.effects.drop(index + 1)
-        if (after.isNotEmpty()) {
-            renderOrderedImage(bitmap, ProEffectStack(stack.owner, after), canReuse = true, checkActive = checkActive)
-        }
+        renderSegment(effects.size)
     }
 
     private fun renderGroupShadow(
@@ -829,7 +836,13 @@ object ProRaster {
                             node is ProLayerNode.Group -> {
                                 val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
                                     !ProPassThroughGroupRaster.needsBackdropCopy(node)
-                                concurrentScratch(node.children) + if (direct) 0L else fullScratch
+                                val strokeScratch = if (node.effectStack?.effects?.any {
+                                        it.groupOuterStroke != null && it.enabled && it.strength > 0
+                                    } == true) {
+                                    ProGroupStroke.scratchBytes(width, height)
+                                } else 0L
+                                maxOf(concurrentScratch(node.children), strokeScratch) +
+                                    if (direct) 0L else fullScratch
                             }
                             else -> fullScratch
                         }

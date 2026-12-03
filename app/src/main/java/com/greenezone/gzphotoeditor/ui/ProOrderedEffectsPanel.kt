@@ -48,6 +48,8 @@ import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectRangeChannel
 import com.greenezone.gzphotoeditor.editor.ProGroupBevelLight
 import com.greenezone.gzphotoeditor.editor.ProGroupShadow
+import com.greenezone.gzphotoeditor.editor.ProGroupStroke
+import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProDisplacement
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -91,8 +93,9 @@ internal fun ProOrderedEffectsPanel(
     onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
     onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null,
     onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null,
-    onApplyGroupSettings: ((ProOrderedEffectTarget, Int, Float, ProGroupBevelLight) -> Boolean)? = null,
-    onAddGroupShadow: ((ProOrderedEffectsTarget) -> Unit)? = null
+    onApplyGroupSettings: ((ProOrderedEffectTarget, ProEffectInstance) -> Boolean)? = null,
+    onAddGroupShadow: ((ProOrderedEffectsTarget) -> Unit)? = null,
+    onAddGroupOuterStroke: ((ProOrderedEffectsTarget) -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -177,6 +180,14 @@ internal fun ProOrderedEffectsPanel(
                     }
                 }
             }
+            if (onAddGroupOuterStroke != null && records.none { it.groupOuterStroke != null }) {
+                EffectAction("Outer stroke", "add-outer-stroke", true) {
+                    if (canChangeStack()) {
+                        choosing = false
+                        onAddGroupOuterStroke(target)
+                    }
+                }
+            }
             if (!groupOutput && onAddDisplacement != null) {
                 EffectAction("Displace horizontally", "add-displacement", true) {
                     choosing = false
@@ -242,6 +253,27 @@ internal fun ProOrderedEffectsPanel(
                 },
                 onFinished = {}
             )
+        } else if (current.groupOuterStroke != null) {
+            val widths = ProGroupStroke.widths
+            val width = ProGroupStroke.width(displayed.amount)
+            EffectSlider(
+                "Stroke width", "$width px", "amount", width.toFloat(),
+                widths.first.toFloat()..widths.last.toFloat(), steps = 0, enabled = settingsAvailable,
+                onChange = { value ->
+                    val selectedWidth = value.roundToInt().coerceIn(widths)
+                    stageGroupSettings { it.copy(amount = ProGroupStroke.amount(selectedWidth)) }
+                },
+                onFinished = {}
+            )
+            Text("Stroke color", color = EditorWhite, fontSize = 13.sp)
+            FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (color in ProGroupStrokeColor.entries) {
+                    FilterChip(selected = displayed.groupOuterStroke == color, enabled = settingsAvailable,
+                        onClick = { stageGroupSettings { it.copy(groupOuterStroke = color) } },
+                        label = { Text(color.label) },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-stroke-${color.name.lowercase()}"))
+                }
+            }
         } else if (current.groupInsetBevel) {
             val width = (ProInsetBevel.groupWidthFraction(displayed.amount) * 10_000).roundToInt()
             val label = "${width / 100}.${(width % 100).toString().padStart(2, '0')}% of canvas"
@@ -284,7 +316,7 @@ internal fun ProOrderedEffectsPanel(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 EffectAction("Apply settings", "apply-setting", available, Modifier.weight(1f)) {
                     if (groupSettings === pending &&
-                        onApplyGroupSettings(effect, pending.strength, pending.amount, pending.groupBevelLight)) {
+                        onApplyGroupSettings(effect, pending)) {
                         groupSettings = null
                     }
                 }
