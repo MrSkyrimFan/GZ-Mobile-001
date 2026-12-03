@@ -3,7 +3,9 @@ package com.greenezone.gzphotoeditor
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
+import android.content.ContentResolver
 import android.content.ContextWrapper
+import android.content.res.AssetFileDescriptor
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -20,6 +22,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
@@ -58,6 +61,9 @@ import java.io.File
 import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -77,10 +83,26 @@ class AndroidGifProjectRecoveryTest {
         else File(activity.filesDir, "gif-root-process-proof").also {
             if (mode == "seed") check(it.mkdir()) else check(it.isDirectory)
         }
+        val resolver = activity.contentResolver
+        val heldPhoto = AtomicReference<Uri?>(null)
+        val heldReadStarted = CountDownLatch(1)
+        val releaseHeldRead = CountDownLatch(1)
+        // Delay one open while still reading the original bytes from the real provider.
+        val heldResolver by lazy {
+            ContentResolver.wrap(object : FileProvider() {
+                override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
+                    if (mode == "r" && uri == heldPhoto.get()) {
+                        heldReadStarted.countDown()
+                        check(releaseHeldRead.await(30, TimeUnit.SECONDS)) { "The held GIF photo was not released." }
+                    }
+                    return resolver.openAssetFileDescriptor(uri, mode)
+                }
+            })
+        }
         val storage = object : ContextWrapper(activity) {
             override fun getFilesDir() = folder
+            override fun getContentResolver() = if (heldPhoto.get() == null) resolver else heldResolver
         }
-        val resolver = activity.contentResolver
         val mounted = mutableStateOf(true)
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
@@ -93,15 +115,26 @@ class AndroidGifProjectRecoveryTest {
         val redPixels = png(Color.RED)
         val bluePixels = png(Color.BLUE)
         val preview = hasContentDescription("Animated GIF frame preview")
+        fun tapExposedCanvas() {
+            rule.onNode(preview).performTouchInput { click(Offset(width / 2f, height * .32f)) }
+        }
         fun waitPreviewCenter(color: Int) {
-            rule.waitUntil(24_000) {
-                if (rule.onAllNodes(preview).fetchSemanticsNodes().isEmpty()) return@waitUntil false
-                val bitmap = rule.onNode(preview).captureToImage().asAndroidBitmap()
-                try {
-                    bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) == color
-                } finally {
-                    bitmap.recycle()
+            rule.waitUntil(24_000) { rule.onAllNodes(preview).fetchSemanticsNodes().isNotEmpty() }
+            tapExposedCanvas()
+            val options = rule.onNodeWithTag("workspace-options")
+            options.assertDoesNotExist()
+            try {
+                rule.waitUntil(24_000) {
+                    val bitmap = rule.onNode(preview).captureToImage().asAndroidBitmap()
+                    try {
+                        bitmap.getPixel(bitmap.width / 2, bitmap.height / 2) == color
+                    } finally {
+                        bitmap.recycle()
+                    }
                 }
+            } finally {
+                tapExposedCanvas()
+                options.assertIsDisplayed()
             }
         }
         fun sourceUri(name: String): Uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework",
@@ -207,6 +240,40 @@ class AndroidGifProjectRecoveryTest {
                 assertEquals(1, ordinaryView.getInt("version"))
                 assertFalse(ordinaryView.has("photoCaptionTick"))
                 waitPreviewCenter(Color.BLUE)
+                if (mode == "full") {
+                    tapVisible("Photos")
+                    rule.waitUntil(24_000) {
+                        recovery.read(storage).draft?.capture?.session?.let {
+                            it.photoTool == GifTool.FRAMES && it.photoIndex == 1 && it.photoChromeVisible
+                        } ?: false
+                    }
+                    heldPhoto.set(sourceUri("red.png"))
+                    try {
+                        tapVisible("Photo 1")
+                        assertTrue("The next photo did not reach the provider.",
+                            heldReadStarted.await(15, TimeUnit.SECONDS))
+                        tapVisible("Timing")
+                        waitText("Photo 1 hold: 270 ms")
+                        rule.onNodeWithText("Photo 1 hold: 270 ms").performScrollTo().assertIsDisplayed()
+                        rule.waitUntil(24_000) {
+                            recovery.read(storage).draft?.capture?.session?.photoTool == GifTool.TIMING
+                        }
+                        val stillBlue = requireNotNull(recovery.read(storage).draft).capture.session
+                        assertEquals(1, stillBlue.photoIndex)
+                        assertNull(stillBlue.photoCaptionTick)
+                        assertEquals(1, JSONObject(checkpointFile.readText()).getInt("version"))
+                        waitPreviewCenter(Color.BLUE)
+                    } finally {
+                        heldPhoto.set(null)
+                        releaseHeldRead.countDown()
+                    }
+                    waitPreviewCenter(Color.RED)
+                    rule.waitUntil(24_000) { recovery.read(storage).draft?.capture?.session?.photoIndex == 0 }
+                    tapVisible("Photos")
+                    tapVisible("Photo 2")
+                    waitPreviewCenter(Color.BLUE)
+                    tapVisible("Timing")
+                }
                 tapVisible("Captions")
                 rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo()
                     .assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
@@ -216,7 +283,7 @@ class AndroidGifProjectRecoveryTest {
                     recovery.read(storage).draft?.capture?.let {
                         it.document.photoDirection == GifPhotoDirection.REVERSE &&
                             it.session.photoTool == GifTool.TIMING && it.session.photoIndex == 1 &&
-                            it.session.photoCaptionTick == inspectedTick &&
+                            it.session.photoChromeVisible && it.session.photoCaptionTick == inspectedTick &&
                             it.session.history.redo.singleOrNull()?.document?.photoDirection == GifPhotoDirection.PING_PONG
                     } ?: false
                 }
