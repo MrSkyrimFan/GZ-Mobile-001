@@ -64,10 +64,11 @@ internal object ProImageSize {
             }) {
             return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
         }
-        if (!ProRaster.supportsGroupComposition(document, next)) {
+        val resized = document.copy(canvasSize = next)
+        if (!ProRaster.supportsGroupComposition(resized, next)) {
             return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
-        return ProCanvasExtentChange.Changed(document.copy(canvasSize = next))
+        return ProCanvasExtentChange.Changed(resized)
     }
 
     private fun exportSamplePixels(layer: ProLayer, canvas: ProPixelSize): Long {
