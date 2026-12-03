@@ -835,6 +835,66 @@ class AndroidProContinuousCloneGestureTest {
             reopenNamed(groupAfter.document)
             assertEquals(groupRecord, work.document.value.layers.first().authoredHeal)
             assertArrayEquals(groupedPng, exportPng(work, owned, chooseFormat = true))
+
+            val childGroup = group.copy(children = baseline.layers.map(::node))
+            val childScoped = baseline.copy(
+                background = ProBackground.WHITE, layerTree = ProLayerTree(listOf(childGroup))
+            )
+            assertTrue(ProStore.save(work.context, work.name, childScoped))
+            reopenNamed(childScoped)
+            val beforeChildPng = exportPng(work, owned, chooseFormat = true)
+            assertGray(199, beforeChildPng[21 * EDGE + 16])
+            assertGray(185, beforeChildPng[21 * EDGE + 48])
+
+            waitForEditableCanvas()
+            rule.openProTool("Layers")
+            tag("pro-layer-1")
+            rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+            rule.openProTool("Repair")
+            tag("pro-sampled-heal")
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
+            tag("pro-clone-sample-current_and_below")
+            rule.onNodeWithTag("pro-clone-sample-current_and_below").assertIsSelected()
+            chooseDonor()
+            val childBefore = snapshot(work)
+            heal(16.5f, 26.5f)
+            waitText("1 heal stroke")
+            val childAfter = snapshot(work)
+            val childTarget = childAfter.document.layers[1]
+            val childRecord = requireNotNull(childTarget.authoredHeal)
+            val childStroke = childRecord.recipe.operations.single()
+            assertEquals(ProCloneSampling.CURRENT_AND_BELOW, childStroke.sampling)
+            assertEquals(ProAuthoredClone.basisFor(target), childStroke.donor.ref.target)
+            assertEquals(childBefore.session.contentRevision, childStroke.donor.ref.contentRevision)
+            assertEquals(childScoped, childAfter.document.copy(
+                layers = listOf(childAfter.document.layers[0], childTarget.copy(authoredHeal = null),
+                    childAfter.document.layers[2])
+            ))
+            assertEquals(childBefore.session.history.undo.size + 1, childAfter.session.history.undo.size)
+            assertEquals(childScoped, childAfter.session.history.undo.last().document)
+
+            // At .4 opacity over white, the lower stripe and neighbors become 233 and 193.
+            // Their five-column mean is 217. Add the residual of 16 to the original target tone 80.
+            assertEquals(gray(96), childStroke.donor.pixel(16, 32))
+            val afterChildPng = exportPng(work, owned, chooseFormat = false)
+            assertGray(191, afterChildPng[21 * EDGE + 48])
+            assertEquals(beforeChildPng[21 * EDGE + 16], afterChildPng[21 * EDGE + 16])
+            assertEquals(beforeChildPng[21 * EDGE + 46], afterChildPng[21 * EDGE + 46])
+            assertTrue(beforeChildPng.indices.filter { beforeChildPng[it] != afterChildPng[it] }
+                .all { it % EDGE in 45..51 && it / EDGE in 13..30 })
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == childScoped }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == childAfter.document }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val childWire = ProStore.encode(childAfter.document)
+            assertEquals(78, JSONObject(childWire).getInt("version"))
+            assertEquals(childAfter.document, ProStore.decode(childWire))
+            reopenNamed(childAfter.document)
+            assertEquals(childRecord, work.document.value.layers[1].authoredHeal)
+            assertArrayEquals(afterChildPng, exportPng(work, owned, chooseFormat = true))
             originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
         }
 
@@ -1015,6 +1075,97 @@ class AndroidProContinuousCloneGestureTest {
             assertEquals(Color.YELLOW, at(result, 49, 20))
             assertEquals(Color.CYAN, at(result, 49, 44))
             assertEquals(Color.GREEN, at(result, 49, 32))
+
+            val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Current and below group",
+                baseline.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .4f)
+            val grouped = baseline.copy(background = ProBackground.WHITE, layerTree = ProLayerTree(listOf(group)))
+            val groupPlan = requireNotNull(ProCloneStackSample.prepare(grouped, target, ProCloneSampling.CURRENT_AND_BELOW))
+                .verify(work.context) {}
+            assertEquals(grouped.layers.take(2).map { it.layerId }, groupPlan.document.layers.map { it.layerId })
+            assertTrue(groupPlan.ownsGraph(grouped, target))
+            assertFalse(groupPlan.ownsGraph(grouped.copy(
+                layerTree = ProLayerTree(listOf(group.copy(opacity = .6f)))
+            ), target))
+
+            fun reopenGroupCapture(expected: ProDocument) {
+                val savedGroup = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(expected, savedGroup.content.document)
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == savedGroup.project
+                }
+            }
+
+            fun groupColor(pixel: Int, red: Int, green: Int, blue: Int) =
+                Color.alpha(pixel) == 255 && Color.red(pixel) in (red - 1)..(red + 1) &&
+                    Color.green(pixel) in (green - 1)..(green + 1) && Color.blue(pixel) in (blue - 1)..(blue + 1)
+
+            assertTrue(ProStore.save(work.context, work.name, grouped))
+            reopenGroupCapture(grouped)
+            val groupedBefore = exportPng(work, owned, chooseFormat = true)
+            // The upper sibling makes the tapped area blue over white in the full composition.
+            assertTrue(groupColor(at(groupedBefore, 16, 16), 153, 153, 255))
+            assertTrue(groupColor(at(groupedBefore, 49, 20), 153, 255, 153))
+            openTargetClone()
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
+            tag("pro-clone-sample-current_and_below")
+            rule.onNodeWithTag("pro-clone-donor-aligned").assertIsNotEnabled()
+            pickDonor(16.5f / EDGE, 16.5f / EDGE)
+
+            rule.openProTool("Layers")
+            tag("pro-layer-2")
+            rule.onNodeWithTag("pro-layer-2").assertIsSelected()
+            tag("pro-layer-1")
+            rule.onNodeWithTag("pro-layer-1").assertIsSelected()
+            rule.openProTool("Repair")
+            tag("pro-continuous-clone")
+            tag("pro-clone-sample-current_and_below")
+            val beforeStale = snapshot(work)
+            drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+            waitText("Tap the original photo to set a donor first.")
+            assertEquals(beforeStale.document, snapshot(work).document)
+            assertEquals(beforeStale.session.history, snapshot(work).session.history)
+
+            pickDonor(16.5f / EDGE, 16.5f / EDGE)
+            drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+            waitText("1 clone stroke")
+            val groupedCapture = snapshot(work)
+            val groupOperation = record().recipe.operations.single()
+            assertEquals(ProCloneSampling.CURRENT_AND_BELOW, groupOperation.sampling)
+            assertEquals(ProAuthoredClone.basisFor(target), groupOperation.donor.ref.target)
+            assertEquals(beforeStale.session.contentRevision, groupOperation.donor.ref.contentRevision)
+            assertTrue(groupOperation.donor.copyPixels().all { groupColor(it, 255, 153, 153) })
+            assertEquals(grouped, groupedCapture.document.copy(layers = listOf(
+                groupedCapture.document.layers[0], groupedCapture.document.layers[1].copy(authoredClone = null),
+                groupedCapture.document.layers[2]
+            )))
+            assertEquals(beforeStale.session.history.undo.size + 1, groupedCapture.session.history.undo.size)
+            assertEquals(grouped, groupedCapture.session.history.undo.last().document)
+            val groupedAfter = exportPng(work, owned, chooseFormat = false)
+            // The red donor was captured through .4 group opacity and is drawn through it at the destination.
+            assertTrue(groupColor(at(groupedAfter, 49, 20), 255, 214, 214))
+            assertTrue(groupedAfter.indices.filter { groupedAfter[it] != groupedBefore[it] }
+                .all { it % EDGE in 39..58 && it / EDGE in 17..23 })
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == grouped }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == groupedCapture.document }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val groupWire = ProStore.encode(groupedCapture.document)
+            assertEquals(75, JSONObject(groupWire).getInt("version"))
+            assertEquals(groupedCapture.document, ProStore.decode(groupWire))
+            reopenGroupCapture(groupedCapture.document)
+            assertEquals(groupOperation, record().recipe.operations.single())
+            assertArrayEquals(groupedAfter, exportPng(work, owned, chooseFormat = true))
             originals.forEach { (uri, content) -> assertArrayEquals(content, bytes(uri)) }
         }
 

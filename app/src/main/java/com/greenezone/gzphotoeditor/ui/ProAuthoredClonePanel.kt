@@ -136,7 +136,7 @@ internal fun ProAuthoredClonePanel(
             }
         }
         if (kind == ProAuthoredRepairKind.CLONE && !supportsAlignedStackDonor && availableSampling.size > 1) {
-            Text("Use Fixed donor to sample the visible groups.", color = EditorMuted, fontSize = 13.sp)
+            Text("Use Fixed donor to sample grouped photos.", color = EditorMuted, fontSize = 13.sp)
         }
         CloneBrushSlider("Brush radius", "${(brush.radius * 1000).roundToInt() / 10f}%",
             brush.radius, ProAuthoredClone.MIN_RADIUS..maximumRadius, enabled) {
