@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.os.Build
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,11 +147,12 @@ fun ExportDialog(
                     Text("Output: " + originalOutput,
                         color = EditorMuted, fontSize = 12.sp)
                 }
+                val losslessWebp = settings.format == ImageExportFormat.WEBP_LOSSLESS
+                val fixedLosslessEffort = losslessWebp && Build.VERSION.SDK_INT < Build.VERSION_CODES.R
                 val qualityApplicable = settings.format == ImageExportFormat.JPEG ||
-                    settings.format == ImageExportFormat.WEBP ||
-                    settings.format == ImageExportFormat.WEBP_LOSSLESS
+                    settings.format == ImageExportFormat.WEBP || (losslessWebp && !fixedLosslessEffort)
                 if (qualityApplicable) {
-                    Text(if (settings.format == ImageExportFormat.WEBP_LOSSLESS)
+                    Text(if (losslessWebp)
                         "WebP compression effort" else "Image quality",
                         color = EditorWhite, fontSize = 12.sp)
                     Row(
@@ -163,6 +165,8 @@ fun ExportDialog(
                             }
                         }
                     }
+                } else if (fixedLosslessEffort) {
+                    Text("Lossless WebP uses fixed compression on this device.", color = EditorMuted, fontSize = 12.sp)
                 }
                 if (settings.format == ImageExportFormat.JPEG) jpegMetadataControl?.invoke()
                 Text(
