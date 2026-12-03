@@ -3764,25 +3764,34 @@ internal fun ProWorkspaceScreenContent(
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
+        val opacityCapture = group?.let { ProEffectActions.captureGroupOpacity(document, it.id) }
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
-        val initial = ProEffectActionDialogModel(capture = capture, targetNames = names, groupTarget = groupTargets)
+        val initial = ProEffectActionDialogModel(
+            capture = capture, opacityCapture = opacityCapture, targetNames = names, groupTarget = groupTargets
+        )
         val state = ProEffectActionState(target, initial)
         effectActionState = state
         actionLibraryOperation(state) { initial.copy(entries = actionLibrary.read()) }
     }
 
-    fun onEffectActionEvent(event: ProEffectActionEvent) {
+    fun onEffectActionEvent(event: ProEffectActionEvent, displayedOwner: ProEffectActionOwner? = null) {
         val state = effectActionState ?: return
-        if (busy) return
+        if (busy || displayedOwner != null && state.owner !== displayedOwner) return
         val target = state.owner
         val dialog = state.dialog
         fun update(next: ProEffectActionDialogModel) { effectActionState = state.copy(dialog = next) }
+        fun ownsRemoval(request: ProActionRemoval): Boolean =
+            dialog.removal === request && dialog.saveDraft == null &&
+                (dialog.selected as? ProActionLibraryEntry.Available)?.action === request.action
+
         if (event == ProEffectActionEvent.Back) {
-            when {
-                dialog.requestedName != null -> update(dialog.copy(requestedName = null, error = null))
-                dialog.confirmRemove -> update(dialog.copy(confirmRemove = false, error = null))
-                else -> effectActionState = null
-            }
+            if (dialog.removal != null) return
+            if (dialog.saveDraft != null) update(dialog.copy(saveDraft = null, error = null))
+            else effectActionState = null
+            return
+        }
+        if (event is ProEffectActionEvent.CancelRemove) {
+            if (ownsRemoval(event.request)) update(dialog.copy(removal = null, error = null))
             return
         }
         if (!ownsEffectAction(target)) {
@@ -3792,50 +3801,62 @@ internal fun ProWorkspaceScreenContent(
         when (event) {
             is ProEffectActionEvent.Select -> {
                 val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
+                if (dialog.saveDraft != null || dialog.removal != null) return
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
-                update(dialog.copy(selection = entry.id, error = null, preflight = action?.let {
-                    ProEffectActions.preflight(target.document, target.ids, it, dialog.mode)
+                val mode = if (action?.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                update(dialog.copy(selection = entry.id, error = null, mode = mode, preflight = action?.let {
+                    ProEffectActions.preflight(target.document, target.ids, it, mode)
                 }))
             }
             is ProEffectActionEvent.SetMode -> {
                 val entry = dialog.selected as? ProActionLibraryEntry.Available ?: return
-                if (event.mode == dialog.mode) return
+                if (entry.action.pattern !is ProEffectActionPattern || event.mode == dialog.mode ||
+                    dialog.saveDraft != null || dialog.removal != null) return
                 update(dialog.copy(mode = event.mode, error = null,
                     preflight = ProEffectActions.preflight(target.document, target.ids, entry.action, event.mode)))
             }
-            ProEffectActionEvent.StartSave -> if (dialog.capture is ProActionCapture.Ready &&
-                dialog.entries.size < ProActionLibrary.MAX_ACTIONS) {
-                update(dialog.copy(requestedName = "", error = null))
+            is ProEffectActionEvent.StartSave -> {
+                val capture = (dialog.capture as? ProActionCapture.Ready)?.pattern
+                if (dialog.saveDraft != null || dialog.removal != null ||
+                    (event.pattern !== capture && event.pattern !== dialog.opacityCapture) ||
+                    dialog.entries.size >= ProActionLibrary.MAX_ACTIONS) return
+                update(dialog.copy(saveDraft = ProActionSaveDraft(event.pattern), error = null))
             }
-            is ProEffectActionEvent.SetName -> if (dialog.requestedName != null) {
-                update(dialog.copy(requestedName = event.name, error = null))
+            is ProEffectActionEvent.SetName -> {
+                val draft = dialog.saveDraft?.takeIf { it.identity === event.identity } ?: return
+                update(dialog.copy(saveDraft = draft.copy(name = event.name), error = null))
             }
-            ProEffectActionEvent.Save -> {
-                val name = dialog.requestedName ?: return
-                val capture = dialog.capture as? ProActionCapture.Ready ?: return
+            is ProEffectActionEvent.Save -> {
+                val draft = dialog.saveDraft?.takeIf { it === event.draft } ?: return
                 actionLibraryOperation(state) {
-                    val action = actionLibrary.save(name, capture.pattern)
+                    val action = actionLibrary.save(draft.name, draft.pattern)
                     val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
                         .sortedBy { ProEffectAction.nameKey(it.name) }
-                    dialog.copy(entries = entries, selection = action.id, requestedName = null, error = null,
-                        preflight = ProEffectActions.preflight(target.document, target.ids, action, dialog.mode))
+                    val mode = if (action.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                    dialog.copy(entries = entries, selection = action.id, saveDraft = null, error = null, mode = mode,
+                        preflight = ProEffectActions.preflight(target.document, target.ids, action, mode))
                 }
             }
-            ProEffectActionEvent.StartRemove -> if (dialog.selected is ProActionLibraryEntry.Available) {
-                update(dialog.copy(confirmRemove = true, error = null))
+            is ProEffectActionEvent.StartRemove -> {
+                val selectedAction = (dialog.selected as? ProActionLibraryEntry.Available)?.action
+                if (dialog !== event.displayed || selectedAction !== event.action ||
+                    dialog.saveDraft != null || dialog.removal != null) return
+                update(dialog.copy(removal = ProActionRemoval(event.action), error = null))
             }
-            ProEffectActionEvent.Remove -> {
-                val entry = dialog.selected as? ProActionLibraryEntry.Available ?: return
-                if (!dialog.confirmRemove) return
+            is ProEffectActionEvent.Remove -> {
+                val request = event.request
+                if (!ownsRemoval(request)) return
                 actionLibraryOperation(state) {
-                    if (!actionLibrary.delete(entry.action)) throw java.io.IOException("This saved action changed. Reopen the library.")
-                    dialog.copy(entries = dialog.entries.filterNot { it.id == entry.id }, selection = null,
-                        confirmRemove = false, preflight = null, error = null)
+                    if (!actionLibrary.delete(request.action)) {
+                        throw java.io.IOException("This saved action changed. Reopen the library.")
+                    }
+                    dialog.copy(entries = dialog.entries.filterNot { it.id == request.action.id }, selection = null,
+                        removal = null, preflight = null, error = null)
                 }
             }
             is ProEffectActionEvent.Apply -> {
                 val plan = event.plan
-                if (dialog.busy || dialog.requestedName != null || dialog.confirmRemove ||
+                if (dialog.busy || dialog.saveDraft != null || dialog.removal != null ||
                     (dialog.preflight as? ProActionPreflight.Ready)?.plan !== plan) return
                 when (val result = ProEffectActions.apply(plan, latestDocument)) {
                     ProActionApplication.Unchanged -> Unit
@@ -3843,11 +3864,13 @@ internal fun ProWorkspaceScreenContent(
                     is ProActionApplication.Applied -> {
                         effectActionState = null
                         if (!commit(result.document)) {
-                            update(dialog.copy(error = "Could not commit these ordered effects."))
+                            update(dialog.copy(error = "Could not commit this saved action."))
                             return
                         }
-                        selectedOrderedEffect = null
-                        orderedEffectsEpoch++
+                        if (plan.action.pattern is ProEffectActionPattern) {
+                            selectedOrderedEffect = null
+                            orderedEffectsEpoch++
+                        }
                         val hierarchy = target.hierarchy
                         if (hierarchy != null) grouping = hierarchy.copy(
                             original = result.document, editable = editableHierarchy(result.document)
@@ -3859,7 +3882,7 @@ internal fun ProWorkspaceScreenContent(
                     }
                 }
             }
-            ProEffectActionEvent.Back -> Unit
+            ProEffectActionEvent.Back, is ProEffectActionEvent.CancelRemove -> Unit
         }
     }
 
@@ -3873,7 +3896,11 @@ internal fun ProWorkspaceScreenContent(
     fun requestBack() {
         when {
             busy || exporting -> notice = "Wait for the current Pro operation to finish."
-            effectActionState != null -> onEffectActionEvent(ProEffectActionEvent.Back)
+            effectActionState != null -> {
+                val state = effectActionState ?: return
+                val event = state.dialog.removal?.let { ProEffectActionEvent.CancelRemove(it) } ?: ProEffectActionEvent.Back
+                onEffectActionEvent(event, state.owner)
+            }
             subjectOutline != null -> {
                 subjectOutline = null
                 subjectOutlineResult = null
@@ -4356,7 +4383,12 @@ internal fun ProWorkspaceScreenContent(
         persistSession()
         if (settled && acknowledgement != null) onInlineSaveAcknowledged(acknowledgement)
     }
-    DisposableEffect(ownerId) { onDispose { cancelGesture() } }
+    DisposableEffect(ownerId) {
+        onDispose {
+            effectActionState = null
+            cancelGesture()
+        }
+    }
     BackHandler { requestBack() }
 
     val launchedAddOwner = addPickerOwner
@@ -9227,7 +9259,9 @@ internal fun ProWorkspaceScreenContent(
             }
         )
     }
-    effectActionState?.let { ProEffectActionDialog(it.dialog, ::onEffectActionEvent) }
+    effectActionState?.let { state ->
+        ProEffectActionDialog(state.dialog) { event -> onEffectActionEvent(event, state.owner) }
+    }
     linkedOriginalsRequest?.let { link ->
         fun ownsLink(): Boolean = linkedOriginalsRequest === link &&
             pendingDeparture?.token == link.departure.token && owns(link.departure.token) &&

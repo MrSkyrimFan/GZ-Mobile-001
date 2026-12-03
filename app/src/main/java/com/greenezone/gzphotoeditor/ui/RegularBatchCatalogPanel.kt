@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,6 +45,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
@@ -83,6 +85,8 @@ private enum class BatchFormatChoice(
         nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
 }
 
+private class BatchSizeDialog(val format: BatchFormatChoice)
+
 private sealed interface BatchFolderRequest {
     data class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
@@ -121,8 +125,8 @@ internal fun RegularBatchCatalogPanel(
     var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
-    var deliverySizes by remember { mutableStateOf<Map<ImageExportFormat, SocialPreset>>(emptyMap()) }
-    var showSizes by remember { mutableStateOf(false) }
+    var deliverySizes by remember { mutableStateOf<Map<ImageExportFormat, RegularBatchDeliverySize>>(emptyMap()) }
+    var sizeDialog by remember { mutableStateOf<BatchSizeDialog?>(null) }
     val displayedSelection = selected
     val selectedItems = visible.filter { it.id in displayedSelection }
     val selectedShown = selectedItems.size
@@ -258,13 +262,16 @@ internal fun RegularBatchCatalogPanel(
             })
     }
 
-    if (showSizes) {
-        RegularBatchDeliverySizesDialog(
-            format.formats, deliverySizes, onClose = { showSizes = false }
-        ) {
-            if (!busy && showSizes) {
-                deliverySizes = it
-                showSizes = false
+    sizeDialog?.let { opened ->
+        key(opened) {
+            RegularBatchDeliverySizesDialog(
+                opened.format.formats, deliverySizes,
+                onClose = { if (sizeDialog === opened) sizeDialog = null }
+            ) {
+                if (mountedView.value && !isBusy() && sizeDialog === opened && format == opened.format) {
+                    deliverySizes = it
+                    sizeDialog = null
+                }
             }
         }
     }
@@ -314,15 +321,22 @@ internal fun RegularBatchCatalogPanel(
                     }
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
-                val outputSettings = displayedFormat.formats.map {
-                    ExportSettings(format = it, preset = if (nativePrecision) SocialPreset.ORIGINAL
-                        else displayedSizes[it] ?: SocialPreset.ORIGINAL)
+                val outputSettings = displayedFormat.formats.map { outputFormat ->
+                    val size = if (nativePrecision) null else displayedSizes[outputFormat]
+                    ExportSettings(
+                        format = outputFormat,
+                        preset = size?.preset ?: SocialPreset.ORIGINAL,
+                        placement = size?.placement ?: ExportPlacement.FIT
+                    )
                 }
                 val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL }) "Original size"
                     else outputSettings.joinToString(" · ") {
                         val name = batchDeliveryFormatName(it.format)
                         if (it.preset == SocialPreset.ORIGINAL) "$name Original"
-                        else "$name ${it.preset.width} × ${it.preset.height}"
+                        else {
+                            val placement = if (it.placement == ExportPlacement.FILL) " · Fill" else ""
+                            "$name ${it.preset.width} × ${it.preset.height}$placement"
+                        }
                     }
                 Text("$sizes · ${selectedShown} selected$fileCount", style = MaterialTheme.typography.bodyMedium)
                 if (visible.isNotEmpty()) {
@@ -346,8 +360,17 @@ internal fun RegularBatchCatalogPanel(
                         val label = if (numberedNames == null) "Naming · Catalog names" else "Naming · Numbered prefix"
                         Text(label)
                     }
-                    TextButton(onClick = { if (!busy) showSizes = true }, enabled = !busy && !nativePrecision,
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-output-sizes")) {
+                    TextButton(
+                        onClick = {
+                            if (mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
+                                current === displayed && (displayed == null || newPlan) &&
+                                format == displayedFormat && !nativePrecision) {
+                                sizeDialog = BatchSizeDialog(displayedFormat)
+                            }
+                        },
+                        enabled = !busy && !nativePrecision,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-output-sizes")
+                    ) {
                         Text("Output sizes…")
                     }
                 }
@@ -362,7 +385,7 @@ internal fun RegularBatchCatalogPanel(
                 Button(
                     enabled = !busy && selectedShown > 0 && compatible,
                     onClick = chooseOutputFolder@{
-                        if (!mountedView.value || isBusy() || showNames || showSizes ||
+                        if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
                             current !== displayed || (displayed != null && !newPlan) ||
                             selected != displayedSelection || format != displayedFormat ||
                             deliverySizes != displayedSizes || numberedNames != displayedNames ||
@@ -455,6 +478,10 @@ internal fun RegularBatchCatalogPanel(
                                 else -> null
                             }
                             if (profileLabel != null) Text(profileLabel, style = MaterialTheme.typography.bodySmall)
+                            val settings = output.plan.settings
+                            if (settings.preset != SocialPreset.ORIGINAL) {
+                                Text(settings.placement.label, style = MaterialTheme.typography.bodySmall)
+                            }
                             Text(batchOutputStatus(output, creationUnresolved),
                                 style = MaterialTheme.typography.bodySmall)
                             if (output.phase == Phase.VERIFIED) output.stage?.pixelSize?.let { size ->

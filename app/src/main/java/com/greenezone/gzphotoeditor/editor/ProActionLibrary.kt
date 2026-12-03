@@ -31,7 +31,7 @@ internal class ProActionLibrary(private val storage: File) {
 
     fun read(): List<ProActionLibraryEntry> = synchronized(lock) { readLocked() }
 
-    fun save(name: String, pattern: ProEffectActionPattern): ProEffectAction = synchronized(lock) {
+    fun save(name: String, pattern: ProActionPattern): ProEffectAction = synchronized(lock) {
         val normalized = ProEffectAction.actionName(name) ?: throw IOException("Enter an action name with 1–42 characters.")
         val entries = readLocked()
         if (entries.size >= MAX_ACTIONS) throw IOException("The saved action library is full.")
@@ -114,29 +114,40 @@ internal class ProActionLibrary(private val storage: File) {
 private class UnsupportedProAction(message: String) : IOException(message)
 
 internal object ProActionCodec {
-    fun encode(action: ProEffectAction): JSONObject = JSONObject()
-        .put("version", when {
-            action.pattern.scope == ProEffectScope.GROUP_OUTPUT -> 3
-            action.pattern.hasBrightnessRanges -> 2
-            else -> 1
-        })
-        .put("id", action.id).put("name", action.name)
-        .put("steps", JSONArray().put(JSONObject().put("type", "replaceOrderedEffects")
-            .put("scope", action.pattern.scope.name)
-            .put("effects", JSONArray(action.pattern.effects.map { effect ->
-                JSONObject().put("kind", effect.kind.name).put("amountBits", effect.amount.toRawBits())
-                    .put("strength", effect.strength).put("enabled", effect.enabled)
-                    .apply {
-                        effect.brightnessRange?.let { range ->
-                            put("range", JSONObject().put("channel", range.channel.name)
-                                .put("minimum", range.minimum).put("maximum", range.maximum).put("softness", range.softness))
+    fun encode(action: ProEffectAction): JSONObject {
+        val pattern = action.pattern
+        val version = when (pattern) {
+            is ProGroupOpacityActionPattern -> 4
+            is ProEffectActionPattern -> when {
+                pattern.scope == ProEffectScope.GROUP_OUTPUT -> 3
+                pattern.hasBrightnessRanges -> 2
+                else -> 1
+            }
+        }
+        val step = when (pattern) {
+            is ProGroupOpacityActionPattern -> JSONObject().put("type", "setIsolatedGroupOpacity")
+                .put("opacityBits", pattern.opacity.toRawBits())
+            is ProEffectActionPattern -> JSONObject().put("type", "replaceOrderedEffects")
+                .put("scope", pattern.scope.name)
+                .put("effects", JSONArray(pattern.effects.map { effect ->
+                    JSONObject().put("kind", effect.kind.name).put("amountBits", effect.amount.toRawBits())
+                        .put("strength", effect.strength).put("enabled", effect.enabled)
+                        .apply {
+                            effect.brightnessRange?.let { range ->
+                                put("range", JSONObject().put("channel", range.channel.name)
+                                    .put("minimum", range.minimum).put("maximum", range.maximum)
+                                    .put("softness", range.softness))
+                            }
                         }
-                    }
-            }))))
+                }))
+        }
+        return JSONObject().put("version", version).put("id", action.id).put("name", action.name)
+            .put("steps", JSONArray().put(step))
+    }
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..3) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..4) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -144,6 +155,14 @@ internal object ProActionCodec {
         val steps = record.getJSONArray("steps")
         if (steps.length() != 1) throw UnsupportedProAction("This saved action contains an unsupported step sequence.")
         val step = steps.getJSONObject(0)
+        if (version == 4) {
+            if (step.opt("type") != "setIsolatedGroupOpacity") {
+                throw UnsupportedProAction("This saved action contains an unsupported step.")
+            }
+            step.exactFields("type", "opacityBits")
+            return ProEffectAction(id, name,
+                ProGroupOpacityActionPattern(Float.fromBits(step.exactInt("opacityBits"))))
+        }
         if (step.opt("type") != "replaceOrderedEffects") {
             throw UnsupportedProAction("This saved action contains an unsupported step.")
         }

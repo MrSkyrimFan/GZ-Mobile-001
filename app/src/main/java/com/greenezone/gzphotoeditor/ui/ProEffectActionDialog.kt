@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.selected
@@ -23,20 +24,32 @@ import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ProActionCapture
 import com.greenezone.gzphotoeditor.editor.ProActionLibrary
 import com.greenezone.gzphotoeditor.editor.ProActionLibraryEntry
+import com.greenezone.gzphotoeditor.editor.ProActionPattern
 import com.greenezone.gzphotoeditor.editor.ProActionPreflight
 import com.greenezone.gzphotoeditor.editor.ProEffectAction
 import com.greenezone.gzphotoeditor.editor.ProEffectActionMode
+import com.greenezone.gzphotoeditor.editor.ProEffectActionPattern
 import com.greenezone.gzphotoeditor.editor.ProEffectActionPlan
+import com.greenezone.gzphotoeditor.editor.ProEffectActionTarget
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
+import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionPattern
+import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionTarget
+
+internal data class ProActionSaveDraft(
+    val pattern: ProActionPattern, val name: String = "", val identity: Any = Any()
+)
+
+internal class ProActionRemoval(val action: ProEffectAction)
 
 internal data class ProEffectActionDialogModel(
     val entries: List<ProActionLibraryEntry> = emptyList(),
     val selection: String? = null,
     val capture: ProActionCapture? = null,
+    val opacityCapture: ProGroupOpacityActionPattern? = null,
     val targetNames: List<String> = emptyList(),
     val preflight: ProActionPreflight? = null,
-    val requestedName: String? = null,
-    val confirmRemove: Boolean = false,
+    val saveDraft: ProActionSaveDraft? = null,
+    val removal: ProActionRemoval? = null,
     val busy: Boolean = false,
     val error: String? = null,
     val mode: ProEffectActionMode = ProEffectActionMode.REPLACE,
@@ -48,11 +61,12 @@ internal data class ProEffectActionDialogModel(
 internal sealed interface ProEffectActionEvent {
     data class Select(val id: String) : ProEffectActionEvent
     data class SetMode(val mode: ProEffectActionMode) : ProEffectActionEvent
-    data class SetName(val name: String) : ProEffectActionEvent
-    data object StartSave : ProEffectActionEvent
-    data object Save : ProEffectActionEvent
-    data object StartRemove : ProEffectActionEvent
-    data object Remove : ProEffectActionEvent
+    data class StartSave(val pattern: ProActionPattern) : ProEffectActionEvent
+    data class SetName(val identity: Any, val name: String) : ProEffectActionEvent
+    data class Save(val draft: ProActionSaveDraft) : ProEffectActionEvent
+    data class StartRemove(val displayed: ProEffectActionDialogModel, val action: ProEffectAction) : ProEffectActionEvent
+    data class Remove(val request: ProActionRemoval) : ProEffectActionEvent
+    data class CancelRemove(val request: ProActionRemoval) : ProEffectActionEvent
     data class Apply(val plan: ProEffectActionPlan) : ProEffectActionEvent
     data object Back : ProEffectActionEvent
 }
@@ -63,19 +77,22 @@ internal fun ProEffectActionDialog(
     onEvent: (ProEffectActionEvent) -> Unit
 ) {
     val scroll = rememberScrollState()
-    LaunchedEffect(model.selection, model.requestedName != null, model.confirmRemove) {
+    LaunchedEffect(model.selection, model.saveDraft != null, model.removal) {
         scroll.scrollTo(0)
     }
     val selection = model.selected
     val ready = (model.preflight as? ProActionPreflight.Ready)?.plan
-    val name = model.requestedName
+    val draft = model.saveDraft
+    val removal = model.removal
+    val dismiss = removal?.let { ProEffectActionEvent.CancelRemove(it) } ?: ProEffectActionEvent.Back
     val title = when {
-        name != null -> "Save effect action"
-        model.confirmRemove -> "Remove saved action"
+        draft?.pattern is ProGroupOpacityActionPattern -> "Save group opacity action"
+        draft != null -> "Save effect action"
+        removal != null -> "Remove saved action"
         else -> "Saved actions"
     }
     AlertDialog(
-        onDismissRequest = { if (!model.busy) onEvent(ProEffectActionEvent.Back) },
+        onDismissRequest = { if (!model.busy) onEvent(dismiss) },
         modifier = Modifier.testTag("pro-effect-actions-dialog"),
         title = { Text(title) },
         text = {
@@ -85,21 +102,23 @@ internal fun ProEffectActionDialog(
             ) {
                 model.error?.let { Text(it) }
                 when {
-                    name != null -> {
-                        Text(if (model.groupTarget) "Save the group's ordered point effects for use in other isolated groups."
-                            else "Save the ordered effect settings for use in other compatible Pro documents.")
+                    draft != null -> {
+                        Text(when (val pattern = draft.pattern) {
+                            is ProGroupOpacityActionPattern -> "Group opacity · ${opacityLabel(pattern.opacity)}"
+                            is ProEffectActionPattern -> if (model.groupTarget)
+                                "Save the group's ordered point effects for use in other isolated groups."
+                            else "Save the ordered effect settings for use in other compatible Pro documents."
+                        })
                         OutlinedTextField(
-                            value = name,
-                            onValueChange = { onEvent(ProEffectActionEvent.SetName(it.take(80))) },
+                            value = draft.name,
+                            onValueChange = { onEvent(ProEffectActionEvent.SetName(draft.identity, it.take(80))) },
                             enabled = !model.busy,
                             label = { Text("Action name") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("pro-effect-action-name")
                         )
                     }
-                    model.confirmRemove && selection != null -> {
-                        Text("Remove ${selection.name} from Saved actions?")
-                    }
+                    removal != null -> Text("Remove ${removal.action.name} from Saved actions?")
                     else -> {
                         val targetLabel = when {
                             !model.groupTarget -> "Targets"
@@ -108,29 +127,43 @@ internal fun ProEffectActionDialog(
                         }
                         Text("$targetLabel · ${model.targetNames.joinToString(", ")}")
                         if (model.capture != null) {
+                            val capture = model.capture as? ProActionCapture.Ready
                             TextButton(
-                                onClick = { onEvent(ProEffectActionEvent.StartSave) },
-                                enabled = !model.busy && model.capture is ProActionCapture.Ready &&
+                                onClick = { capture?.let { onEvent(ProEffectActionEvent.StartSave(it.pattern)) } },
+                                enabled = !model.busy && capture != null &&
                                     model.entries.size < ProActionLibrary.MAX_ACTIONS,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-save-open")
                             ) { Text("Save current stack…") }
                             if (model.capture is ProActionCapture.Declined) Text(model.capture.message)
                         }
+                        model.opacityCapture?.let { pattern ->
+                            TextButton(
+                                onClick = { onEvent(ProEffectActionEvent.StartSave(pattern)) },
+                                enabled = !model.busy && model.entries.size < ProActionLibrary.MAX_ACTIONS,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-opacity-action-save-open")
+                            ) { Text("Save group opacity…") }
+                        }
                         when (selection) {
                             is ProActionLibraryEntry.Available -> {
                                 Text(selection.name)
-                                if (selection.action.pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
-                                Text(selection.action.pattern.effects.joinToString(" → ") { effect ->
-                                    effect.kind.label + if (effect.enabled) "" else " (off)"
-                                })
-                                for (effect in selection.action.pattern.effects) {
-                                    val range = effect.brightnessRange ?: continue
-                                    val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
-                                    Text("${effect.kind.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
+                                when (val pattern = selection.action.pattern) {
+                                    is ProGroupOpacityActionPattern ->
+                                        Text("Isolated group opacity · ${opacityLabel(pattern.opacity)}")
+                                    is ProEffectActionPattern -> {
+                                        if (pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
+                                        Text(pattern.effects.joinToString(" → ") { effect ->
+                                            effect.kind.label + if (effect.enabled) "" else " (off)"
+                                        })
+                                        for (effect in pattern.effects) {
+                                            val range = effect.brightnessRange ?: continue
+                                            val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
+                                            Text("${effect.kind.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
+                                        }
+                                    }
                                 }
-                                ProEffectActionReview(model, onEvent)
+                                ProEffectActionReview(model, selection.action.pattern, onEvent)
                                 TextButton(
-                                    onClick = { onEvent(ProEffectActionEvent.StartRemove) },
+                                    onClick = { onEvent(ProEffectActionEvent.StartRemove(model, selection.action)) },
                                     enabled = !model.busy,
                                     modifier = Modifier.heightIn(min = 48.dp)
                                 ) { Text("Remove saved action…") }
@@ -153,12 +186,12 @@ internal fun ProEffectActionDialog(
         },
         confirmButton = {
             when {
-                name != null -> TextButton(
-                    onClick = { onEvent(ProEffectActionEvent.Save) },
-                    enabled = !model.busy && ProEffectAction.actionName(name) != null
+                draft != null -> TextButton(
+                    onClick = { onEvent(ProEffectActionEvent.Save(draft)) },
+                    enabled = !model.busy && ProEffectAction.actionName(draft.name) != null
                 ) { Text("Save action") }
-                model.confirmRemove -> TextButton(
-                    onClick = { onEvent(ProEffectActionEvent.Remove) }, enabled = !model.busy
+                removal != null -> TextButton(
+                    onClick = { onEvent(ProEffectActionEvent.Remove(removal)) }, enabled = !model.busy
                 ) { Text("Remove action") }
                 selection is ProActionLibraryEntry.Available -> TextButton(
                     onClick = { ready?.let { onEvent(ProEffectActionEvent.Apply(it)) } },
@@ -168,8 +201,10 @@ internal fun ProEffectActionDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = { onEvent(ProEffectActionEvent.Back) }, enabled = !model.busy) {
-                Text(if (name != null || model.confirmRemove) "Cancel" else "Close")
+            key(removal) {
+                TextButton(onClick = { onEvent(dismiss) }, enabled = !model.busy) {
+                    Text(if (draft != null || removal != null) "Cancel" else "Close")
+                }
             }
         }
     )
@@ -177,46 +212,74 @@ internal fun ProEffectActionDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ProEffectActionReview(model: ProEffectActionDialogModel, onEvent: (ProEffectActionEvent) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = model.mode == ProEffectActionMode.REPLACE,
-            onClick = { onEvent(ProEffectActionEvent.SetMode(ProEffectActionMode.REPLACE)) },
-            enabled = !model.busy,
-            label = { Text("Replace effects") },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-mode-replace")
-        )
-        FilterChip(
-            selected = model.mode == ProEffectActionMode.APPEND,
-            onClick = { onEvent(ProEffectActionEvent.SetMode(ProEffectActionMode.APPEND)) },
-            enabled = !model.busy,
-            label = { Text("Append effects") },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-mode-append")
-        )
-    }
-    if (model.mode == ProEffectActionMode.APPEND) {
-        Text("New effects run after existing effects. Existing effects and their masks are kept.")
-    } else if ((model.selected as? ProActionLibraryEntry.Available)?.action?.pattern?.hasBrightnessRanges == true) {
-        Text("Replacing effects also replaces their ranges.")
+private fun ProEffectActionReview(
+    model: ProEffectActionDialogModel,
+    pattern: ProActionPattern,
+    onEvent: (ProEffectActionEvent) -> Unit
+) {
+    if (pattern is ProEffectActionPattern) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = model.mode == ProEffectActionMode.REPLACE,
+                onClick = { onEvent(ProEffectActionEvent.SetMode(ProEffectActionMode.REPLACE)) },
+                enabled = !model.busy,
+                label = { Text("Replace effects") },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-mode-replace")
+            )
+            FilterChip(
+                selected = model.mode == ProEffectActionMode.APPEND,
+                onClick = { onEvent(ProEffectActionEvent.SetMode(ProEffectActionMode.APPEND)) },
+                enabled = !model.busy,
+                label = { Text("Append effects") },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-mode-append")
+            )
+        }
+        if (model.mode == ProEffectActionMode.APPEND) {
+            Text("New effects run after existing effects. Existing effects and their masks are kept.")
+        } else if (pattern.hasBrightnessRanges) {
+            Text("Replacing effects also replaces their ranges.")
+        }
     }
     when (val preflight = model.preflight) {
         is ProActionPreflight.Declined -> Text(preflight.message)
         is ProActionPreflight.Ready -> {
             val plan = preflight.plan
-            val targetType = if (model.groupTarget) "groups" else "layers"
-            val oneGroup = model.groupTarget && plan.targets.size == 1
-            if (plan.changedCount == 0) Text(if (oneGroup) "This group already uses these ordered effects."
-                else "These $targetType already use these ordered effects.")
-            else {
-                val verb = if (plan.mode == ProEffectActionMode.APPEND) "Append" else "Replace"
-                val link = if (plan.mode == ProEffectActionMode.APPEND) "to" else "on"
-                Text(if (oneGroup) "$verb ordered effects $link the selected group."
-                    else "$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected $targetType.")
-                for (target in plan.targets.filter { it.changes }) {
-                    Text("${target.name} · ${target.existingCount} → ${target.resultingCount} effects")
+            when (pattern) {
+                is ProGroupOpacityActionPattern -> GroupOpacityActionReview(plan)
+                is ProEffectActionPattern -> {
+                    val targetType = if (model.groupTarget) "groups" else "layers"
+                    val oneGroup = model.groupTarget && plan.targets.size == 1
+                    if (plan.changedCount == 0) Text(if (oneGroup) "This group already uses these ordered effects."
+                        else "These $targetType already use these ordered effects.")
+                    else {
+                        val verb = if (plan.mode == ProEffectActionMode.APPEND) "Append" else "Replace"
+                        val link = if (plan.mode == ProEffectActionMode.APPEND) "to" else "on"
+                        Text(if (oneGroup) "$verb ordered effects $link the selected group."
+                            else "$verb ordered effects $link ${plan.changedCount} of ${plan.targets.size} selected $targetType.")
+                        for (target in plan.targets.filterIsInstance<ProEffectActionTarget>().filter { it.changes }) {
+                            Text("${target.name} · ${target.existingCount} → ${target.resultingCount} effects")
+                        }
+                    }
                 }
             }
         }
         null -> Unit
     }
 }
+
+@Composable
+private fun GroupOpacityActionReview(plan: ProEffectActionPlan) {
+    val single = plan.targets.size == 1
+    Text(when {
+        plan.changedCount == 0 && single -> "This group already uses this opacity."
+        plan.changedCount == 0 -> "These groups already use this opacity."
+        single -> "Set opacity on the selected group."
+        else -> "Set opacity on ${plan.changedCount} of ${plan.targets.size} selected groups."
+    })
+    for (target in plan.targets.filterIsInstance<ProGroupOpacityActionTarget>()) {
+        Text("${target.name} · ${opacityLabel(target.existingOpacity)} → ${opacityLabel(target.resultingOpacity)}")
+    }
+}
+
+private fun opacityLabel(value: Float): String =
+    value.toString().toBigDecimal().movePointRight(2).stripTrailingZeros().toPlainString() + "%"

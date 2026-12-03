@@ -25,7 +25,13 @@ internal data class ProPortableEffect(
     }
 }
 
-internal class ProEffectActionPattern(val scope: ProEffectScope, effects: List<ProPortableEffect>) {
+internal sealed interface ProActionPattern {
+    val scope: ProEffectScope
+}
+
+internal class ProEffectActionPattern(
+    override val scope: ProEffectScope, effects: List<ProPortableEffect>
+) : ProActionPattern {
     val effects: List<ProPortableEffect> = Collections.unmodifiableList(ArrayList(effects))
     val hasBrightnessRanges: Boolean get() = effects.any { it.brightnessRange != null }
 
@@ -40,7 +46,15 @@ internal class ProEffectActionPattern(val scope: ProEffectScope, effects: List<P
     override fun hashCode(): Int = 31 * scope.hashCode() + effects.hashCode()
 }
 
-internal data class ProEffectAction(val id: String, val name: String, val pattern: ProEffectActionPattern) {
+internal data class ProGroupOpacityActionPattern(val opacity: Float) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.GROUP_OUTPUT
+
+    init {
+        require(opacity in 0f..1f && opacity.toRawBits() >= 0)
+    }
+}
+
+internal data class ProEffectAction(val id: String, val name: String, val pattern: ProActionPattern) {
     init {
         require(ProMath.validId(id) && actionName(name) == name)
     }
@@ -64,13 +78,28 @@ internal sealed interface ProActionCapture {
 
 internal enum class ProEffectActionMode { REPLACE, APPEND }
 
-internal data class ProActionTarget(
-    val id: String,
-    val name: String,
+internal sealed interface ProActionTarget {
+    val id: String
+    val name: String
+    val changes: Boolean
+}
+
+internal data class ProEffectActionTarget(
+    override val id: String,
+    override val name: String,
     val existingCount: Int,
     val resultingCount: Int,
-    val changes: Boolean
-)
+    override val changes: Boolean
+) : ProActionTarget
+
+internal data class ProGroupOpacityActionTarget(
+    override val id: String,
+    override val name: String,
+    val existingOpacity: Float,
+    val resultingOpacity: Float
+) : ProActionTarget {
+    override val changes: Boolean get() = existingOpacity != resultingOpacity
+}
 
 internal class ProEffectActionPlan internal constructor(
     internal val sourceDocument: ProDocument,
@@ -126,6 +155,13 @@ internal object ProEffectActions {
         return ProActionCapture.Ready(ProEffectActionPattern(owner.scope, stack.effects.map(ProPortableEffect::from)))
     }
 
+    fun captureGroupOpacity(document: ProDocument, id: String): ProGroupOpacityActionPattern? {
+        val tree = document.layerTree ?: return null
+        val group = tree.node(id) as? ProLayerNode.Group ?: return null
+        if (groupProblem(tree, group) != null) return null
+        return ProGroupOpacityActionPattern(if (group.opacity == 0f) 0f else group.opacity)
+    }
+
     fun preflight(
         document: ProDocument,
         selectedIds: Set<String>,
@@ -136,8 +172,12 @@ internal object ProEffectActions {
             !ProMath.valid(document)) {
             return ProActionPreflight.Declined("Select compatible native layers before reviewing this action.")
         }
-        if (action.pattern.scope == ProEffectScope.GROUP_OUTPUT) {
-            return preflightGroup(document, selectedIds, action, mode)
+        val pattern = when (val value = action.pattern) {
+            is ProGroupOpacityActionPattern -> return preflightGroupOpacity(document, selectedIds, action, value, mode)
+            is ProEffectActionPattern -> value
+        }
+        if (pattern.scope == ProEffectScope.GROUP_OUTPUT) {
+            return preflightGroup(document, selectedIds, action, pattern, mode)
         }
         val targeted = document.layers.filter { layer -> layer.layerId?.let(selectedIds::contains) == true }
         if (targeted.size != selectedIds.size) {
@@ -147,7 +187,7 @@ internal object ProEffectActions {
             val id = requireNotNull(layer.layerId)
             if (document.layerTree?.canEdit(id) == false) return ProActionPreflight.Declined("${layer.name} is locked.")
             val owner = layer.effectOwner()
-            if (owner == null || owner.scope != action.pattern.scope) {
+            if (owner == null || owner.scope != pattern.scope) {
                 return ProActionPreflight.Declined("${layer.name} is a different layer type from this action.")
             }
             sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
@@ -166,15 +206,15 @@ internal object ProEffectActions {
             if (!append && effects.any(::hasOwnedMask)) {
                 return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
             }
-            if (!append && !action.pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
+            if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
                 return ProActionPreflight.Declined("${layer.name} uses an effect brightness range. Its stack was kept.")
             }
-            val resultingCount = action.pattern.effects.size + if (append) effects.size else 0
+            val resultingCount = pattern.effects.size + if (append) effects.size else 0
             if (resultingCount > ProEffectStack.MAX_EFFECTS) {
                 return ProActionPreflight.Declined("${layer.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one layer.")
             }
-            ProActionTarget(id, layer.name, effects.size, resultingCount,
-                append || effects.map(ProPortableEffect::from) != action.pattern.effects)
+            ProEffectActionTarget(id, layer.name, effects.size, resultingCount,
+                append || effects.map(ProPortableEffect::from) != pattern.effects)
         }
         val existingTotal = document.effectInstanceCount()
         val proposedTotal = existingTotal + targets.filter { it.changes }.sumOf { it.resultingCount - it.existingCount }
@@ -184,8 +224,27 @@ internal object ProEffectActions {
         return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
     }
 
+    private fun preflightGroupOpacity(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProGroupOpacityActionPattern, mode: ProEffectActionMode
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action sets group opacity to a single value.")
+        }
+        val tree = document.layerTree
+        val incompatible = "This opacity action needs isolated sibling groups. Select only groups at the same level."
+        val siblings = tree?.owningSiblings(selectedIds) ?: return ProActionPreflight.Declined(incompatible)
+        val targets = siblings.filter { it.id in selectedIds }.map { node ->
+            val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
+            groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
+            ProGroupOpacityActionTarget(group.id, group.name, group.opacity, pattern.opacity)
+        }
+        return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+    }
+
     private fun preflightGroup(
-        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction, mode: ProEffectActionMode
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProEffectActionPattern, mode: ProEffectActionMode
     ): ProActionPreflight {
         val tree = document.layerTree
         val incompatible = "This saved action needs isolated sibling groups. Select only groups at the same level."
@@ -198,15 +257,15 @@ internal object ProEffectActions {
             if (!append && effects.any { !portableGroupEffect(it) }) {
                 return ProActionPreflight.Declined(unsupportedGroupStack(group))
             }
-            if (!append && !action.pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
+            if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
                 return ProActionPreflight.Declined("${group.name} uses an effect range. Its stack was kept.")
             }
-            val count = action.pattern.effects.size + if (append) effects.size else 0
+            val count = pattern.effects.size + if (append) effects.size else 0
             if (count > ProEffectStack.MAX_EFFECTS) {
                 return ProActionPreflight.Declined("${group.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one group.")
             }
-            ProActionTarget(group.id, group.name, effects.size, count,
-                append || effects.map(ProPortableEffect::from) != action.pattern.effects)
+            ProEffectActionTarget(group.id, group.name, effects.size, count,
+                append || effects.map(ProPortableEffect::from) != pattern.effects)
         }
         val proposedTotal = document.effectInstanceCount() + targets.sumOf { it.resultingCount - it.existingCount }
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
@@ -223,11 +282,15 @@ internal object ProEffectActions {
         }
         val changing = plan.targets.filter { it.changes }.mapTo(mutableSetOf()) { it.id }
         if (changing.isEmpty()) return ProActionApplication.Unchanged
+        val pattern = when (val value = plan.action.pattern) {
+            is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value)
+            is ProEffectActionPattern -> value
+        }
         val tree = current.layerTree
         val occupied = (current.layers.mapNotNull { it.effectStack } + tree?.groupEffectStacks.orEmpty())
             .flatMap { stack -> stack.effects.flatMap { listOfNotNull(it.id, it.maskId) } }.toMutableSet()
         fun newStack(owner: ProEffectOwner, existing: ProEffectStack?): ProEffectStack? {
-            val added = plan.action.pattern.effects.map { step ->
+            val added = pattern.effects.map { step ->
                 val id = newEffectId()
                 if (!ProMath.validId(id) || !occupied.add(id)) return null
                 step.instantiate(id)
@@ -235,7 +298,7 @@ internal object ProEffectActions {
             val effects = if (plan.mode == ProEffectActionMode.APPEND) existing?.effects.orEmpty() + added else added
             return ProEffectStack(owner, effects)
         }
-        val next = if (plan.action.pattern.scope == ProEffectScope.GROUP_OUTPUT) {
+        val next = if (pattern.scope == ProEffectScope.GROUP_OUTPUT) {
             val changedGroups = "The selected groups changed. Review the action again."
             val updatedStacks = changing.associateWith { id ->
                 val group = tree?.node(id) as? ProLayerNode.Group
@@ -256,6 +319,19 @@ internal object ProEffectActions {
             })
         }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
+        return ProActionApplication.Applied(next)
+    }
+
+    private fun applyGroupOpacity(
+        current: ProDocument, changing: Set<String>, pattern: ProGroupOpacityActionPattern
+    ): ProActionApplication {
+        val incompatible = "The selected groups changed. Review the opacity action again."
+        val tree = current.layerTree ?: return ProActionApplication.Declined(incompatible)
+        val updated = changing.fold(tree) { working, id ->
+            working.groupOpacity(id, pattern.opacity) ?: return ProActionApplication.Declined(incompatible)
+        }
+        val next = current.copy(layerTree = updated)
+        if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting group opacity does not fit this Pro project.")
         return ProActionApplication.Applied(next)
     }
 

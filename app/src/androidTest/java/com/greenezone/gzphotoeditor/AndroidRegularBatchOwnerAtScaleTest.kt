@@ -13,6 +13,7 @@ import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
 import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -51,6 +52,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.Fixture
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
@@ -942,6 +944,159 @@ class AndroidRegularBatchOwnerAtScaleTest {
             }
             assertArrayEquals(inputs.sourceBytes.single(), fixture.read(inputs.uris.single()))
             assertEquals(catalog.identity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
+    @Test fun deliveryPlacementStaysIndependentAcrossColdBatchRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val sourceBytes = ByteArrayOutputStream().use { stream ->
+                val colors = intArrayOf(Color.RED, Color.GREEN, Color.BLUE)
+                val pixels = IntArray(120 * 40) { colors[(it % 120) / 40] }
+                val bitmap = Bitmap.createBitmap(pixels, 120, 40, Bitmap.Config.ARGB_8888)
+                try {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    stream.toByteArray()
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            val sourceUri = fixture.media("batch-placement-${UUID.randomUUID()}.png", sourceBytes)
+            val source = RegularCatalog.SourceAsset(
+                UUID.randomUUID(), sourceUri.toString(), sha256(sourceBytes), sourceBytes.size.toLong()
+            )
+            val catalog = (RegularCatalog.empty().importOriginal(
+                source, UUID.randomUUID(), UUID.randomUUID(), "Placement proof", EditDocument()
+            ) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val catalogIdentity = snapshot(fixture.catalogStore).identity
+
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-PNG")
+                touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
+                touchTag("regular-batch-size-JPEG")
+                touchTag("regular-batch-preset-INSTAGRAM_PORTRAIT")
+
+                val pngPlacement = "regular-batch-placement-PNG"
+                touchTag(pngPlacement)
+                val pngFill = compose.onNodeWithTag("$pngPlacement-FILL")
+                val dismissedFill = requireNotNull(
+                    pngFill.fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                )
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                pngFill.assertDoesNotExist()
+
+                touchTag(pngPlacement)
+                compose.runOnIdle { dismissedFill() }
+                pngFill.assertIsDisplayed()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                await("PNG · Fit entire image").assertIsDisplayed()
+
+                touchTag("regular-batch-placement-JPEG")
+                compose.runOnIdle { dismissedFill() }
+                touchTag("regular-batch-placement-JPEG-FILL")
+                await("PNG · Fit entire image").assertIsDisplayed()
+                await("JPEG · Fill frame, crop edges").assertIsDisplayed()
+                tap("Apply sizes")
+                await("PNG 1080 × 1080 · JPEG 1080 × 1350 · Fill · 1 selected · 2 files").assertIsDisplayed()
+
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val (fit, waiting) = paused.items.single().outputs
+            assertEquals(source, paused.items.single().source)
+            assertEquals(Phase.VERIFIED, fit.phase)
+            assertEquals(ImageExportFormat.PNG, fit.plan.settings.format)
+            assertEquals(SocialPreset.INSTAGRAM_SQUARE, fit.plan.settings.preset)
+            assertEquals(ExportPlacement.FIT, fit.plan.settings.placement)
+            assertEquals(ImageExportFormat.JPEG, waiting.plan.settings.format)
+            assertEquals(SocialPreset.INSTAGRAM_PORTRAIT, waiting.plan.settings.preset)
+            assertEquals(ExportPlacement.FILL, waiting.plan.settings.placement)
+            assertEquals(Failure.LOW_STORAGE, waiting.failure)
+            assertTrue(waiting.attempts.isEmpty())
+
+            val journal = File(fixture.storage.filesDir,
+                "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+            DataInputStream(journal.inputStream()).use {
+                assertEquals(0x475a424a, it.readInt())
+                assertEquals(3, it.readUnsignedShort())
+            }
+            val fitReceipt = requireNotNull(fit.publication)
+            val fitUri = Uri.parse(fitReceipt.destination.uri)
+            val fitBytes = fixture.read(fitUri)
+            assertEquals(RegularBatchExport.Bytes(sha256(fitBytes), fitBytes.size.toLong()), fitReceipt.independentlyRead)
+            val padded = requireNotNull(BitmapFactory.decodeByteArray(fitBytes, 0, fitBytes.size))
+            try {
+                assertEquals(1080, padded.width)
+                assertEquals(1080, padded.height)
+                assertEquals(Color.BLACK, padded.getPixel(540, 30))
+                assertEquals(Color.RED, padded.getPixel(90, 540))
+                assertEquals(Color.GREEN, padded.getPixel(540, 540))
+                assertEquals(Color.BLUE, padded.getPixel(990, 540))
+            } finally {
+                padded.recycle()
+            }
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 2 verified").assertIsDisplayed()
+                await("Fit entire image").assertIsDisplayed()
+                await("Fill frame, crop edges").assertIsDisplayed()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                await("Saved 1080 × 1350").assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(fit, completed.output(fit.plan.id))
+            assertArrayEquals(fitBytes, fixture.read(fitUri))
+            val fill = requireNotNull(completed.output(waiting.plan.id))
+            assertEquals(waiting.plan, fill.plan)
+            assertEquals(1, fill.attempts.size)
+            assertEquals(RegularBatchExport.StagePixelSize(1080, 1350), fill.stage?.pixelSize)
+            val fillReceipt = requireNotNull(fill.publication)
+            val fillUri = Uri.parse(fillReceipt.destination.uri)
+            assertTrue(fillUri != fitUri && fillUri != sourceUri && fitUri != sourceUri)
+            val fillBytes = fixture.read(fillUri)
+            assertEquals(RegularBatchExport.Bytes(sha256(fillBytes), fillBytes.size.toLong()), fillReceipt.independentlyRead)
+            assertEquals(1080 to 1350, baselineJpegFrame(fillBytes))
+            val cropped = requireNotNull(BitmapFactory.decodeByteArray(fillBytes, 0, fillBytes.size))
+            try {
+                for ((x, y) in listOf(96 to 60, 540 to 675, 984 to 1290)) {
+                    val pixel = cropped.getPixel(x, y)
+                    assertTrue("Fill should retain only the center stripe at $x, $y",
+                        Color.red(pixel) <= 14 && Color.green(pixel) >= 241 && Color.blue(pixel) <= 14)
+                }
+            } finally {
+                cropped.recycle()
+            }
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertEquals(1, documents.scopeClaims)
+            assertArrayEquals(sourceBytes, fixture.read(sourceUri))
+            assertEquals(catalogIdentity, snapshot(fixture.catalogStore).identity)
         }
     }
 
