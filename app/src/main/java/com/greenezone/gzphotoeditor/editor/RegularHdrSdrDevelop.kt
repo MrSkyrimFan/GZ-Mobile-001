@@ -19,11 +19,16 @@ internal fun RegularHdrLinearSource.writeToneMappedSdrPng(
 internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     maxEdge: Int, document: EditDocument, white: RegularHdrWhitePoint,
     scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
-    checkActive: () -> Unit = {}
+    markOutsideSrgb: Boolean = false, checkActive: () -> Unit = {}
 ): PrecisionPng16.DisplayProxy {
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
+    require(!markOutsideSrgb || colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+    val srgb = PrecisionTiff16.ColorSpace.SRGB
     return withToneMappedSdrRows(document, white, colorSpace, scratchDirectory, checkActive) { rows, width, height ->
-        val screenRows = rows.retarget(colorSpace, PrecisionTiff16.ColorSpace.SRGB, checkActive)
+        val screenRows = rows.retarget(colorSpace, srgb, checkActive)
+        val warning = if (markOutsideSrgb) {
+            RegularProofRow(RegularOutputProof(srgb, markClipped = true), 1.0, width, rows.hasAlpha)
+        } else null
         val longer = maxOf(width, height)
         fun fit(side: Int) = if (longer <= maxEdge) side else
             ((side * maxEdge + longer / 2) / longer).coerceAtLeast(1)
@@ -35,12 +40,15 @@ internal fun RegularHdrLinearSource.toneMappedSdrProxy(
         for (y in 0 until fittedHeight) {
             checkActive()
             screenRows.read((2 * y + 1) * height / (2 * fittedHeight), row)
+            warning?.prepare(row, checkActive)
             for (x in 0 until fittedWidth) {
                 if (x % 64 == 0) checkActive()
-                val offset = (2 * x + 1) * width / (2 * fittedWidth) * channels
+                val sourceX = (2 * x + 1) * width / (2 * fittedWidth)
+                val offset = sourceX * channels
                 val alpha = if (rows.hasAlpha) (row[offset + 3] * 255).roundToInt() else 255
-                pixels[y * fittedWidth + x] = (alpha shl 24) or (display(row[offset]) shl 16) or
-                    (display(row[offset + 1]) shl 8) or display(row[offset + 2])
+                val rgb = if (warning?.isMarked(sourceX) == true) RegularProofRow.WARNING_RGB else
+                    (display(row[offset]) shl 16) or (display(row[offset + 1]) shl 8) or display(row[offset + 2])
+                pixels[y * fittedWidth + x] = (alpha shl 24) or rgb
             }
         }
         checkActive()

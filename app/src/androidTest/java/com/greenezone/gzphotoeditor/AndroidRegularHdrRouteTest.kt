@@ -13,6 +13,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
@@ -33,10 +34,12 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
+import com.greenezone.gzphotoeditor.editor.RegularHdrPqSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
@@ -804,6 +807,21 @@ class AndroidRegularHdrRouteTest {
                 val journal = PendingExportJournal(workspace.storage.filesDir)
                 lateinit var saved: NativeRegularState
                 lateinit var frozen: String
+                val projectionLabel = "SDR proof · 4× white · sRGB projection of Display P3"
+                val warningLabel = "$projectionLabel · gamut warning on"
+                val warning = compose.onNodeWithTag("regular-hdr-sdr-gamut-warning")
+                val proofSource = RegularHdrPqSource.open(originalBytes.inputStream(), identity) {}
+                fun proofPixels(markOutsideSrgb: Boolean) = proofSource.toneMappedSdrProxy(
+                    512, EditDocument(), RegularHdrWhitePoint.FOUR, workspace.storage.cacheDir,
+                    PrecisionTiff16.ColorSpace.DISPLAY_P3, markOutsideSrgb
+                ).straightArgb
+                // Independent PQ EOTF, P3 tone map and P3-to-sRGB projection give
+                // (.73966, -.01645, .00168) for the warm patch. Its alpha rounds to 90.
+                val unmarked = intArrayOf(0x5adf0006, 0x00df0006, 0xffc1c1c1.toInt())
+                val warned = intArrayOf(0x5aff00cc, unmarked[1], unmarked[2])
+                assertArrayEquals(unmarked + unmarked, proofPixels(markOutsideSrgb = false))
+                assertArrayEquals(warned + warned, proofPixels(markOutsideSrgb = true))
+
                 fun assertPending(owner: NativeRegularState) =
                     requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
                         val request = requireNotNull(PhotoExportRequest.decode(record))
@@ -829,6 +847,7 @@ class AndroidRegularHdrRouteTest {
 
                     openToneDialog(editor)
                     editor.waitText("SDR proof · 4× white")
+                    warning.assertDoesNotExist()
                     val export = compose.onNodeWithTag("regular-hdr-sdr-export").assertIsEnabled()
                     val staleSrgbExport = requireNotNull(export.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                     val p3 = compose.onNodeWithTag("regular-hdr-sdr-profile-displayP3").performScrollTo().assertIsDisplayed()
@@ -838,9 +857,26 @@ class AndroidRegularHdrRouteTest {
                         staleSrgbExport()
                     }
                     assertNull(journal.read(ExportWorkspace.PHOTO))
-                    editor.waitText("SDR proof · 4× white · sRGB projection of Display P3")
+                    editor.waitText(projectionLabel)
                     p3.assertIsSelected()
-                    compose.onNodeWithTag("regular-hdr-sdr-proof").performScrollTo().assertIsDisplayed()
+                    val unmarkedSwatches = hdrProofSwatches()
+                    val staleUnmarkedExport = requireNotNull(
+                        export.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                    )
+                    warning.performScrollTo().assertIsDisplayed().assertIsNotSelected().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    editor.waitText(warningLabel)
+                    warning.assertIsSelected()
+                    compose.runOnIdle { staleUnmarkedExport() }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    val markedSwatches = hdrProofSwatches()
+                    assertTrue(markedSwatches[0].blue > unmarkedSwatches[0].blue + .20f)
+                    assertEquals(unmarkedSwatches[0].green, markedSwatches[0].green, .02f)
+                    for (x in 1..2) {
+                        assertEquals(unmarkedSwatches[x].red, markedSwatches[x].red, .02f)
+                        assertEquals(unmarkedSwatches[x].green, markedSwatches[x].green, .02f)
+                        assertEquals(unmarkedSwatches[x].blue, markedSwatches[x].blue, .02f)
+                    }
                     val dismissedP3Export = requireNotNull(
                         export.assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action
                     )
@@ -858,8 +894,11 @@ class AndroidRegularHdrRouteTest {
 
                     openToneDialog(editor)
                     p3.performScrollTo().assertIsEnabled().performTouchInput { click(center) }
-                    editor.waitText("SDR proof · 4× white · sRGB projection of Display P3")
+                    editor.waitText(projectionLabel)
                     p3.assertIsSelected()
+                    warning.performScrollTo().assertIsNotSelected().assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    editor.waitText(warningLabel)
                     editor.expectHdrSdrPngDestination()
                     export.assertIsEnabled().performTouchInput { click(center) }
                     assertNotEquals(original, alias)
@@ -1049,6 +1088,17 @@ class AndroidRegularHdrRouteTest {
         compose.onNodeWithTag("workspace-command-export_alternate").performScrollTo()
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         editor.waitText("Export tone-mapped SDR")
+    }
+
+    private fun hdrProofSwatches(): List<Color> {
+        val proof = compose.onNodeWithTag("regular-hdr-sdr-proof").performScrollTo().assertIsDisplayed()
+            .captureToImage().toPixelMap()
+        val fit = min(proof.width / 3f, proof.height / 2f)
+        val y = (proof.height / 2f - .5f * fit).toInt()
+        return List(3) { x ->
+            val center = (proof.width / 2f + (x - 1) * fit).toInt()
+            proof[center, y]
+        }
     }
 
     private fun selectWhiteProof(editor: RegularDngEditor, point: Int, rgb8: IntArray) {
