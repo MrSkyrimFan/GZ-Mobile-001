@@ -1766,9 +1766,13 @@ class AndroidGifWorkspacePlaybackTest {
         val uri = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-editor-preview.mp4", "video/mp4") { out ->
             instrument.context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
         }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-editor-removed-frame-${UUID.randomUUID()}.gif", "image/gif") {}
         try {
+            val sourceBytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
             val doc = VideoGifSource.document(context, uri)
-            show(doc)
+            var latest = doc
+            show(doc, destination) { latest = it }
             waitFrame(1)
             val startedAt = SystemClock.elapsedRealtime()
             rule.onNodeWithText("Play").performClick()
@@ -1786,8 +1790,90 @@ class AndroidGifWorkspacePlaybackTest {
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress
             ) { it((GifVideoMath.frameCount(doc.video!!) - 1).toFloat()) }
             waitFrame(GifVideoMath.frameCount(doc.video!!))
-        } finally { resolver.delete(uri, null, null) }
+
+            val removedIndex = 7
+            fun removeMiddleFrame() {
+                rule.onNodeWithContentDescription("Scrub GIF frames")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(removedIndex.toFloat())) }
+                val remove = hasText("Remove frame", substring = false) and isEnabled()
+                rule.waitUntil(15_000) { rule.onAllNodes(remove).fetchSemanticsNodes().size == 1 }
+                rule.onNode(remove).performScrollTo().performTouchInput { click(center) }
+            }
+            removeMiddleFrame()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Removing this frame would change the remaining timing or exceed the segment limits.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(doc, rule.runOnIdle { latest })
+
+            // At half speed, each native 125 ms video visit is exactly 25 GIF centiseconds.
+            rule.onNodeWithText("Playback", substring = false).performScrollTo().performClick()
+            rule.onNodeWithText("50%", substring = false).performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
+            val slowed = rule.runOnIdle { latest }
+            val originalClip = requireNotNull(slowed.video)
+            val nativeTimes = List(16) { it * 125L }
+            assertEquals(nativeTimes, GifVideoMath.frameTimesMs(originalClip))
+            assertEquals(List(16) { 250 }, GifVideoMath.frameDelaysMs(originalClip))
+            removeMiddleFrame()
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.segments != null } }
+
+            val edited = rule.runOnIdle { latest }
+            val editedClip = requireNotNull(edited.video)
+            val survivingTimes = nativeTimes.filterIndexed { index, _ -> index != removedIndex }
+            assertEquals(survivingTimes, GifVideoMath.frameTimesMs(editedClip))
+            assertEquals(List(15) { 250 }, GifVideoMath.frameDelaysMs(editedClip))
+            assertEquals(originalClip.uri, editedClip.uri)
+            val segments = requireNotNull(editedClip.segments).items
+            assertEquals(listOf(0L to 875L, 1000L to 2000L), segments.map { it.startMs to it.endMs })
+            assertEquals(2, segments.map { it.id }.toSet().size)
+            assertEquals(edited, GifStore.decode(GifStore.encode(edited)))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(slowed, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(edited, rule.runOnIdle { latest })
+
+            exportGif()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            val bytes = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val metadata = GifSourceMetadata.read(bytes.inputStream(), destination.toString())
+            assertEquals(32 to 24, metadata.width to metadata.height)
+            assertEquals(List(15) { it * 250L }, metadata.sourceTimesMs)
+            assertEquals(3750L, metadata.durationMs)
+            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = android.graphics.Canvas(frame)
+                VideoGifSource.open(context, originalClip).use { reader ->
+                    for ((index, at) in survivingTimes.withIndex()) {
+                        frame.eraseColor(Color.TRANSPARENT)
+                        movie.setTime(index * 250 + 125)
+                        movie.draw(canvas, 0f, 0f)
+                        val expected = reader.frame(at, 32)
+                        try {
+                            var error = 0L
+                            for (y in 0 until frame.height) for (x in 0 until frame.width) {
+                                val src = expected.getPixel(x, y)
+                                val dst = frame.getPixel(x, y)
+                                error += kotlin.math.abs(Color.red(src) - Color.red(dst))
+                                error += kotlin.math.abs(Color.green(src) - Color.green(dst))
+                                error += kotlin.math.abs(Color.blue(src) - Color.blue(dst))
+                            }
+                            assertTrue("Decoded frame $index differs from the surviving video frame at ${at}ms",
+                                error < frame.width * frame.height * 3L * 9)
+                        } finally { expected.recycle() }
+                    }
+                }
+            } finally { frame.recycle() }
+            assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            resolver.delete(destination, null, null)
+            resolver.delete(uri, null, null)
+        }
     }
+
     @Test fun portraitVideoPlaysAgainAfterTrimAndRapidScrub() {
         val uri = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-portrait-motion.mp4", "video/mp4") { out ->

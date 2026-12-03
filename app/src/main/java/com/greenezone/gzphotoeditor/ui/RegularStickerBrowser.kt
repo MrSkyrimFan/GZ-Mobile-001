@@ -54,8 +54,11 @@ import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val RETIRED_STICKERS = "Retired"
 
 @Composable
 internal fun RegularStickerBrowser(
@@ -91,14 +94,14 @@ internal fun RegularStickerBrowser(
             Result.failure(error)
         }
     }
-    val customs by produceState<List<RegularStickerChoice>>(emptyList(), context, revision) {
+    val customs by produceState(RegularCustomStickerStore.Listing(emptyList(), emptyList()), context, revision) {
         value = try {
-            withContext(Dispatchers.IO) { custom.list() }
+            withContext(Dispatchers.IO) { custom.listing() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             message = "The custom sticker list could not be read."
-            emptyList()
+            RegularCustomStickerStore.Listing(emptyList(), emptyList())
         }
     }
     androidx.compose.runtime.LaunchedEffect(usage) {
@@ -115,6 +118,25 @@ internal fun RegularStickerBrowser(
     fun add(sticker: RegularStickerChoice) {
         if (!place(sticker)) message = "The photo changed while the sticker picker was open."
         else rememberPlacement(sticker)
+    }
+    fun restore(sticker: RegularStickerChoice) {
+        if (!scope.isActive || working || pickPending || activeCategory != RETIRED_STICKERS ||
+            customs.retired.none { it.ref == sticker.ref }) return
+        working = true
+        message = null
+        scope.launch {
+            try {
+                val restored = withContext(Dispatchers.IO) { custom.restore(sticker.ref) { ensureActive() } }
+                revision++
+                message = if (restored) "Sticker restored to Custom." else "The retired sticker is unavailable."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                message = "The retired sticker could not be verified and restored."
+            } finally {
+                working = false
+            }
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (pickPending) {
@@ -214,26 +236,34 @@ internal fun RegularStickerBrowser(
                     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("regular-sticker-categories"),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         DockChip("All", activeCategory == null) { activeCategory = null }
-                        for (category in listOf("Favorites", "Recent", RegularCustomStickerStore.CATEGORY) + library.categories) {
+                        val categories = listOf("Favorites", "Recent", RegularCustomStickerStore.CATEGORY, RETIRED_STICKERS)
+                        for (category in categories + library.categories) {
                             DockChip(category, activeCategory == category) { activeCategory = category }
                         }
                     }
+                    val browsingRetired = activeCategory == RETIRED_STICKERS
                     val matches = remember(library, query, activeCategory, customs, organization) {
-                        val bundle = library.query(query, activeCategory?.takeIf { it in library.categories })
-                            .map { it.choice() }
-                        val all = bundle + customs.filter { customMatches(it, query) }
-                        when (activeCategory) {
-                            "Favorites" -> all.filter { it.ref in organization.favorites }
-                            "Recent" -> {
-                                val indexed = all.associateBy { it.ref }
-                                organization.recent.mapNotNull(indexed::get)
+                        if (browsingRetired) {
+                            customs.retired.filter { customMatches(it, query) }
+                        } else {
+                            val bundle = library.query(query, activeCategory?.takeIf { it in library.categories })
+                                .map { it.choice() }
+                            val all = bundle + customs.active.filter { customMatches(it, query) }
+                            when (activeCategory) {
+                                "Favorites" -> all.filter { it.ref in organization.favorites }
+                                "Recent" -> {
+                                    val indexed = all.associateBy { it.ref }
+                                    organization.recent.mapNotNull(indexed::get)
+                                }
+                                RegularCustomStickerStore.CATEGORY -> all.filter { it.category == RegularCustomStickerStore.CATEGORY }
+                                null -> all
+                                else -> bundle
                             }
-                            RegularCustomStickerStore.CATEGORY -> all.filter { it.category == RegularCustomStickerStore.CATEGORY }
-                            null -> all
-                            else -> bundle
                         }
                     }
-                    if (matches.isEmpty()) Text("No stickers match this search.")
+                    if (matches.isEmpty()) {
+                        Text(if (browsingRetired) "No retired stickers match this search." else "No stickers match this search.")
+                    }
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(80.dp),
                         modifier = Modifier.weight(1f).fillMaxWidth().testTag("regular-sticker-grid"),
@@ -243,9 +273,9 @@ internal fun RegularStickerBrowser(
                         items(matches, key = { it.ref.pack + "/" + it.ref.artwork }) { item ->
                             RegularStickerCard(library, custom, item, item.ref in organization.favorites,
                                 enabled = !working && !pickPending,
-                                onPick = { add(item) },
+                                onPick = { if (activeCategory != RETIRED_STICKERS) add(item) },
                                 onFavorite = {
-                                    if (!savingFavorite) {
+                                    if (!savingFavorite && activeCategory != RETIRED_STICKERS) {
                                         savingFavorite = true
                                         scope.launch {
                                             try {
@@ -260,6 +290,9 @@ internal fun RegularStickerBrowser(
                                 },
                                 onRetire = if (activeCategory == RegularCustomStickerStore.CATEGORY) {
                                     { retiring = item }
+                                } else null,
+                                onRestore = if (browsingRetired) {
+                                    { restore(item) }
                                 } else null)
                         }
                     }
@@ -288,7 +321,8 @@ private fun customMatches(choice: RegularStickerChoice, query: String): Boolean 
 @Composable
 private fun RegularStickerCard(
     library: RegularStickerLibrary, custom: RegularCustomStickerStore, item: RegularStickerChoice,
-    favorite: Boolean, enabled: Boolean, onPick: () -> Unit, onFavorite: () -> Unit, onRetire: (() -> Unit)?
+    favorite: Boolean, enabled: Boolean, onPick: () -> Unit, onFavorite: () -> Unit,
+    onRetire: (() -> Unit)?, onRestore: (() -> Unit)?
 ) {
     val thumbnail by produceState<Bitmap?>(initialValue = null, key1 = library, key2 = item.ref) {
         value = try {
@@ -304,7 +338,7 @@ private fun RegularStickerCard(
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.fillMaxWidth().heightIn(min = 78.dp)
-                .clickable(enabled = enabled && thumbnail != null, role = Role.Button, onClick = onPick)
+                .clickable(enabled = enabled && thumbnail != null && onRestore == null, role = Role.Button, onClick = onPick)
                 .testTag("regular-sticker-" + item.ref.artwork)
                 .padding(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -315,15 +349,24 @@ private fun RegularStickerCard(
             Text(item.name, style = MaterialTheme.typography.labelSmall,
                 maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        TextButton(
-            onClick = onFavorite, enabled = enabled && thumbnail != null,
-            modifier = Modifier.heightIn(min = 48.dp)
-                .testTag("regular-sticker-favorite-" + item.ref.artwork)
-                .semantics { contentDescription = if (favorite) "Remove favorite " + item.name else "Favorite " + item.name }
-        ) { Text(if (favorite) "★" else "☆") }
-        if (onRetire != null) {
-            TextButton(onClick = onRetire, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text("Retire")
+        if (onRestore != null) {
+            TextButton(
+                onClick = onRestore, enabled = enabled,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("regular-sticker-restore-" + item.ref.artwork)
+                    .semantics { contentDescription = "Restore " + item.name }
+            ) { Text("Restore") }
+        } else {
+            TextButton(
+                onClick = onFavorite, enabled = enabled && thumbnail != null,
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("regular-sticker-favorite-" + item.ref.artwork)
+                    .semantics { contentDescription = if (favorite) "Remove favorite " + item.name else "Favorite " + item.name }
+            ) { Text(if (favorite) "★" else "☆") }
+            if (onRetire != null) {
+                TextButton(onClick = onRetire, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Retire")
+                }
             }
         }
     }

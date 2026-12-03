@@ -558,16 +558,19 @@ class AndroidGifVideoProjectRecoveryTest {
             waitText("Frame 1 of $frameCount")
         }
         fun scrub(index: Int, frameCount: Int = 3) {
-            rule.onNodeWithContentDescription("Scrub GIF frames")
+            rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo()
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(index.toFloat())) }
             waitText("Frame ${index + 1} of $frameCount")
+        }
+        fun assertPreviewColor(color: Int) {
+            val preview = rule.onNodeWithTag("gif-frame").captureToImage().asAndroidBitmap()
+            assertEquals(color, preview.getPixel(preview.width / 2, preview.height / 2))
         }
         fun verifiedPreviewColor(index: Int, color: Int) {
             rule.waitUntil(24_000) {
                 rule.onAllNodesWithContentDescription("GIF preview, frame ${index + 1}").fetchSemanticsNodes().isNotEmpty()
             }
-            val preview = rule.onNodeWithTag("gif-frame").captureToImage().asAndroidBitmap()
-            assertEquals(color, preview.getPixel(preview.width / 2, preview.height / 2))
+            assertPreviewColor(color)
         }
         val sourceName = "Frame hold source"
         val otherName = "Different animation owner"
@@ -844,6 +847,30 @@ class AndroidGifVideoProjectRecoveryTest {
                 .config[SemanticsActions.OnClick].action)
             val beforeTrim = rule.runOnIdle { sessionView.value }
             val owner = requireNotNull(beforeTrim.identity).ownerId
+            fun tapOwnedTrim(label: String) {
+                val chip = hasText(label, substring = false)
+                val row = hasAnyDescendant(chip) and
+                    SemanticsMatcher.keyIsDefined(SemanticsProperties.HorizontalScrollAxisRange)
+                // A chip's ScrollTo stops at the horizontal row. Move the row into the vertical dock first.
+                rule.onNode(row).performScrollTo()
+                val control = readyTrim(label).assertIsDisplayed()
+                rule.onNodeWithContentDescription("GIF preview, frame 4", substring = false).assertIsDisplayed()
+                assertPreviewColor(Color.BLUE)
+                rule.runOnIdle {
+                    assertEquals(owner, sessionView.value.identity?.ownerId)
+                    assertEquals(repeated, displayed.value)
+                    val selectedClip = requireNotNull(displayed.value.video)
+                    assertEquals(input.toString(), selectedClip.uri)
+                    assertEquals(requireNotNull(source.video).fingerprint, selectedClip.fingerprint)
+                    assertEquals(duplicate.id, selectedClip.schedule.segments?.get(3))
+                    assertEquals(700L, GifVideoMath.frameTimesMs(selectedClip)[3])
+                }
+                val node = control.fetchSemanticsNode()
+                val bounds = node.boundsInRoot
+                assertTrue("$label must be fully inside the visible dock: $bounds / ${node.size}",
+                    bounds.width >= node.size.width - 1f && bounds.height >= node.size.height - 1f)
+                control.performTouchInput { click(center) }
+            }
             fun assertOldTrimIgnored() {
                 rule.runOnIdle {
                     staleStart()
@@ -860,7 +887,7 @@ class AndroidGifVideoProjectRecoveryTest {
             scrub(3, frameCount = 5)
             readyTrim(trimStart)
             assertOldTrimIgnored()
-            readyTrim(trimStart).performTouchInput { click(center) }
+            tapOwnedTrim(trimStart)
             rule.waitUntil(15_000) { displayed.value.video?.segments?.items?.get(1)?.startMs == 700L }
             val startTrimmed = displayed.value
             rule.runOnIdle {
@@ -883,7 +910,7 @@ class AndroidGifVideoProjectRecoveryTest {
             rule.waitUntil(15_000) { displayed.value == repeated }
 
             scrub(3, frameCount = 5)
-            readyTrim(trimEnd).performTouchInput { click(center) }
+            tapOwnedTrim(trimEnd)
             rule.waitUntil(15_000) { displayed.value.video?.segments?.items?.get(1)?.endMs == 700L }
             val endTrimmed = displayed.value
             val endClip = requireNotNull(endTrimmed.video)

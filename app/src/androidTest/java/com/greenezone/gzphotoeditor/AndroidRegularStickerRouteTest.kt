@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -451,6 +453,7 @@ class AndroidRegularStickerRouteTest {
             val original = originalPng()
             val source = fixture.media("custom-photo", original)
             val artwork = transparentCustomPng()
+            val substitute = byteArrayOf(4, 8, 15, 16, 23, 42)
             val imported = fixture.media("transparent-custom", artwork)
             val destination = fixture.media("custom-output", byteArrayOf(6, 19, 33))
             val digest = java.security.MessageDigest.getInstance("SHA-256").digest(artwork)
@@ -489,7 +492,6 @@ class AndroidRegularStickerRouteTest {
                 waitText("No stickers match this search.")
                 tap("Close")
                 // Same provider URI now supplies unrelated bytes. The captured artwork remains exact.
-                val substitute = byteArrayOf(4, 8, 15, 16, 23, 42)
                 fixture.write(imported, substitute)
                 assertArrayEquals(substitute, fixture.read(imported))
                 option("Save project")
@@ -511,7 +513,31 @@ class AndroidRegularStickerRouteTest {
                 option("Open project…")
                 tap(CUSTOM_PROJECT)
                 tap("Open project")
-                awaitRegular(fixture) { it.uri == source && it.ownerId != resumed.ownerId && it.document == chosen }
+                val opened = awaitRegular(fixture) { it.uri == source && it.ownerId != resumed.ownerId && it.document == chosen }
+                selectStickers()
+                tap("+ Add sticker")
+                waitText("Retired")
+                chooseCategory("Retired")
+                waitText("Restore")
+                compose.onNodeWithTag("regular-sticker-" + digest).assertIsDisplayed().assertIsNotEnabled()
+                compose.onNodeWithTag("regular-sticker-restore-" + digest).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                waitText("Sticker restored to Custom.")
+                waitText("No retired stickers match this search.")
+                chooseCategory("Custom")
+                assertChoice(digest)
+                chooseCategory("Favorites")
+                assertChoice(digest)
+                chooseCategory("Recent")
+                assertChoice(digest)
+                tap("Close")
+
+                val customStore = RegularCustomStickerStore(fixture.storage)
+                assertEquals(listOf(ref), customStore.list().map { it.ref })
+                assertTrue(customStore.listing().retired.isEmpty())
+                assertArrayEquals(artwork, customStore.portable(digest) {}.source().use { it.readBytes() })
+                assertArrayEquals(substitute, fixture.read(imported))
+                assertEquals(opened, awaitRegular(fixture) { it.ownerId == opened.ownerId })
                 option("Export image…")
                 tap("JPEG · JPG  ▾")
                 tap("PNG · Lossless")
