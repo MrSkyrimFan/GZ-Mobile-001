@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
@@ -38,6 +40,18 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class HdrBracketOffsetText(val x: String, val y: String) {
+    fun offset(): RegularHdrAlignment.Offset? {
+        val dx = parseHdrOffset(x) ?: return null
+        val dy = parseHdrOffset(y) ?: return null
+        return RegularHdrAlignment.Offset(dx, dy)
+    }
+}
+
+private fun parseHdrOffset(text: String): Int? = text.toIntOrNull()?.takeIf {
+    it in -RegularHdrAlignment.MAX_SHIFT..RegularHdrAlignment.MAX_SHIFT
+}
 
 @Composable
 internal fun RegularHdrMotionDialog(
@@ -50,13 +64,17 @@ internal fun RegularHdrMotionDialog(
     val recipe = source.recipe
     val currentPolicy = recipe.motionProtection
     val currentStops = remember(source.identity) { recipe.inputs.map { it.stops } }
+    val currentOffsets = remember(source.identity) { recipe.inputs.map { it.offset } }
     var policy by remember(source.identity) { mutableStateOf(currentPolicy) }
     var exposureText by remember(source.identity) { mutableStateOf(currentStops.map { it.toString() }) }
-    var exposurePanel by remember(source.identity) { mutableStateOf<Any?>(null) }
-    val visibleExposurePanel = exposurePanel
+    var offsetText by remember(source.identity) {
+        mutableStateOf(currentOffsets.map { HdrBracketOffsetText(it.dx.toString(), it.dy.toString()) })
+    }
+    var bracketPanel by remember(source.identity) { mutableStateOf<Any?>(null) }
+    val visibleBracketPanel = bracketPanel
     var bracketNames by remember(source.identity) { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(source.identity, visibleExposurePanel != null) {
-        if (visibleExposurePanel != null && bracketNames == null) {
+    LaunchedEffect(source.identity, visibleBracketPanel != null) {
+        if (visibleBracketPanel != null && bracketNames == null) {
             bracketNames = withContext(Dispatchers.IO) {
                 recipe.inputs.mapIndexed { index, input -> hdrBracketName(context, Uri.parse(input.uri), index) }
             }
@@ -73,7 +91,7 @@ internal fun RegularHdrMotionDialog(
 
     DisposableEffect(source.identity) {
         onDispose {
-            exposurePanel = null
+            bracketPanel = null
             discardPreview()
         }
     }
@@ -83,28 +101,43 @@ internal fun RegularHdrMotionDialog(
         return stops.takeIf { it.size == currentStops.size && RegularHdrDevelop.hasExposureSpan(it) }
     }
 
+    fun approvedOffsets(): List<RegularHdrAlignment.Offset>? {
+        return offsetText.map { it.offset() ?: return null }
+    }
+
     fun hasExposureEdits(stops: List<Double>) = stops.indices.any { stops[it] != currentStops[it] }
 
-    fun hasRevision(stops: List<Double>) = policy != currentPolicy || hasExposureEdits(stops)
+    fun hasRevision(stops: List<Double>, offsets: List<RegularHdrAlignment.Offset>) =
+        policy != currentPolicy || hasExposureEdits(stops) || offsets != currentOffsets
+
+    fun updateOffset(index: Int, value: HdrBracketOffsetText) {
+        if (working || bracketPanel !== visibleBracketPanel || value.x.length > 3 || value.y.length > 3 ||
+            value == offsetText[index]) return
+        discardPreview()
+        status = null
+        offsetText = offsetText.toMutableList().also { it[index] = value }
+    }
 
     fun render() {
         if (working) return
         val stops = approvedStops() ?: return
-        if (!hasRevision(stops)) return
+        val offsets = approvedOffsets() ?: return
+        if (!hasRevision(stops, offsets) || !RegularHdrDevelop.coversRetainedCrop(recipe, offsets)) return
         val requested = policy
-        val approvedText = exposureText
+        val approvedExposureText = exposureText
+        val approvedOffsetText = offsetText
         discardPreview()
         status = null
         working = true
         scope.launch {
             var unsubmitted: HdrMotionPreview? = null
             try {
-                val revised = prepareHdrMotionRevision(context, source, requested, stops)
+                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets)
                 unsubmitted = revised
                 currentCoroutineContext().ensureActive()
-                if (policy == requested && exposureText === approvedText) {
+                if (policy == requested && exposureText === approvedExposureText && offsetText === approvedOffsetText) {
                     preview = revised
-                    exposurePanel = null
+                    bracketPanel = null
                     unsubmitted = null
                 }
             } catch (canceled: CancellationException) {
@@ -128,7 +161,7 @@ internal fun RegularHdrMotionDialog(
                 Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Use the original brackets at their recorded positions. Opening a revised copy keeps the current merge in working drafts.")
+                Text("Adjust retained brackets within the saved crop. Opening a revised copy keeps the current merge in working drafts.")
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (option in listOf(MotionProtection.OFF, MotionProtection.BALANCED, MotionProtection.STRONG)) {
                         DockChip(option.label, policy == option, enabled = !working) {
@@ -142,39 +175,74 @@ internal fun RegularHdrMotionDialog(
                 }
                 Text("Off blends usable exposures. Strong favors the reference sooner where exposures disagree.",
                     style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = { exposurePanel = if (exposurePanel == null) Any() else null },
-                    enabled = !working, modifier = Modifier.testTag("regular-hdr-bracket-exposures")) {
-                    Text(if (visibleExposurePanel != null) "Hide bracket exposures" else "Adjust bracket exposures")
+                TextButton(onClick = {
+                    if (!working) bracketPanel = if (bracketPanel == null) Any() else null
+                }, enabled = !working, modifier = Modifier.testTag("regular-hdr-bracket-exposures")) {
+                    Text(if (visibleBracketPanel != null) "Hide bracket adjustments" else "Adjust exposures and alignment")
                 }
-                if (visibleExposurePanel != null) {
-                    recipe.inputs.forEachIndexed { index, input ->
-                        val name = bracketNames?.get(index) ?: "Photo ${index + 1}"
-                        if (input.identity.sha256 == recipe.referenceSha256) {
-                            Text("$name · Reference · ${input.stops} EV", style = MaterialTheme.typography.bodyMedium)
-                        } else {
-                            OutlinedTextField(
-                                value = exposureText[index],
-                                onValueChange = { value ->
-                                    if (!working && exposurePanel === visibleExposurePanel &&
-                                        value.length <= 16 && value != exposureText[index]) {
-                                        discardPreview()
-                                        status = null
-                                        exposureText = exposureText.toMutableList().also { it[index] = value }
-                                    }
-                                },
-                                enabled = !working,
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                isError = parseBracketStops(exposureText[index]) == null,
-                                label = { Text("Exposure stops for $name", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                modifier = Modifier.fillMaxWidth().testTag("regular-hdr-bracket-exposure-$index")
-                            )
+                if (visibleBracketPanel != null) {
+                    key(visibleBracketPanel) {
+                        val limit = RegularHdrAlignment.MAX_SHIFT
+                        Text("Offsets are whole pixels from −$limit to +$limit. Positive X samples right and positive Y samples down.",
+                            style = MaterialTheme.typography.bodySmall)
+                        recipe.inputs.forEachIndexed { index, input ->
+                            val name = bracketNames?.get(index) ?: "Photo ${index + 1}"
+                            if (input.identity.sha256 == recipe.referenceSha256) {
+                                Text("$name · Reference · ${input.stops} EV · X 0, Y 0",
+                                    style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                OutlinedTextField(
+                                    value = exposureText[index],
+                                    onValueChange = { value ->
+                                        if (!working && bracketPanel === visibleBracketPanel &&
+                                            value.length <= 16 && value != exposureText[index]) {
+                                            discardPreview()
+                                            status = null
+                                            exposureText = exposureText.toMutableList().also { it[index] = value }
+                                        }
+                                    },
+                                    enabled = !working,
+                                    singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    isError = parseBracketStops(exposureText[index]) == null,
+                                    label = { Text("Exposure stops for $name", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    modifier = Modifier.fillMaxWidth().testTag("regular-hdr-bracket-exposure-$index")
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(
+                                        value = offsetText[index].x,
+                                        onValueChange = { updateOffset(index, offsetText[index].copy(x = it)) },
+                                        enabled = !working,
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        isError = parseHdrOffset(offsetText[index].x) == null,
+                                        label = { Text("X offset (px)") },
+                                        modifier = Modifier.weight(1f).testTag("regular-hdr-bracket-offset-x-$index")
+                                    )
+                                    OutlinedTextField(
+                                        value = offsetText[index].y,
+                                        onValueChange = { updateOffset(index, offsetText[index].copy(y = it)) },
+                                        enabled = !working,
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        isError = parseHdrOffset(offsetText[index].y) == null,
+                                        label = { Text("Y offset (px)") },
+                                        modifier = Modifier.weight(1f).testTag("regular-hdr-bracket-offset-y-$index")
+                                    )
+                                }
+                            }
+                        }
+                        if (approvedStops() == null) {
+                            Text("Enter exposures from −12 to +12 EV with at least two distinct stops no more than 12 apart.",
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (approvedStops() == null) {
-                        Text("Enter exposures from −12 to +12 EV with at least two distinct stops no more than 12 apart.",
-                            style = MaterialTheme.typography.bodySmall)
-                    }
+                }
+                val offsets = approvedOffsets()
+                if (offsets != null && !RegularHdrDevelop.coversRetainedCrop(recipe, offsets)) {
+                    Text("These offsets do not cover the saved crop.",
+                        modifier = Modifier.testTag("regular-hdr-bracket-crop-uncovered"),
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 if (working) Text("Verifying and merging retained brackets…")
                 status?.let { Text(it, modifier = Modifier.testTag("regular-hdr-motion-status")) }
@@ -188,9 +256,14 @@ internal fun RegularHdrMotionDialog(
             val rendered = preview
             if (rendered == null) {
                 val stops = approvedStops()
-                TextButton(onClick = ::render, enabled = !working && stops?.let(::hasRevision) == true,
+                val offsets = approvedOffsets()
+                TextButton(onClick = ::render,
+                    enabled = !working && stops != null && offsets != null && hasRevision(stops, offsets) &&
+                        RegularHdrDevelop.coversRetainedCrop(recipe, offsets),
                     modifier = Modifier.testTag("regular-hdr-motion-preview-action")) {
-                    Text(if (stops?.let(::hasExposureEdits) == true) "Preview HDR revision" else "Preview motion protection")
+                    val changedBrackets = stops?.let(::hasExposureEdits) == true ||
+                        (offsets != null && offsets != currentOffsets)
+                    Text(if (changedBrackets) "Preview HDR revision" else "Preview motion protection")
                 }
             } else {
                 TextButton(onClick = {

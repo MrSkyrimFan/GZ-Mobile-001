@@ -50,6 +50,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -169,6 +170,7 @@ class AndroidRegularHdrMotionRouteTest {
         val originalName = "Motion source"
         val copyName = "Motion revised copy"
         val exposureCopyName = "Bracket exposure revised copy"
+        val alignmentCopyName = "Bracket alignment copy"
         val workspace = RegularDngWorkspace(context)
         val created = linkedSetOf<File>()
         fun stages() = directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".gzhdr") }.toSet()
@@ -351,6 +353,73 @@ class AndroidRegularHdrMotionRouteTest {
                     val reopenedBytes = workspace.read(reopenedExposure.uri)
                     assertArrayEquals(exposureBytes, reopenedBytes)
                     assertBracketExposurePixels(reopenedBytes)
+
+                    val beforeAlignment = stages()
+                    val referenceIndex = correctedSource.recipe.inputs.indexOf(referenceInput)
+                    val alignedShortIndex = correctedSource.recipe.inputs.indexOfFirst { it.uri == short.toString() }
+                    val retainedShort = correctedSource.recipe.inputs[alignedShortIndex]
+                    assertEquals(short.toString(), retainedShort.uri)
+                    assertEquals(RegularHdrAlignment.Offset(3, -2), retainedShort.offset)
+                    compose.waitUntil(15_000) { compose.onNodeWithTag("regular-hdr-motion-open").isDisplayed() }
+                    touch("regular-hdr-motion-open")
+                    touch("regular-hdr-bracket-exposures")
+                    compose.onNodeWithTag("regular-hdr-bracket-offset-x-$referenceIndex").assertDoesNotExist()
+                    compose.onNodeWithTag("regular-hdr-bracket-offset-y-$referenceIndex").assertDoesNotExist()
+                    val xOffset = compose.onNodeWithTag("regular-hdr-bracket-offset-x-$alignedShortIndex")
+                    val yOffset = compose.onNodeWithTag("regular-hdr-bracket-offset-y-$alignedShortIndex")
+                    xOffset.performScrollTo().assertIsDisplayed().performTextReplacement("4")
+                    compose.onNodeWithTag("regular-hdr-bracket-crop-uncovered").performScrollTo().assertIsDisplayed()
+                    compose.onNodeWithTag("regular-hdr-motion-preview-action").assertIsNotEnabled()
+                    assertEquals(beforeAlignment, stages())
+                    xOffset.performScrollTo().assertIsDisplayed().performTextReplacement("2")
+                    yOffset.performScrollTo().assertIsDisplayed().performTextReplacement("-1")
+                    yOffset.performImeAction()
+                    val alignmentStage = previewRevision(beforeAlignment)
+                    val alignedBytes = alignmentStage.readBytes()
+                    assertBracketAlignmentPixels(alignedBytes)
+
+                    // A contained crop is valid only on the new wire and must never extend past its source.
+                    val legacy = alignedBytes.copyOfRange(0, 6) + alignedBytes.copyOfRange(7, alignedBytes.size)
+                    ByteBuffer.wrap(legacy).putShort(4, 3)
+                    assertThrows(IllegalArgumentException::class.java) {
+                        RegularHdrSource.open(legacy.inputStream())
+                    }
+                    val outside = alignedBytes.copyOf()
+                    ByteBuffer.wrap(outside).putInt(7, Int.MAX_VALUE)
+                    assertThrows(IllegalArgumentException::class.java) {
+                        RegularHdrSource.open(outside.inputStream())
+                    }
+
+                    touch("regular-hdr-motion-adopt")
+                    editor.waitText("Revised HDR copy opened. Previous HDR merge kept in working drafts.")
+                    val aligned = editor.awaitRegular { it.ownerId != reopenedExposure.ownerId && it.uri != reopenedExposure.uri }
+                    val alignedSource = RegularHdrSource.open(alignedBytes.inputStream(), aligned.precision)
+                    assertEquals(reopenedExposure.document, aligned.document)
+                    assertEquals(null, aligned.savedRef)
+                    assertEquals(correctedSource.recipe.crop, alignedSource.recipe.crop)
+                    assertEquals(correctedSource.recipe.referenceSha256, alignedSource.recipe.referenceSha256)
+                    assertEquals(correctedSource.recipe.motionProtection, alignedSource.recipe.motionProtection)
+                    assertEquals(listOf(referenceInput, retainedShort.copy(offset = RegularHdrAlignment.Offset(2, -1))),
+                        alignedSource.recipe.inputs)
+                    assertEquals(sha(alignedBytes), aligned.precision?.sha256)
+                    assertArrayEquals(alignedBytes, workspace.read(aligned.uri))
+                    val repacked = ByteArrayOutputStream()
+                    alignedSource.writeWithOriginalLocations(repacked, alignedSource.recipe.inputs.map { it.uri })
+                    assertArrayEquals(alignedBytes, repacked.toByteArray())
+                    assertArrayEquals(exposureBytes, workspace.read(reopenedExposure.uri))
+                    assertEquals(savedExposureRef, ProjectStore.loadNamed(workspace.storage, savedExposureRef.name)?.project)
+
+                    editor.saveProject(alignmentCopyName)
+                    val savedAlignment = editor.awaitRegular { it.ownerId == aligned.ownerId && it.savedRef != null }
+                    val savedAlignmentRef = requireNotNull(savedAlignment.savedRef)
+                    assertEquals(alignmentCopyName, savedAlignmentRef.name)
+                    editor.openProject(savedAlignmentRef.name)
+                    val reopenedAlignment = editor.awaitRegular {
+                        it.ownerId != savedAlignment.ownerId && it.uri == savedAlignment.uri && it.savedRef == savedAlignmentRef
+                    }
+                    val reopenedAlignmentBytes = workspace.read(reopenedAlignment.uri)
+                    assertArrayEquals(alignedBytes, reopenedAlignmentBytes)
+                    assertBracketAlignmentPixels(reopenedAlignmentBytes)
                     assertArrayEquals(referenceBytes, workspace.read(reference))
                     assertArrayEquals(shortBytes, workspace.read(short))
                 })
@@ -402,18 +471,37 @@ class AndroidRegularHdrMotionRouteTest {
         val height = wire.getInt(18)
         assertEquals(61, width)
         assertEquals(62, height)
-        val bytesPerPixel = 3 * Float.SIZE_BYTES
-        val rasterStart = bytes.size - RegularHdrMerge.Decision.entries.size * Int.SIZE_BYTES -
-            width * height * bytesPerPixel
-        fun assertPixel(x: Int, y: Int, red: Float) {
-            val start = rasterStart + (width * y + x) * bytesPerPixel
-            assertEquals(red, wire.getFloat(start), .00006f)
-            assertEquals(red * .85f, wire.getFloat(start + Float.SIZE_BYTES), .00006f)
-            assertEquals(red * .70f, wire.getFloat(start + 2 * Float.SIZE_BYTES), .00006f)
-        }
         // Both captures have full weight. +1 EV applies 0.5 gain to the short capture's stored light.
-        assertPixel(31, 26, (.40f + .54f * .5f * .5f) / 2)
-        assertPixel(13, 17, (.30f + .30f * .5f * .5f) / 2)
+        assertHdrPixel(wire, width, height, 31, 26, (.40f + .54f * .5f * .5f) / 2)
+        assertHdrPixel(wire, width, height, 12, 17, .1875f)
+        assertHdrPixel(wire, width, height, 13, 17, (.30f + .30f * .5f * .5f) / 2)
+    }
+
+    private fun assertBracketAlignmentPixels(bytes: ByteArray) {
+        val wire = ByteBuffer.wrap(bytes)
+        assertEquals(0x475A4852, wire.getInt(0))
+        assertEquals(4, wire.getShort(4).toInt())
+        assertEquals(2, wire.get(6).toInt()) // Motion protection remains Off.
+        assertEquals(0, wire.getInt(7))
+        assertEquals(2, wire.getInt(11))
+        val width = wire.getInt(15)
+        val height = wire.getInt(19)
+        assertEquals(61, width)
+        assertEquals(62, height)
+        // Output (12,17) maps to reference (12,19) and new short scene (11,20).
+        // The scene values .30 and .572 have full weight. Capture and the corrected EV each halve the short signal.
+        assertHdrPixel(wire, width, height, 12, 17, (.30f + .572f * .5f * .5f) / 2)
+        assertHdrPixel(wire, width, height, 13, 17, .1875f)
+    }
+
+    private fun assertHdrPixel(wire: ByteBuffer, width: Int, height: Int, x: Int, y: Int, red: Float) {
+        val bytesPerPixel = 3 * Float.SIZE_BYTES
+        val rasterStart = wire.capacity() - RegularHdrMerge.Decision.entries.size * Int.SIZE_BYTES -
+            width * height * bytesPerPixel
+        val start = rasterStart + (width * y + x) * bytesPerPixel
+        assertEquals(red, wire.getFloat(start), .00006f)
+        assertEquals(red * .85f, wire.getFloat(start + Float.SIZE_BYTES), .00006f)
+        assertEquals(red * .70f, wire.getFloat(start + 2 * Float.SIZE_BYTES), .00006f)
     }
 
     private fun bracket(short: Boolean, shortMotion: Float = .44f): ByteArray {
