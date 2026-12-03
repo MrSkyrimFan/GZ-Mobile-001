@@ -2,7 +2,11 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.ContentResolver
 import android.net.Uri
+import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -18,12 +22,6 @@ internal class CollageExportStages(filesDirectory: File, private val journal: Pe
 
     data class Stage(val file: File, val width: Int, val height: Int, val bytes: Long, val sha256: String)
     private data class Proof(val bytes: Long, val sha256: String)
-
-    fun destinationMatchesSource(resolver: ContentResolver, destination: Uri, sources: List<Uri>): Boolean {
-        if (sources.isEmpty()) return false
-        val target = inspectExportDocument(resolver, destination)
-        return sources.distinct().any { source -> target.aliases(inspectExportDocument(resolver, source)) }
-    }
 
     private fun complete(request: PendingExport) = File(directory, request.stageKey)
     private fun partial(request: PendingExport) = File(directory, request.id + ".part")
@@ -95,14 +93,32 @@ internal class CollageExportStages(filesDirectory: File, private val journal: Pe
     fun publishToDestination(
         request: PendingExport,
         stage: Stage,
+        resolver: ContentResolver,
+        destination: CollageExportDestination,
+        checkActive: () -> Unit
+    ) = copyAndConfirm(request, stage,
+        openDestination = { destination.open(resolver) { journal.copying(request) } },
+        openReadback = { resolver.openInputStream(destination.uri) }, checkActive = checkActive)
+
+    fun publishToDestination(
+        request: PendingExport,
+        stage: Stage,
+        openDestination: () -> OutputStream?,
+        openReadback: () -> InputStream?,
+        checkActive: () -> Unit
+    ) = copyAndConfirm(request, stage, openDestination = {
+        journal.copying(request)
+        openDestination()
+    }, openReadback = openReadback, checkActive = checkActive)
+
+    private fun copyAndConfirm(
+        request: PendingExport,
+        stage: Stage,
         openDestination: () -> OutputStream?,
         openReadback: () -> InputStream?,
         checkActive: () -> Unit
     ) {
-        copyStagedImage(stage.file, openDestination = {
-            journal.copying(request)
-            openDestination()
-        }, checkActive = checkActive)
+        copyStagedImage(stage.file, openDestination, checkActive)
         checkActive()
         verifyDestination(stage, openReadback, checkActive)
         check(journal.discard(request)) { "Collage export request changed before confirmation." }
@@ -166,5 +182,55 @@ internal class CollageExportStages(filesDirectory: File, private val journal: Pe
 
     private companion object {
         val owned = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(\\.part)?")
+    }
+}
+
+/** Keeps the picked identity and protected inputs until the actual writer can be checked. */
+internal class CollageExportDestination(
+    private val picked: ExportDocumentIdentity,
+    private val originals: List<ExportDocumentIdentity>,
+    private val uncertain: List<ExportDocumentIdentity>
+) {
+    val uri: Uri get() = picked.uri
+
+    fun initialRefusal(): String? = refusal(picked, requireComparable = false)
+
+    fun open(resolver: ContentResolver, beginCopy: () -> Unit): OutputStream {
+        val unavailable = "Choose a destination that provides a writable regular file for verification."
+        val writer = try {
+            resolver.openFileDescriptor(uri, "rw")
+        } catch (failure: FileNotFoundException) {
+            throw IOException(unavailable, failure)
+        } catch (failure: SecurityException) {
+            throw IOException(unavailable, failure)
+        } ?: throw IOException(unavailable)
+        try {
+            val key = regularExportFileKey(writer) ?: throw IOException(unavailable)
+            refusal(picked.copy(fileKey = key), requireComparable = true)?.let { throw IOException(it) }
+            if (picked.fileKey != null && picked.fileKey != key) {
+                throw IOException("The destination changed before it could be written.")
+            }
+            Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
+            beginCopy()
+            Os.ftruncate(writer.fileDescriptor, 0L)
+            return ParcelFileDescriptor.AutoCloseOutputStream(writer)
+        } catch (failure: Throwable) {
+            runCatching { writer.close() }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
+        }
+    }
+
+    private fun refusal(destination: ExportDocumentIdentity, requireComparable: Boolean): String? {
+        val authority = destination.canonical.authority?.substringAfterLast('@')
+        fun hasUnknownIdentity(source: ExportDocumentIdentity): Boolean = source.fileKey == null &&
+            authority.equals(source.canonical.authority?.substringAfterLast('@'), ignoreCase = true)
+        return when {
+            uncertain.any(destination::aliases) ->
+                "Choose a different destination. The earlier collage export may be incomplete."
+            originals.any(destination::aliases) -> "Export destination cannot overwrite a source photo."
+            requireComparable && (originals.any(::hasUnknownIdentity) || uncertain.any(::hasUnknownIdentity)) ->
+                "Choose a different destination. This provider could not distinguish it from a protected file."
+            else -> null
+        }
     }
 }

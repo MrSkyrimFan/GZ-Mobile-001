@@ -83,6 +83,7 @@ import com.greenezone.gzphotoeditor.editor.CollageAspect
 import com.greenezone.gzphotoeditor.editor.CollageBackground
 import com.greenezone.gzphotoeditor.editor.CollageCellMode
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageExportDestination
 import com.greenezone.gzphotoeditor.editor.CollageExportStages
 import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
@@ -106,6 +107,7 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
+import com.greenezone.gzphotoeditor.editor.inspectExportDocument
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -1638,17 +1640,18 @@ internal fun CollageWorkspaceScreenContent(
             exportRecoveryError = null
             notice = "Exporting collage…"
             try {
-                val refusal = withContext(Dispatchers.IO) {
-                    when {
-                        exportStages.destinationMatchesSource(resolver, uri,
-                            pending.uncertainDestinations.map(Uri::parse)) ->
-                            "Choose a different destination. The earlier collage export may be incomplete."
-                        exportStages.destinationMatchesSource(resolver, uri,
-                            request.collage.photos.map { Uri.parse(it.uri) }) ->
-                            "Export destination cannot overwrite a source photo."
-                        else -> null
-                    }
+                val destination = withContext(Dispatchers.IO) {
+                    CollageExportDestination(
+                        inspectExportDocument(resolver, uri),
+                        request.collage.photos.map { it.uri }.distinct().map {
+                            inspectExportDocument(resolver, Uri.parse(it))
+                        },
+                        pending.uncertainDestinations.distinct().map {
+                            inspectExportDocument(resolver, Uri.parse(it))
+                        }
+                    )
                 }
+                val refusal = destination.initialRefusal()
                 if (refusal != null) {
                     retainExportForRetry(pending, refusal)
                     return@launch
@@ -1683,10 +1686,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 withContext(Dispatchers.IO) {
                     exportStages.publishToDestination(
-                        pending, stage,
-                        openDestination = { resolver.openOutputStream(uri, "wt") },
-                        openReadback = { resolver.openInputStream(uri) },
-                        checkActive = { ensureActive() }
+                        pending, stage, resolver, destination, checkActive = { ensureActive() }
                     )
                 }
                 pendingExport = null
