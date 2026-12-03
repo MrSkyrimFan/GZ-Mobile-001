@@ -539,6 +539,7 @@ class AndroidGifVideoProjectRecoveryTest {
         val mounted = mutableStateOf(true)
         val epoch = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
+        val sessionView = mutableStateOf(GifWorkspaceSession())
         var mediaFolder: File? = null
         var contentSet = false
         fun gif(name: String, write: (java.io.OutputStream) -> Unit): Uri {
@@ -625,7 +626,10 @@ class AndroidGifVideoProjectRecoveryTest {
                         GifMakerScreenContent(work.value, {
                             work.value = it
                             displayed.value = it
-                        }, {}, {}, session.value, { session.value = it })
+                        }, {}, {}, session.value, {
+                            session.value = it
+                            sessionView.value = it
+                        })
                     }
                 }
             }
@@ -800,15 +804,32 @@ class AndroidGifVideoProjectRecoveryTest {
             verifiedPreviewColor(3, Color.BLUE)
             val staleStart = requireNotNull(readyTrim(trimStart).fetchSemanticsNode()
                 .config[SemanticsActions.OnClick].action)
+            val beforeTrim = rule.runOnIdle { sessionView.value }
+            val owner = requireNotNull(beforeTrim.identity).ownerId
+            fun assertOldTrimIgnored() {
+                rule.runOnIdle {
+                    staleStart()
+                    assertEquals(repeated, displayed.value)
+                    assertEquals(owner, sessionView.value.identity?.ownerId)
+                    assertEquals(beforeTrim.contentRevision, sessionView.value.contentRevision)
+                    assertEquals(beforeTrim.history, sessionView.value.history)
+                }
+            }
             scrub(1, frameCount = 5)
             readyTrim(trimStart)
-            rule.runOnIdle { staleStart() }
-            assertEquals(repeated, displayed.value)
+            assertOldTrimIgnored()
 
             scrub(3, frameCount = 5)
+            readyTrim(trimStart)
+            assertOldTrimIgnored()
             readyTrim(trimStart).performTouchInput { click(center) }
             rule.waitUntil(15_000) { displayed.value.video?.segments?.items?.get(1)?.startMs == 700L }
             val startTrimmed = displayed.value
+            rule.runOnIdle {
+                assertEquals(owner, sessionView.value.identity?.ownerId)
+                assertEquals(beforeTrim.contentRevision + 1, sessionView.value.contentRevision)
+                assertEquals(repeated, sessionView.value.history.undo.last().document)
+            }
             val startClip = requireNotNull(startTrimmed.video)
             assertEquals(listOf(segmentWithHold, duplicate.copy(startMs = 700, frameHolds = null), redSegment),
                 startClip.segments?.items)

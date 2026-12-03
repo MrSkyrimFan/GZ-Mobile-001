@@ -974,19 +974,13 @@ internal fun VideoGifScreenContent(
                                         val timelineOwner = segmentOwner.ownerId
                                         // Replace input nodes when the project owner changes, even if the timeline looks identical.
                                         key(timelineOwner) {
-                                            val mountedTimeline = remember { AtomicBoolean() }
-                                            DisposableEffect(mountedTimeline) {
-                                                mountedTimeline.set(true)
-                                                onDispose { mountedTimeline.set(false) }
-                                            }
                                             GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
                                                 canTrimSegment = canTrimSelectedSegment(activeFrame),
                                                 onSeek = { if (custody.identity.ownerId == timelineOwner) pauseAt(it) },
                                                 onTrim = { requested, end -> trimTimeline(timelineOwner, requested, end) },
                                                 onFinish = { if (custody.identity.ownerId == timelineOwner) finishSlide() },
                                                 onSegmentAction = { action, frame, segment ->
-                                                    if (!action.trimsSegment ||
-                                                        mountedTimeline.get() && canTrimSelectedSegment(frame)) {
+                                                    if (!action.trimsSegment || canTrimSelectedSegment(frame)) {
                                                         editSegment(action, document, segmentOwner, frame, segment)
                                                     }
                                                 })
@@ -1391,11 +1385,19 @@ private fun GifSegmentDeck(
     }
     GifOptions {
         key(active, frame, moment) {
+            val mountedTrim = remember { AtomicBoolean() }
+            DisposableEffect(mountedTrim) {
+                mountedTrim.set(true)
+                onDispose { mountedTrim.set(false) }
+            }
+            fun trim(action: GifSegmentAction) {
+                if (mountedTrim.get()) onAction(action, frame, id)
+            }
             DockChip("Start segment here", false, canTrim && moment > active.startMs && active.endMs - moment >= min) {
-                onAction(GifSegmentAction.TRIM_START, frame, id)
+                trim(GifSegmentAction.TRIM_START)
             }
             DockChip("End segment before here", false, canTrim && moment - active.startMs >= min) {
-                onAction(GifSegmentAction.TRIM_END, frame, id)
+                trim(GifSegmentAction.TRIM_END)
             }
         }
     }
