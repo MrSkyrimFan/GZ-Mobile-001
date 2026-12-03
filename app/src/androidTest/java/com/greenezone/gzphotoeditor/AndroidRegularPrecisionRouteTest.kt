@@ -522,7 +522,7 @@ class AndroidRegularPrecisionRouteTest {
 
     @Test fun calibratedLensUsesTheVerifiedPhotoLatticeAndSurvivesNamedReopenAndExport() {
         WorkspaceFixture(target).use { fixture ->
-            val photo = perspectiveGridPng(false)
+            val photo = perspectiveGridPng(horizontal = false, alpha = 32_769)
             val source = fixture.createMedia("calibrated-lens-source", photo)
             val photoIdentity = RegularPrecisionSource.Identity(sha256(photo), photo.size.toLong(), 5, 5)
             val profileBytes = pinholeCalibration()
@@ -530,7 +530,9 @@ class AndroidRegularPrecisionRouteTest {
             val wrongSize = fixture.createCalibration(pinholeCalibration(width = 6))
             val fisheye = fixture.createCalibration(pinholeCalibration(fisheye = 1))
             val destination = fixture.createMedia("calibrated-lens-output", SENTINEL)
+            val vignetteDestination = fixture.createMedia("calibrated-vignette-output", SENTINEL)
             val project = "Calibrated lens fixture"
+            val vignetteProject = "Calibrated vignette"
             lateinit var corrected: EditDocument
 
             withPerspectiveEditor(fixture) { pickers ->
@@ -573,6 +575,7 @@ class AndroidRegularPrecisionRouteTest {
                 assertEquals(6.0, applied.focalX, 0.0)
                 assertEquals(1.5, applied.centerY, 0.0)
                 corrected = edited.document
+                assertFalse(corrected.precisionLens.useVignetteWithCalibration)
                 assertEquals(opened.ownerId, edited.ownerId)
                 assertEquals(photoIdentity, edited.precision)
                 assertEquals(manual.document, corrected.copy(
@@ -645,19 +648,102 @@ class AndroidRegularPrecisionRouteTest {
                 // Independent integer pixel-center Brown–Conrady inverse map with
                 // the fixture's own linear-light bilinear taps and sRGB transfer.
                 assertPrecisionOutput(fixture.read(destination), intArrayOf(
-                    65535, 0, 32769, 65535, 65114, 8266, 32769, 65535, 1829, 65473, 32769, 65535, 0, 10725, 32769, 65535, 0, 0, 32769, 65535,
-                    65535, 0, 32769, 65535, 65423, 3230, 32769, 65535, 203, 65528, 32769, 65535, 0, 5810, 32769, 65535, 0, 0, 32769, 65535,
-                    65535, 0, 32769, 65535, 65516, 569, 32769, 65535, 203, 65528, 32769, 65535, 0, 4094, 32769, 65535, 0, 0, 32769, 65535,
-                    65535, 0, 32769, 65535, 65392, 3977, 32769, 65535, 1829, 65473, 32769, 65535, 0, 7820, 32769, 65535, 0, 0, 32769, 65535,
-                    65535, 0, 32769, 65535, 65066, 8802, 32769, 65535, 4598, 65362, 32769, 65535, 0, 12915, 32769, 65535, 0, 0, 32769, 65535
+                    65535, 0, 32769, 32769, 65114, 8266, 32769, 32769, 1829, 65473, 32769, 32769, 0, 10725, 32769, 32769, 0, 0, 32769, 32769,
+                    65535, 0, 32769, 32769, 65423, 3230, 32769, 32769, 203, 65528, 32769, 32769, 0, 5810, 32769, 32769, 0, 0, 32769, 32769,
+                    65535, 0, 32769, 32769, 65516, 569, 32769, 32769, 203, 65528, 32769, 32769, 0, 4094, 32769, 32769, 0, 0, 32769, 32769,
+                    65535, 0, 32769, 32769, 65392, 3977, 32769, 32769, 1829, 65473, 32769, 32769, 0, 7820, 32769, 32769, 0, 0, 32769, 32769,
+                    65535, 0, 32769, 32769, 65066, 8802, 32769, 32769, 4598, 65362, 32769, 32769, 0, 12915, 32769, 32769, 0, 0, 32769, 32769
                 ), intent = 0, width = 5, height = 5)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
+
+                val vignetteToggle = compose.onNodeWithText("Use Vignette with calibration", substring = false)
+                developChoice("Lens calibration")
+                waitText("Calibration active · 5 × 5")
+                val staleEnable = requireNotNull(vignetteToggle.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                developChoice("Vignette")
+                val slider = compose.onNodeWithContentDescription("Adjust Vignette", substring = false)
+                slider.assertIsDisplayed().assertIsNotEnabled()
+                compose.runOnIdle { staleEnable() }
+                assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+
+                developChoice("Lens calibration")
+                compose.runOnIdle { staleEnable() }
+                assertEquals(reopened, awaitRegular(fixture.store) { it.ownerId == reopened.ownerId })
+                vignetteToggle.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val withVignette = corrected.copy(precisionLens = corrected.precisionLens.copy(useVignetteWithCalibration = true))
+                val combined = awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == withVignette }
+                assertEquals(reopened.history.undo + corrected, combined.history.undo)
+                assertEquals(photoIdentity, combined.precision)
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == corrected }
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == reopened.ownerId && it.document == withVignette }
+                developChoice("Vignette")
+                slider.assertIsDisplayed().assertIsEnabled()
+
+                tap("Options")
+                compose.onNodeWithTag("workspace-command-save_as").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(vignetteProject)
+                tap("Save")
+                waitText("Project saved on your phone")
+                compose.waitUntil(15_000) {
+                    ProjectStore.loadNamed(fixture.storage, vignetteProject)?.content?.document == withVignette
+                }
+                val vignetteNamed = requireNotNull(ProjectStore.loadNamed(fixture.storage, vignetteProject))
+                assertEquals(withVignette, vignetteNamed.content.document)
+                assertEquals(corrected, ProjectStore.loadNamed(fixture.storage, project)?.content?.document)
+                val vignetteSaved = awaitRegular(fixture.store) {
+                    it.ownerId == reopened.ownerId && it.savedRef == vignetteNamed.project && it.clean == withVignette
+                }
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(vignetteNamed.project.name, substring = false).performScrollTo()
+                    .assertIsDisplayed().performTouchInput { click(center) }
+                tap("Open project")
+                val vignetteReopened = awaitRegular(fixture.store) {
+                    it.ownerId != vignetteSaved.ownerId && it.savedRef == vignetteSaved.savedRef &&
+                        it.document == withVignette && it.precision == photoIdentity && it.uri == source
+                }
+                tap("Options")
+                tap("Export image…")
+                compose.waitUntil(15_000) { pickers.destinationReady }
+                val combinedPending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                val combinedRequest = requireNotNull(PhotoExportRequest.decode(combinedPending))
+                assertEquals(vignetteReopened.ownerId, combinedPending.nativeOwnerId)
+                assertEquals(vignetteReopened.precision, combinedRequest.precision)
+                assertEquals(withVignette, combinedRequest.edits)
+                assertArrayEquals(SENTINEL, fixture.read(vignetteDestination))
+                compose.runOnIdle { pickers.deliverDestination(vignetteDestination) }
+                waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
+                compose.waitUntil(15_000) { journal.read(ExportWorkspace.PHOTO) == null }
+                // Independent pinhole and bilinear reference divided by 1 + .25 * r² / max(r²).
+                // The warped color bands stay in the same positions and alpha stays straight.
+                assertPrecisionOutput(fixture.read(vignetteDestination), intArrayOf(
+                    62989, 0, 31430, 32769, 63593, 8003, 31964, 32769, 1755, 64294, 32148, 32769, 0, 10408, 31964, 32769, 0, 0, 31430, 32769,
+                    63963, 0, 31942, 32769, 64921, 3180, 32504, 32769, 202, 65394, 32698, 32769, 0, 5742, 32504, 32769, 0, 0, 31942, 32769,
+                    63963, 0, 31942, 32769, 65012, 559, 32504, 32769, 202, 65394, 32698, 32769, 0, 4038, 32504, 32769, 0, 0, 31942, 32769,
+                    62989, 0, 31430, 32769, 63865, 3809, 31964, 32769, 1755, 64294, 32148, 32769, 0, 7567, 31964, 32769, 0, 0, 31430, 32769,
+                    61176, 0, 30476, 32769, 61653, 8186, 30961, 32769, 4228, 62251, 31129, 32769, 0, 12094, 30961, 32769, 0, 0, 30476, 32769
+                ), intent = 0, width = 5, height = 5)
+
+                val field = "precision.calibratedVignette=1"
+                val encoded = EditDocumentCodec.encode(withVignette)
+                assertEquals(withVignette, EditDocumentCodec.decode(encoded))
+                assertEquals(corrected, EditDocumentCodec.decode(encoded.replace("$field\n", "")))
+                assertNull(EditDocumentCodec.decode(encoded.replace(field, "precision.calibratedVignette=0")))
+                assertNull(EditDocumentCodec.decode("$encoded\n$field"))
+                assertNull(EditDocumentCodec.decode(EditDocumentCodec.encode(EditDocument()) + "\n$field"))
 
                 developChoice("Lens calibration")
                 waitText("Calibration active · 5 × 5")
                 tap("Remove calibration")
-                awaitRegular(fixture.store) { it.ownerId == reopened.ownerId &&
-                    it.document.precisionLens.calibrationProfile == null && it.document.precisionLens.edgeLight == .5f }
+                val removed = awaitRegular(fixture.store) { it.ownerId == vignetteReopened.ownerId &&
+                    it.document.precisionLens.calibrationProfile == null }
+                assertEquals(.5f, removed.document.precisionLens.edgeLight, 0f)
+                assertFalse(removed.document.precisionLens.useVignetteWithCalibration)
             }
             assertArrayEquals(photo, fixture.read(source))
             assertArrayEquals(profileBytes, fixture.read(profile))
@@ -1104,7 +1190,7 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
-    private fun perspectiveGridPng(horizontal: Boolean): ByteArray {
+    private fun perspectiveGridPng(horizontal: Boolean, alpha: Int = 65_535): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(5)
@@ -1120,7 +1206,7 @@ class AndroidRegularPrecisionRouteTest {
                     it.writeShort(if (band < 2) 65_535 else 0)
                     it.writeShort(if (band == 2) 65_535 else 0)
                     it.writeShort(32_769)
-                    it.writeShort(65_535)
+                    it.writeShort(alpha)
                 }
             }
         }

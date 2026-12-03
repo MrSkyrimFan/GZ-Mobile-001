@@ -2748,6 +2748,29 @@ class AndroidRegularCatalogRouteTest {
                 assertMedia(originalAtUri, picked)
             }
 
+            fun repairCopy(name: String) {
+                select(copyId)
+                compose.onNodeWithTag(Tags.REPAIR_ORIGINAL).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                awaitText("Repair original link")
+                awaitText("One original photo needs relinking.")
+                val sourceLink = CatalogBackupTags.link(originalSource.id)
+                compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(sourceLink)
+                compose.onNodeWithTag(sourceLink).assertIsDisplayed()
+                awaitText("Choose original for “$name”")
+                compose.onNodeWithTag(CatalogBackupTags.link(missingSource.id)).assertDoesNotExist()
+                compose.onNodeWithTag(CatalogBackupTags.link(linkedSource.id)).assertDoesNotExist()
+                compose.onNodeWithTag(CatalogBackupTags.APPLY_REPAIR).assertIsNotEnabled()
+            }
+
+            fun chooseTargetedOriginal(picker: PickerResults, uri: Uri) {
+                compose.onNodeWithTag(CatalogBackupTags.link(originalSource.id))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                deliver(picker, ActivityResultContracts.OpenDocument::class.java, uri)
+                awaitText("Original photo verified.")
+                compose.onNodeWithTag(CatalogBackupTags.APPLY_REPAIR).assertIsEnabled()
+            }
+
             val pickers = PickerResults(allowCatalogBackup = true)
             ActivityScenario.launch(MainActivity::class.java).use { host ->
                 mount(host, fixture, pickers)
@@ -2764,6 +2787,12 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
                 }
                 openCatalog()
+                repairCopy("Independent copy")
+                chooseTargetedOriginal(pickers, replacement)
+                touch(CatalogBackupTags.CANCEL)
+                assertUnchanged()
+                compose.onNodeWithTag(CatalogBackupTags.LIST).assertDoesNotExist()
+
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
                 touch(Tags.BACKUP)
                 val backupList = compose.onNodeWithTag(CatalogBackupTags.LIST)
@@ -2851,7 +2880,8 @@ class AndroidRegularCatalogRouteTest {
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { host ->
-                mount(host, fixture, PickerResults())
+                val repairPicker = PickerResults()
+                mount(host, fixture, repairPicker)
                 assertEquals(dirty, awaitNative(fixture) { it.ownerId == dirty.ownerId && it.document == dirty.document })
                 openCatalog()
                 select(originalId)
@@ -2888,6 +2918,49 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals(0xff5287bc.toInt(), pixels.getPixel(2, 1))
                 } finally {
                     pixels.recycle()
+                }
+
+                val targetedReplacement = fixture.createMedia(originalBytes)
+                fixture.replace(replacement, linkedBytes)
+                try {
+                    openCatalog()
+                    repairCopy("Independent copy")
+                    chooseTargetedOriginal(repairPicker, targetedReplacement)
+                    val priorCopy = requireNotNull(fixture.catalog().item(copyId))
+                    fixture.changeCatalog { it.renameItem(copyId, priorCopy.version, "Renamed independent copy") }
+                    val newer = fixture.catalog().dehydrate()
+                    val staleApply = compose.onNodeWithTag(CatalogBackupTags.APPLY_REPAIR)
+                    staleApply.assertIsEnabled().performTouchInput { click(center) }
+                    awaitText("The catalog changed. Open this photo’s link repair again.")
+                    assertEquals(newer, fixture.catalog().dehydrate())
+                    assertEquals(recovered, fixture.native())
+                    assertMedia(originalAtUri = originalBytes, picked = linkedBytes)
+                    assertArrayEquals(originalBytes, fixture.read(targetedReplacement))
+
+                    panelAction(CatalogBackupTags.CLOSE)
+                    repairCopy("Renamed independent copy")
+                    chooseTargetedOriginal(repairPicker, targetedReplacement)
+                    compose.onNodeWithTag(CatalogBackupTags.APPLY_REPAIR).assertIsEnabled()
+                        .performTouchInput { click(center) }
+                    awaitText("Photo link repaired.")
+                    val repaired = newer.copy(sources = newer.sources.map {
+                        if (it.id == originalSource.id) it.copy(uri = targetedReplacement.toString()) else it
+                    })
+                    assertEquals(repaired, fixture.catalog().dehydrate())
+                    assertEquals(recovered, fixture.native())
+                    assertMedia(originalAtUri = originalBytes, picked = linkedBytes)
+                    assertArrayEquals(missingBytes, fixture.read(missingReplacement))
+                    assertArrayEquals(originalBytes, fixture.read(targetedReplacement))
+                    panelAction(CatalogBackupTags.CLOSE)
+                    select(copyId)
+                    panelAction(Tags.OPEN_EDITS)
+                    val targeted = awaitNative(fixture) {
+                        it.ownerId != recovered.ownerId && it.uri == targetedReplacement && it.document == copyRecipe
+                    }
+                    assertEquals(original.sourceId, targeted.sourceId)
+                    assertEquals(repaired, fixture.catalog().dehydrate())
+                } finally {
+                    fixture.replace(replacement, originalBytes)
                 }
             }
         }

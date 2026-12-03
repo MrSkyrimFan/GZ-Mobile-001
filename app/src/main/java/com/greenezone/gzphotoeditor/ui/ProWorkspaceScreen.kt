@@ -3764,6 +3764,19 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun setEffectMaskEnabled(editor: ProEffectMaskEditor, layer: ProLayer, enabled: Boolean) {
+        if (!ownsEffectMaskDeck(editor, layer) || !filterRefinementDeckAvailable() ||
+            effectMaskStroke != null || effectMaskRangeCopy != null || finishedOutput) return
+        val owner = layerEditOwner(layer) ?: return
+        val effect = selectedEffectOn(layer) ?: return
+        val mask = effect.paintedMask ?: return
+        if (mask.enabled == enabled) return
+        val next = layer.effectStack?.replace(effect.copy(paintedMask = mask.copy(enabled = enabled))) ?: return
+        if (commit(withEditedLayer(owner, layer.copy(effectStack = next)))) {
+            notice = if (enabled) "Effect mask restored." else "Effect mask disabled."
+        }
+    }
+
     fun removeEffectMask(editor: ProEffectMaskEditor, layer: ProLayer) {
         if (!ownsEffectMaskDeck(editor, layer)) return
         val owner = layerEditOwner(layer) ?: return
@@ -3784,6 +3797,7 @@ internal fun ProWorkspaceScreenContent(
             layer == null || !layer.visible || layer.opacity <= 0f || !ownsEffectMaskEditor(editor, layer)) return false
         val owner = layerEditOwner(layer) ?: return false
         val mask = selectedEffectOn(layer)?.paintedMask ?: return false
+        if (!mask.enabled) return false
         if (mask.coverage.strokes.size >= ProMaskCoverage.MAX_STROKES ||
             mask.coverage.strokes.sumOf { it.points.size } >= ProMaskCoverage.MAX_POINTS ||
             ProMath.paintedPointCount(owner.document) >= ProMath.MAX_PAINTED_POINTS) {
@@ -9387,6 +9401,7 @@ internal fun ProWorkspaceScreenContent(
                                     val maskEditor = effectMaskEditor?.takeIf { ownsEffectMaskEditor(it, active) }
                                     if (maskEditor != null) {
                                         val effect = requireNotNull(selectedEffectOn(active))
+                                        val mask = requireNotNull(effect.paintedMask)
                                         ProEffectMaskRangeActions(
                                             effect = effect,
                                             enabled = available && effectMaskStroke == null && effectMaskRangeCopy == null,
@@ -9398,7 +9413,8 @@ internal fun ProWorkspaceScreenContent(
                                             brush = effectMaskBrush, view = effectMaskView,
                                             inspectionReady = effectMaskInspection != null,
                                             enabled = available && effectMaskStroke == null,
-                                            hasRefinedRange = effect.paintedMask?.refinedRange != null,
+                                            maskEnabled = mask.enabled,
+                                            hasRefinedRange = mask.refinedRange != null,
                                             canCopyRange = effectMaskRangeToCopy(active, effect) != null,
                                             copyingRange = effectMaskRangeCopy?.editor === maskEditor,
                                             onCopyRange = { copyEffectMaskRange(maskEditor, active) },
@@ -9413,6 +9429,7 @@ internal fun ProWorkspaceScreenContent(
                                             onClose = {
                                                 if (ownsEffectMaskDeck(maskEditor, active)) closeEffectMask()
                                             },
+                                            onSetMaskEnabled = { setEffectMaskEnabled(maskEditor, active, it) },
                                             onRemove = { removeEffectMask(maskEditor, active) }
                                         )
                                     } else {

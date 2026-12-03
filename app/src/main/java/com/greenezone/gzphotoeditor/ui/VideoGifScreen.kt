@@ -670,8 +670,13 @@ internal fun VideoGifScreenContent(
                     .minWithOrNull(compareBy<Int> { abs(schedule.times[it] - moment) }
                         .thenBy { if (updated.isReturnVisit(it) == wasReturning) 0 else 1 })
             }
-            holdAction || held ->
-                schedule.times.indices.firstOrNull { schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment }
+            holdAction || held -> {
+                val wasReturning = original.isReturnVisit(expectedFrame)
+                val visits = schedule.times.indices.asSequence().filter {
+                    schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment
+                }
+                visits.firstOrNull { updated.isReturnVisit(it) == wasReturning } ?: visits.firstOrNull()
+            }
             else -> null
         }
         val nextFrame = frame ?: selected?.let { schedule.segments?.indexOf(it) }?.takeIf { it >= 0 } ?: 0
@@ -686,17 +691,26 @@ internal fun VideoGifScreenContent(
         val updated = when (action) {
             GifSourceFrameAction.DUPLICATE -> original.withDuplicatedGifFrame(frame)
             GifSourceFrameAction.REMOVE -> original.withoutSourceFrame(frame)
+            GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER ->
+                original.withMovedSourceFrame(frame, action.offset)
         }
         if (updated == null) {
             notice = when (action) {
                 GifSourceFrameAction.DUPLICATE -> "This frame cannot be duplicated at the current timing or segment limits."
                 GifSourceFrameAction.REMOVE -> "Removing this frame would change the remaining timing or exceed the segment limits."
+                GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER ->
+                    "Moving this frame would change the existing timing or exceed the segment limits."
             }
             return
         }
         val edited = captured.copy(video = updated)
+        val nextFrame = when (action) {
+            GifSourceFrameAction.DUPLICATE -> frame + 1
+            GifSourceFrameAction.REMOVE -> frame.coerceAtMost(updated.schedule.times.lastIndex)
+            GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER -> frame + action.offset
+        }
         if (captured.timedCaptions != null &&
-            (action == GifSourceFrameAction.REMOVE || !original.isGif || original.reverse)) {
+            (action != GifSourceFrameAction.DUPLICATE || !original.isGif || original.reverse)) {
             val before = requireNotNull(captured.captionSchedule())
             val after = requireNotNull(edited.captionSchedule())
             val keepsAppearances = when (action) {
@@ -704,18 +718,18 @@ internal fun VideoGifScreenContent(
                 GifSourceFrameAction.DUPLICATE -> after.preservesSurvivingAppearances(frame + 1, before) &&
                     before.periodParts(frame).map { it.delay to it.appearance } ==
                     after.periodParts(frame + 1).map { it.delay to it.appearance }
+                GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER ->
+                    before.preservesAdjacentMove(minOf(frame, nextFrame), after)
             }
             if (!keepsAppearances) {
                 notice = when (action) {
                     GifSourceFrameAction.REMOVE -> "Removing this frame would change a timed overlay on a remaining frame."
                     GifSourceFrameAction.DUPLICATE -> "Duplicating this frame would change a timed overlay's frame appearance."
+                    GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER ->
+                        "Moving this frame would change a timed overlay's frame appearance."
                 }
                 return
             }
-        }
-        val nextFrame = when (action) {
-            GifSourceFrameAction.DUPLICATE -> frame + 1
-            GifSourceFrameAction.REMOVE -> frame.coerceAtMost(updated.schedule.times.lastIndex)
         }
         finishSlide()
         commit(edited, nextFrame)
@@ -1363,7 +1377,9 @@ private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit,
     }
 }
 
-private enum class GifSourceFrameAction { DUPLICATE, REMOVE }
+private enum class GifSourceFrameAction(val offset: Int = 0) {
+    DUPLICATE, REMOVE, MOVE_EARLIER(-1), MOVE_LATER(1)
+}
 
 private enum class GifSegmentAction {
     SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD, TRIM_START, TRIM_END;
@@ -1414,6 +1430,12 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
                 TextButton(enabled = enabled && canEditSettledFrame && count > 1, onClick = {
                     if (mounted.get() && count > 1) onSourceFrameAction(GifSourceFrameAction.REMOVE, index)
                 }) { Text("Remove frame") }
+                TextButton(enabled = enabled && canEditSettledFrame && index > 0, onClick = {
+                    if (mounted.get() && index > 0) onSourceFrameAction(GifSourceFrameAction.MOVE_EARLIER, index)
+                }) { Text("Move frame earlier") }
+                TextButton(enabled = enabled && canEditSettledFrame && index < count - 1, onClick = {
+                    if (mounted.get() && index < count - 1) onSourceFrameAction(GifSourceFrameAction.MOVE_LATER, index)
+                }) { Text("Move frame later") }
             }
         }
     }

@@ -87,7 +87,8 @@ internal data class RegularCatalogPanelActions(
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
     val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
     val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null,
-    val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null
+    val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
+    val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -102,6 +103,7 @@ internal object RegularCatalogPanelTags {
     const val SORT = "regular-catalog-sort"
     const val OPEN_EDITS = "regular-catalog-open-edits"
     const val OPEN_ORIGINAL = "regular-catalog-open-original"
+    const val REPAIR_ORIGINAL = "regular-catalog-repair-original"
     const val COPY = "regular-catalog-copy"
     const val COPY_CURRENT_EDITS = "regular-catalog-copy-current-edits"
     const val RENAME = "regular-catalog-rename"
@@ -835,13 +837,19 @@ private fun CatalogItem(
                     }
                 }
             }
-            actions.onReadOriginalIptc?.let { read ->
-                key(target) {
-                    var mounted by remember { mutableStateOf(true) }
-                    DisposableEffect(Unit) { onDispose { mounted = false } }
+            key(target) {
+                var mounted by remember { mutableStateOf(true) }
+                DisposableEffect(Unit) { onDispose { mounted = false } }
+                fun ownsOriginalAction() = mounted && liveMetadataTarget == target &&
+                    metadataDraft == null && hasCatalogForeground()
+                actions.onReadOriginalIptc?.let { read ->
                     CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
-                        if (mounted && liveMetadataTarget == target && metadataDraft == null &&
-                            hasCatalogForeground()) read(target)
+                        if (ownsOriginalAction()) read(target)
+                    })
+                }
+                actions.onRepairOriginal?.let { repair ->
+                    CatalogAction("Repair original link…", RegularCatalogPanelTags.REPAIR_ORIGINAL, !busy, {
+                        if (ownsOriginalAction()) repair(target)
                     })
                 }
             }

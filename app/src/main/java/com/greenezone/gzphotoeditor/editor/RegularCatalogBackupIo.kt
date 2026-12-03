@@ -39,6 +39,13 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         inspectLinks(catalog, null, check).filter { it.uri == null }
     }
 
+    suspend fun inspectMissingLink(source: RegularCatalog.SourceAsset, name: String): Link? = io { check ->
+        val original = Uri.parse(source.uri)
+        val available = hasDurableAccess(original, persistedReadBookmarks()) &&
+            matches(source, original, ByteArray(BUFFER_BYTES), check)
+        if (available) null else Link(source, name, null)
+    }
+
     private fun inspectLinks(
         catalog: RegularCatalog,
         current: RegularCatalog?,

@@ -152,48 +152,61 @@ internal class ProCloneStackSample private constructor(
             val (left, top) = bounds[targetIndex]
             val scoped = ProDocument(participants, background = document.background, canvasSize = size,
                 layerTree = scopedTree)
+            if (scopedTree != null && !ProRaster.supportsGroupComposition(scoped, size)) return null
             return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
         }
 
-        /** Keep isolated opacity on the group after combining the participating photos. */
+        /** Each isolated ancestor composites its retained children before applying its own opacity. */
         private fun sampledGroupTree(
             document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
         ): ProLayerTree? {
             if (!tree.canEdit(targetId)) return null
+            val ancestors = mutableSetOf<String>()
+            fun prefixThroughTarget(siblings: List<ProLayerNode>): List<ProLayerNode>? {
+                for ((index, node) in siblings.withIndex()) {
+                    when (node) {
+                        is ProLayerNode.Layer -> if (node.id == targetId) return siblings.take(index + 1)
+                        is ProLayerNode.Group -> {
+                            val prefix = prefixThroughTarget(node.children) ?: continue
+                            ancestors += node.id
+                            return siblings.take(index) + node.copy(children = prefix)
+                        }
+                    }
+                }
+                return null
+            }
+
             val scope = when (sampling) {
                 ProCloneSampling.VISIBLE -> tree.roots.takeIf { roots ->
                     roots.any { it is ProLayerNode.Layer && it.id == targetId }
                 } ?: return null
-                ProCloneSampling.CURRENT_AND_BELOW -> {
-                    val group = tree.roots.filterIsInstance<ProLayerNode.Group>().firstOrNull { root ->
-                        root.children.any { child -> child is ProLayerNode.Layer && child.id == targetId }
-                    } ?: return null
-                    val childEnd = group.children.indexOfFirst { it.id == targetId } + 1
-                    tree.roots.takeWhile { it.id != group.id } + group.copy(children = group.children.take(childEnd))
-                }
+                ProCloneSampling.CURRENT_AND_BELOW -> prefixThroughTarget(tree.roots)
+                    ?.takeIf { ancestors.isNotEmpty() } ?: return null
                 ProCloneSampling.ORIGINAL -> return null
             }
-            val roots = scope.mapNotNull { node ->
-                when (node) {
-                    is ProLayerNode.Layer -> {
-                        if (node.clippingBase != null) return null
-                        val layer = document.layers.getOrNull(document.indexOfLayerId(node.id)) ?: return null
-                        node.takeIf { layer.visible && layer.opacity > 0f }
-                    }
-                    is ProLayerNode.Group -> {
-                        if (node.compositing != ProGroupCompositing.ISOLATED ||
-                            node.mask != null || node.effectStack != null) return null
-                        val children = node.children.mapNotNull { child ->
-                            if (child !is ProLayerNode.Layer || child.clippingBase != null) return null
-                            val layer = document.layers.getOrNull(document.indexOfLayerId(child.id)) ?: return null
-                            if (layer.kind != ProLayerKind.IMAGE) return null
-                            child.takeIf { layer.visible && layer.opacity > 0f }
+            fun visibleNodes(nodes: List<ProLayerNode>, insideGroup: Boolean): List<ProLayerNode>? {
+                val participating = mutableListOf<ProLayerNode>()
+                for (node in nodes) {
+                    when (node) {
+                        is ProLayerNode.Layer -> {
+                            if (node.clippingBase != null) return null
+                            val layer = document.layers.getOrNull(document.indexOfLayerId(node.id)) ?: return null
+                            if (insideGroup && layer.kind != ProLayerKind.IMAGE) return null
+                            if (layer.visible && layer.opacity > 0f) participating += node
                         }
-                        node.takeIf { it.visible && it.opacity > 0f && children.isNotEmpty() }
-                            ?.copy(children = children)
+                        is ProLayerNode.Group -> {
+                            if ((insideGroup && node.id !in ancestors) || node.compositing != ProGroupCompositing.ISOLATED ||
+                                node.mask != null || node.effectStack != null) return null
+                            val children = visibleNodes(node.children, insideGroup = true) ?: return null
+                            if (node.visible && node.opacity > 0f && children.isNotEmpty()) {
+                                participating += node.copy(children = children)
+                            }
+                        }
                     }
                 }
+                return participating
             }
+            val roots = visibleNodes(scope, insideGroup = false) ?: return null
             if (roots.none { it is ProLayerNode.Group }) return null
             return ProLayerTree(roots)
         }

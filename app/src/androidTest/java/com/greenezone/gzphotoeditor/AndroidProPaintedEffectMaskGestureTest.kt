@@ -195,6 +195,69 @@ class AndroidProPaintedEffectMaskGestureTest {
         assertArrayEquals(source, bytes(work.photo))
         assertEquals(1, work.pickedPhotos)
         assertEquals(2, work.outputPickers)
+
+        fun openExistingMask() {
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-instance-" + concealed.effects.last().id)
+            tag("pro-effect-mask-open")
+        }
+        openExistingMask()
+        val beforeDisable = snapshot(work)
+        val toggle = "pro-effect-mask-toggle"
+        val staleToggle = requireNotNull(rule.onNodeWithTag(toggle).performScrollTo()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tag("pro-effect-mask-back")
+        tag("pro-effect-mask-open")
+        rule.runOnIdle {
+            staleToggle()
+            assertEquals(concealed.document, work.document.value)
+        }
+        tag(toggle)
+        rule.waitUntil(15_000) { work.document.value.layers.single().effectStack?.effects?.last()
+            ?.paintedMask?.enabled == false && canvasPixel(.50f, .50f) == Color.BLACK }
+        val disabled = snapshot(work)
+        assertCheckpoint(beforeDisable, disabled)
+        assertEquals(concealed.mask.copy(enabled = false), disabled.mask)
+        assertEquals(concealed.effects.first(), disabled.effects.first())
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == concealed.document && canvasPixel(.50f, .50f) == PRE_THRESHOLD }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == disabled.document && canvasPixel(.50f, .50f) == Color.BLACK }
+
+        val disabledName = work.name + " off"
+        option("Save project as…")
+        val saveName = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+        saveName.performTextReplacement(disabledName)
+        saveName.assertIsDisplayed().assert(hasText(disabledName, substring = false))
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { ProStore.loadNamed(work.context, disabledName)?.content?.document == disabled.document }
+        val disabledNative = JSONObject(ProStore.encode(disabled.document))
+        assertEquals(102, disabledNative.getInt("version"))
+        assertEquals(disabled.document, ProStore.decode(disabledNative.toString()))
+        disabledNative.put("version", 22)
+        assertNull(ProStore.decode(disabledNative.toString()))
+        assertEquals(concealed.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(disabledName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == disabled.document && canvasPixel(.50f, .50f) == Color.BLACK }
+        val bypassed = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.BLACK, bypassed[32 * EDGE + 32])
+        assertEquals(pixels[2 * EDGE + 2], bypassed[2 * EDGE + 2])
+        openExistingMask()
+        tag(toggle)
+        rule.waitUntil(15_000) { work.document.value == concealed.document && canvasPixel(.50f, .50f) == PRE_THRESHOLD }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false))
+        assertArrayEquals(source, bytes(work.photo))
+        assertEquals(1, work.pickedPhotos)
+        assertEquals(4, work.outputPickers)
     }
 
     @Test fun partialEffectBrushKeepsCoverageAndOpacityIndependentThroughNamedReopen() =

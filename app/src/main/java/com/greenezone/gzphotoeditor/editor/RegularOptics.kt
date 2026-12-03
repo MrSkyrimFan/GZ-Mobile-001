@@ -20,14 +20,19 @@ internal data class RegularLensCalibration(
     val blueRadial: Double = 0.0,
     val shading1: Double = 0.0,
     val shading2: Double = 0.0,
-    val shading3: Double = 0.0
+    val shading3: Double = 0.0,
+    private val manualVignette: Float = 0f
 ) {
+    private val maxNormalizedX: Double get() = max(centerX, 1.0 - centerX) / focalX
+    private val maxNormalizedY: Double get() = max(centerY, 1.0 - centerY) / focalY
+
     init {
         require(focalX in .25..4.0 && focalY in .25..4.0 && centerX in .2.. .8 && centerY in .2.. .8)
         require(listOf(radial1, radial2, radial3, tangent1, tangent2, redRadial, blueRadial,
             shading1, shading2, shading3).all { it.isFinite() && abs(it) <= 1.0 })
-        val x = max(centerX, 1.0 - centerX) / focalX
-        val y = max(centerY, 1.0 - centerY) / focalY
+        require(manualVignette in -1f..1f)
+        val x = maxNormalizedX
+        val y = maxNormalizedY
         val r2 = x * x + y * y
         val r4 = r2 * r2
         val r6 = r4 * r2
@@ -36,19 +41,32 @@ internal data class RegularLensCalibration(
             5 * r4 * abs(radial2) + 7 * r6 * abs(radial3) +
             (6 * x + 6 * y) * (abs(tangent1) + abs(tangent2))
         require(derivative <= .9) { "This calibration folds or strongly stretches the image." }
-        require(abs(shading1) * r2 + abs(shading2) * r4 + abs(shading3) * r6 <= .75) {
+        val maximumShading = abs(shading1) * r2 + abs(shading2) * r4 + abs(shading3) * r6 +
+            abs(manualVignette) * .5
+        require(maximumShading <= .75) {
             "This shading calibration exceeds the declared correction range."
         }
     }
 
+    internal fun withManualVignette(amount: Float): RegularLensCalibration = copy(manualVignette = amount)
+
+    internal val quadraticShading: Double
+        get() {
+            if (manualVignette == 0f) return shading1
+            val x = maxNormalizedX
+            val y = maxNormalizedY
+            // Evaluate the manual gain against the farthest image boundary in camera coordinates.
+            return shading1 + (manualVignette * .5) / (x * x + y * y)
+        }
+
     internal val neutral: Boolean
         get() = radial1 == 0.0 && radial2 == 0.0 && radial3 == 0.0 && tangent1 == 0.0 &&
             tangent2 == 0.0 && redRadial == 0.0 && blueRadial == 0.0 &&
-            shading1 == 0.0 && shading2 == 0.0 && shading3 == 0.0
+            shading1 == 0.0 && shading2 == 0.0 && shading3 == 0.0 && manualVignette == 0f
 
     internal fun sourceRowWindow(height: Int): Int {
-        val x = max(centerX, 1.0 - centerX) / focalX
-        val y = max(centerY, 1.0 - centerY) / focalY
+        val x = maxNormalizedX
+        val y = maxNormalizedY
         val xSquared = x * x
         val ySquared = y * y
         val radiusSquared = xSquared + ySquared
@@ -81,6 +99,7 @@ internal class RegularOptics(
     }
 
     private val channels = if (hasAlpha) 4 else 3
+    private val quadraticShading = calibration.quadraticShading
     private val rowSize = width * channels
     private val output = FloatArray(rowSize)
     private val sample = DoubleArray(2)
@@ -113,7 +132,7 @@ internal class RegularOptics(
                 val greenY = (lens.centerY + lens.focalY * (ny * common + tangentY)) * height - .5
                 val dx = nx * r2 * lens.focalX * width
                 val dy = ny * r2 * lens.focalY * height
-                val shading = 1.0 + lens.shading1 * r2 + lens.shading2 * r4 + lens.shading3 * r6
+                val shading = 1.0 + quadraticShading * r2 + lens.shading2 * r4 + lens.shading3 * r6
                 val offset = x * channels
                 sampleChannel(greenX, greenY, 1, checkActive)
                 output[offset + 1] = (sample[0] / shading).toFloat()

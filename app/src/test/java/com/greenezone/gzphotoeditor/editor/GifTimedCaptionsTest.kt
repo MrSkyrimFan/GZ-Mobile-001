@@ -186,5 +186,20 @@ class GifTimedCaptionsTest {
         }
     }
 
+    @Test fun adjacentFrameMoveKeepsOverlayEventsOutsideTheSwappedPeriods() {
+        val original = listOf(100, 200, 100, 300)
+        val moved = listOf(100, 100, 200, 300)
+        val laterTitle = GifTimedCaptions(listOf(cue("Later title", 42, 60)))
+        val originalLater = GifCaptionSchedule(original, laterTitle)
+        val movedLater = GifCaptionSchedule(moved, laterTitle)
+        assertTrue(originalLater.preservesAdjacentMove(1, movedLater))
+        assertTrue(movedLater.preservesAdjacentMove(1, originalLater))
+        assertFalse(originalLater.preservesAdjacentMove(0, movedLater))
+
+        val onFirstMoved = GifTimedCaptions(listOf(cue("First moved", 10, 30)))
+        assertFalse(GifCaptionSchedule(original, onFirstMoved)
+            .preservesAdjacentMove(1, GifCaptionSchedule(moved, onFirstMoved)))
+    }
+
     private fun cue(text: String, start: Long, end: Long) = GifTimedCaption(UUID.randomUUID().toString(), text, start, end)
 }

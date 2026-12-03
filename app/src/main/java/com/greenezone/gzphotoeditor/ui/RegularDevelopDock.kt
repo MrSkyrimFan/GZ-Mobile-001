@@ -223,7 +223,7 @@ internal fun RegularDevelopDock(
         return
     }
     if (lensCalibrationOpen && lensCalibrationAccess != null) {
-        RegularLensProfilePanel(lensCalibrationAccess, enabled)
+        RegularLensProfilePanel(lensCalibrationAccess, enabled) { lensCalibrationOpen && lookSession == null }
         return
     }
     if (profileOpen && inputProfile != null) {
@@ -389,9 +389,12 @@ internal fun RegularDevelopDock(
                 modifier = Modifier.padding(horizontal = 8.dp).testTag("regular-develop-auto-white-balance")
             ) { Text("Auto white balance") }
         }
-        val paused = control.manualLens && lens.calibrationProfile != null
+        val vignette = control == DevelopControl.LIGHT
+        val paused = control.manualLens && lens.calibrationProfile != null &&
+            (!vignette || !lens.useVignetteWithCalibration)
         if (paused) {
-            Text("Remove the calibration to adjust the manual lens settings.",
+            Text(if (vignette) "Enable Vignette in Lens calibration."
+                else "Remove the calibration to adjust the manual lens settings.",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
         val autoTone: (@Composable () -> Unit)? = if (control == DevelopControl.EXPOSURE && onAutoTone != null) {

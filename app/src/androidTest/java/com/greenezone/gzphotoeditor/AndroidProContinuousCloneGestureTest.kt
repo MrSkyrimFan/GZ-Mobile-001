@@ -52,7 +52,12 @@ import com.greenezone.gzphotoeditor.editor.ProCloneSampling
 import com.greenezone.gzphotoeditor.editor.ProCloneStackSample
 import com.greenezone.gzphotoeditor.editor.ProCloneStroke
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProEffectInstance
+import com.greenezone.gzphotoeditor.editor.ProEffectOwner
+import com.greenezone.gzphotoeditor.editor.ProEffectScope
+import com.greenezone.gzphotoeditor.editor.ProEffectStack
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
@@ -63,6 +68,7 @@ import com.greenezone.gzphotoeditor.editor.ProLocalToneStroke
 import com.greenezone.gzphotoeditor.editor.ProMaskPoint
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProMaskStroke
+import com.greenezone.gzphotoeditor.editor.ProPixelEffect
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
@@ -1103,10 +1109,6 @@ class AndroidProContinuousCloneGestureTest {
                 }
             }
 
-            fun groupColor(pixel: Int, red: Int, green: Int, blue: Int) =
-                Color.alpha(pixel) == 255 && Color.red(pixel) in (red - 1)..(red + 1) &&
-                    Color.green(pixel) in (green - 1)..(green + 1) && Color.blue(pixel) in (blue - 1)..(blue + 1)
-
             assertTrue(ProStore.save(work.context, work.name, grouped))
             reopenGroupCapture(grouped)
             val groupedBefore = exportPng(work, owned, chooseFormat = true)
@@ -1167,7 +1169,148 @@ class AndroidProContinuousCloneGestureTest {
             assertEquals(groupOperation, record().recipe.operations.single())
             assertArrayEquals(groupedAfter, exportPng(work, owned, chooseFormat = true))
             originals.forEach { (uri, content) -> assertArrayEquals(content, bytes(uri)) }
+            verifyNestedCurrentAndBelow(work, owned, baseline, ::pngSource, ::reopenGroupCapture)
         }
+
+    private fun groupColor(pixel: Int, red: Int, green: Int, blue: Int) =
+        Color.alpha(pixel) == 255 && Color.red(pixel) in (red - 1)..(red + 1) &&
+            Color.green(pixel) in (green - 1)..(green + 1) && Color.blue(pixel) in (blue - 1)..(blue + 1)
+
+    private fun verifyNestedCurrentAndBelow(
+        work: Work, owned: MutableList<Uri>, baseline: ProDocument,
+        pngSource: (String, Int, (Int) -> Int) -> Uri, reopen: (ProDocument) -> Unit
+    ) {
+        val size = requireNotNull(baseline.canvasSize)
+        val (innerLower, target, innerUpper) = baseline.layers
+        fun photo(name: String, width: Int, rows: (Int) -> Int): ProLayer {
+            val uri = pngSource(name, width, rows)
+            val x = if (width == EDGE) .5f else .25f
+            return ProImageGeometry.recordImport(ProLayer(uri.toString(), name = name, x = x).withNewLayerId(),
+                ProPixelSize(width, EDGE))
+        }
+        fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+        val rootLower = photo("Root lower", EDGE) { Color.YELLOW }
+        val outerLower = photo("Outer lower", EDGE) { Color.BLUE }
+        val outerUpper = photo("Outer upper", EDGE / 2) { if (it < 40) Color.MAGENTA else Color.TRANSPARENT }
+        val rootUpper = photo("Root upper", EDGE / 2) { if (it < 24) Color.CYAN else Color.TRANSPARENT }
+        val inner = ProLayerNode.Group(UUID.randomUUID().toString(), "Inner",
+            listOf(node(innerLower), node(target), node(innerUpper)), opacity = .5f)
+        val outer = ProLayerNode.Group(UUID.randomUUID().toString(), "Outer",
+            listOf(node(outerLower), inner, node(outerUpper)), opacity = .5f)
+        fun tree(owner: ProLayerNode.Group) = ProLayerTree(listOf(node(rootLower),
+            outer.copy(children = listOf(node(outerLower), owner, node(outerUpper))), node(rootUpper)))
+        val layers = listOf(rootLower, outerLower, innerLower, target, innerUpper, outerUpper, rootUpper)
+        val nested = baseline.copy(layers = layers, layerTree = tree(inner))
+        val originals = layers.map { Uri.parse(it.uri) }.associateWith(::bytes)
+        val sampling = ProCloneSampling.CURRENT_AND_BELOW
+        val donor = requireNotNull(ProCloneStackSample.prepare(nested, target, sampling)).verify(work.context) {}
+        val innerPrefix = inner.copy(children = listOf(node(innerLower), node(target)))
+        assertEquals(ProLayerTree(listOf(node(rootLower), outer.copy(children = listOf(node(outerLower), innerPrefix)))),
+            donor.document.layerTree)
+        assertEquals(layers.take(4).map { it.layerId }, donor.document.layers.map { it.layerId })
+        for (layer in donor.document.layers) {
+            val payload = originals.getValue(Uri.parse(layer.uri))
+            val sha = MessageDigest.getInstance("SHA-256").digest(payload).joinToString("") { "%02x".format(it) }
+            assertEquals(ProMaskSourceRef(sha, payload.size.toLong(), requireNotNull(layer.sourceSize)), layer.originalIdentity)
+        }
+        val healDonor = requireNotNull(ProCloneStackSample.prepare(nested, target, sampling, healing = true))
+            .verify(work.context) {}
+        assertEquals(donor.document, healDonor.document)
+        assertTrue(donor.ownsGraph(nested, target))
+        assertFalse(donor.ownsGraph(nested.copy(layerTree = tree(inner.copy(opacity = .75f))), target))
+        assertFalse(donor.supportsAlignedDonor)
+        assertNull(ProCloneStackSample.prepare(nested, target, ProCloneSampling.VISIBLE))
+        val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, inner.id),
+            listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)))
+        val lowerBranch = ProLayerNode.Group(UUID.randomUUID().toString(), "Other nested group", listOf(node(innerLower)))
+        val clipped = node(target).copy(clippingBase = innerLower.layerId)
+        for (unsupported in listOf(inner.copy(locked = true), inner.copy(visible = false), inner.copy(opacity = 0f),
+                inner.copy(compositing = ProGroupCompositing.PASS_THROUGH), inner.copy(effectStack = effect),
+                inner.copy(mask = ProGroupMask(UUID.randomUUID().toString(), inner.id, size)),
+                inner.copy(children = listOf(node(innerLower), clipped, node(innerUpper))),
+                inner.copy(children = listOf(lowerBranch, node(target), node(innerUpper))))) {
+            assertNull(ProCloneStackSample.prepare(nested.copy(layerTree = tree(unsupported)), target, sampling))
+        }
+        verifyNestedSamplingLimits(work.photo)
+
+        assertTrue(ProStore.save(work.context, work.name, nested))
+        reopen(nested)
+        val previous = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.CYAN, previous[16 * EDGE + 16])
+        assertTrue(groupColor(previous[28 * EDGE + 16], 255, 127, 128))
+        assertTrue(groupColor(previous[44 * EDGE + 16], 127, 191, 128))
+        assertTrue(groupColor(previous[20 * EDGE + 49], 127, 191, 64))
+        waitForEditableCanvas()
+        rule.selectProLayer(target.name)
+        rule.openProTool("Repair")
+        fun tag(value: String) = rule.onNodeWithTag(value).performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        tag("pro-continuous-clone")
+        rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
+        tag("pro-clone-sample-current_and_below")
+        rule.onNodeWithTag("pro-clone-donor-aligned").assertIsNotEnabled()
+        pickDonor(16.5f / EDGE, 16.5f / EDGE)
+        val before = snapshot(work)
+        val lowerUri = Uri.parse(outerLower.uri)
+        try {
+            requireNotNull(resolver.openOutputStream(lowerUri, "wt")).use { it.write(originals.getValue(lowerUri) + byteArrayOf(7)) }
+            drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+            waitText("Could not verify the sampled photo stack. This stroke was canceled.")
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+        } finally {
+            requireNotNull(resolver.openOutputStream(lowerUri, "wt")).use { it.write(originals.getValue(lowerUri)) }
+        }
+        pickDonor(16.5f / EDGE, 16.5f / EDGE)
+        drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+        waitText("1 clone stroke")
+        val captured = snapshot(work)
+        val editedTarget = captured.document.layers[3]
+        val operation = requireNotNull(editedTarget.authoredClone).recipe.operations.single()
+        assertEquals(sampling, operation.sampling)
+        assertEquals(before.session.contentRevision, operation.donor.ref.contentRevision)
+        assertEquals(ProAuthoredClone.basisFor(target), operation.donor.ref.target)
+        // Red through the inner half-opacity group over blue, then through the outer group over yellow.
+        assertTrue(operation.donor.copyPixels().all { groupColor(it, 191, 127, 64) })
+        assertEquals(target, editedTarget.copy(authoredClone = null))
+        assertEquals(nested.copy(layers = layers.toMutableList().also { it[3] = editedTarget }), captured.document)
+        assertEquals(before.session.contentRevision + 1, captured.session.contentRevision)
+        assertEquals(before.session.sourceRevision, captured.session.sourceRevision)
+        assertEquals(before.session.saveTarget, captured.session.saveTarget)
+        assertEquals(3, captured.session.selectedLayer)
+        assertEquals(before.session.history.undo.size + 1, captured.session.history.undo.size)
+        assertEquals(nested, captured.session.history.undo.last().document)
+        val painted = exportPng(work, owned, chooseFormat = false)
+        assertTrue(groupColor(painted[20 * EDGE + 49], 175, 159, 80))
+        assertTrue(painted.indices.filter { painted[it] != previous[it] }.all { it % EDGE in 39..58 && it / EDGE in 17..23 })
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == nested }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == captured.document }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val wire = ProStore.encode(captured.document)
+        assertEquals(75, JSONObject(wire).getInt("version"))
+        assertEquals(captured.document, ProStore.decode(wire))
+        reopen(captured.document)
+        assertArrayEquals(painted, exportPng(work, owned, chooseFormat = true))
+        originals.forEach { (uri, payload) -> assertArrayEquals(payload, bytes(uri)) }
+    }
+
+    private fun verifyNestedSamplingLimits(uri: Uri) {
+        // Admission reads metadata. Two 1700px-square groups need 23.1 MB of scratch, three need 34.7 MB.
+        val size = ProPixelSize(1700, 1700)
+        fun plan(count: Int, depth: Int): ProCloneStackSample? {
+            val layers = List(count) { ProImageGeometry.recordImport(ProLayer(uri.toString()).withNewLayerId(), size) }
+            var nodes: List<ProLayerNode> = layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }
+            repeat(depth) { nodes = listOf(ProLayerNode.Group(UUID.randomUUID().toString(), "Group", nodes)) }
+            val document = ProDocument(layers, canvasSize = size, layerTree = ProLayerTree(nodes))
+            return ProCloneStackSample.prepare(document, layers.last(), ProCloneSampling.CURRENT_AND_BELOW)
+        }
+        assertNotNull(plan(4, 2))
+        assertNull(plan(5, 2)) // 14.45 million participant pixels exceeds the 12-million-pixel limit.
+        assertNull(plan(1, 3)) // Exceeds the renderer's 32 MiB scratch limit with only one photo.
+    }
 
     @Test fun visibleIsolatedGroupSuppliesOwnedCloneDonorsThroughNamedReopenAndResampling() =
         withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.RED } }, useOwnedPngs = true) { work, owned ->
