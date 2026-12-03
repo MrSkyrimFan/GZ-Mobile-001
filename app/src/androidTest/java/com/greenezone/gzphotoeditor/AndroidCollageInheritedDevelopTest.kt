@@ -6,7 +6,9 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
@@ -36,6 +39,7 @@ import com.greenezone.gzphotoeditor.editor.CurvePoints
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
@@ -83,6 +87,15 @@ class AndroidCollageInheritedDevelopTest {
             val image = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             try {
                 image.eraseColor(inputColor)
+                // Vary the histogram outside the sampled centers, with the same RGB cast for Auto WB.
+                val canvas = Canvas(image)
+                val paint = Paint()
+                paint.color = Color.rgb(82, 44, 82)
+                canvas.drawRect(0f, 0f, 16f, image.height.toFloat(), paint)
+                paint.color = Color.rgb(176, 138, 176)
+                canvas.drawRect(112f, 0f, image.width.toFloat(), image.height.toFloat(), paint)
+                val tone = AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(image))
+                assertTrue("The fixture must give Auto tone a non-neutral correction", tone.exposure != 0f)
                 sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { image.recycle() }
             val originalBytes = sourceFile.readBytes()
@@ -217,6 +230,10 @@ class AndroidCollageInheritedDevelopTest {
             editSecondTile()
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
             val replacedChild = requireNotNull(childCheckpoint(storage, separateEdit).draft)
+            val whiteBalance = hasText("Auto white balance", substring = false) and hasClickAction()
+            choose("photo-tools", "Color")
+            val staleWhiteBalance = requireNotNull(rule.onNode(whiteBalance)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             option("Open photo project…")
             waitText("Unsaved changes")
             dialogAction("Discard")
@@ -230,11 +247,89 @@ class AndroidCollageInheritedDevelopTest {
             selectCurve("Red")
             rule.onNodeWithText("+0.50", substring = false).assertIsDisplayed()
             assertEquals(replacedChild.child.editorOwner, CollageChildRecoveryStore.read(storage).draft?.child?.editorOwner)
+
+            choose("photo-tools", "Color")
+            rule.runOnIdle { staleWhiteBalance() }
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(whiteBalance and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
+            val staleColorAction = requireNotNull(rule.onNode(whiteBalance)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            choose("photo-tools", "Light")
+            rule.onNode(whiteBalance).assertDoesNotExist()
+            rule.runOnIdle { staleColorAction() }
+            val autoTone = hasText("Auto tone", substring = false) and hasClickAction()
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(autoTone and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
+            choose("photo-tools", "Color")
+            rule.onNode(whiteBalance).assertIsDisplayed().assertIsEnabled()
+            rule.runOnIdle { staleColorAction() }
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(whiteBalance and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
+            choose("photo-tools", "Light")
+            val staleLightAction = requireNotNull(rule.onNode(autoTone)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            choose("photo-tools", "Color")
+            rule.onNode(autoTone).assertDoesNotExist()
+            rule.runOnIdle { staleLightAction() }
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(whiteBalance and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
+            choose("photo-tools", "Light")
+            rule.onNode(autoTone).assertIsDisplayed().assertIsEnabled()
+            rule.runOnIdle { staleLightAction() }
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(autoTone and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+
+            val untouchedName = "Tile Develop remains neutral"
+            saveProject("Save photo project as…", untouchedName)
+            waitText("Project saved on your phone")
+            val untouched = requireNotNull(ProjectStore.loadNamed(storage, untouchedName))
+            assertEquals(source, untouched.content.image)
+            assertEquals(EditDocument(), untouched.content.document)
             cancelMountedTile("Cancel clean named replacement")
             assertNull(CollageChildRecoveryStore.read(storage).draft)
             rule.runOnIdle { assertEquals(initial, document.value) }
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
             assertEquals(clean, ProjectStore.loadNamed(storage, cleanName))
+
+            editSecondTile()
+            choose("photo-tools", "Color")
+            rule.onNode(whiteBalance).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val whiteBalanced = EditDocument(grade = Grade(tint = .32f))
+            val balancedChild = requireNotNull(childCheckpoint(storage, whiteBalanced).draft)
+            assertEquals(initial.photos[1].id, balancedChild.anchor.tileId)
+            assertNotEquals(replacedChild.child.editorOwner, balancedChild.child.editorOwner)
+            tap("Done")
+            val balancedParent = initial.copy(
+                photos = listOf(initial.photos[0], initial.photos[1].copy(edits = whiteBalanced))
+            )
+            rule.waitUntil(30_000) { document.value == balancedParent }
+            awaitParent("Apply white balance to tile")
+            val balancedFile = File(folder, "white-balanced-tile.png").apply { writeBytes(sentinel) }
+            rule.runOnIdle { destination = uri(balancedFile) }
+            // Tint adds .0128 to red and blue and subtracts .0256 from green before 8-bit rounding.
+            verifyPng(balancedFile, inputColor, Color.rgb(131, 83, 131))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(initial, document.value)
+                destination = uri(targetFile)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+            assertArrayEquals(originalBytes, sourceFile.readBytes())
+            assertEquals(untouched, ProjectStore.loadNamed(storage, untouchedName))
 
             editSecondTile()
             selectCurve("Blue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.3f)) }

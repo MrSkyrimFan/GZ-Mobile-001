@@ -1060,46 +1060,45 @@ fun PhotoEditorScreen(
             else PhotoDepartureKind.CLOSE, null, null)
     }
 
-    fun autoTone() {
-        if (cancelDraft()) return
-        val bitmap = original ?: return
-        scope.launch {
-            busy = true
-            try {
-                val correction = withContext(Dispatchers.Default) {
-                    AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(bitmap))
-                }
-                commit(document.copy(grade = document.grade.copy(
-                    exposure = correction.exposure,
-                    contrast = correction.contrast,
-                    shadows = correction.shadows,
-                    highlights = correction.highlights
-                )))
-                activeLook = "custom"
-                notice = "Auto tone applied"
-            } catch (error: Exception) {
-                notice = "Auto tone failed: " + (error.message ?: "unknown error")
-            } finally { busy = false }
-        }
-    }
+    fun autoAdjust(
+        tab: EditTab, owner: String, revision: Long, bitmap: Bitmap, captured: EditDocument,
+        isMounted: () -> Boolean
+    ) {
+        val whiteBalance = tab == EditTab.COLOR
+        val label = if (whiteBalance) "Auto white balance" else "Auto tone"
+        val errorLabel = if (whiteBalance) "Auto WB" else label
+        fun ownsResult() = isMounted() && photoOwnerId == owner && contentRevision == revision &&
+            original === bitmap && document === captured && selectedTab == tab &&
+            photoToolsExpanded && chromeVisible && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+            !exporting && !optionsExpanded && pendingDeparture == null && switchRequest == null &&
+            !showCatalog && !showProjects && !showSaveProject && !showSaveLook && !showTextDialog &&
+            !showTileExit && !showRegularExit && !showPhotoHelp && !showPhotoReset && !showPhotoDelete &&
+            !photoExport.dialogVisible && !photoExport.recoveryVisible
 
-    fun autoWB() {
-        if (cancelDraft()) return
-        val bitmap = original ?: return
+        if (busy || !ownsResult() || cancelDraft()) return
+        busy = true
         scope.launch {
-            busy = true
             try {
-                val correction = withContext(Dispatchers.Default) {
-                    AutoEnhanceMath.whiteBalance(bitmap)
+                val grade = withContext(Dispatchers.Default) {
+                    if (whiteBalance) {
+                        val correction = AutoEnhanceMath.whiteBalance(bitmap)
+                        captured.grade.copy(temperature = correction.temperature, tint = correction.tint)
+                    } else {
+                        val correction = AutoEnhanceMath.autoTone(ImagePipeline.luminanceHistogram(bitmap))
+                        captured.grade.copy(
+                            exposure = correction.exposure, contrast = correction.contrast,
+                            shadows = correction.shadows, highlights = correction.highlights
+                        )
+                    }
                 }
-                commit(document.copy(grade = document.grade.copy(
-                    temperature = correction.temperature,
-                    tint = correction.tint
-                )))
-                activeLook = "custom"
-                notice = "Auto white balance applied"
+                if (ownsResult() && commit(captured.copy(grade = grade))) {
+                    activeLook = "custom"
+                    notice = "$label applied"
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
             } catch (error: Exception) {
-                notice = "Auto WB failed: " + (error.message ?: "unknown error")
+                if (ownsResult()) notice = "$errorLabel failed: " + (error.message ?: "unknown error")
             } finally { busy = false }
         }
     }
@@ -4340,17 +4339,18 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
-                val captionOwner = photoOwnerId
-                val captionRevision = contentRevision
-                val captionDocument = document
+                val dockOwner = photoOwnerId
+                val dockRevision = contentRevision
+                val dockDocument = document
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
                 val captionGesture = gestureEpoch
+                val dockSource = original
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
                         document = document,
-                        original = original,
+                        original = dockSource,
                         thumbnails = previewState.filterThumbs,
                         savedLooks = savedLooks,
                         activeLook = activeLook,
@@ -4390,8 +4390,12 @@ fun PhotoEditorScreen(
                         onSlide = ::slide,
                         onSlideFinished = ::finishSlide,
                         onSelectLook = ::applyLook,
-                        onAutoTone = ::autoTone,
-                        onAutoWB = ::autoWB,
+                        onAutoTone = { isMounted ->
+                            dockSource?.let { autoAdjust(EditTab.LIGHT, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                        },
+                        onAutoWB = { isMounted ->
+                            dockSource?.let { autoAdjust(EditTab.COLOR, dockOwner, dockRevision, it, dockDocument, isMounted) }
+                        },
                         onSaveLook = ::saveLook,
                         onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
                         onSaveProject = { saveProject() },
@@ -4408,8 +4412,8 @@ fun PhotoEditorScreen(
                         onNewText = { editWords(true) },
                         onEditText = { editWords(false) },
                         onParagraphAlignment = align@{ index, alignment ->
-                            if (photoOwnerId != captionOwner || contentRevision != captionRevision ||
-                                document !== captionDocument || creativeTools.textIndex != captionSelection ||
+                            if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                document !== dockDocument || creativeTools.textIndex != captionSelection ||
                                 selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
                                 gestureEpoch != captionGesture || !photoToolsExpanded || !chromeVisible ||
                                 original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
