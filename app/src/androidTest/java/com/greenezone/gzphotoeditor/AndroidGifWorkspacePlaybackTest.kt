@@ -201,6 +201,7 @@ class AndroidGifWorkspacePlaybackTest {
         }
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             "gz-repeat-output-${UUID.randomUUID()}.gif", "image/gif") {}
+        val journal = PendingExportJournal(context.filesDir)
         try {
             val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
             val original = VideoGifSource.document(context, source)
@@ -230,11 +231,36 @@ class AndroidGifWorkspacePlaybackTest {
             rule.runOnIdle { assertEquals(revised, latest) }
             assertEquals(revised, GifStore.decode(GifStore.encode(revised)))
 
-            exportGif()
+            rule.onNodeWithText("Output colors", substring = false).performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().assertIsEnabled().performClick()
+            val authoredLabel = "File repeats 4 times"
+            val onceLabel = "Preview plays once · $authoredLabel"
+            rule.waitUntil(25_000) {
+                visibleDialogBounds("Encoded GIF animation") != null &&
+                    visibleDialogBounds(authoredLabel) != null && visibleDialogBounds("Play once", action = true) != null
+            }
+            assertTrue(requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }.isEmpty())
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(revised, PendingGifRecipe.decode(request.recipe)?.document)
+            val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+            val actualPreview = GifSourceMetadata.read(staged.inputStream(), "content://fixture/repeat-preview")
+            assertEquals(4, actualPreview.loopCount)
+            assertEquals(GifMath.dimensions(revised), actualPreview.width to actualPreview.height)
+            assertEquals(listOf(200, 200, 200), GifVideoMath.frameDelaysMs(actualPreview))
+
+            tapDialogAction("Play once")
+            rule.waitUntil(15_000) { visibleDialogBounds(onceLabel) != null }
+            tapDialogAction("Replay")
+            rule.waitUntil(15_000) { visibleDialogBounds(authoredLabel) != null }
+            tapDialogAction("Play once")
+            rule.waitUntil(15_000) { visibleDialogBounds(onceLabel) != null }
+            tapDialogAction("Save this GIF")
             rule.waitUntil(25_000) {
                 rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
             }
+            assertEquals(revised, rule.runOnIdle { latest })
             val stored = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            assertArrayEquals(staged, stored)
             val repeatBlock = byteArrayOf(0x21, 0xff.toByte(), 0x0b) +
                 "NETSCAPE2.0".toByteArray(Charsets.US_ASCII) + byteArrayOf(3, 1, 4, 0, 0)
             assertTrue(stored.toString(Charsets.ISO_8859_1).contains(repeatBlock.toString(Charsets.ISO_8859_1)))
@@ -243,6 +269,9 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(listOf(200, 200, 200), GifVideoMath.frameDelaysMs(requireNotNull(reopened.video)))
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
         } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
             resolver.delete(destination, null, null)
             resolver.delete(source, null, null)
         }
