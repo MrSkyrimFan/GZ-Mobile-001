@@ -117,7 +117,7 @@ internal class ProCloneStackSample private constructor(
             if (index < 0) return null
             val sourceTree = document.layerTree
             val scopedTree = if (sourceTree != null) {
-                if (healing || sampling != ProCloneSampling.VISIBLE) return null
+                if (sampling != ProCloneSampling.VISIBLE) return null
                 visibleGroupTree(document, sourceTree, target.layerId) ?: return null
             } else null
             val participants = if (scopedTree != null) {
