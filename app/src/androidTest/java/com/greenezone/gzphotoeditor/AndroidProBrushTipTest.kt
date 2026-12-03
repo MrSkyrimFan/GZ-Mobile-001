@@ -288,13 +288,14 @@ class AndroidProBrushTipTest {
                 }
                 assertEquals(2f, canvas.fetchSemanticsNode().config[ProViewportSemanticsKey].zoom, .02f)
                 val untouched = visibleStrokeStart()
+                val historyBeforeCancel = rule.runOnIdle { session.value.history }
                 drawSourceStroke(eventSpacingMs = 57L, lift = false)
                 rule.waitUntil(15_000) { !untouched.contentEquals(visibleStrokeStart()) }
                 canvas.performTouchInput { cancel() }
                 rule.waitUntil(15_000) { untouched.contentEquals(visibleStrokeStart()) }
                 rule.runOnIdle {
                     assertEquals(baseline, live.value)
-                    assertTrue(session.value.history.undo.isEmpty())
+                    assertEquals(historyBeforeCancel, session.value.history)
                 }
                 normal
             } else null
