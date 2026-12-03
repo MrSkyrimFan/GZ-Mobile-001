@@ -2881,7 +2881,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun changePhotoMaskDensity(owner: ProLayerEditOwner, mask: ProPaintedMask, value: Int?) {
         if (section != ProSection.MASK || maskTarget != ProEditableMaskTarget.MASK || maskStroke != null ||
-            owner.layer.paintedMask !== mask || !mask.enabled || !ownsDocumentDeck() || !ownsLayerEdit(owner)) return
+            owner.layer.paintedMask !== mask || !mask.enabled || !ownsDocumentDeck() || !ownsLayerEdit(owner) ||
+            finishedOutput || showFile || showHelp || showProjects || showSave || showExport ||
+            showExportRecovery || confirmDelete || pendingSavedDelete != null ||
+            pendingReplace != null || linkedOriginalsRequest != null || addPickerOwner != null) return
         if (value == null) finishSlider()
         else changeLayer({ it.copy(paintedMask = mask.copy(density = value)) }, true)
     }

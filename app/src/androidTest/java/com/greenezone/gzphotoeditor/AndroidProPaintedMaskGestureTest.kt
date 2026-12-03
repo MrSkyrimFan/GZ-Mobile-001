@@ -530,6 +530,18 @@ class AndroidProPaintedMaskGestureTest {
             assertEquals(session.history, fixture.session.value.history)
         }
 
+        val coveredSet = requireNotNull(slider.performScrollTo().fetchSemanticsNode()
+            .config[SemanticsActions.SetProgress].action)
+        option("Export image…")
+        waitText("Export image")
+        rule.runOnIdle {
+            coveredSet(180f)
+            assertEquals(before, fixture.document.value)
+            assertEquals(session.history, fixture.session.value.history)
+        }
+        rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
         slider.performScrollTo().assertIsEnabled().performTouchInput {
             down(Offset(width * .85f, center.y))
             moveTo(center, delayMillis = 140)
