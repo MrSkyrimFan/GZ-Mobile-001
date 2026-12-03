@@ -1,0 +1,1188 @@
+===== 1 | 2026-11-25T20:31:20.317Z | delegated setup =====
+<codex_delegation>
+  <source_thread_id>01a20c5f-58af-7001-b4c2-eefd4be46529</source_thread_id>
+  <input>Lance explicitly requested this new chat on GPT-6.2 Sol with Ultra reasoning as the successor for GZ Editor Pro. The predecessor is now preparing a complete repository handoff and reconciling stale instructions. This is the initial custody setup, not the final onboarding prompt.
+
+The sole engineering workspace is https://github.com/MrSkyrimFan/GZ-Mobile-001 through the GitHub connector. No local source clone, checkout, mirror, or new local handoff files. Existing local intake/history and APK deliveries remain protected. Do not change files or run engineering, tests, builds, PRs, workers, timers, automations or poll the separate GPT-6 Pro review chat.
+
+For this initial turn, simply acknowledge that this chat is configured for successor onboarding and wait idle. The predecessor will send the final merged handoff reference and complete source-history route shortly as part of Lance's authorized setup. That message will authorize read-only onboarding, followed by standby for Lance to relay the ongoing GPT-6 Pro review. Do not treat historical resume commands as fresh work.</input>
+</codex_delegation>
+
+===== 2 | 2026-11-25T20:31:21.876Z | assistant (final_answer) =====
+This chat is ready for GZ Editor Pro successor onboarding. I’ll stay idle until the predecessor sends the merged handoff and source-history route for read-only onboarding.
+
+===== 3 | 2026-11-25T20:45:11.727Z | delegated setup =====
+<codex_delegation>
+  <source_thread_id>01a20c5f-58af-7001-b4c2-eefd4be46529</source_thread_id>
+  <input>The repository handoff is now complete and merged in PR #40 at 0726cdd4ee22f735973a6584b88d7e93d7b1a51c. Lance authorized this direct successor setup. This is your final onboarding instruction; the initial waiting message is superseded by the read-only work below.
+
+Your configured chat is GPT-6.2 Sol with Ultra reasoning, in the existing Google Play App project on the same Windows host. This was independently checked in your recorded model/effort settings. Keep the current repository-only workflow exactly: MrSkyrimFan/GZ-Mobile-001 through the GitHub connector; no local source clone, checkout, mirror or new local handoff/review files. Existing source history, intake originals and delivered APKs remain protected.
+
+Start at:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0726cdd4ee22f735973a6584b88d7e93d7b1a51c/docs/NEW_CHAT_HANDOFF_2026-11-25.md
+
+Read it IN FULL and perform its required onboarding. The handoff updates nine active documents and routes thirty historical wrappers; all original historical bodies and original package manifests/transcripts remain intact. The whole difference is44 documentation paths. All77 capability rows are unchanged. Do not mistake historical execution commands for fresh work.
+
+Exact qualified APPLICATION remains PR37 merge46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30, candidate044e93321292a3678b92394b5efda50aae2e07b9,0.12.11 Test/code23. The final candidate and merged app passed258/258 onAPI29 and258/258 onAPI35 plusJVM/build/signing, retaining all193 inherited identities. PR38,PR39 andPR40 are documentation-only revisions. Read and verify the complete B1 receipt, including failed attempts/unmet GIF targets; do not turn this handoff into a new app qualification.
+
+The current Pro review brief, supplied to the separate GPT-6 Pro chat, stays pinned at:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac4e1ee2652db139d8862d91a660abe82450bc57/docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md
+
+Read all required active documents, the full roadmap/77-family inventory, all50CQ answers and the consumed Stage3 resume contract. Use consecutive bounded chunks and keep a read-coverage ledger in your session; do not print a giant payload that truncates or claim a full read from a search/snippet. Read-only helpers may check independent evidence, but you must acquire the complete controlling context yourself. No implementation workers.
+
+PRIVATE SOURCE ROUTE — these existing paths are intake/history, not a workspace or permission to create local copies:
+Current predecessor chat ID:01a20c5f-58af-7001-b4c2-eefd4be46529
+Original source:
+[Private local directory]/sessions\2026\11\24\rollout-2026-11-24T00-05-04-01a20c5f-58af-7001-b4c2-eefd4be46529.jsonl
+
+Use the public receipt and read-only extractor from:
+docs/coordination/SUCCESSOR_SOURCE_RECEIPT_2026-11-25.json
+docs/coordination/SUCCESSOR_VISIBLE_CONTEXT_READER_2026-11-25.mjs
+
+They bind a fixed complete-line prefix of34,283,512bytes/6,832JSONLlines:
+SHA256ec0f036c4c8072e2e2452fc49351227c18be52bb97b8265190b99bb8d5f9baf0
+145visible-context entries, canonicalJSON104,999UTF8bytes/no trailing newline:
+SHA25617f00fb5b01d08c78267256ee4a64b52f5d1be435362f6a8951773054ddc3c3f
+10actual user messages,126assistant commentary,6assistant final,2async question cards and1initial delegated handoff. The extractor excludes injected environment messages and system/developer/reasoning/general tool data. Do not expose or summarize hidden reasoning. Render only its returned visible entries, consecutively in about12,000-character batches without truncating entries. Read all145.
+
+The prefix is verified and intentionally fixed while the source chat continues growing. After it, read a one-time bounded snapshot of later VISIBLE user/assistant messages through this dispatch; ordinary tools/internal data remain excluded. The later tail is handoff work, not another engineering wave. Do not poll a moving log indefinitely. The merged docs and this dispatch give the completed state.
+
+Implementation tip for read-only extraction: the persistent Node tool supports node:fs/promises and node:crypto imports. It rejects data-URL imports and code generation via new Function/eval. After inspecting the repository reader, pass its function body directly as the Node tool's code (replace the static crypto import with an awaited dynamic import and remove the export keyword), then call extractVisibleContext on existing source bytes. Keep parsed data in memory and print bounded visible batches; no temporary local scripts or exports are needed. The predecessor independently executed that same reader and reproduced the digest.
+
+Earlier complete private intake:
+[Private local directory]/For Codex\GZ Audit 2 Successor Handoff 2026-11-23\START_HERE.md
+[Private local directory]/For Codex\GZ Audit 2 Successor Handoff 2026-11-23\FULL_CHAT_TRANSCRIPT.txt
+[Private local directory]/For Codex\GZ Audit 2 Successor Handoff 2026-11-23\TRANSCRIPT_VERIFICATION.json
+[Private local directory]/For Codex\GZ Audit 2 Successor Handoff 2026-11-23\ATTACHMENT_Subject_and_Background_Pasted_Text.txt
+
+The transcript is157,615bytes/2,084lines/201visiblemessages withSHA2560ac69b97f5eb7c0a30455ec240e84f9f64842d4e8fea672d500485a8085d6566. Verify and read the full transcript in consecutive ~240-line batches; read the other three files in full. Their old holds/baselines are historical and yield to the current handoff. The older public176-message transcript is a different cutoff, not this complete201-message source. Original files stay untouched.
+
+Original current-chat attachments:
+Initial CHANGES REQUIRED review:
+[Pasted-text attachment 1]
+Stage1/2conversation and prompt:
+[Pasted-text attachment 2]
+Stage3conversation and prompt:
+[Pasted-text attachment 3]
+Read all three and verify their lengths/hashes against the public source receipt. The separate new Pro review is still underway; none of these older reviews substitutes for it.
+
+Existing delivered APK, if later needed for owner delivery:
+[Private local directory]/For Codex\GZ Editor Pro 0.12.11 Test 2026-11-25\GZ Editor Pro 0.12.11 Test - 46ffc891.apk
+SHA256969d2c095f856a65f3d6de905e253dfd6e225e479a451edf4b21b2989362f971.
+No need to rebuild or redeliver it during onboarding. The local GPT-6 Pro review-prompt text file was deliberately deleted after PR39 publication; do not recreate it.
+
+Complete the handoff's verification and read coverage, then finish with a clear acknowledgement of exact app/docs/source identities, full scope and workflow, remaining handset/B2/release gates, and:
+HANDOFF READ — STANDBY. Awaiting Lance's GPT-6 Pro review and directions.
+
+Remain idle after that. No source edits/builds/tests/commits/merges, timers/automation, background engineering or polling the other GPT chat. Ordinary read-only handoff verification is allowed; do not turn onboarding into a new application audit. When Lance later supplies the review, reconcile it into the existing ledger under the retained authority; fix a substantiated blocking defect first, otherwise R1.1 remains next. No new25/50exchange or repeated engineering permission cycle.
+
+You do not need to send a message back to the predecessor; your final acknowledgement is visible through the authorized successor-status wait. If evidence is inaccessible or a read truncates, state the exact gap instead of claiming full custody.</input>
+</codex_delegation>
+
+===== 4 | 2026-11-25T20:45:13.670Z | assistant (commentary) =====
+I’ll read the pinned handoff and verify its repository and source-history references. I’ll track coverage as I go so the final acknowledgement reflects what I was able to read in full.
+
+===== 5 | 2026-11-25T20:46:11.538Z | assistant (commentary) =====
+I’ve read the active ledger, product specification, release gates, and every roadmap and capability row. The repository comparison confirms that PR #40 changed 44 documentation paths and preserved all 77 capability rows. I’m now reading the qualification receipt, including the failed runs and open GIF targets.
+
+===== 6 | 2026-11-25T20:47:44.918Z | assistant (commentary) =====
+The pinned reader reproduced the predecessor transcript’s source and visible-context hashes. I’ve read all 145 entries and the captured handoff tail. The seven private intake and attachment files also match their recorded fingerprints. I’m finishing the full read of those originals.
+
+===== 7 | 2026-11-25T20:49:58.733Z | assistant (final_answer) =====
+I’ve taken custody of GZ Editor Pro in the **Google Play App** project on **GPT-6.2 Sol with Ultra reasoning**. The GitHub connector remains the sole engineering workspace for [MrSkyrimFan/GZ-Mobile-001](https://github.com/MrSkyrimFan/GZ-Mobile-001). The existing private intake, chat history, and delivered APK remain in place.
+
+**Repository and application.** Live `main` matches the PR #40 handoff merge `0726cdd4ee22f735973a6584b88d7e93d7b1a51c`. PRs #38–#40 are documentation-only. PR #40 changed 44 paths and preserved all 77 capability rows verbatim. The independent review brief remains pinned to the PR #39 merge `ac4e1ee2652db139d8862d91a660abe82450bc57`. [Merged handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0726cdd4ee22f735973a6584b88d7e93d7b1a51c/docs/NEW_CHAT_HANDOFF_2026-11-25.md) · [Pinned Pro review brief](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac4e1ee2652db139d8862d91a660abe82450bc57/docs/coordination/GPT_6_PRO_REVIEW_BRIEF_2026-11-25.md)
+
+- **Qualified app:** PR #37 merge `46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30`, identical in source tree to candidate `044e93321292a3678b92394b5efda50aae2e07b9`. The B1 receipt records JVM, build, and signing passes and **258/258 on both API29 and API35** at candidate and merge, with all 193 inherited test identities retained. I verified the Actions jobs, logs, and receipt archive IDs and digests against that record. The exact test counts come from the existing XML reconciliation. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45596352650) · [Merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45600142592) · [B1 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0726cdd4ee22f735973a6584b88d7e93d7b1a51c/docs/B1_WORKSPACE_VERIFICATION.md)
+- **Delivered APK:** GZ Editor Pro **0.12.11 Test**, code **23**, package `com.greenezone.gzphotoeditor.phonetest.v23`. The existing 33,767,477-byte APK matches SHA-256 `969d2c095f856a65f3d6de905e253dfd6e225e479a451edf4b21b2989362f971`. [Merged API35 artifact record](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45600142592/artifacts/15017086053)
+
+**Read coverage.** I read the active documents in full, including the complete roadmap, all 77 capability families, CQ01–CQ50, the consumed Stage 3 contract, the B1 failure history, and the pinned Pro brief. The predecessor’s 34,283,512-byte source prefix and 145-entry visible extraction matched both pinned SHA-256 hashes. I read all 145 entries and the five visible messages in the bounded tail, which included two status updates after dispatch. I also read all 2,084 lines and 201 messages of the earlier private transcript and all companion files and attachments. All seven private input files matched their recorded sizes and hashes. The public 176-message transcript is an earlier historical cutoff. [Source receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0726cdd4ee22f735973a6584b88d7e93d7b1a51c/docs/coordination/SUCCESSOR_SOURCE_RECEIPT_2026-11-25.json)
+
+**Open gates.** Focused v23 handset confirmation, B2’s performance targets, and F03’s reported phone delay remain open. Merged GIF preparation reached the picker in **14.159 s on API29** and **14.893 s on API35**. Both missed the 10-second and 50% improvement targets. API29 also missed the source-reader improvement target, the earlier 257 ms start acknowledgement remains on record, and matched cold/warm measurements are pending. The full R1–R11 scope remains in force. After your review and directions arrive, a substantiated blocking defect takes priority. Otherwise **R1.1 bounded saved-project listing and selected-project loading** remains next. Video requires four explicit workspace locks, final bilingual onboarding follows acceptance of all five editing workspaces, and Play Console setup follows the functioning app and completed Greenezone website. Publication requires your explicit approval. [Work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0726cdd4ee22f735973a6584b88d7e93d7b1a51c/docs/WORK_LEDGER.md) · [Release gates](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/0726cdd4ee22f735973a6584b88d7e93d7b1a51c/docs/RELEASE_GATE.md)
+
+Onboarding was read-only. No files were changed, no builds or tests were run, and no timers, automations, or Pro-chat polling were started.
+
+**HANDOFF READ — STANDBY. Awaiting Lance's GPT-6 Pro review and directions.**
+
+===== 8 | 2026-11-25T20:54:55.580Z | user =====
+
+# Files pasted by the user:
+
+## "# Independent review of GZ Editor Pro 0.12.11 Test ## A. Three explicit verdict…": [Pasted-text attachment 4]
+
+## My request:
+- from astra&#x20;
+
+**The full handoff is complete.** The new chat, **“GZ Editor Pro — Sol Ultra Continuation,”** is running on **GPT‑6.2 Sol with Ultra reasoning**, has finished onboarding, and is now idle awaiting your GPT‑6 Pro review.
+
+
+
+Everything is committed and merged through [PR #40](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/40), with verified `main` at **`0726cdd4ee22f735973a6584b88d7e93d7b1a51c`**.
+
+- **Reconciled the documentation:** reviewed all 61 Markdown documents and accounted for 95 documentation/evidence files. Corrected nine active documents, including project instructions, continuity, ledger, product specification, roadmap, capability matrix, and release gates. Added clear historical routing to thirty older documents so their delivery, resume, and testing instructions cannot override the current task.
+- **Preserved the history:** original historical bodies, transcripts, evidence, and original package checksum manifests remain intact. The successor independently verified the hashes and read all **145 current-chat entries**, the captured handoff tail, the earlier **201-message transcript**, and all companion intake files and attachments.
+- **Preserved the workflow:** GitHub remains the sole engineering workspace. New handoffs, reviews, continuation records, and engineering documents belong in the repository. No local source checkout or new local handoff copies were created.
+- **Preserved the complete scope:** all **77 capability rows remain unchanged**, with the full R1–R11 roadmap, outstanding GIF targets, handset checks, workspace acceptance requirements, and website-before-Play-Console sequencing carried forward.
+- **Preserved the qualified application:** the app remains **PR #37 / 0.12.11 Test / code 23**, with its existing candidate and merged-app **258/258 results on both API29 and API35**. This handoff changed documentation only.
+
+The main records are now in the repository:
+
+- [Complete successor handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/NEW_CHAT_HANDOFF_2026-11-25.md)
+- [Documentation reconciliation and preservation receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/coordination/SUCCESSOR_DOCUMENT_AUDIT_2026-11-25.json)
+- [Conversation and attachment integrity receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/main/docs/coordination/SUCCESSOR_SOURCE_RECEIPT_2026-11-25.json)
+
+I waited for the successor to finish and verified its completed acknowledgement:
+
+> **HANDOFF READ — STANDBY. Awaiting Lance’s GPT‑6 Pro review and directions.**
+
+**You can bring the completed Pro review directly into the new chat.** It knows to reconcile the findings into the existing ledger, address any substantiated blocking defect first, and otherwise continue with R1.1—without restarting the old planning exchanges or changing our workflow.&#x20;
+
+
+
+make sure there is no circling, drifting or looping, you are following the tasks 1000% (not an exaggeration) seriously, please and thank you.
+
+===== 9 | 2026-11-25T20:54:58.789Z | assistant (commentary) =====
+I’ll read the full Pro review, verify its findings against the pinned app and current `main`, then update the existing ledger and take the first substantiated action in order.
+
+===== 10 | 2026-11-25T20:56:19.058Z | assistant (commentary) =====
+The review narrows the first correction to Pro layer actions during Save and Collage’s header and tap handling. I’ll also test the nested Collage cancellation flow end to end. R1.1 stays next, with unreadable Pro saves included in its acceptance checks. PR #40 already corrected the stale product-spec paragraph that Pro flagged.
+
+===== 11 | 2026-11-25T21:00:17.846Z | assistant (commentary) =====
+The complete Pro review is preserved on the GitHub follow-up branch, and the ledger now records where each finding belongs. The first Android run is underway with the new regression tests against unchanged production code. That run will show which failures the tests actually reproduce.
+
+===== 12 | 2026-11-25T21:09:23.265Z | assistant (commentary) =====
+The reproduction build passed JVM checks, app and test assembly, and signing verification. Both Android suites are still running. The proposed fixes have passed a separate source review, and I’ll use the baseline results to distinguish product failures from any test setup problems.
+
+===== 13 | 2026-11-25T21:18:07.806Z | assistant (commentary) =====
+Both Android baselines reproduced three failures. Pro changed the selected layer during Save, Collage’s header overlapped the system bar, and a canvas drag hid the controls. All three nested Collage transaction tests passed on the baseline, so they fill the evidence gap without requiring a transaction rewrite. The boundary-tap test also passed on the baseline, and I’ll retain that result.
+
+===== 14 | 2026-11-25T21:23:14.911Z | assistant (commentary) =====
+The corrected candidate is in draft PR #41. JVM, build, and signing checks passed. The full API29 and API35 suites are running on that exact commit, and the PR will stay in draft until their receipts confirm the fixes and inherited coverage.
+
+===== 15 | 2026-11-25T21:38:19.712Z | assistant (commentary) =====
+The corrected candidate passed all 265 cases on both APIs. That includes all 258 inherited tests and all seven new cases. I also verified the candidate APK’s v2 signature and package identity. I’ll merge the exact reviewed head and verify the APK from the merged run before handing it over.
+
+===== 16 | 2026-11-25T21:39:34.023Z | assistant (commentary) =====
+PR #41 is merged, and `main` has the exact tree that passed candidate testing. The merged Android run is underway. I’ve also confirmed that Regular still decodes every saved recipe when opening its project list. That’s the path the R1.1 baseline will measure.
+
+===== 17 | 2026-11-25T21:57:46.227Z | assistant (commentary) =====
+PR #41 is qualified. The merged build passed 265/265 on both Android APIs, and I verified the exact signed **0.12.12 Test** APK. It installs alongside the older test builds. I’m moving to the R1.1 measurements on this verified baseline. [Merged handset APK](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45706255531/artifacts/15065588960)
+
+===== 18 | 2026-11-25T22:08:26.023Z | assistant (commentary) =====
+The active ledger now points to the qualified v24 APK and the R1.1 test-only run. On both Android APIs, that run measures the current list and selected Open with twelve near-budget saves and checks Pro’s unreadable-save deletion path. I’ll set the migration’s memory and latency targets from those results before changing storage.
+
+===== 19 | 2026-11-25T22:13:46.312Z | user =====
+be sure there is no drifting in your work. no circling/looping. be sure to be cleanly following instructions and etc
+
+===== 20 | 2026-11-25T22:13:49.206Z | assistant (commentary) =====
+I’m staying with the agreed sequence. The three B1 bugs are fixed and qualified in PR #41. The only active work now is the R1.1 baseline and the Pro deletion reproductions that belong to it. I’ll use those results to set the storage limits before making implementation changes.
+
+===== 21 | 2026-11-25T22:15:57.314Z | assistant (commentary) =====
+The baseline confirmed the cost on both APIs. The twelve saves put about 23.9 million raw characters in the preference cache, and listing decoded all twelve recipes. Cold listing took 2.05 seconds on API29 and 3.19 seconds on API35. API35 also reproduced all six unreadable-Pro-delete cases. API29 recorded its storage measurements, then an inherited Compose test aborted during cleanup. I traced that failure to the test scheduler and have a fix that preserves its assertions.
+
+===== 22 | 2026-11-25T22:18:41.993Z | assistant (commentary) =====
+The limits are recorded before the migration edits. On the measured twelve-project workload, the post-migration list must use metadata only, decode zero recipes, and finish within 150 ms per sample. Selected Open must decode exactly one recipe. The chooser now passes the selected record’s identity and version to Open and Delete, so a stale selection can’t target a same-name replacement.
+
+===== 23 | 2026-11-25T22:30:32.319Z | assistant (commentary) =====
+I found and fixed one migration recovery edge before qualification. If Android temporarily can’t read a saved project’s identity, migration now leaves the original library in place so a retry can recover it. PR #43 is running the full checks on the corrected candidate.
+
+===== 24 | 2026-11-25T22:42:28.202Z | assistant (commentary) =====
+The corrected candidate passed JVM checks, the build, and signing. Both Android suites are still running. Their results will determine whether the candidate meets the pinned storage limits and preserves all 265 inherited cases.
+
+===== 25 | 2026-11-25T22:52:23.688Z | assistant (commentary) =====
+The API29 storage measurements passed, including metadata listing in about 2–3 ms with zero recipe decodes. Two inherited rollback tests failed because they still injected faults into the retired preferences writer. I’ve moved those injections to the new index publication path and preserved the original byte and recovery assertions.
+
+===== 26 | 2026-11-25T22:57:04.287Z | assistant (commentary) =====
+API35 exposed a separate issue. Its warm selected Open median was 373 ms against the 300 ms limit. I kept the limit and workload fixed, reduced allocations in dense ink decoding, and added a compatibility test against the original parser. The corrected head is in CI.
+
+===== 27 | 2026-11-25T23:15:21.540Z | assistant (commentary) =====
+Android 10 passed all 279 cases on the corrected head, including both rollback tests. Its warm selected Open median dropped from 253 ms to 129 ms. Android 15 is the remaining candidate check before merge.
+
+===== 28 | 2026-11-25T23:18:58.493Z | assistant (commentary) =====
+PR #43 merged after both Android APIs passed 279/279 cases and every pinned storage limit. Android 15’s warm selected Open median was 204 ms. I verified that `main` has the exact tested tree and will check the merged run and its signed APK before posting the handset build.
+
+===== 29 | 2026-11-25T23:39:40.667Z | assistant (commentary) =====
+The merged build passed 279/279 on both Android APIs, and I verified its exact signed APK. The twelve-project list stayed below 3 ms with zero recipe decodes on both emulators. I’m recording those results and the R1.2 next step in the repository. [Download 0.12.13 Test APK ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45720375226/artifacts/15073420431)
+
+===== 30 | 2026-11-25T23:44:01.847Z | assistant (final_answer) =====
+**The GPT‑6 Pro review follow-up and R1.1 are merged and engineering-qualified.** The current handset build is **GZ Editor Pro 0.12.13 Test, code 25**. I verified the signed APK from the merged run. It installs alongside earlier test builds and uses separate project storage. [Download the APK ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45720375226/artifacts/15073420431)
+
+- **B1 review follow-up.** Fixed Pro layer selection during a held Save, the Collage header overlap with system bars, and Collage chrome toggling after a drag. Added coverage for the nested Collage save and departure workflow. [PR #41](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/41) · [Earlier 0.12.12 Test APK](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45706255531/artifacts/15065588960)
+- **R1.1 and Pro RV4.** Regular now lists saved projects from metadata and decodes only the selected recipe. Migration preserves legacy project identities and supports rollback. Pro can confirm deletion of unreadable saves while rejecting stale selections. The candidate and merge each passed **279/279 on Android 10 and Android 15**, retaining all 265 inherited cases. [PR #43](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/43) · [Merged qualification run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45720375226)
+
+| Merged twelve-project emulator measurement | Android 10 | Android 15 | Pinned limit |
+| --- | ---: | ---: | ---: |
+| Slowest metadata list, zero recipe decodes | 1.83 ms | 2.74 ms | 150 ms |
+| Warm selected Open median | 145 ms | 202 ms | 300 ms |
+| One-time migration | 2.07 s | 2.96 s | 12 s |
+
+The first complete R1.1 attempt missed the Android 15 Open limit at **373 ms**. The ledger preserves that result and the two inherited rollback tests that needed their fault injection moved to the new storage path. The corrected build passed the original limits. [Work ledger and exact receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/598ae126b7c722bdccfcbdef5d5ce989d1677786/docs/WORK_LEDGER.md#completed-r11--bounded-saved-projects-and-pro-rv4)
+
+The qualified application is `b0f0d0e5e2d879ddddedede442ba92ef30b69a78`. The documentation-only merge advanced `main` to `598ae126b7c722bdccfcbdef5d5ce989d1677786` and preserved all 77 capability rows. **R1.2 recoverable working drafts is next.** Physical handset confirmation, GIF B2/F03, RV5 export recovery, and formal workspace and release gates remain open. [PR #44](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/44)
+
+===== 31 | 2026-11-26T00:57:17.840Z | user =====
+im having gpt pro dude stuff, so stay out of the repo until i give you the prompt gpt pro gives me to give to you.
+
+but i have a question. please keep the response short and simple.
+
+during this last session, did you drift? did you circle? did you ignore explicit instructions that were given to you? can you provide proof that you did or didnt? are you lying? did you do everything that you were tasked with?
+
+===== 32 | 2026-11-26T00:57:32.486Z | assistant (final_answer) =====
+I’ll leave the repo untouched until you give me GPT Pro’s prompt.
+
+- **Did I drift or circle?** I stayed within the review fixes and R1.1. I did make an avoidable extra pass because I missed two inherited rollback tests that needed updating. [Earlier CI run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45713776824)
+- **Did I ignore instructions or lie?** I’m unaware of any explicit instruction I ignored. I’m being direct about the missed tests and the limits of the evidence.
+- **Did I finish?** Yes, the assigned engineering work and ledger update are complete. The final merge passed **279/279 on both Android APIs**. Handset and release acceptance remain open. [Final CI run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45720375226) · [Ledger update](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/44)
+
+===== 33 | 2026-11-26T00:58:52.480Z | user =====
+good job. thank you. please keep up this good work. i was just curious because the worlds reviews on your new model of 6.2 sol ultra arent very good. so i needed to confirm with you here in chat that you are doing thingscorrectly. good job. keep it like this. gpt pro will be giving you some new instructions soon. pls hold
+
+===== 34 | 2026-11-26T00:58:54.558Z | assistant (final_answer) =====
+Thanks, Lance. I’ll stay idle and leave the repository untouched until you share GPT Pro’s instructions.
+
+===== 35 | 2026-11-26T01:23:37.183Z | user =====
+
+# Files pasted by the user:
+
+## "**Yes, it makes sense. I’ve updated the controlling instructions, reconciled th…": [Pasted-text attachment 5]
+
+## My request:
+from gpt 6 pro
+
+===== 36 | 2026-11-26T01:23:39.093Z | assistant (commentary) =====
+I’ll read GPT‑6 Pro’s full prompt first and check what it authorizes before touching the repository.
+
+===== 37 | 2026-11-26T01:25:01.608Z | assistant (commentary) =====
+Live `main` matches the handoff, and the qualified v25 application is unchanged. I’m checking the applicable project instructions before running the first reproductions against that baseline.
+
+===== 38 | 2026-11-26T01:30:43.817Z | assistant (commentary) =====
+I’ve recorded the instruction reconciliation and file ownership in the ledger. The focused baseline is running against unchanged v25 production code. It exercises real taps for Blend, Delete/Reset, and the switch dialog, and measures the native working set before we set custody limits.
+
+===== 39 | 2026-11-26T01:43:33.049Z | assistant (commentary) =====
+Both Android versions reproduced the reported behavior on v25. Real taps failed to change Blend on hidden and transparent-bottom layers, Pro Delete brought the photo back, and the current switch lacked Bring. The custody measurements also finished, so the limits are recorded and the corrections are underway. [Baseline run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45736857486)
+
+===== 40 | 2026-11-26T01:57:21.736Z | assistant (commentary) =====
+The combined changes are in draft PR #46. The review found two custody issues I’m addressing before qualification: a saved Pro project needs storage acknowledgment before it can replace live work, and the Regular view needs to reflect unsaved edits in its linked Pro composition. [Draft PR #46](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/46)
+
+===== 41 | 2026-11-26T02:05:53.262Z | assistant (commentary) =====
+Production Kotlin and JVM checks passed. The next Verify run caught one test setup issue, which is fixed. Both emulators are now running the focused workflow tests. If those pass, the recovery test will force-stop the app and require a different process ID on reopen.
+
+===== 42 | 2026-11-26T02:16:44.983Z | assistant (commentary) =====
+The focused Android 10 run completed 72 cases, with 62 passing. The failures include navigation assertions and a linked-render fixture the store rejected. I’m tracing each failure from its test log before changing the code or rerunning it. [Focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45740110835)
+
+===== 43 | 2026-11-26T02:30:00.362Z | assistant (commentary) =====
+Verify passed on the corrected head. The fixture changes keep the original assertions while using the new controls and the app’s real file-provider path. The focused Android runs and separate-process recovery check are still pending.
+
+===== 44 | 2026-11-26T02:37:04.026Z | assistant (commentary) =====
+The latest focused run passed 72 of 73 regular cases on each Android version. The force-stop test also reached the restored workspace and edited a retained Pro layer. Its final read raced a newer saved revision, so I’m tightening that check. The remaining workflow failure is Back prompting immediately after Bring, before any new Pro edit.
+
+===== 45 | 2026-11-26T02:44:35.731Z | assistant (commentary) =====
+The full build caught one annotation left over from focused testing. I removed it and checked all 62 Android test source files on the corrected tree for temporary markers. Full qualification is running on that head with the app code unchanged.
+
+===== 46 | 2026-11-26T02:47:30.899Z | user =====
+when you are fully done with this entire current task, produce a handoff for gpt 6 pro inside of the repo directly, and then in this current chat give me the run down like you normally do, followed by the prompt for gpt 6 pro to go review your work and handoff and etc.
+
+===== 47 | 2026-11-26T02:47:33.788Z | assistant (commentary) =====
+I’ll put the GPT‑6 Pro handoff in the repository once the app and evidence are qualified. I’ll then give you the rundown here, followed by a copy-ready prompt that points Pro to the exact app, handoff, and receipts.
+
+===== 48 | 2026-11-26T02:50:56.432Z | assistant (commentary) =====
+I added three checks the handoff calls for: saved and decoded output for every blend mode, edited round trips ending in Save from both workspaces, and reopening both named saves after a real force-stop. The app code is unchanged. GitHub superseded the earlier run, and the expanded suite is running now.
+
+===== 49 | 2026-11-26T02:57:01.161Z | assistant (commentary) =====
+An independent source check found a replay bug. Two Pro revisions can produce the same PNG bytes, so the old switch could restore a Regular edit that Pro had already applied. I’ve started a focused reproduction and am tightening the switch to check the native parent revision too.
+
+===== 50 | 2026-11-26T03:04:54.706Z | assistant (commentary) =====
+Both Android versions reproduced the replay: Undo was still enabled after the edit had already been folded into Pro. The same run recovered the working session and opened the named Regular save after force-stop, but timed out at the Pro named-open check. I’ve corrected how the test waits for that action while keeping the same deadline and exact saved-project assertions.
+
+===== 51 | 2026-11-26T03:14:46.282Z | assistant (commentary) =====
+The full suite found two issues beyond the replay. The expanded dock could intercept touches intended for Regular’s privacy canvas, and API35 showed a layer change on screen that never reached durable storage after named Open. I’ve adjusted the privacy viewport and the checkpoint retry. I’m keeping the original gesture, pixel, and saved-state assertions in the rerun.
+
+===== 52 | 2026-11-26T03:24:16.794Z | assistant (commentary) =====
+The targeted rerun passed the privacy gestures, Eraser, both edited switch-and-save paths, and the identical-PNG replay check on both Android versions. Two checks are still open: the initial GIF preview color and API35’s durable layer edit after named Open. I’m tracing those paths before qualification.
+
+===== 53 | 2026-11-26T03:38:10.566Z | assistant (commentary) =====
+Both Android versions now pass the force-stop check, including actual Open and a durable layer edit for each named save in the new process. The GIF preview assertion is the remaining known failure. I’m checking whether the frame renders before the test samples it.
+
+===== 54 | 2026-11-26T03:50:03.777Z | assistant (commentary) =====
+The exact candidate passed all 303 cases on API29, including the GIF preview, plus the separate force-stop and named recovery check. All 279 inherited test identities are present. API35 is still running, so I haven’t merged.
+
+===== 55 | 2026-11-26T03:54:40.833Z | assistant (commentary) =====
+The exact candidate passed 303 of 303 cases on both API29 and API35, plus JVM, build, signing, and the separate force-stop checks. I merged PR #46 and verified that `main` has the identical tree. I’ll wait for the merged run before delivering the APK and repository handoff.
+
+===== 56 | 2026-11-26T04:02:18.009Z | assistant (commentary) =====
+The merged commit passed JVM, build, and signing checks. Both full Android suites are still running. Once they finish, I’ll use the merged receipts and APK to complete the ledger and GPT‑6 Pro handoff.
+
+===== 57 | 2026-11-26T04:11:57.886Z | assistant (commentary) =====
+The merged API29 run passed all 303 cases and the separate force-stop check. It reopened both named saves and durably edited a retained Pro layer after each Open. The merged API35 run is still in progress.
+
+===== 58 | 2026-11-26T04:13:49.661Z | assistant (commentary) =====
+The merged API35 run also passed all 303 cases and the force-stop check. I independently verified the APK’s bytes, manifest, and Android v2 signature. The ledger and GPT‑6 Pro handoff are staged in a documentation-only change for final verification.
+
+===== 59 | 2026-11-26T04:17:28.892Z | assistant (final_answer) =====
+**U1 is merged and engineering-qualified.** [PR #46](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/46) contains the application changes. [PR #47](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/47) publishes the canonical ledger and the [GPT‑6 Pro handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6f5a7b8cd499547c014e45124d1c26be7277661/docs/coordination/GPT_6_PRO_U1_IMPLEMENTATION_HANDOFF_2026-11-25.md) on `main`.
+
+### What changed
+
+- All **16 Pro blend modes** respond to real taps. Each mode was checked through named save, reopen, and independently decoded PNG output.
+- Regular keeps its photographic tools. Pro exposes layer, mask, Paint, Vector shapes, and Adjustments controls with clear targets. Shared controls use consistent positions across the current workspaces.
+- **Delete** clears the active session. **Reset all edits** retains its defined media and can be undone. The checks cover Collage parent and child, both GIF routes, and preservation of named saves, originals, and independent export retries.
+- Regular↔Pro now uses one **Discard / Save current work / Bring current work / Cancel** dialog. Bring creates no named save. Edited round trips ending in Save from either workspace retain the native Pro layers and Regular edits.
+
+The exact candidate and same-tree application merge each passed **303/303 on API29 and API35**, with all **279 inherited test identities** retained. Both heads passed JVM, build, signing, and separate force-stop checks that verified a new PID, opened both named saves, and durably edited a retained Pro layer. The ledger preserves the failed attempts, including the isolated GIF test that timed out under the legacy Compose harness and passed in the diagnostic run. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45749303161) · [Merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847) · [Verification ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6f5a7b8cd499547c014e45124d1c26be7277661/docs/WORK_LEDGER.md#completed-u1--coherent-workspace-workflow)
+
+### Handset APK
+
+[Download GZ Editor Pro 0.12.14 Test](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847/artifacts/15085954966), extract `app-debug.apk`, and install it on Android 10 or later. This is **code 26**, a side-by-side test package with separate project storage.
+
+- **Size** 34,374,380 bytes
+- **APK SHA-256** `f2ce7fbd2b3c69c107749ba9a419f389a673a1098a8cc22979c9d860b72ac7ee`
+- **Signature** Android v2 verified against the APK bytes
+
+The ledger includes the focused handset script for the changed controls and save workflow. Handset confirmation, B2/F03 measurements, RV5, broader device checks, and the formal release gates remain open. All **77 capability families** are retained. Remaining **R1.2** is next if the review finds no blocking defect. I also updated the existing [local routing note](<[Private local directory]/For Codex/START_HERE.md>) in place and preserved its original text.
+
+### Copy-ready prompt for GPT‑6 Pro
+
+```text
+Please independently review the completed GZ Editor Pro U1 implementation. Read the repository handoff in full, then inspect the exact merged source, tests, and raw receipts it links.
+
+Handoff
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/e6f5a7b8cd499547c014e45124d1c26be7277661/docs/coordination/GPT_6_PRO_U1_IMPLEMENTATION_HANDOFF_2026-11-25.md
+
+Implementation PR and exact application merge
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/46
+https://github.com/MrSkyrimFan/GZ-Mobile-001/commit/e6321322526521ace13a45c231b25bb08f91c565
+
+Candidate and merged verification
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45749303161
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847
+
+Merged handset artifact
+https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45751851847/artifacts/15085954966
+
+Review the 16 Pro blend modes, workspace tool ownership and shared controls, Delete versus Reset, and the symmetric four-choice switch. Trace repeated mixed edits through final Save from both modes. Check the identical-PNG replay fix and the actual force-stop evidence, including both named Opens and their durable native-layer edits. Check the inherited case inventory and the preserved GIF, R1.1, and export-retry assertions.
+
+Give me explicit verdicts on U1 engineering qualification, the remaining handset checks, and the next engineering action. For each finding, give severity, exact file and line, trigger, user impact, and the smallest decisive verification. Identify which raw evidence you reviewed and any gaps. Put any substantiated blocking defect first. Otherwise, confirm the remaining R1.2 scope and give me one copy-ready Codex continuation prompt to relay.
+```
+
+===== 60 | 2026-11-26T22:33:54.613Z | user =====
+
+# Files pasted by the user:
+
+## "**Not yet. I found two concrete U1 defects that should be corrected before your…": [Pasted-text attachment 6]
+
+## My request:
+begin pls. do not drift. do not circle. correct yourself. make sure you're following instructions dow to a T please and thank you.
+
+===== 61 | 2026-11-26T22:34:15.817Z | assistant (commentary) =====
+I’ll read the full review, confirm its scope against the repository, and address the reported defects before moving on.
+
+===== 62 | 2026-11-26T22:38:55.986Z | assistant (commentary) =====
+The repository matches PR #48, and the earlier qualified app inputs are intact. I’ve recorded the file owners and updated the existing routing note. The first run will use v26 behavior to reproduce the two defects and test the held-save concern before any production correction.
+
+===== 63 | 2026-11-26T22:47:49.566Z | assistant (commentary) =====
+Both Android versions reproduced the inert shortcuts and the lease leak. Three failed Regular Opens left one, then two, then three leases behind. The held-save test also reproduced the acknowledgement bug after Cancel. Four other Open checks stopped in test setup, and I’m correcting those fixtures so their results can count.
+
+===== 64 | 2026-11-26T22:55:28.256Z | assistant (commentary) =====
+The corrected baseline fixtures reached all five Open paths on both Android versions. They confirmed leaks after failed Pro and Regular named Opens, stale publication, and canceled draft Open. Independent review also found a brief window where a native tool could act on the old finished preview. That transition is corrected in the focused run now underway.
+
+===== 65 | 2026-11-26T23:02:31.073Z | assistant (commentary) =====
+The focused rerun passed on API29 and API35. It covered the actual Layers gestures, the Open and cancellation checks, and the held-save acknowledgement. I’m starting the full candidate qualification with the inherited suite and separate force-stop lane.
+
+===== 66 | 2026-11-26T23:09:38.644Z | assistant (commentary) =====
+The exact candidate passed JVM, build, and signing checks. The focused receipts confirm 10 of 10 new cases passed on each Android version. The full Android suites are still running.
+
+===== 67 | 2026-11-26T23:29:51.742Z | assistant (commentary) =====
+The candidate passed all 313 tests on both Android versions, including all 303 inherited cases. The force-stop evidence confirms both named Open routes and native layer edits in a new process. I’ll now merge the verified candidate and run the same checks on the exact merge.
+
+===== 68 | 2026-11-26T23:35:09.997Z | assistant (commentary) =====
+PR #49 merged with the same tree as the verified candidate. JVM, build, and signing checks passed on that exact merge. The two Android suites are running, and their raw results will go into the repository handoff for GPT‑6 Pro.
+
+===== 69 | 2026-11-26T23:45:41.130Z | assistant (commentary) =====
+The GPT‑6 Pro handoff draft includes the three correction checks and a short handset script. I’ll publish it once I can attach the verified Android receipts and the APK from the exact merge.
+
+===== 70 | 2026-11-26T23:51:51.702Z | assistant (commentary) =====
+The merged API35 job passed. The API29 job failed, so I’ll check its raw receipt to identify the cause before deciding how to proceed. The APK remains pending.
+
+===== 71 | 2026-11-26T23:52:44.361Z | assistant (commentary) =====
+The failure occurred during the inherited GIF test’s initial preview wait, before it reached Save, Open, or pixel comparison. The test mounts the unchanged GIF screen directly. I’ve preserved the failed result and started one API29-only rerun on the same merge with every assertion intact.
+
+===== 72 | 2026-11-26T23:59:23.953Z | assistant (commentary) =====
+I verified the merged APK’s manifest, SHA‑256, and Android v2 signature from the artifact bytes. The full API29 rerun is now the remaining qualification check.
+
+===== 73 | 2026-11-27T00:17:51.415Z | assistant (commentary) =====
+The same GIF readiness timeout recurred on API29. That makes it a qualification blocker. I’m narrowing the check to the fixture’s MediaStore setup and the three UI controls its wait depends on, with the original timeout and pixel assertions preserved.
+
+===== 74 | 2026-11-27T00:20:21.091Z | assistant (commentary) =====
+PR #50 contains a single test-fixture change. It verifies that MediaStore published the exact photo and that it decodes before the GIF screen mounts. The 15-second wait, pixel comparison, and Save/Open checks are intact. The full candidate run is underway.
+
+===== 75 | 2026-11-27T00:31:46.373Z | assistant (commentary) =====
+The fixture-only candidate passed JVM, build, signing, and PR verification. Both full Android suites are still running.
+
+===== 76 | 2026-11-27T00:43:35.527Z | assistant (commentary) =====
+The GIF case passed, and both ordinary Android suites finished 313/313. The separate API29 force-stop test then hit a Compose wrong-thread error during reopen. I changed its test rule to the queued Compose rule already used in the repo and kept the real force-stop, new-PID check, and recovery assertions. The new candidate is running. [Android’s Compose test-rule guidance](https://developer.android.com/develop/ui/compose/testing/migrate-v2)
+
+===== 77 | 2026-11-27T01:04:09.350Z | assistant (commentary) =====
+The API29 force-stop check passed with the queued rule, including both named Opens and native layer edits. A different inherited test found the saved project on disk before the editor’s confirmation appeared. I traced those two events and am updating the test to wait for both within its existing 15-second limit.
+
+===== 78 | 2026-11-27T01:23:41.679Z | user =====
+keep wproking pls. make sure all is good. no drifting or data loss pls
+
+===== 79 | 2026-11-27T01:23:59.492Z | assistant (commentary) =====
+I’m continuing with the exact candidate checks. The failed receipts are preserved, and the latest follow-up changes only the three affected test files. Original intake files and delivered APKs are untouched.
+
+===== 80 | 2026-11-27T01:28:56.569Z | assistant (commentary) =====
+The latest candidate passed all 313 API29 tests, including the GIF and tile-save cases. Its raw receipt also confirms the separate force-stop recovery, both named Opens, and native layer edits in a new process. API35 is still running.
+
+===== 81 | 2026-11-27T01:35:00.897Z | assistant (commentary) =====
+API35 passed the separate recovery check, but one R1.1 selected Open took 718 ms against the 650 ms limit. The raw log shows a concurrent garbage collection during that sample. I’ll trace the measurement before deciding whether the evidence supports a narrow correction. PR #50 remains unmerged.
+
+===== 82 | 2026-11-27T01:37:17.338Z | assistant (commentary) =====
+The source comparison and independent review found the same R1.1 test and storage code in an earlier passing run. The GC overlap doesn’t explain enough of the delay to discount the sample. I’ll publish the exact hold, verified U1 results, and GPT‑6 Pro handoff in the repository so the next review starts from the evidence.
+
+===== 83 | 2026-11-27T01:40:36.954Z | assistant (final_answer) =====
+The three U1 corrections are implemented and passed their focused tests on Android 10 and Android 15. **Full qualification is still blocked by one API35 performance result.** I published the GPT‑6 Pro handoff and the exact evidence in the repository through [PR #51](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/51).
+
+### What changed
+
+- **Layers shortcuts.** Select / mask and Clone / repair now enter native editing after a linked Regular edit. The tests exercised real gestures, the selected layer, Undo/Redo, Save, and reopen.
+- **Project Open cleanup.** Failed, stale, and canceled Opens release the resources they acquired. The checks covered preservation of current work, named projects, unrelated drafts, and export retries.
+- **Save after Cancel.** The held-save test reproduced the issue. The editor now acknowledges the completed Save while keeping newer edits dirty, and an ordinary Save reuses the same named project. The optional Collage wording change was deferred. [Correction PR #49](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/49) · [Focused test run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45907591692)
+
+### What holds the APK
+
+The exact draft candidate passed JVM, build, and signing checks, **313/313 on API29**, and separate force-stop recovery on both Android versions. Both named Open routes and native layer edits were verified in a new process. API35 passed **312/313**. One R1.1 selected Open took **717.745 ms against the 650 ms limit**. An ART garbage collection overlapped the sample, and the evidence leaves its contribution unresolved. [Full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792) · [Raw API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792/artifacts/15165426352)
+
+PR #50 remains in draft, and the corrected handset APK is on hold. **PR #46 remains the last fully qualified build.** The ledger preserves the earlier failed runs and all 303 inherited test identities. The documentation update preserved all 77 capability rows and the full roadmap. I updated the existing local `START_HERE.md` pointer and verified its historical section byte for byte. Original intake files and previously delivered APKs stayed untouched. [Exact ledger receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/792e758fe01c0fcbcf96e30c59e7ed441793fb54/docs/WORK_LEDGER.md#u1-review-correction-and-qualification-hold)
+
+### Copy this to GPT‑6 Pro
+
+```text
+Independently review the GZ Editor Pro U1 corrections and the remaining qualification blocker in MrSkyrimFan/GZ-Mobile-001.
+
+Read the repository handoff in full:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/792e758fe01c0fcbcf96e30c59e7ed441793fb54/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_HANDOFF_2026-11-26.md
+
+Exact documentation merge: 792e758fe01c0fcbcf96e30c59e7ed441793fb54 (PR #51)
+Exact U1 source merge: b342f0bd656753b3692b741489438c6790d14d8b (PR #49)
+Exact draft candidate: 27406f4aed8efa42a6078e1108c53304d4a0043e (PR #50)
+
+Focused run: https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45907591692
+Full candidate run: https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792
+
+Verify U1R-01, U1R-02, and the reproduced U1R-V1 against source and raw evidence. Check that the test-only changes preserve the inherited assertions, all 303 inherited identities, and the separate real force-stop/new-PID coverage on both APIs.
+
+API29 passed 313/313. API35 passed 312/313. One selected warm Open took 717.745 ms against the 650 ms R1.1 limit. Review the raw sample and its ART GC context. State what the evidence establishes, whether the handset APK should remain held, and the smallest next check or repair that preserves the workload, assertions, and limit.
+
+Give Lance one copy-ready instruction to relay to Codex. Remaining R1.2 follows the qualification disposition and focused review. Keep the existing roadmap and release gates intact.
+```
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:3-4|note=[historical workspace checkpoint and live-state verification]
+MEMORY.md:18-20|note=[GitHub custody and preservation of local intake]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+===== 84 | 2026-11-27T02:02:14.097Z | user =====
+
+# Files pasted by the user:
+
+## "**The three U1 corrections check out. The corrected APK must remain on hold bec…": [Pasted-text attachment 7]
+
+Pasted text contains the user's request.
+
+## My request:
+
+===== 85 | 2026-11-27T02:02:28.244Z | assistant (commentary) =====
+I’ll read the full GPT‑6 Pro response and check its instructions against the repository’s current state before making changes.
+
+===== 86 | 2026-11-27T02:08:36.325Z | assistant (commentary) =====
+I’ve pinned the diagnostic to the held PR #50 commit. The CI harness builds that exact app and test, then captures scheduler and ART events around one invocation of the complete R1.1 method. This run supplies diagnostic evidence only.
+
+===== 87 | 2026-11-27T02:16:17.536Z | assistant (commentary) =====
+The fresh-process run also failed the 650 ms limit. Its first selected Open took 920.415 ms. CI captured all nine measurement phases, so I’ll check the raw trace to see whether it can account for that delay.
+
+===== 88 | 2026-11-27T02:24:42.007Z | assistant (commentary) =====
+The trace shows the test thread was runnable but off CPU for at least 688 ms of the 920 ms Open. Some ART suspension was visible. I’m checking what ran on the emulator’s CPUs during that wait using the saved trace. This analysis doesn’t run the test again.
+
+===== 89 | 2026-11-27T02:26:12.699Z | assistant (commentary) =====
+The saved trace shows Google Play services and the keyboard using guest CPU time during the waits. That gives us a concrete lead for the traced run. The original failure has no scheduler capture, so the evidence doesn’t establish a fix for it. The fresh run failed without preceding suite activity, so I’ll record the hold without spending the conditional second run.
+
+===== 90 | 2026-11-27T02:31:04.663Z | assistant (final_answer) =====
+**PR #50 remains in draft, and the corrected handset APK stays on hold.** I ran the unchanged R1.1 test once on the exact held candidate in a fresh API35 process with the verified 192 MiB managed heap. Two selected Opens exceeded the existing 650 ms limit. [Raw trace and test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45926598413/artifacts/15167106304)
+
+| Selected Open | Wall time | 650 ms limit |
+| --- | ---: | --- |
+| First | 920.415 ms | Failed |
+| Warm 1 | 857.696 ms | Exceeded in the recorded sample |
+| Warm 2 | 373.395 ms | Within limit |
+| Warm 3 | 532.515 ms | Within limit |
+
+The test stopped at the first latency assertion. The other three measurements were already recorded. During the first Open, the test thread spent at least **687.812 ms runnable but off guest CPU**. Google Play services and keyboard workers occupied guest CPU during portions of the wait, and ART activity overlapped it. The evidence establishes where most of the traced delay went. The cause of the original **717.745 ms** failure remains unresolved. [Analysis of the saved trace](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45928121708/artifacts/15167108427)
+
+The fresh process reproduced the miss without the preceding suite activity, so the conditional second execution was unused. The app, test, fixture, and limits stayed intact. The precise remaining evidence gap is a synchronized view of guest scheduling and host emulator CPU scheduling under the same workload.
+
+The ledger records all nine phases, exact source, commands, artifact hashes, and the qualification disposition. Documentation-only **PR #53** is merged at `d684a4b65ec3310a0ee33295034c77712eaea640`. The local routing note now points to that receipt, with its historical section preserved byte for byte. PR #46 remains the last fully qualified application. [Merged PR](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/53) · [Exact ledger receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d684a4b65ec3310a0ee33295034c77712eaea640/docs/WORK_LEDGER.md#executed-api35-diagnostic-and-qualification-hold)
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[historical GZ workspace checkpoint and live verification]
+MEMORY.md:67-67|note=[repository custody and supplemental local routing]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+===== 91 | 2026-11-28T00:51:55.683Z | user =====
+
+# Files pasted by the user:
+
+## "**Reviewed. The trace analysis checks out, and the corrected APK should remain …": [Pasted-text attachment 8]
+
+## My request:
+**Yes. There is still a substantial professional roadmap ahead, and current Pro is not accepted as the finished professional editor.** Getting these repairs through qualification does not complete the advanced features you’re expecting.
+
+
+
+I checked the actual inventory: **all 16 Pro capability families remain unfinished—seven are marked PARTIAL and nine OPEN.** Those labels do not establish a completion percentage. There is no defensible “10% finished” claim here. [Current capability inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/CAPABILITY_MATRIX.md)
+
+
+
+The required Pro work still includes:
+
+- **Complete selections and masking:** compound selections, saved selections/channels, editable mask painting, feathering, expansion/contraction, edge refinement and clear control over which layer or mask you’re editing.
+- **Professional compositing:** groups, clipping, group masks, locks, multiple-layer selection, accurate rendering and measured capacity.
+- **Deeper editing tools:** professional brush behavior, precise transforms and paths, non-destructive healing/patching/retouching, ordered effects and layered interchange.
+- **Subject & Background:** extraction, background replacement, difficult-edge cleanup, object removal, liquify and reshaping.
+
+Regular’s advanced photography work, catalog/batch, the remaining Collage/GIF work, device qualification, later Video and release preparation also remain in the [full roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/GZ_ENGINEERING_ROADMAP.md).
+
+### I’ve committed the clarification
+
+[**PR #55 is merged**](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/55) and verified on `main`. The [scope addendum](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md) explicitly records your non-acceptance of current Pro quality and masking. It prohibits treating test counts or working controls as professional completion, or silently moving required Pro capabilities after launch.
+
+
+
+I also linked it from **AGENTS.md, the roadmap and the ledger**. Only documentation changed.
+
+### Append this to the Codex prompt already waiting
+```sql
+ADDITIONAL OWNER SCOPE REQUIREMENT — read before executing the preceding prompt.
+
+PR #55 is now merged. Exact documentation commit:
+06184c909649a9a52344eb045329ef85af922488
+
+Read this addendum IN FULL:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md
+
+Read the updated AGENTS.md, roadmap and ledger, and preserve any newer authorized work.
+
+Lance expressly does not accept current Pro quality, especially selection and masking, as the finished professional product. All 16 Pro families remain unfinished: seven PARTIAL and nine OPEN. No completion percentage is established. Bounded U1 repairs and passing regression tests do not establish professional completion, workspace acceptance or release readiness.
+
+Preserve all 77 capability families and every required child. Complete the existing R2/R3/R4 professional layer, selection, mask-painting, refinement, retouching, compositing and Subject & Background workflows. Do not reduce them to labels/basic controls or silently postpone required pre-release work until after launch. Preserve the full remaining Regular, Collage, GIF, Video and release scope.
+
+This supplements the preceding PR #54 instruction. Keep its immediate task finite, its numerical limits unchanged and its corrected APK hold intact. It authorizes no extra diagnostic iteration, repeated audit, new planning questionnaire or shell rewrite.
+
+After the existing qualification disposition, continue remaining R1.2 and the dependency-ordered roadmap under the existing authority. Reconcile actual project-local cached instructions with these repository contracts; do not claim unseen files were changed.
+
+In your completion report, distinguish the exact bounded work completed, the professional capabilities still unfinished, and the next finite engineering action. Preserve earlier successful repairs and scoped phone passes.
+```
+
+===== 92 | 2026-11-28T00:51:59.233Z | assistant (commentary) =====
+I’ll read the PR #54 instructions and PR #55 scope addendum together, then verify the live repository before starting the bounded qualification work.
+
+===== 93 | 2026-11-28T00:54:05.162Z | assistant (commentary) =====
+Live `main` matches PR #55. The inventory still lists all 16 Pro families as unfinished: seven PARTIAL and nine OPEN. I’m keeping this turn to PR #54’s paired diagnostic. The scheduler, vCPU mapping, clock, and coverage checks must pass before the app test can start.
+
+===== 94 | 2026-11-28T01:01:51.173Z | assistant (commentary) =====
+The first CI job stopped before the emulator started. I used a KVM setup option this runner rejects. No preflight or app test ran. I’ll correct that option and continue with the authorized preflight.
+
+===== 95 | 2026-11-28T01:08:24.104Z | assistant (commentary) =====
+The corrected CI job built the exact held candidate and reached the emulator step. The no-app preflight still controls whether the single R1.1 test can run.
+
+===== 96 | 2026-11-28T01:11:14.194Z | assistant (commentary) =====
+The no-app preflight and postflight both passed, and the unchanged method ran exactly once. Its fourth selected Open took **704.840 ms** against the **650 ms** limit. I’m checking what the paired traces can establish about guest scheduling versus runner-host vCPU availability.
+
+===== 97 | 2026-11-28T01:14:15.822Z | assistant (final_answer) =====
+**The final paired diagnostic is complete. PR #50 remains in draft, and the corrected handset APK stays on hold.** The no-app preflight and postflight passed. The unchanged API35 method ran exactly once on the held candidate with the verified 192 MiB managed heap. The initial CI job stopped before emulator launch because I used a KVM setup option the runner rejected. I corrected that option before the preflight. [Bootstrap receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46090706087/artifacts/15240774262) · [Paired trace and test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46091040023/artifacts/15241238298)
+
+The fourth selected Open took **704.840 ms against the 650 ms limit**. The recorded warm samples give a **468.741 ms median** against the 300 ms limit. The test stopped at the per-Open failure before reaching the median assertion.
+
+During the slow Open, the test thread spent at least **360.994 ms ready to run but off guest CPU**. Within the observed clock bounds, at most **0.121 ms** of its ready interval could overlap both mapped vCPUs being off CPU on the runner. That weighs against simultaneous runner-host vCPU unavailability as the main explanation for this capture. Guest services and ART overlapped the wait, and the trace did not establish a specific application repair or a reproducible same-tier environment correction. [Exact measurements and attribution limits](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f1dde78c33782900805ead609d001b37730ed85/docs/WORK_LEDGER.md#final-paired-api35-diagnostic-disposition)
+
+**The next finite decision** is whether to open a scoped performance repair for selected-record Open. That work needs evidence of a specific read or decode cost before changing production code. Both timing limits and the full qualification gates still apply. The paired diagnostic is complete, and PR #46 remains the last fully qualified application.
+
+**Pro remains unfinished and unaccepted as the finished editor**, especially selection and masking. All 16 Pro families remain unfinished: seven PARTIAL and nine OPEN. There is no established completion percentage. All 77 families and their required children remain in scope, including full R2–R4 compositing, editable masks, retouching, and Subject & Background. Earlier repairs and scoped phone passes retain their credit. [Owner scope addendum](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md)
+
+I merged the documentation-only receipt through **PR #56** at `6f1dde78c33782900805ead609d001b37730ed85` and updated the local routing note, preserving its historical section byte for byte. [PR #56](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/56)
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[historical workspace checkpoint and live verification]
+MEMORY.md:67-67|note=[repository custody and supplemental local routing]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+===== 98 | 2026-11-28T01:18:01.956Z | user =====
+i copied your response to gpt pro. are you 100% sure you did what you were instructed to do? fully?
+
+===== 99 | 2026-11-28T01:18:17.756Z | assistant (final_answer) =====
+**I’m confident I followed the core instructions. I can’t claim every evidence detail was complete.** The receipt records the Trace Processor package version and hashes for the capture script, ADB, and guest Perfetto. I didn’t record a separate hash for the native Trace Processor executable.
+
+The first CI attempt stopped before the emulator launched. After I corrected the setup option, the no-app preflight passed, the unchanged R1.1 test ran **exactly once**, and the postflight passed. The test exceeded the 650 ms limit, so I followed the instructed stop condition: PR #50 stayed in draft, the APK stayed on hold, and I recorded the result in PR #56. The professional roadmap and your Pro non-acceptance were preserved. [Raw run evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46091040023/artifacts/15241238298) · [Merged ledger receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/56)
+
+===== 100 | 2026-11-28T01:31:23.653Z | user =====
+
+# Files pasted by the user:
+
+## "**Agreed. I made the stop points too restrictive, and I’ve now corrected that i…": [Pasted-text attachment 9]
+
+Pasted text contains the user's request.
+
+## My request:
+
+===== 101 | 2026-11-28T01:31:26.470Z | assistant (commentary) =====
+I’ll read the full relay, verify the repository state it names, and carry out the updated instructions.
+
+===== 102 | 2026-11-28T01:34:38.440Z | assistant (commentary) =====
+The API35 attribution run is underway from the held candidate on a separate diagnostic branch. It uses the existing dense Open test to count actual parser fallbacks and measure read and decode costs. PR #50 and the APK remain on hold.
+
+===== 103 | 2026-11-28T01:39:06.149Z | assistant (commentary) =====
+I updated the existing project routing file to point to PR #57 and verified that its historical section stayed byte-for-byte intact. I also verified the held API29 receipt contains 313 distinct test identities. That gives me the exact inventory to compare against final qualification.
+
+===== 104 | 2026-11-28T01:40:19.156Z | assistant (commentary) =====
+The probe found 151,386 fallback conversions in every dense Open, with zero uses of the existing fast path. Ink decoding took 273–277 ms of thread CPU, compared with 19–23 ms for the read and 14–19 ms for field parsing. I’ll change only the coordinate parser and compare both versions on the same API35 guest before qualification.
+
+===== 105 | 2026-11-28T01:41:55.945Z | assistant (commentary) =====
+The independent review found no blocking compatibility issue in the parser. The staged candidate retains all three PR #50 test fixes and the exact R1.1 acceptance test and CI scripts. The same-guest comparison is building now.
+
+===== 106 | 2026-11-28T01:46:58.390Z | assistant (commentary) =====
+The repaired dense test passed with a 260.7 ms warm median, and the six targeted JVM tests passed. I found a flaw in the comparison harness: its held parser inherited the enlarged divisor table, so it accepted one token the real baseline sent to fallback. I’ll correct that diagnostic branch and run the exact candidate qualification in parallel.
+
+===== 107 | 2026-11-28T01:53:27.398Z | assistant (commentary) =====
+The corrected comparison confirmed 151,386 fallbacks per dense Open on the held parser and zero on the repair. On that guest, warm ink CPU dropped from about 360 ms to 139 ms, and the repaired dense test passed with a 227.7 ms warm median. Both varied corpora matched bit for bit. The exact candidate has passed JVM, build and signing checks, with both Android suites still running.
+
+===== 108 | 2026-11-28T01:59:46.595Z | assistant (commentary) =====
+Both full Android suites are still running on the exact candidate. I’ve also traced the next R1.2 gap: a photo imported and edited through ordinary Regular has no first native recovery checkpoint. The existing process tests cover other paths, so this needs its own UI-driven proof after qualification.
+
+===== 109 | 2026-11-28T02:05:45.544Z | assistant (commentary) =====
+=The exact candidate passed all 313 API29 cases with zero skips. The separate force-stop test reopened in a new PID, opened both named projects and verified durable layer edits. The unchanged Regular Open test had a 45.3 ms warm median on that run. API35 is still running.
+
+===== 110 | 2026-11-28T02:09:19.112Z | assistant (commentary) =====
+The exact candidate passed 313/313 on both APIs, including both separate new-process recovery checks. Its API35 warm Open median was 87.8 ms. I’ll merge the verified head and run full qualification again on the exact merge before releasing the APK for handset testing.
+
+===== 111 | 2026-11-28T02:20:46.245Z | assistant (commentary) =====
+PR #50 is merged at `259900f8663e`, and GitHub confirms it has the exact candidate tree. The merged JVM, build and signing checks passed. Both Android lanes are still running on that merged commit, so the handset APK remains on hold.
+
+===== 112 | 2026-11-28T02:33:04.730Z | assistant (commentary) =====
+The exact merge passed the Regular Open timing test and new-process recovery on API35, but the full suite missed one inherited GIF test. Playback reached frame 5 and paused, then the final-frame seek timed out. The APK stays on hold while I trace that specific failure.
+
+===== 113 | 2026-11-28T02:38:43.142Z | assistant (commentary) =====
+I recorded the exact merged failure and APK hold in the repository ledger. The first diagnostic ran only the neighboring test because Gradle dropped the second test selector. I corrected the harness to call AndroidJUnitRunner directly and verify that both requested methods actually ran.
+
+===== 114 | 2026-11-28T02:52:06.965Z | assistant (commentary) =====
+The corrected two-test run passed. It recorded the scrub being accepted and frame 16 being displayed, which tells us what a healthy run looks like. I’m now checking two conditions the first probe missed: the preceding GIF workload and a seek dispatched immediately with Pause.
+
+===== 115 | 2026-11-28T02:53:54.586Z | assistant (commentary) =====
+The final-frame seek passed after the preceding GIF workload and when Pause and Seek ran in the same dispatch. The broader probe also hit a MediaStore permission error in a different case, so it cannot stand in for normal CI. I’ve started a diagnostic run through the standard unfiltered API35 harness to capture the seek state in the context where it originally failed.
+
+===== 116 | 2026-11-28T03:18:10.500Z | assistant (commentary) =====
+The standard API35 diagnostic passed all 313 cases and recorded the final scrub reaching frame 16. The original exact-merge timeout remains unexplained, so I’m preserving the APK hold. I’ll commit the review handoff with the exact failure, the successful diagnostics and the evidence still needed to clear qualification.
+
+===== 117 | 2026-11-28T03:20:24.293Z | assistant (final_answer) =====
+**The Regular Open repair passed. The v27 handset APK remains on hold.** I merged the repair in PR #50 and verified that the exact merge had the same application and test tree as the candidate. The repair removed 151,386 general parser fallbacks per dense Open and preserved decoded Float values bit for bit in the varied tests. [PR #50](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/50)
+
+| Exact build | API29 | API35 | Regular Open warm median, API29 / API35 |
+| --- | ---: | ---: | ---: |
+| Candidate `4fb4ec51f916` | 313/313 | 313/313 | 45.3 / 87.8 ms |
+| Merge `259900f8663e` | 313/313 | 312/313 | 113.0 / 89.3 ms |
+
+Both builds passed JVM, build, signing and separate force-stop recovery checks on both APIs. The merged API35 run timed out on the inherited MP4 final-frame seek after playback and Pause succeeded. The full-context diagnostic later passed 313/313 and displayed frame 16. The original timeout remains unexplained, and independent review found no evidence supporting a specific correction or an unchanged retry. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094860317) · [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742) · [Full-context diagnostic](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46100251518)
+
+I committed the **GPT‑6 Pro review handoff** in PR #59 and verified it on `main` at `ac140e45e78c`. It records the failed run, the diagnostic harness corrections and the evidence still needed. All 77 capability rows were preserved. Pro remains unfinished and unaccepted, with seven families PARTIAL and nine OPEN. R1.2 remains next after qualification clears. [PR #59](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/59) · [Pinned review handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac140e45e78ccec557b970ac3e0cde77cfc05a72/docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md)
+
+### Prompt for GPT‑6 Pro
+
+```text
+Independently review GZ Editor Pro PR #50 and the evidence in this pinned handoff:
+
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac140e45e78ccec557b970ac3e0cde77cfc05a72/docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md
+
+Verify the Regular Open attribution and parser compatibility, the exact candidate and merged qualification receipts, and the inherited API35 GIF final-frame timeout. Review why the later 313/313 diagnostic left the exact merged qualification open.
+
+Give a verdict on the parser and qualification. Identify the smallest evidence-backed next action for the GIF blocker, or state precisely what evidence is missing. Keep the v27 handset hold, existing limits and test identities, earlier handset credit, and all 77 capability families. Pro remains unfinished. Use read-only review.
+```
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[historical project checkpoint required live verification]
+MEMORY.md:67-67|note=[GitHub engineering custody and existing local routing file]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+===== 118 | 2026-11-28T03:29:02.764Z | user =====
+
+# Files pasted by the user:
+
+## "**The Regular Open repair is good. The v27 APK should remain on hold because th…": [Pasted-text attachment 10]
+
+Pasted text contains the user's request.
+
+## My request:
+
+===== 119 | 2026-11-28T03:29:04.557Z | assistant (commentary) =====
+I’ll read the full review relay and verify the repository state before acting on it.
+
+===== 120 | 2026-11-28T03:30:46.156Z | assistant (commentary) =====
+I verified that `main` still matches the reviewed application inputs. I found a specific failure path to test: if an older paused read throws while a newer seek is queued, the current exception handler can exit the collector before the newer seek runs. I’ll force that ordering and capture actual app receipt, decode and display events. The original timeout’s cause remains open.
+
+===== 121 | 2026-11-28T03:38:16.211Z | user =====
+i need you to go above and beyond here. act like a real engineer. please. we need to get this app done correctly and quickly. this project is 1000x easier than our other projects we have worked on, there is no reason that you shouldnt be able to handle this kind of work. this is the kind of work another AI model can handle with ease. like opus 5.5. you are 6.2 sol on ultra. you should be able to smash through this without issues. so come on bro. step it up.
+
+===== 122 | 2026-11-28T03:38:19.252Z | assistant (commentary) =====
+I’ll keep the work moving directly. The diagnostic build is ready and the controlled Android tests are running. They use the real GIF controls and hold the older read until the app has accepted the newer seek. The result will tell us whether the collector needs the repair.
+
+===== 123 | 2026-11-28T03:38:48.680Z | assistant (commentary) =====
+The controlled test reproduced the failure. The editor accepted and bound the final seek. When the older read threw, the collector exited with the slider at the last frame and no still displayed. The same test passed when the older read completed normally. I’m fixing the per-request error handling and will rerun that same interleaving.
+
+===== 124 | 2026-11-28T03:40:13.258Z | assistant (commentary) =====
+PR #60 is open with the narrow fix, and independent source review found no blocking issue. The controlled Android comparison and full canonical candidate checks are running in parallel. The temporary diagnostic hooks stay on the diagnostic branch. The candidate contains the recovery change and a permanent regression test.
+
+===== 125 | 2026-11-28T03:43:17.943Z | assistant (commentary) =====
+The first Verify job caught an assertion problem in the new test. The expected cancellation escaped with the expected type and message, but the coroutine runtime wrapped it in a different exception object. I corrected the test to check propagation and confirm that no recovery callbacks ran. Both workflows have restarted with the same application code.
+
+===== 126 | 2026-11-28T03:50:03.686Z | assistant (commentary) =====
+The fix passed the same controlled Android test: the older read threw, then the editor consumed and displayed the newer frame. The ordinary playback test, stale-success control and both JVM regressions passed too. The canonical candidate has passed JVM, build and signing. Its full Android suites are still running.
+
+===== 127 | 2026-11-28T04:03:30.961Z | assistant (commentary) =====
+The exact candidate’s Android suites are still running. I’ve mapped the next R1.2 slice to the existing recovery store and identified its key race: a late checkpoint could revive a photo after Close or replacement. The implementation needs to check the exact owner and active revision before publishing.
+
+===== 128 | 2026-11-28T04:09:12.483Z | assistant (commentary) =====
+The final candidate passed all 313 tests on both APIs, with the exact inherited test inventory. Both force-stop runs reopened in new PIDs and verified the named Open routes and durable layer edits. I’ll merge this verified head and check the exact merge before releasing the v27 APK.
+
+===== 129 | 2026-11-28T04:20:07.833Z | assistant (commentary) =====
+The exact merge hit a separate export-recovery failure before reaching the GIF test. The raw log shows Compose applying UI changes on a background thread in the legacy test harness, followed by the main-thread layout exception. I’m changing only that fixture’s Compose rule. Its activity recreation, export pixel checks and original assertions stay in place.
+
+===== 130 | 2026-11-28T04:24:58.653Z | assistant (commentary) =====
+All three export-recovery cases passed on API35 with the queued Compose rule. I verified the original test identities and found no wrong-thread or reentrant-layout errors in their logs. The full candidate qualification is running on the same one-line test change.
+
+===== 131 | 2026-11-28T04:34:01.749Z | assistant (commentary) =====
+The earlier PR #60 merge finished API29 at 313/313, including new-process recovery. The API35 export-test crash is the remaining qualification gap. The scheduler correction passed its targeted checks, and the replacement candidate has passed JVM, build and signing. Both full Android suites are still running.
+
+===== 132 | 2026-11-28T04:37:29.996Z | user =====
+dude, utlize all 3 subagents. use one of them to keep a rolling audit on all work and etc. so that way there is a constant back up of "am i doing this correctly?"
+
+===== 133 | 2026-11-28T04:37:38.662Z | assistant (commentary) =====
+I’ll put all three agents to work. One will keep a rolling audit of the scope, evidence and merge decisions. One will independently verify the Android qualification receipts. The third will prepare the R1.2 implementation so we can move as soon as the GIF gate clears.
+
+===== 134 | 2026-11-28T04:43:06.075Z | assistant (commentary) =====
+The replacement candidate passed API35 at 313/313, including GIF playback, all three export-recovery tests and the force-stop checks. The evidence agent independently verified the archive, test inventory and exercised APK. The rolling auditor confirmed the one-line scheduler change and the delivery hold. API29 is still running.
+
+===== 135 | 2026-11-28T04:46:23.537Z | assistant (commentary) =====
+API29 found a different test race. The navigation test waited for the Pro save to appear on disk, then immediately checked for the GIF header. The app commits that route afterward on Main. I’ll make the test wait for both the save and visible GIF destination within its existing deadline, then keep the original Back and restoration assertions.
+
+===== 136 | 2026-11-28T04:54:01.475Z | assistant (commentary) =====
+The corrected navigation case passed on API29 with the original assertions and 256 MiB guest heap. The targeted run completed the route but did not reproduce the earlier timing gap. Both source reviewers confirmed that the only change is what the test observes within its existing deadline. The full candidate suites continue.
+
+===== 137 | 2026-11-28T05:10:23.427Z | assistant (commentary) =====
+The rolling audit confirmed that both harness corrections preserve the original assertions and that the revised head has no new application-code changes. JVM, build and signing are green. I’m waiting for the two full Android receipts to make the merge decision.
+
+===== 138 | 2026-11-28T05:13:58.672Z | assistant (commentary) =====
+The revised candidate is green on both APIs at 313/313, including the two harness cases and both new-process checks. The independent receipt check and rolling audit agree. I’ll merge that exact head and verify the resulting commit before releasing the APK.
+
+===== 139 | 2026-11-28T05:22:43.213Z | assistant (commentary) =====
+PR #61 is merged at `40de7e508a46`. The rolling auditor verified that its tree exactly matches the passing candidate. The merge’s JVM, build and signing checks are green. Both Android jobs are still running on that exact commit, so the handset APK remains held.
+
+===== 140 | 2026-11-28T05:26:23.416Z | assistant (commentary) =====
+The merged API35 run exposed two separate problems. Another legacy Compose fixture applied UI changes off Main and crashed during teardown. The force-stop test restored Regular in a new PID, then stalled dismissing the retained export dialog before it could verify the named Opens. I’ve split the investigations across the agents. Both checks still gate delivery.
+
+===== 141 | 2026-11-28T05:34:38.826Z | assistant (commentary) =====
+The corrected force-stop test passed on API35. It reopened in a different PID, closed the retained export dialog through the recovered activity’s Back handler, preserved the retry record, and completed both named Opens and the durable layer edits. The full qualification still has to confirm that result on both APIs.
+
+===== 142 | 2026-11-28T05:35:55.781Z | assistant (commentary) =====
+All four GIF project-identity tests passed with the queued Compose rule, including the quota and Delete case that crashed in the full run. The raw logs contain no wrong-thread or SlotTable errors. Both targeted corrections now have passing receipts. The exact PR #62 candidate still needs its full Android results.
+
+===== 143 | 2026-11-28T05:37:45.310Z | assistant (commentary) =====
+GitHub started a delayed run for the older branch state, which canceled both Android jobs on the current candidate. The branch head stayed unchanged. I restarted only the canceled jobs on that exact head. The partial archives are retained as infrastructure evidence.
+
+===== 144 | 2026-11-28T05:53:11.790Z | assistant (commentary) =====
+Attempt 2 is running both Android suites on the same candidate SHA. The auditor confirmed the canceled archives and the new job IDs are separate. The targeted fixes are verified. The remaining wait is for the complete Android receipts.
+
+===== 145 | 2026-11-28T06:01:30.894Z | assistant (commentary) =====
+The candidate passed all 313 API35 tests and the separate force-stop recovery check. I also verified the exercised APK’s bytes and Android v2 signature. API29 is still running. The handset APK stays on hold until the exact merged build passes both lanes.
+
+===== 146 | 2026-11-28T06:03:42.929Z | assistant (commentary) =====
+Both candidate lanes passed with all 313 test identities and independent new-process recovery receipts. The rolling auditor cleared PR #62, and I merged the verified head. I checked that the merge has the same tree as the candidate. The separate qualification run on that exact merge is next.
+
+===== 147 | 2026-11-28T06:08:33.019Z | assistant (commentary) =====
+JVM tests, assembly, and signing passed on the exact merge. Both Android lanes are still running. The team has mapped the next Regular recovery slice, including where it must preserve Collage child edits, linked projects, and pending export retries. Implementation waits for the Android results.
+
+===== 148 | 2026-11-28T06:21:32.646Z | assistant (commentary) =====
+The exact merge passed all 313 API29 tests, including the original GIF seek test, and the separate recovery check reopened in a new PID. The independent verifier checked the raw receipt. API35 is the last qualification lane.
+
+===== 149 | 2026-11-28T06:28:34.726Z | assistant (commentary) =====
+API35 also passed all 313 tests, and its separate recovery check passed in a new PID. Both exact-merge lanes are green. I’m checking the signed bytes of the APK from the API35 job before sharing the download.
+
+===== 150 | 2026-11-28T06:30:58.199Z | assistant (commentary) =====
+I verified the exercised v27 APK’s manifest, SHA-256, and Android v2 signature. The qualification receipt is in a documentation PR under audit. Work on the first R1.2 slice has started, with separate production and test owners and the third agent reviewing both.
+
+===== 151 | 2026-11-28T06:36:10.513Z | assistant (commentary) =====
+PR #63 is merged with the qualification record and the single v27 handset download. The first matched R1.2 checks are running. The rolling audit also caught two edge cases before merge: an unavailable old source could block a new import, and a Regular checkpoint could override an independent export recovery route. Both are being corrected.
+
+===== 152 | 2026-11-28T06:40:04.380Z | assistant (commentary) =====
+The first matched R1.2 runs both opened the photo and verified its source bytes. Both then stopped at the same screenshot check before reaching durability. I corrected the test to use the app’s existing hide-controls action while sampling the preview. The pixel criteria and deadline are unchanged, and the revised comparison is running.
+
+===== 153 | 2026-11-28T06:45:21.464Z | assistant (commentary) =====
+The revised comparison reached the durability check. The old build opened and edited the photo but published no working generation. The corrected build restored the source, baselines, and both history branches in a new process. It also preserved the work after a failed replacement and cleared it on ordinary Close. The full candidate suites are running now.
+
+===== 154 | 2026-11-28T06:56:43.134Z | assistant (commentary) =====
+JVM tests, assembly, and signing passed on the final R1.2 candidate. The independent verifier confirmed that its app and Gradle files match the corrected focused run. The full API29 and API35 results are still pending.
+
+===== 155 | 2026-11-28T07:03:49.340Z | assistant (commentary) =====
+The R1.2 candidate passed all 313 tests on both APIs and both recovery lanes. The audit cleared PR #64, and I merged the verified tree. The exact-merge run is next. The focused handset download is the independently verified [GZ Editor Pro 0.12.15 Test APK ZIP from PR #62](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773/artifacts/15252211361).
+
+===== 156 | 2026-11-28T07:12:52.854Z | assistant (commentary) =====
+JVM tests, assembly, and signing passed on the exact PR #64 merge. The API29 and API35 jobs are still running. Each will produce separate receipts for the inherited linked recovery and the new standalone Regular recovery.
+
+===== 157 | 2026-11-28T07:22:08.214Z | assistant (commentary) =====
+The exact merge passed all 313 API29 tests and both recovery lanes. The standalone case restored in a new PID, preserved the current work after an unavailable replacement, and cleared the root on ordinary Close while preserving the original photo bytes. API35 is the last gate.
+
+===== 158 | 2026-11-28T07:29:19.291Z | assistant (commentary) =====
+Both exact-merge Android lanes are green. I verified the raw archives for all 313 test identities and both recovery paths on each API. I’m adding the final evidence to the repository handoff and sending the documentation diff through the rolling audit.
+
+===== 159 | 2026-11-28T07:31:49.438Z | assistant (final_answer) =====
+The GIF seek qualification and the first standalone Regular recovery slice are complete. I merged the integrated GPT‑6 Pro handoff in **PR #65** and verified it on `main` at `cf6d029f3e2c325a97909232db262e827ab6f939`. [Repository handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/cf6d029f3e2c325a97909232db262e827ab6f939/docs/coordination/GPT_6_PRO_U1_GIF_SEEK_QUALIFICATION_HANDOFF_2026-11-27.md) · [PR #65](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/65)
+
+### What shipped and what passed
+
+- **GIF paused seek.** I reproduced a defect where an older failed frame read stopped the preview from processing a newer accepted seek. After the correction, the same injected failure left the newer seek collectible and frame 16 appeared. The original PR #50 timeout remains unattributed. The final candidate and exact PR #62 merge passed JVM, build, signing, **313/313 on API29 and API35**, and the separate recovery checks. [Controlled evidence and qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/cf6d029f3e2c325a97909232db262e827ab6f939/docs/coordination/GPT_6_PRO_U1_GIF_SEEK_QUALIFICATION_HANDOFF_2026-11-27.md#controlled-cause-and-correction) · [Exact merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773)
+- **Standalone Regular recovery.** The matched baseline used the real flip control and produced no durable working generation. The corrected app restored the source, preview pixels, entry, clean and reset baselines, and both history branches in a new PID. Redo and Undo then produced durable edits. An unavailable replacement preserved the existing work and original photo bytes. Ordinary Close cleared the active root and route without retiring the owner. The PR #64 candidate and exact merge `ed0f21af028090839135a39d5b502020d78d8b8f` passed **313/313 on each API**, plus both the inherited linked and new standalone recovery lanes. [Matched comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46117655892) · [Canonical candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46117654704) · [Exact merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46119442817)
+
+I used all three subagents for production ownership, test and raw-evidence verification, and rolling audit. The audit caught an unavailable-source fallback problem and an independent export-routing problem before merge. The handoff preserves the earlier failed attempts, including the first paired screenshot check, which stopped both builds before the durability assertion. The standalone receipts show the shell executed `am force-stop` with the target already absent and then verified recovery in a different PID. That establishes cold recovery after a durable acknowledgement. [Raw evidence and audit record](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/cf6d029f3e2c325a97909232db262e827ab6f939/docs/coordination/GPT_6_PRO_U1_GIF_SEEK_QUALIFICATION_HANDOFF_2026-11-27.md#standalone-regular-recovery)
+
+### Handset build
+
+**GZ Editor Pro 0.12.15 Test, code 27** is the single focused handset build from the exact PR #62 API35 run. I verified the APK manifest, Android v2 signature, and SHA-256 `45232cb9b32b60a4083a3558e07cbc238357bd5881bb8caaa86a98bf0cc72957`. For the focused phone check, open a short MP4 in GIF Video, play it, pause midway, then scrub to the end and back. Check that the still follows the slider and Play remains available. [Download the APK ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773/artifacts/15252211361)
+
+All **77 capability rows** remain intact. All 16 Pro families remain unfinished, with seven **PARTIAL** and nine **OPEN**. The next finite engineering action is Regular source custody for revoked or changed providers and explicit recovery or relink. Handset confirmation, B2/F03, RV5, workspace acceptance, and release gates remain open. [Active ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/cf6d029f3e2c325a97909232db262e827ab6f939/docs/WORK_LEDGER.md#next-engineering-action--remaining-r12)
+
+### Copy this to GPT‑6 Pro
+
+```text
+Independently review the completed GZ Editor Pro GIF qualification and first standalone Regular R1.2 recovery slice in MrSkyrimFan/GZ-Mobile-001.
+
+Read the [merged handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/cf6d029f3e2c325a97909232db262e827ab6f939/docs/coordination/GPT_6_PRO_U1_GIF_SEEK_QUALIFICATION_HANDOFF_2026-11-27.md) in full, then check the active AGENTS.md, ledger, roadmap, and capability matrix at that same documentation commit.
+
+Verify the GIF stale-read defect and correction against the raw controlled comparison. Check that the handoff leaves the historical PR #50 timeout unattributed and binds the single v27 handset APK to the exact exercised PR #62 API35 job.
+
+Review PR #64 for root ownership, stale publication, unavailable-source fallback, failed replacement, Close/Delete, independent export routing, and linked/child preservation. Verify the exact candidate and merge receipts on both APIs, the full 313-case inventories, and the separate recovery lanes. The standalone shell recorded an absent target before force-stop and a different PID on reopen. Assess the evidence at that scope.
+
+Give one verdict, GO or CHANGES REQUIRED, with exact source or receipt evidence for any blocking finding. If clear, assess the next bounded R1.2 source-custody action. Preserve all 77 families, earlier handset credit, and the remaining product and release gates.
+```
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[used prior project continuity guidance]
+MEMORY.md:67-67|note=[used historical GZ handoff scope and reverified live refs]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+===== 160 | 2026-11-28T15:57:23.677Z | user =====
+
+# Files pasted by the user:
+
+## "**Done. The new Pro blueprint and Codex handoff are merged into `main` through …": [Pasted-text attachment 11]
+
+Pasted text contains the user's request.
+
+## My request:
+
+===== 161 | 2026-11-28T15:57:27.076Z | assistant (commentary) =====
+I’ll read the attached handoff first, then verify the repository state it names before acting on it.
+
+===== 162 | 2026-11-28T15:58:56.344Z | user =====
+USE ALL SUBAGENTS, AND USE THEM WELL.
+
+I WANT GOOD WORK DONE. PROPELY. USE YOUR BRAIN!!! YOU HAVE THE ABILITY TO USE THE INTERNET TOO FOR RESEARCH IF YOU NEED HELP DOING SOMETHING OR DONT UNDERSTAND SOMETHING!!! DONT JUST VIBE IT. DO IT THE RIGHT WAY!&#x20;
+
+LISTEN TO THE INSTRUCTIONS BUT KEEP IN MIND YOU HAVE FULL AUTHORITY WHEN IT COMES TO MAKING SOMETHING WORK PROPERLY.&#x20;
+
+THE APP NEEDS TO REMAIN EXTEMELY USER FRIENDLY AND EASY TO NAVIGATE AND ETC. KEEP UP THE GOOD WORK!
+
+===== 163 | 2026-11-28T15:58:59.764Z | assistant (commentary) =====
+I’ve verified that PR #66 is live and changed documentation only. All three subagents are active. One is tracing shape and gesture ownership, one is tracing shared navigation and controls, and one is auditing the work independently. I’m using the real Add Shape → immediate drag path as the first runtime check.
+
+===== 164 | 2026-11-28T16:11:47.927Z | assistant (commentary) =====
+The real pointer test reproduced the reported failure on the qualified baseline. Add Shape selected the new layer, but dragging it left its X and Y unchanged. The corrected build is running the same test now. In parallel, we’re checking resize, rotation, layer-property independence, and the shared controls across workspaces.
+
+===== 165 | 2026-11-28T16:17:00.884Z | assistant (commentary) =====
+The same pointer test passed on the corrected build. The shape moved from X 50% to X 82%, the original photo layer stayed intact, and the preview showed the photo where the shape had been. The broader run is now checking the handles, layer properties, shared controls, and linked recovery through the real app.
+
+===== 166 | 2026-11-28T16:26:28.369Z | assistant (commentary) =====
+The integrated run passed 24 of 25 UI tests and exposed a landscape case where Tools was clipped. I’m fixing the layout so Tools keeps its bottom anchor. The separate Pro recovery test passed: the shell stopped a live app process, and a new process reopened the linked composition with its saved shape and layer properties intact.
+
+===== 167 | 2026-11-28T16:32:59.989Z | assistant (commentary) =====
+PR #68 is open with the compact landscape fix, the transformed-shape PNG check, and an edit made after cold reopen. JVM tests, assembly, and signing passed on this candidate. The focused rerun and both full Android suites are in progress.
+
+===== 168 | 2026-11-28T16:38:54.342Z | assistant (commentary) =====
+The corrected focused run passed all 25 UI tests, including landscape playback, scrub, trim, and the fixed Tools anchor. It also verified transformed pixels in the exported PNG and a new edit after cold reopen. The full API29 and API35 candidate runs are still in progress.
+
+===== 169 | 2026-11-28T16:44:57.487Z | user =====
+SUBAGENTS!
+
+===== 170 | 2026-11-28T16:45:04.309Z | assistant (commentary) =====
+I’ll keep all three agents active. One will verify the raw qualification results, one will check the Ready-to-merge candidate for missed navigation or layout regressions, and one will prepare the compatible layer-identity change that the next Pro slice needs. I’ll handle integration and the exact-merge checks.
+
+===== 171 | 2026-11-28T16:54:55.023Z | assistant (commentary) =====
+The independent checks found all 313 inherited test identities in the candidate, plus six new Android cases. They also verified that the navigation changes preserve the existing picker callbacks, departure guards, and GIF actions. The full Android jobs are still running.
+
+===== 172 | 2026-11-28T17:01:06.037Z | assistant (commentary) =====
+The candidate passed all 319 Android tests on both APIs, including every inherited identity and all three recovery lanes. The independent audit cleared PR #68. I merged the verified head and confirmed that the merge has the identical source tree. I’m qualifying that exact merge before sharing v28.
+
+===== 173 | 2026-11-28T17:08:20.838Z | assistant (commentary) =====
+The exact merge passed JVM, build, and signing checks. Both Android suites are still running. I’ve prepared the next Pro check to capture the current file format byte for byte, so stable layer IDs can be added without breaking older linked projects.
+
+===== 174 | 2026-11-28T17:20:59.358Z | assistant (commentary) =====
+The independent reviewer confirmed the landscape test reaches Play, Scrub, and Trim and checks that Tools stays in place. Playback and export behavior have separate regression coverage. The v28 phone check will stay focused on the new Pro workflow and the changed landscape layout.
+
+===== 175 | 2026-11-28T17:29:36.854Z | assistant (commentary) =====
+PR #68 now passed all 319 tests on both APIs at the exact merge, including all three recovery paths. I verified the exercised v28 APK’s manifest, SHA-256, and signature. I’m publishing the handoff and the focused phone check in the repository.
+
+===== 176 | 2026-11-28T17:33:48.516Z | assistant (commentary) =====
+The handoff review caught one coverage gap. The shared test measured busy-state control positions in Regular and the two Collage contexts. I’m checking the remaining three contexts against the same app source before closing that part of the handoff.
+
+===== 177 | 2026-11-28T17:35:44.016Z | assistant (commentary) =====
+The exact suite already measured all six guarded layouts. Three were measured during photo decode, and Pro and both GIF routes were measured while their pickers were pending. The handoff now states those boundaries explicitly and is merged in PR #69. The v28 build is available, and I’ve started the next compatibility check without changing its application source. [v28 APK ZIP](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46168172293/artifacts/15273363529)
+
+===== 178 | 2026-11-28T17:41:37.728Z | assistant (commentary) =====
+The next Pro check captured and verified all three legacy file formats from the unchanged v28 source. Review also found that Replace Image could target the wrong older layer after Discard. The focused run now covers that fix alongside stable IDs, Undo/Redo, and exact linked-parent preservation.
+
+===== 179 | 2026-11-28T17:50:28.793Z | assistant (commentary) =====
+The v28 baseline reproduced the wrong-layer replacement after Discard. The fix passed all eight focused checks and the live-host recovery test. The stable-target slice is now in draft PR #70 for full qualification. Your v28 handset download remains pinned to PR #68. [PR #70](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/70)
+
+===== 180 | 2026-11-28T18:01:53.279Z | assistant (commentary) =====
+PR #70 passed JVM, build, and signing. Both Android suites are running against the exact candidate. The team also traced the next mask workflow through the existing Tools panel, with separate content and mask selection and a decoded-PNG check for transparent and partial-alpha pixels.
+
+===== 181 | 2026-11-28T18:10:17.146Z | assistant (commentary) =====
+The first full API29 run found one inherited assertion that expected a duplicated layer to have no ID. The duplicate now has the ID this slice requires. I’m updating that assertion to require a fresh ID and verify it survives Redo, while keeping the existing Save, ordering, selection, and history checks. All three recovery paths passed.
+
+===== 182 | 2026-11-28T18:23:53.794Z | assistant (commentary) =====
+The targeted Save test passed with the updated assertion. Both original API runs had the same single mismatch and passed all three recovery paths. The revised candidate changes one test file and keeps the application code identical. Full qualification is running on that exact head.
+
+===== 183 | 2026-11-28T18:46:27.329Z | assistant (commentary) =====
+The revised API29 suite passed all 326 tests. API35 stopped inside the Compose test runner after it resumed UI work on a background thread. I traced that exception before the later teardown error. I’m checking a one-import test-rule migration with the entire affected class. The app code and test assertions stay the same. [Android’s Compose test migration guide](https://developer.android.com/develop/ui/compose/testing/migrate-v2)
+
+===== 184 | 2026-11-28T18:52:38.765Z | assistant (commentary) =====
+All 13 tests in the affected class passed on both APIs with the updated test rule. I’ve started full qualification on the exact revised candidate. The earlier failure receipts are preserved, and the v28 handset build is still the one from PR #68.
+
+===== 185 | 2026-11-28T19:22:14.593Z | assistant (commentary) =====
+The exact PR #70 candidate passed 326/326 on both API29 and API35. All 319 inherited tests, seven new tests, and three recovery paths passed. I’m merging that reviewed head and running the same qualification against the merge.
+
+===== 186 | 2026-11-28T19:38:23.194Z | assistant (commentary) =====
+The merge has the identical tree as the qualified candidate and passed JVM, build, and signing. The final Android runs are still in progress. The repository handoff is ready to be updated once those exact results are verified.
+
+===== 187 | 2026-11-28T19:52:20.185Z | assistant (commentary) =====
+The exact PR #70 merge passed all 326 tests on both APIs, plus JVM, build, signing, and all three recovery paths. I’m recording the verified result, both earlier failure dispositions, and the next editable-mask action in the repository handoff for GPT‑6 Pro.
+
+===== 188 | 2026-11-28T19:55:46.637Z | assistant (final_answer) =====
+**The v28 Pro repair and the first stable-layer foundation slice are qualified and merged.** The GPT‑6 Pro handoff is in the repository, and `main` is verified at `add7f9261c291e7189ecb1bf7797e10cba658b60`. [Final handoff PR #71](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/71)
+
+### What shipped and what I verified
+
+- **PRO‑01, PR #68.** Pro now opens photos directly from Options. A newly added shape is selected and ready to move, resize, and rotate. The Blend panel shows the selected layer’s own mode and opacity. The candidate and exact merge each passed **319/319 on API29 and API35**, plus JVM, build, signing, and recovery checks. [PRO‑01 handoff and receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/355152f37dd4c2d6ba2d234d35d8ee9e6d6b6f01/docs/coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md)
+- **PRO‑02 stable targets, PR #70.** New layers have durable IDs through reorder, history, and native saves. I reproduced a legacy **Replace Image → Discard** path that replaced the wrong layer, then verified that the repair refuses the replacement and keeps the current work. The v5–v7 file-format fixtures round-trip byte for byte. The candidate and exact merge each passed **326/326 on both APIs**, retaining all 319 inherited tests and passing all three recovery paths. [Stable-target handoff and receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/add7f9261c291e7189ecb1bf7797e10cba658b60/docs/coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md)
+
+I used all three subagents for UI and test review, layer and compatibility work, and a rolling independent audit. The handoff retains both earlier qualification failures. The fixes strengthened the inherited Duplicate assertion and migrated the affected Compose test class to the v2 rule. All 13 methods in that class passed on both APIs before the full suites passed. [AndroidX testing guide](https://developer.android.com/develop/ui/compose/testing/migrate-v2)
+
+### v28 phone check
+
+[Download GZ Editor Pro 0.12.16 Test, code 28](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46168172293/artifacts/15273363529). Extract `app-debug.apk` from the ZIP. Its verified SHA‑256 is `d75b2a2bb72ccb00cf7bebad4fe27896ff2ec309a3c7d033f2a9e3eaf270a216`. This is the exact PR #68 handset build.
+
+1. In Pro, use **Options → New Photo**, then **Tools → Layers → Add layer → Shape layer**. Drag the shape immediately, try both handles, then use Undo and Redo.
+2. Give two layers different Blend modes and opacities. Switch between them and confirm that changing one layer’s mode keeps its opacity.
+3. Save and reopen the named project, export a PNG, and compare its appearance. Your earlier v27 GIF pass is already credited.
+
+All **77 capability families** and their roadmap requirements are preserved. Full Pro acceptance and the focused v28 handset check remain open. The next bounded action is the editable image-mask path, with distinct content and mask controls in the existing Tools dock and alpha verified in preview and decoded PNG. [Current ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/add7f9261c291e7189ecb1bf7797e10cba658b60/docs/WORK_LEDGER.md#next-engineering-action--pro-02)
+
+### Copy into GPT‑6 Pro
+
+```text
+Independently review GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001. Keep this review read-only.
+
+Read both repository handoffs in full.
+
+PRO-01 and the exact v28 handset build
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/355152f37dd4c2d6ba2d234d35d8ee9e6d6b6f01/docs/coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md
+
+PRO-02 stable layer targets, compatibility, and continuation
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/add7f9261c291e7189ecb1bf7797e10cba658b60/docs/coordination/PRO_02_STABLE_TARGET_RECEIPT_2026-11-28.md
+
+Review PR #68 against the PR #66 blueprint and its E01–E07 requirements. Verify the exact handset artifact, shared controls, direct shape editing, layer-owned properties, and the evidence boundaries for recovery and landscape.
+
+Review PR #70 against the raw legacy replacement failure, the corrected actual UI check, byte-identical v5–v7 fixtures, exact linked-parent protection, and the candidate and merged 326-test receipts. Check both inherited test corrections against the original failures and verify that their substantive assertions remain.
+
+Lead with any substantiated blocker and link its exact source or receipt. Give separate verdicts for engineering qualification, focused handset confirmation, and full professional or release acceptance. Preserve all 77 families and the earlier v27 GIF credit. Check that the next editable image-mask slice in the live ledger follows the actual dependencies.
+```
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[project workflow and evidence boundaries]
+MEMORY.md:67-67|note=[historical GZ successor handoff context]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+===== 189 | 2026-11-28T21:10:33.734Z | user =====
+
+# Files pasted by the user:
+
+## "**Done. The full audit, completion blueprint and Codex handoff are merged into …": [Pasted-text attachment 12]
+
+Pasted text contains the user's request.
+
+## My request:
+
+===== 190 | 2026-11-28T21:10:38.825Z | assistant (commentary) =====
+I’ll read the GPT‑6 Pro relay, verify the referenced handoff on GitHub, and pick up the next authorized work.
+
+===== 191 | 2026-11-28T21:11:40.852Z | user =====
+**Yes—this program includes finishing Regular mode’s entire remaining roadmap as well as Pro.**
+
+
+
+Regular’s authorized work includes:
+
+- Genuine **RAW development, high-bit processing and managed color**.
+- Complete **optics, detail, HDR merging, panoramas and focus stacking**.
+- **Photo organization, metadata, virtual copies and batch editing/export**.
+- Remaining **typography, creative tools, stickers and export requirements**.
+
+**Pro’s UI is the first priority.** Regular’s remaining work can proceed alongside Pro wherever dependencies allow, while preserving Regular’s existing easy interface and working features.
+
+
+
+Codex is instructed to continue through **both editors and the remaining required Collage, GIF and shared reliability work**, then provide one integrated, engineering-qualified build for your testing. Your formal workspace approvals come afterward, before Video. That scope is explicit in the [merged completion blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md).
+
+===== 192 | 2026-11-28T21:12:51.829Z | assistant (commentary) =====
+Confirmed. Regular stays in scope through RAW, managed color, optics, merges, catalog, batch, creative tools, and export. I verified PR #72 and refreshed the project’s routing note. The first implementation will put Pro’s tools and Layers into the inline dock while keeping Regular’s approved interface as the reference.
+
+===== 193 | 2026-11-28T21:25:00.317Z | assistant (commentary) =====
+The emulator reproduced the exact difference on the qualified baseline. Regular expanded its inline dock, while Pro opened separate Tools and Stack dialogs. The baseline screenshots are captured. The first Pro implementation is going into targeted testing, and the independent Regular precision and GIF retry-custody work is underway. [Baseline run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46191037014)
+
+===== 194 | 2026-11-28T21:31:47.604Z | assistant (commentary) =====
+The first Regular precision kernel passed all six JVM tests. An independent check confirmed that it preserves distinct 16-bit samples and straight alpha. The Pro review also found that an old inline control could retarget an edit after a layer or tool change. I’ve corrected those paths and added regression tests for the layer action and Curves slider. [Regular precision run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46191677719)
+
+===== 195 | 2026-11-28T21:37:45.558Z | assistant (commentary) =====
+All four GIF recovery tests passed on API 35, including the case where a failed retry publication must preserve the encoded stage through recreation. One Pro diagnostic stopped before building because its shallow checkout omitted the parent commit needed for verification. I fixed the checkout and relaunched the same app and test sources. [GIF recovery run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46191675010) · [Pro diagnostic](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46192246483)
+
+===== 196 | 2026-11-28T21:47:22.201Z | assistant (commentary) =====
+The first Pro pilot found two usability issues. Layer Properties lacked a clear layer name, and the Canvas deck clipped the Tools button at 200% text in landscape. I’ve fixed both and kept the canvas, tool strip, and footer visible in the revised layout. The Regular precision source tests passed 13/13, and the first painted-mask coverage and crop/rotation checks passed. [Pro pilot](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46191513999) · [Regular precision tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46192550874) · [Mask geometry tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46192622585)
+
+===== 197 | 2026-11-28T21:55:06.069Z | assistant (commentary) =====
+The follow-up Pro run passed all 109 inherited tests in its targeted suite and both external process-recovery phases. Its two failures were the properties label and compact layout checks, which are under separate verification on the newer candidate. GIF also passed a real force-stop and reopen, retaining the exact encoded stage before retry to a fresh destination. [Pro follow-up](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46192526161) · [GIF new-process proof](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46193022398)
+
+===== 198 | 2026-11-28T22:03:41.688Z | assistant (commentary) =====
+The Pro candidate passed all eight focused tests, including the real Canvas swipe and tap at 320dp with 200% text. Draft PR #73 is now running the full API 29 and API 35 qualification. The painted-mask engine separately passed ten JVM and ten Android tests covering crop and rotation, native reopen, changed source bytes, and decoded PNG alpha. [Pro PR #73](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/73) · [Mask engine tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46194120622)
+
+===== 199 | 2026-11-28T22:05:58.950Z | assistant (commentary) =====
+The actual Regular editor route passed all seven focused Android cases. Those checks exercised opening a 16-bit PNG, adjusting Exposure, Undo and Redo, named Save and Open, and independently decoding the exported 16-bit pixels. The broader RAW and managed-color work continues separately. [Regular editor run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46194228947)
+
+===== 200 | 2026-11-28T22:14:55.118Z | assistant (commentary) =====
+Regular’s 16-bit working photo survived a real app force-stop. A new `MainActivity` restored the same source, Exposure value, and both history branches. Redo then committed the next revision. The separate DNG sensor kernel passed seven tests covering actual Bayer samples, both byte orders, and malformed input. [Regular recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46195094570) · [DNG sensor tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46195174461)
+
+===== 201 | 2026-11-28T22:22:26.559Z | assistant (commentary) =====
+The painted-mask workflow passed all 12 focused Android tests. They cover real taps and drags, Reveal and Conceal, Undo, the inspection views, and named reopen with the same editable mask. The combined candidate also includes a new check that a replacement photo can inherit the mask only when its bytes match the original. [Painted-mask workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46195402640)
+
+===== 202 | 2026-11-28T22:31:13.440Z | assistant (commentary) =====
+The combined candidate passed all 33 focused Android tests, including painted-mask source replacement, Regular’s 16-bit workflow and GIF export recovery. I excluded the GIF row optimization after a same-emulator comparison showed it raised median preparation time from 7.9 to 11.5 seconds. [Combined tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46196064974) · [GIF comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46196467309)
+
+===== 203 | 2026-11-28T22:35:38.623Z | assistant (commentary) =====
+The Pro inline workspace passed 334 tests on each API level, plus all three process-recovery checks. PR #73 is merged at `2dc264da`. The merged tree matches the tested candidate, and its own qualification run is underway. [PR #73](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/73) · [Merge qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197358925)
+
+===== 204 | 2026-11-28T22:41:47.122Z | assistant (commentary) =====
+The combined candidate passed both external force-stop checks. Regular restored the exact 16-bit source and both history branches. GIF reopened the exact encoded stage, asked for a fresh destination, and left the original destination untouched. [Regular recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197529095) · [GIF recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197529119)
+
+===== 205 | 2026-11-28T22:45:25.215Z | assistant (commentary) =====
+Regular opened a calibrated Bayer DNG through its file picker, applied Exposure, and exported PNG with the expected 16-bit RGB values at every pixel. Named reopen retained the source and edits. The focused run passed 36 JVM and 13 Android tests, including rejection of invalid files without disturbing the current project. [DNG workflow tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197678057)
+
+===== 206 | 2026-11-28T22:54:41.409Z | assistant (commentary) =====
+The real GIF picker flow passed creation, Undo/Redo, and invalid-source retention. Regular also opened a lossless-JPEG DNG, preserved its identity through named reopen, and exported the expected PNG16 pixels. In Pro, I moved Lock and Clipping higher in the Layers deck after a gesture test found Lock out of reach after export. [GIF tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46198420172) · [DNG tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46198381157)
+
+===== 207 | 2026-11-28T23:05:21.826Z | assistant (commentary) =====
+PR #73 is qualified on the exact merged build. It passed 334 tests on each API level, all three process-recovery checks, and independent APK signature verification. Regular’s focused run also verified that the embedded sRGB and Display P3 TIFF profiles produce different, independently checked 16-bit pixel values from the same DNG. [Merged Pro qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197358925) · [Managed TIFF tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46199271323)
+
+===== 208 | 2026-11-28T23:15:08.743Z | assistant (commentary) =====
+The next integrated candidate passed all 65 focused Android tests and 98 JVM tests. That run exercised Pro grouping, clipping and linked masks alongside Regular’s managed exports and GIF photo-sequence creation. PR #74 has passed its full API 29 suite, and its API 35 run is still underway. [Integrated tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46199991358) · [PR #74 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197478325)
+
+===== 209 | 2026-11-28T23:23:51.428Z | assistant (commentary) =====
+PR #74’s API 35 job hit its workflow deadline during the inherited landscape test. The partial logs show the portrait activity resumed, with no app crash or assertion failure recorded. I’m checking the test’s orientation cleanup before running qualification again. PR #74 remains unmerged. [API 35 run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46197478325)
+
+===== 210 | 2026-11-28T23:29:53.048Z | assistant (commentary) =====
+Both inherited orientation tests passed after the fixture repair. I’ve pushed the corrected PR #74 head for the full API 29 and API 35 runs. The Pro group-mask and Regular catalog work is progressing on separate candidates. [Orientation test run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46201464273)
+
+===== 211 | 2026-11-28T23:35:40.295Z | assistant (commentary) =====
+The GIF photo timeline passed all 11 focused Android tests. The run checked that edits to frame timing survived a named-project save and appeared in the exported GIF’s encoded delays. I’m now verifying that Collage refuses export if a provider replaces a photo behind the same URI. [GIF timing run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46201637260)
+
+===== 212 | 2026-11-28T23:42:16.523Z | assistant (commentary) =====
+The Pro group-mask run passed 33 Android and 39 JVM tests. A canvas gesture produced the expected PNG pixels, and the named project reopened with the same result. The rolling audit found two edge cases in native read limits and slider ownership. I’ve fixed both, and the exact corrected build is in test. [Group mask run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46202175567) · [Follow-up run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46202707761)
+
+===== 213 | 2026-11-28T23:50:21.582Z | assistant (commentary) =====
+Regular’s catalog passed the real editor tests for opening an original and a virtual copy as separate work. The manual optics path also passed its save, reopen and 16-bit PNG pixel test. One inherited assertion expected the old Exposure-only message, so I updated that assertion and started the full precision rerun. [Catalog run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46202949618) · [Optics run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46202936824)
+
+===== 214 | 2026-11-28T23:57:17.163Z | assistant (commentary) =====
+The corrected PR #74 passed all 356 API 29 tests and all three process-recovery checks. API 35 is still running. The independent pixel tests also passed for ordered effects, sampled selections, continuous clone strokes and HDR merging. Those results cover the underlying operations. Their editor routes still need qualification. [PR #74 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46201851378) · [Pixel tests](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46203446105)
+
+===== 215 | 2026-11-29T00:04:03.223Z | assistant (commentary) =====
+API 35 finished with 355 of 356 tests passing, including both orientation tests and all three process-recovery checks. The one failure came from the GIF recovery fixture’s older Compose test clock, which tried to update a view off the main thread. I’m updating that fixture and verifying it on both API levels before promoting PR #74. [API 35 run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46201851378)
+
+===== 216 | 2026-11-29T00:10:40.421Z | assistant (commentary) =====
+Collage passed all 26 focused Android tests. Exact relinking preserved tile edits, and a same-URI photo replacement left the export destination intact until the original bytes were restored. Regular’s optics rerun passed all 20 Android and 75 JVM tests, including named reopen and decoded 16-bit output. [Collage qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46203580832) · [Precision qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46203501106)
+
+===== 217 | 2026-11-29T00:18:38.509Z | assistant (commentary) =====
+All four inherited GIF recovery tests passed with the updated fixture on API 29 and API 35. PR #74 is back in full qualification. I’ve also started full checks on the next candidate, which combines Pro groups and clipping, Regular’s high-bit exports, and GIF photo-sequence creation. Each candidate will be verified against its own exact source. [API 29 focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205128465) · [API 35 test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46204621772/artifacts/15287426557)
+
+===== 218 | 2026-11-29T00:24:46.945Z | assistant (commentary) =====
+The Pro checks passed for editable subject masks, ordered effects, and blank canvases, including save, reopen, and export. In matched GIF tests, the new path cut median preparation time by about 17% on API 29 and 9% on API 35. All runs produced identical GIF bytes, and the broader GIF targets are still open. [Pro test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205280417/artifacts/15287128971) · [API 29 GIF run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205504749) · [API 35 GIF run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205027612)
+
+===== 219 | 2026-11-29T00:31:19.135Z | assistant (commentary) =====
+Pro’s Grow selection adjustment passed the pixel-by-pixel export and reopen check. Regular’s Catalog also passed the cold-reopen test for an original and its virtual copy, plus the export retry after a source change. Both are now in the integrated test run alongside Collage relink and GIF recovery. [Pro refinement receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205614648/artifacts/15287791274) · [Regular Catalog receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205753045/artifacts/15287835906) · [Integrated run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46206605475)
+
+===== 220 | 2026-11-29T00:37:15.216Z | assistant (commentary) =====
+Regular’s bounded DNG tile support passed four new parser and source tests, including exact output parity with stripped DNG. All 20 existing Android Develop routes passed on the same candidate. Editable Pro paths, high-bit detail controls, and the 100-item batch workflow are now in focused qualification. [DNG test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46206408470/artifacts/15288026474)
+
+===== 221 | 2026-11-29T00:43:47.312Z | assistant (commentary) =====
+The broader candidate exposed seven regressions in existing Pro layer controls on Android 10, including reorder, duplicate, and image replacement. I’m holding that candidate and checking each failing route against the earlier working behavior. Regular, Collage, and GIF passed their focused checks on the later integrated candidate. [Android 10 regression receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205747533/artifacts/15288576883) · [Integrated test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46206605475/artifacts/15288133761)
+
+===== 222 | 2026-11-29T00:46:39.065Z | assistant (commentary) =====
+PR #74’s exact candidate passed all 356 Android cases on both API 29 and API 35, plus all three process-recovery routes. I also verified the tested APK’s signature. I’ll merge #74 and run the same qualification on the merged source. The broader candidate stays on hold while its Pro layer fixes run on both APIs. [PR #74 candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46205725454) · [Pro layer checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46207991721)
+
+===== 223 | 2026-11-29T00:50:34.811Z | assistant (commentary) =====
+PR #74 is merged, and the merged source is in qualification. In the later focused build, the 100-item batch run passed, as did editable cubic paths, Clone, and high-bit detail. One Catalog test found that the keyboard hid **Save details** after a tag edit. I moved confirmation into a fixed dialog action and am verifying the same edit and stale-save check. [Merged-source run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46208065496) · [Batch and cubic receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46207009769/artifacts/15287992951) · [Clone and Catalog receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46207528339/artifacts/15288563078)
+
+===== 224 | 2026-11-29T00:56:02.435Z | assistant (commentary) =====
+All 22 targeted Pro cases passed on both APIs after the layer buttons were moved into the deck’s vertical scroll. That includes every inherited control failure and the full working-document test class. The diagnostic job flagged a startup shell error, but both raw receipts confirm the intended API, heap, and test results. Full qualification is running on the corrected candidate. [Focused results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46207991721) · [Corrected candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46208658965)
+
+===== 225 | 2026-11-29T00:59:16.766Z | user =====
+make sure you are following everything correctly, and doing 100% of your tasks, no drifting/circling, youve been working for almost 4 hours on fast mode, so just wanna make sure shit is getting done right
+
+===== 226 | 2026-11-29T00:59:19.390Z | assistant (commentary) =====
+I’m following the full pre-Video scope, with Pro’s UI first and Regular, Collage, GIF, and reliability work alongside it. PR #74 is merged and its exact source is being requalified. The broader candidate’s Pro control fixes passed all 22 targeted cases on both APIs and are now in full qualification. The program is still open, and the three agents are covering independent audit, Pro compositing, and Regular metadata while I handle integration and test results.
+
+===== 227 | 2026-11-29T01:05:41.344Z | assistant (commentary) =====
+The expanded DNG decoder and HDR processing passed all 52 JVM cases and 22 Android regression cases in their focused run. I’m now checking the newer HDR, focus-stack, and panorama workflows through the actual editor, including save and reopen. The earlier HDR picker fixture failed to compile, so I corrected its `ClipData` setup before restarting that test. [Processing and regression run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46208105951) · [Corrected editor run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46209025306)
+
