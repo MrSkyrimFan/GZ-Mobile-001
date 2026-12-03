@@ -1149,7 +1149,7 @@ object ProRaster {
                 val checkActive = cancel ?: {}
                 val masks = if (stack.effects.any { it.paintedMask != null }) {
                     ProEffectImageMaskTiles(stack, layer, ProPixelSize(source.width, source.height),
-                        toned.width, toned.height, checkActive)
+                        toned.width, toned.height, ProPixelSize(width, height), checkActive)
                 } else null
                 val scale = stack.effects.firstNotNullOfOrNull { it.displacement }?.let { style ->
                     val rotated = layer.edits.quarterTurns % 2 != 0

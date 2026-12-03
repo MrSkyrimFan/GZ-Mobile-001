@@ -43,7 +43,11 @@ internal object ProPaintedMaskRaster {
         val mask = requireNotNull(effect.paintedMask)
         require(mask.belongsTo(layer, effect) && layer.effectStack?.effects?.any { it === effect } == true)
         val projection = ProRaster.maskPreviewProjection(layer, width, height)
-        val sampler = ProEffectMaskCoverageSampler(mask, checkActive)
+        val fixedGrid = mask.refinedRange?.fixedAttachment?.let {
+            val artboard = ProPixelSize(width, height)
+            ProEffectMaskBaseGrid(artboard, artboard, ProRect(0f, 0f, width.toFloat(), height.toFloat()), layer.aspect)
+        }
+        val sampler = ProEffectMaskCoverageSampler(mask, checkActive, fixedGrid)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             if (!overlay) output.eraseColor(0xff000000.toInt())

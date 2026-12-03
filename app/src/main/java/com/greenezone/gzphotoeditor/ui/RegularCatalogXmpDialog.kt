@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +35,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDocumentWriter
+import com.greenezone.gzphotoeditor.editor.RegularCatalogSourceBytes
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularJpegIptc
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
@@ -53,9 +56,10 @@ internal object CatalogXmpTags {
     const val CANCEL = "regular-catalog-xmp-cancel"
 }
 
-internal data class RegularCatalogXmpSelection(
+internal class RegularCatalogXmpSelection(
     val snapshot: RegularCatalogStore.Snapshot,
-    val item: RegularCatalog.Item
+    val item: RegularCatalog.Item,
+    val fromOriginalIptc: Boolean = false
 )
 
 private enum class XmpPicker { READ, WRITE }
@@ -115,10 +119,29 @@ internal fun RegularCatalogXmpDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var picker by remember(selection) { mutableStateOf<XmpPicker?>(null) }
-    var checking by remember(selection) { mutableStateOf(false) }
+    var checking by remember(selection) { mutableStateOf(selection.fromOriginalIptc) }
     var draft by remember(selection) { mutableStateOf<XmpImportPreview?>(null) }
     var status by remember(selection) { mutableStateOf<String?>(null) }
     val busy = checking || picker != null
+    val original = selection.snapshot.catalog.sourceAsset(selection.item.sourceAssetId)
+
+    LaunchedEffect(selection) {
+        if (!selection.fromOriginalIptc) return@LaunchedEffect
+        try {
+            val source = original ?: throw IOException("The catalog original is unavailable.")
+            if (source.precisionFormat != null) throw RegularJpegIptc.Malformed("IPTC import requires a JPEG original.")
+            val patch = readVerifiedCatalogBytes(context, Uri.parse(source.uri),
+                CatalogMediaIdentity(source.sha256, source.byteLength)) { stage, _, check ->
+                stage.inputStream().use { RegularJpegIptc.read(it, check) }
+            }
+            if (patch == null) status = "No IPTC caption or credit line was found in this JPEG."
+            else draft = XmpImportPreview(patch)
+        } catch (canceled: CancellationException) { throw canceled }
+        catch (invalid: RegularJpegIptc.Malformed) { status = invalid.message }
+        catch (error: IOException) { status = error.message ?: "Could not read IPTC from the catalog original." }
+        catch (_: Exception) { status = "Could not read IPTC from the catalog original." }
+        finally { checking = false }
+    }
 
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (picker == XmpPicker.READ) {
@@ -189,34 +212,74 @@ internal fun RegularCatalogXmpDialog(
     fun ownsPreview(preview: XmpImportPreview): Boolean =
         scope.isActive && draft === preview && !checking && picker == null
 
+    fun applyPreview(preview: XmpImportPreview, displayed: XmpFieldSelection) {
+        val included = displayed.included
+        if (!ownsPreview(preview) || included.isEmpty() || preview.selection !== displayed) return
+        val patch = preview.selectedPatch(included)
+        if (!selection.fromOriginalIptc) {
+            draft = null
+            onApply(patch)
+            return
+        }
+
+        val source = original ?: return
+        checking = true
+        scope.launch {
+            try {
+                val coroutine = currentCoroutineContext()
+                val intact = runInterruptible(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(Uri.parse(source.uri))?.use {
+                        RegularCatalogSourceBytes.matches(it, source.sha256, source.byteLength, ByteArray(64 * 1024)) {
+                            coroutine.ensureActive()
+                        }
+                    } == true
+                }
+                if (draft === preview && preview.selection === displayed) {
+                    draft = null
+                    if (intact) onApply(patch)
+                    else status = "The catalog original changed or became unavailable."
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                if (draft === preview) {
+                    draft = null
+                    status = "The catalog original changed or became unavailable."
+                }
+            } finally { checking = false }
+        }
+    }
+
     val preview = draft
     AlertDialog(
         onDismissRequest = ::closeDialog,
-        title = { Text("XMP sidecar") },
+        title = { Text(if (selection.fromOriginalIptc) "IPTC from original JPEG" else "XMP sidecar") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(selection.item.metadata.name, style = MaterialTheme.typography.titleSmall)
                 Text(status ?: when {
-                    busy -> "Checking XMP sidecar…"
+                    busy -> if (selection.fromOriginalIptc) "Checking the catalog original…" else "Checking XMP sidecar…"
                     preview != null -> "Choose which metadata to apply."
+                    selection.fromOriginalIptc -> "Read the caption and credit embedded in the original JPEG."
                     else -> "XMP transfers title, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."
                 }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {
-                    TextButton(onClick = {
-                        status = null
-                        picker = XmpPicker.READ
-                        importer.launch(arrayOf(RegularCatalogXmp.MIME, "application/xmp+xml", "application/xml",
-                            "text/xml", "application/octet-stream"))
-                    }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.IMPORT).heightIn(min = 48.dp)) {
-                        Text("Import XMP…")
-                    }
-                    TextButton(onClick = {
-                        status = null
-                        picker = XmpPicker.WRITE
-                        exporter.launch(suggestedXmpName(selection.item.metadata.name))
-                    }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.EXPORT).heightIn(min = 48.dp)) {
-                        Text("Export XMP…")
+                    if (!selection.fromOriginalIptc) {
+                        TextButton(onClick = {
+                            status = null
+                            picker = XmpPicker.READ
+                            importer.launch(arrayOf(RegularCatalogXmp.MIME, "application/xmp+xml", "application/xml",
+                                "text/xml", "application/octet-stream"))
+                        }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.IMPORT).heightIn(min = 48.dp)) {
+                            Text("Import XMP…")
+                        }
+                        TextButton(onClick = {
+                            status = null
+                            picker = XmpPicker.WRITE
+                            exporter.launch(suggestedXmpName(selection.item.metadata.name))
+                        }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.EXPORT).heightIn(min = 48.dp)) {
+                            Text("Export XMP…")
+                        }
                     }
                 } else {
                     key(preview) {
@@ -248,12 +311,8 @@ internal fun RegularCatalogXmpDialog(
                 val displayed = preview.selection
                 val included = displayed.included
                 key(preview, displayed) {
-                    TextButton(onClick = {
-                        if (ownsPreview(preview) && included.isNotEmpty() && preview.selection === displayed) {
-                            draft = null
-                            onApply(preview.selectedPatch(included))
-                        }
-                    }, enabled = !busy && included.isNotEmpty(), modifier = Modifier.testTag(CatalogXmpTags.APPLY)) {
+                    TextButton(onClick = { applyPreview(preview, displayed) },
+                        enabled = !busy && included.isNotEmpty(), modifier = Modifier.testTag(CatalogXmpTags.APPLY)) {
                         Text("Apply metadata")
                     }
                 }
@@ -262,8 +321,11 @@ internal fun RegularCatalogXmpDialog(
         dismissButton = {
             if (preview != null) {
                 key(preview) {
-                    TextButton(onClick = { if (ownsPreview(preview)) draft = null }, enabled = !busy,
-                        modifier = Modifier.testTag(CatalogXmpTags.CANCEL)) { Text("Cancel import") }
+                    TextButton(onClick = {
+                        if (ownsPreview(preview)) {
+                            if (selection.fromOriginalIptc) closeDialog() else draft = null
+                        }
+                    }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.CANCEL)) { Text("Cancel import") }
                 }
             }
         }

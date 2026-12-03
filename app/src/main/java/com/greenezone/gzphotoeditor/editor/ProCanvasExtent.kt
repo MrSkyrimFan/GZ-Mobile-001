@@ -15,7 +15,7 @@ internal object ProCanvasExtent {
             document.layers.all { layer ->
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
                     layer.layerId != null && layer.mask == null && layer.compoundMask == null &&
-                    layer.advancedPrecision == null && layer.paintedMask?.attachment == null
+                    layer.advancedPrecision == null && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
             }
 
     fun resizePhotos(

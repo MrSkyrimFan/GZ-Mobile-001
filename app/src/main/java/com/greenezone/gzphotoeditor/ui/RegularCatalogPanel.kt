@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,7 +85,8 @@ internal data class RegularCatalogPanelActions(
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
-    val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null
+    val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -120,6 +122,7 @@ internal object RegularCatalogPanelTags {
     const val SYNC = "regular-catalog-sync"
     const val BACKUP = "regular-catalog-backup"
     const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
+    const val IPTC_ORIGINAL = "regular-catalog-iptc-original"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -153,6 +156,11 @@ internal fun RegularCatalogPanel(
     var nameDraft by remember { mutableStateOf<NameDraft?>(null) }
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
+    val hasCatalogForeground = {
+        !showStacks && !editFilters && smartDraft == null && deleteSmart == null &&
+            syncDraft == null && nameDraft == null && membershipDraft == null &&
+            manualCollectionDraft == null
+    }
     val selectedTarget = selectedItemId?.let(catalog::item)?.target()
     val liveSelectedTarget by rememberUpdatedState(selectedTarget)
     val liveActionsEnabled by rememberUpdatedState(!busy)
@@ -269,7 +277,8 @@ internal fun RegularCatalogPanel(
                         }
                         items(group.itemIds, key = { RegularCatalogPanelTags.item(it) }) { itemId ->
                             catalog.item(itemId)?.let { item ->
-                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions, startSync) {
+                                CatalogItem(item, item.id == selectedItemId, null, null, busy, actions,
+                                    startSync, hasCatalogForeground = hasCatalogForeground) {
                                     nameDraft = it
                                 }
                             }
@@ -395,7 +404,7 @@ internal fun RegularCatalogPanel(
                     val sourceName = (item.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
                         ?.sourceItemId?.let(catalog::item)?.metadata?.name
                     CatalogItem(item, item.id == selectedItemId, activeCollection, sourceName, busy, actions,
-                        startSync, startMembership) {
+                        startSync, startMembership, hasCatalogForeground) {
                         nameDraft = it
                     }
                 }
@@ -705,6 +714,7 @@ private fun CatalogItem(
     actions: RegularCatalogPanelActions,
     startSync: ((RegularCatalog.Item) -> Unit)?,
     startMembership: ((RegularCatalogItemTarget) -> Unit)? = null,
+    hasCatalogForeground: () -> Boolean,
     onNameRequested: (NameDraft) -> Unit
 ) {
     val target = item.target()
@@ -782,6 +792,16 @@ private fun CatalogItem(
                     RegularCatalogMetadataForm(item.metadata, !busy, { consumeDraft() }) { metadata ->
                         if (consumeDraft()) save(draft.target, metadata)
                     }
+                }
+            }
+            actions.onReadOriginalIptc?.let { read ->
+                key(target) {
+                    var mounted by remember { mutableStateOf(true) }
+                    DisposableEffect(Unit) { onDispose { mounted = false } }
+                    CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                        if (mounted && liveMetadataTarget == target && metadataDraft == null &&
+                            hasCatalogForeground()) read(target)
+                    })
                 }
             }
         }
