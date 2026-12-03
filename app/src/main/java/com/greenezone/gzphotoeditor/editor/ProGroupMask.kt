@@ -2,7 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 /**
  * An editable mask on a group contribution. Its reference artboard defines the brush metric.
- * Its placement moves all coverage together in normalized artboard coordinates.
+ * Its placement transforms all coverage together in normalized artboard coordinates.
  */
 data class ProGroupMask(
     val id: String,
@@ -35,8 +35,8 @@ data class ProGroupMask(
 
     /** Projects normalized artboard input into the same mask space used by replay. */
     internal fun pointAt(x: Double, y: Double): ProMaskPoint? {
-        val localX = x - placement.x
-        val localY = y - placement.y
+        val localX = (x - placement.originX) / placement.scale
+        val localY = (y - placement.originY) / placement.scale
         if (localX !in 0.0..1.0 || localY !in 0.0..1.0) return null
         return ProMaskPoint(localX.toFloat(), localY.toFloat())
     }
@@ -44,8 +44,10 @@ data class ProGroupMask(
     internal fun samplerFor(
         ownerGroupId: String, outputSize: ProPixelSize, checkActive: () -> Unit = {}
     ): ProGroupMaskSampler? {
-        if (ownerGroupId != groupId || !ProMath.validSourceAspect(outputSize.aspect) ||
-            outputSize.edge.toDouble() > ProSelectionProjection.MAX_AFFINE_MAGNITUDE) return null
+        if (ownerGroupId != groupId || !ProMath.validSourceAspect(outputSize.aspect)) return null
+        val extent = maxOf(outputSize.edge.toDouble(), outputSize.edge * placement.scale,
+            kotlin.math.abs(placement.originX * outputSize.width), kotlin.math.abs(placement.originY * outputSize.height))
+        if (extent > ProSelectionProjection.MAX_AFFINE_MAGNITUDE) return null
         checkActive()
         return ProGroupMaskSampler(this, outputSize, checkActive)
     }
@@ -55,19 +57,32 @@ data class ProGroupMask(
     }
 }
 
-/** One offset and link state for the entire group mask, including its base and brush strokes. */
-data class ProGroupMaskPlacement(val x: Double = 0.0, val y: Double = 0.0, val linked: Boolean = false) {
+/** Uniform scale about the authored artboard center, followed by the group mask's offset. */
+data class ProGroupMaskPlacement(
+    val x: Double = 0.0, val y: Double = 0.0, val linked: Boolean = false,
+    val scalePercent: Int = DEFAULT_SCALE_PERCENT
+) {
     init {
-        require(x in -1.0..1.0 && y in -1.0..1.0)
+        require(x in -1.0..1.0 && y in -1.0..1.0 && scalePercent in MIN_SCALE_PERCENT..MAX_SCALE_PERCENT)
     }
 
-    internal val isDefault: Boolean get() = x == 0.0 && y == 0.0 && !linked
+    internal val isScaled: Boolean get() = scalePercent != DEFAULT_SCALE_PERCENT
+    internal val isDefault: Boolean get() = x == 0.0 && y == 0.0 && !linked && !isScaled
+    internal val scale: Double get() = scalePercent / DEFAULT_SCALE_PERCENT.toDouble()
+    internal val originX: Double get() = if (isScaled) x + (1.0 - scale) / 2.0 else x
+    internal val originY: Double get() = if (isScaled) y + (1.0 - scale) / 2.0 else y
 
     internal fun translated(dx: Double, dy: Double): ProGroupMaskPlacement? {
         val nextX = x + dx
         val nextY = y + dy
         if (nextX !in -1.0..1.0 || nextY !in -1.0..1.0) return null
         return copy(x = nextX, y = nextY)
+    }
+
+    companion object {
+        internal const val DEFAULT_SCALE_PERCENT = 100
+        internal const val MIN_SCALE_PERCENT = 25
+        internal const val MAX_SCALE_PERCENT = 400
     }
 }
 
@@ -119,9 +134,12 @@ internal class ProGroupMaskSampler(
     checkActive: () -> Unit
 ) {
     private val active = mask.enabled && mask.density != 0
+    private val placement = mask.placement
     private val vector = if (active) mask.selection?.coverageSampler(
-        ProSelectionProjection.canvas(outputSize.width, outputSize.height).copy(
-            originX = mask.placement.x * outputSize.width, originY = mask.placement.y * outputSize.height
+        ProSelectionProjection(
+            originX = placement.originX * outputSize.width, originY = placement.originY * outputSize.height,
+            xAxisX = outputSize.width * placement.scale, xAxisY = 0.0,
+            yAxisX = 0.0, yAxisY = outputSize.height * placement.scale
         )
     ) else null
     private val paint = if (active && mask.coverage.strokes.isNotEmpty())
@@ -152,8 +170,10 @@ internal class ProGroupMaskSampler(
                 val height = outputSize.height.toDouble()
                 ProMaskRegion(
                     width = tile.width, height = tile.height,
-                    firstX = .5 / width - mask.placement.x, firstY = .5 / height - mask.placement.y,
-                    columnX = 1 / width, columnY = 0.0, rowX = 0.0, rowY = 1 / height,
+                    firstX = (.5 / width - placement.originX) / placement.scale,
+                    firstY = (.5 / height - placement.originY) / placement.scale,
+                    columnX = (1 / width) / placement.scale, columnY = 0.0,
+                    rowX = 0.0, rowY = (1 / height) / placement.scale,
                     columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
                 )
             } else null

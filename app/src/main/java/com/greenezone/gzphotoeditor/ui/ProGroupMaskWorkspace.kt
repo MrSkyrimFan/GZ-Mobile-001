@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPhotoRange
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
@@ -143,15 +144,18 @@ internal fun ProGroupMaskWorkspace(
                 }
             }
         },
-        onSetPosition = { expected, x, y ->
+        onSetPosition = { expected, x, y, scalePercent ->
             val size = expected.artboard
             val previous = expected.placement
             if (x in -size.width.toDouble()..size.width.toDouble() &&
-                y in -size.height.toDouble()..size.height.toDouble()) {
+                y in -size.height.toDouble()..size.height.toDouble() &&
+                scalePercent in ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT) {
                 val nextX = if (x == previous.x * size.width) previous.x else x / size.width
                 val nextY = if (y == previous.y * size.height) previous.y else y / size.height
                 controls.updateMask { current ->
-                    if (current === expected) expected.copy(placement = previous.copy(x = nextX, y = nextY)) else current
+                    if (current === expected) {
+                        expected.copy(placement = previous.copy(x = nextX, y = nextY, scalePercent = scalePercent))
+                    } else current
                 }
             }
         },

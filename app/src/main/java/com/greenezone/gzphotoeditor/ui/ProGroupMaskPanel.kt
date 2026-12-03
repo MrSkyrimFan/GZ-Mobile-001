@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,7 +68,7 @@ internal fun ProGroupMaskPanel(
     onApplySelection: (String) -> Unit,
     ownsBasePosition: () -> Boolean,
     onSetBasePosition: (ProGroupMask, Int, Int) -> Unit,
-    onSetPosition: (ProGroupMask, Double, Double) -> Unit,
+    onSetPosition: (ProGroupMask, Double, Double, Int) -> Unit,
     onToggleLink: (ProGroupMask) -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onInvert: () -> Unit,
@@ -320,23 +322,23 @@ internal fun ProGroupMaskPanel(
             }
             GroupMaskPositionDialog(positioned, onDismiss = {
                 if (positionRequest === positioned) positionRequest = null
-            }) { left, top ->
+            }) { left, top, scalePercent ->
                 if (positionRequest === positioned && liveMask === positioned.mask && canPosition &&
                     positioned.ownsForeground()) {
                     positionRequest = null
                     if (positioned.baseOnly) onSetBasePosition(positioned.mask, left.toInt(), top.toInt())
-                    else onSetPosition(positioned.mask, left, top)
+                    else onSetPosition(positioned.mask, left, top, scalePercent)
                 }
             }
         }
     }
 }
 
-private class GroupMaskPositionInput(val left: String, val top: String)
+private class GroupMaskPositionInput(val left: String, val top: String, val scale: String)
 
 @Composable
 private fun GroupMaskPositionDialog(
-    request: GroupMaskPositionRequest, onDismiss: () -> Unit, onApply: (Double, Double) -> Unit
+    request: GroupMaskPositionRequest, onDismiss: () -> Unit, onApply: (Double, Double, Int) -> Unit
 ) {
     val mask = request.mask
     val base = if (request.baseOnly) requireNotNull(mask.pixelBase) else null
@@ -346,43 +348,60 @@ private fun GroupMaskPositionDialog(
     val maximumTop = mask.artboard.height - (base?.plane?.size?.height ?: 0)
     val originalLeft = base?.left?.toDouble() ?: mask.placement.x * mask.artboard.width
     val originalTop = base?.top?.toDouble() ?: mask.placement.y * mask.artboard.height
+    val originalScale = mask.placement.scalePercent
     val tags = if (request.baseOnly) "base-" else "position-"
     val inputLimit = if (request.baseOnly) 6 else 24
     var input by remember {
         mutableStateOf(GroupMaskPositionInput(
-            originalLeft.toString().removeSuffix(".0"), originalTop.toString().removeSuffix(".0")
+            originalLeft.toString().removeSuffix(".0"), originalTop.toString().removeSuffix(".0"),
+            originalScale.toString()
         ))
     }
-    fun updateInput(left: String = input.left, top: String = input.top) {
+    fun updateInput(left: String = input.left, top: String = input.top, scale: String = input.scale) {
         val nextLeft = left.take(inputLimit)
         val nextTop = top.take(inputLimit)
-        if (input.left != nextLeft || input.top != nextTop) input = GroupMaskPositionInput(nextLeft, nextTop)
+        val nextScale = scale.take(4)
+        if (input.left != nextLeft || input.top != nextTop || input.scale != nextScale) {
+            input = GroupMaskPositionInput(nextLeft, nextTop, nextScale)
+        }
     }
     val displayed = input
     fun parse(value: String): Double? =
         if (request.baseOnly) value.toIntOrNull()?.toDouble() else value.toDoubleOrNull()
     val x = parse(displayed.left)
     val y = parse(displayed.top)
-    val canApply = x != null && y != null && x in minimumLeft.toDouble()..maximumLeft.toDouble() &&
-        y in minimumTop.toDouble()..maximumTop.toDouble() && (x != originalLeft || y != originalTop)
+    val scale = displayed.scale.toIntOrNull()
+    val scaleRange = ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT
+    val canApply = x != null && y != null && scale != null && x in minimumLeft.toDouble()..maximumLeft.toDouble() &&
+        y in minimumTop.toDouble()..maximumTop.toDouble() && scale in scaleRange &&
+        (x != originalLeft || y != originalTop || scale != originalScale)
     val keyboard = KeyboardOptions(keyboardType = if (request.baseOnly) KeyboardType.Number else KeyboardType.Text)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (request.baseOnly) "Position mask base" else "Position group mask") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val scroll = if (request.baseOnly) Modifier else Modifier.verticalScroll(rememberScrollState())
+            Column(modifier = scroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(displayed.left, { updateInput(left = it) }, label = { Text(if (request.baseOnly) "Left (px)" else "Horizontal offset (px)") },
                     supportingText = { Text("$minimumLeft–$maximumLeft") }, singleLine = true, keyboardOptions = keyboard,
                     modifier = Modifier.fillMaxWidth().then(maskAction("${tags}left")))
                 OutlinedTextField(displayed.top, { updateInput(top = it) }, label = { Text(if (request.baseOnly) "Top (px)" else "Vertical offset (px)") },
                     supportingText = { Text("$minimumTop–$maximumTop") }, singleLine = true, keyboardOptions = keyboard,
                     modifier = Modifier.fillMaxWidth().then(maskAction("${tags}top")))
+                if (!request.baseOnly) {
+                    OutlinedTextField(displayed.scale, { updateInput(scale = it) }, label = { Text("Scale (%)") },
+                        supportingText = { Text("${scaleRange.first}–${scaleRange.last}% · mask artboard center") },
+                        singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth().then(maskAction("position-scale")))
+                }
             }
         },
         confirmButton = {
             key(displayed) {
                 TextButton(enabled = canApply, onClick = {
-                    if (input === displayed && canApply) onApply(requireNotNull(x), requireNotNull(y))
+                    if (input === displayed && canApply) {
+                        onApply(requireNotNull(x), requireNotNull(y), requireNotNull(scale))
+                    }
                 }, modifier = maskAction("${tags}apply")) { Text("Apply position") }
             }
         },
