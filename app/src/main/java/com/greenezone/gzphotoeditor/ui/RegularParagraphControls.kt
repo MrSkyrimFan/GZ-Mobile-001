@@ -10,12 +10,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.TextDirection
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
+import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 
 @Composable
 internal fun RegularParagraphControls(
@@ -23,7 +25,8 @@ internal fun RegularParagraphControls(
     enabled: Boolean,
     onCommit: (TextParagraph?) -> Unit,
     onSlide: (TextParagraph) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onVerticalAlignment: ((TextVerticalAlignment) -> Unit)?
 ) {
     if (text.arc != null) {
         Text("Use Path → Straight text before editing the paragraph layout.",
@@ -69,5 +72,20 @@ internal fun RegularParagraphControls(
             onChange = { onSlide(paragraph.copy(lineSpacing = it)) },
             onFinished = onFinished
         )
+        if (onVerticalAlignment != null) {
+            LazyRow(
+                Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-paragraph-vertical-alignment"),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                item { Text("Vertical alignment", style = MaterialTheme.typography.bodySmall) }
+                items(TextVerticalAlignment.entries, key = { it.name }) { alignment ->
+                    DockChip(alignment.label, paragraph.verticalAlignment == alignment, enabled) {
+                        if (paragraph.verticalAlignment != alignment) onVerticalAlignment(alignment)
+                    }
+                }
+            }
+        }
     }
 }

@@ -39,6 +39,10 @@ internal object RegularParagraphRaster {
         try {
             canvas.translate(centerX, centerY)
             canvas.rotate(layer.rotation.coerceIn(-180f, 180f))
+            if (paragraph.verticalAlignment != TextVerticalAlignment.CENTER) {
+                val spare = (height - layout.height * fit).coerceAtLeast(0f) / 2f
+                canvas.translate(0f, if (paragraph.verticalAlignment == TextVerticalAlignment.TOP) -spare else spare)
+            }
             canvas.scale(fit, fit)
             canvas.translate(-(left + right) / 2f, -layout.height / 2f)
             val outline = layer.outline.coerceIn(0f, 1f)

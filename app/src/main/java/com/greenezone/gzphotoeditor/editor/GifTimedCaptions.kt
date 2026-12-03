@@ -37,6 +37,18 @@ class GifCaptionAppearanceKeys(keys: List<GifCaptionAppearanceKey>) {
     }
 }
 
+data class GifColorBarSize(val widthPercent: Int, val heightPercent: Int) {
+    init {
+        require(widthPercent in 5..95 && heightPercent in 4..30)
+        require(widthPercent != DEFAULT_WIDTH || heightPercent != DEFAULT_HEIGHT)
+    }
+
+    companion object {
+        const val DEFAULT_WIDTH = 75
+        const val DEFAULT_HEIGHT = 9
+    }
+}
+
 /** One caption in output time, measured in GIF centiseconds. */
 data class GifTimedCaption(
     val id: String,
@@ -47,7 +59,8 @@ data class GifTimedCaption(
     val appearanceKeys: GifCaptionAppearanceKeys? = null,
     val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
     val aboveCaption: Boolean = false,
-    val frontTextLayer: Boolean = false
+    val frontTextLayer: Boolean = false,
+    val colorBarSize: GifColorBarSize? = null
 ) {
     internal val layer: GifTimedOverlayLayer get() = when {
         kind == GifTimedOverlayKind.COLOR_BAR -> GifTimedOverlayLayer.COLOR_BAR
@@ -59,6 +72,7 @@ data class GifTimedCaption(
         require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
         require(!aboveCaption || kind == GifTimedOverlayKind.COLOR_BAR)
         require(!frontTextLayer || kind == GifTimedOverlayKind.TEXT)
+        require(colorBarSize == null || kind == GifTimedOverlayKind.COLOR_BAR)
         when (kind) {
             GifTimedOverlayKind.TEXT -> require(text.length in 1..MAX_TEXT && text == text.trim() &&
                 text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))

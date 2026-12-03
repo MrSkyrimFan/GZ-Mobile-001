@@ -12,6 +12,7 @@ import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 
 internal class RegularDockState(
     val tab: EditTab,
@@ -53,7 +54,8 @@ internal class RegularDockActions(
     val onHistogram: () -> Unit,
     val onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit,
     val onAddSticker: () -> Unit = {},
-    val onSavedLooksChanged: () -> Unit = {}
+    val onSavedLooksChanged: () -> Unit = {},
+    val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null
 )
 
 @Composable
@@ -102,6 +104,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onHistogram = histogram,
         onCommitAndSelect = actions.onCommitAndSelect,
         onAddSticker = actions.onAddSticker,
+        onParagraphAlignment = actions.onParagraphAlignment,
         onSavedLookFiles = { showLookFiles = true }
     )
 }

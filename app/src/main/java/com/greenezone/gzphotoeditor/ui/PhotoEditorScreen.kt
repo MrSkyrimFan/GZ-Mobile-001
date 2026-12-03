@@ -648,6 +648,7 @@ fun PhotoEditorScreen(
     var tileWorkspace by remember { mutableStateOf<WorkspaceMode?>(null) }
     var gestureEpoch by remember { mutableStateOf(0L) }
     var stickerSelectionGeneration by remember { mutableStateOf(0L) }
+    var paragraphToolGeneration by remember { mutableStateOf(0L) }
     var gestureViewStart by remember { mutableStateOf<Pair<Int, CreativeToolState>?>(null) }
     var gestureLookStart by remember { mutableStateOf<String?>(null) }
     lateinit var requestWorkspaceChange: (WorkspaceMode) -> Unit
@@ -4301,6 +4302,12 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
+                val captionOwner = photoOwnerId
+                val captionRevision = contentRevision
+                val captionDocument = document
+                val captionSelection = creativeTools.textIndex
+                val captionTool = paragraphToolGeneration
+                val captionGesture = gestureEpoch
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
@@ -4322,6 +4329,9 @@ fun PhotoEditorScreen(
                             cancelDraft()
                             if (selectedTab != it && (selectedTab == EditTab.STICKERS || it == EditTab.STICKERS)) {
                                 stickerSelectionGeneration += 1
+                            }
+                            if (selectedTab != it && (selectedTab == EditTab.TEXT || it == EditTab.TEXT)) {
+                                paragraphToolGeneration += 1
                             }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
@@ -4359,6 +4369,29 @@ fun PhotoEditorScreen(
                         },
                         onNewText = { editWords(true) },
                         onEditText = { editWords(false) },
+                        onParagraphAlignment = align@{ index, alignment ->
+                            if (photoOwnerId != captionOwner || contentRevision != captionRevision ||
+                                document !== captionDocument || creativeTools.textIndex != captionSelection ||
+                                selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
+                                gestureEpoch != captionGesture || !photoToolsExpanded || !chromeVisible ||
+                                original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                                busy || exporting || gestureStart != null || liveGesture || painting ||
+                                pendingDeparture != null || switchRequest != null || optionsExpanded ||
+                                showTextDialog || showSaveProject || showSaveLook || showProjects ||
+                                showTileExit || showRegularExit || showCatalog || showPhotoReset ||
+                                showPhotoDelete || showPhotoHelp || photoCollision != null || photoRetryIntent != null ||
+                                photoExport.dialogVisible || photoExport.recoveryVisible) return@align
+                            val captions = document.creative.text
+                            if (captions.isEmpty() || index != captionSelection.coerceIn(0, captions.lastIndex)) return@align
+                            val caption = captions[index]
+                            val paragraph = caption.paragraph ?: return@align
+                            if (caption.arc != null || paragraph.verticalAlignment == alignment) return@align
+                            val updated = captions.toMutableList()
+                            updated[index] = caption.copy(paragraph = paragraph.copy(verticalAlignment = alignment))
+                            if (commit(document.copy(creative = document.creative.copy(text = updated)))) {
+                                activeLook = "custom"
+                            }
+                        },
                         onAddSticker = ::openStickerBrowser,
                         onHistogram = {},
                         onCommitAndSelect = { next, selected ->
@@ -4393,6 +4426,7 @@ fun PhotoEditorScreen(
                 onOpenTools = { photoToolsExpanded = true },
                 onToggleExpanded = {
                     if (photoToolsExpanded && precisionSource != null) cancelDraft()
+                    if (selectedTab == EditTab.TEXT) paragraphToolGeneration += 1
                     photoToolsExpanded = !photoToolsExpanded
                 },
                 target = if (original == null) "Open a photo to use tools."
@@ -4563,14 +4597,14 @@ fun PhotoEditorScreen(
                     key(token.operationId) {
                         RegularHdrSdrExportDialog(source, captured, onDismiss = {
                             if (hdrSdrExportToken == token) hdrSdrExportToken = null
-                        }) { whitePoint ->
+                        }) { whitePoint, outputSpace ->
                             if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
                                 token.contentRevision == contentRevision && document == captured &&
                                 precisionSource === source && !busy && !exporting && pendingDeparture == null &&
                                 switchRequest == null && gestureStart == null) {
                                 hdrSdrExportToken = null
                                 photoExport.requestHdrSdrPng(
-                                    sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format
+                                    sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format, outputSpace
                                 )
                             }
                         }

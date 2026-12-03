@@ -1199,6 +1199,174 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun sizedTimedBarKeepsItsKeyedGeometryThroughNamedReopenAndEncodedSave() {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val fixture = Files.createTempDirectory(root.toPath(), "gif-sized-bar-").toFile()
+        fun uri(file: File) = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+        val sourceFile = File(fixture, "source.gif")
+        val source = uri(sourceFile)
+        val sentinel = byteArrayOf(11, 29, 47)
+        val destination = File(fixture, "destination.gif").apply { writeBytes(sentinel) }
+        val name = "Sized bar " + UUID.randomUUID().toString().take(12)
+        val journal = PendingExportJournal(context.filesDir)
+        fun tab(label: String) {
+            val action = hasText(label, substring = false) and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(action).performScrollTo().performClick()
+        }
+
+        try {
+            val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+            sourceFile.outputStream().use { out ->
+                val recipe = GifDocument(frames = colors.indices.map { "content://fixture/photo/$it" },
+                    delayMs = 200, size = GifSize.SMALL, forever = false)
+                GifEncoder.write(out, recipe) { index ->
+                    Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+                }
+            }
+            val originalBytes = sourceFile.readBytes()
+            val bar = GifTimedCaption(UUID.randomUUID().toString(), "", 10, 50,
+                GifCaptionPlacement.BOTTOM, GifCaptionAppearanceKeys(listOf(
+                    GifCaptionAppearanceKey(20, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+                )), GifTimedOverlayKind.COLOR_BAR)
+            val initial = VideoGifSource.document(context, source).copy(timedCaptions = GifTimedCaptions(listOf(bar)))
+            val legacyWire = GifStore.encode(initial)
+            assertEquals(16, JSONObject(legacyWire).getInt("version"))
+            assertEquals(legacyWire, GifStore.encode(requireNotNull(GifStore.decode(legacyWire))))
+
+            var latest = initial
+            var publishes = 0
+            show(initial, uri(destination)) { latest = it; publishes++ }
+            waitFrame(1)
+            tab("Caption")
+            val edit = rule.onNodeWithTag("gif-edit-timed-overlay-${bar.id}")
+            edit.performScrollTo().assertIsEnabled().performClick()
+            val width = rule.onNodeWithTag("gif-bar-width")
+            val height = rule.onNodeWithTag("gif-bar-height")
+            val apply = rule.onNodeWithTag("gif-timed-caption-apply")
+            width.performScrollTo().performTextReplacement("100")
+            apply.assertIsNotEnabled()
+            width.performTextReplacement("34")
+            height.performScrollTo().performTextReplacement("24")
+            apply.assertIsEnabled().performClick()
+
+            val resizedBar = bar.copy(colorBarSize = GifColorBarSize(34, 24))
+            val sized = initial.copy(timedCaptions = GifTimedCaptions(listOf(resizedBar)))
+            assertEquals(sized, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(initial, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(sized, rule.runOnIdle { latest })
+
+            val wire = GifStore.encode(sized)
+            assertEquals(21, JSONObject(wire).getInt("version"))
+            assertEquals(sized, GifStore.decode(wire))
+            assertEquals(sized, GifStore.decodeRecovery(GifStore.encodeRecovery(sized)))
+            val stacked = sized.copy(timedCaptions = requireNotNull(sized.timedCaptions).enableStack())
+            assertEquals(stacked, GifStore.decode(GifStore.encode(stacked)))
+            assertNull(GifStore.decode(JSONObject(wire).put("version", 20).toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply {
+                getJSONArray("timedCaptions").getJSONObject(0).getJSONObject("colorBarSize").put("width", 99)
+            }.toString()))
+            assertNull(GifStore.decode(JSONObject(wire).apply {
+                getJSONArray("timedCaptions").getJSONObject(0).put("colorBarSize",
+                    JSONObject().put("width", 75).put("height", 9))
+            }.toString()))
+            assertEquals(legacyWire, GifStore.encode(initial))
+
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, name)?.content == sized &&
+                    rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            val beforeOpen = rule.runOnIdle { publishes }
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Open project…", substring = false).performClick()
+            rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == sized } }
+            waitFrame(1)
+
+            tab("Output colors")
+            rule.onNodeWithText("Preview encoded GIF", substring = false)
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
+            assertArrayEquals(sentinel, destination.readBytes())
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(sized, PendingGifRecipe.decode(request.recipe)?.document)
+            val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+            val timing = GifSourceMetadata.read(staged.inputStream(), "content://fixture/sized-bar")
+            assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(timing))
+            val movie = requireNotNull(Movie.decodeByteArray(staged, 0, staged.size))
+            assertEquals(600, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = android.graphics.Canvas(frame)
+                fun draw(at: Int) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(at)
+                    movie.draw(canvas, 0f, 0f)
+                }
+                fun matches(actual: Int, expected: Int): Boolean = Color.alpha(actual) == 255 &&
+                    kotlin.math.abs(Color.red(actual) - Color.red(expected)) <= 24 &&
+                    kotlin.math.abs(Color.green(actual) - Color.green(expected)) <= 24 &&
+                    kotlin.math.abs(Color.blue(actual) - Color.blue(expected)) <= 24
+                fun pixel(at: Int, x: Float, y: Float, expected: Int) {
+                    draw(at)
+                    val actual = frame.getPixel((frame.width * x).toInt(), (frame.height * y).toInt())
+                    assertTrue("Decoded pixel at ${at}ms ($x, $y): ${actual.toUInt().toString(16)}",
+                        matches(actual, expected))
+                }
+                fun assertSpan(pixels: List<Int>, startPercent: Int, endPercent: Int,
+                               length: Int, label: String) {
+                    val first = (0 until length).first { (2 * it + 1) * 50 >= startPercent * length }
+                    val last = (0 until length).last { (2 * it + 1) * 50 < endPercent * length }
+                    assertTrue("$label missing expected interior", pixels.isNotEmpty())
+                    assertEquals("$label contains holes", (pixels.first()..pixels.last()).toList(), pixels)
+                    assertTrue("$label start expected $first, got ${pixels.first()}",
+                        kotlin.math.abs(pixels.first() - first) <= 1)
+                    assertTrue("$label end expected $last, got ${pixels.last()}",
+                        kotlin.math.abs(pixels.last() - last) <= 1)
+                }
+                fun bounds(at: Int, centerPercent: Int, upper: Int, lower: Int, expected: Int) {
+                    draw(at)
+                    val y = frame.height * centerPercent / 100
+                    val x = frame.width / 2
+                    assertSpan((0 until frame.width).filter { matches(frame.getPixel(it, y), expected) },
+                        33, 67, frame.width, "Horizontal span at ${at}ms")
+                    assertSpan((0 until frame.height).filter { matches(frame.getPixel(x, it), expected) },
+                        upper, lower, frame.height, "Vertical span at ${at}ms")
+                }
+                pixel(50, .40f, .76f, Color.RED)
+                pixel(150, .40f, .76f, Color.WHITE)
+                pixel(150, .20f, .84f, Color.RED)
+                pixel(350, .40f, .24f, GifCaptionTone.CYAN.color)
+                pixel(350, .20f, .16f, Color.GREEN)
+                pixel(350, .40f, .30f, Color.GREEN)
+                pixel(550, .40f, .24f, Color.BLUE)
+                bounds(150, 84, 72, 96, Color.WHITE)
+                bounds(350, 16, 4, 28, GifCaptionTone.CYAN.color)
+            } finally {
+                frame.recycle()
+            }
+            tapDialogAction("Save this GIF")
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
+            assertArrayEquals(staged, destination.readBytes())
+            assertArrayEquals(originalBytes, sourceFile.readBytes())
+        } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
+            GifStore.deleteProject(context, name)
+            fixture.deleteRecursively()
+        }
+    }
+
     @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)

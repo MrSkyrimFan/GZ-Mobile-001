@@ -13,10 +13,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +33,7 @@ import com.greenezone.gzphotoeditor.editor.TextAlignment
 import com.greenezone.gzphotoeditor.editor.TextBackdrop
 import com.greenezone.gzphotoeditor.editor.TextFont
 import com.greenezone.gzphotoeditor.editor.TextOverlay
+import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 import java.util.UUID
 
 data class CreativeToolState(
@@ -71,6 +74,8 @@ private fun PaletteBar(
     }
 }
 
+private class ParagraphAlignmentTarget(val document: EditDocument, val index: Int, val enabled: Boolean)
+
 @Composable
 fun TextDeck(
     document: EditDocument,
@@ -82,6 +87,7 @@ fun TextDeck(
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
     onFinished: () -> Unit,
+    onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit = { next, selected ->
         onCommit(next); onTool(selected)
     }
@@ -90,24 +96,41 @@ fun TextDeck(
     val index = tool.textIndex.coerceIn(0, layers.lastIndex.coerceAtLeast(0))
     val current = layers.getOrNull(index)
     var setting by remember { mutableIntStateOf(0) }
+    var captionGeneration by remember { mutableIntStateOf(0) }
+    val renderedGeneration = captionGeneration
+    val liveCaption by rememberUpdatedState(ParagraphAlignmentTarget(document, index, enabled))
+    var captionMounted by remember { mutableStateOf(true) }
+    DisposableEffect(Unit) { onDispose { captionMounted = false } }
     val controls = listOf("Font", "Color", "Style", "Size", "Width", "Height",
         "Rotation", "Opacity", "Outline", "Shadow", "Spacing", "Outline color", "Path", "Paragraph",
         "Caption background")
     fun change(next: TextOverlay, slide: Boolean = false) {
         if (current == null) return
+        captionGeneration++
         val list = layers.toMutableList()
         list[index] = next
         val document2 = document.copy(creative = document.creative.copy(text = list))
         if (slide) onSlide(document2) else onCommit(document2)
     }
 
+    fun commitAndSelect(next: EditDocument, selected: CreativeToolState) {
+        captionGeneration++
+        onCommitAndSelect(next, selected)
+    }
+
     LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-text-layers"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        item { DockChip("+ Add text", false, enabled && layers.size < CreativeRaster.MAX_TEXT, onNew) }
-        itemsIndexed(layers, key = { index, _ -> index }) { i, item ->
+        item {
+            DockChip("+ Add text", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
+                captionGeneration++
+                onNew()
+            }
+        }
+        itemsIndexed(layers, key = { index, _ -> index }) { i, _ ->
             DockChip("Text " + (i + 1), index == i, enabled) {
+                captionGeneration++
                 onTool(tool.copy(textIndex = i))
             }
         }
@@ -115,22 +138,30 @@ fun TextDeck(
             if (layers.size > 1) {
                 item(key = "caption-order") {
                     RegularCaptionOrderMenu(document, index, enabled) { next, selected ->
-                        onCommitAndSelect(next, tool.copy(textIndex = selected))
+                        commitAndSelect(next, tool.copy(textIndex = selected))
                     }
                 }
             }
-            item { DockChip("Edit words", false, enabled, onEdit) }
+            item {
+                DockChip("Edit words", false, enabled) {
+                    captionGeneration++
+                    onEdit()
+                }
+            }
             item(key = "caption-placement") {
-                RegularCaptionPlacementAction(document, index, enabled, onCommit)
+                RegularCaptionPlacementAction(document, index, enabled) { next ->
+                    captionGeneration++
+                    onCommit(next)
+                }
             }
             item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
-                onCommitAndSelect(document.copy(creative = document.creative.copy(
+                commitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers + current.copy(x = (current.x + .06f).coerceAtMost(1f),
                         y = (current.y + .06f).coerceAtMost(1f))
                 )), tool.copy(textIndex = layers.size))
             } }
             item { DockChip("Delete", false, enabled) {
-                onCommitAndSelect(document.copy(creative = document.creative.copy(
+                commitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers.filterIndexed { i, _ -> i != index }
                 )), tool.copy(textIndex = index.coerceAtMost(layers.lastIndex - 1).coerceAtLeast(0)))
             } }
@@ -147,7 +178,10 @@ fun TextDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         itemsIndexed(controls) { i, title ->
-            DockChip(title, setting == i, enabled) { setting = i }
+            DockChip(title, setting == i, enabled) {
+                if (setting != i) captionGeneration++
+                setting = i
+            }
         }
     }
     when (controls[setting]) {
@@ -171,7 +205,16 @@ fun TextDeck(
         "Paragraph" -> RegularParagraphControls(current, enabled,
             onCommit = { change(current.copy(paragraph = it)) },
             onSlide = { change(current.copy(paragraph = it), slide = true) },
-            onFinished = onFinished)
+            onFinished = onFinished,
+            onVerticalAlignment = if (onParagraphAlignment == null) null else select@{ alignment ->
+                val active = liveCaption
+                if (!captionMounted || !enabled || !active.enabled || active.document !== document ||
+                    active.index != index || captionGeneration != renderedGeneration || controls[setting] != "Paragraph") {
+                    return@select
+                }
+                captionGeneration++
+                onParagraphAlignment(index, alignment)
+            })
         "Caption background" -> TextBackdropControls(
             backdrop = current.backdrop, enabled = enabled,
             onCommit = { change(current.copy(backdrop = it)) },

@@ -39,6 +39,7 @@ object EditDocumentCodec {
     private const val PRECISION_COMPONENT_CURVE_KEY = "precision.componentCurves"
     private const val PRECISION_COLOR_MIXER_VERSION = "22"
     private const val PRECISION_COLOR_MIXER_KEY = "precision.colorMixer"
+    private const val TEXT_VERTICAL_ALIGNMENT_VERSION = "23"
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
@@ -110,6 +111,10 @@ object EditDocumentCodec {
         val hasBundledFont = styledText.any { it.font == TextFont.NOTO_NASKH_ARABIC_2_021 }
         val hasParagraph = styledText.any { it.paragraph != null }
         val hasJustifiedText = styledText.any { it.paragraph?.justified == true }
+        val hasVerticalAlignment = styledText.any {
+            val alignment = it.paragraph?.verticalAlignment
+            alignment != null && alignment != TextVerticalAlignment.CENTER
+        }
         val photoFrame = document.creative.frame
         val lensCalibration = document.precisionLens.calibrationProfile
         val straightened = document.precisionPerspective.straighten != 0f
@@ -132,6 +137,7 @@ object EditDocumentCodec {
                             it.font == TextFont.NOTO_NASKH_ARABIC_2_021
                     }) { "Invalid creative layer recipe." }
                 when {
+                    hasVerticalAlignment -> TEXT_VERTICAL_ALIGNMENT_VERSION
                     hasBackdrop -> TEXT_BACKDROP_VERSION
                     hasBundledFont -> BUNDLED_TEXT_FONT_VERSION
                     hasJustifiedText -> JUSTIFIED_TEXT_VERSION
@@ -501,11 +507,12 @@ object EditDocumentCodec {
         val justificationVersion = version == JUSTIFIED_TEXT_VERSION
         val bundledFontVersion = version == BUNDLED_TEXT_FONT_VERSION
         val backdropVersion = version == TEXT_BACKDROP_VERSION
+        val verticalAlignmentVersion = version == TEXT_VERTICAL_ALIGNMENT_VERSION
         val backdropKeys = fields.keys.filter {
             it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_BACKDROP_SUFFIX)
         }.toSet()
-        if (backdropVersion != backdropKeys.isNotEmpty()) return null
-        val exactFonts = bundledFontVersion || backdropVersion
+        if (!verticalAlignmentVersion && backdropVersion != backdropKeys.isNotEmpty()) return null
+        val exactFonts = bundledFontVersion || backdropVersion || verticalAlignmentVersion
         val fontKeys = fields.keys.filter {
             it.startsWith(TEXT_PREFIX) && it.endsWith(TEXT_FONT_SUFFIX)
         }.toSet()
@@ -517,7 +524,7 @@ object EditDocumentCodec {
         if (exactFonts &&
             countKeys(fontKeys) != fontKeys.size) return null
         val extendedCreative = frameVersion || paragraphVersion || justificationVersion || exactFonts
-        if (((paragraphVersion || justificationVersion) && paragraphKeys.isEmpty()) ||
+        if (((paragraphVersion || justificationVersion || verticalAlignmentVersion) && paragraphKeys.isEmpty()) ||
             (!extendedCreative && paragraphKeys.isNotEmpty())) return null
         if ((version == TEXT_ARC_VERSION && arcKeys.isEmpty()) ||
             (version != TEXT_ARC_VERSION && version != STICKER_VERSION && !extendedCreative && arcKeys.isNotEmpty())) {
@@ -627,7 +634,7 @@ object EditDocumentCodec {
         val manualLens = when (version) {
             LEGACY_VERSION, ANCHORED_PRIVACY_VERSION, TEXT_ARC_VERSION, STICKER_VERSION,
             TEXT_PARAGRAPH_VERSION, FRAME_VERSION, JUSTIFIED_TEXT_VERSION, BUNDLED_TEXT_FONT_VERSION,
-            TEXT_BACKDROP_VERSION -> {
+            TEXT_BACKDROP_VERSION, TEXT_VERTICAL_ALIGNMENT_VERSION -> {
                 if (fields.containsKey(PRECISION_LENS_KEY)) return null
                 RegularLensEdits()
             }
@@ -759,6 +766,7 @@ object EditDocumentCodec {
         var loadedArcs = 0
         var loadedParagraphs = 0
         var loadedJustifiedText = false
+        var loadedVerticalAlignment = false
         var loadedBundledFonts = 0
         var loadedBackdrops = 0
         val textCount = count("creative.text.count", CreativeRaster.MAX_TEXT)
@@ -772,7 +780,8 @@ object EditDocumentCodec {
             } catch (_: IllegalArgumentException) { "" }
             val arc = fields[pre + "arc"]?.let { TextArc.read(it) ?: return null }
             val paragraph = fields[pre + "paragraph"]?.let {
-                TextParagraph.read(it, allowJustification = justificationVersion || exactFonts) ?: return null
+                TextParagraph.read(it, allowJustification = justificationVersion || exactFonts,
+                    allowVerticalAlignment = verticalAlignmentVersion) ?: return null
             }
             val backdrop = fields[pre + "backdrop"]?.let { TextBackdrop.read(it) ?: return null }
             val font = TextFont.entries.firstOrNull { it.name == fields[pre + "font"] }
@@ -787,6 +796,7 @@ object EditDocumentCodec {
             if (arc != null) loadedArcs++
             if (paragraph != null) loadedParagraphs++
             if (paragraph?.justified == true) loadedJustifiedText = true
+            if (paragraph != null && paragraph.verticalAlignment != TextVerticalAlignment.CENTER) loadedVerticalAlignment = true
             texts.add(TextOverlay(
                 content = title,
                 font = font ?: TextFont.SANS,
@@ -812,7 +822,8 @@ object EditDocumentCodec {
         }
         if (loadedArcs != arcKeys.size || loadedParagraphs != paragraphKeys.size ||
             loadedBundledFonts != bundledFontCount || loadedBackdrops != backdropKeys.size ||
-            (!exactFonts && justificationVersion != loadedJustifiedText)) return null
+            (!exactFonts && justificationVersion != loadedJustifiedText) ||
+            verticalAlignmentVersion != loadedVerticalAlignment) return null
         val shapes = ArrayList<ShapeOverlay>()
         for (i in 0 until count("creative.shape.count", CreativeRaster.MAX_SHAPES)) {
             val pre = "creative.shape." + i + "."
@@ -875,8 +886,9 @@ object EditDocumentCodec {
                 whiteBalance.isNeutral && tone.isNeutral && curve.isNeutral && saturation.isNeutral &&
                 componentCurves.isNeutral && mixer.isNeutral) || it.supportsPrecisionRecipe()
         }?.takeIf {
-            if (version != PRECISION_PROFILE_VERSION && !perspectiveVersion && !whiteBalanceVersion &&
-                !toneVersion && !curveVersion && !saturationVersion && !componentCurvesVersion && !colorMixerVersion) true else {
+            if (!verticalAlignmentVersion && version != PRECISION_PROFILE_VERSION && !perspectiveVersion &&
+                !whiteBalanceVersion && !toneVersion && !curveVersion && !saturationVersion &&
+                !componentCurvesVersion && !colorMixerVersion) true else {
                 val canonical = encode(it)
                 canonical.length == content.length - recipeStart && content.startsWith(canonical, recipeStart)
             }

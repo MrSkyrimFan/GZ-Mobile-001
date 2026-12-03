@@ -18,6 +18,7 @@ object GifStore {
     private const val TIMED_STACKING_VERSION = 18
     private const val TIMED_TEXT_LAYER_VERSION = 19
     private const val TIMED_OVERLAY_ORDER_VERSION = 20
+    private const val TIMED_COLOR_BAR_SIZE_VERSION = 21
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -41,6 +42,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.timedCaptions?.items?.any { it.colorBarSize != null } == true -> TIMED_COLOR_BAR_SIZE_VERSION
                 doc.timedCaptions?.stackOrder != null -> TIMED_OVERLAY_ORDER_VERSION
                 doc.timedCaptions?.items?.any { it.frontTextLayer } == true -> TIMED_TEXT_LAYER_VERSION
                 doc.timedCaptions?.items?.any { it.aboveCaption } == true -> TIMED_STACKING_VERSION
@@ -101,6 +103,10 @@ object GifStore {
                                 if (caption.kind == GifTimedOverlayKind.COLOR_BAR) put("kind", caption.kind.name)
                                 if (caption.aboveCaption) put("aboveCaption", true)
                                 if (caption.frontTextLayer) put("frontTextLayer", true)
+                                caption.colorBarSize?.let { size ->
+                                    put("colorBarSize", JSONObject().put("width", size.widthPercent)
+                                        .put("height", size.heightPercent))
+                                }
                                 caption.appearanceKeys?.let { keys ->
                                     put("appearanceKeys", JSONArray().also { values ->
                                         keys.items.forEach { key ->
@@ -152,8 +158,10 @@ object GifStore {
         return try {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
-            if (version !in 1..TIMED_OVERLAY_ORDER_VERSION || (version < 6 && obj.has("photoTrack")) ||
-                ((version == TIMED_OVERLAY_ORDER_VERSION) != obj.has("timedOverlayOrder")) ||
+            val hasOverlayOrder = obj.has("timedOverlayOrder")
+            if (version !in 1..TIMED_COLOR_BAR_SIZE_VERSION || (version < 6 && obj.has("photoTrack")) ||
+                (version == TIMED_OVERLAY_ORDER_VERSION && !hasOverlayOrder) ||
+                (version < TIMED_OVERLAY_ORDER_VERSION && hasOverlayOrder) ||
                 (version < 7 && obj.has("timedCaptions")) ||
                 (version < 9 && obj.has("encodingPalette"))) return null
             val array = obj.optJSONArray("frames") ?: return null
@@ -244,7 +252,7 @@ object GifStore {
                         frame.get("holdMs") as Int, source)
                 })
             }
-            val stackOrder = if (version == TIMED_OVERLAY_ORDER_VERSION) {
+            val stackOrder = if (hasOverlayOrder) {
                 val order = obj.getJSONArray("timedOverlayOrder")
                 require(order.length() in 1..GifTimedCaptions.LIMIT)
                 List(order.length()) { order.get(it) as String }
@@ -269,11 +277,17 @@ object GifStore {
                     val frontTextLayer = entry.has("frontTextLayer")
                     if (frontTextLayer) require(version >= TIMED_TEXT_LAYER_VERSION &&
                         kind == GifTimedOverlayKind.TEXT && entry.get("frontTextLayer") == true)
+                    val size = if (entry.has("colorBarSize")) {
+                        require(version == TIMED_COLOR_BAR_SIZE_VERSION && kind == GifTimedOverlayKind.COLOR_BAR)
+                        val value = entry.getJSONObject("colorBarSize")
+                        require(value.length() == 2)
+                        GifColorBarSize(value.get("width") as Int, value.get("height") as Int)
+                    } else null
                     val baseFields = when {
                         aboveCaption -> 7
                         frontTextLayer || kind == GifTimedOverlayKind.COLOR_BAR -> 6
                         else -> 5
-                    }
+                    } + if (size == null) 0 else 1
                     val keys = if (entry.has("appearanceKeys")) {
                         require(version >= 13 && entry.length() == baseFields + 1)
                         val values = entry.getJSONArray("appearanceKeys")
@@ -292,7 +306,7 @@ object GifStore {
                     GifTimedCaption(entry.get("id") as String, entry.get("text") as String,
                         tick(entry.get("start")), tick(entry.get("end")),
                         GifCaptionPlacement.valueOf(entry.get("placement") as String), keys, kind,
-                        aboveCaption, frontTextLayer)
+                        aboveCaption, frontTextLayer, size)
                 }, stackOrder)
             } else null
             if (stackOrder != null && captions == null) return null

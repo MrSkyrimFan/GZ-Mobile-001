@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -27,12 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKey
 import com.greenezone.gzphotoeditor.editor.GifCaptionAppearanceKeys
 import com.greenezone.gzphotoeditor.editor.GifCaptionPlacement
 import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
 import com.greenezone.gzphotoeditor.editor.GifCaptionTone
+import com.greenezone.gzphotoeditor.editor.GifColorBarSize
 import com.greenezone.gzphotoeditor.editor.GifTimedCaption
 import com.greenezone.gzphotoeditor.editor.GifTimedCaptions
 import com.greenezone.gzphotoeditor.editor.GifTimedOverlayKind
@@ -55,6 +58,8 @@ private data class GifCaptionDraft(
     val keys: List<GifCaptionKeyDraft> = emptyList(),
     val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
     val inFront: Boolean = false,
+    val widthPercent: String = GifColorBarSize.DEFAULT_WIDTH.toString(),
+    val heightPercent: String = GifColorBarSize.DEFAULT_HEIGHT.toString(),
     val instance: Any = Any()
 )
 
@@ -156,7 +161,9 @@ internal fun GifTimedCaptionDeck(
                     item.appearanceKeys?.items.orEmpty().map { appearance ->
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
                             appearance.placement, appearance.tone)
-                    }, item.kind, item.aboveCaption || item.frontTextLayer)
+                    }, item.kind, item.aboveCaption || item.frontTextLayer,
+                    widthPercent = (item.colorBarSize?.widthPercent ?: GifColorBarSize.DEFAULT_WIDTH).toString(),
+                    heightPercent = (item.colorBarSize?.heightPercent ?: GifColorBarSize.DEFAULT_HEIGHT).toString())
             }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
         }
         if (stackOrder != null && item.id == selectedId) {
@@ -205,11 +212,20 @@ internal fun GifTimedCaptionDeck(
             GifCaptionAppearanceKey(parseSeconds(it.time), it.placement, it.tone)
         }?.sortedBy { it.offset }?.let(::GifCaptionAppearanceKeys)
     }
+    val size = runCatching {
+        if (!isBar) null else {
+            val width = requireNotNull(current.widthPercent.toIntOrNull())
+            val height = requireNotNull(current.heightPercent.toIntOrNull())
+            if (width == GifColorBarSize.DEFAULT_WIDTH && height == GifColorBarSize.DEFAULT_HEIGHT) null
+            else GifColorBarSize(width, height)
+        }
+    }
     val cue = runCatching {
         GifTimedCaption(current.id, current.text.trim(), requireNotNull(start), requireNotNull(end),
             current.placement, keys.getOrThrow(), current.kind,
             aboveCaption = stackOrder == null && isBar && current.inFront,
-            frontTextLayer = stackOrder == null && !isBar && current.inFront)
+            frontTextLayer = stackOrder == null && !isBar && current.inFront,
+            colorBarSize = size.getOrThrow())
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val keyOffsets = keys.getOrNull()?.items.orEmpty().map { it.offset }
@@ -280,6 +296,22 @@ internal fun GifTimedCaptionDeck(
                 }
                 GifCaptionPlacementPicker(current.placement, enabled) { placement ->
                     updateDraft { it.copy(placement = placement) }
+                }
+                if (isBar) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(current.widthPercent, { value ->
+                            updateDraft { it.copy(widthPercent = value) }
+                        }, modifier = Modifier.weight(1f).testTag("gif-bar-width"),
+                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text("Width (%)") })
+                        OutlinedTextField(current.heightPercent, { value ->
+                            updateDraft { it.copy(heightPercent = value) }
+                        }, modifier = Modifier.weight(1f).testTag("gif-bar-height"),
+                            singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            label = { Text("Height (%)") })
+                    }
+                    if (size.isFailure) Text("Use a width of 5–95% and a height of 4–30%.",
+                        color = MaterialTheme.colorScheme.error)
                 }
                 val showBarOrder = isBar && removing && (overlapsCaption || current.inFront)
                 val showTextOrder = !isBar && (overlappingText.isNotEmpty() || current.inFront)
