@@ -83,17 +83,50 @@ internal object ProImageSize {
             return if (exportSamplePixels(layer, next) < exportSamplePixels(layer, previous)) alpha else 0
         }
         val tree = document.layerTree ?: return document.layers.any { reducedAlpha(it) > 0 }
-        val layers = document.layers.associateBy { it.layerId }
-        // A reducing photo must retain at least one alpha level through each isolated ancestor.
-        fun contribution(node: ProLayerNode): Int = when (node) {
-            is ProLayerNode.Layer -> reducedAlpha(layers.getValue(node.id))
+        val layerIndex = tree.paintOrder.withIndex().associate { (index, id) -> id to index }
+        val alphas = document.layers.map(::reducedAlpha)
+        fun individual(node: ProLayerNode): Int = when (node) {
+            is ProLayerNode.Layer -> alphas[layerIndex.getValue(node.id)]
             is ProLayerNode.Group -> {
-                val child = node.children.maxOfOrNull { contribution(it) } ?: 0
-                (child * opacityByte(node.opacity) + 127) / 255
+                val child = node.children.maxOfOrNull { individual(it) } ?: 0
+                scaleAlpha(child, opacityByte(node.opacity))
             }
         }
-        return tree.roots.any { contribution(it) > 0 }
+        if (tree.roots.any { individual(it) > 0 }) return true
+
+        val reducing = alphas.indices.filter { alphas[it] > 0 }
+        if (reducing.size < 2) return false
+        fun composite(nodes: List<ProLayerNode>, covered: Int, backdrop: Int = 0): Int {
+            var alpha = backdrop
+            for (node in nodes) {
+                when (node) {
+                    is ProLayerNode.Layer -> {
+                        val index = layerIndex.getValue(node.id)
+                        if ((covered and (1 shl index)) != 0) alpha = over(alphas[index], alpha)
+                    }
+                    is ProLayerNode.Group -> {
+                        alpha = if (node.compositing == ProGroupCompositing.PASS_THROUGH) {
+                            composite(node.children, covered, alpha)
+                        } else {
+                            val output = scaleAlpha(composite(node.children, covered), opacityByte(node.opacity))
+                            over(output, alpha)
+                        }
+                    }
+                }
+            }
+            return alpha
+        }
+        val all = reducing.fold(0) { bits, index -> bits or (1 shl index) }
+        if (composite(tree.roots, all) == 0) return false
+        val checked = mutableSetOf<Int>()
+        return ProImageSizeOverlap.anyRegion(document, reducing) { covered ->
+            Integer.bitCount(covered) > 1 && checked.add(covered) && composite(tree.roots, covered) > 0
+        }
     }
+
+    private fun scaleAlpha(alpha: Int, opacity: Int): Int = (alpha * opacity + 127) / 255
+
+    private fun over(source: Int, backdrop: Int): Int = source + scaleAlpha(backdrop, 255 - source)
 
     private fun exportSamplePixels(layer: ProLayer, canvas: ProPixelSize): Long {
         val source = requireNotNull(layer.sourceSize)

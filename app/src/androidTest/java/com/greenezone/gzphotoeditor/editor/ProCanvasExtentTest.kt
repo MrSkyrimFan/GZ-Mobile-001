@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.*
 import org.junit.Test
@@ -65,6 +67,7 @@ class ProCanvasExtentTest {
             assertEquals(originalSize, unsupported.canvasSize)
         }
         checkImageSizeContributors()
+        checkJointImageSizeContributors()
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
@@ -135,6 +138,55 @@ class ProCanvasExtentTest {
         val costly = base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
         assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
             ProImageSize.downsample(costly, ProPixelSize(2048, 2048), largeSize.pixelCount))
+    }
+
+    private fun checkJointImageSizeContributors() {
+        val size = ProPixelSize(512, 512)
+        val next = ProPixelSize(256, 256)
+        val photos = (1..3).map { index ->
+            ProImageGeometry.recordImport(ProLayer("content://fixture/joint-$index", scale = .5f,
+                opacity = 60f / 255).withNewLayerId(), ProPixelSize(1024, 64))
+        }
+        fun grouped(layers: List<ProLayer>, groupAlpha: Int = 2): ProDocument {
+            val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000084", "Faint photos",
+                layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = groupAlpha / 255f)
+            val base = ProDocument(layers = layers, canvasSize = size, background = ProBackground.TRANSPARENT,
+                layerTree = ProLayerTree(listOf(group)))
+            return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        }
+        fun checkEligibility(document: ProDocument, eligible: Boolean) {
+            assertEquals(eligible, ProImageSize.canDownsample(document, budget))
+            val change = ProImageSize.downsample(document, next, budget)
+            if (eligible) assertEquals(ProCanvasExtentChange.Changed(document.copy(canvasSize = next)), change)
+            else assertEquals(ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo."), change)
+        }
+        fun outputAlphas(document: ProDocument): List<Int> {
+            val bitmap = ProRaster.renderWithLoader(document, next.width, next.height, preview = false) { _, _, _ ->
+                Bitmap.createBitmap(16, 1, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+            }
+            return try { listOf(96, 128, 160).map { y -> Color.alpha(bitmap.getPixel(128, y)) } }
+            finally { bitmap.recycle() }
+        }
+
+        // 60 over 60 over 60 is 141. The isolated group at byte 2 retains one alpha level.
+        val overlap = grouped(photos)
+        val separated = photos.zip(listOf(.375f, .5f, .625f)) { layer, y -> layer.copy(y = y) }
+        val disjoint = grouped(separated)
+        checkEligibility(overlap, true)
+        checkEligibility(disjoint, false)
+        assertEquals(listOf(0, 1, 0), outputAlphas(overlap))
+        assertEquals(listOf(0, 0, 0), outputAlphas(disjoint))
+
+        // The rotated strips have overlapping bounding boxes while their painted rectangles stay separate.
+        checkEligibility(grouped(separated.map { it.copy(rotationDegrees = 45f) }), false)
+        checkEligibility(grouped(photos.map { it.copy(rotationDegrees = 45f) }), true)
+        val touching = photos.zip(listOf(.46875f, .5f, .53125f)) { layer, y -> layer.copy(y = y) }
+        checkEligibility(grouped(touching), false)
+
+        // Rounded source-over at 53 yields 95 then 128. Truncation yields 127 and loses the group.
+        val marginal = photos.map { it.copy(opacity = 53f / 255) }
+        checkEligibility(grouped(marginal, groupAlpha = 1), true)
+        checkEligibility(grouped(marginal.dropLast(1), groupAlpha = 1), false)
     }
 
     private fun composition(): ProDocument {
