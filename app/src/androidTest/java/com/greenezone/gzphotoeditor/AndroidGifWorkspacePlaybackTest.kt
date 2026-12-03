@@ -574,7 +574,7 @@ class AndroidGifWorkspacePlaybackTest {
             val exactLabel = node.text?.toString() == label ||
                 node.contentDescription?.toString() == label
             if (visible && exactLabel && (!action ||
-                    (clickableBounds != null && bounds.intersect(clickableBounds)))
+                    (node.isEnabled && clickableBounds != null && bounds.intersect(clickableBounds)))
             ) return bounds
 
             for (index in 0 until node.childCount) {
@@ -595,11 +595,36 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
-    private fun tapDialogAction(label: String) {
+    @Suppress("DEPRECATION")
+    private fun dialogActionFailure(label: String): String {
+        val root = checkNotNull(instrument.uiAutomation).rootInActiveWindow
+        val window = try {
+            root?.let { "${it.packageName}/${it.className} id=${it.windowId}" } ?: "no active root"
+        } finally { root?.recycle() }
+        return "No visible, enabled dialog action: $label. Active window=$window, " +
+            "animation bounds=${visibleDialogBounds("Encoded GIF animation")}, " +
+            "label bounds=${visibleDialogBounds(label)}, action bounds=${visibleDialogBounds(label, action = true)}"
+    }
+
+    private fun tapDialogAction(label: String, previewDeadline: Long? = null) {
         val automation = checkNotNull(instrument.uiAutomation)
-        val bounds = requireNotNull(visibleDialogBounds(label, action = true)) {
-            "No visible, enabled dialog action: $label"
+        var target = visibleDialogBounds(label, action = true)
+        if (target == null && previewDeadline != null) {
+            val remaining = previewDeadline - SystemClock.uptimeMillis()
+            if (remaining > 0) {
+                try {
+                    rule.waitUntil(remaining) {
+                        target = visibleDialogBounds(label, action = true)
+                        target != null
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    throw AssertionError(dialogActionFailure(label), timeout)
+                }
+            }
         }
+        val bounds = requireNotNull(target?.takeIf {
+            previewDeadline == null || SystemClock.uptimeMillis() <= previewDeadline
+        }) { dialogActionFailure(label) }
         val downTime = SystemClock.uptimeMillis()
         for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
             val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
@@ -974,15 +999,17 @@ class AndroidGifWorkspacePlaybackTest {
             node.fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action
         )
 
-        fun stage(expected: GifDocument): ByteArray {
+        fun stage(expected: GifDocument): Pair<ByteArray, Long> {
             tab("Output colors")
             rule.onNodeWithText("Preview encoded GIF", substring = false)
                 .performScrollTo().assertIsEnabled().performClick()
+            // The animation and the action must both appear within this one preview budget.
+            val previewDeadline = SystemClock.uptimeMillis() + 25_000
             rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
             assertArrayEquals(sentinel, bytes(destination))
             val request = requireNotNull(journal.read(ExportWorkspace.GIF))
             assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
-            return File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+            return File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes() to previewDeadline
         }
 
         fun verifyDecoded(bytes: ByteArray, goldInFront: Boolean) {
@@ -1127,9 +1154,9 @@ class AndroidGifWorkspacePlaybackTest {
                 leaveDeckMove()
                 assertEquals(authored, latest)
             }
-            val beforeMove = stage(authored)
+            val (beforeMove, closeDeadline) = stage(authored)
             verifyDecoded(beforeMove, goldInFront = false)
-            tapDialogAction("Close preview")
+            tapDialogAction("Close preview", closeDeadline)
             rule.waitUntil(15_000) { journal.read(ExportWorkspace.GIF) == null }
             tab("Caption")
             firstBarRow.performScrollTo().assertIsEnabled().performClick()
@@ -1183,9 +1210,9 @@ class AndroidGifWorkspacePlaybackTest {
             tab("Caption")
             rule.onNodeWithTag("gif-select-overlay-${firstBar.id}").performScrollTo().assertIsDisplayed()
 
-            val staged = stage(reordered)
+            val (staged, saveDeadline) = stage(reordered)
             verifyDecoded(staged, goldInFront = true)
-            tapDialogAction("Save this GIF")
+            tapDialogAction("Save this GIF", saveDeadline)
             rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
             assertArrayEquals(staged, bytes(destination))
             assertArrayEquals(sourceBytes, bytes(source))
