@@ -695,7 +695,8 @@ internal fun VideoGifScreenContent(
             return
         }
         val edited = captured.copy(video = updated)
-        if (captured.timedCaptions != null && (action == GifSourceFrameAction.REMOVE || !original.isGif)) {
+        if (captured.timedCaptions != null &&
+            (action == GifSourceFrameAction.REMOVE || !original.isGif || original.reverse)) {
             val before = requireNotNull(captured.captionSchedule())
             val after = requireNotNull(edited.captionSchedule())
             val keepsAppearances = when (action) {

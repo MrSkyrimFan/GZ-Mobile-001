@@ -165,6 +165,27 @@ class AndroidGifWorkspacePlaybackTest {
 
             val reversed = rule.runOnIdle { latest }
             assertEquals(listOf(700L, 350L, 0L), requireNotNull(reversed.video).schedule.times)
+            rule.onNode(hasText("Caption", substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("Green frame only")
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.35")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.70")
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+            val captioned = rule.runOnIdle { latest }
+            val cue = requireNotNull(captioned.timedCaptions).items.single()
+            assertEquals(listOf(35L, 70L), listOf(cue.start, cue.end))
+            rule.onNode(hasText("Timeline", substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+            editFrame(0, "Duplicate frame")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Duplicating this frame would change a timed overlay's frame appearance.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertSame(captioned, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(reversed, rule.runOnIdle { latest })
+
             editFrame(0, "Duplicate frame")
             val fourTimes = listOf(700L, 700L, 350L, 0L)
             rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == fourTimes } }
