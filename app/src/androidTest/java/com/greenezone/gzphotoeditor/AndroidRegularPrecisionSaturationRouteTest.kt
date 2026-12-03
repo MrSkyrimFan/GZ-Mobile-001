@@ -214,7 +214,7 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 editor.waitText("Develop look saved.")
                 tap("Close")
                 assertEquals(donor, editor.awaitRegular { it.ownerId == donor.ownerId && it.document == donor.document })
-                editor.saveProject(donorProject)
+                editor.saveProject(donorProject, scrollToCommand = true)
                 val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, donorProject))
                 assertEquals(donor.document, named.content.document)
                 savedDonor = editor.awaitRegular { it.ownerId == donor.ownerId && it.savedRef == named.project &&
