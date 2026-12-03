@@ -402,6 +402,46 @@ internal object PrecisionPng16 {
         return info
     }
 
+    private val srgb8ToLinear = FloatArray(256) { code ->
+        val encoded = code / 255.0
+        (if (encoded <= .04045) encoded / 12.92 else ((encoded + .055) / 1.055).pow(2.4)).toFloat()
+    }
+
+    /** Streams an sRGB delivery at its final size with straight alpha coverage. */
+    internal fun writeSharpenedSdr8(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        cancelCheck: () -> Unit, readSrgbArgbRow: (Int, IntArray) -> Unit
+    ) {
+        require(width in 1..ImagePipeline.EXPORT_MAX_EDGE)
+        val source = IntArray(width)
+        val channels = if (hasAlpha) 4 else 3
+        val sharpen = RegularDeliverySharpening.forSdrDelivery(width, height, hasAlpha) { y, linear ->
+            readSrgbArgbRow(y, source)
+            for (x in 0 until width) {
+                val pixel = source[x]
+                val index = x * channels
+                linear[index] = srgb8ToLinear[(pixel ushr 16) and 255]
+                linear[index + 1] = srgb8ToLinear[(pixel ushr 8) and 255]
+                linear[index + 2] = srgb8ToLinear[pixel and 255]
+                if (hasAlpha) linear[index + 3] = (pixel ushr 24) / 255f
+            }
+        }
+        val linear = FloatArray(width * channels)
+        val info = Info(width, height, hasAlpha, renderingIntent = 0)
+        encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
+            sharpen.writeRow(y, linear, cancelCheck)
+            for (x in 0 until width) {
+                if (x and 511 == 0) cancelCheck()
+                val index = x * channels
+                for (channel in 0..2) {
+                    val clipped = linear[index + channel].toDouble().coerceIn(0.0, 1.0)
+                    row[index + channel + 1] = (encodeSdr(clipped) * 255).roundToInt().toByte()
+                }
+                if (hasAlpha) row[index + 4] = (linear[index + 3] * 255).roundToInt().toByte()
+            }
+        }
+    }
+
     /** Converts a finished 8-bit SDR sRGB raster to an ICC-tagged 8-bit Display P3 delivery. */
     internal fun writeDisplayP3Sdr8(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
@@ -411,18 +451,14 @@ internal object PrecisionPng16 {
             width.toLong() * height <= ExportPixelSize.MAX_PIXELS)
         val source = IntArray(width)
         val linear = FloatArray(width * 3)
-        val transfer = FloatArray(256) { code ->
-            val encoded = code / 255.0
-            (if (encoded <= .04045) encoded / 12.92 else ((encoded + .055) / 1.055).pow(2.4)).toFloat()
-        }
         val info = Info(width, height, hasAlpha, renderingIntent = 0, colorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3)
         encode(info, destination, cancelCheck, bitDepth = 8) { y, row ->
             readSrgbArgbRow(y, source)
             for (x in 0 until width) {
                 val pixel = source[x]
-                linear[x * 3] = transfer[(pixel ushr 16) and 255]
-                linear[x * 3 + 1] = transfer[(pixel ushr 8) and 255]
-                linear[x * 3 + 2] = transfer[pixel and 255]
+                linear[x * 3] = srgb8ToLinear[(pixel ushr 16) and 255]
+                linear[x * 3 + 1] = srgb8ToLinear[(pixel ushr 8) and 255]
+                linear[x * 3 + 2] = srgb8ToLinear[pixel and 255]
             }
             convertLinearWorkingRgbRow(linear, 3, PrecisionTiff16.ColorSpace.SRGB, info.colorSpace, cancelCheck)
             var offset = 1

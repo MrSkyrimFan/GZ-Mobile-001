@@ -1,16 +1,32 @@
 package com.greenezone.gzphotoeditor.editor
 
 /** Output-size detail enhancement on straight scene-linear samples in the target RGB primaries. */
-internal class RegularDeliverySharpening(
+internal class RegularDeliverySharpening private constructor(
     private val width: Int,
     private val height: Int,
     private val hasAlpha: Boolean,
     space: PrecisionTiff16.ColorSpace,
+    maxEdge: Int,
+    maxPixels: Long,
     private val read: (Int, FloatArray) -> Unit
 ) {
+    constructor(
+        width: Int, height: Int, hasAlpha: Boolean, space: PrecisionTiff16.ColorSpace,
+        read: (Int, FloatArray) -> Unit
+    ) : this(width, height, hasAlpha, space, PrecisionTiff16.MAX_EDGE, PrecisionTiff16.MAX_PIXELS.toLong(), read)
+
+    companion object {
+        fun forSdrDelivery(width: Int, height: Int, hasAlpha: Boolean, read: (Int, FloatArray) -> Unit) =
+            RegularDeliverySharpening(
+                width, height, hasAlpha, PrecisionTiff16.ColorSpace.SRGB, ImagePipeline.EXPORT_MAX_EDGE,
+                // The ordinary decoder can round each fitted dimension to the nearest pixel.
+                ImagePipeline.MAX_EXPORT_PIXELS + ImagePipeline.EXPORT_MAX_EDGE, read
+            )
+    }
+
     init {
-        require(width in 1..PrecisionTiff16.MAX_EDGE && height in 1..PrecisionTiff16.MAX_EDGE)
-        require(width.toLong() * height <= PrecisionTiff16.MAX_PIXELS)
+        require(width in 1..maxEdge && height in 1..maxEdge)
+        require(width.toLong() * height <= maxPixels)
     }
 
     private val channels = if (hasAlpha) 4 else 3
@@ -55,7 +71,7 @@ internal class RegularDeliverySharpening(
             }
             val delta = (luma[mid][x] - weightedLuma / spatialTotal) * .5
             // Exposure is a uniform linear scale, so the encoder can apply it after this filter.
-            // The normal TIFF encoder owns transfer, sample quantization and clipping.
+            // The delivery encoder owns transfer, sample quantization and clipping.
             for (channel in 0..2) {
                 output[index + channel] = (center[index + channel] + delta).toFloat()
             }
