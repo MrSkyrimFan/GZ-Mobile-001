@@ -676,6 +676,35 @@ fun ProWorkspaceScreen(
     )
 }
 
+private class ProProjectDialogState(initialNotice: String?) {
+    val busy = mutableStateOf(false)
+    val exporting = mutableStateOf(false)
+    val notice = mutableStateOf(initialNotice.orEmpty())
+    val showExport = mutableStateOf(false)
+    val exportSettings = mutableStateOf(ExportSettings())
+    val layeredExportReview = mutableStateOf<ProOraPreparedExport?>(null)
+    val packageReviewOwner = mutableStateOf<WorkspaceOperationToken?>(null)
+    val layeredReviewFailure = mutableStateOf<String?>(null)
+    val layeredImportReview = mutableStateOf<ProLayeredImportReview?>(null)
+    val linkedOriginalsRequest = mutableStateOf<ProLinkedOriginalsRequest?>(null)
+    val exportJournalReady = mutableStateOf(false)
+    val pendingExport = mutableStateOf<PendingExport?>(null)
+    val exportLaunchId = mutableStateOf<String?>(null)
+    val showExportRecovery = mutableStateOf(false)
+    val exportFailure = mutableStateOf<String?>(null)
+    val exportRecoveryUnavailable = mutableStateOf<String?>(null)
+    val showSave = mutableStateOf(false)
+    val showProjects = mutableStateOf(false)
+    val pendingSavedDelete = mutableStateOf<NamedProjectRef?>(null)
+    val confirmDelete = mutableStateOf(false)
+    val deleteError = mutableStateOf<String?>(null)
+    val draftName = mutableStateOf("")
+    val pendingReplace = mutableStateOf<ProSaveRequest?>(null)
+    val saveError = mutableStateOf<String?>(null)
+    val openError = mutableStateOf<String?>(null)
+    val savedNames = mutableStateOf<List<String>>(emptyList())
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProWorkspaceScreenContent(
@@ -877,36 +906,37 @@ internal fun ProWorkspaceScreenContent(
     // Keep each mode's raster and pending render separate from the other mode's canvas.
     var preview by remember(showingFinishedOutput) { mutableStateOf<Bitmap?>(null) }
     var rendering by remember(showingFinishedOutput) { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var exporting by remember { mutableStateOf(false) }
-    var notice by remember { mutableStateOf(session.initialNotice.orEmpty()) }
-    var showExport by remember { mutableStateOf(false) }
-    var exportSettings by remember { mutableStateOf(ExportSettings()) }
+    val projectDialogs = remember { ProProjectDialogState(session.initialNotice) }
+    var busy by projectDialogs.busy
+    var exporting by projectDialogs.exporting
+    var notice by projectDialogs.notice
+    var showExport by projectDialogs.showExport
+    var exportSettings by projectDialogs.exportSettings
     val exportJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val layeredTransfer = remember(context) { ProOraExportTransfer(context) }
-    var layeredExportReview by remember { mutableStateOf<ProOraPreparedExport?>(null) }
-    var packageReviewOwner by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
-    var layeredReviewFailure by remember { mutableStateOf<String?>(null) }
-    var layeredImportReview by remember { mutableStateOf<ProLayeredImportReview?>(null) }
-    var linkedOriginalsRequest by remember { mutableStateOf<ProLinkedOriginalsRequest?>(null) }
+    var layeredExportReview by projectDialogs.layeredExportReview
+    var packageReviewOwner by projectDialogs.packageReviewOwner
+    var layeredReviewFailure by projectDialogs.layeredReviewFailure
+    var layeredImportReview by projectDialogs.layeredImportReview
+    var linkedOriginalsRequest by projectDialogs.linkedOriginalsRequest
     val actionLibrary = remember(context) { ProActionLibrary(context.filesDir) }
     var effectActionState by remember { mutableStateOf<ProEffectActionState?>(null) }
-    var exportJournalReady by remember { mutableStateOf(false) }
-    var pendingExport by remember { mutableStateOf<PendingExport?>(null) }
-    var exportLaunchId by remember { mutableStateOf<String?>(null) }
-    var showExportRecovery by remember { mutableStateOf(false) }
-    var exportFailure by remember { mutableStateOf<String?>(null) }
-    var exportRecoveryUnavailable by remember { mutableStateOf<String?>(null) }
-    var showSave by remember { mutableStateOf(false) }
-    var showProjects by remember { mutableStateOf(false) }
-    var pendingSavedDelete by remember { mutableStateOf<NamedProjectRef?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var deleteError by remember { mutableStateOf<String?>(null) }
-    var draftName by remember { mutableStateOf("") }
-    var pendingReplace by remember { mutableStateOf<ProSaveRequest?>(null) }
-    var saveError by remember { mutableStateOf<String?>(null) }
-    var openError by remember { mutableStateOf<String?>(null) }
-    var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var exportJournalReady by projectDialogs.exportJournalReady
+    var pendingExport by projectDialogs.pendingExport
+    var exportLaunchId by projectDialogs.exportLaunchId
+    var showExportRecovery by projectDialogs.showExportRecovery
+    var exportFailure by projectDialogs.exportFailure
+    var exportRecoveryUnavailable by projectDialogs.exportRecoveryUnavailable
+    var showSave by projectDialogs.showSave
+    var showProjects by projectDialogs.showProjects
+    var pendingSavedDelete by projectDialogs.pendingSavedDelete
+    var confirmDelete by projectDialogs.confirmDelete
+    var deleteError by projectDialogs.deleteError
+    var draftName by projectDialogs.draftName
+    var pendingReplace by projectDialogs.pendingReplace
+    var saveError by projectDialogs.saveError
+    var openError by projectDialogs.openError
+    var savedNames by projectDialogs.savedNames
     var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
     var subjectBackgroundLayerId by remember { mutableStateOf<String?>(null) }
     var subjectBackgroundRequest by remember { mutableStateOf<ProSubjectBackgroundRequest?>(null) }
