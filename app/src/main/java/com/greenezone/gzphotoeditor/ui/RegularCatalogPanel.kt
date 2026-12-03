@@ -392,7 +392,8 @@ internal fun RegularCatalogPanel(
                             CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy,
                                 { editFilters = !editFilters }, Modifier.weight(1f))
                             if (actions.onSortChange != null) {
-                                CatalogAction("Sort photos…", RegularCatalogPanelTags.SORT, !busy, {
+                                CatalogAction("Sort photos…", RegularCatalogPanelTags.SORT,
+                                    !busy && hasCatalogForeground(), {
                                     if (liveActionsEnabled && hasCatalogForeground()) sortDialog = Any()
                                 }, Modifier.weight(1f))
                             }

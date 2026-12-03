@@ -659,6 +659,7 @@ class AndroidRegularCatalogRouteTest {
 
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
                 panelAction("regular-catalog-metadata-filter")
+                compose.onNodeWithTag(Tags.SORT).assertIsNotEnabled()
                 panelAction("regular-catalog-minimum")
                 compose.onNodeWithTag("regular-catalog-minimum-3").assertIsDisplayed().performClick()
                 panelAction("regular-catalog-filter-flag")
