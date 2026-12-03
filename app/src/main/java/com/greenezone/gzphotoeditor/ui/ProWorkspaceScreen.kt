@@ -8856,8 +8856,9 @@ internal fun ProWorkspaceScreenContent(
                                 if (backdrop != null && cutout != null) {
                                     val gradientOwner = remember(document, ownerId, saveTarget.workId,
                                         composedContentRevision, session.contentRevision, active.layerId) { Any() }
+                                    val mounted = rememberProDialogMount(gradientOwner)
                                     ProSubjectBackgroundPanel(active.name, cutout.matteEnabled, backdrop, gradientOwner, available) {
-                                        onSubjectBackgroundAction(active, it)
+                                        if (mounted.get()) onSubjectBackgroundAction(active, it)
                                     }
                                 } else if (detail?.refining == true) {
                                     ProSubjectMatteRefinementPanel(
