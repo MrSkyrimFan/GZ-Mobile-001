@@ -1648,18 +1648,29 @@ class AndroidGifWorkspacePlaybackTest {
             scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(3f)) }
             waitFrame(4)
             assertEquals(Color.GREEN, centerColor())
-            touch("Clear frame hold", scroll = true)
+            fun editReturnHold(label: String) {
+                val beforeEdit = GifPreviewDiagnostics.snapshot().last().sequence
+                touch(label, scroll = true)
+                rule.runOnIdle {
+                    val holdCommit = GifPreviewDiagnostics.snapshot().first {
+                        it.sequence > beforeEdit && it.operationId == previous.operationId &&
+                            it.stage == GifDiagnosticStage.G5_EDIT && it.kind == GifDiagnosticKind.DOCUMENT_COMMITTED
+                    }
+                    assertEquals(3, holdCommit.frameIndex)
+                    assertEquals(4, holdCommit.frameCount)
+                }
+                waitFrame(4)
+            }
+            editReturnHold("Clear frame hold")
             rule.runOnIdle {
                 assertEquals(listOf(200, 1_500, 120, 1_500), requireNotNull(current.video).schedule.delays)
             }
-            waitFrame(4)
-            touch("Hold frame +250 ms", scroll = true)
+            editReturnHold("Hold frame +250 ms")
             rule.runOnIdle {
                 val updated = requireNotNull(current.video)
                 assertEquals(listOf(200, 1_750, 120, 1_750), updated.schedule.delays)
                 assertEquals(listOf(1_620L, 120L, 0L, 120L), updated.schedule.times)
             }
-            waitFrame(4)
             repeat(2) {
                 rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled()
                     .performTouchInput { click(center) }
