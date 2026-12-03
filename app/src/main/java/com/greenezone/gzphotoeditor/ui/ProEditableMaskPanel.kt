@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -103,7 +104,10 @@ internal fun ProEditableMaskPanel(
     onResetPlacement: (() -> Unit)? = null,
     onSetFixedPosition: ((Float, Float) -> Unit)? = null,
     onEditCorrections: (() -> Unit)? = null,
-    onRefineColorRange: (() -> Unit)? = null
+    onRefineColorRange: (() -> Unit)? = null,
+    densityDraft: Int? = null,
+    densityOwner: Any = layer,
+    onDensity: ((Int?) -> Unit)? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -160,6 +164,17 @@ internal fun ProEditableMaskPanel(
         if (reason != null) Text(reason, color = EditorMuted, fontSize = 13.sp)
         if (target != ProEditableMaskTarget.MASK) return@Column
         if (mask.enabled) {
+            if (onDensity != null) {
+                val mounted = rememberProDialogMount(densityOwner)
+                val sendDensity by rememberUpdatedState(onDensity)
+                val finish: () -> Unit = remember(mounted) { { if (mounted.get()) sendDensity(null) } }
+                val density = densityDraft ?: mask.density
+                val label = "${(density * 100f / 255).roundToInt()}%"
+                MaskAdjustment("Mask density", label, "pro-mask-density", density.toFloat(), 0f..255f, enabled,
+                    onFinished = finish) {
+                    if (mounted.get()) sendDensity(it.roundToInt())
+                }
+            }
             val canPaint = reason == null
 
             MaskChoiceRow {
@@ -316,13 +331,14 @@ private fun MaskChoice(label: String, tag: String, selected: Boolean, enabled: B
 @Composable
 private fun MaskAdjustment(
     title: String, valueLabel: String, tag: String, value: Float, range: ClosedFloatingPointRange<Float>,
-    enabled: Boolean, onChange: (Float) -> Unit
+    enabled: Boolean, onFinished: (() -> Unit)? = null, onChange: (Float) -> Unit
 ) {
     Column(Modifier.fillMaxWidth()) {
         Text(title, color = EditorWhite, fontSize = 13.sp)
         Text(valueLabel, color = EditorMint, fontSize = 12.sp)
         Slider(
-            value = value, onValueChange = onChange, valueRange = range, enabled = enabled,
+            value = value, onValueChange = onChange, onValueChangeFinished = onFinished,
+            valueRange = range, enabled = enabled,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag)
                 .semantics {
                     contentDescription = title

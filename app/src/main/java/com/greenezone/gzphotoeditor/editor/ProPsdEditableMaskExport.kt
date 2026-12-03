@@ -9,7 +9,8 @@ import kotlin.math.roundToInt
 internal data class ProPsdEditableMaskLeaf(
     val sourceLayer: ProOraSourceLeaf,
     val mask: ProPsdUserMask,
-    val hasNativePaint: Boolean
+    val hasNativePaint: Boolean,
+    val hasReducedDensity: Boolean
 )
 
 /** Preserves the verified color plane and independently renders the native mask onto its source lattice. */
@@ -64,10 +65,11 @@ internal object ProPsdEditableMaskExport {
             requirePsd(png.size == plan.base.size && png.bitDepth == 8 && !png.hasEncodedOrientation && !png.hasExternalColor,
                 "The original color pixels for ${plan.layer.name} have an unsupported source format.")
             val hasPaint = plan.painted.coverage.strokes.isNotEmpty()
-            val coverage = if (hasPaint) replay(plan.painted.coverage, plan.base, checkActive) else plan.base
+            val reduced = plan.painted.density != 255
+            val coverage = if (hasPaint || reduced) replay(plan.painted, plan.base, checkActive) else plan.base
             plan.id to ProPsdEditableMaskLeaf(
                 ProOraSourceLeaf(plan.x, plan.y, png, plan.painted.source),
-                ProPsdUserMask(coverage, plan.painted.enabled), hasPaint
+                ProPsdUserMask(coverage, plan.painted.enabled), hasPaint, reduced
             )
         }
     }
@@ -78,14 +80,14 @@ internal object ProPsdEditableMaskExport {
     )
 
     private fun replay(
-        paint: ProMaskCoverage,
+        mask: ProPaintedMask,
         base: ProImportedPixelMask,
         checkActive: () -> Unit
     ): ProImportedPixelMask {
         val width = base.size.width
         val height = base.size.height
         val samples = base.copySamples()
-        val sampler = paint.sampler(width, height, checkActive)
+        val sampler = mask.coverage.sampler(width, height, checkActive)
         val rowsPerTile = minOf(height, ProMaskRegion.MAX_PIXELS / width)
         val tile = IntArray(width * rowsPerTile)
         val dx = 1.0 / width
@@ -97,7 +99,7 @@ internal object ProPsdEditableMaskExport {
             val start = top * width
             for (index in 0 until region.size) tile[index] = samples[start + index].toInt() and 255
             sampler.apply(region, tile, checkActive)
-            for (index in 0 until region.size) samples[start + index] = tile[index].toByte()
+            for (index in 0 until region.size) samples[start + index] = mask.coverageAtDensity(tile[index]).toByte()
         }
         return ProImportedPixelMask(base.size, base.outside, samples)
     }

@@ -513,6 +513,20 @@ class AndroidProPsdPixelMaskTest {
             assertEquals(255, samples[8 * 16 + 8].toInt() and 255)
             assertEquals(128, samples[1 * 16 + 6].toInt() and 255)
             assertEquals(0, samples[8 * 16 + 1].toInt() and 255)
+            val reducedLayer = edit.copy(paintedMask = requireNotNull(edit.paintedMask).copy(density = 128))
+            val reduced = ProPsdNativeBridge.prepareExport(context, edited.copy(layers = listOf(reducedLayer)),
+                "Reduced photo mask", layerId).document
+            val reducedBytes = ByteArrayOutputStream().also { ProPsdCodec.write(reduced, it) }.toByteArray()
+            val reopenedReduced = ProPsdCodec.read(ByteArrayInputStream(reducedBytes))
+            val reducedLeaf = reopenedReduced.layers.single()
+            assertEquals(original.pixels, reducedLeaf.pixels)
+            val reducedPlane = requireNotNull(reducedLeaf.userMask).plane.copySamples()
+            assertEquals(255, reducedPlane[8 * 16 + 8].toInt() and 255)
+            assertEquals(191, reducedPlane[1 * 16 + 6].toInt() and 255)
+            assertEquals(127, reducedPlane[8 * 16 + 1].toInt() and 255)
+            assertTrue(Color.alpha(packed(reopenedReduced.composite, 9, 16)) in 63..65)
+            assertArrayEquals(originalColorBytes, read(frame))
+
             val throughPaint = packed(exported.composite, 16, 16)
             val partial = packed(exported.composite, 14, 9)
             val hidden = packed(exported.composite, 9, 16)

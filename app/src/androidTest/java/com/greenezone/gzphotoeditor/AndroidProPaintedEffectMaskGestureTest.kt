@@ -1243,6 +1243,15 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(rotatedFlip, ProStore.decode(rotatedFlipWire))
             assertNull(ProStore.decode(JSONObject(rotatedFlipWire).put("version", 99).toString()))
 
+            val sibling = ProImageGeometry.recordImport(ProLayer(work.photo.toString(), layerId = id(8)),
+                size, placementId = id(9)).copy(paintedMask = ProPaintedMask(id(10), id(8), id(9), source, density = 73))
+            for (previous in listOf(turned, rotatedFlip)) {
+                val mixed = previous.copy(layers = previous.layers + sibling)
+                val mixedWire = ProStore.encode(mixed)
+                assertEquals(101, JSONObject(mixedWire).getInt("version"))
+                assertEquals(mixed, ProStore.decode(mixedWire))
+            }
+
             openMask()
             // The copied left half stays fixed. The user's conceal dab moves from source x=45 to x=18.
             maskRow(10 to Color.WHITE, 18 to Color.BLACK, 45 to Color.BLACK)

@@ -375,6 +375,11 @@ class AndroidProPaintedMaskGestureTest {
         assertEquals(90, JSONObject(wire).getInt("version"))
         assertEquals(edited, ProStore.decode(wire))
         assertNull(ProStore.decode(JSONObject(wire).put("version", 89).toString()))
+        val reducedLinked = edited.copy(layers = listOf(edited.layers[0],
+            edited.layers[1].copy(paintedMask = editedMask.copy(density = 73))))
+        val reducedWire = ProStore.encode(reducedLinked)
+        assertEquals(101, JSONObject(reducedWire).getInt("version"))
+        assertEquals(reducedLinked, ProStore.decode(reducedWire))
 
         fun history(action: String, expected: ProDocument) {
             rule.onNodeWithContentDescription(action, substring = false)
@@ -504,7 +509,128 @@ class AndroidProPaintedMaskGestureTest {
             }
             exportPng(fixture) { checkOutput(it, 106) }
             assertEquals(saved, ProStore.loadNamed(fixture.context, fixture.name))
+            verifyPhotoMaskDensity(fixture)
         }
+
+    private fun verifyPhotoMaskDensity(fixture: Fixture) {
+        val (before, session) = rule.runOnIdle { fixture.document.value to fixture.session.value }
+        val photo = before.layers.single()
+        val originalMask = requireNotNull(photo.paintedMask)
+        assertEquals(255, originalMask.density)
+        assertEquals(48, JSONObject(ProStore.encode(before)).getInt("version"))
+        val slider = rule.onNodeWithTag("pro-mask-density")
+        val oldSet = requireNotNull(slider.performScrollTo().fetchSemanticsNode()
+            .config[SemanticsActions.SetProgress].action)
+        tapTag("pro-mask-target-content")
+        slider.assertDoesNotExist()
+        tapTag("pro-mask-target-mask")
+        rule.runOnIdle { oldSet(84f) }
+        rule.runOnIdle {
+            assertEquals(before, fixture.document.value)
+            assertEquals(session.history, fixture.session.value.history)
+        }
+
+        slider.performScrollTo().assertIsEnabled().performTouchInput {
+            down(Offset(width * .85f, center.y))
+            moveTo(center, delayMillis = 140)
+        }
+        rule.runOnIdle {
+            assertEquals(before, fixture.document.value)
+            assertEquals(session.history, fixture.session.value.history)
+        }
+        slider.performTouchInput { up() }
+        rule.waitUntil(15_000) { mask(fixture).density in 100..155 }
+        rule.runOnIdle {
+            assertEquals(session.history.undo.size + 1, fixture.session.value.history.undo.size)
+            assertEquals(before, fixture.session.value.history.undo.last().document)
+        }
+        rule.onNodeWithContentDescription("Undo", substring = false).performTouchInput { click(center) }
+        rule.waitUntil(15_000) { fixture.document.value == before }
+        tapTag("pro-mask-target-mask")
+        setProgress("pro-mask-density", 0f)
+        rule.waitUntil(15_000) { mask(fixture) == originalMask.copy(density = 0) }
+        val revealed = rule.runOnIdle { fixture.document.value }
+        val unmasked = ProRaster.renderOutput(fixture.context, revealed, ProPixelSize(64, 64), preview = false)
+        try {
+            assertEquals(Color.BLUE, unmasked.getPixel(20, 28))
+            assertEquals(128, Color.alpha(unmasked.getPixel(43, 28)))
+            assertEquals(0, Color.alpha(unmasked.getPixel(60, 28)))
+        } finally { unmasked.recycle() }
+
+        val beforePartial = rule.runOnIdle { fixture.session.value }
+        setProgress("pro-mask-density", 128f)
+        rule.waitUntil(15_000) { mask(fixture).density == 128 }
+        val edited = rule.runOnIdle {
+            val document = fixture.document.value
+            assertEquals(before.copy(layers = listOf(photo.copy(paintedMask = originalMask.copy(density = 128)))), document)
+            assertEquals(beforePartial.contentRevision + 1, fixture.session.value.contentRevision)
+            assertEquals(beforePartial.sourceRevision, fixture.session.value.sourceRevision)
+            assertEquals(beforePartial.history.undo.size + 1, fixture.session.value.history.undo.size)
+            assertEquals(revealed, fixture.session.value.history.undo.last().document)
+            document
+        }
+        tapTag("pro-mask-view-mask_only")
+        rule.waitUntil(15_000) {
+            val plane = canvas.captureToImage().asAndroidBitmap()
+            try {
+                val edge = minOf(plane.width, plane.height)
+                val x = (plane.width / 2f + (20.5f / 64 - .5f) * edge).toInt()
+                val y = (plane.height / 2f + (48.5f / 64 - .5f) * edge).toInt()
+                val pixel = plane.getPixel(x, y)
+                Color.red(pixel) in 189..193 && Color.green(pixel) == Color.red(pixel) && Color.blue(pixel) == Color.red(pixel)
+            } finally { plane.recycle() }
+        }
+        verifyMaskUndo(fixture, edited) { fixture.document.value == revealed }
+
+        fun verifyPixels(image: Bitmap) {
+            // At full density these coverages are 106, 168 and 128. The middle source pixel is half transparent.
+            assertEquals(180, Color.alpha(image.getPixel(20, 28)))
+            assertEquals(106, Color.alpha(image.getPixel(43, 28)))
+            assertEquals(191, Color.alpha(image.getPixel(20, 48)))
+            assertEquals(Color.BLUE, image.getPixel(20, 57))
+            assertEquals(128, Color.alpha(image.getPixel(45, 57)))
+            assertEquals(0, Color.alpha(image.getPixel(60, 28)))
+        }
+        withOwnedMaskFlowFiles("photo-mask-density-") { newOutput, _ ->
+            rule.runOnIdle { fixture.nextOutput = newOutput() }
+            var firstPixels = IntArray(0)
+            exportPng(fixture, choosePng = false, awaitPublication = true) {
+                verifyPixels(it)
+                firstPixels = bitmapPixels(it)
+            }
+            val oldRef = rule.runOnIdle { fixture.session.value.saveTarget.savedRef }
+            option("Save project")
+            rule.waitUntil(15_000) {
+                fixture.session.value.saveTarget.savedRef?.let { it.name == fixture.name && it != oldRef } == true
+            }
+            val saved = requireNotNull(ProStore.loadNamed(fixture.context, fixture.name))
+            assertEquals(edited, saved.content.document)
+            val file = File(fixture.context.filesDir, "gz_pro_projects").listFiles().orEmpty().single { it.extension == "gzpro" }
+            val payload = file.readBytes()
+            val native = JSONObject(payload.toString(Charsets.UTF_8))
+            assertEquals(101, native.getInt("version"))
+            assertEquals(128, native.getJSONArray("layers").getJSONObject(0).getJSONObject("paintedMask").getInt("density"))
+            assertArrayEquals(ProStore.encodeProject(edited, saved.content.resetDocument), payload)
+            rule.runOnIdle {
+                fixture.document.value = ProDocument()
+                fixture.session.value = ProWorkspaceSession()
+                fixture.generation.intValue++
+                fixture.nextOutput = newOutput()
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            waitText(fixture.name)
+            tapText(fixture.name, scroll = true)
+            rule.waitUntil(15_000) {
+                fixture.document.value == edited && fixture.session.value.saveTarget.savedRef == saved.project
+            }
+            exportPng(fixture, awaitPublication = true) {
+                verifyPixels(it)
+                assertArrayEquals(firstPixels, bitmapPixels(it))
+            }
+            assertArrayEquals(payload, file.readBytes())
+        }
+    }
 
     @Test fun photoMaskFlowBuildsPartialCoverageThroughCancelUndoAndNamedReopen() {
         withOwnedMaskFlowFiles("photo-mask-flow-") { pngOutput, _ ->
