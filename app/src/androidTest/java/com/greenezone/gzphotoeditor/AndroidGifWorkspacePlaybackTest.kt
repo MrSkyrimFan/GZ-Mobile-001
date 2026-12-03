@@ -1821,7 +1821,7 @@ class AndroidGifWorkspacePlaybackTest {
             waitFrame(GifVideoMath.frameCount(doc.video!!))
 
             val removedIndex = 7
-            fun removeMiddleFrame(expected: GifDocument) {
+            fun tapMiddleFrameAction(expected: GifDocument, label: String) {
                 val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
                 val target = removedIndex.toFloat()
                 fun progress() = scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
@@ -1829,10 +1829,10 @@ class AndroidGifWorkspacePlaybackTest {
                     scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(target)) }
                 }
                 val preview = hasContentDescription("GIF preview, frame ${removedIndex + 1}", substring = false)
-                val remove = hasText("Remove frame", substring = false) and isEnabled()
+                val action = hasText(label, substring = false) and isEnabled()
                 rule.waitUntil(15_000) {
                     rule.onAllNodes(preview).fetchSemanticsNodes().size == 1 &&
-                        rule.onAllNodes(remove).fetchSemanticsNodes().size == 1
+                        rule.onAllNodes(action).fetchSemanticsNodes().size == 1
                 }
                 assertEquals(target, progress(), 0f)
                 rule.onNode(preview).assertIsDisplayed()
@@ -1842,10 +1842,10 @@ class AndroidGifWorkspacePlaybackTest {
                     assertEquals(uri.toString(), ownedClip.uri)
                     assertEquals(875L, GifVideoMath.frameTimesMs(ownedClip)[removedIndex])
                 }
-                rule.onNode(remove).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                rule.onNode(action).performScrollTo().assertIsDisplayed().assertIsEnabled()
                     .performTouchInput { click(center) }
             }
-            removeMiddleFrame(doc)
+            tapMiddleFrameAction(doc, "Remove frame")
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithText("Removing this frame would change the remaining timing or exceed the segment limits.")
                     .fetchSemanticsNodes().isNotEmpty()
@@ -1878,7 +1878,14 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(25, finalPart.delay)
 
             rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
-            removeMiddleFrame(captioned)
+            tapMiddleFrameAction(captioned, "Duplicate frame")
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Duplicating this frame would change a timed overlay's frame appearance.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertSame(captioned, rule.runOnIdle { latest })
+
+            tapMiddleFrameAction(captioned, "Remove frame")
             rule.waitUntil(15_000) {
                 rule.onAllNodesWithText("Removing this frame would change a timed overlay on a remaining frame.")
                     .fetchSemanticsNodes().isNotEmpty()
@@ -1888,7 +1895,28 @@ class AndroidGifWorkspacePlaybackTest {
             val restored = rule.runOnIdle { latest }
             assertEquals(slowed, restored)
 
-            removeMiddleFrame(restored)
+            tapMiddleFrameAction(restored, "Duplicate frame")
+            val duplicateIndex = removedIndex + 1
+            val duplicatedTimes = nativeTimes.toMutableList().apply { add(duplicateIndex, 875L) }
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == duplicatedTimes } }
+            waitFrame(duplicateIndex + 1)
+            val duplicated = rule.runOnIdle { latest }
+            val duplicatedClip = requireNotNull(duplicated.video)
+            val duplicateTrack = requireNotNull(duplicatedClip.segments).items
+            assertEquals(originalClip.copy(segments = duplicatedClip.segments), duplicatedClip)
+            assertEquals(List(17) { 250 }, GifVideoMath.frameDelaysMs(duplicatedClip))
+            assertEquals(listOf(0L to 875L, 875L to 1000L, 875L to 1000L, 1000L to 2000L),
+                duplicateTrack.map { it.startMs to it.endMs })
+            assertEquals(4, duplicateTrack.map { it.id }.toSet().size)
+            val visits = requireNotNull(duplicatedClip.schedule.segments)
+            assertEquals(duplicateTrack[1].id, visits[removedIndex])
+            assertEquals(duplicateTrack[2].id, visits[duplicateIndex])
+            assertEquals(duplicated, GifStore.decode(GifStore.encode(duplicated)))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            val removeSource = rule.runOnIdle { latest }
+            assertEquals(slowed, removeSource)
+
+            tapMiddleFrameAction(removeSource, "Remove frame")
             rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.segments != null } }
 
             val edited = rule.runOnIdle { latest }
