@@ -195,6 +195,7 @@ class AndroidProCubicPathGestureTest {
         assertTrue(ProStore.save(work.context, sourceName, initial))
         assertEquals(18, JSONObject(ProStore.encode(initial)).getInt("version"))
         option("Open project…")
+        waitText(sourceName)
         text(sourceName, scroll = true)
         rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
         rule.openProTool("Shapes")
@@ -265,6 +266,7 @@ class AndroidProCubicPathGestureTest {
         }
         waitText("Open a photo or create a canvas from Options.")
         option("Open project…")
+        waitText(work.name)
         text(work.name, scroll = true)
         rule.waitUntil(15_000) {
             work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
@@ -283,6 +285,78 @@ class AndroidProCubicPathGestureTest {
         verifyPixel(32, 64, 228, horizontal)
         verifyPixel(96, 64, 24, horizontal)
         assertEquals(authored.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+        verifyFirstStyledCutout(work, owned, revised, horizontal, sourceName, initial)
+    }
+
+    private fun verifyFirstStyledCutout(
+        work: Work, owned: MutableList<Uri>, before: Snapshot, priorPixels: IntArray,
+        sourceName: String, original: ProDocument
+    ) {
+        rule.openProTool("Shapes")
+        val opener = "pro-cubic-difference-open"
+        val retiredOpen = requireNotNull(rule.onNodeWithTag(opener).performScrollTo().assertIsDisplayed()
+            .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tag(opener)
+        tag("pro-cubic-difference-cancel")
+        rule.runOnIdle { retiredOpen() }
+        rule.onNodeWithTag("pro-cubic-difference-apply").assertDoesNotExist()
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        tag("pro-cubic-stroke-style")
+        tag("pro-cubic-stroke-dashed")
+        tag("pro-cubic-stroke-apply")
+        val styled = snapshot(work)
+        assertCheckpoint(before, styled)
+        val stroke = requireNotNull(before.path.style.stroke).copy(dash = ProVectorDash(listOf(6.0, 4.0)))
+        assertEquals(before.path.withStyle(before.path.style.copy(stroke = stroke)), styled.path)
+
+        tag(opener)
+        tag("pro-cubic-difference-apply")
+        val cutout = snapshot(work)
+        assertCheckpoint(styled, cutout)
+        val outer = styled.path.contours.single()
+        assertEquals(2, cutout.path.contours.size)
+        assertEquals(outer, cutout.path.contours.first())
+        assertEquals(styled.path.id, cutout.path.id)
+        assertEquals(styled.path.layerId, cutout.path.layerId)
+        assertEquals(styled.path.style, cutout.path.style)
+        assertEquals(ProCubicBoolean(ProCubicBooleanKind.DIFFERENCE, outer.id, cutout.path.contours.last().id),
+            cutout.path.booleanOperation)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == styled.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == cutout.document }
+
+        val pixels = export(work, owned, chooseFormat = false)
+        // The 24..104 rectangle seeds an oval centered at (64,64), with 20 px radii.
+        assertTrue(Color.alpha(priorPixels[64 * EDGE + 64]) > 0)
+        assertEquals(0, pixels[64 * EDGE + 64])
+        for (x in listOf(32, 96)) assertEquals(priorPixels[64 * EDGE + x], pixels[64 * EDGE + x])
+        val topStroke = (30..98).map { x -> pixels[23 * EDGE + x] }
+        assertTrue("Dashed outer edge", topStroke.count { it == Color.GREEN } >= 20)
+        assertTrue("Gaps outside the fill", topStroke.count { it == 0 } >= 12)
+
+        val prior = requireNotNull(cutout.session.saveTarget.savedRef)
+        option("Save project")
+        rule.waitUntil(15_000) {
+            work.session.value.saveTarget.savedRef?.let { it.id == prior.id && it.version != prior.version } == true
+        }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(cutout.document, saved.content.document)
+        assertEquals(92, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        assertEquals(original, ProStore.loadNamed(work.context, sourceName)?.content?.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        waitText(work.name)
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == cutout.document && work.session.value.saveTarget.savedRef == saved.project }
+        assertArrayEquals(pixels, export(work, owned, chooseFormat = true))
     }
 
     @Test fun mixingASolidFillChangesOnlyTheEditableBooleanPathColor() = withWork { work, owned ->

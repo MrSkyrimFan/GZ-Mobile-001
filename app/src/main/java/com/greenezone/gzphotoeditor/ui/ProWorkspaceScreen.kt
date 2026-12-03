@@ -3120,7 +3120,7 @@ internal fun ProWorkspaceScreenContent(
         else changeLayer { it.copy(cubicPath = revised) }
     }
 
-    fun additionalOutlineInForeground() = !finishedOutput &&
+    fun booleanControlsInForeground() = !finishedOutput &&
         !showFile && !showHelp && !showProjects && !showSave && !showExport && !showExportRecovery &&
         !showAdd && !confirmDelete && pendingSavedDelete == null && pendingReplace == null &&
         linkedOriginalsRequest == null && addPickerOwner == null
@@ -3128,19 +3128,22 @@ internal fun ProWorkspaceScreenContent(
     fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String, addOutline: Boolean) {
         if (!ownsDocumentDeck() || section != ProSection.STYLE || layer.cubicPath !== path ||
             cubicGesture != null || cubicBooleanDraft?.let(::ownsCubicBoolean) == true) return
-        if (addOutline && !additionalOutlineInForeground()) return
+        if (!booleanControlsInForeground()) return
         val owner = layerEditOwner(layer) ?: return
         val operation = path.booleanOperation
         val kind = operation?.kind ?: ProCubicBooleanKind.DIFFERENCE
         val keepId = operation?.takeIf { it.kind == ProCubicBooleanKind.DIFFERENCE }?.firstContourId ?: selectedContourId
         val added = if (path.contours.size == 1 || addOutline) path.newCutoutOutline() ?: return else null
-        if (path.withBoolean(kind, keepId, added) == null) return
+        if (path.withBoolean(kind, keepId, added) == null) {
+            notice = "These outlines exceed the path geometry or dash limit."
+            return
+        }
         cubicBooleanDraft = ProCubicBooleanDraft(owner, path, added, keepId, kind)
     }
 
     fun applyCubicBoolean(draft: ProCubicBooleanDraft) {
         if (!ownsDocumentDeck() || !ownsCubicBoolean(draft)) return
-        if (draft.added != null && draft.source.contours.size > 1 && !additionalOutlineInForeground()) return
+        if (!booleanControlsInForeground()) return
         val added = if (draft.kind == ProCubicBooleanKind.UNION) draft.added?.let { draft.source.placeUnionOutline(it) }
             else draft.added
         val revised = draft.source.withBoolean(draft.kind, draft.keepId, added)
@@ -8312,7 +8315,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         booleanDraft = composedCubicBoolean,
-                                        additionalOutlineForeground = additionalOutlineInForeground(),
+                                        booleanControlsInForeground = booleanControlsInForeground(),
                                         onBeginBoolean = { contourId, addOutline ->
                                             beginCubicBoolean(active, vector, contourId, addOutline)
                                         },
