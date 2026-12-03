@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,6 +47,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
@@ -94,8 +97,22 @@ private data class PanoramaBlendRequest(
     val sources: List<Uri>,
     val direction: RegularPanoramaSource.Direction,
     val overlap: Int,
-    val feather: Int
+    val feather: Int,
+    val secondPosition: RegularPanoramaSource.Position?
 )
+
+private class PanoramaSecondPositionDraft(horizontal: Boolean) {
+    var x by mutableStateOf(if (horizontal) "" else "0")
+    var y by mutableStateOf(if (horizontal) "0" else "")
+
+    fun position(): RegularPanoramaSource.Position? {
+        val dx = x.toIntOrNull() ?: return null
+        val dy = y.toIntOrNull() ?: return null
+        val edge = RegularPanoramaSource.MAX_INPUT_EDGE
+        if (dx !in -edge..edge || dy !in -edge..edge) return null
+        return RegularPanoramaSource.Position(dx, dy)
+    }
+}
 
 private class PanoramaPreview(val request: PanoramaBlendRequest, val preparation: PanoramaPreparation)
 
@@ -119,7 +136,8 @@ private suspend fun preparePanorama(
     feather: Int,
     showPreview: Boolean,
     retained: RegularPanoramaSource? = null,
-    placements: List<RegularPanoramaDevelop.Placement> = emptyList()
+    placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
+    secondPosition: RegularPanoramaSource.Position? = null
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -167,7 +185,7 @@ private suspend fun preparePanorama(
                     RegularPanoramaDevelop.Shot(uri.toString(), source)
                 }
                 val prepared = if (retained == null) {
-                    RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, ::ensureActive)
+                    RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, secondPosition, ::ensureActive)
                 } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
@@ -279,6 +297,7 @@ internal fun RegularPanoramaStitchPanel(
     var direction by remember { mutableStateOf(RegularPanoramaSource.Direction.HORIZONTAL) }
     var overlapText by remember { mutableStateOf("35") }
     var featherText by remember { mutableStateOf(RegularPanoramaDevelop.DEFAULT_FEATHER_PIXELS.toString()) }
+    var manualPosition by remember { mutableStateOf<PanoramaSecondPositionDraft?>(null) }
     var preview by remember { mutableStateOf<PanoramaPreview?>(null) }
     var selection by remember { mutableStateOf<UUID?>(null) }
     var pickPending by remember { mutableStateOf(false) }
@@ -292,7 +311,10 @@ internal fun RegularPanoramaStitchPanel(
     }
 
     DisposableEffect(Unit) {
-        onDispose { preview?.preparation?.stage?.discard() }
+        onDispose {
+            manualPosition = null
+            preview?.preparation?.stage?.discard()
+        }
     }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -303,6 +325,7 @@ internal fun RegularPanoramaStitchPanel(
                     status = "Select two to five distinct RGB 16-bit PNG photos."
                 } else {
                     clearPreview()
+                    manualPosition = null
                     val choice = UUID.randomUUID()
                     selection = choice
                     working = true
@@ -350,7 +373,11 @@ internal fun RegularPanoramaStitchPanel(
         val feather = featherText.toIntOrNull() ?: return null
         if (overlap !in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP ||
             feather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) return null
-        return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather)
+        val secondPosition = manualPosition?.let { draft ->
+            if (selectedPhotos.size != 2) return null
+            draft.position() ?: return null
+        }
+        return PanoramaBlendRequest(owner, selectedPhotos.map { it.uri }, direction, overlap, feather, secondPosition)
     }
 
     fun stitch(previewOnly: Boolean) {
@@ -360,7 +387,11 @@ internal fun RegularPanoramaStitchPanel(
         val existing = preview?.takeIf { !previewOnly && it.request == request }?.preparation
         if (existing == null) clearPreview() else preview = null
         working = true
-        status = if (existing != null) "Verifying the previewed shots…" else "Aligning and stitching…"
+        status = when {
+            existing != null -> "Verifying the previewed shots…"
+            request.secondPosition != null -> "Verifying and stitching the positioned shots…"
+            else -> "Aligning and stitching…"
+        }
         work = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var staged = existing?.stage
             try {
@@ -368,7 +399,8 @@ internal fun RegularPanoramaStitchPanel(
                     recheckPanoramaPreview(context, existing)
                     existing
                 } else {
-                    preparePanorama(context, request.sources, request.direction, request.overlap, request.feather, previewOnly)
+                    preparePanorama(context, request.sources, request.direction, request.overlap, request.feather,
+                        previewOnly, secondPosition = request.secondPosition)
                 }
                 staged = candidate.stage
                 currentCoroutineContext().ensureActive()
@@ -426,6 +458,7 @@ internal fun RegularPanoramaStitchPanel(
                         onClick = {
                             if (!working && direction != choice) {
                                 clearPreview()
+                                manualPosition = null
                                 direction = choice
                             }
                         }
@@ -462,6 +495,7 @@ internal fun RegularPanoramaStitchPanel(
                 fun moveShot(from: Int, to: Int) {
                     if (!working && to in selectedPhotos.indices) {
                         clearPreview()
+                        manualPosition = null
                         selectedPhotos = selectedPhotos.toMutableList().also { entries -> entries.add(to, entries.removeAt(from)) }
                     }
                 }
@@ -483,6 +517,53 @@ internal fun RegularPanoramaStitchPanel(
                     }
                 }
 
+                if (selectedPhotos.size == 2) {
+                    val draft = manualPosition
+                    TextButton(
+                        onClick = {
+                            if (!working && !pickPending && selectedPhotos.size == 2 && manualPosition === draft) {
+                                clearPreview()
+                                status = null
+                                manualPosition = if (draft == null) {
+                                    PanoramaSecondPositionDraft(direction == RegularPanoramaSource.Direction.HORIZONTAL)
+                                } else null
+                            }
+                        },
+                        enabled = !working && !pickPending,
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-placement")
+                    ) { Text(if (draft == null) "Set second shot position…" else "Use automatic alignment") }
+
+                    if (draft != null) {
+                        key(draft) {
+                            fun editPosition(value: String, horizontal: Boolean) {
+                                if (working || pickPending || manualPosition !== draft || value.length > 5) return
+                                val before = if (horizontal) draft.x else draft.y
+                                if (before == value) return
+                                clearPreview()
+                                status = null
+                                if (horizontal) draft.x = value else draft.y = value
+                            }
+                            Text("Place the second shot relative to the first. Positive X moves right and positive Y moves down.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(
+                                    value = draft.x, onValueChange = { editPosition(it, horizontal = true) },
+                                    enabled = !working && !pickPending, singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    label = { Text("Second shot X (px)") },
+                                    modifier = Modifier.weight(1f).testTag("regular-panorama-manual-x")
+                                )
+                                OutlinedTextField(
+                                    value = draft.y, onValueChange = { editPosition(it, horizontal = false) },
+                                    enabled = !working && !pickPending, singleLine = true,
+                                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                    label = { Text("Second shot Y (px)") },
+                                    modifier = Modifier.weight(1f).testTag("regular-panorama-manual-y")
+                                )
+                            }
+                        }
+                    }
+                }
+
                 preview?.preparation?.preview?.let { image ->
                     Image(
                         bitmap = image,
@@ -492,13 +573,7 @@ internal fun RegularPanoramaStitchPanel(
                 }
             }
 
-            val overlap = overlapText.toIntOrNull()?.takeIf {
-                it in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP
-            }
-            val feather = featherText.toIntOrNull()?.takeIf {
-                it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS
-            }
-            val ready = !working && !pickPending && selectedPhotos.size >= 2 && overlap != null && feather != null
+            val ready = !working && !pickPending && selectedPhotos.size >= 2 && currentRequest() != null
             TextButton(
                 enabled = ready && preview == null,
                 onClick = { stitch(previewOnly = true) },
