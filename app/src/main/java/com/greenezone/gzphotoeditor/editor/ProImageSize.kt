@@ -19,7 +19,8 @@ internal object ProImageSize {
 
     private fun supportsNativePhotos(document: ProDocument): Boolean {
         val neutral = EditDocument()
-        return document.layerTree == null && ProCanvasExtent.supportsPhotos(document) &&
+        return ProCanvasExtent.supportsPhotos(document) &&
+            document.layerTree?.roots?.let(::supportsSamplingGroups) != false &&
             document.savedColorRanges.ranges.isEmpty() &&
             document.layers.all { layer ->
                 layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
@@ -29,12 +30,21 @@ internal object ProImageSize {
             }
     }
 
+    private fun supportsSamplingGroups(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
+        when (node) {
+            is ProLayerNode.Layer -> node.clippingBase == null
+            is ProLayerNode.Group -> node.visible && node.opacity == 1f && supportsSamplingGroups(node.children)
+        }
+    }
+
     fun downsample(
         document: ProDocument, next: ProPixelSize, exportPixelBudget: Long
     ): ProCanvasExtentChange {
         val before = document.canvasSize
         if (before == null || !supportsNativePhotos(document) || !ProMath.valid(document)) {
-            return ProCanvasExtentChange.Declined("Image size needs a flat composition of unmasked native photos.")
+            return ProCanvasExtentChange.Declined(
+                "Image size needs unmasked native photos and visible, fully opaque groups without clipping."
+            )
         }
         if (before == next) return ProCanvasExtentChange.Unchanged
         if (next.width.toLong() * before.height != before.width.toLong() * next.height) {
@@ -53,6 +63,9 @@ internal object ProImageSize {
                     exportSamplePixels(layer, next) < exportSamplePixels(layer, previousOutput)
             }) {
             return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
+        }
+        if (!ProRaster.supportsGroupComposition(document, next)) {
+            return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
         return ProCanvasExtentChange.Changed(document.copy(canvasSize = next))
     }
