@@ -217,6 +217,10 @@ class AndroidCollageInheritedDevelopTest {
             editSecondTile()
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
             val replacedChild = requireNotNull(childCheckpoint(storage, separateEdit).draft)
+            val whiteBalance = hasText("Auto white balance", substring = false) and hasClickAction()
+            choose("photo-tools", "Color")
+            val staleWhiteBalance = requireNotNull(rule.onNode(whiteBalance)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             option("Open photo project…")
             waitText("Unsaved changes")
             dialogAction("Discard")
@@ -230,11 +234,49 @@ class AndroidCollageInheritedDevelopTest {
             selectCurve("Red")
             rule.onNodeWithText("+0.50", substring = false).assertIsDisplayed()
             assertEquals(replacedChild.child.editorOwner, CollageChildRecoveryStore.read(storage).draft?.child?.editorOwner)
+
+            choose("photo-tools", "Color")
+            rule.runOnIdle { staleWhiteBalance() }
+            rule.waitUntil(20_000) {
+                rule.onAllNodes(whiteBalance and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
+            val untouchedName = "Tile WB remains neutral"
+            saveProject("Save photo project as…", untouchedName)
+            waitText("Project saved on your phone")
+            val untouched = requireNotNull(ProjectStore.loadNamed(storage, untouchedName))
+            assertEquals(source, untouched.content.image)
+            assertEquals(EditDocument(), untouched.content.document)
             cancelMountedTile("Cancel clean named replacement")
             assertNull(CollageChildRecoveryStore.read(storage).draft)
             rule.runOnIdle { assertEquals(initial, document.value) }
             rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
             assertEquals(clean, ProjectStore.loadNamed(storage, cleanName))
+
+            editSecondTile()
+            choose("photo-tools", "Color")
+            rule.onNode(whiteBalance).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val whiteBalanced = EditDocument(grade = Grade(tint = .32f))
+            val balancedChild = requireNotNull(childCheckpoint(storage, whiteBalanced).draft)
+            assertEquals(initial.photos[1].id, balancedChild.anchor.tileId)
+            assertNotEquals(replacedChild.child.editorOwner, balancedChild.child.editorOwner)
+            tap("Done")
+            val balancedParent = initial.copy(
+                photos = listOf(initial.photos[0], initial.photos[1].copy(edits = whiteBalanced))
+            )
+            rule.waitUntil(30_000) { document.value == balancedParent }
+            awaitParent("Apply white balance to tile")
+            val balancedFile = File(folder, "white-balanced-tile.png").apply { writeBytes(sentinel) }
+            rule.runOnIdle { destination = uri(balancedFile) }
+            // Tint adds .0128 to red and blue and subtracts .0256 from green before 8-bit rounding.
+            verifyPng(balancedFile, inputColor, Color.rgb(131, 83, 131))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle {
+                assertEquals(initial, document.value)
+                destination = uri(targetFile)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+            assertArrayEquals(originalBytes, sourceFile.readBytes())
+            assertEquals(untouched, ProjectStore.loadNamed(storage, untouchedName))
 
             editSecondTile()
             selectCurve("Blue").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.3f)) }

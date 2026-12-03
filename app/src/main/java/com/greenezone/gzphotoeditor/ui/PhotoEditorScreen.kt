@@ -1083,23 +1083,29 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun autoWB() {
-        if (cancelDraft()) return
-        val bitmap = original ?: return
+    fun autoWB(owner: String, revision: Long, bitmap: Bitmap, captured: EditDocument) {
+        fun ownsResult() = photoOwnerId == owner && contentRevision == revision &&
+            original === bitmap && document === captured
+
+        if (busy || exporting || !ownsResult() || cancelDraft()) return
+        busy = true
         scope.launch {
-            busy = true
             try {
                 val correction = withContext(Dispatchers.Default) {
                     AutoEnhanceMath.whiteBalance(bitmap)
                 }
-                commit(document.copy(grade = document.grade.copy(
+                if (!ownsResult()) return@launch
+                if (commit(captured.copy(grade = captured.grade.copy(
                     temperature = correction.temperature,
                     tint = correction.tint
-                )))
-                activeLook = "custom"
-                notice = "Auto white balance applied"
+                )))) {
+                    activeLook = "custom"
+                    notice = "Auto white balance applied"
+                }
+            } catch (canceled: CancellationException) {
+                throw canceled
             } catch (error: Exception) {
-                notice = "Auto WB failed: " + (error.message ?: "unknown error")
+                if (ownsResult()) notice = "Auto WB failed: " + (error.message ?: "unknown error")
             } finally { busy = false }
         }
     }
@@ -4340,17 +4346,18 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
-                val captionOwner = photoOwnerId
-                val captionRevision = contentRevision
-                val captionDocument = document
+                val dockOwner = photoOwnerId
+                val dockRevision = contentRevision
+                val dockDocument = document
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
                 val captionGesture = gestureEpoch
+                val dockSource = original
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
                         document = document,
-                        original = original,
+                        original = dockSource,
                         thumbnails = previewState.filterThumbs,
                         savedLooks = savedLooks,
                         activeLook = activeLook,
@@ -4391,7 +4398,9 @@ fun PhotoEditorScreen(
                         onSlideFinished = ::finishSlide,
                         onSelectLook = ::applyLook,
                         onAutoTone = ::autoTone,
-                        onAutoWB = ::autoWB,
+                        onAutoWB = {
+                            dockSource?.let { autoWB(dockOwner, dockRevision, it, dockDocument) }
+                        },
                         onSaveLook = ::saveLook,
                         onSavedLooksChanged = { savedLooks = SavedLooks.load(context) },
                         onSaveProject = { saveProject() },
@@ -4408,8 +4417,8 @@ fun PhotoEditorScreen(
                         onNewText = { editWords(true) },
                         onEditText = { editWords(false) },
                         onParagraphAlignment = align@{ index, alignment ->
-                            if (photoOwnerId != captionOwner || contentRevision != captionRevision ||
-                                document !== captionDocument || creativeTools.textIndex != captionSelection ||
+                            if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                document !== dockDocument || creativeTools.textIndex != captionSelection ||
                                 selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
                                 gestureEpoch != captionGesture || !photoToolsExpanded || !chromeVisible ||
                                 original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
