@@ -270,7 +270,7 @@ internal fun RegularCatalogXmpDialog(
                 if (preview == null) {
                     if (!selection.fromOriginalIptc) {
                         TextButton(onClick = {
-                            if (!ownsReview() || selection.isWorking) return@TextButton
+                            if (!ownsReview() || selection.isWorking || draft != null) return@TextButton
                             status = null
                             selection.picker = XmpPicker.READ
                             importer.launch(arrayOf(RegularCatalogXmp.MIME, "application/xmp+xml", "application/xml",
@@ -279,7 +279,7 @@ internal fun RegularCatalogXmpDialog(
                             Text("Import XMP…")
                         }
                         TextButton(onClick = {
-                            if (!ownsReview() || selection.isWorking) return@TextButton
+                            if (!ownsReview() || selection.isWorking || draft != null) return@TextButton
                             status = null
                             selection.picker = XmpPicker.WRITE
                             exporter.launch(suggestedXmpName(selection.item.metadata.name))
