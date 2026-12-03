@@ -34,6 +34,7 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
@@ -87,6 +88,7 @@ import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
 import java.util.UUID
@@ -113,9 +115,15 @@ class AndroidRegularStickerRouteTest {
             val input = fixture.media("source", original)
             val sentinel = byteArrayOf(28, 95, 11, 6)
             val output = fixture.media("output", sentinel)
+            val frontOutput = fixture.media("ordering-front", sentinel)
+            val artwork = orderingStickerPng()
+            val donor = fixture.media("ordering-sticker", artwork)
+            val artworkSha = MessageDigest.getInstance("SHA-256").digest(artwork).joinToString("") {
+                "%02x".format(it.toInt() and 255)
+            }
             var committed: EditDocument? = null
             var oldOwner: String? = null
-            val pickers = Pickers(input)
+            val pickers = Pickers(input, donor)
             withActivity(fixture, pickers) {
                 option("New Photo")
                 val start = awaitRegular(fixture) { it.uri == input }
@@ -187,13 +195,88 @@ class AndroidRegularStickerRouteTest {
                 val rotated = awaitRegular(fixture) { it.document.creative.stickers.lastOrNull()?.rotation == 28f }
                 action(1, "Opacity")
                 setProgress("Sticker opacity", .84f)
-                val final = awaitRegular(fixture) { it.document.creative.stickers.lastOrNull()?.opacity == .84f }
-                assertEquals(rotated.document, final.history.undo.last())
+                val styled = awaitRegular(fixture) { it.document.creative.stickers.lastOrNull()?.opacity == .84f }
+                assertEquals(rotated.document, styled.history.undo.last())
+
+                layerList.performScrollToIndex(0)
+                tap("+ Add sticker")
+                tap("Import PNG or WebP…")
+                val three = awaitRegular(fixture) { it.ownerId == start.ownerId &&
+                    it.document.creative.stickers.size == 3 &&
+                    it.document.creative.stickers.last().artworkSha256 == artworkSha }
+                val marker = three.document.creative.stickers.last()
+                val frontStack = styled.document.creative.stickers + marker
+                val backStack = listOf(marker) + styled.document.creative.stickers
+                assertEquals(frontStack, three.document.creative.stickers)
+
+                fun orderControl(index: Int, label: String): SemanticsNodeInteraction {
+                    val row = hasTestTag("regular-sticker-layer-actions")
+                    compose.onNode(row).performScrollToIndex(index)
+                    return compose.onNode(hasText(label, substring = false) and hasAnyAncestor(row))
+                }
+                val selectMiddle = selectStickerAction(2)
+                val sendBack = orderControl(8, "Send sticker to back")
+                val staleSendBack = requireNotNull(sendBack.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    assertTrue(selectMiddle())
+                    assertTrue(staleSendBack())
+                }
+                compose.onNode(hasText("Sticker 2", substring = false)).assertIsSelected()
+                assertEquals(three, awaitRegular(fixture) { it.ownerId == start.ownerId })
+
+                layerList.performScrollToIndex(3)
+                tap("Sticker 3")
+                sendBack.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val back = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document.creative.stickers == backStack }
+                assertEquals(three.history.undo + three.document, back.history.undo)
+                layerList.performScrollToIndex(1)
+                compose.onNode(hasText("Sticker 1", substring = false)).assertIsSelected()
+                sendBack.assertIsNotEnabled()
+
+                val bringFront = orderControl(9, "Bring sticker to front")
+                bringFront.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val front = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document.creative.stickers == frontStack }
+                assertEquals(back.history.undo + back.document, front.history.undo)
+                layerList.performScrollToIndex(3)
+                compose.onNode(hasText("Sticker 3", substring = false)).assertIsSelected()
+                bringFront.assertIsNotEnabled()
+
+                option("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                tap("Save PNG")
+                compose.waitUntil(15_000) { pickers.output != null }
+                assertArrayEquals(sentinel, fixture.read(frontOutput))
+                compose.runOnIdle { pickers.destination(frontOutput) }
+                waitText("Saved 320 × 320", substring = true)
+                val foreground = fixture.read(frontOutput)
+                val marked = requireNotNull(BitmapFactory.decodeByteArray(foreground, 0, foreground.size))
+                try {
+                    assertEquals(320, marked.width)
+                    assertEquals(320, marked.height)
+                    assertEquals(Color.MAGENTA, marked.getPixel(144, 160))
+                    assertEquals(Color.WHITE, marked.getPixel(160, 160))
+                    assertEquals(Color.CYAN, marked.getPixel(176, 160))
+                    assertEquals(BASE, marked.getPixel(35, 35))
+                } finally { marked.recycle() }
+
+                pressHistory("Undo")
+                awaitRegular(fixture) { it.ownerId == start.ownerId && it.document == back.document }
+                pressHistory("Redo")
+                awaitRegular(fixture) { it.ownerId == start.ownerId && it.document == front.document }
+                pressHistory("Undo")
+                val final = awaitRegular(fixture) { it.ownerId == start.ownerId && it.document == back.document }
                 committed = final.document
                 val moveBehindSave = moveRightAction()
+                val bringBehindSave = requireNotNull(orderControl(9, "Bring sticker to front")
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                 option("Save project as…")
                 waitText("Save editable project")
-                compose.runOnIdle { assertFalse(moveBehindSave()) }
+                compose.runOnIdle {
+                    assertFalse(moveBehindSave())
+                    assertTrue(bringBehindSave())
+                }
                 assertEquals(final.document, awaitRegular(fixture) { it.ownerId == start.ownerId }.document)
                 compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(PROJECT)
                 tap("Save")
@@ -225,10 +308,12 @@ class AndroidRegularStickerRouteTest {
                 try {
                     assertEquals(BASE, bitmap.getPixel(35, 35))
                     val center = bitmap.getPixel(160, 160)
+                    assertNotEquals(Color.WHITE, center)
                     assertTrue(Color.red(center) > Color.blue(center))
                 } finally { bitmap.recycle() }
             }
             assertArrayEquals(original, fixture.read(input))
+            assertArrayEquals(artwork, fixture.read(donor))
         }
     }
 
@@ -1052,6 +1137,22 @@ class AndroidRegularStickerRouteTest {
         const val CUSTOM_PROJECT = "Retained custom sticker"
         const val AVOCADO_SHA = "526f16895dee591111aa502e6a07e3a8cd6262b4189be7f670c82a76e702f4d2"
         val BASE = Color.rgb(28, 48, 170)
+
+        fun orderingStickerPng(): ByteArray = ByteArrayOutputStream().also { bytes ->
+            val pixels = IntArray(64 * 64) { at ->
+                if (at / 64 in 20..43) {
+                    when (at % 64) {
+                        in 10..25 -> Color.MAGENTA
+                        in 26..37 -> Color.WHITE
+                        in 38..53 -> Color.CYAN
+                        else -> Color.TRANSPARENT
+                    }
+                } else Color.TRANSPARENT
+            }
+            val bitmap = Bitmap.createBitmap(pixels, 64, 64, Bitmap.Config.ARGB_8888)
+            try { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)) }
+            finally { bitmap.recycle() }
+        }.toByteArray()
 
         fun transparentCustomPng(): ByteArray = ByteArrayOutputStream().also { bytes ->
             val pixels = IntArray(64 * 32) { at ->

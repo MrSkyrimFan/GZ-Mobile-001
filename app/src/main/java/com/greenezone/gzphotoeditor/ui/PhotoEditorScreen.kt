@@ -4378,6 +4378,8 @@ fun PhotoEditorScreen(
                 val dockDocument = document
                 val dockTab = selectedTab
                 val shapeSelection = creativeTools.shapeIndex
+                val dockStickerId = creativeTools.selectedSticker(dockDocument)?.id
+                val dockStickerSelection = stickerSelectionGeneration
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
                 val captionGesture = gestureEpoch
@@ -4473,11 +4475,23 @@ fun PhotoEditorScreen(
                         onAddSticker = ::openStickerBrowser,
                         onHistogram = {},
                         onCommitAndSelect = commitAndSelect@{ next, selected ->
-                            if (dockTab == EditTab.SHAPES &&
-                                (photoOwnerId != dockOwner || contentRevision != dockRevision ||
-                                    document !== dockDocument || selectedTab != dockTab ||
-                                    creativeTools.shapeIndex != shapeSelection)
-                            ) return@commitAndSelect
+                            if (dockTab == EditTab.SHAPES || dockTab == EditTab.STICKERS) {
+                                if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                    document !== dockDocument || selectedTab != dockTab) return@commitAndSelect
+                                if (dockTab == EditTab.SHAPES && creativeTools.shapeIndex != shapeSelection) {
+                                    return@commitAndSelect
+                                }
+                                if (dockTab == EditTab.STICKERS &&
+                                    (stickerSelectionGeneration != dockStickerSelection ||
+                                        creativeTools.selectedSticker(document)?.id != dockStickerId ||
+                                        !photoToolsExpanded || !chromeVisible ||
+                                        workspaceNavigation.current != WorkspaceMode.PHOTO || busy || exporting ||
+                                        gestureStart != null || pendingDeparture != null || switchRequest != null ||
+                                        optionsExpanded || stickerPickerToken != null || showCatalog || showTileExit ||
+                                        showSaveLook || showSaveProject || showProjects || photoRetryIntent != null ||
+                                        photoCollision != null || photoExport.dialogVisible || photoExport.recoveryVisible)
+                                ) return@commitAndSelect
+                            }
                             if (commit(next)) {
                                 activeLook = "custom"
                                 creativeTools = selected
