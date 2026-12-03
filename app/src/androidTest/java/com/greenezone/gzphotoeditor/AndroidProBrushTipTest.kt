@@ -315,10 +315,10 @@ class AndroidProBrushTipTest {
                 assertEquals(authored.size, brush.pressures.size)
                 if (normalBristleStroke != null) {
                     val normalLayer = normalBristleStroke.layers.single()
-                    val normalPoints = normalLayer.edits.creative.strokes.single().points
+                    val normalStroke = normalLayer.edits.creative.strokes.single()
+                    val normalPoints = normalStroke.points
                     assertEquals(normalLayer.brushDynamics, layer.brushDynamics)
-                    assertEquals(normalLayer.edits.creative.strokes.single().thickness,
-                        layer.edits.creative.strokes.single().thickness)
+                    assertEquals(normalStroke, layer.edits.creative.strokes.single())
                     val expectedPoints = listOf(208f to 256f, 256f to 240f, 280f to 272f, 304f to 256f)
                     for (points in listOf(normalPoints, authored)) {
                         assertEquals(expectedPoints.size, points.size)

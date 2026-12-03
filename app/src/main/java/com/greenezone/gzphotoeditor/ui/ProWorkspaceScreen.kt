@@ -6716,9 +6716,10 @@ internal fun ProWorkspaceScreenContent(
                 listOf(ProBrushDynamics.pressureByte(brushSettings, input.pressure)),
                 if (input.tilt == ProStylusTilt.NEUTRAL) emptyList() else listOf(input.tilt))
         } else null
+        val capturedPoint = if (dynamics == null) point else ProStrokeSampling.paintPoint(point)
         nextBrushId += 1
         return ProBrushDraft(nextBrushId, selected,
-            InkStroke(listOf(point), color = brushColor, thickness = brushSize,
+            InkStroke(listOf(capturedPoint), color = brushColor, thickness = brushSize,
                 opacity = brushOpacity, erase = eraserMode), dynamics)
     }
 
@@ -7161,8 +7162,9 @@ internal fun ProWorkspaceScreenContent(
                                     if (draft.layer == selected) {
                                         val dynamics = draft.dynamics
                                         if (dynamics != null) {
+                                            val capturedPoint = ProStrokeSampling.paintPoint(point)
                                             val (nextStroke, nextDynamics) = ProStrokeSampling.appendStyled(
-                                                stroke, dynamics, point, input.pressure, before.canvasAspectRatio, input.tilt)
+                                                stroke, dynamics, capturedPoint, input.pressure, before.canvasAspectRatio, input.tilt)
                                             activeStroke = draft.copy(stroke = nextStroke, dynamics = nextDynamics)
                                         } else if (stroke.points.last() != point) {
                                             val points = ProStrokeSampling.append(stroke.points, point, before.canvasAspectRatio)
