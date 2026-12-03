@@ -843,6 +843,87 @@ class AndroidProPaintedEffectMaskGestureTest {
             openSelectedFilter()
             waitText("Base · Refined photo Color range")
             assertArrayEquals(decoded, exportPng(work, owned, chooseFormat = true))
+
+            val probe = 34.5f / EDGE
+            val beforeGrow = snapshot(work)
+            val applyRefinement = "pro-color-range-refine-apply"
+            val refine = "pro-effect-mask-refine-range"
+            fun stageGrow() {
+                tag(refine)
+                waitText("Refine effect range")
+                rule.onNodeWithTag("pro-color-range-refine-clear").assertDoesNotExist()
+                tag("pro-color-range-refine-grow")
+                rule.onNodeWithTag("pro-color-range-refine-radius").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) {
+                        assertTrue(it(4f))
+                    }
+                waitText("Radius · 4 original px")
+                rule.waitUntil(15_000) { canvasPixel(probe, .50f) == gray(223) }
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag(applyRefinement) and isEnabled()).fetchSemanticsNodes().size == 1
+                }
+            }
+
+            tag("pro-effect-mask-view-mask_only")
+            rule.waitUntil(15_000) { canvasPixel(probe, .50f) == Color.BLACK }
+            stageGrow()
+            tag("pro-color-range-refine-before")
+            rule.waitUntil(15_000) { canvasPixel(probe, .50f) == gray(32) }
+            rule.onNodeWithTag(applyRefinement).assertIsNotEnabled()
+            tag("pro-color-range-refine-after")
+            rule.waitUntil(15_000) { canvasPixel(probe, .50f) == gray(223) }
+            val priorApply = requireNotNull(rule.onNodeWithTag(applyRefinement).performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            tag("pro-color-range-refine-cancel")
+            rule.waitUntil(15_000) { canvasPixel(probe, .50f) == Color.BLACK }
+            assertEquals(beforeGrow.document, work.document.value)
+            assertEquals(beforeGrow.session.history, work.session.value.history)
+            tag("pro-effect-mask-back")
+            tag("pro-effect-instance-" + other.id)
+            rule.runOnIdle { priorApply() }
+            assertEquals(beforeGrow.document, work.document.value)
+            assertEquals(beforeGrow.session.history, work.session.value.history)
+
+            openSelectedFilter()
+            stageGrow()
+            rule.runOnIdle { priorApply() }
+            rule.onNodeWithTag(applyRefinement).assertIsEnabled()
+            assertEquals(beforeGrow.session.history, work.session.value.history)
+            tag(applyRefinement)
+            waitText("Effect range refined.")
+            val grown = snapshot(work)
+            val grow = ProColorRangeRefinement(ProColorRangeRefinementOperation.GROW, 4)
+            val grownMask = authored.copy(refinedRange = ProEffectMaskRange(selection, grow))
+            assertEquals(listOf(filter.copy(paintedMask = grownMask), other), grown.effects)
+            assertEquals(beforeGrow.layer, grown.layer.copy(effectStack = beforeGrow.layer.effectStack))
+            assertCheckpoint(beforeGrow, grown)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == copied.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == grown.document }
+
+            option("Save project")
+            rule.waitUntil(15_000) {
+                val reopened = ProStore.loadNamed(work.context, work.name)
+                reopened != null && reopened.content.document == grown.document &&
+                    work.session.value.saveTarget.savedRef == reopened.project
+            }
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(grown.document)
+            val grownPixels = exportPng(work, owned, chooseFormat = true)
+            // Grow extends the effect by four original pixels past column 31.
+            // The donor photo mask remains feathered and the filter's conceal stroke stays in place.
+            fun grownPixel(x: Int) = grownPixels[32 * EDGE + x]
+            assertEquals(gray(64), grownPixel(13))
+            assertEquals(gray(191), grownPixel(24))
+            assertEquals(gray(191), grownPixel(31))
+            assertEquals(gray(223), grownPixel(32))
+            assertEquals(gray(223), grownPixel(35))
+            assertEquals(gray(32), grownPixel(36))
             assertArrayEquals(original, bytes(work.photo))
         }
 

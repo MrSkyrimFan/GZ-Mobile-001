@@ -26,9 +26,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrWhitePoint
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.toneMappedSdrProxy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,30 +38,35 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private data class HdrSdrProof(val whitePoint: RegularHdrWhitePoint, val image: ImageBitmap)
+private class HdrSdrSelection(val whitePoint: RegularHdrWhitePoint, val profile: RegularWorkingProfile)
 
 @Composable
 internal fun RegularHdrSdrExportDialog(
-    source: RegularHdrLinearSource, document: EditDocument, onDismiss: () -> Unit, onExport: (RegularHdrWhitePoint) -> Unit
+    source: RegularHdrLinearSource, document: EditDocument, onDismiss: () -> Unit,
+    onExport: (RegularHdrWhitePoint, PrecisionTiff16.ColorSpace) -> Unit
 ) {
     val context = LocalContext.current
-    var whitePoint by remember(source.identity, document) { mutableStateOf(RegularHdrWhitePoint.FOUR) }
-    var proof by remember(source.identity, document, whitePoint) { mutableStateOf<HdrSdrProof?>(null) }
-    var problem by remember(source.identity, document, whitePoint) { mutableStateOf<String?>(null) }
+    var choice by remember(source.identity, document) {
+        mutableStateOf(HdrSdrSelection(RegularHdrWhitePoint.FOUR, RegularWorkingProfile.SRGB))
+    }
+    val selected = choice
+    var proof by remember(source.identity, document, selected) { mutableStateOf<ImageBitmap?>(null) }
+    var problem by remember(source.identity, document, selected) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(source.identity, document, whitePoint) {
-        val selected = whitePoint
+    LaunchedEffect(source.identity, document, selected) {
         var unclaimed: Bitmap? = null
         try {
             val rendered = withContext(Dispatchers.Default) {
                 val task = currentCoroutineContext()
-                val raster = source.toneMappedSdrProxy(512, document, selected, context.cacheDir) { task.ensureActive() }
+                val raster = source.toneMappedSdrProxy(
+                    512, document, selected.whitePoint, context.cacheDir, selected.profile.space
+                ) { task.ensureActive() }
                 task.ensureActive()
                 Bitmap.createBitmap(raster.straightArgb, raster.width, raster.height, Bitmap.Config.ARGB_8888)
                     .also { unclaimed = it }
             }
             currentCoroutineContext().ensureActive()
-            proof = HdrSdrProof(selected, rendered.asImageBitmap())
+            proof = rendered.asImageBitmap()
             unclaimed = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -81,28 +88,54 @@ internal fun RegularHdrSdrExportDialog(
             Column(Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val sourceDescription = if (source is RegularHdrSource) "scene-linear HDR project" else "HDR PQ project"
-                Text("16-bit sRGB PNG. Your $sourceDescription stays editable.")
+                Text("16-bit ${selected.profile.label} PNG. Your $sourceDescription stays editable.")
+                Text("Output profile")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RegularWorkingProfile.entries.forEach { profile ->
+                        FilterChip(
+                            selected = selected.profile == profile,
+                            onClick = {
+                                if (choice === selected && selected.profile != profile) {
+                                    choice = HdrSdrSelection(selected.whitePoint, profile)
+                                }
+                            },
+                            label = { Text(profile.label) },
+                            modifier = Modifier.testTag("regular-hdr-sdr-profile-${profile.token}")
+                        )
+                    }
+                }
                 Text("Highlight white point")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RegularHdrWhitePoint.entries.forEach { value ->
-                        FilterChip(selected = whitePoint == value, onClick = { whitePoint = value },
+                        FilterChip(
+                            selected = selected.whitePoint == value,
+                            onClick = {
+                                if (choice === selected && selected.whitePoint != value) {
+                                    choice = HdrSdrSelection(value, selected.profile)
+                                }
+                            },
                             label = { Text(value.multiplier.toString() + "×") },
-                            modifier = Modifier.testTag("regular-hdr-sdr-white-" + value.multiplier))
+                            modifier = Modifier.testTag("regular-hdr-sdr-white-" + value.multiplier)
+                        )
                     }
                 }
                 Text("A higher white point rolls more highlight detail into the SDR range. The proof includes your current exposure.")
-                val ready = proof?.takeIf { it.whitePoint == whitePoint }
+                val ready = proof
                 if (ready != null) {
-                    Text("SDR proof · " + whitePoint.multiplier + "× white")
-                    Image(ready.image, "Tone-mapped SDR proof", Modifier.fillMaxWidth()
+                    val projection = if (selected.profile == RegularWorkingProfile.DISPLAY_P3) " · sRGB projection of Display P3"
+                        else ""
+                    Text("SDR proof · ${selected.whitePoint.multiplier}× white$projection")
+                    Image(ready, "Tone-mapped SDR proof", Modifier.fillMaxWidth()
                         .heightIn(max = 250.dp).testTag("regular-hdr-sdr-proof"))
                 } else Text(problem ?: "Rendering SDR proof…")
             }
         },
         confirmButton = {
-            TextButton(enabled = proof?.whitePoint == whitePoint, onClick = {
-                val ready = proof?.takeIf { it.whitePoint == whitePoint }
-                if (ready != null) onExport(ready.whitePoint)
+            val rendered = proof
+            TextButton(enabled = rendered != null, onClick = {
+                if (choice === selected && rendered != null && proof === rendered) {
+                    onExport(selected.whitePoint, selected.profile.space)
+                }
             }, modifier = Modifier.testTag("regular-hdr-sdr-export")) { Text("Export 16-bit PNG") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
