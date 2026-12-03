@@ -10,7 +10,8 @@ internal sealed interface ProCanvasExtentChange {
 internal object ProCanvasExtent {
     fun supportsPhotos(document: ProDocument): Boolean =
         document.canvasSize != null && document.sourceCanvasSetup != null && document.layers.isNotEmpty() &&
-            document.layerTree == null && document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
+            document.layerTree?.groupMasks.isNullOrEmpty() && document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
+            document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
             document.layers.all { layer ->
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
                     layer.layerId != null && layer.mask == null && layer.compoundMask == null &&
@@ -23,7 +24,7 @@ internal object ProCanvasExtent {
         val before = document.canvasSize
         if (before == next) return ProCanvasExtentChange.Unchanged
         if (before == null || !supportsPhotos(document) || !ProMath.valid(document)) {
-            return ProCanvasExtentChange.Declined("This canvas size control needs independent native photo layers.")
+            return ProCanvasExtentChange.Declined("This canvas size control needs native photo layers without canvas-bound masks or group effects.")
         }
         val maxEdge = ProMath.MAX_EXPORT_EDGE
         if (!ProMath.validSourceAspect(next.aspect)) {
@@ -52,6 +53,9 @@ internal object ProCanvasExtent {
         val resized = document.copy(layers = layers, canvasSize = next)
         if (!ProMath.valid(resized)) {
             return ProCanvasExtentChange.Declined("This size does not fit the current Pro project.")
+        }
+        if (!ProRaster.supportsGroupComposition(resized, next)) {
+            return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
         return ProCanvasExtentChange.Changed(resized)
     }

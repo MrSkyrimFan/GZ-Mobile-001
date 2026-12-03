@@ -825,7 +825,11 @@ object ProRaster {
         if (tree.groupEffectStacks.none { stack ->
                 stack.effects.any { it.groupOuterStroke != null && it.enabled && it.strength > 0 }
             }) return true
-        val size = ProMath.intendedCanvasSize(document)
+        return supportsGroupComposition(document, ProMath.intendedCanvasSize(document))
+    }
+
+    internal fun supportsGroupComposition(document: ProDocument, size: ProPixelSize): Boolean {
+        val tree = document.layerTree ?: return true
         return groupScratchBytes(document, tree.roots, size.width, size.height, inspect = false,
             regionalGroupBounds = mutableMapOf()) <= MAX_GROUP_SCRATCH_BYTES
     }

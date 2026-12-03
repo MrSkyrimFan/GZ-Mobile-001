@@ -162,9 +162,33 @@ class AndroidCollageInheritedDevelopTest {
                 } finally { result.recycle() }
             }
 
-            editSecondTile()
+            choose("collage-sections", "Photos")
+            tap("Photo 2")
+            val edit = hasText("Edit selected", substring = false) and hasClickAction()
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(edit)
+            val staleEdit = requireNotNull(rule.onNode(edit).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            for (tile in listOf("Photo 1", "Photo 2")) {
+                tap(tile)
+                rule.runOnIdle { staleEdit() }
+                rule.onNodeWithText(tile, substring = false).assertIsSelected()
+                rule.onNode(edit).assertIsDisplayed().assertIsEnabled()
+                rule.onNodeWithTag("photo-tools").assertDoesNotExist()
+                assertEquals(initial, document.value)
+            }
+            val stalePanelEdit = requireNotNull(rule.onNode(edit).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            choose("collage-sections", "Style")
+            rule.onNode(edit).assertDoesNotExist()
+            choose("collage-sections", "Photos")
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(edit)
+            rule.runOnIdle { stalePanelEdit() }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            rule.onNodeWithTag("photo-tools").assertDoesNotExist()
+            assertEquals(initial, document.value)
+            rule.onNode(edit).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
             val editingCheckpoint = childCheckpoint(storage, separateEdit)
+            assertEquals(initial.photos[1].id, editingCheckpoint.draft?.anchor?.tileId)
             saveProject("Save photo project", childName)
             waitText("Project saved on your phone")
             val separate = requireNotNull(ProjectStore.loadNamed(storage, childName))

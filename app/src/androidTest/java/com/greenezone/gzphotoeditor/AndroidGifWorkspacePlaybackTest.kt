@@ -201,6 +201,7 @@ class AndroidGifWorkspacePlaybackTest {
         }
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             "gz-repeat-output-${UUID.randomUUID()}.gif", "image/gif") {}
+        val journal = PendingExportJournal(context.filesDir)
         try {
             val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
             val original = VideoGifSource.document(context, source)
@@ -230,11 +231,36 @@ class AndroidGifWorkspacePlaybackTest {
             rule.runOnIdle { assertEquals(revised, latest) }
             assertEquals(revised, GifStore.decode(GifStore.encode(revised)))
 
-            exportGif()
+            rule.onNodeWithText("Output colors", substring = false).performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().assertIsEnabled().performClick()
+            val authoredLabel = "File repeats 4 times"
+            val onceLabel = "Preview plays once · $authoredLabel"
+            rule.waitUntil(25_000) {
+                visibleDialogBounds("Encoded GIF animation") != null &&
+                    visibleDialogBounds(authoredLabel) != null && visibleDialogBounds("Play once", action = true) != null
+            }
+            assertTrue(requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }.isEmpty())
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(revised, PendingGifRecipe.decode(request.recipe)?.document)
+            val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+            val actualPreview = GifSourceMetadata.read(staged.inputStream(), "content://fixture/repeat-preview")
+            assertEquals(4, actualPreview.loopCount)
+            assertEquals(GifMath.dimensions(revised), actualPreview.width to actualPreview.height)
+            assertEquals(listOf(200, 200, 200), GifVideoMath.frameDelaysMs(actualPreview))
+
+            tapDialogAction("Play once")
+            rule.waitUntil(15_000) { visibleDialogBounds(onceLabel) != null }
+            tapDialogAction("Replay")
+            rule.waitUntil(15_000) { visibleDialogBounds(authoredLabel) != null }
+            tapDialogAction("Play once")
+            rule.waitUntil(15_000) { visibleDialogBounds(onceLabel) != null }
+            tapDialogAction("Save this GIF")
             rule.waitUntil(25_000) {
                 rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
             }
+            assertEquals(revised, rule.runOnIdle { latest })
             val stored = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            assertArrayEquals(staged, stored)
             val repeatBlock = byteArrayOf(0x21, 0xff.toByte(), 0x0b) +
                 "NETSCAPE2.0".toByteArray(Charsets.US_ASCII) + byteArrayOf(3, 1, 4, 0, 0)
             assertTrue(stored.toString(Charsets.ISO_8859_1).contains(repeatBlock.toString(Charsets.ISO_8859_1)))
@@ -243,6 +269,9 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(listOf(200, 200, 200), GifVideoMath.frameDelaysMs(requireNotNull(reopened.video)))
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
         } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
             resolver.delete(destination, null, null)
             resolver.delete(source, null, null)
         }
@@ -488,18 +517,36 @@ class AndroidGifWorkspacePlaybackTest {
             val captionTab = hasText("Caption") and isEnabled() and hasClickAction()
             rule.waitUntil(15_000) { rule.onAllNodes(captionTab).fetchSemanticsNodes().isNotEmpty() }
             rule.onNode(captionTab).performScrollTo().performClick()
+            val previewCaption = hasText("Preview", substring = false) and
+                hasAnyAncestor(hasTestTag("gif-overlay-row-${caption.id}")) and hasClickAction()
+            rule.onNode(previewCaption).performScrollTo().assertIsEnabled().performClick()
+            waitFrame(2)
             rule.onNodeWithTag("gif-add-timed-color-bar").performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.10")
             rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.50")
             rule.onNodeWithText("Top", substring = false).performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
-            rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.20")
-            rule.onNodeWithTag("gif-key-tone-0-CYAN").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-appearance-key-time-0").performScrollTo().performTextReplacement("0.10")
+            rule.onNodeWithTag("gif-key-tone-0-GOLD").performScrollTo().assertIsEnabled().performClick()
+            val addAtFrame = hasTestTag("gif-add-caption-key-at-frame") and isEnabled()
+            rule.waitUntil(15_000) { rule.onAllNodes(addAtFrame).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(addAtFrame).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            val timedKey = rule.onNodeWithTag("gif-appearance-key-time-1").performScrollTo().fetchSemanticsNode()
+            assertEquals("0.2", timedKey.config[SemanticsProperties.EditableText].text)
+            rule.onNodeWithTag("gif-key-tone-1-GOLD").performScrollTo().assertIsSelected()
+            rule.onNodeWithTag("gif-add-caption-key-at-frame").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithTag("gif-key-tone-1-CYAN").performScrollTo().assertIsEnabled().performClick()
             rule.onNodeWithText("Apply color bar").assertIsEnabled().performClick()
             val authored = rule.runOnIdle { latest }
             val track = requireNotNull(authored.timedCaptions)
             assertTrue(track.hasOverlap)
             assertEquals(caption, track.items.single { it.kind == GifTimedOverlayKind.TEXT })
+            val bar = track.items.single { it.kind == GifTimedOverlayKind.COLOR_BAR }
+            assertEquals(listOf(
+                GifCaptionAppearanceKey(10L, GifCaptionPlacement.TOP, GifCaptionTone.GOLD),
+                GifCaptionAppearanceKey(20L, GifCaptionPlacement.TOP, GifCaptionTone.CYAN)
+            ), requireNotNull(bar.appearanceKeys).items)
             assertTrue(GifStore.save(context, name, authored))
             assertEquals(authored, requireNotNull(GifStore.loadNamed(context, name)).content)
             val wire = org.json.JSONObject(GifStore.encode(authored))
@@ -518,6 +565,7 @@ class AndroidGifWorkspacePlaybackTest {
             val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
             val clip = requireNotNull(VideoGifSource.document(context, destination).video)
             assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(clip))
+            assertEquals(GifMath.dimensions(original), movie.width() to movie.height())
             assertEquals(600, movie.duration())
             val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
             try {
@@ -539,6 +587,8 @@ class AndroidGifWorkspacePlaybackTest {
 
                 assertTrue(Color.red(sample(50).first) >= 231)
                 assertTrue(Color.blue(sample(150).first) >= 231)
+                val gold = sample(250).first
+                assertTrue(Color.red(gold) >= 231 && Color.green(gold) in 170..232 && Color.blue(gold) in 65..150)
                 val overlap = sample(350)
                 assertTrue("Bar must remain visible next to the text", cyan(overlap.first))
                 assertTrue("White caption must render above the cyan bar", overlap.second > 0)
@@ -1302,13 +1352,35 @@ class AndroidGifWorkspacePlaybackTest {
             }.toString()))
             assertEquals(legacyWire, GifStore.encode(initial))
 
+            rule.onNodeWithTag("gif-enable-overlay-stack").performScrollTo().assertIsEnabled().performClick()
+            assertEquals(stacked, rule.runOnIdle { latest })
+            edit.performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-duplicate-timed-overlay").performScrollTo()
+                .assertIsEnabled().performTouchInput { click(center) }
+            assertEquals(stacked, rule.runOnIdle { latest })
+            assertEquals("34", width.performScrollTo().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            assertEquals("24", height.performScrollTo().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            rule.onNodeWithTag("gif-timed-caption-start").performScrollTo().performTextReplacement("0.20")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.60")
+            width.performScrollTo().performTextReplacement("20")
+            height.performScrollTo().performTextReplacement("12")
+            apply.assertIsEnabled().performClick()
+            val layered = rule.runOnIdle { latest }
+            val layeredTrack = requireNotNull(layered.timedCaptions)
+            val duplicate = layeredTrack.items.single { it.id != bar.id }
+            assertEquals(resizedBar, layeredTrack.items.single { it.id == bar.id })
+            assertEquals(resizedBar.copy(id = duplicate.id, start = 20, end = 60,
+                colorBarSize = GifColorBarSize(20, 12)), duplicate)
+            assertEquals(listOf(resizedBar.id, duplicate.id), layeredTrack.stackOrder)
+            assertEquals(layered, GifStore.decode(GifStore.encode(layered)))
+
             rule.onNodeWithText("Options", substring = false).performClick()
             rule.onNodeWithText("Save project as…", substring = false).performClick()
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
             rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
                 .assertIsEnabled().performClick()
             rule.waitUntil(15_000) {
-                GifStore.loadNamed(context, name)?.content == sized &&
+                GifStore.loadNamed(context, name)?.content == layered &&
                     rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
             val beforeOpen = rule.runOnIdle { publishes }
@@ -1316,7 +1388,7 @@ class AndroidGifWorkspacePlaybackTest {
             rule.onNodeWithText("Open project…", substring = false).performClick()
             rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
                 .performScrollTo().assertIsEnabled().performClick()
-            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == sized } }
+            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == layered } }
             waitFrame(1)
 
             tab("Output colors")
@@ -1325,9 +1397,10 @@ class AndroidGifWorkspacePlaybackTest {
             rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
             assertArrayEquals(sentinel, destination.readBytes())
             val request = requireNotNull(journal.read(ExportWorkspace.GIF))
-            assertEquals(sized, PendingGifRecipe.decode(request.recipe)?.document)
+            assertEquals(layered, PendingGifRecipe.decode(request.recipe)?.document)
             val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
             val timing = GifSourceMetadata.read(staged.inputStream(), "content://fixture/sized-bar")
+            assertEquals(GifMath.dimensions(initial), timing.width to timing.height)
             assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(timing))
             val movie = requireNotNull(Movie.decodeByteArray(staged, 0, staged.size))
             assertEquals(600, movie.duration())
@@ -1375,6 +1448,9 @@ class AndroidGifWorkspacePlaybackTest {
                 pixel(350, .40f, .24f, GifCaptionTone.CYAN.color)
                 pixel(350, .20f, .16f, Color.GREEN)
                 pixel(350, .40f, .30f, Color.GREEN)
+                pixel(350, .50f, .84f, Color.WHITE)
+                pixel(550, .50f, .16f, GifCaptionTone.CYAN.color)
+                pixel(550, .35f, .16f, Color.BLUE)
                 pixel(550, .40f, .24f, Color.BLUE)
                 bounds(150, 84, 72, 96, Color.WHITE)
                 bounds(350, 16, 4, 28, GifCaptionTone.CYAN.color)
@@ -1719,9 +1795,13 @@ class AndroidGifWorkspacePlaybackTest {
         val uri = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-editor-preview.mp4", "video/mp4") { out ->
             instrument.context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
         }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            "gz-editor-removed-frame-${UUID.randomUUID()}.gif", "image/gif") {}
         try {
+            val sourceBytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
             val doc = VideoGifSource.document(context, uri)
-            show(doc)
+            var latest = doc
+            show(doc, destination) { latest = it }
             waitFrame(1)
             val startedAt = SystemClock.elapsedRealtime()
             rule.onNodeWithText("Play").performClick()
@@ -1739,8 +1819,138 @@ class AndroidGifWorkspacePlaybackTest {
                 androidx.compose.ui.semantics.SemanticsActions.SetProgress
             ) { it((GifVideoMath.frameCount(doc.video!!) - 1).toFloat()) }
             waitFrame(GifVideoMath.frameCount(doc.video!!))
-        } finally { resolver.delete(uri, null, null) }
+
+            val removedIndex = 7
+            fun removeMiddleFrame(expected: GifDocument) {
+                val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
+                val target = removedIndex.toFloat()
+                fun progress() = scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                if (progress() != target) {
+                    scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(target)) }
+                }
+                val preview = hasContentDescription("GIF preview, frame ${removedIndex + 1}", substring = false)
+                val remove = hasText("Remove frame", substring = false) and isEnabled()
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(preview).fetchSemanticsNodes().size == 1 &&
+                        rule.onAllNodes(remove).fetchSemanticsNodes().size == 1
+                }
+                assertEquals(target, progress(), 0f)
+                rule.onNode(preview).assertIsDisplayed()
+                rule.runOnIdle {
+                    assertSame(expected, latest)
+                    val ownedClip = requireNotNull(latest.video)
+                    assertEquals(uri.toString(), ownedClip.uri)
+                    assertEquals(875L, GifVideoMath.frameTimesMs(ownedClip)[removedIndex])
+                }
+                rule.onNode(remove).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+            }
+            removeMiddleFrame(doc)
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Removing this frame would change the remaining timing or exceed the segment limits.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(doc, rule.runOnIdle { latest })
+
+            // At half speed, each native 125 ms video visit is exactly 25 GIF centiseconds.
+            rule.onNodeWithText("Playback", substring = false).performScrollTo().performClick()
+            rule.onNodeWithText("50%", substring = false).performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
+            val slowed = rule.runOnIdle { latest }
+            val originalClip = requireNotNull(slowed.video)
+            val nativeTimes = List(16) { it * 125L }
+            assertEquals(nativeTimes, GifVideoMath.frameTimesMs(originalClip))
+            assertEquals(List(16) { 250 }, GifVideoMath.frameDelaysMs(originalClip))
+
+            rule.onNodeWithText("Caption", substring = false).performScrollTo().performClick()
+            rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("Final frame")
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("3.75")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("4.00")
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+            val captioned = rule.runOnIdle { latest }
+            val caption = requireNotNull(captioned.timedCaptions).items.single()
+            assertEquals(375L, caption.start)
+            assertEquals(400L, caption.end)
+            val finalPart = requireNotNull(captioned.captionSchedule()).periodParts(nativeTimes.lastIndex).single()
+            assertEquals(caption, finalPart.caption)
+            assertEquals(375L, finalPart.start)
+            assertEquals(25, finalPart.delay)
+
+            rule.onNodeWithText("Timeline", substring = false).performScrollTo().performClick()
+            removeMiddleFrame(captioned)
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Removing this frame would change a timed overlay on a remaining frame.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertSame(captioned, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            val restored = rule.runOnIdle { latest }
+            assertEquals(slowed, restored)
+
+            removeMiddleFrame(restored)
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.segments != null } }
+
+            val edited = rule.runOnIdle { latest }
+            val editedClip = requireNotNull(edited.video)
+            val survivingTimes = nativeTimes.filterIndexed { index, _ -> index != removedIndex }
+            assertEquals(survivingTimes, GifVideoMath.frameTimesMs(editedClip))
+            assertEquals(List(15) { 250 }, GifVideoMath.frameDelaysMs(editedClip))
+            assertEquals(originalClip.uri, editedClip.uri)
+            val segments = requireNotNull(editedClip.segments).items
+            assertEquals(listOf(0L to 875L, 1000L to 2000L), segments.map { it.startMs to it.endMs })
+            assertEquals(2, segments.map { it.id }.toSet().size)
+            val staticTrack = GifTimedCaptions(listOf(caption.copy(start = 0L)))
+            val staticBefore = requireNotNull(restored.copy(timedCaptions = staticTrack).captionSchedule())
+            val staticAfter = requireNotNull(edited.copy(timedCaptions = staticTrack).captionSchedule())
+            assertTrue(staticBefore.preservesSurvivingAppearances(removedIndex, staticAfter))
+            assertEquals(edited, GifStore.decode(GifStore.encode(edited)))
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(slowed, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(edited, rule.runOnIdle { latest })
+
+            exportGif()
+            rule.waitUntil(25_000) {
+                rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty()
+            }
+            val bytes = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val metadata = GifSourceMetadata.read(bytes.inputStream(), destination.toString())
+            assertEquals(32 to 24, metadata.width to metadata.height)
+            assertEquals(List(15) { it * 250L }, metadata.sourceTimesMs)
+            assertEquals(3750L, metadata.durationMs)
+            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = android.graphics.Canvas(frame)
+                VideoGifSource.open(context, originalClip).use { reader ->
+                    for ((index, at) in survivingTimes.withIndex()) {
+                        frame.eraseColor(Color.TRANSPARENT)
+                        movie.setTime(index * 250 + 125)
+                        movie.draw(canvas, 0f, 0f)
+                        val expected = reader.frame(at, 32)
+                        try {
+                            var error = 0L
+                            for (y in 0 until frame.height) for (x in 0 until frame.width) {
+                                val src = expected.getPixel(x, y)
+                                val dst = frame.getPixel(x, y)
+                                error += kotlin.math.abs(Color.red(src) - Color.red(dst))
+                                error += kotlin.math.abs(Color.green(src) - Color.green(dst))
+                                error += kotlin.math.abs(Color.blue(src) - Color.blue(dst))
+                            }
+                            assertTrue("Decoded frame $index differs from the surviving video frame at ${at}ms",
+                                error < frame.width * frame.height * 3L * 9)
+                        } finally { expected.recycle() }
+                    }
+                }
+            } finally { frame.recycle() }
+            assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            resolver.delete(destination, null, null)
+            resolver.delete(uri, null, null)
+        }
     }
+
     @Test fun portraitVideoPlaysAgainAfterTrimAndRapidScrub() {
         val uri = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             "gz-portrait-motion.mp4", "video/mp4") { out ->

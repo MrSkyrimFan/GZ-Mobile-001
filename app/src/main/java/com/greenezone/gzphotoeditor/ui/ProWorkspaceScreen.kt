@@ -418,7 +418,9 @@ private data class ProHierarchySelection(
     val original: ProDocument,
     val editable: ProDocument,
     val targets: Set<ProHierarchyTarget> = emptySet()
-)
+) {
+    val visibilityActionOwner = Any()
+}
 
 private data class ProArrangementRequest(
     val selection: ProHierarchySelection, val history: ProHistory, val workId: Long,
@@ -2640,6 +2642,31 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun setSelectedVisibility(selection: ProHierarchySelection, visible: Boolean) {
+        if (!ownsDocumentDeck() || section != ProSection.LAYERS || showArrangement ||
+            grouping !== selection || selection.original !== latestDocument ||
+            showFile || showHelp || showProjects || showSave || showExport ||
+            showExportRecovery || confirmDelete || pendingSavedDelete != null || pendingReplace != null) return
+        val ids = selection.targets.mapTo(mutableSetOf()) { it.id }
+        val edited = selection.editable.withSelectedVisibility(ids, visible) ?: return
+        if (edited == selection.editable) return
+        if (cancelGesture()) return
+        val next = if (selection.original.layerTree != null) edited else {
+            val layers = selection.original.layers.zip(edited.layers) { original, updated ->
+                if (original.visible == updated.visible) original else original.copy(visible = updated.visible)
+            }
+            selection.original.copy(layers = layers)
+        }
+        if (!ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
+            notice = "The selected layers would exceed the group rendering budget."
+            return
+        }
+        if (commit(next)) {
+            grouping = selection.copy(original = next, editable = edited)
+            finishedOutput = false
+        }
+    }
+
     fun beginArrangement(selection: ProHierarchySelection, action: ProArrangementAction) {
         if (!ownsDocumentDeck() || !showArrangement || grouping !== selection ||
             selection.original !== latestDocument || arrangementRequest != null) return
@@ -3839,7 +3866,11 @@ internal fun ProWorkspaceScreenContent(
                 ?: (hierarchy?.editable?.layerTree?.node(id) as? ProLayerNode.Group)?.name ?: "Unidentified layer"
         }
         val capture = if (hierarchy == null) ProEffectActions.capture(document, ids.single()) else null
-        val opacityCapture = group?.let { ProEffectActions.captureGroupOpacity(document, it.id) }
+        val opacityCapture = when {
+            group != null -> ProEffectActions.captureGroupOpacity(document, group.id)
+            hierarchy == null -> ProEffectActions.capturePhotoOpacity(document, ids.single())
+            else -> null
+        }
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
         val initial = ProEffectActionDialogModel(
             capture = capture, opacityCapture = opacityCapture, targetNames = names, groupTarget = groupTargets
@@ -3878,7 +3909,7 @@ internal fun ProWorkspaceScreenContent(
                 val entry = dialog.entries.firstOrNull { it.id == event.id } ?: return
                 if (dialog.saveDraft != null || dialog.removal != null) return
                 val action = (entry as? ProActionLibraryEntry.Available)?.action
-                val mode = if (action?.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                val mode = if (action?.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                 update(dialog.copy(selection = entry.id, error = null, mode = mode, preflight = action?.let {
                     ProEffectActions.preflight(target.document, target.ids, it, mode)
                 }))
@@ -3907,7 +3938,7 @@ internal fun ProWorkspaceScreenContent(
                     val action = actionLibrary.save(draft.name, draft.pattern)
                     val entries = (dialog.entries + ProActionLibraryEntry.Available(action))
                         .sortedBy { ProEffectAction.nameKey(it.name) }
-                    val mode = if (action.pattern is ProGroupOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
+                    val mode = if (action.pattern is ProOpacityActionPattern) ProEffectActionMode.REPLACE else dialog.mode
                     dialog.copy(entries = entries, selection = action.id, saveDraft = null, error = null, mode = mode,
                         preflight = ProEffectActions.preflight(target.document, target.ids, action, mode))
                 }
@@ -7485,6 +7516,7 @@ internal fun ProWorkspaceScreenContent(
                                         document = selection?.editable ?: document,
                                         selected = selectedTarget,
                                         groupingSelection = selection?.targets,
+                                        visibilityActionOwner = selection?.visibilityActionOwner,
                                         enabled = available,
                                         onSelect = ::selectHierarchy,
                                         onStartGrouping = ::startGrouping,
@@ -7493,6 +7525,9 @@ internal fun ProWorkspaceScreenContent(
                                             if (ownsDocumentDeck() && grouping?.original === document) grouping = null
                                         },
                                         onGroupSelected = ::createGroup,
+                                        onSetSelectedVisibility = { visible ->
+                                            selection?.let { setSelectedVisibility(it, visible) }
+                                        },
                                         onArrangeSelection = {
                                             if (ownsDocumentDeck() && grouping === selection &&
                                                 selection?.targets?.size?.let { it >= 2 } == true) {

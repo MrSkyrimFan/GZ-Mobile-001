@@ -72,7 +72,10 @@ internal fun ProGroupMaskPanel(
 ) {
     val current = mask?.takeIf { it.groupId == groupId }
     val available = enabled && (mask == null || current != null)
-    var pickingSelection by remember(groupId) { mutableStateOf(false) }
+    var selectionPicker by remember(groupId) { mutableStateOf<Any?>(null) }
+    val visibleSelectionPicker = selectionPicker
+    val canChooseSelection by rememberUpdatedState(available)
+    val liveSavedSelections by rememberUpdatedState(savedSelections.channels)
     var photoRangePicker by remember(groupId) { mutableStateOf<Any?>(null) }
     val visiblePhotoRangePicker = photoRangePicker
     val livePhotoRanges by rememberUpdatedState(photoRanges)
@@ -163,11 +166,14 @@ internal fun ProGroupMaskPanel(
                 }
             }
             if (channels.isNotEmpty()) {
-                TextButton(onClick = { pickingSelection = !pickingSelection }, enabled = available,
-                    modifier = maskAction("channels").semantics {
-                        stateDescription = if (pickingSelection) "Expanded" else "Collapsed"
-                    }) {
-                    Text(if (pickingSelection) "Hide saved selections" else "Use saved selection")
+                TextButton(onClick = {
+                    if (canChooseSelection && selectionPicker === visibleSelectionPicker) {
+                        selectionPicker = if (visibleSelectionPicker == null) Any() else null
+                    }
+                }, enabled = available, modifier = maskAction("channels").semantics {
+                    stateDescription = if (visibleSelectionPicker != null) "Expanded" else "Collapsed"
+                }) {
+                    Text(if (visibleSelectionPicker != null) "Hide saved selections" else "Use saved selection")
                 }
             }
         }
@@ -213,13 +219,21 @@ internal fun ProGroupMaskPanel(
 
         if (current?.enabled == true) GroupMaskViews(view, canInspect, onView)
 
-        if (pickingSelection && channels.isNotEmpty()) {
+        if (visibleSelectionPicker != null && channels.isNotEmpty()) {
+            DisposableEffect(visibleSelectionPicker) {
+                onDispose {
+                    if (selectionPicker === visibleSelectionPicker) selectionPicker = null
+                }
+            }
             Column(Modifier.fillMaxWidth().testTag("pro-group-mask-channel-list")) {
                 for (channel in channels) key(channel.id) {
                     TextButton(
                         onClick = {
-                            onApplySelection(channel.id)
-                            pickingSelection = false
+                            if (canChooseSelection && selectionPicker === visibleSelectionPicker &&
+                                channel in liveSavedSelections) {
+                                selectionPicker = null
+                                onApplySelection(channel.id)
+                            }
                         },
                         enabled = available,
                         modifier = Modifier.fillMaxWidth().then(maskAction("channel-${channel.id}"))

@@ -454,6 +454,23 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
 }
 
 /** An adjustment's backdrop must stay within its previously authored group. */
+internal fun ProDocument.withSelectedVisibility(ids: Set<String>, visible: Boolean): ProDocument? {
+    val current = layerTree ?: return null
+    if (ids.size < 2 || ids.any { !current.canEdit(it) }) return null
+    val siblings = current.owningSiblings(ids) ?: return null
+    var updatedTree = current
+    for (node in siblings) {
+        if (node is ProLayerNode.Group && node.id in ids && node.visible != visible) {
+            updatedTree = updatedTree.groupVisibility(node.id, visible) ?: return null
+        }
+    }
+    val updatedLayers = layers.map { layer ->
+        if (layer.visible != visible && layer.layerId?.let(ids::contains) == true) layer.copy(visible = visible)
+        else layer
+    }
+    return copy(layers = updatedLayers, layerTree = updatedTree)
+}
+
 internal fun ProDocument.layerParentMoves(layerId: String): List<ProLayerParentMove> {
     val tree = layerTree ?: return emptyList()
     val adjustments = layers.filter { it.kind == ProLayerKind.ADJUSTMENT }.mapTo(mutableSetOf()) { it.layerId }

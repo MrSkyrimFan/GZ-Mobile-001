@@ -579,7 +579,42 @@ class AndroidProAdvancedTransformTest {
             val retainedY = rule.onNodeWithTag("pro-advanced-perspective-y").fetchSemanticsNode()
                 .config[SemanticsProperties.ProgressBarRangeInfo].current
             assertEquals(-.125f, retainedY, 0f)
-            setField("perspective-x", .25f)
+            awaitApply()
+            val panelApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val panelX = requireNotNull(rule.onNodeWithTag("pro-advanced-perspective-x").performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            fun enterPerspectiveX() {
+                tag("pro-advanced-exact-open")
+                waitText("Exact transform value")
+                tag("pro-advanced-exact-axis-perspective-x")
+                rule.onNodeWithTag("pro-advanced-exact-value").performScrollTo()
+                    .performSemanticsAction(SemanticsActions.SetText) { assertTrue(it(AnnotatedString("25"))) }
+            }
+            enterPerspectiveX()
+            rule.runOnIdle {
+                panelApply()
+                assertEquals(before.document, work.document.value)
+                panelX(0f)
+            }
+            rule.onNodeWithTag("pro-advanced-exact-cancel").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            awaitApply()
+            rule.runOnIdle {
+                panelApply()
+                assertEquals(before.document, work.document.value)
+                panelX(0f)
+            }
+            val afterCancel = rule.onNodeWithTag("pro-advanced-perspective-x").fetchSemanticsNode()
+                .config[SemanticsProperties.ProgressBarRangeInfo].current
+            assertEquals(.125f, afterCancel, 0f)
+            val unchanged = snapshot(work)
+            assertEquals(before.session.history, unchanged.session.history)
+            assertEquals(before.session.contentRevision, unchanged.session.contentRevision)
+            assertEquals(before.session.sourceRevision, unchanged.session.sourceRevision)
+            enterPerspectiveX()
+            rule.onNodeWithTag("pro-advanced-exact-set").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
             awaitApply()
             rule.waitUntil(15_000) { canvasPixel(38.5f / 128f, 83.5f / 128f) == RED }
             val exposedApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
@@ -1271,7 +1306,10 @@ class AndroidProAdvancedTransformTest {
             ProLayer(smallSource.toString(), name = "Neighbor", x = .84375f, y = .75f,
                 scale = .1875f, rotationDegrees = 90f).withNewLayerId(), ProPixelSize(12, 8)
         )
-        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Photo pair",
+            listOf(main, neighbor).map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
+        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base),
+            layerTree = ProLayerTree(listOf(group)))
         val neutral = requireNotNull(ProImageGeometry.reset(initial))
         val seedName = "Extent source"
         assertTrue(ProStore.save(work.context, seedName, initial, neutral))
@@ -1280,10 +1318,11 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
         waitForEditableCanvas()
         val initialPixels = exportPng(work, owned, chooseFormat = true)
-        assertEquals(RED, initialPixels[32 * 64 + 8])
-        assertEquals(BLUE, initialPixels[32 * 64 + 40])
-        assertEquals(Color.GREEN, initialPixels[45 * 64 + 54])
-        assertEquals(Color.YELLOW, initialPixels[51 * 64 + 54])
+        fun throughGroup(color: Int) = Color.argb(128, Color.red(color), Color.green(color), Color.blue(color))
+        assertEquals(throughGroup(RED), initialPixels[32 * 64 + 8])
+        assertEquals(throughGroup(BLUE), initialPixels[32 * 64 + 40])
+        assertEquals(throughGroup(Color.GREEN), initialPixels[45 * 64 + 54])
+        assertEquals(throughGroup(Color.YELLOW), initialPixels[51 * 64 + 54])
         assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
 
         rule.openProTool("Canvas")
@@ -1307,6 +1346,7 @@ class AndroidProAdvancedTransformTest {
         assertEquals(initial, resized.session.history.undo.last().document)
         assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
         assertEquals(initial.sourceCanvasSetup, resized.document.sourceCanvasSetup)
+        assertEquals(initial.layerTree, resized.document.layerTree)
         assertEquals(initial.layers, resized.document.layers.mapIndexed { index, layer ->
             val previous = initial.layers[index]
             layer.copy(x = previous.x, y = previous.y, scale = previous.scale)
@@ -1344,6 +1384,7 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) {
             work.document.value == resized.document && work.session.value.saveTarget.savedRef == saved.project
         }
+        assertEquals(listOf(group), work.document.value.layerTree?.roots)
         option("Reset all edits")
         rule.waitUntil(15_000) { work.document.value == neutral }
         history("Undo")

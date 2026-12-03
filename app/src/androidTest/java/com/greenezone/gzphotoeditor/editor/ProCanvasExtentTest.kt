@@ -54,8 +54,24 @@ class ProCanvasExtentTest {
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Group",
             document.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
         val grouped = document.copy(layerTree = ProLayerTree(listOf(group)))
-        assertFalse(ProCanvasExtent.supportsPhotos(grouped))
-        assertTrue(ProCanvasExtent.resizePhotos(grouped, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+        val downsampled = ProImageSize.downsample(grouped, ProPixelSize(16, 16), budget)
+        assertTrue(downsampled is ProCanvasExtentChange.Declined)
+        assertTrue((downsampled as ProCanvasExtentChange.Declined).reason.contains("flat composition"))
+        val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
+        val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
+        assertFalse(ProCanvasExtent.supportsPhotos(masked))
+        assertTrue(ProCanvasExtent.resizePhotos(masked, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+
+        val largeCanvas = ProPixelSize(2_048, 2_048)
+        val largerGroup = group.copy(children = listOf(ProLayerNode.Layer(requireNotNull(document.layers[0].layerId))))
+        val original = ProDocument(canvasSize = largeCanvas, background = ProBackground.TRANSPARENT)
+        val rotated = document.layers.first().copy(rotationDegrees = 90f)
+        val costly = original.copy(layers = listOf(rotated), sourceCanvasSetup = ProCanvasSetup.from(original),
+            layerTree = ProLayerTree(listOf(largerGroup)))
+        assertTrue(ProRaster.supportsGroupComposition(costly, largeCanvas))
+        val oversized = ProCanvasExtent.resizePhotos(costly, ProPixelSize(3_000, 3_000), budget)
+        assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."), oversized)
+        assertEquals(largeCanvas, costly.canvasSize)
     }
 
     private fun composition(): ProDocument {

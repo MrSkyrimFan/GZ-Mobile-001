@@ -41,6 +41,12 @@ import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinementOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangeSettings
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProSavedSelectionChannel
+import com.greenezone.gzphotoeditor.editor.ProSavedSelections
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPhotoRange
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
@@ -509,6 +515,46 @@ class AndroidProHierarchyGestureTest {
         toggle(pass, true)
         assertEquals(initial, work.document.value)
         assertArrayEquals(visible, exportPng(work, owned, chooseFormat = false))
+
+        val beforeBulk = snapshot(work)
+        tapTag("pro-group-select")
+        tapTag("pro-group-${pass.id}")
+        tapTag("pro-group-${isolated.id}")
+        val hideTag = "pro-selected-layers-hide"
+        val showTag = "pro-selected-layers-show"
+        val retiredHide = requireNotNull(rule.onNodeWithTag(hideTag).performScrollTo().assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        tapTag("pro-layer-5")
+        fun assertRetainedHideIgnored(action: () -> Boolean) {
+            rule.runOnIdle { action() }
+            val current = snapshot(work)
+            assertEquals(beforeBulk.document, current.document)
+            assertEquals(beforeBulk.session.history, current.session.history)
+            assertEquals(beforeBulk.session.contentRevision, current.session.contentRevision)
+        }
+        assertRetainedHideIgnored(retiredHide)
+        tapTag("pro-layer-5")
+        val obscuredHide = requireNotNull(rule.onNodeWithTag(hideTag).performScrollTo().assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        option("Export image…")
+        val cancelExport = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+        cancelExport.assertIsDisplayed()
+        assertRetainedHideIgnored(obscuredHide)
+        cancelExport.performTouchInput { click(center) }
+
+        tapTag(hideTag)
+        rule.waitUntil(15_000) { work.document.value == bothHidden.document }
+        val bulkHidden = snapshot(work)
+        assertCheckpoint(beforeBulk, bulkHidden)
+        assertArrayEquals(hiddenPixels, exportPng(work, owned, chooseFormat = false))
+        tapTag(showTag)
+        rule.waitUntil(15_000) { work.document.value == initial }
+        val bulkShown = snapshot(work)
+        assertCheckpoint(bulkHidden, bulkShown)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == bothHidden.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == initial }
         assertEquals(initial, ProStore.loadNamed(work.context, sourceName)?.content?.document)
     }
 
@@ -930,8 +976,12 @@ class AndroidProHierarchyGestureTest {
         )))
         val group = ProLayerNode.Group(id(4), "Inspected group", listOf(ProLayerNode.Layer(id(2))),
             opacity = .5f, mask = mask)
+        val selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(0.0, 0.0, .625, 1.0))))
+        val channel = ProSavedSelectionChannel(id(5), "Left coverage", selection)
         val source = ProDocument(listOf(outsideLayer, insideLayer), background = ProBackground.TRANSPARENT,
-            canvasSize = size, layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(1)), group)))
+            canvasSize = size, layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(1)), group)),
+            savedSelections = ProSavedSelections(listOf(channel)))
         assertTrue(ProStore.save(work.context, work.name, source))
 
         fun openNamed() {
@@ -1027,6 +1077,43 @@ class AndroidProHierarchyGestureTest {
         tapTag("pro-group-mask-view-mask_only")
         rule.waitUntil(15_000) { sampleCanvas() == (gray(127) to Color.WHITE) }
         assertArrayEquals(output, exportPng(work, owned, chooseFormat = true))
+
+        tapTag("pro-group-mask-view-composite")
+        val chooser = "pro-group-mask-channels"
+        val row = "pro-group-mask-channel-${channel.id}"
+        val beforeSelection = snapshot(work)
+        tapTag(chooser)
+        val stale = requireNotNull(rule.onNodeWithTag(row).performScrollTo().fetchSemanticsNode()
+            .config[SemanticsActions.OnClick].action)
+        fun verifyRetiredChannelAction() {
+            rule.runOnIdle { stale() }
+            val current = snapshot(work)
+            assertEquals(beforeSelection.document, current.document)
+            assertEquals(beforeSelection.session.history, current.session.history)
+            assertEquals(beforeSelection.session.contentRevision, current.session.contentRevision)
+        }
+        tapTag(chooser)
+        rule.onNodeWithTag(row).assertDoesNotExist()
+        verifyRetiredChannelAction()
+        tapTag(chooser)
+        verifyRetiredChannelAction()
+        tapTag(row)
+        rule.waitUntil(15_000) {
+            (work.document.value.layerTree?.node(group.id) as? ProLayerNode.Group)?.mask?.selection == selection
+        }
+        val applied = snapshot(work)
+        assertCheckpoint(beforeSelection, applied)
+        val appliedGroup = applied.document.layerTree?.node(group.id) as ProLayerNode.Group
+        assertEquals(mask.copy(selection = selection), appliedGroup.mask)
+        assertEquals(source.savedSelections, applied.document.savedSelections)
+        val clipped = exportPng(work, owned, chooseFormat = false)
+        assertEquals(128, Color.alpha(clipped[32 * 64 + 16]))
+        // The fixed mask leaves 127 coverage. Canvas applies the group's half alpha in premultiplied space.
+        assertEquals(63, Color.alpha(clipped[32 * 64 + 48]))
+        assertEquals(255, Color.blue(clipped[32 * 64 + 48]))
+        rule.onNodeWithContentDescription("Undo", substring = false)
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.document.value == beforeSelection.document }
         assertArrayEquals(redBytes, bytes(work.red))
         assertArrayEquals(blueBytes, bytes(work.blue))
     }

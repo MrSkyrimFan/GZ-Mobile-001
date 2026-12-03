@@ -47,6 +47,13 @@ import org.junit.runner.RunWith
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProCubicContour
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
@@ -173,6 +180,59 @@ class AndroidProArrangementGestureTest {
         assertArrayEquals(finalPixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(sourceBytes, bytes(work.photo))
         assertNull(snapshot(work).document.layers[1].layerId)
+
+        val groupId = id()
+        val groupShape = initial.layers.last()
+        val other = untouched.withNewLayerId()
+        val fixedSelection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(.8125, 0.0, 1.0, 1.0))))
+        val fixedMask = ProGroupMask(id(), groupId, size, selection = fixedSelection)
+        val group = ProLayerNode.Group(groupId, "Fixed mask group",
+            listOf(ProLayerNode.Layer(requireNotNull(groupShape.layerId))), opacity = .5f, mask = fixedMask)
+        val masked = initial.copy(layers = listOf(left, other, photo, groupShape),
+            layerTree = ProLayerTree(listOf(left, other, photo).map {
+                ProLayerNode.Layer(requireNotNull(it.layerId))
+            } + group))
+        val maskedSourceName = "Fixed mask alignment"
+        assertTrue(ProStore.save(work.context, maskedSourceName, masked))
+        option("Open project…")
+        tapText(maskedSourceName, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == masked && work.session.value.saveTarget.savedRef?.name == maskedSourceName
+        }
+        waitForEditableCanvas()
+        val beforeMaskedAlign = snapshot(work)
+        val maskedPixels = exportPng(work, owned, chooseFormat = false)
+        val maskedBlue = bounds(maskedPixels, Color.BLUE)
+        assertEquals(EDGE * 13 / 16, maskedBlue.left)
+        assertTrue(maskedBlue.left > initialBoxes.last().left)
+        rule.openProTool("Layers")
+        tag("pro-group-select")
+        tag("pro-layer-0")
+        tag("pro-group-$groupId")
+        tag("pro-arrange-selection")
+        tag("pro-arrange-top")
+        rule.waitUntil(15_000) { work.document.value.layers.last().y < groupShape.y }
+        val maskedAligned = snapshot(work)
+        assertCheckpoint(beforeMaskedAlign, maskedAligned)
+        assertEquals(masked.layerTree, maskedAligned.document.layerTree)
+        assertEquals(masked.layers.dropLast(1), maskedAligned.document.layers.dropLast(1))
+        assertEquals(groupShape, maskedAligned.document.layers.last().copy(y = groupShape.y))
+        val renderedMasked = exportPng(work, owned, chooseFormat = false)
+        val renderedBlue = bounds(renderedMasked, Color.BLUE)
+        val red = bounds(renderedMasked, Color.RED)
+        assertTrue(abs(red.top - renderedBlue.top) <= 1)
+        assertEquals(maskedBlue.left, renderedBlue.left)
+        assertEquals(maskedBlue.right, renderedBlue.right)
+        assertEquals(maskedBlue.bottom - maskedBlue.top, renderedBlue.bottom - renderedBlue.top)
+        val centerX = (renderedBlue.left + renderedBlue.right) / 2
+        val centerY = (renderedBlue.top + renderedBlue.bottom) / 2
+        assertEquals(128, Color.alpha(renderedMasked[centerY * EDGE + centerX]))
+        assertEquals(Color.TRANSPARENT, renderedMasked[centerY * EDGE + renderedBlue.left - 1])
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == masked }
+        assertEquals(masked, ProStore.loadNamed(work.context, maskedSourceName)?.content?.document)
+        assertArrayEquals(sourceBytes, bytes(work.photo))
     }
 
     private fun rectangle(name: String, x: Float, y: Float, color: Int) =

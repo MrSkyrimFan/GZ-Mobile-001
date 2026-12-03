@@ -584,8 +584,10 @@ fun PhotoEditorScreen(
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
     var notice by remember { mutableStateOf("") }
+    var exportNoticeVersion by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     val photoExport = rememberPhotoExportController(startupJournal, restorePending = tileEntryBaseline == null) {
+        exportNoticeVersion++
         notice = it
     }
     val exporting by photoExport.inProgress
@@ -3416,10 +3418,12 @@ fun PhotoEditorScreen(
         )
     }
 
-    LaunchedEffect(notice) {
-        if (notice.isNotEmpty()) {
+    val displayedNotice = notice
+    val displayedExportNoticeVersion = exportNoticeVersion
+    LaunchedEffect(displayedNotice, displayedExportNoticeVersion) {
+        if (displayedNotice.isNotEmpty()) {
             delay(4500L)
-            notice = ""
+            if (notice == displayedNotice && exportNoticeVersion == displayedExportNoticeVersion) notice = ""
         }
     }
 
@@ -4262,8 +4266,13 @@ fun PhotoEditorScreen(
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
             if (isPanorama) Text("Panorama · Planar stitch", color = EditorWhite,
                 fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
-            if (notice.isNotEmpty()) Text(notice, color = EditorWhite, fontSize = 12.sp,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+            val completedExport = photoExport.completedMessage(photoOwnerId, sourceUri, document)
+            val chromeNotice = notice.ifEmpty { completedExport.orEmpty() }
+            if (chromeNotice.isNotEmpty()) {
+                val marker = if (chromeNotice == completedExport) Modifier.testTag("regular-export-completion") else Modifier
+                Text(chromeNotice, color = EditorWhite, fontSize = 12.sp,
+                    modifier = marker.fillMaxWidth().padding(horizontal = 12.dp))
+            }
         },
         dock = {
             if (original != null && photoToolsExpanded && precisionSource != null) {
@@ -4307,6 +4316,7 @@ fun PhotoEditorScreen(
                         },
                         inputProfile = precisionSource?.inputWorkingProfile(),
                         assignedSourceProfile = developSource?.identity?.assignedSourceProfile,
+                        onWorkingProfileCommit = { if (ownsVisibleProofHost()) commit(it) },
                         widePreviewRequested = widePreviewRequested,
                         widePreviewActive = widePreviewActive,
                         widePreviewReady = widePreviewReady,

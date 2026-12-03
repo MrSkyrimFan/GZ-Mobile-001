@@ -111,22 +111,40 @@ class AndroidCollagePickerOwnershipTest {
         val picker = DelayedPicker()
         mount(storage.filesDir, initial, picker)
         rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
-        replaceSelected()
+        fun replaceAction(label: String): SemanticsNodeInteraction =
+            rule.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled()
+        fun retainedAction(label: String): () -> Boolean =
+            requireNotNull(replaceAction(label).fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+        openReplaceConfirmation()
+        val obsoleteChoose = retainedAction("Choose photo")
+        val obsoleteCancel = retainedAction("Cancel")
+        replaceAction("Choose photo").performTouchInput { click() }
         awaitLaunches(picker, 1)
         deliver(picker, picker.codes[0], null)
         assertEquals(initial, current)
 
-        replaceSelected()
+        rule.onNodeWithText("Photo 2", substring = false).performClick().assertIsSelected()
+        openReplaceConfirmation()
+        rule.runOnIdle { assertTrue(obsoleteChoose()) }
+        rule.waitForIdle()
+        assertEquals("A retired confirmation cannot relaunch the first tile's picker", 1, picker.codes.size)
+        replaceAction("Choose photo")
+        rule.runOnIdle { assertTrue(obsoleteCancel()) }
+        assertEquals(initial, current)
+
+        replaceAction("Choose photo").performTouchInput { click() }
         awaitLaunches(picker, 2)
         assertNotEquals(picker.codes[0], picker.codes[1])
         deliver(picker, picker.codes[0], obsolete)
         deliver(picker, picker.codes[0], null)
         assertEquals("A late result cannot reset B's tile edits", initial, current)
         deliver(picker, picker.codes[1], chosen)
-        rule.waitUntil(15_000) { current.photos[0].uri == chosen.toString() }
-        assertEquals(initial.photos[0].id, current.photos[0].id)
-        assertEquals(EditDocument(), current.photos[0].edits)
-        assertEquals("Other tiles remain independent", initial.photos[1], current.photos[1])
+        rule.waitUntil(15_000) { current.photos[1].uri == chosen.toString() }
+        assertEquals(initial.photos[1].id, current.photos[1].id)
+        assertEquals(EditDocument(), current.photos[1].edits)
+        assertEquals("Other tiles remain independent", initial.photos[0], current.photos[0])
         val completed = current
         deliver(picker, picker.codes[1], obsolete)
         assertEquals(completed, current)
@@ -453,8 +471,11 @@ class AndroidCollagePickerOwnershipTest {
         rule.onNodeWithText("Options").performClick()
         rule.onNodeWithText(label).performClick()
     }
-    private fun replaceSelected() {
+    private fun openReplaceConfirmation() =
         rule.onNodeWithText("Replace", substring = false).performScrollTo().performClick()
+
+    private fun replaceSelected() {
+        openReplaceConfirmation()
         rule.onNodeWithText("Choose photo").performClick()
     }
     private fun awaitLaunches(picker: DelayedPicker, count: Int) {

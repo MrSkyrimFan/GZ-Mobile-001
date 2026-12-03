@@ -21,6 +21,7 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,6 +45,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerParentMove
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.layerParentMoves
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 internal sealed interface ProHierarchyTarget {
@@ -74,12 +76,14 @@ internal fun ProHierarchyPanel(
     document: ProDocument,
     selected: ProHierarchyTarget?,
     groupingSelection: Set<ProHierarchyTarget>?,
+    visibilityActionOwner: Any?,
     enabled: Boolean,
     onSelect: (ProHierarchyTarget) -> Unit,
     onStartGrouping: () -> Unit,
     onToggleGrouping: (ProHierarchyTarget) -> Unit,
     onCancelGrouping: () -> Unit,
     onGroupSelected: () -> Unit,
+    onSetSelectedVisibility: (Boolean) -> Unit,
     onArrangeSelection: () -> Unit,
     onRenameGroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupOpacity: (ProHierarchyTarget.Group, Float) -> Unit,
@@ -128,6 +132,34 @@ internal fun ProHierarchyPanel(
                 TextButton(onClick = onCancelGrouping, enabled = enabled,
                     modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-select-done")) {
                     Text("Done selecting")
+                }
+            }
+            if (groupingSelection.size >= 2) {
+                key(visibilityActionOwner) {
+                    val visibility = groupingSelection.mapNotNull { target ->
+                        when (val node = tree?.node(target.id)) {
+                            is ProLayerNode.Group -> node.visible
+                            is ProLayerNode.Layer -> document.layers.getOrNull(document.indexOfLayerId(node.id))?.visible
+                            null -> null
+                        }
+                    }
+                    val mounted = remember { AtomicBoolean(true) }
+                    DisposableEffect(mounted) {
+                        onDispose { mounted.set(false) }
+                    }
+                    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = { if (mounted.get()) onSetSelectedVisibility(false) },
+                            enabled = enabled && visibility.any { it },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-selected-layers-hide")
+                        ) { Text("Hide selected") }
+                        TextButton(
+                            onClick = { if (mounted.get()) onSetSelectedVisibility(true) },
+                            enabled = enabled && visibility.any { !it },
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-selected-layers-show")
+                        ) { Text("Show selected") }
+                    }
                 }
             }
             TextButton(onClick = onArrangeSelection, enabled = enabled && groupingSelection.size >= 2,
