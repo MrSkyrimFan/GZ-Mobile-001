@@ -217,8 +217,10 @@ internal fun RegularCatalogOverlay(
                     }
                 },
                 onSyncAdjustments = { source, targets, scopes ->
+                    val sourceTarget = RegularCatalogItemTarget(source.itemId, source.itemVersion,
+                        source.assetId, source.revisionId)
                     val requests = targets.map { RegularCatalogAdjustments.Destination(it, UUID.randomUUID()) }
-                    mutateRegularCatalog("Adjustments synced.") { current ->
+                    mutateRegularCatalog("Adjustments synced.", selectedTarget = sourceTarget) { current ->
                         withContext(Dispatchers.Default) {
                             val coroutine = currentCoroutineContext()
                             RegularCatalogAdjustments.sync(current, source, requests, scopes) {

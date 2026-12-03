@@ -2241,14 +2241,18 @@ internal fun CollageWorkspaceScreenContent(
     }
 
     replaceConfirmation?.let { choice ->
-        AlertDialog(onDismissRequest = { replaceConfirmation = null },
+        fun dismissConfirmation(): Boolean {
+            if (replaceConfirmation !== choice) return false
+            replaceConfirmation = null
+            return true
+        }
+        AlertDialog(onDismissRequest = { dismissConfirmation() },
             title = { Text("Replace selected photo?") },
             text = { Text("Choose a new source for this tile. Its current photo edits will reset; Undo can restore the complete old tile.") },
             confirmButton = { TextButton(onClick = {
-                replaceConfirmation = null
-                launchTileSource(choice)
+                if (dismissConfirmation()) launchTileSource(choice)
             }) { Text("Choose photo") } },
-            dismissButton = { TextButton(onClick = { replaceConfirmation = null }) { Text("Cancel") } })
+            dismissButton = { TextButton(onClick = { dismissConfirmation() }) { Text("Cancel") } })
     }
     preparedRelink?.let { prepared ->
         val checking = validatingRelink === prepared

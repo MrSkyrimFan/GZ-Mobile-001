@@ -1177,25 +1177,67 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(smart.id)).map { it.id })
                 assertEquals(changed, fixture.catalog().item(originalId))
 
-                panelAction(Tags.EDIT_SMART)
-                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("Stale local name")
-                fixture.changeCatalog {
-                    it.updateSmartCollection(editedRule.id, editedRule.version, "Independent nights",
-                        requireNotNull(editedRule.rule))
+                val list = compose.onNodeWithTag(Tags.LIST)
+                val nameField = compose.onNodeWithTag("regular-catalog-smart-name")
+                val saveTag = "regular-catalog-smart-save"
+                val confirmDeleteTag = "regular-catalog-smart-confirm-delete"
+                fun retainedClick(tag: String): () -> Boolean = requireNotNull(compose.onNodeWithTag(tag)
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                fun openSmartEditor() {
+                    list.performScrollToKey(Tags.EDIT_SMART)
+                    panelAction(Tags.EDIT_SMART)
                 }
-                panelAction("regular-catalog-smart-save")
+
+                openSmartEditor()
+                nameField.performTextReplacement("Canceled nights")
+                val canceledSave = retainedClick(saveTag)
+                tap("Cancel")
+                openSmartEditor()
+                nameField.performTextReplacement("Renamed nights")
+                compose.runOnIdle { assertTrue(canceledSave()) }
+                nameField.assertIsDisplayed().assertTextContains("Renamed nights")
+                assertEquals(editedRule, fixture.catalog().collection(smart.id))
+                panelAction(saveTag)
+                awaitText("Smart collection saved.")
+                val renamed = editedRule.copy(name = "Renamed nights", version = editedRule.version + 1)
+                assertEquals(renamed, fixture.catalog().collection(smart.id))
+                assertEquals(listOf(originalId), fixture.catalog().query(RegularCatalog.Query(smart.id)).map { it.id })
+                assertEquals(changed, fixture.catalog().item(originalId))
+
+                openSmartEditor()
+                nameField.performTextReplacement("Stale local name")
+                fixture.changeCatalog {
+                    it.updateSmartCollection(renamed.id, renamed.version, "Independent nights",
+                        requireNotNull(renamed.rule))
+                }
+                panelAction(saveTag)
                 awaitText("The catalog changed. Check the refreshed entries before trying again.")
-                val independent = requireNotNull(fixture.catalog().collection(smart.id))
-                assertEquals("Independent nights", independent.name)
-                assertEquals(editedRule.version + 1, independent.version)
+                val independent = renamed.copy(name = "Independent nights", version = renamed.version + 1)
+                assertEquals(independent, fixture.catalog().collection(smart.id))
                 assertEquals(dirty, fixture.native())
 
-                panelAction(Tags.EDIT_SMART)
-                panelAction("regular-catalog-smart-delete")
-                panelAction("regular-catalog-smart-confirm-delete")
+                fun requestRemove() {
+                    openSmartEditor()
+                    panelAction("regular-catalog-smart-delete")
+                }
+                requestRemove()
+                val canceledDelete = retainedClick(confirmDeleteTag)
+                compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                compose.onNodeWithTag(confirmDeleteTag).assertDoesNotExist()
+                requestRemove()
+                compose.runOnIdle { assertTrue(canceledDelete()) }
+                val confirmDelete = compose.onNodeWithTag(confirmDeleteTag).assertIsDisplayed().assertIsEnabled()
+                assertEquals(independent, fixture.catalog().collection(smart.id))
+                assertEquals(dirty, fixture.native())
+                confirmDelete.performTouchInput { click(center) }
                 awaitText("Smart collection deleted.")
+                list.performScrollToKey(Tags.FILTER)
+                compose.onNodeWithTag(Tags.FILTER).assertTextEquals("All photos")
                 val final = fixture.catalog()
                 assertNull(final.collection(smart.id))
+                assertEquals(RegularCatalog.Update.Rejected(RegularCatalog.Rejection.ID_COLLISION),
+                    final.createSmartCollection(smart.id, "Reused ID", requireNotNull(independent.rule)))
                 assertEquals(setOf(otherId), final.collection(manualId)?.itemIds)
                 assertEquals(changed, final.item(originalId))
                 assertEquals(otherItem, final.item(otherId))
@@ -1591,9 +1633,11 @@ class AndroidRegularCatalogRouteTest {
             val sourceGrade = Grade(exposure = .42f, contrast = .23f, fade = .14f, saturation = .35f,
                 temperature = .27f, sharpen = .2f, vignette = .2f,
                 redCurve = CurvePoints().change(1, .35f), masterCurve = CurvePoints().change(2, .63f))
-            val source = EditDocument(grade = sourceGrade, mirrored = true,
-                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)),
-                privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f)))
+            val sourceGeometry = EditDocument(grade = sourceGrade, mirrored = true,
+                crop = CropRatio.FREE, cropFrame = CropFrame(.16f, .08f, .84f, .92f),
+                masks = listOf(LocalMask(centerX = .34f, exposure = .24f)))
+            val source = sourceGeometry.copy(privacy = listOf(PrivacyEdit(PrivacyKind.PIXELATE, centerX = .3f,
+                authoringGeometry = PhotoGeometry.from(sourceGeometry))))
 
             fun target(shift: Float, turns: Int, text: String): EditDocument {
                 val geometry = EditDocument(
@@ -1647,6 +1691,22 @@ class AndroidRegularCatalogRouteTest {
                 }
 
                 chooseSync()
+                val applySync = compose.onNodeWithTag(CatalogSyncTags.APPLY)
+                val canceledApply = requireNotNull(applySync.assertIsEnabled().fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val cancelSync = compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                cancelSync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                applySync.assertDoesNotExist()
+                compose.onNodeWithTag(Tags.SYNC).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                applySync.assertIsNotEnabled()
+                compose.runOnIdle { canceledApply() }
+                applySync.assertIsNotEnabled()
+                assertEquals(before, fixture.catalog().query().associateBy { it.id })
+                assertEquals(dirty, fixture.native())
+                cancelSync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+
+                chooseSync()
                 val external = before.getValue(ids[2])
                 fixture.changeCatalog {
                     it.updateItem(external.id, external.version, external.metadata.copy(name = "Independently renamed"))
@@ -1661,7 +1721,7 @@ class AndroidRegularCatalogRouteTest {
 
                 select(ids[0])
                 chooseSync()
-                panelAction(CatalogSyncTags.APPLY)
+                applySync.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 awaitText("Adjustments synced.")
                 val after = fixture.catalog().query().associateBy { it.id }
                 assertEquals(before.getValue(ids[0]), after.getValue(ids[0]))
