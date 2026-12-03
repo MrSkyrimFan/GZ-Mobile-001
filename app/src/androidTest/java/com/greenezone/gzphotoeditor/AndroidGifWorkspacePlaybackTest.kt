@@ -1323,13 +1323,35 @@ class AndroidGifWorkspacePlaybackTest {
             }.toString()))
             assertEquals(legacyWire, GifStore.encode(initial))
 
+            rule.onNodeWithTag("gif-enable-overlay-stack").performScrollTo().assertIsEnabled().performClick()
+            assertEquals(stacked, rule.runOnIdle { latest })
+            edit.performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-duplicate-timed-overlay").performScrollTo()
+                .assertIsEnabled().performTouchInput { click(center) }
+            assertEquals(stacked, rule.runOnIdle { latest })
+            assertEquals("34", width.performScrollTo().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            assertEquals("24", height.performScrollTo().fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+            rule.onNodeWithTag("gif-timed-caption-start").performScrollTo().performTextReplacement("0.20")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.60")
+            width.performScrollTo().performTextReplacement("20")
+            height.performScrollTo().performTextReplacement("12")
+            apply.assertIsEnabled().performClick()
+            val layered = rule.runOnIdle { latest }
+            val layeredTrack = requireNotNull(layered.timedCaptions)
+            val duplicate = layeredTrack.items.single { it.id != bar.id }
+            assertEquals(resizedBar, layeredTrack.items.single { it.id == bar.id })
+            assertEquals(resizedBar.copy(id = duplicate.id, start = 20, end = 60,
+                colorBarSize = GifColorBarSize(20, 12)), duplicate)
+            assertEquals(listOf(resizedBar.id, duplicate.id), layeredTrack.stackOrder)
+            assertEquals(layered, GifStore.decode(GifStore.encode(layered)))
+
             rule.onNodeWithText("Options", substring = false).performClick()
             rule.onNodeWithText("Save project as…", substring = false).performClick()
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
             rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
                 .assertIsEnabled().performClick()
             rule.waitUntil(15_000) {
-                GifStore.loadNamed(context, name)?.content == sized &&
+                GifStore.loadNamed(context, name)?.content == layered &&
                     rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
             }
             val beforeOpen = rule.runOnIdle { publishes }
@@ -1337,7 +1359,7 @@ class AndroidGifWorkspacePlaybackTest {
             rule.onNodeWithText("Open project…", substring = false).performClick()
             rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
                 .performScrollTo().assertIsEnabled().performClick()
-            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == sized } }
+            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == layered } }
             waitFrame(1)
 
             tab("Output colors")
@@ -1346,9 +1368,10 @@ class AndroidGifWorkspacePlaybackTest {
             rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
             assertArrayEquals(sentinel, destination.readBytes())
             val request = requireNotNull(journal.read(ExportWorkspace.GIF))
-            assertEquals(sized, PendingGifRecipe.decode(request.recipe)?.document)
+            assertEquals(layered, PendingGifRecipe.decode(request.recipe)?.document)
             val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
             val timing = GifSourceMetadata.read(staged.inputStream(), "content://fixture/sized-bar")
+            assertEquals(GifMath.dimensions(initial), timing.width to timing.height)
             assertEquals(List(6) { 100 }, GifVideoMath.frameDelaysMs(timing))
             val movie = requireNotNull(Movie.decodeByteArray(staged, 0, staged.size))
             assertEquals(600, movie.duration())
@@ -1396,6 +1419,9 @@ class AndroidGifWorkspacePlaybackTest {
                 pixel(350, .40f, .24f, GifCaptionTone.CYAN.color)
                 pixel(350, .20f, .16f, Color.GREEN)
                 pixel(350, .40f, .30f, Color.GREEN)
+                pixel(350, .50f, .84f, Color.WHITE)
+                pixel(550, .50f, .16f, GifCaptionTone.CYAN.color)
+                pixel(550, .35f, .16f, Color.BLUE)
                 pixel(550, .40f, .24f, Color.BLUE)
                 bounds(150, 84, 72, 96, Color.WHITE)
                 bounds(350, 16, 4, 28, GifCaptionTone.CYAN.color)
