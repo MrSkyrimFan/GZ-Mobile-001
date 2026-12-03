@@ -104,6 +104,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1387,10 +1388,19 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 val otherOriginalAlias = escapedFileProviderAlias(fixture.resolver, sourceUris[1])
                 val firstFolder = Uri.parse("content://$authority/tree/mixed-first")
                 val secondFolder = Uri.parse("content://$authority/tree/mixed-fresh")
+                val raceFolder = Uri.parse("content://$authority/tree/mixed-uncertain")
+                val raceRetryFolder = Uri.parse("content://$authority/tree/mixed-uncertain-retry")
+                val raceDestinations = names.indices.map { index ->
+                    val file = File(folder, "race-output-$index.png").apply { check(createNewFile()) }
+                    FileProvider.getUriForFile(context, authority, file)
+                }
+                val raceAliases = listOf(otherOriginalAlias, escapedFileProviderAlias(fixture.resolver, sourceUris[0]))
                 val refusal = AtomicReference<String?>()
                 val documents = object : RegularBatchDocuments {
                     override fun persistScope(tree: Uri) = requireScope(tree)
-                    override fun requireScope(tree: Uri) { check(tree == firstFolder || tree == secondFolder) }
+                    override fun requireScope(tree: Uri) {
+                        check(tree == firstFolder || tree == secondFolder || tree == raceFolder || tree == raceRetryFolder)
+                    }
 
                     override fun create(plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit): RegularBatchExport.Destination {
                         val tree = Uri.parse(plan.scopeUri)
@@ -1399,7 +1409,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
                         val index = names.indexOf(plan.stem)
                         check(index >= 0)
                         beforeCreate()
-                        val target = if (index == 0 && tree == firstFolder) otherOriginalAlias else outputUris[index]
+                        val target = when {
+                            tree == raceFolder -> raceAliases[index]
+                            tree == raceRetryFolder -> raceDestinations[index]
+                            index == 0 && tree == firstFolder -> otherOriginalAlias
+                            else -> outputUris[index]
+                        }
                         return RegularBatchExport.Destination(plan.scopeUri, target.toString(), "$authority:${tree.lastPathSegment}:$index")
                     }
 
@@ -1519,6 +1534,82 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertNativeBatchPng16Delivery(delivered[0], displayP3 = true, bayerDng = false)
                 assertNativeP3InputFirstSample(independentlyReadProfilePng16(delivered[1], profile),
                     intArrayOf(33557, 16326, 8086))
+
+                val liveCatalog = snapshot(fixture.catalogStore)
+                val changedRecipe = requireNotNull(liveCatalog.catalog.item(itemIds[0]))
+                val authored = (liveCatalog.catalog.edit(changedRecipe.id, changedRecipe.version, UUID.randomUUID(), recipe)
+                    as RegularCatalog.Update.Accepted).catalog
+                assertTrue(fixture.catalogStore.commit(liveCatalog.identity, authored) is RegularCatalogStore.Result.Ok)
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, runner)
+                    openBatch()
+                    tap("New batch")
+                    tap("Select all shown")
+                    val precision = await("16-bit Display P3 PNG")
+                    if (!precision.isDisplayed()) precision.performScrollTo()
+                    precision.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    tap("Choose output folder…")
+                    deliver(picker, raceFolder)
+                    compose.waitUntil(60_000) {
+                        compose.onAllNodesWithText("Retry in a different folder…").fetchSemanticsNodes().size == 2
+                    }
+                    val bothUncertain = requireNotNull(runner(fixture.storage).active()).job
+                    val unresolved = itemIds.map { id -> bothUncertain.items.single { it.id == id }.outputs.single() }
+                    assertEquals(listOf(Phase.UNCERTAIN, Phase.UNCERTAIN), unresolved.map { it.phase })
+                    assertEquals(raceAliases.map(Uri::toString), unresolved.map { it.currentAttempt?.destination?.uri })
+                    val outputList = compose.onNodeWithTag("regular-batch-outputs")
+                    outputList.performScrollToKey(unresolved[0].plan.id)
+                    fun retry(index: Int) = compose.onNodeWithTag("regular-batch-retry-destination-${unresolved[index].plan.id}")
+                    fun retryAction(index: Int) = requireNotNull(retry(index).assertIsDisplayed().assertIsEnabled()
+                        .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+                    retry(0).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    compose.waitUntil(15_000) { picker.pending != null }
+                    val retired = requireNotNull(picker.pending)
+                    deliver(picker, null)
+                    compose.waitUntil(15_000) { retry(0).isDisplayed() && retry(1).isDisplayed() }
+                    assertEquals(bothUncertain.snapshot, requireNotNull(runner(fixture.storage).active()).job.snapshot)
+
+                    val first = retryAction(0)
+                    val second = retryAction(1)
+                    compose.runOnIdle {
+                        first()
+                        second()
+                    }
+                    compose.waitUntil(15_000) { picker.pending != null }
+                    assertNotEquals(retired, picker.pending)
+                    compose.runOnIdle { picker.replay(retired, null) }
+                    deliver(picker, raceRetryFolder)
+                    await("1 of 2 verified", 60_000).assertIsDisplayed()
+                    val firstRecovered = requireNotNull(runner(fixture.storage).active()).job
+                    assertEquals(unresolved[1], firstRecovered.output(unresolved[1].plan.id))
+                    assertEquals(0, fixture.read(raceDestinations[1]).size)
+                    val accepted = requireNotNull(firstRecovered.output(unresolved[0].plan.id))
+                    assertEquals(Phase.VERIFIED, accepted.phase)
+                    assertEquals(unresolved[0].currentAttempt, accepted.attempts.first())
+                    assertEquals(2, accepted.attempts.size)
+                    val acceptedReceipt = requireNotNull(accepted.publication)
+                    assertEquals(raceDestinations[0].toString(), acceptedReceipt.destination.uri)
+                    val recoveredBytes = fixture.read(raceDestinations[0])
+                    assertArrayEquals(delivered[0], recoveredBytes)
+                    assertEquals(RegularBatchExport.Bytes(sha256(recoveredBytes), recoveredBytes.size.toLong()),
+                        acceptedReceipt.independentlyRead)
+
+                    outputList.performScrollToKey(unresolved[1].plan.id)
+                    retry(1).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    deliver(picker, raceRetryFolder)
+                    await("2 of 2 verified", 60_000).assertIsDisplayed()
+                    val final = requireNotNull(runner(fixture.storage).active()).job
+                    assertEquals(accepted, final.output(accepted.plan.id))
+                    assertEquals(unresolved[1].currentAttempt, final.output(unresolved[1].plan.id)?.attempts?.first())
+                    assertEquals(raceDestinations[1].toString(), final.output(unresolved[1].plan.id)?.publication?.destination?.uri)
+                    assertArrayEquals(delivered[1], fixture.read(raceDestinations[1]))
+                    for (index in sources.indices) {
+                        assertArrayEquals(originals[index], fixture.read(sourceUris[index]))
+                        assertArrayEquals(delivered[index], fixture.read(outputUris[index]))
+                    }
+                }
             }
         } finally {
             folder.deleteRecursively()
@@ -2469,6 +2560,10 @@ class AndroidRegularBatchOwnerAtScaleTest {
             val code = checkNotNull(pending)
             pending = null
             check(activityResultRegistry.dispatchResult(code, uri))
+        }
+
+        fun replay(code: Int, uri: Uri?) {
+            activityResultRegistry.dispatchResult(code, uri)
         }
     }
 
