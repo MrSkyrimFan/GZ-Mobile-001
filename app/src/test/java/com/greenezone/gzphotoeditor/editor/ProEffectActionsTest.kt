@@ -28,7 +28,7 @@ class ProEffectActionsTest {
         val before = document(first, b, untouched)
         val plan = (ProEffectActions.preflight(before, setOf(id(3), id(2)), action) as ProActionPreflight.Ready).plan
         assertEquals(listOf(id(2), id(3)), plan.targets.map { it.id })
-        assertEquals(listOf(1, 0), plan.targets.map { it.existingCount })
+        assertEquals(listOf(1, 0), plan.targets.map { (it as ProEffectActionTarget).existingCount })
         assertEquals(2, plan.changedCount)
         var nextId = 31
         val result = ProEffectActions.apply(plan, before) { id(nextId++) } as ProActionApplication.Applied
@@ -100,7 +100,7 @@ class ProEffectActionsTest {
         val target = adjustment(5)
         rejected(document(*(filled + target).toTypedArray()), setOf(id(5)), action, "effects limit")
         val plan = ProEffectActions.preflight(document(*filled.toTypedArray()), setOf(id(1)), action) as ProActionPreflight.Ready
-        assertEquals(16, plan.plan.targets.single().existingCount)
+        assertEquals(16, (plan.plan.targets.single() as ProEffectActionTarget).existingCount)
         assertEquals(1, plan.plan.changedCount)
     }
 
@@ -123,7 +123,7 @@ class ProEffectActionsTest {
             ProActionPreflight.Ready).plan
         assertEquals(ProEffectActionMode.APPEND, plan.mode)
         assertEquals(listOf(id(5), id(6)), plan.targets.map { it.id })
-        assertEquals(listOf(1 to 2, 0 to 1), plan.targets.map { it.existingCount to it.resultingCount })
+        assertEquals(listOf(1 to 2, 0 to 1), plan.targets.map { it as ProEffectActionTarget }.map { it.existingCount to it.resultingCount })
         assertEquals(2, plan.changedCount)
         assertTrue(ProEffectActions.apply(plan, before.copy()) is ProActionApplication.Declined)
         var requests = 0
@@ -141,7 +141,7 @@ class ProEffectActionsTest {
         assertSame(mask, effects.first().first().paintedMask)
         assertEquals(listOf(listOf(id(17), id(31)), listOf(id(32))), effects.map { row -> row.map { it.id } })
         assertEquals(listOf(ProPixelEffect.INVERT, ProPixelEffect.THRESHOLD), effects.first().map { it.kind })
-        assertEquals(action.pattern.effects.single(), ProPortableEffect.from(effects.last().single()))
+        assertEquals((action.pattern as ProEffectActionPattern).effects.single(), ProPortableEffect.from(effects.last().single()))
         assertEquals(before.layers, result.layers.mapIndexed { index, layer ->
             layer.copy(effectStack = before.layers[index].effectStack)
         })

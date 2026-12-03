@@ -20,6 +20,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -28,6 +29,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import java.io.File
 import java.io.FileOutputStream
+import java.io.OutputStream
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
@@ -62,6 +64,8 @@ class AndroidU1ProcessRecoveryTest {
             }
             "pro01-seed" -> seedProComposition()
             "pro01-reopen" -> reopenProComposition()
+            "p02-grouped-seed" -> seedGroupedProComposition()
+            "p02-grouped-reopen" -> reopenGroupedProComposition()
             else -> error("Unknown u1ProcessPhase: $phase")
         }
     }
@@ -220,6 +224,278 @@ class AndroidU1ProcessRecoveryTest {
             target.contentResolver.delete(source, null, null)
         }
     }
+
+    private val groupedProReceipt: File get() = File(target.filesDir, "p02-grouped-process-receipt.json")
+
+    private fun seedGroupedProComposition() {
+        val store = NativeWorkStore(target)
+        assertFalse("The grouped seed needs an isolated recovery lane", store.hasRecoveryRecord())
+        assertFalse(groupedProReceipt.exists())
+        val originals = mutableListOf<Uri>()
+        var retained = false
+        val seedPid = Process.myPid()
+        try {
+            val document = groupedProFixture(originals)
+            val group = requireNotNull(document.layerTree?.node(groupedId(5))) as ProLayerNode.Group
+            val mask = requireNotNull(group.mask)
+            val editedTree = requireNotNull(document.layerTree?.groupMask(group.id, mask.copy(inverted = false)))
+            val edited = document.copy(layerTree = editedTree)
+            val reset = requireNotNull(ProImageGeometry.reset(document))
+            val root = NativeWorkState("p02-grouped-root", NativeWorkMode.PRO, null,
+                pro("p02-grouped-owner", document, reset), null)
+            runBlocking {
+                val catalog = ok(store.recover())
+                val staged = ok(store.prepare(root))
+                try { ok(store.acknowledge(catalog.revision, staged)) }
+                finally { store.release(staged) }
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(seedPid, Process.myPid()) }
+                waitText("Photo Pro ▾")
+                waitContent("Pro editable composition")
+                val before = requireNotNull(awaitActiveWork(store, "The fixture must open in the real Pro editor") {
+                    it.id == root.id && it.mode == NativeWorkMode.PRO && it.pro?.document == document
+                }.pro)
+
+                groupedMaskControl("Inverted").performTouchInput { click(center) }
+                val after = requireNotNull(awaitActiveWork(store, "The group mask edit must reach native recovery") {
+                    it.id == root.id && it.mode == NativeWorkMode.PRO && it.pro?.document == edited
+                }.pro)
+                assertEquals(before.ownerId, after.ownerId)
+                assertEquals(before.saveTarget.workId, after.saveTarget.workId)
+                assertEquals(before.contentRevision + 1, after.contentRevision)
+                assertEquals(before.sourceRevision, after.sourceRevision)
+                assertEquals(before.history.undo.size + 1, after.history.undo.size)
+                assertEquals(document, after.history.undo.last().document)
+                assertTrue(after.history.redo.isEmpty())
+
+                tapText("Options")
+                tapText("Save project")
+                waitText("Save Pro project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(P02_PROJECT)
+                tapText("Save")
+                val active = awaitActiveWork(store, "The real Pro Save must acknowledge the masked, clipped group") {
+                    it.id == root.id && it.pro?.document == edited && it.pro?.saveTarget?.savedRef?.name == P02_PROJECT
+                }
+                val named = requireNotNull(ProStore.loadNamed(target, P02_PROJECT))
+                assertEquals(active.pro?.saveTarget?.savedRef, named.project)
+                assertEquals(edited, named.content.document)
+                assertGroupedOriginals(edited, originals)
+                val expected = JSONObject().put("pid", seedPid).put("root", fingerprint(active))
+                    .put("namedId", named.project.id).put("version", named.project.version)
+                    .put("originals", JSONArray(originals.map(Uri::toString)))
+                FileOutputStream(groupedProReceipt).use { file ->
+                    file.write(expected.toString().toByteArray(Charsets.UTF_8))
+                    file.fd.sync()
+                }
+            }
+            retained = true
+            Log.i(P02_TAG, "seed pid=$seedPid isolated=true clipBase=true groupMask=true namedSave=true originals=4")
+        } finally {
+            if (!retained) {
+                originals.forEach { target.contentResolver.delete(it, null, null) }
+                groupedProReceipt.delete()
+            }
+        }
+    }
+
+    private fun reopenGroupedProComposition() {
+        assertTrue("Run u1ProcessPhase=p02-grouped-seed before the external force-stop", groupedProReceipt.isFile)
+        val expected = JSONObject(groupedProReceipt.readText(Charsets.UTF_8))
+        val seedPid = expected.getInt("pid")
+        val pid = Process.myPid()
+        assertNotEquals("The grouped reopen must run in a fresh process", seedPid, pid)
+        val encoded = expected.getJSONArray("originals")
+        val originals = List(encoded.length()) { Uri.parse(encoded.getString(it)) }
+        assertEquals(4, originals.distinct().size)
+        try {
+            val named = requireNotNull(ProStore.loadNamed(target, P02_PROJECT))
+            assertEquals(expected.getString("namedId"), named.project.id)
+            assertEquals(expected.getString("version"), named.project.version)
+            val saved = named.content.document
+            assertGroupedOriginals(saved, originals)
+
+            ActivityScenario.launch(MainActivity::class.java).use { activity ->
+                activity.onActivity { assertEquals(pid, Process.myPid()) }
+                waitText("Photo Pro ▾")
+                waitContent("Pro editable composition")
+                val store = NativeWorkStore(target)
+                val restored = awaitActiveWork(store, "The cold Pro root must restore the edited group") {
+                    it.mode == NativeWorkMode.PRO && fingerprint(it) == expected.getString("root")
+                }
+                assertEquals(saved, restored.pro?.document)
+                assertEquals(named.project, restored.pro?.saveTarget?.savedRef)
+
+                // Make the named Open observable even when cold working recovery already showed the same art.
+                tapText("Options")
+                tapText("New Canvas")
+                waitText("Blank canvas ready.")
+                compose.onAllNodesWithTag("pro-group-${groupedId(5)}").assertCountEquals(0)
+                val backing = runBlocking {
+                    val ref = requireNotNull(ok(store.recover()).active).ref
+                    ok(store.load(ref))
+                }
+                assertEquals(restored.id, backing.ref.id)
+                assertEquals(saved, backing.state.pro?.document)
+                tapText("Options")
+                tapText("Open project…")
+                waitText("Saved Pro projects")
+                tapText(P02_PROJECT)
+                waitText("Pro project opened")
+                waitContent("Pro editable composition")
+                val previous = requireNotNull(backing.state.pro)
+                val reopened = awaitActiveWork(store, "Opening the named group must acknowledge its new Pro owner") {
+                    it.id != backing.ref.id && it.mode == NativeWorkMode.PRO && it.regular == null && it.link == null &&
+                        it.pro?.ownerId != previous.ownerId &&
+                        it.pro?.document == saved && it.pro?.saveTarget?.savedRef == named.project
+                }
+                val reopenedPro = requireNotNull(reopened.pro)
+                assertNotEquals(previous.saveTarget.nativeOwnerId, reopenedPro.saveTarget.nativeOwnerId)
+                assertTrue("Undo must retain the preceding blank canvas",
+                    reopenedPro.history.undo.last().document.layers.isEmpty())
+                runBlocking {
+                    val parked = ok(store.recover()).drafts.single { it.ref.id == backing.ref.id }.ref
+                    assertTrue(parked.revision > backing.ref.revision)
+                    assertEquals("Named Open must park the distinct backing Pro root intact",
+                        backing.state, ok(store.load(parked)).state)
+                }
+                groupedMaskControl("Normal").assertIsEnabled()
+                assertGroupedExport()
+                assertEquals(named, ProStore.loadNamed(target, P02_PROJECT))
+                assertGroupedOriginals(saved, originals)
+            }
+            Log.i(P02_TAG, "reopen seedPid=$seedPid pid=$pid coldRoot=true namedOpen=true independentPng=true originals=4")
+        } finally {
+            originals.forEach { target.contentResolver.delete(it, null, null) }
+            groupedProReceipt.delete()
+        }
+    }
+
+    private fun groupedMaskControl(state: String): SemanticsNodeInteraction {
+        proTool("Layers")
+        compose.selectProLayer(P02_CLIP)
+        compose.onNodeWithText("Release clipping", substring = false).performScrollTo().assertIsDisplayed().assertIsEnabled()
+        val group = compose.onNodeWithTag("pro-group-${groupedId(5)}").performScrollTo()
+        group.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        group.assertIsSelected()
+        proTool("Mask")
+        waitText("$P02_GROUP · Group mask")
+        return compose.onNodeWithTag("pro-group-mask-invert").performScrollTo()
+            .assertIsDisplayed().assertIsEnabled().assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, state))
+    }
+
+    private fun groupedProFixture(originals: MutableList<Uri>): ProDocument {
+        val size = ProPixelSize(64, 64)
+        fun photo(index: Int, name: String, left: Int, top: Int, right: Int, bottom: Int, color: Int): ProLayer {
+            val uri = groupedMedia("input-$index") { out ->
+                val pixels = IntArray(size.width * size.height) { offset ->
+                    if (offset % size.width in left until right && offset / size.width in top until bottom) color
+                    else Color.TRANSPARENT
+                }
+                val bitmap = Bitmap.createBitmap(pixels, size.width, size.height, Bitmap.Config.ARGB_8888)
+                try { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+                finally { bitmap.recycle() }
+            }.also { originals += it }
+            val bytes = requireNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }
+            return ProImageGeometry.recordImport(ProLayer(uri.toString(), name = name, layerId = groupedId(index),
+                originalIdentity = ProMaskSourceRef(sha(bytes), bytes.size.toLong(), size)), size,
+                placementId = groupedId(index + 10))
+        }
+
+        val layers = listOf(
+            photo(1, "P02 red base", 8, 8, 40, 56, Color.RED),
+            photo(2, "P02 green child", 12, 40, 24, 52, Color.GREEN),
+            photo(3, P02_CLIP, 24, 8, 56, 56, Color.BLUE),
+            photo(4, "P02 unrelated original", 50, 46, 60, 60, Color.MAGENTA)
+        )
+        val mask = ProGroupMask(groupedId(6), groupedId(5), size, inverted = true,
+            coverage = ProMaskCoverage(listOf(ProMaskStroke(
+                listOf(ProMaskPoint(32.5f / 64f, 32.5f / 64f)), .075f, 0))))
+        val group = ProLayerNode.Group(groupedId(5), P02_GROUP,
+            listOf(ProLayerNode.Layer(groupedId(1)), ProLayerNode.Layer(groupedId(2))),
+            opacity = .75f, mask = mask, compositing = ProGroupCompositing.ISOLATED)
+        val tree = ProLayerTree(listOf(group, ProLayerNode.Layer(groupedId(3), clippingBase = group.id),
+            ProLayerNode.Layer(groupedId(4))))
+        val document = ProDocument(layers, background = ProBackground.TRANSPARENT, canvasSize = size, layerTree = tree)
+        return document.copy(sourceCanvasSetup = ProCanvasSetup.from(document))
+    }
+
+    private fun assertGroupedOriginals(document: ProDocument, originals: List<Uri>) {
+        assertEquals(originals.map(Uri::toString), document.layers.map { it.uri })
+        for ((uri, layer) in originals.zip(document.layers)) {
+            val original = requireNotNull(layer.originalIdentity)
+            val bytes = requireNotNull(target.contentResolver.openInputStream(uri)).use { it.readBytes() }
+            assertEquals(original.bytes, bytes.size.toLong())
+            assertEquals("Original bytes for ${layer.name}", original.sha256, sha(bytes))
+        }
+    }
+
+    private fun assertGroupedExport() {
+        val marker = byteArrayOf(31, 47, 59, 71)
+        val destination = groupedMedia("export") { it.write(marker) }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                    intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                    Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(destination))
+                } else null
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            assertEquals(sha(marker), bytesAt(destination))
+            tapText("Options")
+            tapText("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            waitText("Exported 64 × 64. Original media unchanged.")
+            assertEquals("The real PNG export must request one destination", 1, monitor.hits)
+            assertNull(PendingExportJournal(target.filesDir).read(ExportWorkspace.PRO))
+            val png = requireNotNull(target.contentResolver.openInputStream(destination)).use { it.readBytes() }
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                // The group's .75 opacity is applied once to its red, green and clipped-blue output.
+                assertEquals("Unclipped group base", 0xbfff0000.toInt(), decoded.getPixel(16, 24))
+                assertEquals("Other owned group child", 0xbf00ff00.toInt(), decoded.getPixel(16, 46))
+                assertEquals("Blue inside the real clipping base", 0xbf0000ff.toInt(), decoded.getPixel(29, 24))
+                assertEquals("Clip cannot fill the edited group mask hole", Color.TRANSPARENT, decoded.getPixel(32, 32))
+                assertEquals("Clip cannot color transparent base outside the group", Color.TRANSPARENT, decoded.getPixel(48, 24))
+                assertEquals("Independent sibling retains opacity and color", Color.MAGENTA, decoded.getPixel(54, 52))
+            } finally {
+                decoded.recycle()
+            }
+        } finally {
+            instrumentation.removeMonitor(monitor)
+            target.contentResolver.delete(destination, null, null)
+        }
+    }
+
+    private fun groupedMedia(role: String, write: (OutputStream) -> Unit): Uri {
+        val resolver = target.contentResolver
+        val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, "gz-p02-grouped-$role-${System.nanoTime()}.png")
+            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+            put(MediaStore.Images.Media.IS_PENDING, 1)
+        }))
+        try {
+            requireNotNull(resolver.openOutputStream(uri, "wt")).use(write)
+            assertEquals(1, resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null))
+            return uri
+        } catch (failure: Throwable) {
+            resolver.delete(uri, null, null)
+            throw failure
+        }
+    }
+
+    private fun groupedId(index: Int): String =
+        "d9c06669-a862-40dd-8256-" + index.toString().padStart(12, '0')
 
     private fun proTool(label: String) = compose.openProTool(label)
 
@@ -1171,6 +1447,10 @@ class AndroidU1ProcessRecoveryTest {
     private companion object {
         const val TAG = "GzU1Process"
         const val STANDALONE_TAG = "GzR12Process"
+        const val P02_TAG = "GzP02GroupProcess"
+        const val P02_PROJECT = "P02 cold grouped mask"
+        const val P02_GROUP = "P02 isolated group"
+        const val P02_CLIP = "P02 blue clip"
         const val REGULAR_CANVAS = "Photo editing canvas. Tap to hide or show tools."
         const val STANDALONE_WIDTH = 320
         const val STANDALONE_HEIGHT = 240

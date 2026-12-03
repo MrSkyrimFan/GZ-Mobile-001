@@ -38,6 +38,7 @@ internal object RegularCatalogXmp {
     private val title = Name(DC, "title")
     private val caption = Name(DC, "description")
     private val copyright = Name(DC, "rights")
+    private val creator = Name(DC, "creator")
     private val keywords = Name(DC, "subject")
     private val colorLabel = Name(PHOTOSHOP, "LabelColor")
     private val credit = Name(PHOTOSHOP, "Credit")
@@ -47,13 +48,14 @@ internal object RegularCatalogXmp {
 
     data class Patch(
         val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null,
-        val description: String? = null, val creditLine: String? = null, val copyrightNotice: String? = null
+        val description: String? = null, val creditLine: String? = null, val copyrightNotice: String? = null,
+        val creators: List<String>? = null
     ) {
         fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
             metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating,
                 tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel,
                 description = description ?: metadata.description, creditLine = creditLine ?: metadata.creditLine,
-                copyrightNotice = copyrightNotice ?: metadata.copyrightNotice)
+                copyrightNotice = copyrightNotice ?: metadata.copyrightNotice, creators = creators ?: metadata.creators)
     }
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -126,6 +128,11 @@ internal object RegularCatalogXmp {
             metadata.copyrightNotice?.let { notice ->
                 val text = xmlText(safeCopyrightNotice(notice), allowNewline = true, allowTab = true)
                 appendLine("      <dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">$text</rdf:li></rdf:Alt></dc:rights>")
+            }
+            metadata.creators?.let { creators ->
+                appendLine("      <dc:creator><rdf:Seq>")
+                for (name in safeCreators(creators)) appendLine("        <rdf:li>${xmlText(name)}</rdf:li>")
+                appendLine("      </rdf:Seq></dc:creator>")
             }
             appendLine("      <dc:subject><rdf:Bag>")
             for (tag in tags) appendLine("        <rdf:li>${xmlText(tag)}</rdf:li>")
@@ -211,12 +218,13 @@ internal object RegularCatalogXmp {
 
     private fun packet(root: Element, checkActive: () -> Unit): Patch {
         val rdf = findRdf(root)
+        checkCreatorPlacement(root, rdf, checkActive)
         val fields = linkedMapOf<Name, Element>()
         var resource: String? = null
         var ratingAttribute: String? = null
         var colorAttribute: String? = null
         var creditAttribute: String? = null
-        val known = setOf(rating, title, caption, keywords, colorLabel, credit, copyright)
+        val known = setOf(rating, title, caption, keywords, colorLabel, credit, copyright, creator)
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
             if (copyright in entry.attributes) throw Malformed("XMP copyright notices require language alternatives.")
@@ -258,6 +266,7 @@ internal object RegularCatalogXmp {
         val name = fields[title]?.let { readDefaultAlternative(it, "title", ::safeName) }
         val description = fields[caption]?.let { readDefaultAlternative(it, "description", ::safeDescription) }
         val copyrightNotice = fields[copyright]?.let { readDefaultAlternative(it, "copyright notice", ::safeCopyrightNotice) }
+        val creators = fields[creator]?.let(::readCreators)
         val tags = fields[keywords]?.let(::readKeywords)
         val colorText = (colorAttribute ?: fields[colorLabel]?.plainText())?.trim()
         val color = colorText?.let { text ->
@@ -265,11 +274,38 @@ internal object RegularCatalogXmp {
         }
         val creditLine = (creditAttribute ?: fields[credit]?.plainText())?.let(::safeCredit)
         if (name == null && stars == null && tags == null && color == null && description == null &&
-            creditLine == null && copyrightNotice == null) {
+            creditLine == null && copyrightNotice == null && creators == null) {
             throw Malformed("No supported photo metadata was found.")
         }
-        return Patch(name, stars, tags, color, description, creditLine, copyrightNotice)
+        return Patch(name, stars, tags, color, description, creditLine, copyrightNotice, creators)
     }
+
+    private fun checkCreatorPlacement(root: Element, rdf: Element, checkActive: () -> Unit) {
+        val descriptionCreators = rdf.children.filter { it.name == description }
+            .flatMap { entry -> entry.children.filter { it.name == creator } }.toSet()
+        fun inspect(node: Element) {
+            checkActive()
+            if (creator in node.attributes || (node.name == creator && node !in descriptionCreators)) {
+                throw Malformed("XMP creators require an ordered sequence on the photo description.")
+            }
+            node.children.forEach(::inspect)
+        }
+        inspect(root)
+    }
+
+    private fun readCreators(node: Element): List<String> {
+        val sequence = node.container(Name(RDF, "Seq"))
+        if (sequence.children.size > RegularCatalog.MAX_CREATORS_PER_ITEM) {
+            throw Malformed("The XMP creator list exceeds the catalog limit.")
+        }
+        return safeCreators(sequence.children.map { entry ->
+            if (entry.name != item) throw Malformed("Invalid XMP creator entry.")
+            entry.plainText()
+        })
+    }
+
+    private fun safeCreators(creators: List<String>): List<String> =
+        RegularCatalog.normalizeCreators(creators) ?: throw Malformed("Invalid or duplicate XMP creator name.")
 
     private fun readDefaultAlternative(node: Element, property: String, validate: (String) -> String): String? {
         val alt = node.container(Name(RDF, "Alt"))

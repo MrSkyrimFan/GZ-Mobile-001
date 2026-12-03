@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
@@ -23,6 +24,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -30,7 +32,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageLayout
+import com.greenezone.gzphotoeditor.editor.CollageQuality
+import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
+import com.greenezone.gzphotoeditor.editor.CropFrame
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.EditDocument
@@ -39,6 +46,7 @@ import com.greenezone.gzphotoeditor.editor.PhotoProjectFiles
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import org.junit.Assert.*
@@ -189,6 +197,139 @@ class AndroidCollagePickerOwnershipTest {
         for ((uri, saved) in sourceBytes) assertArrayEquals(saved, bytes(uri))
     }
 
+    @Test fun readableSelectedTileRelinksToAnExactCopyAndReopensWithoutTouchingItsSibling() = isolated { storage ->
+        val original = photo("gz-readable-tile.png", Color.RED)
+        val copy = photo("gz-readable-tile-copy.png", Color.RED)
+        val sibling = photo("gz-readable-tile-sibling.png", Color.BLUE)
+        val originals = media.associateWith(::bytes)
+        val originalBytes = originals.getValue(original)
+        assertNotEquals(original, copy)
+        assertArrayEquals(originalBytes, originals.getValue(copy))
+        val edits = EditDocument(quarterTurns = 1, mirrored = true, cropFrame = CropFrame(.125f, .25f, .875f, .75f),
+            creative = CreativeDocument(shapes = listOf(ShapeOverlay(width = .25f, height = .25f,
+                color = Color.GREEN, filled = true))))
+        val tile = CollagePhoto(original.toString(), edits, sourceIdentity = identity(originalBytes))
+        val other = CollagePhoto(sibling.toString(), sourceIdentity = identity(originals.getValue(sibling)))
+        val initial = CollageDocument(photos = listOf(tile, other),
+            layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                cornerRadius = 0f, quality = CollageQuality.STANDARD))
+        val relocated = initial.copy(photos = listOf(tile.copy(uri = copy.toString()), other))
+        val picker = DelayedPicker()
+        mount(storage.filesDir, initial, picker)
+        rule.waitUntil(15_000) {
+            rule.onNodeWithContentDescription("Photo collage preview").isDisplayed()
+        }
+        rule.onNodeWithText("Photos", substring = false).performScrollTo().performClick()
+        fun relinkControl(): SemanticsNodeInteraction {
+            rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Relink source", substring = false))
+            return rule.onNodeWithText("Relink source", substring = false).assertIsEnabled()
+        }
+        fun retainedRelink(): () -> Boolean = requireNotNull(
+            relinkControl().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+        fun selectPhoto(number: Int) {
+            rule.onNodeWithText("Photo $number", substring = false).assertIsDisplayed().performClick()
+        }
+
+        val oldSelection = retainedRelink()
+        fun assertOldActionCannotLaunch() {
+            rule.runOnIdle { oldSelection() }
+            rule.waitForIdle()
+            assertTrue("A retained Relink action cannot launch after leaving its selection", picker.codes.isEmpty())
+            assertEquals(initial, current)
+        }
+
+        selectPhoto(2)
+        assertOldActionCannotLaunch()
+        selectPhoto(1)
+        assertOldActionCannotLaunch()
+
+        relinkControl().performClick()
+        awaitLaunches(picker, 1)
+        val oldPicker = picker.codes.single()
+        selectPhoto(2)
+        selectPhoto(1)
+        deliver(picker, oldPicker, copy)
+        rule.onNodeWithText("Confirm tile source", substring = false).assertDoesNotExist()
+        assertEquals(initial, current)
+
+        relinkControl().performClick()
+        awaitLaunches(picker, 2)
+        val currentPicker = picker.codes.last()
+        assertNotEquals(oldPicker, currentPicker)
+        deliver(picker, oldPicker, copy)
+        deliver(picker, currentPicker, copy)
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("The file matches the tile's source bytes exactly.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(initial, current)
+        rule.onNodeWithText("Use this source", substring = false).performClick()
+        rule.waitUntil(15_000) { current == relocated }
+        assertEquals(tile.id, current.photos.first().id)
+        assertEquals(edits, current.photos.first().edits)
+        assertEquals(other, current.photos.last())
+        rule.onNodeWithContentDescription("Undo").performClick()
+        rule.waitUntil(15_000) { current == initial }
+        rule.onNodeWithContentDescription("Redo").performClick()
+        rule.waitUntil(15_000) { current == relocated }
+
+        val oldSource = retainedRelink()
+        rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Replace", substring = false))
+        replaceSelected()
+        awaitLaunches(picker, 3)
+        deliver(picker, picker.codes.last(), sibling)
+        val replaced = relocated.copy(photos = listOf(tile.copy(uri = sibling.toString(),
+            edits = EditDocument(), sourceIdentity = other.sourceIdentity), other))
+        rule.waitUntil(15_000) { current == replaced }
+        rule.runOnIdle { oldSource() }
+        rule.waitForIdle()
+        assertEquals(3, picker.codes.size)
+        assertEquals(replaced, current)
+        rule.onNodeWithContentDescription("Undo").performClick()
+        rule.waitUntil(15_000) { current == relocated }
+
+        val name = "Readable source migration"
+        option("Save project")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
+        rule.waitUntil(15_000) {
+            rule.onNodeWithText("Collage project saved", substring = false).isDisplayed() &&
+                CollageStore.loadNamed(storage, name)?.content == relocated
+        }
+        rule.onNodeWithContentDescription("Undo").performClick()
+        rule.waitUntil(15_000) { current == initial }
+        option("Open project…")
+        rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
+        rule.onNodeWithText(name, substring = false).performClick()
+        rule.onNodeWithText("Open", substring = false).performClick()
+        rule.waitUntil(15_000) { rule.onNodeWithText("Keep your collage edits?", substring = false).isDisplayed() }
+        rule.onNodeWithText("Discard", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            current == relocated && rule.onNodeWithText("Saved collage opened", substring = false).isDisplayed()
+        }
+
+        val destination = photo("gz-readable-tile-export.png", Color.WHITE)
+        option("Export image…")
+        rule.onNodeWithText("JPEG · JPG  ▾", substring = false).performClick()
+        rule.onNodeWithText("PNG · Lossless", substring = false).performClick()
+        rule.onNodeWithText("Save PNG", substring = false).performClick()
+        awaitLaunches(picker, 4)
+        deliver(picker, picker.codes.last(), destination)
+        rule.waitUntil(15_000) {
+            rule.onNodeWithText("Collage saved • 1600 × 1600", substring = true).isDisplayed()
+        }
+        val png = requireNotNull(resolver.openInputStream(destination)?.use(BitmapFactory::decodeStream))
+        try {
+            assertEquals(1600, png.width)
+            assertEquals(1600, png.height)
+            assertEquals(Color.GREEN, png.getPixel(400, 800))
+            assertEquals(Color.RED, png.getPixel(160, 320))
+            assertEquals(Color.BLUE, png.getPixel(1200, 800))
+        } finally { png.recycle() }
+        originals.forEach { (uri, retained) -> assertArrayEquals(retained, bytes(uri)) }
+    }
+
     private fun identity(bytes: ByteArray): ProMaskSourceRef {
         val sha = MessageDigest.getInstance("SHA-256").digest(bytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -270,8 +411,14 @@ class AndroidCollagePickerOwnershipTest {
             override fun <I, O> onLaunch(
                 requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
-                check(contract is ActivityResultContracts.PickMultipleVisualMedia ||
-                    contract is ActivityResultContracts.PickVisualMedia)
+                when (contract) {
+                    is ActivityResultContracts.PickMultipleVisualMedia, is ActivityResultContracts.PickVisualMedia -> Unit
+                    is ActivityResultContracts.StartActivityForResult -> {
+                        val intent = input as Intent
+                        check(intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png")
+                    }
+                    else -> error("Unexpected picker contract: $contract")
+                }
                 codes += requestCode
             }
         }

@@ -855,6 +855,43 @@ class DngSensorTest {
         }
     }
 
+    @Test fun packedTwelveBitLinearRawUsesInterleavedSampleStrideAndByteAlignedRowsInBothByteOrders() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for (tiled in listOf(false, true)) {
+                val fixture = packedTwelveBitLinearRawFixture(order, tiled)
+                val frame = DngSensor.decode(fixture.bytes)
+                assertEquals(null, frame.metadata.bayer)
+                assertEquals(DngSensor.ActiveArea(1, 14, 6, 17), frame.metadata.activeArea)
+                assertEquals(DngSensor.DefaultCrop(1, 1, 2, 4), frame.metadata.defaultCrop)
+                assertEquals(listOf(64.0, 128.0, 256.0), frame.metadata.blackLevels)
+                assertEquals(listOf(2064, 2628, 3256), frame.metadata.whiteLevels)
+                // The final active column occupies a one-column edge tile stored with full padding.
+                for (y in 0 until 5) for (x in 0 until 3) {
+                    assertArrayEquals(packedTwelveBitLinearRawPixel(x + 14, y + 1),
+                        IntArray(3) { plane -> frame.rawSample(x, y, plane) })
+                }
+                assertArrayEquals(floatArrayOf(.5f, .25f, .125f),
+                    FloatArray(3) { frame.linearSample(1, 1, it) }, 0f)
+                val rgb = FloatArray(2 * 3)
+                DngColorTransform.fromVerifiedFrame(frame, DngColorTransform.Space.LINEAR_SRGB).writeLinearRgbRow(0, rgb)
+                // The captured unit-Y white [2, 1, .5] maps to D65. This pixel is .25 of it.
+                assertArrayEquals(floatArrayOf(.25f, .25f, .25f), rgb.copyOf(3), 1e-6f)
+
+                val byteCounts = if (tiled) 325 else 279
+                val firstBlockBytes = if (tiled) 16 * 16 * 3 * 12 / 8 else 3 * 77
+                assertThrows(DngSensor.Malformed::class.java) {
+                    DngSensor.decode(fixture.edit { putInt(fixture.payload(byteCounts, true), firstBlockBytes - 1) })
+                }
+                assertThrows(DngSensor.Unsupported::class.java) {
+                    DngSensor.decode(fixture.edit { putShort(fixture.payload(258, true) + 2, 16) })
+                }
+                assertThrows(DngSensor.Unsupported::class.java) {
+                    DngSensor.decode(fixture.edit { putShort(fixture.payload(259, true), 7) })
+                }
+            }
+        }
+    }
+
     @Test fun linearRawRestoresThreePlaneSamplesWithEveryStandardLosslessPredictor() {
         for (predictor in 2..7) {
             for ((order, tiled) in listOf(ByteOrder.LITTLE_ENDIAN to false, ByteOrder.BIG_ENDIAN to true)) {
@@ -1052,6 +1089,56 @@ class DngSensorTest {
         ) + extraCalibration
         return writeFixture(order, raw, calibration, if (preview) byteArrayOf(22, 45, 69) else null, offsetTag, stored)
     }
+
+    private fun packedTwelveBitLinearRawFixture(order: ByteOrder, tiled: Boolean): Fixture {
+        val width = 17
+        val height = 7
+        val offsetTag = if (tiled) 324 else 273
+        val blocks = if (tiled) {
+            List(2) { tile -> packLinearRawTwelveBitBlock(tile * 16, 0, 16, 16) }
+        } else {
+            (0 until height step 3).map { y ->
+                packLinearRawTwelveBitBlock(0, y, width, minOf(3, height - y))
+            }
+        }
+        val lengths = blocks.map { it.size }.toIntArray()
+        val storage = if (tiled) listOf(longs(322, 16), longs(323, 16), longs(325, *lengths))
+            else listOf(longs(278, 3), longs(279, *lengths))
+        val raw = listOf(
+            longs(254, 0), longs(256, width), longs(257, height), shorts(258, 12, 12, 12),
+            shorts(259, 1), shorts(262, 34_892), shorts(266, 1), shorts(274, 1), shorts(277, 3), shorts(284, 1),
+            longs(offsetTag, *IntArray(blocks.size)), shorts(339, 1, 1, 1),
+            shorts(50_713, 1, 1), shorts(50_714, 64, 128, 256), longs(50_717, 2064, 2628, 3256),
+            longs(50_719, 1, 1), longs(50_720, 2, 4), longs(50_829, 1, 14, 6, 17)
+        ) + storage
+        val model = "Packed LinearRaw fixture\u0000".toByteArray(Charsets.US_ASCII)
+        val calibration = listOf(
+            datum(50_706, 1, 4, byteArrayOf(1, 7, 1, 0)),
+            datum(50_707, 1, 4, byteArrayOf(1, 0, 0, 0)),
+            datum(50_708, 2, model.size, model), identityMatrix(50_721),
+            fractions(50_728, 5, 1, 1, 1, 2, 1, 4), shorts(50_778, 21)
+        )
+        return writeFixture(order, raw, calibration, preview = null, offsetTag = offsetTag, blocks = blocks)
+    }
+
+    private fun packedTwelveBitLinearRawPixel(x: Int, y: Int): IntArray =
+        if (x == 15 && y == 2) intArrayOf(1064, 753, 631)
+        else intArrayOf(812 + x * 17 + y * 7, 335 + x * 9 + y * 3, 622 + x * 5 + y * 11)
+
+    private fun packLinearRawTwelveBitBlock(x: Int, y: Int, width: Int, height: Int): ByteArray =
+        ByteArrayOutputStream().use { block ->
+            for (row in y until y + height) {
+                val rowSamples = (x until x + width).flatMap { packedTwelveBitLinearRawPixel(it, row).toList() }
+                for (i in rowSamples.indices step 2) {
+                    val first = rowSamples[i]
+                    val second = rowSamples.getOrElse(i + 1) { 0 }
+                    block.write(first ushr 4)
+                    block.write(((first and 15) shl 4) or (second ushr 8))
+                    if (i + 1 < rowSamples.size) block.write(second and 255)
+                }
+            }
+            block.toByteArray()
+        }
 
     private fun losslessLinearBlock(
         bytes: ByteArray, order: ByteOrder, width: Int, rows: Int, predictor: Int

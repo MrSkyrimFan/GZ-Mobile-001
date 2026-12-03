@@ -36,9 +36,17 @@ internal class RegularFocusSource private constructor(
         val crop: RegularHdrAlignment.Crop,
         val referenceSha256: String,
         inputs: List<Input>,
-        val manualRegion: RegularFocusStack.ManualRegion? = null
+        manualRegions: List<RegularFocusStack.ManualRegion>
     ) {
+        constructor(
+            crop: RegularHdrAlignment.Crop, referenceSha256: String, inputs: List<Input>,
+            manualRegion: RegularFocusStack.ManualRegion? = null
+        ) : this(crop, referenceSha256, inputs, listOfNotNull(manualRegion))
+
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
+        val manualRegions: List<RegularFocusStack.ManualRegion> = Collections.unmodifiableList(manualRegions.toList())
+        /** Compatibility view for single-region recipes. */
+        val manualRegion: RegularFocusStack.ManualRegion? get() = manualRegions.singleOrNull()
     }
 
     data class Contribution(val source: Input, val decision: RegularFocusStack.Decision)
@@ -70,13 +78,10 @@ internal class RegularFocusSource private constructor(
         checkActive()
         require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
         val rebound = Recipe(recipe.crop, recipe.referenceSha256,
-            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.manualRegion)
-        val reference = validate(rebound)
-        val manualSource = rebound.manualRegion?.let { correction ->
-            rebound.inputs.indexOfFirst { it.identity.sha256 == correction.sourceSha256 }
-        }
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.manualRegions)
+        val layout = validate(rebound)
         val out = DataOutputStream(destination)
-        writeHeader(out, rebound, reference, manualSource, checkActive)
+        writeHeader(out, rebound, layout, checkActive)
         val bits = ByteBuffer.allocate(identity.width * PIXEL_BYTES)
         for (y in 0 until identity.height) {
             checkActive()
@@ -172,6 +177,7 @@ internal class RegularFocusSource private constructor(
         private const val AUTOMATIC_VERSION = 1
         private const val MANUAL_REGION_VERSION = 2
         private const val EXPOSURE_CORRECTION_VERSION = 3
+        private const val ORDERED_REGIONS_VERSION = 4
         private const val PIXEL_BYTES = 3 * Float.SIZE_BYTES + 1
         private val FOCUS_COLORS = intArrayOf(0xEE7766, 0x66CDEE, 0xE8C266, 0xA988EA, 0x65CF8C)
 
@@ -179,11 +185,11 @@ internal class RegularFocusSource private constructor(
             destination: OutputStream, recipe: Recipe, plan: RegularFocusStack.Plan, checkActive: () -> Unit = {}
         ) {
             checkActive()
-            val reference = validate(recipe)
+            val layout = validate(recipe)
             val crop = recipe.crop
             val lineage = plan.lineage
             require(lineage.grid == RegularFocusStack.Grid(crop.width, crop.height, RegularFocusStack.Space.LINEAR_SRGB))
-            require(lineage.referenceIndex == reference && lineage.sources.size == recipe.inputs.size)
+            require(lineage.referenceIndex == layout.reference && lineage.sources.size == recipe.inputs.size)
             lineage.sources.zip(recipe.inputs).forEach { (source, input) ->
                 require(source.identity == input.identity.focusIdentity() &&
                     source.exposureQuarterStops == input.exposureQuarterStops &&
@@ -192,13 +198,9 @@ internal class RegularFocusSource private constructor(
                         0.0, 1.0, (-(crop.top + input.offset.dy)).toDouble()
                     ))
             }
-            val manual = recipe.manualRegion
-            require(lineage.manualRegion == manual)
-            val manualSource = manual?.let { correction ->
-                recipe.inputs.indexOfFirst { it.identity.sha256 == correction.sourceSha256 }
-            }
+            require(lineage.manualRegions == recipe.manualRegions)
             val out = DataOutputStream(destination)
-            writeHeader(out, recipe, reference, manualSource, checkActive)
+            writeHeader(out, recipe, layout, checkActive)
             val maxSamples = recipe.inputs.map { focusExposureGain(it.exposureQuarterStops) }
             val row = ByteArray(crop.width * PIXEL_BYTES)
             val bits = ByteBuffer.wrap(row)
@@ -213,7 +215,7 @@ internal class RegularFocusSource private constructor(
                         require(value in 0f..maxSamples[winner]) { "Invalid native focus sample." }
                         bits.putInt(value.toRawBits())
                     }
-                    require(validAssignment(x, y, winner, decisions[x].ordinal, reference, manual?.region, manualSource))
+                    require(validAssignment(x, y, winner, decisions[x].ordinal, recipe, layout))
                     bits.put((decisions[x].ordinal * 8 + indices[x]).toByte())
                 }
                 out.write(row)
@@ -223,14 +225,14 @@ internal class RegularFocusSource private constructor(
         }
 
         private fun writeHeader(
-            out: DataOutputStream, recipe: Recipe, reference: Int, manualSource: Int?, checkActive: () -> Unit
+            out: DataOutputStream, recipe: Recipe, layout: RecipeLayout, checkActive: () -> Unit
         ) {
             val crop = recipe.crop
-            val manual = recipe.manualRegion
-            val corrected = recipe.inputs.any { it.exposureQuarterStops != 0 }
+            val regions = recipe.manualRegions
             val version = when {
-                corrected -> EXPOSURE_CORRECTION_VERSION
-                manual != null -> MANUAL_REGION_VERSION
+                needsOrderedRegions(regions) -> ORDERED_REGIONS_VERSION
+                recipe.inputs.any { it.exposureQuarterStops != 0 } -> EXPOSURE_CORRECTION_VERSION
+                regions.isNotEmpty() -> MANUAL_REGION_VERSION
                 else -> AUTOMATIC_VERSION
             }
             out.writeInt(MAGIC)
@@ -239,7 +241,7 @@ internal class RegularFocusSource private constructor(
             out.writeInt(crop.top)
             out.writeInt(crop.width)
             out.writeInt(crop.height)
-            out.writeByte(reference)
+            out.writeByte(layout.reference)
             out.writeByte(recipe.inputs.size)
             for (input in recipe.inputs) {
                 checkActive()
@@ -250,12 +252,13 @@ internal class RegularFocusSource private constructor(
                 out.writeInt(input.identity.height)
                 out.writeByte(input.offset.dx)
                 out.writeByte(input.offset.dy)
-                if (corrected) out.writeByte(input.exposureQuarterStops)
+                if (version >= EXPOSURE_CORRECTION_VERSION) out.writeByte(input.exposureQuarterStops)
             }
-            if (corrected) out.writeByte(if (manual == null) 0 else 1)
-            if (manual != null) {
+            if (version >= EXPOSURE_CORRECTION_VERSION) out.writeByte(regions.size)
+            regions.forEachIndexed { index, manual ->
                 val region = manual.region
-                out.writeByte(checkNotNull(manualSource))
+                if (version == ORDERED_REGIONS_VERSION) out.writeByte(manual.id)
+                out.writeByte(layout.manualSources[index])
                 out.writeShort(region.left)
                 out.writeShort(region.top)
                 out.writeShort(region.right)
@@ -275,7 +278,7 @@ internal class RegularFocusSource private constructor(
             val input = DataInputStream(DigestInputStream(measured, digest))
             require(input.readInt() == MAGIC) { "Unsupported native focus result." }
             val version = input.readUnsignedShort()
-            require(version in AUTOMATIC_VERSION..EXPOSURE_CORRECTION_VERSION) { "Unsupported native focus result." }
+            require(version in AUTOMATIC_VERSION..ORDERED_REGIONS_VERSION) { "Unsupported native focus result." }
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUnsignedByte()
             val size = input.readUnsignedByte()
@@ -287,31 +290,35 @@ internal class RegularFocusSource private constructor(
                     input.readUTF(), input.readLong(), input.readInt(), input.readInt()
                 )
                 val offset = RegularHdrAlignment.Offset(input.readByte().toInt(), input.readByte().toInt())
-                val correction = if (version == EXPOSURE_CORRECTION_VERSION) input.readByte().toInt() else 0
+                val correction = if (version >= EXPOSURE_CORRECTION_VERSION) input.readByte().toInt() else 0
                 Input(uri, identity, offset, correction)
             }
-            val hasManual = when (version) {
-                MANUAL_REGION_VERSION -> true
+            val regionCount = when (version) {
+                MANUAL_REGION_VERSION -> 1
                 EXPOSURE_CORRECTION_VERSION -> {
                     require(inputs.any { it.exposureQuarterStops != 0 }) { "The focus correction record has no correction." }
-                    when (input.readUnsignedByte()) {
-                        0 -> false
-                        1 -> true
-                        else -> throw IllegalArgumentException("Invalid native focus region flag.")
-                    }
+                    input.readUnsignedByte().also { require(it in 0..1) { "Invalid native focus region flag." } }
                 }
-                else -> false
+                ORDERED_REGIONS_VERSION -> input.readUnsignedByte().also {
+                    require(it in 1..RegularFocusStack.MAX_MANUAL_REGIONS) { "Invalid native focus region count." }
+                }
+                else -> 0
             }
-            val manualSource = if (hasManual) input.readUnsignedByte() else null
-            val manual = manualSource?.let { sourceIndex ->
+            val regions = List(regionCount) {
+                val id = if (version == ORDERED_REGIONS_VERSION) input.readUnsignedByte() else 1
+                val sourceIndex = input.readUnsignedByte()
                 require(sourceIndex in inputs.indices) { "Invalid manual focus source." }
                 val region = RegularFocusStack.Region(
                     input.readUnsignedShort(), input.readUnsignedShort(), input.readUnsignedShort(), input.readUnsignedShort()
                 )
-                RegularFocusStack.ManualRegion(inputs[sourceIndex].identity.sha256, region)
+                RegularFocusStack.ManualRegion(inputs[sourceIndex].identity.sha256, region, id)
             }
-            val recipe = Recipe(crop, inputs[reference].identity.sha256, inputs, manual)
-            require(validate(recipe) == reference)
+            require(version != ORDERED_REGIONS_VERSION || needsOrderedRegions(regions)) {
+                "Invalid ordered focus region record."
+            }
+            val recipe = Recipe(crop, inputs[reference].identity.sha256, inputs, regions)
+            val layout = validate(recipe)
+            require(layout.reference == reference)
             val maxSamples = inputs.map { focusExposureGain(it.exposureQuarterStops) }
             if (expected != null && (expected.width != crop.width || expected.height != crop.height)) {
                 throw IOException("The native focus result has changed.")
@@ -334,7 +341,7 @@ internal class RegularFocusSource private constructor(
                     val winner = value.toInt() and 7
                     val decision = (value.toInt() and 255) ushr 3
                     require(winner in inputs.indices && decision in counts.indices &&
-                        validAssignment(x, y, winner, decision, reference, manual?.region, manualSource)) {
+                        validAssignment(x, y, winner, decision, recipe, layout)) {
                         "Invalid native focus source assignment."
                     }
                     for (channel in 0..2) {
@@ -352,19 +359,22 @@ internal class RegularFocusSource private constructor(
             return RegularFocusSource(actual, recipe, rgb, map, counts)
         }
 
-        private fun validAssignment(
-            x: Int, y: Int, source: Int, decision: Int, reference: Int,
-            region: RegularFocusStack.Region?, manualSource: Int?
-        ): Boolean {
+        private fun needsOrderedRegions(regions: List<RegularFocusStack.ManualRegion>): Boolean =
+            regions.size > 1 || regions.any { it.id != 1 }
+
+        private data class RecipeLayout(val reference: Int, val manualSources: IntArray)
+
+        private fun validAssignment(x: Int, y: Int, source: Int, decision: Int, recipe: Recipe, layout: RecipeLayout): Boolean {
+            val manualSource = RegularFocusStack.manualSourceAt(recipe.manualRegions, layout.manualSources, x, y)
             val manualDecision = decision == RegularFocusStack.Decision.MANUAL.ordinal
-            return if (region?.contains(x, y) == true) {
+            return if (manualSource >= 0) {
                 manualDecision && source == manualSource
             } else {
-                !manualDecision && (decision == RegularFocusStack.Decision.SHARPEST.ordinal || source == reference)
+                !manualDecision && (decision == RegularFocusStack.Decision.SHARPEST.ordinal || source == layout.reference)
             }
         }
 
-        private fun validate(recipe: Recipe): Int {
+        private fun validate(recipe: Recipe): RecipeLayout {
             val inputs = recipe.inputs
             require(inputs.size in 2..MAX_INPUTS)
             val first = inputs.first().identity
@@ -388,13 +398,10 @@ internal class RegularFocusSource private constructor(
                 }
             }
             require(recipe.crop == RegularHdrAlignment.commonCrop(first.width, first.height, inputs.map { it.offset }))
-            recipe.manualRegion?.let { manual ->
-                require(manual.sourceSha256 in hashes &&
-                    manual.region.right <= recipe.crop.width && manual.region.bottom <= recipe.crop.height) {
-                    "Invalid native manual focus region."
-                }
-            }
-            return reference
+            val manualSources = RegularFocusStack.validateManualSources(
+                recipe.manualRegions, hashes, recipe.crop.width, recipe.crop.height
+            )
+            return RecipeLayout(reference, manualSources)
         }
     }
 

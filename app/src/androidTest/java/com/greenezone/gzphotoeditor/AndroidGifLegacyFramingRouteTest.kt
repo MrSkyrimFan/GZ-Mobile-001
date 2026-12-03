@@ -179,8 +179,8 @@ class AndroidGifLegacyFramingRouteTest {
             assertEquals(0, first.sourceIndex)
             assertEquals(first.sourceIndex, keyed.sourceIndex)
             assertTrue(keyed.start > first.start)
-            assertEquals(GifCaptionTone.WHITE, requireNotNull(first.appearance).tone)
-            assertEquals(GifCaptionTone.CYAN, requireNotNull(keyed.appearance).tone)
+            assertEquals(GifCaptionTone.WHITE, requireNotNull(first.appearance).primary.tone)
+            assertEquals(GifCaptionTone.CYAN, requireNotNull(keyed.appearance).primary.tone)
             val name = "Caption framing $nonce"
             assertTrue(GifStore.save(storage, name, legacy))
             val originalNamed = requireNotNull(GifStore.loadNamed(storage, name))

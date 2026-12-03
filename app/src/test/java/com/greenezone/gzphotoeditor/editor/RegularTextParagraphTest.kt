@@ -89,6 +89,44 @@ class RegularTextParagraphTest {
         }
     }
 
+    @Test fun verticalAlignmentVersionsOnlyNoncenterAndKeepsPortablePeersAndHistory() {
+        val first = TextOverlay(content = "مرحبا Café 42\nنص متعدد", font = TextFont.NOTO_NASKH_ARABIC_2_021,
+            rotation = 90f, backdrop = TextBackdrop(), paragraph = TextParagraph(TextDirection.RTL, 1.3f, justified = true))
+        val arc = TextOverlay(content = "Другой текст", arc = TextArc(-70f),
+            paragraph = TextParagraph(TextDirection.LTR))
+        val center = EditDocument(creative = CreativeDocument(text = listOf(first, arc), frame = RegularFrame()))
+        val centered = EditDocumentCodec.encode(center)
+        assertTrue(centered.lineSequence().contains("version=15"))
+        assertEquals(center, EditDocumentCodec.decode(centered))
+        assertFalse(centered.contains(",CENTER"))
+        val key = "creative.text.0.paragraph"
+        val legacy = "RTL,1.3,INTER_WORD"
+
+        for (alignment in listOf(TextVerticalAlignment.TOP, TextVerticalAlignment.BOTTOM)) {
+            val aligned = first.copy(paragraph = first.paragraph?.copy(verticalAlignment = alignment))
+            val document = center.copy(creative = center.creative.copy(text = listOf(aligned, arc)))
+            val newWire = "$legacy,${alignment.name}"
+            val encoded = EditDocumentCodec.encode(document)
+            assertTrue(encoded.lineSequence().contains("version=23"))
+            assertEquals(centered, encoded.replace("$key=$newWire", "$key=$legacy").replace("version=23", "version=15"))
+            assertEquals(document, EditDocumentCodec.decode(encoded))
+            assertEquals(encoded, EditDocumentCodec.encode(requireNotNull(EditDocumentCodec.decode(encoded))))
+
+            val portable = RegularPortablePhotoRecipe(document, center, EditHistory(undo = listOf(center)),
+                precisionFormat = null, width = 640, height = 400)
+            assertEquals(portable, RegularPortablePhotoRecipe.decode(portable.encode {}) {})
+
+            assertNull(EditDocumentCodec.decode(encoded.replace("version=23", "version=15")))
+            assertNull(EditDocumentCodec.decode(encoded + "\n$key=$newWire"))
+            assertNull(EditDocumentCodec.decode(encoded + "\nversion=23"))
+            assertNull(EditDocumentCodec.decode(encoded + "\ncreative.text.0.unknown=TOP"))
+            for (wire in listOf(legacy, "$legacy,CENTER", "$legacy,UNKNOWN", "$legacy,TOP,BOTTOM",
+                "RTL,1.3,TOP,INTER_WORD", "RTL,1.30,INTER_WORD,${alignment.name}")) {
+                assertNull(wire, EditDocumentCodec.decode(encoded.replace("$key=$newWire", "$key=$wire")))
+            }
+        }
+    }
+
     @Test fun paragraphVersionRejectsInvalidDuplicateOrMisplacedStyle() {
         val plain = TextOverlay(content = "Café", paragraph = TextParagraph())
         val styled = EditDocument(creative = CreativeDocument(text = listOf(plain)))

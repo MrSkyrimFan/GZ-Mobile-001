@@ -63,11 +63,16 @@ internal fun RegularCatalogMetadataForm(
     var description by remember(initial) { mutableStateOf(initial.description) }
     var creditLine by remember(initial) { mutableStateOf(initial.creditLine.orEmpty()) }
     var copyrightNotice by remember(initial) { mutableStateOf(initial.copyrightNotice.orEmpty()) }
+    var creators by remember(initial) { mutableStateOf(initial.creators.orEmpty().joinToString("\n")) }
     val parsed = checkedCatalogTags(tags)
     val parsedDescription = RegularCatalog.normalizeDescription(description)
     val parsedCredit = RegularCatalog.normalizeCreditLine(creditLine)
     val parsedCopyright = RegularCatalog.normalizeCopyrightNotice(copyrightNotice)
-    val valid = parsed != null && parsedDescription != null && parsedCredit != null && parsedCopyright != null
+    val parsedCreators = if (creators.length <= RegularCatalog.MAX_CREATORS_PER_ITEM * (RegularCatalog.MAX_CREATOR_CHARS + 2)) {
+        RegularCatalog.normalizeCreators(if (creators.isBlank()) emptyList() else creators.lines())
+    } else null
+    val valid = parsed != null && parsedDescription != null && parsedCredit != null &&
+        parsedCopyright != null && parsedCreators != null
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
         title = { Text("Photo details") },
@@ -122,16 +127,34 @@ internal fun RegularCatalogMetadataForm(
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth().testTag("regular-catalog-copyright")
                 )
+                OutlinedTextField(
+                    value = creators,
+                    onValueChange = { creators = it },
+                    enabled = enabled,
+                    label = { Text("Creators") },
+                    isError = parsedCreators == null,
+                    supportingText = {
+                        val limit = RegularCatalog.MAX_CREATORS_PER_ITEM
+                        val length = RegularCatalog.MAX_CREATOR_CHARS
+                        Text(if (parsedCreators == null) "Use up to $limit distinct names, $length characters each."
+                            else "One creator per line, in credit order.")
+                    },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-catalog-creators")
+                )
             }
         },
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (parsed != null && parsedDescription != null && parsedCredit != null && parsedCopyright != null) {
+                    if (parsed != null && parsedDescription != null && parsedCredit != null &&
+                        parsedCopyright != null && parsedCreators != null) {
                         val credit = parsedCredit.takeIf { it.isNotEmpty() || initial.creditLine != null }
                         val rights = parsedCopyright.takeIf { it.isNotEmpty() || initial.copyrightNotice != null }
+                        val names = parsedCreators.takeIf { it.isNotEmpty() || initial.creators != null }
                         onSave(initial.copy(rating = rating, flag = flag, tags = parsed, favorite = favorite,
-                            colorLabel = label, description = parsedDescription, creditLine = credit, copyrightNotice = rights))
+                            colorLabel = label, description = parsedDescription, creditLine = credit, copyrightNotice = rights,
+                            creators = names))
                     }
                 },
                 enabled = enabled && valid,

@@ -71,6 +71,7 @@ import com.greenezone.gzphotoeditor.editor.Look
 import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.Panel
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 import java.util.Locale
 
 internal val EditorMint = Color(0xFF96E5C2)
@@ -141,6 +142,7 @@ fun EditorDock(
         onCommit(next); onCreativeTool(selected)
     },
     onAddSticker: () -> Unit = {},
+    onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
     onSavedLookFiles: (() -> Unit)? = null
 ) {
     Column(
@@ -177,7 +179,8 @@ fun EditorDock(
             )
             EditTab.TEXT -> TextDeck(
                 document, creativeTool, onCreativeTool, !busy, onNewText, onEditText,
-                onCommit, onSlide, onSlideFinished, onCommitAndSelect
+                onCommit, onSlide, onSlideFinished,
+                onParagraphAlignment = onParagraphAlignment, onCommitAndSelect = onCommitAndSelect
             )
             EditTab.STICKERS -> RegularStickerDeck(document, creativeTool, !busy, onCreativeTool, onAddSticker,
                 onCommit, onSlide, onSlideFinished, onCommitAndSelect)

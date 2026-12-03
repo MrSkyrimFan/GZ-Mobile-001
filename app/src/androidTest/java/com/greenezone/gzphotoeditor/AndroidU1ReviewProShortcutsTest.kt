@@ -27,6 +27,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.ProNamedSaveOutcome
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import kotlinx.coroutines.runBlocking
@@ -246,7 +247,7 @@ class AndroidU1ReviewProShortcutsTest {
                                 state.history)
                             val prepared = ok(store.prepare(NativeWorkState("shortcut-root",
                                 NativeWorkMode.PRO, regular, pro, link)))
-                            try { store.saveNamed(intent, prepared) }
+                            try { ProNamedSaveOutcome(store.saveNamed(intent, prepared)) }
                             finally { store.release(prepared) }
                         },
                         prepareOpenedNamedProject = { saved ->

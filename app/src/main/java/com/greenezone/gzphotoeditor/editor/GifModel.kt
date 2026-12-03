@@ -33,8 +33,9 @@ data class GifDocument(
     internal fun photoPlayback(): List<GifPhotoPlaybackFrame>? =
         photoTrack?.takeIf { it.frames.size >= 2 }?.playback(photoDirection, photoSpeedPercent)
 
-    internal fun captionSchedule(): GifCaptionSchedule? {
-        val track = timedCaptions ?: return null
+    internal fun captionSchedule(includeEmpty: Boolean = false): GifCaptionSchedule? {
+        val track = timedCaptions
+        if (track == null && !includeEmpty) return null
         val delays = video?.let(GifVideoMath::frameDelaysMs) ?: photoPlayback()?.map { it.delayCentiseconds * 10 }
             ?: List(frames.size) { delayMs }
         return delays.takeIf { it.isNotEmpty() }?.let { GifCaptionSchedule(it, track) }

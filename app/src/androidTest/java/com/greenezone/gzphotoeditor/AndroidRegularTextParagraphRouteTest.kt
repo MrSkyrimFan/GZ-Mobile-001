@@ -3,12 +3,18 @@ package com.greenezone.gzphotoeditor
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -16,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
@@ -23,12 +30,20 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
+import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
+import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.TextAlignment
+import com.greenezone.gzphotoeditor.editor.TextBackdrop
 import com.greenezone.gzphotoeditor.editor.TextDirection
+import com.greenezone.gzphotoeditor.editor.TextFont
+import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.TextParagraph
+import com.greenezone.gzphotoeditor.editor.TextVerticalAlignment
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.*
 import org.junit.Rule
@@ -212,6 +227,189 @@ class AndroidRegularTextParagraphRouteTest {
         }
     }
 
+    @Test fun verticalAlignmentMovesOnlyTheSelectedRotatedUnicodeCaptionAndSurvivesNamedReopen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val sourceColor = Color.rgb(20, 37, 56)
+        val backdrop = Color.rgb(35, 68, 94)
+        val original = ByteArrayOutputStream().also { bytes ->
+            val bitmap = Bitmap.createBitmap(640, 400, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(sourceColor)
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally {
+                bitmap.recycle()
+            }
+        }.toByteArray()
+        val caption = TextOverlay(content = "مرحبا Café 42\nنص متعدد", x = .42f, y = .5f, width = .35f,
+            height = .6f, rotation = 90f, size = .046f, font = TextFont.NOTO_NASKH_ARABIC_2_021,
+            paragraph = TextParagraph(TextDirection.RTL, 1.1f), backdrop = TextBackdrop(backdrop, 1f))
+        val second = TextOverlay(content = "Other caption", x = .85f, y = .76f, width = .22f, height = .16f,
+            color = Color.YELLOW, size = .04f, paragraph = TextParagraph(),
+            backdrop = TextBackdrop(Color.rgb(80, 28, 43), 1f))
+        val document = EditDocument(creative = CreativeDocument(text = listOf(caption, second)))
+        val beforeName = "Centered paragraph proof"
+        val afterName = "Bottom aligned paragraph proof"
+
+        RegularDngWorkspace(target).use { fixture ->
+            val input = fixture.png("paragraph-alignment-source", original)
+            val sentinel = byteArrayOf(11, 43, 37)
+            val centeredOutput = fixture.png("paragraph-center", sentinel)
+            val topOutput = fixture.png("paragraph-top", sentinel)
+            val bottomOutput = fixture.png("paragraph-bottom", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            assertTrue(ProjectStore.save(fixture.storage, beforeName, input, document))
+            lateinit var saved: NativeRegularState
+            fun export(editor: RegularDngEditor, destination: Uri) {
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 640 × 400", substring = true)
+                compose.waitUntil(15_000) {
+                    journal.read(ExportWorkspace.PHOTO) == null && !fixture.read(destination).contentEquals(sentinel)
+                }
+            }
+            fun expectAlignment(alignment: TextVerticalAlignment): EditDocument = document.copy(
+                creative = document.creative.copy(text = listOf(
+                    caption.copy(paragraph = requireNotNull(caption.paragraph).copy(verticalAlignment = alignment)), second
+                ))
+            )
+
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(beforeName, scrollToCommand = true)
+                val before = editor.awaitRegular { it.uri == input && it.document == document && it.savedRef != null }
+                selectText()
+                selectParagraph()
+                val alignments = "regular-text-paragraph-vertical-alignment"
+                deckChoice(alignments, "Center").assertIsSelected()
+                val staleTop = requireNotNull(deckChoice(alignments, "Top").fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val secondCaption = requireNotNull(deckChoice("regular-text-layers", "Text 2").fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val firstCaption = requireNotNull(deckChoice("regular-text-layers", "Text 1").fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    secondCaption()
+                    firstCaption()
+                    staleTop()
+                }
+                deckChoice(alignments, "Center").assertIsSelected()
+                assertEquals(before, editor.awaitRegular { it.ownerId == before.ownerId })
+                export(editor, centeredOutput)
+
+                deckChoice(alignments, "Top").assertIsEnabled().performTouchInput { click(center) }
+                val top = editor.awaitRegular {
+                    it.ownerId == before.ownerId && it.document == expectAlignment(TextVerticalAlignment.TOP)
+                }
+                assertEquals(before.history.undo + before.document, top.history.undo)
+                export(editor, topOutput)
+
+                deckChoice(alignments, "Bottom").assertIsEnabled().performTouchInput { click(center) }
+                val bottom = editor.awaitRegular {
+                    it.ownerId == before.ownerId && it.document == expectAlignment(TextVerticalAlignment.BOTTOM)
+                }
+                assertEquals(top.history.undo + top.document, bottom.history.undo)
+                val staleCenter = requireNotNull(deckChoice(alignments, "Center").fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val undo = requireNotNull(compose.onNodeWithContentDescription("Undo", substring = false)
+                    .assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                compose.runOnIdle {
+                    undo()
+                    staleCenter()
+                }
+                deckChoice(alignments, "Top").assertIsSelected()
+                val undone = editor.awaitRegular { it.ownerId == before.ownerId && it.document == top.document }
+                assertEquals(bottom.contentRevision + 1L, undone.contentRevision)
+                assertEquals(top.history.undo, undone.history.undo)
+                assertEquals(listOf(bottom.document), undone.history.redo)
+                editor.redo()
+                editor.awaitRegular { it.ownerId == before.ownerId && it.document == bottom.document }
+
+                editor.openMountedPhotoOption("Save project as…")
+                editor.waitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(afterName)
+                tap("Save")
+                editor.waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, afterName))
+                assertEquals("Bottom aligned paragraph pro", named.project.name)
+                assertEquals(input, named.content.image)
+                assertEquals(bottom.document, named.content.document)
+                assertTrue(EditDocumentCodec.encode(named.content.document).lineSequence().contains("version=23"))
+                saved = editor.awaitRegular {
+                    it.ownerId == before.ownerId && it.savedRef == named.project && it.clean == bottom.document
+                }
+            }
+
+            fixture.withEditor(compose) { editor ->
+                val cold = editor.awaitRegular { it.ownerId == saved.ownerId && it.uri == input && it.savedRef == saved.savedRef }
+                val projectName = requireNotNull(saved.savedRef).name
+                val inDialog = hasAnyAncestor(isDialog())
+                editor.openMountedPhotoOption("Open project…")
+                editor.waitText(projectName)
+                compose.onNode(hasText(projectName, substring = false) and inDialog)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Open project")
+                compose.onNode(hasText("Open project", substring = false) and inDialog)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val reopened = editor.awaitRegular {
+                    it.ownerId != cold.ownerId && it.uri == input && it.savedRef == cold.savedRef &&
+                        it.document == saved.document && it.clean == saved.clean
+                }
+                assertEquals(caption.content, reopened.document.creative.text[0].content)
+                assertEquals(second, reopened.document.creative.text[1])
+                selectText()
+                selectParagraph()
+                deckChoice("regular-text-paragraph-vertical-alignment", "Bottom").assertIsSelected()
+                export(editor, bottomOutput)
+            }
+
+            val images = listOf(centeredOutput, topOutput, bottomOutput).map {
+                val bytes = fixture.read(it)
+                requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            }
+            try {
+                val (centered, top, bottom) = images.map(::rotatedCaptionInk)
+                // +90° maps the paragraph's local top toward the right of the image.
+                assertTrue("Centered ink at $centered", centered.first > 220 && centered.last < 320)
+                assertTrue("Top-aligned ink at $top", top.first > 315)
+                assertTrue("Bottom-aligned ink at $bottom", bottom.last < 225)
+                val baseline = IntArray(144 * 80)
+                images.first().getPixels(baseline, 0, 144, 470, 260, 144, 80)
+                assertTrue(baseline.any { Color.red(it) >= 230 && Color.green(it) >= 230 && Color.blue(it) <= 30 })
+                for (image in images) {
+                    assertEquals(640, image.width)
+                    assertEquals(400, image.height)
+                    assertEquals(backdrop, image.getPixel(270, 100))
+                    assertEquals(sourceColor, image.getPixel(120, 200))
+                    val peer = IntArray(baseline.size)
+                    image.getPixels(peer, 0, 144, 470, 260, 144, 80)
+                    assertArrayEquals(baseline, peer)
+                }
+            } finally {
+                images.forEach(Bitmap::recycle)
+            }
+            assertArrayEquals(original, fixture.read(input))
+            assertEquals(document, ProjectStore.loadNamed(fixture.storage, beforeName)?.content?.document)
+        }
+    }
+
+    private fun rotatedCaptionInk(bitmap: Bitmap): IntRange {
+        val pixels = IntArray(270 * 240)
+        bitmap.getPixels(pixels, 0, 270, 135, 80, 270, 240)
+        val positions = pixels.indices.filter { index ->
+            val sample = pixels[index]
+            Color.red(sample) >= 235 && Color.green(sample) >= 235 && Color.blue(sample) >= 235
+        }.map { 135 + it % 270 }
+        assertTrue("Expected visible white ink in the rotated caption.", positions.size >= 20)
+        return positions.min()..positions.max()
+    }
+
+    private fun deckChoice(tag: String, label: String): SemanticsNodeInteraction {
+        val title = hasText(label, substring = false)
+        compose.onNodeWithTag(tag, useUnmergedTree = true).performScrollToNode(title)
+        return compose.onNode(
+            hasClickAction() and hasAnyAncestor(hasTestTag(tag)) and hasAnyDescendant(title),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
+    }
+
     private fun paragraphChoice(label: String) {
         compose.onNodeWithTag("regular-text-paragraph-directions").performScrollToNode(hasText(label, substring = false))
         compose.onNodeWithText(label, substring = false).assertIsDisplayed().assertIsEnabled()
@@ -237,8 +435,7 @@ class AndroidRegularTextParagraphRouteTest {
     }
 
     private fun selectText() {
-        compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text", substring = false))
-        tap("Text")
+        deckChoice("photo-tools", "Text").assertIsEnabled().performClick()
     }
 
     private fun selectParagraph() {

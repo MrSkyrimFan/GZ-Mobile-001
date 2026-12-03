@@ -122,6 +122,17 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualPackedTwelveBitLinearRawDngKeepsItsPlaneValuesAcrossNamedReexport() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.packedTwelveLinearRaw(),
+            RegularDngTestBytes.packedTwelveLinearRawIdentity,
+            // Per-plane normalization gives [.5, .25, .125], .25 of the captured unit-Y white.
+            // D65 adaptation and -1 EV give .125 in linear sRGB, or 25465 in RGB16.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.invalidPackedTwelveLinearRawStrip(),
+            reexportNamed = true
+        )
+
     @Test fun actualLosslessLinearRawDngReopensAndReexportsWithoutReshapingItsPlanes() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.losslessLinearRaw(),
@@ -416,7 +427,7 @@ class AndroidRegularDngRouteTest {
 
                 editor.openOrdinary(ordinary)
                 compose.waitUntil(15_000) {
-                    compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("photo-tools", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
                 }
                 val other = editor.awaitRegular { it.uri == ordinary }
                 assertNull(other.precision)

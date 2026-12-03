@@ -3,9 +3,13 @@ package com.greenezone.gzphotoeditor
 import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -46,8 +50,7 @@ class AndroidRegularTextArcRouteTest {
             fixture.withEditor(compose) { editor ->
                 editor.openOrdinary(input)
                 val entry = editor.awaitRegular { it.uri == input }
-                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text"))
-                tap("Text")
+                openTextTool()
                 tap("+ Add text")
                 compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(CAPTION)
                 tap("Apply")
@@ -88,8 +91,7 @@ class AndroidRegularTextArcRouteTest {
                 val reopened = editor.awaitRegular { it.ownerId != restored.ownerId && it.uri == input &&
                     it.document.creative.text.singleOrNull()?.arc == TextArc(-105f, .25f) }
                 assertEquals(CAPTION, reopened.document.creative.text.single().content)
-                compose.onNodeWithTag("photo-tools").performScrollToNode(hasText("Text"))
-                tap("Text")
+                openTextTool()
                 selectPath()
                 tap("Straight text")
                 val straight = editor.awaitRegular { it.ownerId == reopened.ownerId &&
@@ -99,6 +101,13 @@ class AndroidRegularTextArcRouteTest {
             }
             assertArrayEquals(original, fixture.read(input))
         }
+    }
+
+    private fun openTextTool() {
+        val title = hasText("Text")
+        compose.onNodeWithTag("photo-tools", useUnmergedTree = true).performScrollToNode(title)
+        compose.onNode(hasClickAction() and hasAnyAncestor(hasTestTag("photo-tools")) and hasAnyDescendant(title),
+            useUnmergedTree = true).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun selectPath() {

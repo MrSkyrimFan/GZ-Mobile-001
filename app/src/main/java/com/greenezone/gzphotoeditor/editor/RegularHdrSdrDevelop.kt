@@ -7,18 +7,23 @@ import kotlin.math.roundToInt
 
 internal fun RegularHdrLinearSource.writeToneMappedSdrPng(
     destination: OutputStream, document: EditDocument, white: RegularHdrWhitePoint,
-    scratchDirectory: File, checkActive: () -> Unit = {}
-): PrecisionPng16.Info = withToneMappedSdrRows(document, white, scratchDirectory, checkActive) { rows, width, height ->
-    PrecisionPng16.writeLinearSrgb(width, height, destination, hasAlpha = rows.hasAlpha,
-        cancelCheck = checkActive) { y, row -> rows.read(y, row) }
+    scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+    checkActive: () -> Unit = {}
+): PrecisionPng16.Info = withToneMappedSdrRows(document, white, colorSpace, scratchDirectory, checkActive) { rows, width, height ->
+    PrecisionPng16.writeLinearRgb(width, height, destination, rows.hasAlpha, colorSpace,
+        exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16) { y, row ->
+        rows.read(y, row)
+    }
 }
 
 internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     maxEdge: Int, document: EditDocument, white: RegularHdrWhitePoint,
-    scratchDirectory: File, checkActive: () -> Unit = {}
+    scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
+    checkActive: () -> Unit = {}
 ): PrecisionPng16.DisplayProxy {
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
-    return withToneMappedSdrRows(document, white, scratchDirectory, checkActive) { rows, width, height ->
+    return withToneMappedSdrRows(document, white, colorSpace, scratchDirectory, checkActive) { rows, width, height ->
+        val screenRows = rows.retarget(colorSpace, PrecisionTiff16.ColorSpace.SRGB, checkActive)
         val longer = maxOf(width, height)
         fun fit(side: Int) = if (longer <= maxEdge) side else
             ((side * maxEdge + longer / 2) / longer).coerceAtLeast(1)
@@ -29,7 +34,7 @@ internal fun RegularHdrLinearSource.toneMappedSdrProxy(
         val row = FloatArray(channels * width)
         for (y in 0 until fittedHeight) {
             checkActive()
-            rows.read((2 * y + 1) * height / (2 * fittedHeight), row)
+            screenRows.read((2 * y + 1) * height / (2 * fittedHeight), row)
             for (x in 0 until fittedWidth) {
                 if (x % 64 == 0) checkActive()
                 val offset = (2 * x + 1) * width / (2 * fittedWidth) * channels
@@ -44,24 +49,23 @@ internal fun RegularHdrLinearSource.toneMappedSdrProxy(
 }
 
 private fun <T> RegularHdrLinearSource.withToneMappedSdrRows(
-    document: EditDocument, white: RegularHdrWhitePoint, scratchDirectory: File,
-    checkActive: () -> Unit,
-    output: (RegularLinearRows, Int, Int) -> T
+    document: EditDocument, white: RegularHdrWhitePoint, colorSpace: PrecisionTiff16.ColorSpace,
+    scratchDirectory: File, checkActive: () -> Unit, output: (RegularLinearRows, Int, Int) -> T
 ): T {
-    val map = RegularHdrToneMap(white, document.grade.exposure)
-    return withDevelopedRows(
-        PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory
-    ) { source, width, height ->
-        val toneMapped = RegularLinearRows(source.hasAlpha) { y, row ->
-            source.read(y, row)
-            map.mapRow(row, source.hasAlpha, checkActive)
+    val map = RegularHdrToneMap(white, document.grade.exposure, colorSpace)
+    val workingSpace = PrecisionTiff16.ColorSpace.SRGB
+    return withDevelopedRows(workingSpace, document, checkActive, scratchDirectory) { source, width, height ->
+        val converted = source.retarget(workingSpace, colorSpace, checkActive)
+        val toneMapped = RegularLinearRows(converted.hasAlpha) { y, row ->
+            converted.read(y, row)
+            map.mapRow(row, converted.hasAlpha, checkActive)
         }
         output(toneMapped, width, height)
     }
 }
 
 private fun display(linear: Float): Int {
-    val value = linear.toDouble()
+    val value = linear.toDouble().coerceIn(0.0, 1.0)
     val encoded = if (value <= .0031308) 12.92 * value else 1.055 * value.pow(1.0 / 2.4) - .055
     return (255 * encoded).roundToInt()
 }

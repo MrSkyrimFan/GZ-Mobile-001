@@ -83,6 +83,9 @@ internal object RegularDngTestBytes {
     val linearRawIdentity = RegularPrecisionSource.Identity(
         "15b761972a32752d119bc1564b4988f59c1cac3067cce9852fcd354540298024", 694L, 3, 4
     )
+    val packedTwelveLinearRawIdentity = RegularPrecisionSource.Identity(
+        "5294c640413690939f7622698a038ddb7ff6a3712e4c8214b519da92f4bc75df", 620L, 3, 4
+    )
     val losslessLinearRawIdentity = RegularPrecisionSource.Identity(
         "675f3d62ec6c76336187bbe11edfd038698df2e8da2c4d25db89e648f09cea6c", 856L, 3, 4
     )
@@ -107,6 +110,27 @@ internal object RegularDngTestBytes {
     fun invalidLinearRawPlane(): ByteArray = linearRaw().apply {
         // The independently written green WhiteLevel must be greater than its black level.
         ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(378, 2_000)
+    }
+
+    // Independently packed classic little-endian TIFF. Each 5-pixel RGB12 row holds 15
+    // MSB-first samples in 23 bytes, including four pad bits. Active RGB is [1064, 753, 631].
+    private val packedTwelveLinearRawFixture = """
+        SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAIgEAAAMBAwABAAAAAQAA
+        AAYBAwABAAAATIgAABEBBAADAAAAKAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAADAAAA
+        NAEAABwBAwABAAAAAQAAAFMBAwADAAAAQAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAZAAAARgEAABnGAwAC
+        AAAAAQABABrGAwADAAAAYAEAAB3GBAADAAAAZgEAACHGCgAJAAAAcgEAACjGBQADAAAAugEAAFrGAwABAAAAFQAAAI3G
+        BAAEAAAA0gEAAAAAAAAMAAwADADiAQAAEAIAAD4CAAAuAAAALgAAAC4AAAABAAEAAQBQYWNrZWQgTGluZWFyUmF3IGZp
+        eHR1cmUAAEAAgAAAARAIAABECgAAuAwAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAEAAAAAAAAA
+        AQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAABAAAAAEAAAABAAAABQAAAAQAAAC7
+        jQX5O7jQX5O7jQX5O7jQX5O7jQX5MLuNBfk0KC8Sd0KC8Sd0KC8Sd7uNBfkwu40F+TQoLxJ3QoLxJ3QoLxJ3u40F+TC7
+        jQX5NCgvEndCgvEndCgvEne7jQX5MLuNBfk0KC8Sd0KC8Sd0KC8Sd7uNBfkwu40F+Tu40F+Tu40F+Tu40F+Tu40F+TA=
+    """.trimIndent()
+
+    fun packedTwelveLinearRaw(): ByteArray = Base64.decode(packedTwelveLinearRawFixture, Base64.DEFAULT)
+
+    fun invalidPackedTwelveLinearRawStrip(): ByteArray = packedTwelveLinearRaw().apply {
+        // Each strip has two 23-byte rows. Shorten the first declared strip by one byte.
+        ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(308, 45)
     }
 
     // The same independently specified calibrated planes, encoded as three complete 5 × 2 SOF3 scans.
@@ -705,11 +729,20 @@ internal class RegularDngEditor(
     }
 
     fun sendOrdinaryPng(destination: Uri, beforeDelivery: () -> Unit) {
-        option("Export image…")
-        tap("JPEG · JPG  ▾")
-        tap("PNG · Lossless")
+        option("Export image…", scrollToCommand = true)
+        val jpegFormat = compose.onNodeWithText("JPEG · JPG  ▾", substring = false)
+        val pngFormat = compose.onNodeWithText("PNG · Lossless  ▾", substring = false)
+        compose.waitUntil(15_000) { jpegFormat.isDisplayed() || pngFormat.isDisplayed() }
+        if (jpegFormat.isDisplayed()) {
+            jpegFormat.assertIsEnabled().performTouchInput { click(center) }
+            val pngChoice = compose.onNodeWithText("PNG · Lossless", substring = false)
+            compose.waitUntil(15_000) { pngChoice.isDisplayed() }
+            pngChoice.assertIsEnabled().performTouchInput { click(center) }
+        }
+        val save = compose.onNodeWithText("Save PNG", substring = false)
+        compose.waitUntil(15_000) { save.isDisplayed() }
         compose.runOnIdle { pickers.expectOrdinaryDestination = true }
-        tap("Save PNG")
+        save.assertIsEnabled().performTouchInput { click(center) }
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
         compose.runOnIdle { pickers.deliverDestination(destination) }

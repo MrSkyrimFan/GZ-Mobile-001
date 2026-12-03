@@ -95,6 +95,17 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
         })
     }
 
+    internal fun trim(id: String, startMs: Long, endMs: Long): GifVideoSegments? {
+        val index = items.indexOfFirst { it.id == id }
+        val segment = items.getOrNull(index) ?: return null
+        if (startMs !in segment.startMs until segment.endMs ||
+            endMs !in (startMs + MIN_SPAN_MS)..segment.endMs ||
+            (startMs == segment.startMs && endMs == segment.endMs)) return null
+        val trimmed = segment.copy(startMs = startMs, endMs = endMs,
+            frameHolds = segment.frameHolds?.inRange(startMs, endMs))
+        return GifVideoSegments(items.toMutableList().apply { this[index] = trimmed })
+    }
+
     internal fun duplicate(id: String, newId: String): GifVideoSegments? {
         val index = items.indexOfFirst { it.id == id }
         if (index < 0 || !canInsert(newId)) return null

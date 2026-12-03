@@ -22,6 +22,7 @@ import org.json.JSONObject
 /** Native edit recovery, independent of named projects and staged GIF exports. */
 internal object GifRootRecoveryStore {
     private const val FILE_NAME = "gz_gif_last_root"
+    private const val VIDEO_CAPTION_VIEW_VERSION = 4
     private const val MAX_BYTES = 12_000_000L
     private const val MAX_HISTORY = 30
     private const val MAX_PHOTO_RELINKS = (2 + 2 * MAX_HISTORY) * GifMath.MAX_FRAMES
@@ -259,12 +260,24 @@ internal object GifRootRecoveryStore {
         if (proof != expected) throw IOException("An original GIF source changed.")
     }
 
+    /** The first part of an occurrence is already represented by its ordinary seek position. */
+    fun isInteriorVideoCaptionTick(document: GifDocument, frame: Int, tick: Long): Boolean {
+        if (document.video?.fingerprint == null) return false
+        val schedule = document.captionSchedule() ?: return false
+        val part = schedule.partAt(tick) ?: return false
+        return part.sourceIndex == frame && part.start == tick && tick > schedule.periodParts(frame).first().start
+    }
+
     private fun validate(capture: Capture) {
         val s = capture.session
         require(GifMath.validForRecovery(capture.document) && capture.revision >= 0 &&
             route(capture.document) == s.route)
         require(capture.revision == s.contentRevision)
         require(s.photoIndex in 0..GifMath.MAX_FRAMES && s.videoSeek >= 0 && s.videoPosition >= 0)
+        s.videoCaptionTick?.let { tick ->
+            require(s.route == GifWorkspaceRoute.VIDEO && s.videoPosition == s.videoSeek &&
+                isInteriorVideoCaptionTick(capture.document, s.videoSeek, tick))
+        }
         val active = checkNotNull(s.identity)
         require(s.identities[active.ownerId] == active && active.project?.name == s.savedName)
         require(s.history.undo.size <= MAX_HISTORY && s.history.redo.size <= MAX_HISTORY)
@@ -307,6 +320,7 @@ internal object GifRootRecoveryStore {
         }
         val storedIdentities = s.identities.values + (s.history.undo + s.history.redo).mapNotNull { it.identity }
         val version = when {
+            s.videoCaptionTick != null -> VIDEO_CAPTION_VIEW_VERSION
             storedIdentities.any { it.photoRelinks.isNotEmpty() } -> 3
             storedIdentities.any { it.videoRelink != null } -> 2
             else -> 1
@@ -320,6 +334,7 @@ internal object GifRootRecoveryStore {
             .put("offerExport", s.offerExportRecoveryOnEntry)
             .put("owners", JSONArray(s.identities.values.sortedBy { it.ownerId }.map(::identity)))
             .put("undo", entries(s.history.undo)).put("redo", entries(s.history.redo))
+        s.videoCaptionTick?.let { root.put("videoCaptionTick", it) }
         val identityTable = JSONArray()
         for (value in identities.keys) {
             val item = JSONObject().put("id", value.ownerId).put("entry", recipe(value.entryDocument))
@@ -380,10 +395,20 @@ internal object GifRootRecoveryStore {
     private fun decode(bytes: ByteArray): Snapshot? {
         val root = JSONObject(bytes.toString(Charsets.UTF_8))
         val version = root.getInt("version")
-        if (version !in 1..3) return null
+        if (version !in 1..VIDEO_CAPTION_VIEW_VERSION) return null
         if (root.has("retired")) {
             return if (version == 1 && root.length() == 2 && validId(root.getString("retired"))) Snapshot(null, null) else null
         }
+        val hasCaptionView = version == VIDEO_CAPTION_VIEW_VERSION
+        if (hasCaptionView != root.has("videoCaptionTick")) return null
+        val videoCaptionTick = if (hasCaptionView) {
+            if (root.get("version") != VIDEO_CAPTION_VIEW_VERSION) return null
+            when (val tick = root.get("videoCaptionTick")) {
+                is Int -> tick.toLong()
+                is Long -> tick
+                else -> return null
+            }
+        } else null
         val values = root.getJSONArray("recipes")
         if (values.length() !in 1..MAX_RECIPES) return null
         val recipes = List(values.length()) { i ->
@@ -441,11 +466,14 @@ internal object GifRootRecoveryStore {
             route = GifWorkspaceRoute.valueOf(root.getString("route")),
             photoTool = GifTool.valueOf(root.getString("tool")), photoIndex = root.getInt("photo"),
             history = GifUndoStack(entries("undo"), entries("redo")), savedName = owner.project?.name,
-            videoTab = VideoGifTab.valueOf(root.getString("tab")), videoSeek = root.getInt("seek"),
-            videoPosition = root.getInt("position"), videoCollapsed = root.getBoolean("collapsed"),
+            videoTab = VideoGifTab.valueOf(root.getString("tab")),
+            videoSeek = if (hasCaptionView) root.get("seek") as Int else root.getInt("seek"),
+            videoPosition = if (hasCaptionView) root.get("position") as Int else root.getInt("position"),
+            videoCollapsed = root.getBoolean("collapsed"),
             identity = owner, identities = retained, photoChromeVisible = root.getBoolean("photoChrome"),
             videoChromeVisible = root.getBoolean("videoChrome"), photoToolsExpanded = root.getBoolean("photoExpanded"),
-            offerExportRecoveryOnEntry = root.getBoolean("offerExport"), contentRevision = root.getLong("revision")
+            offerExportRecoveryOnEntry = root.getBoolean("offerExport"), contentRevision = root.getLong("revision"),
+            videoCaptionTick = videoCaptionTick
         ), root.getLong("revision"))
         validate(capture)
         val table = root.getJSONArray("sources")

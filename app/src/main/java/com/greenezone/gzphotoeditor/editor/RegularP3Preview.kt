@@ -19,19 +19,20 @@ internal fun RegularDevelopSource.developedP3Bitmap(
 ): Bitmap {
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
     val p3 = PrecisionTiff16.ColorSpace.DISPLAY_P3
-    return withDevelopedRows(proof?.target ?: p3, document, checkActive, scratchDirectory, maxEdge) {
+    val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), p3) ?: p3
+    return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
             source, sourceWidth, sourceHeight ->
         val longer = maxOf(sourceWidth, sourceHeight)
         val width = precisionPreviewSide(sourceWidth, longer, maxEdge)
         val height = precisionPreviewSide(sourceHeight, longer, maxEdge)
         val channels = if (source.hasAlpha) 4 else 3
         val gain = 2.0.pow(document.grade.exposure.toDouble())
-        val proofRow = proof?.let { RegularProofRow(it, gain, sourceWidth, source.hasAlpha, p3) }
-        val previewGain = if (proofRow == null) gain else 1.0
+        val proofRow = proof?.let { RegularProofRow(it, gain, sourceWidth, source.hasAlpha, p3, sampled) }
+        val previewGain = if (proof == null || proof.workingRange) gain else 1.0
         val p3ColorSpace = ColorSpace.get(ColorSpace.Named.DISPLAY_P3) as ColorSpace.Rgb
         val transfer = p3ColorSpace.oetf
         fun encode(linear: Double) = transfer.applyAsDouble(linear.coerceIn(0.0, 1.0)).toFloat()
-        val warning = if (proof?.markClipped == true)
+        val warning = if (proof?.showsWarnings == true)
             Color.valueOf(0xff000000.toInt() or RegularProofRow.WARNING_RGB).convert(p3ColorSpace) else null
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16, source.hasAlpha, p3ColorSpace)
         try {

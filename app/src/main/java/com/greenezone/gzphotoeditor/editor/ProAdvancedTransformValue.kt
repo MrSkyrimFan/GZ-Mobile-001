@@ -12,9 +12,9 @@ internal enum class ProAdvancedTransformValue(
     PIVOT_X("Pivot X", "pivot-x", 0.0..1.0),
     PIVOT_Y("Pivot Y", "pivot-y", 0.0..1.0),
     PERSPECTIVE_X("Perspective X", "perspective-x",
-        -ProLayerPrecision.MAX_VECTOR_PERSPECTIVE..ProLayerPrecision.MAX_VECTOR_PERSPECTIVE),
+        -ProLayerPrecision.MAX_PERSPECTIVE..ProLayerPrecision.MAX_PERSPECTIVE),
     PERSPECTIVE_Y("Perspective Y", "perspective-y",
-        -ProLayerPrecision.MAX_VECTOR_PERSPECTIVE..ProLayerPrecision.MAX_VECTOR_PERSPECTIVE);
+        -ProLayerPrecision.MAX_PERSPECTIVE..ProLayerPrecision.MAX_PERSPECTIVE);
 
     val allowsNegative: Boolean get() = range.start < 0.0
     val isPerspective: Boolean get() = this == PERSPECTIVE_X || this == PERSPECTIVE_Y

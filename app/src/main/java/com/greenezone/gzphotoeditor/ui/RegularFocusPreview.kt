@@ -45,14 +45,14 @@ internal class RegularFocusPreview private constructor(
     val inputs: List<RegularFocusSource.Input>,
     val palette: List<Int>,
     val referenceSha256: String,
-    val manualRegion: RegularFocusStack.ManualRegion?
+    val manualRegions: List<RegularFocusStack.ManualRegion>
 ) {
     companion object {
         fun from(source: RegularFocusSource, checkActive: () -> Unit): RegularFocusPreview = RegularFocusPreview(
             source.displayProxy(400, 0f, checkActive), source.focusMap(400, checkActive),
             source.identity.width, source.identity.height, source.recipe.inputs,
             source.recipe.inputs.indices.map(source::focusColor),
-            source.recipe.referenceSha256, source.recipe.manualRegion
+            source.recipe.referenceSha256, source.recipe.manualRegions
         )
     }
 }
@@ -118,13 +118,16 @@ internal fun RegularFocusPreviewDisplay(
     if (proxy.width != preview.width || proxy.height != preview.height) {
         Text("Reduced preview · Opens at full size", style = MaterialTheme.typography.bodySmall)
     }
-    preview.manualRegion?.let { selection ->
+    preview.manualRegions.forEach { selection ->
         val rect = selection.region
-        Text("Manual region · ${rect.left}, ${rect.top} to ${rect.right}, ${rect.bottom} px",
-            modifier = Modifier.testTag("regular-focus-preview-manual"))
+        val single = preview.manualRegions.size == 1
+        val label = if (single) "Manual region" else "Manual region ${selection.id}"
+        val tag = if (single) "regular-focus-preview-manual" else "regular-focus-preview-manual-${selection.id}"
+        Text("$label · ${rect.left}, ${rect.top} to ${rect.right}, ${rect.bottom} px",
+            modifier = Modifier.testTag(tag))
     }
     if (showMap) {
-        Text("Dim areas use the reference. Lightened areas use the chosen manual source.")
+        Text("Dim areas use the reference. Lightened areas use a manual donor.")
         preview.inputs.forEachIndexed { index, input ->
             val name = photos.firstOrNull { it.uri.toString() == input.uri }?.name ?: "Focus photo ${index + 1}"
             val reference = if (input.identity.sha256 == preview.referenceSha256) " · Reference" else ""

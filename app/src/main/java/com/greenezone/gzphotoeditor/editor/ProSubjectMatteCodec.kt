@@ -30,7 +30,11 @@ internal fun ProPaintedMask.rebound(newId: String, newLayer: String, newPlacemen
         val basis = ProSubjectBasis(newLayer, newPlacement, source)
         it.copy(mask = it.mask.rebound(basis), guidance = ProSubjectGuidance(basis, it.guidance.hints, it.guidance.settings))
     }
-    return copy(id = newId, layerId = newLayer, placementId = newPlacement, subject = matte)
+    val selection = linkedSelection?.let {
+        it.copy(attachment = it.attachment.copy(layerId = newLayer, placementId = newPlacement))
+    }
+    return copy(id = newId, layerId = newLayer, placementId = newPlacement, subject = matte,
+        linkedSelection = selection)
 }
 
 /** Canonical grayscale and exact Float bits for original-source guide geometry. */

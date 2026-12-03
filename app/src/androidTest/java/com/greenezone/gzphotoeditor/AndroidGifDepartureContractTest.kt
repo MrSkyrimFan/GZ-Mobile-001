@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -431,6 +432,173 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(blueBytes, bytes(blue))
     }
 
+    @Suppress("DEPRECATION")
+    @Test fun legacyPhotoActionsPromoteOnceAndKeepTheEditedHoldThroughNamedReopen() = isolated { context ->
+        val red = photo("gz-direct-holds-red.png", Color.RED)
+        val blue = photo("gz-direct-holds-blue.png", Color.BLUE)
+        val green = photo("gz-direct-holds-green.png", Color.GREEN)
+        val originals = listOf(red, blue, green).associateWith(::bytes)
+        val sentinel = byteArrayOf(19, 39, 59)
+        val output = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-direct-holds-output.gif", "image/gif") {
+            it.write(sentinel)
+        }
+        val legacyName = "Original uniform holds"
+        val editedName = "Duplicate and split holds"
+        val original = GifDocument(frames = listOf(red.toString(), blue.toString(), green.toString()), size = GifSize.SMALL)
+        val legacyWire = GifStore.encode(original)
+        assertTrue(legacyWire.startsWith("{\"version\":5,"))
+        assertTrue(GifStore.save(context, legacyName, original))
+        val legacy = requireNotNull(GifStore.loadNamed(context, legacyName))
+        mount(context.filesDir, legacy.content)
+
+        fun action(label: String) {
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
+        }
+        fun selected(slot: Int) {
+            rule.onNodeWithText("Photo " + slot, substring = false).assertIsSelected()
+        }
+        val undo = rule.onNodeWithContentDescription("Undo", substring = false)
+        val redo = rule.onNodeWithContentDescription("Redo", substring = false)
+
+        val twoPhotos = original.copy(frames = original.frames.take(2))
+        val onePhoto = original.copy(frames = original.frames.take(1))
+        action("Photo 3")
+        action("Remove photo")
+        rule.waitUntil(15_000) { current == twoPhotos }
+        action("Photo 2")
+        action("Remove photo")
+        rule.waitUntil(15_000) { current == onePhoto }
+        rule.onNodeWithTag("workspace-options").performClick()
+        rule.onNodeWithTag("workspace-command-save").performScrollTo().assertIsNotEnabled()
+        rule.onNodeWithTag("workspace-command-export").performScrollTo().assertIsNotEnabled()
+        back()
+        assertEquals(0, departures)
+
+        for ((label, holds) in listOf("Duplicate photo" to listOf(350, 350), "Split hold" to listOf(175, 175))) {
+            action(label)
+            rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 2 }
+            val recovered = requireNotNull(current.photoTrack).frames
+            assertEquals(listOf(red.toString(), red.toString()), recovered.map { it.uri })
+            assertEquals(holds, recovered.map { it.holdMs })
+            assertNotEquals(recovered.first().id, recovered.last().id)
+            selected(1)
+            undo.assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == onePhoto }
+        }
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == twoPhotos }
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        undo.assertIsNotEnabled()
+
+        action("Photo 2")
+        rule.onNodeWithText("Set trim start", substring = false).assertDoesNotExist()
+        action("Split hold")
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 4 }
+        val firstSplit = requireNotNull(current.photoTrack).frames
+        val repeatedBlue = listOf(red.toString(), blue.toString(), blue.toString(), green.toString())
+        assertEquals(repeatedBlue, firstSplit.map { it.uri })
+        assertEquals(listOf(350, 175, 175, 350), firstSplit.map { it.holdMs })
+        assertEquals(4, firstSplit.map { it.id }.toSet().size)
+        selected(2)
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        undo.assertIsNotEnabled()
+        selected(2)
+
+        action("Duplicate photo")
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 4 }
+        val duplicated = current
+        val duplicatedWire = GifStore.encode(duplicated)
+        val frames = requireNotNull(duplicated.photoTrack).frames
+        assertTrue(duplicatedWire.startsWith("{\"version\":6,"))
+        assertEquals(repeatedBlue, frames.map { it.uri })
+        assertEquals(List(4) { 350 }, frames.map { it.holdMs })
+        assertEquals(4, frames.map { it.id }.toSet().size)
+        val originalBlue = frames[1]
+        val duplicate = frames[2]
+        assertEquals(originalBlue, duplicate.copy(id = originalBlue.id))
+        selected(2)
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == original }
+        assertEquals(legacyWire, GifStore.encode(current))
+        undo.assertIsNotEnabled()
+        selected(2)
+        redo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == duplicated }
+        assertEquals(duplicatedWire, GifStore.encode(current))
+        selected(2)
+
+        action("Photo 3")
+        action("Later →")
+        val moved = listOf(frames[0], originalBlue, frames[3], duplicate)
+        rule.waitUntil(15_000) { current.photoTrack?.frames == moved }
+        selected(4)
+        action("Photo 2")
+        action("Remove photo")
+        rule.waitUntil(15_000) { current.photoTrack?.frames == listOf(frames[0], frames[3], duplicate) }
+        action("Photo 3")
+        action("Split hold")
+        rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 4 }
+        val edited = current
+        val split = requireNotNull(edited.photoTrack).frames
+        assertEquals(listOf(frames[0], frames[3], duplicate.copy(holdMs = 175)), split.take(3))
+        assertEquals(split[2], split[3].copy(id = duplicate.id))
+        assertEquals(4, split.map { it.id }.toSet().size)
+        assertTrue(split.none { it.id == originalBlue.id })
+        selected(3)
+
+        option("Save project")
+        rule.onNode(hasSetTextAction()).performTextInput(editedName)
+        rule.onNodeWithText("Save", substring = false).performClick()
+        rule.waitUntil(15_000) {
+            GifStore.loadNamed(context, editedName)?.content == edited && retained.identity?.project?.name == editedName
+        }
+        val saved = requireNotNull(GifStore.loadNamed(context, editedName))
+        val owner = requireNotNull(retained.identity).ownerId
+        back()
+        rule.waitUntil(15_000) { departures == 1 }
+
+        val picker = DelayedPicker()
+        current = GifDocument()
+        retained = GifWorkspaceSession()
+        rule.activityRule.scenario.recreate()
+        rule.activityRule.scenario.onActivity { activity ->
+            activity.setContent { Workspace(context.filesDir, GifDocument(), picker) }
+        }
+        rule.waitForIdle()
+        option("Open project…")
+        rule.onNodeWithText(editedName, substring = false).performClick()
+        rule.waitUntil(15_000) {
+            current == edited && retained.identity?.project == saved.project && retained.identity?.ownerId != owner
+        }
+        assertEquals(split.map { it.id }, requireNotNull(current.photoTrack).frames.map { it.id })
+        option("Export GIF…")
+        rule.waitUntil(30_000) { picker.exportCodes.size == 1 }
+        assertArrayEquals(sentinel, bytes(output))
+        rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+        val journal = PendingExportJournal(context.filesDir)
+        rule.waitUntil(30_000) { bytes(output).startsWithGif() && journal.read(ExportWorkspace.GIF) == null }
+        val encoded = bytes(output)
+        assertEquals(listOf(35, 35, 18, 17), readGifDelays(encoded))
+        val movie = requireNotNull(Movie.decodeByteArray(encoded, 0, encoded.size))
+        assertEquals(1_050, movie.duration())
+        val bitmap = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = Canvas(bitmap)
+            for ((time, color) in listOf(175 to Color.RED, 525 to Color.GREEN, 790 to Color.BLUE, 960 to Color.BLUE)) {
+                bitmap.eraseColor(Color.TRANSPARENT)
+                movie.setTime(time)
+                movie.draw(canvas, 0f, 0f)
+                assertEquals("Decoded photo at " + time + " ms", color, bitmap.getPixel(bitmap.width / 2, bitmap.height / 2))
+            }
+        } finally { bitmap.recycle() }
+        assertEquals(saved, GifStore.loadNamed(context, editedName))
+        assertEquals(legacy, GifStore.loadNamed(context, legacyName))
+        assertEquals(legacyWire, GifStore.encode(requireNotNull(GifStore.loadNamed(context, legacyName)).content))
+        originals.forEach { (uri, originalBytes) -> assertArrayEquals(originalBytes, bytes(uri)) }
+    }
+
     @Test fun individualHoldsAndPingPongReachNamedSaveAndExactGifControlWords() = isolated { context ->
         val red = photo("gz-timing-red.png", Color.RED)
         val blue = photo("gz-timing-blue.png", Color.BLUE)
@@ -494,6 +662,7 @@ class AndroidGifDepartureContractTest {
         originalBytes.forEach { (uri, saved) -> assertArrayEquals(saved, bytes(uri)) }
     }
 
+    @Suppress("DEPRECATION")
     @Test fun verifiedPhotoRelinksOnlyExactBytesAndKeepsTheSavedSequence() = isolated { context ->
         val red = photo("gz-relink-red.png", Color.RED)
         val blue = photo("gz-relink-blue.png", Color.BLUE)
@@ -625,6 +794,116 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(exactGif, export(recoveredOutput, 2))
         assertArrayEquals(blueBytes, bytes(red))
         assertArrayEquals(blueBytes, bytes(blue))
+        assertArrayEquals(redBytes, bytes(replacement))
+
+        val savedBefore = requireNotNull(GifStore.loadNamed(context, "Verified original"))
+        val partialOwner = requireNotNull(retained.identity).ownerId
+        val surviving = requireNotNull(recovered.photoTrack).frames.first()
+        val partial = recovered.withPhotoTrack(GifPhotoTrack(listOf(surviving)))
+        val rescuedOriginal = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-last-original.png",
+            "image/png") { it.write(redBytes) }
+        fun photoAction(label: String) {
+            rule.onNode(hasText(label, substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+        }
+
+        photoAction("Photos")
+        photoAction("Photo 2")
+        try {
+            // The remaining slot keeps its verified red fingerprint when its locator stops matching.
+            requireNotNull(resolver.openOutputStream(replacement, "wt")).use { it.write(blueBytes) }
+            photoAction("Remove photo")
+            rule.waitUntil(15_000) { current == partial }
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Photo 1 unavailable. Relink its original source.", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val retainedRelink = requireNotNull(rule.onNode(hasText(relink, substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action)
+            option("Open project…")
+            val projects = rule.onNodeWithText("Saved GIF projects", substring = false)
+            rule.waitUntil(15_000) { projects.isDisplayed() }
+            rule.runOnIdle { retainedRelink() }
+            rule.waitForIdle()
+            projects.assertIsDisplayed()
+            assertEquals(2, picker.sourceCodes.size)
+            assertEquals(partial, current)
+            rule.onNode(hasText("Close", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+
+            photoAction(relink)
+            rule.waitUntil(15_000) { picker.sourceCodes.size == 3 }
+            rule.runOnIdle { assertTrue(picker.deliver(picker.sourceCodes.last(), rescuedOriginal)) }
+            val relinkedFrame = surviving.copy(uri = rescuedOriginal.toString())
+            val relinkedPartial = partial.withPhotoTrack(GifPhotoTrack(listOf(relinkedFrame)))
+            rule.waitUntil(15_000) { current == relinkedPartial }
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            assertEquals(partialOwner, requireNotNull(retained.identity).ownerId)
+            assertEquals(relinkedPartial, GifStore.decodeRecovery(GifStore.encodeRecovery(relinkedPartial)))
+
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == partial }
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { current == relinkedPartial }
+
+            rule.onNodeWithTag("workspace-options").performClick()
+            rule.onNodeWithTag("workspace-command-save").performScrollTo().assertIsNotEnabled()
+            rule.onNodeWithTag("workspace-command-export").performScrollTo().assertIsNotEnabled()
+            back()
+            assertEquals(0, departures)
+            option("Add photos…")
+            rule.waitUntil(15_000) { picker.photoCodes.size == 1 }
+            rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.single(), listOf(blue)) }
+            rule.waitUntil(15_000) { current.photoTrack?.frames?.size == 2 }
+            val reassembled = current
+            val restoredFrames = requireNotNull(reassembled.photoTrack).frames
+            assertEquals(relinkedFrame, restoredFrames.first())
+            assertEquals(blue.toString(), restoredFrames.last().uri)
+            assertEquals(listOf(230, 350), restoredFrames.map { it.holdMs })
+            assertNotEquals(restoredFrames.first().id, restoredFrames.last().id)
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+
+            val restoredName = "Recovered last photo"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction()).performTextReplacement(restoredName)
+            rule.onNodeWithText("Save", substring = false).performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, restoredName)?.content == reassembled &&
+                    retained.identity?.project?.name == restoredName
+            }
+            val savedRestored = requireNotNull(GifStore.loadNamed(context, restoredName))
+            option("Open project…")
+            rule.onNodeWithText(restoredName, substring = false).performClick()
+            rule.waitUntil(15_000) {
+                current == reassembled && retained.identity?.project == savedRestored.project &&
+                    retained.identity?.ownerId != partialOwner
+            }
+
+            val restoredOutput = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-relink-last-restored.gif",
+                "image/gif") { it.write(sentinel) }
+            val encoded = export(restoredOutput, 3)
+            assertEquals(listOf(23, 35), readGifDelays(encoded))
+            val movie = requireNotNull(Movie.decodeByteArray(encoded, 0, encoded.size))
+            assertEquals(580, movie.duration())
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = Canvas(frame)
+                for ((time, color) in listOf(100 to Color.RED, 400 to Color.BLUE)) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(time)
+                    movie.draw(canvas, 0f, 0f)
+                    assertEquals("Reopened photo at " + time + " ms", color, frame.getPixel(frame.width / 2, frame.height / 2))
+                }
+            } finally { frame.recycle() }
+            assertEquals(savedRestored, GifStore.loadNamed(context, restoredName))
+            assertArrayEquals(redBytes, bytes(rescuedOriginal))
+            assertArrayEquals(blueBytes, bytes(blue))
+            assertArrayEquals(blueBytes, bytes(red))
+        } finally {
+            requireNotNull(resolver.openOutputStream(replacement, "wt")).use { it.write(redBytes) }
+        }
+        assertEquals(savedBefore, GifStore.loadNamed(context, "Verified original"))
         assertArrayEquals(redBytes, bytes(replacement))
     }
 
@@ -759,6 +1038,26 @@ class AndroidGifDepartureContractTest {
         assertEquals(0, previewGoldPixels())
         rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().performClick()
         rule.waitUntil(15_000) { previewGoldPixels() > 20 }
+
+        val autoAdvance = rule.mainClock.autoAdvance
+        try {
+            rule.mainClock.autoAdvance = false
+            rule.onNodeWithText("▶ Play", substring = false).performClick()
+            // Pause before either the initial 100 ms part or the inspected 150 ms part can end.
+            rule.mainClock.advanceTimeBy(48)
+            rule.onNodeWithText("Pause", substring = false).performClick()
+            rule.mainClock.advanceTimeByFrame()
+        } finally {
+            rule.mainClock.autoAdvance = autoAdvance
+        }
+        rule.onNodeWithTag("gif-edit-timed-overlay-${caption.id}").performScrollTo().performClick()
+        val startGuide = hasText("Use frame start", substring = false) and isEnabled()
+        rule.waitUntil(15_000) { rule.onAllNodes(startGuide).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(startGuide).performScrollTo().performClick()
+        val guidedStart = rule.onNodeWithTag("gif-timed-caption-start").fetchSemanticsNode()
+            .config[SemanticsProperties.EditableText].text
+        assertEquals("Play must start at the inspected part of the held photo", "0.2", guidedStart)
+        rule.onNodeWithText("Cancel", substring = false).performClick()
 
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput("Caption appearance keys")

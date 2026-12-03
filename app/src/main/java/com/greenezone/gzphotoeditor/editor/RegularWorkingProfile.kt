@@ -10,6 +10,10 @@ enum class RegularWorkingProfile(val label: String, internal val token: String) 
             SRGB -> PrecisionTiff16.ColorSpace.SRGB
             DISPLAY_P3 -> PrecisionTiff16.ColorSpace.DISPLAY_P3
         }
+
+    internal companion object {
+        fun fromToken(value: String): RegularWorkingProfile? = entries.singleOrNull { it.token == value }
+    }
 }
 
 /** Source interpretation and working representation are independent, undoable decisions. */
@@ -30,9 +34,8 @@ data class RegularProfileEdits(
             if (value.length !in 5..19) return null
             val pair = value.split(',')
             if (pair.size != 2) return null
-            fun profile(index: Int) = RegularWorkingProfile.entries.singleOrNull { it.token == pair[index] }
-            val assigned = profile(0)
-            val converted = profile(1)
+            val assigned = RegularWorkingProfile.fromToken(pair[0])
+            val converted = RegularWorkingProfile.fromToken(pair[1])
             val edits = RegularProfileEdits(assigned, converted)
             return edits.takeIf { !it.isNeutral && it.wire() == value }
         }

@@ -43,13 +43,15 @@ internal object ProPaintedMaskRaster {
         val mask = requireNotNull(effect.paintedMask)
         require(mask.belongsTo(layer, effect) && layer.effectStack?.effects?.any { it === effect } == true)
         val projection = ProRaster.maskPreviewProjection(layer, width, height)
+        val sampler = ProEffectMaskCoverageSampler(mask, checkActive)
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         try {
             if (!overlay) output.eraseColor(0xff000000.toInt())
             val canvas = Canvas(output)
             inspectAperture(canvas, projection) { bounds ->
-                drawCoverage(canvas, bounds, projection, mask.coverage, mask.source.size, painted = null,
-                    inspection = overlay, cancel = checkActive)
+                drawCoverage(canvas, bounds, projection, overlay, checkActive) { region, values ->
+                    sampler.write(region, values, checkActive)
+                }
             }
             checkActive()
             return output
@@ -71,27 +73,57 @@ internal object ProPaintedMaskRaster {
         canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection,
         mask: ProPaintedMask, inspection: Boolean?, cancel: (() -> Unit)?,
         refinedColorRange: ProColorRangeRefinedCoverage?
-    ) = drawCoverage(canvas, bounds, projection, mask.coverage, mask.source.size, mask, inspection, cancel,
-        refinedColorRange)
-
-    private fun drawCoverage(
-        canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection, coverage: ProMaskCoverage,
-        source: ProPixelSize, painted: ProPaintedMask?, inspection: Boolean?, cancel: (() -> Unit)?,
-        refinedColorRange: ProColorRangeRefinedCoverage? = null
     ) {
         if (bounds.isEmpty) return
         val checkActive = cancel ?: {}
-        val sampler = coverage.sampler(source.width, source.height, checkActive)
+        val sampler = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
+        val scratchSize = minOf(TILE_EDGE, bounds.width()) * minOf(TILE_EDGE, bounds.height())
+        val matte = mask.subject
+        val subject = matte?.let { it.refinement?.apply(it.mask, checkActive) ?: it.mask }
+        val subjectOpacity = matte?.opacity?.lookup()
+        val sampled = mask.colorRange
+        val imported = mask.importedPixelMask
+        val linked = mask.linkedSelection?.let(projection::linkedSelectionSampler)
+        val linkedSamples = linked?.let { ByteArray(scratchSize) }
+        val subjectScratch = subject?.let { IntArray(scratchSize) }
+        // An analytic selection can have authored coverage beyond the photo frame.
+        val outsideAlpha = mask.takeIf { it.attachment != null && linked == null }?.detachedOutsideAlpha()
+        drawCoverage(canvas, bounds, projection, inspection, checkActive) { region, values ->
+            when {
+                linked != null -> {
+                    val samples = requireNotNull(linkedSamples)
+                    linked(ProSelectionTile(region.width, region.height, region.columnOffset, region.rowOffset),
+                        samples, checkActive)
+                    for (i in 0 until region.size) values[i] = samples[i].toInt() and 255
+                    sampler.apply(region, values, checkActive)
+                }
+                imported != null -> {
+                    imported.write(region, values, checkActive)
+                    sampler.apply(region, values, checkActive)
+                }
+                sampled != null -> {
+                    if (refinedColorRange != null) refinedColorRange.write(region, values, checkActive)
+                    else sampled.write(region, values, checkActive)
+                    sampler.apply(region, values, checkActive)
+                }
+                subject != null -> {
+                    subject.write(region, values, checkActive, requireNotNull(subjectScratch), subjectOpacity)
+                    sampler.apply(region, values, checkActive)
+                }
+                else -> sampler.write(region, values, checkActive)
+            }
+            if (outsideAlpha != null) fillOutside(region, values, outsideAlpha, checkActive)
+        }
+    }
+
+    private fun drawCoverage(
+        canvas: Canvas, bounds: Rect, projection: ProPaintedMaskProjection,
+        inspection: Boolean?, checkActive: () -> Unit, writeCoverage: (ProMaskRegion, IntArray) -> Unit
+    ) {
+        if (bounds.isEmpty) return
         val tileWidth = minOf(TILE_EDGE, bounds.width())
         val tileHeight = minOf(TILE_EDGE, bounds.height())
         val values = IntArray(tileWidth * tileHeight)
-        val matte = painted?.subject
-        val subject = matte?.let { it.refinement?.apply(it.mask, checkActive) ?: it.mask }
-        val subjectOpacity = matte?.opacity?.lookup()
-        val sampled = painted?.colorRange
-        val imported = painted?.importedPixelMask
-        val subjectScratch = subject?.let { IntArray(values.size) }
-        val outsideAlpha = painted?.takeIf { it.attachment != null }?.detachedOutsideAlpha()
         val tile = Bitmap.createBitmap(tileWidth, tileHeight, Bitmap.Config.ARGB_8888)
         val clip = Rect()
         val tileCrop = Rect()
@@ -102,23 +134,7 @@ internal object ProPaintedMaskRaster {
                 for (left in bounds.left until bounds.right step tileWidth) {
                     val width = minOf(tileWidth, bounds.right - left)
                     val region = projection.region(left, top, width, height)
-                    when {
-                        imported != null -> {
-                            imported.write(region, values, checkActive)
-                            sampler.apply(region, values, checkActive)
-                        }
-                        sampled != null -> {
-                            if (refinedColorRange != null) refinedColorRange.write(region, values, checkActive)
-                            else sampled.write(region, values, checkActive)
-                            sampler.apply(region, values, checkActive)
-                        }
-                        subject != null -> {
-                            subject.write(region, values, checkActive, requireNotNull(subjectScratch), subjectOpacity)
-                            sampler.apply(region, values, checkActive)
-                        }
-                        else -> sampler.write(region, values, checkActive)
-                    }
-                    if (outsideAlpha != null) fillOutside(region, values, outsideAlpha, checkActive)
+                    writeCoverage(region, values)
                     var neutral = true
                     for (i in 0 until region.size) {
                         val alpha = values[i]

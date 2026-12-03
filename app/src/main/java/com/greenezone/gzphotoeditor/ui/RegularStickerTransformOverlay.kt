@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -15,14 +16,22 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
+import java.util.Locale
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlinx.coroutines.isActive
 
 internal class StickerCanvasEdit(
     val update: (StickerOverlay) -> Unit,
@@ -103,13 +112,7 @@ internal class StickerCanvasGeometry(
                 val target = point - center
                 val lengthSquared = ray.x * ray.x + ray.y * ray.y
                 if (lengthSquared < 1f) return null
-                val minimum = maxOf(StickerOverlay.MIN_SIZE / layer.width, StickerOverlay.MIN_SIZE / layer.height)
-                val maximum = minOf(1f / layer.width, 1f / layer.height)
-                val scale = ((target.x * ray.x + target.y * ray.y) / lengthSquared).coerceIn(minimum, maximum)
-                layer.copy(
-                    width = (layer.width * scale).coerceIn(StickerOverlay.MIN_SIZE, 1f),
-                    height = (layer.height * scale).coerceIn(StickerOverlay.MIN_SIZE, 1f)
-                )
+                layer.scaledBy((target.x * ray.x + target.y * ray.y) / lengthSquared)
             }
             StickerCanvasRole.ROTATE -> {
                 val ray = start - center
@@ -135,6 +138,16 @@ private fun Offset.rotated(degrees: Float): Offset {
 
 private fun Float.canonicalZero(): Float = if (this == 0f) 0f else this
 
+private fun StickerOverlay.scaledBy(factor: Float): StickerOverlay {
+    val minimum = maxOf(StickerOverlay.MIN_SIZE / width, StickerOverlay.MIN_SIZE / height)
+    val maximum = minOf(1f / width, 1f / height)
+    val scale = factor.coerceIn(minimum, maximum)
+    return copy(
+        width = (width * scale).coerceIn(StickerOverlay.MIN_SIZE, 1f),
+        height = (height * scale).coerceIn(StickerOverlay.MIN_SIZE, 1f)
+    )
+}
+
 @Composable
 internal fun RegularStickerTransformOverlay(
     imageWidth: Int,
@@ -142,13 +155,38 @@ internal fun RegularStickerTransformOverlay(
     item: StickerOverlay,
     targetKey: Any,
     onBegin: (UUID) -> StickerCanvasEdit?,
+    onTransformStep: (StickerOverlay) -> Boolean,
     onTap: () -> Unit
 ) {
     val latest by rememberUpdatedState(item)
     val begin by rememberUpdatedState(onBegin)
     val tap by rememberUpdatedState(onTap)
+    val actionScope = rememberCoroutineScope()
+    fun transformAction(label: String, next: StickerOverlay): CustomAccessibilityAction? =
+        if (next == item) null else CustomAccessibilityAction(label) { actionScope.isActive && onTransformStep(next) }
+
+    fun moveAction(label: String, dx: Float, dy: Float) = transformAction(label, item.copy(
+        x = (item.x + dx).coerceIn(0f, 1f).canonicalZero(),
+        y = (item.y + dy).coerceIn(0f, 1f).canonicalZero()
+    ))
+
     Canvas(
         Modifier.fillMaxSize().testTag("regular-sticker-transform")
+            .semantics {
+                contentDescription = "Selected sticker on canvas"
+                stateDescription = "${(item.x * 100).roundToInt()}% from left, ${(item.y * 100).roundToInt()}% from top. " +
+                    String.format(Locale.getDefault(), "%.1f%% wide, %.1f%% high.", item.width * 100, item.height * 100)
+                val step = .05f
+                val resizeStep = 1.1f
+                customActions = listOfNotNull(
+                    moveAction("Move sticker left", -step, 0f),
+                    moveAction("Move sticker right", step, 0f),
+                    moveAction("Move sticker up", 0f, -step),
+                    moveAction("Move sticker down", 0f, step),
+                    transformAction("Make sticker smaller", item.scaledBy(1f / resizeStep)),
+                    transformAction("Make sticker larger", item.scaledBy(resizeStep))
+                )
+            }
             .pointerInput(imageWidth, imageHeight, targetKey) {
                 val radius = 24.dp.toPx()
                 awaitEachGesture {

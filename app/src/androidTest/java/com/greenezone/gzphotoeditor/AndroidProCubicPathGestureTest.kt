@@ -443,6 +443,111 @@ class AndroidProCubicPathGestureTest {
         assertEquals(reopened.session.history, snapshot(work).session.history)
     }
 
+    @Test fun dashedStrokeFollowsTheEditableUnionBoundaryThroughNamedReopen() = withWork { work, owned ->
+        val fixture = solidCutoutFixture("Dashed union")
+        val layer = fixture.layers.single()
+        val cutout = requireNotNull(layer.cubicPath)
+        val (outer, inner) = cutout.contours
+        // Extend the inner outline beyond the right edge of the outer outline to make two swallowed seams.
+        val extended = ProCubicContour(inner.id, inner.closed, inner.nodes.map { node ->
+            if (node.anchor.x <= .5) node
+            else node.copy(anchor = ProGeometryPoint(120.0 / EDGE, node.anchor.y))
+        })
+        val path = ProCubicPath(cutout.id, cutout.layerId, cutout.referenceSize, listOf(outer, extended), cutout.style,
+            ProCubicBoolean(ProCubicBooleanKind.UNION, outer.id, extended.id))
+        val initial = fixture.copy(layers = listOf(layer.copy(cubicPath = path)))
+        val sourceName = "Original solid union"
+        val sourceNative = ProStore.encode(initial)
+        assertEquals(68, JSONObject(sourceNative).getInt("version"))
+        assertTrue(ProStore.save(work.context, sourceName, initial))
+        option("Open project…")
+        text(sourceName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == sourceName }
+        rule.openProTool("Shapes")
+        val before = snapshot(work)
+
+        fun setStrokeValue(field: String, value: Float) {
+            rule.onNodeWithTag("pro-cubic-stroke-$field").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+        fun stageDash() {
+            tag("pro-cubic-stroke-style")
+            tag("pro-cubic-stroke-dashed")
+            setStrokeValue("dash-1", 12f)
+            setStrokeValue("gap-1", 8f)
+            setStrokeValue("phase", 6f)
+        }
+        stageDash()
+        tag("pro-cubic-stroke-cancel")
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        stageDash()
+        val dash = ProVectorDash(listOf(12.0, 8.0), 6.0)
+        val expected = requireNotNull(path.withStyle(path.style.copy(stroke = requireNotNull(path.style.stroke).copy(dash = dash))))
+        assertEquals(before.document, snapshot(work).document)
+        tag("pro-cubic-stroke-apply")
+        rule.waitUntil(15_000) {
+            work.document.value.layers.single().cubicPath == expected &&
+                work.session.value.history.undo.size == before.session.history.undo.size + 1
+        }
+        val authored = snapshot(work)
+        assertCheckpoint(before, authored)
+        assertEquals(initial.copy(layers = listOf(layer.copy(cubicPath = expected))), authored.document)
+        tag("pro-cubic-difference-open")
+        tag("pro-cubic-difference-cancel")
+        assertEquals(authored.document, snapshot(work).document)
+        assertEquals(authored.session.history, snapshot(work).session.history)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+
+        val png = export(work, owned, chooseFormat = true)
+        fun at(x: Int, y: Int) = png[y * EDGE + x]
+        val edge = (20..108).map { x -> at(x, 15) }
+        assertTrue("The boundary must contain dashes", edge.count { it == Color.GREEN } >= 24)
+        assertTrue("The boundary must contain gaps", edge.count { it == 0 } >= 16)
+        for (y in 52..76) {
+            assertEquals("The right operand's interior seam at y=$y", Color.RED, at(48, y))
+            assertEquals("The left operand's interior seam at y=$y", Color.RED, at(112, y))
+        }
+        assertEquals(Color.RED, at(116, 64))
+        assertEquals(0, at(8, 8))
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        assertEquals(92, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        assertEquals(sourceNative, ProStore.encode(requireNotNull(ProStore.loadNamed(work.context, sourceName)).content.document))
+
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == authored.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        assertArrayEquals(png, export(work, owned, chooseFormat = true))
+        rule.openProTool("Shapes")
+        val reopened = snapshot(work)
+        tag("pro-cubic-stroke-style")
+        rule.onNodeWithTag("pro-cubic-stroke-dashed").performScrollTo().assertIsSelected()
+        setStrokeValue("phase", 10f)
+        tag("pro-cubic-stroke-cancel")
+        assertEquals(reopened.document, snapshot(work).document)
+        assertEquals(reopened.session.history, snapshot(work).session.history)
+    }
+
     @Test fun subtractingTwoRectanglesMakesAnEditableHoleAndKeepsUnrelatedLayers() = withWork { work, owned ->
         fun id(index: Int) = "c77c9300-0000-4000-8000-" + index.toString().padStart(12, '0')
         fun rectangle(index: Int, name: String, x: Float, y: Float, edge: Float, color: Int) =

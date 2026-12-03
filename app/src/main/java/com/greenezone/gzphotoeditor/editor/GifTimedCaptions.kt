@@ -5,6 +5,8 @@ import java.util.UUID
 
 enum class GifTimedOverlayKind { TEXT, COLOR_BAR }
 
+internal enum class GifTimedOverlayLayer { BACK_CAPTION, FRONT_CAPTION, COLOR_BAR }
+
 enum class GifCaptionPlacement { TOP, CENTER, BOTTOM }
 
 enum class GifCaptionTone(val label: String, val color: Int) {
@@ -35,6 +37,18 @@ class GifCaptionAppearanceKeys(keys: List<GifCaptionAppearanceKey>) {
     }
 }
 
+data class GifColorBarSize(val widthPercent: Int, val heightPercent: Int) {
+    init {
+        require(widthPercent in 5..95 && heightPercent in 4..30)
+        require(widthPercent != DEFAULT_WIDTH || heightPercent != DEFAULT_HEIGHT)
+    }
+
+    companion object {
+        const val DEFAULT_WIDTH = 75
+        const val DEFAULT_HEIGHT = 9
+    }
+}
+
 /** One caption in output time, measured in GIF centiseconds. */
 data class GifTimedCaption(
     val id: String,
@@ -43,10 +57,22 @@ data class GifTimedCaption(
     val end: Long,
     val placement: GifCaptionPlacement = GifCaptionPlacement.BOTTOM,
     val appearanceKeys: GifCaptionAppearanceKeys? = null,
-    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT
+    val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
+    val aboveCaption: Boolean = false,
+    val frontTextLayer: Boolean = false,
+    val colorBarSize: GifColorBarSize? = null
 ) {
+    internal val layer: GifTimedOverlayLayer get() = when {
+        kind == GifTimedOverlayKind.COLOR_BAR -> GifTimedOverlayLayer.COLOR_BAR
+        frontTextLayer -> GifTimedOverlayLayer.FRONT_CAPTION
+        else -> GifTimedOverlayLayer.BACK_CAPTION
+    }
+
     init {
         require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
+        require(!aboveCaption || kind == GifTimedOverlayKind.COLOR_BAR)
+        require(!frontTextLayer || kind == GifTimedOverlayKind.TEXT)
+        require(colorBarSize == null || kind == GifTimedOverlayKind.COLOR_BAR)
         when (kind) {
             GifTimedOverlayKind.TEXT -> require(text.length in 1..MAX_TEXT && text == text.trim() &&
                 text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
@@ -62,24 +88,60 @@ data class GifTimedCaption(
     }
 }
 
-class GifTimedCaptions(captions: List<GifTimedCaption>) {
+class GifTimedCaptions(captions: List<GifTimedCaption>, stackOrder: List<String>? = null) {
     val items: List<GifTimedCaption> = Collections.unmodifiableList(ArrayList(captions))
+
+    /** Stable cue IDs in paint order, from the source outward. Legacy tracks retain their original lanes. */
+    val stackOrder: List<String>? = stackOrder?.let { Collections.unmodifiableList(ArrayList(it)) }
 
     init {
         require(items.size in 1..LIMIT)
-        require(items.map { it.id }.toSet().size == items.size)
+        val ids = items.map { it.id }.toSet()
+        require(ids.size == items.size)
         require(items.zipWithNext().all { (left, right) -> left.start <= right.start })
-        for (kind in GifTimedOverlayKind.entries) {
-            require(items.filter { it.kind == kind }.zipWithNext().all { (left, right) ->
-                left.end <= right.start
-            })
+        val order = this.stackOrder
+        if (order == null) {
+            for (layer in GifTimedOverlayLayer.entries) {
+                require(items.filter { it.layer == layer }.zipWithNext().all { (left, right) ->
+                    left.end <= right.start
+                })
+            }
+        } else {
+            require(order.size == items.size && order.toSet() == ids)
+            require(items.none { it.aboveCaption || it.frontTextLayer })
         }
     }
 
     val hasOverlap: Boolean get() = items.zipWithNext().any { (left, right) -> left.end > right.start }
 
-    override fun equals(other: Any?): Boolean = other is GifTimedCaptions && items == other.items
-    override fun hashCode(): Int = items.hashCode()
+    internal fun enableStack(): GifTimedCaptions {
+        if (stackOrder != null) return this
+        val order = items.sortedBy { cue ->
+            when (cue.layer) {
+                GifTimedOverlayLayer.COLOR_BAR -> if (cue.aboveCaption) 3 else 0
+                GifTimedOverlayLayer.BACK_CAPTION -> 1
+                GifTimedOverlayLayer.FRONT_CAPTION -> 2
+            }
+        }.map { it.id }
+        return GifTimedCaptions(items.map { it.copy(aboveCaption = false, frontTextLayer = false) }, order)
+    }
+
+    internal fun moveOverlay(id: String, towardFront: Boolean): GifTimedCaptions? {
+        val order = stackOrder ?: return null
+        val from = order.indexOf(id)
+        if (from < 0) return null
+        val to = from + (if (towardFront) 1 else -1)
+        if (to !in order.indices) return null
+        return GifTimedCaptions(items, order.toMutableList().apply {
+            this[from] = order[to]
+            this[to] = id
+        })
+    }
+
+    override fun equals(other: Any?): Boolean =
+        other is GifTimedCaptions && items == other.items && stackOrder == other.stackOrder
+
+    override fun hashCode(): Int = stackOrder?.let { 31 * items.hashCode() + it.hashCode() } ?: items.hashCode()
 
     companion object {
         const val LIMIT = 12
@@ -89,40 +151,34 @@ class GifTimedCaptions(captions: List<GifTimedCaption>) {
 internal data class GifCaptionPresentation(
     val caption: GifTimedCaption,
     val placement: GifCaptionPlacement = caption.placement,
-    val tone: GifCaptionTone = GifCaptionTone.WHITE,
-    val colorBarUnderText: GifCaptionPresentation? = null
-) {
-    init {
-        require(colorBarUnderText == null || (caption.kind == GifTimedOverlayKind.TEXT &&
-            colorBarUnderText.caption.kind == GifTimedOverlayKind.COLOR_BAR &&
-            colorBarUnderText.colorBarUnderText == null))
-    }
+    val tone: GifCaptionTone = GifCaptionTone.WHITE
+)
 
-    fun hasCue(id: String): Boolean = caption.id == id || colorBarUnderText?.caption?.id == id
-
-    fun hasAppearance(expected: GifCaptionPresentation): Boolean =
-        copy(colorBarUnderText = null) == expected || colorBarUnderText == expected
+/** The active cues in paint order, from the source outward. */
+internal data class GifCaptionStack(val layers: List<GifCaptionPresentation>) {
+    val primary: GifCaptionPresentation
+        get() = layers.firstOrNull { it.caption.kind == GifTimedOverlayKind.TEXT } ?: layers.first()
 }
 
 /**
- * Applies a timed caption at legal GIF delay transitions without changing source
+ * Applies timed overlays at legal GIF delay transitions without changing source
  * timing. A split must leave at least two centiseconds on either side so generic
  * GIF decoders do not substitute their one-tick fallback.
  */
 internal class GifCaptionSchedule(
     frameCount: Int,
     delayAt: (Int) -> Int,
-    track: GifTimedCaptions
+    track: GifTimedCaptions?
 ) {
-    constructor(frameDelaysMs: List<Int>, track: GifTimedCaptions) :
+    constructor(frameDelaysMs: List<Int>, track: GifTimedCaptions?) :
         this(frameDelaysMs.size, frameDelaysMs::get, track)
 
-    data class Part(val sourceIndex: Int, val start: Long, val delay: Int, val appearance: GifCaptionPresentation?) {
-        val caption: GifTimedCaption? get() = appearance?.caption
+    data class Part(val sourceIndex: Int, val start: Long, val delay: Int, val appearance: GifCaptionStack?) {
+        val caption: GifTimedCaption? get() = appearance?.primary?.caption
     }
 
-    private data class Event(val at: Long, val appearance: GifCaptionPresentation?)
-    private data class TrackEvent(val at: Long, val kind: GifTimedOverlayKind, val appearance: GifCaptionPresentation?)
+    private data class Event(val at: Long, val appearance: GifCaptionStack?)
+    private data class TrackEvent(val at: Long, val slot: Int, val appearance: GifCaptionPresentation?)
 
     private val starts = LongArray(frameCount + 1).apply {
         for (index in 0 until frameCount) this[index + 1] = this[index] + toTicks(delayAt(index))
@@ -130,30 +186,40 @@ internal class GifCaptionSchedule(
     val duration: Long get() = starts.last()
 
     private val events: List<Event> = run {
+        val stackOrder = track?.stackOrder
+        val stackSlots = stackOrder?.withIndex()?.associate { (index, id) -> id to index }
         val requests = buildList {
-            for (caption in track.items) {
-                add(TrackEvent(caption.start, caption.kind, GifCaptionPresentation(caption)))
+            for (caption in track?.items.orEmpty()) {
+                val slot = stackSlots?.getValue(caption.id) ?: caption.layer.ordinal
+                add(TrackEvent(caption.start, slot, GifCaptionPresentation(caption)))
                 caption.appearanceKeys?.items?.forEach { key ->
-                    add(TrackEvent(caption.start + key.offset, caption.kind,
+                    add(TrackEvent(caption.start + key.offset, slot,
                         GifCaptionPresentation(caption, key.placement, key.tone)))
                 }
-                add(TrackEvent(caption.end, caption.kind, null))
+                add(TrackEvent(caption.end, slot, null))
             }
         }
-        var activeText: GifCaptionPresentation? = null
-        var activeBar: GifCaptionPresentation? = null
+        val active = mutableMapOf<Int, GifCaptionPresentation?>()
         requests.sortedBy { it.at }.fold(mutableListOf<Event>()) { accumulated, requested ->
             val boundary = snap(requested.at)
             val last = accumulated.lastOrNull()
             val closeToLast = last != null && boundary - last.at == 1L &&
                 starts.binarySearch(boundary) < 0 && starts.binarySearch(last.at) < 0
             val effective = if (closeToLast) requireNotNull(last).at else boundary
-            when (requested.kind) {
-                GifTimedOverlayKind.TEXT -> activeText = requested.appearance
-                GifTimedOverlayKind.COLOR_BAR -> activeBar = requested.appearance
+            active[requested.slot] = requested.appearance
+            val layers = if (stackOrder != null) {
+                stackOrder.indices.mapNotNull(active::get)
+            } else {
+                val bar = active[GifTimedOverlayLayer.COLOR_BAR.ordinal]
+                listOfNotNull(
+                    bar?.takeUnless { it.caption.aboveCaption },
+                    active[GifTimedOverlayLayer.BACK_CAPTION.ordinal],
+                    active[GifTimedOverlayLayer.FRONT_CAPTION.ordinal],
+                    bar?.takeIf { it.caption.aboveCaption }
+                )
             }
             if (last?.at == effective) accumulated.removeAt(accumulated.lastIndex)
-            accumulated.add(Event(effective, activeText?.copy(colorBarUnderText = activeBar) ?: activeBar))
+            accumulated.add(Event(effective, layers.takeIf { it.isNotEmpty() }?.let(::GifCaptionStack)))
             accumulated
         }
     }
@@ -163,7 +229,7 @@ internal class GifCaptionSchedule(
     }
 
     val outputFrameCount: Int get() {
-        var active: GifCaptionPresentation? = null
+        var active: GifCaptionStack? = null
         var splits = 0
         for (event in events) {
             if (active != event.appearance && starts.binarySearch(event.at) < 0) splits++
@@ -196,13 +262,20 @@ internal class GifCaptionSchedule(
         return periodParts(frame).last { it.start <= tick }
     }
 
-    fun firstPartFor(captionId: String): Part? = events.firstOrNull { it.appearance?.hasCue(captionId) == true }?.let {
-        partAt(it.at)
+    fun previewPart(sourceIndex: Int, inspectedTick: Long? = null): Part? {
+        if (sourceIndex !in 0 until starts.lastIndex) return null
+        return inspectedTick?.let(::partAt)?.takeIf { it.sourceIndex == sourceIndex }
+            ?: periodParts(sourceIndex).first()
     }
+
+    fun firstPartFor(captionId: String): Part? =
+        events.firstOrNull { event ->
+            event.appearance?.layers?.any { it.caption.id == captionId } == true
+        }?.let { partAt(it.at) }
 
     fun partForKey(caption: GifTimedCaption, key: GifCaptionAppearanceKey): Part? {
         val expected = GifCaptionPresentation(caption, key.placement, key.tone)
-        return partAt(snap(caption.start + key.offset))?.takeIf { it.appearance?.hasAppearance(expected) == true }
+        return partAt(snap(caption.start + key.offset))?.takeIf { expected in it.appearance?.layers.orEmpty() }
     }
 
     private fun lastEventAt(tick: Long): Event? = events.lastOrNull { it.at <= tick }

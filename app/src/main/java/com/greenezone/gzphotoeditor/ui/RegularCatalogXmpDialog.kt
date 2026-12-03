@@ -36,6 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 
@@ -128,16 +129,22 @@ internal fun RegularCatalogXmpDialog(
         }
     }
 
+    fun closeDialog() {
+        if (!scope.isActive || checking || picker != null) return
+        patch = null
+        onClose()
+    }
+
     val preview = patch
     AlertDialog(
-        onDismissRequest = { if (!busy) onClose() },
+        onDismissRequest = ::closeDialog,
         title = { Text("XMP sidecar") },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(selection.item.metadata.name, style = MaterialTheme.typography.titleSmall)
                 Text(status ?: if (busy) "Checking XMP sidecar…" else
-                    "XMP transfers title, description, credit line, default copyright notice, whole-star rating, keywords and supported color labels.",
+                    "XMP transfers title, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels.",
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {
                     TextButton(onClick = {
@@ -167,16 +174,24 @@ internal fun RegularCatalogXmpDialog(
                     preview.copyrightNotice?.let {
                         Text(if (it.isEmpty()) "Clear copyright notice" else "Copyright notice · $it")
                     }
+                    preview.creators?.let {
+                        Text(if (it.isEmpty()) "Clear creators" else "Creators\n" + it.joinToString("\n"))
+                    }
                 }
             }
         },
         confirmButton = {
             if (preview == null) {
-                TextButton(onClick = onClose, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.CANCEL)) {
+                TextButton(onClick = ::closeDialog, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.CANCEL)) {
                     Text("Close")
                 }
             } else {
-                TextButton(onClick = { onApply(preview) }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.APPLY)) {
+                TextButton(onClick = {
+                    if (scope.isActive && patch === preview && !checking && picker == null) {
+                        patch = null
+                        onApply(preview)
+                    }
+                }, enabled = !busy, modifier = Modifier.testTag(CatalogXmpTags.APPLY)) {
                     Text("Apply metadata")
                 }
             }

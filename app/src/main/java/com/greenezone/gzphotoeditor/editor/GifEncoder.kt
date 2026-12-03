@@ -137,15 +137,15 @@ object GifEncoder {
     /** One shared composition recipe for animated preview and final GIF frames. */
     fun renderFrame(source: Bitmap, doc: GifDocument, maxEdge: Int? = null,
                     cancel: (() -> Unit)? = null, timedCaption: GifTimedCaption? = null): Bitmap =
-        renderFrame(source, doc, maxEdge, cancel, null, timedCaption?.let { GifCaptionPresentation(it) })
+        renderFrame(source, doc, maxEdge, cancel, null, listOfNotNull(timedCaption?.let { GifCaptionPresentation(it) }))
 
     internal fun renderCaptionFrame(source: Bitmap, doc: GifDocument, maxEdge: Int? = null,
-                                    cancel: (() -> Unit)? = null, appearance: GifCaptionPresentation?): Bitmap =
-        renderFrame(source, doc, maxEdge, cancel, null, appearance)
+                                    cancel: (() -> Unit)? = null, appearance: GifCaptionStack?): Bitmap =
+        renderFrame(source, doc, maxEdge, cancel, null, appearance?.layers.orEmpty())
 
     private fun renderFrame(
         source: Bitmap, doc: GifDocument, maxEdge: Int?, cancel: (() -> Unit)?,
-        colors: ImagePipeline.GifColors?, timedCaption: GifCaptionPresentation? = null
+        colors: ImagePipeline.GifColors?, overlays: List<GifCaptionPresentation>
     ): Bitmap {
         require(source.width > 0 && source.height > 0 && !source.isRecycled)
         val (w, h) = GifMath.dimensions(doc, maxEdge)
@@ -166,15 +166,13 @@ object GifEncoder {
             canvas.drawBitmap(input, null,
                 RectF((w - rw) / 2f, (h - rh) / 2f, (w + rw) / 2f, (h + rh) / 2f),
                 Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-            if (timedCaption != null) {
-                val y = timedCaption.placement.centerY()
-                timedCaption.colorBarUnderText?.let { drawTimedBar(canvas, w, h, it, cancel) }
-                when (timedCaption.caption.kind) {
+            for (overlay in overlays) {
+                when (overlay.caption.kind) {
                     GifTimedOverlayKind.TEXT -> CreativeRaster.drawIntoCanvas(canvas,
-                        CreativeDocument(text = listOf(TextOverlay(content = timedCaption.caption.text,
-                            y = y, width = .9f, size = .075f, bold = true, outline = .14f,
-                            color = timedCaption.tone.color))), w, h, cancel)
-                    GifTimedOverlayKind.COLOR_BAR -> drawTimedBar(canvas, w, h, timedCaption, cancel)
+                        CreativeDocument(text = listOf(TextOverlay(content = overlay.caption.text,
+                            y = overlay.placement.centerY(), width = .9f, size = .075f, bold = true, outline = .14f,
+                            color = overlay.tone.color))), w, h, cancel)
+                    GifTimedOverlayKind.COLOR_BAR -> drawTimedBar(canvas, w, h, overlay, cancel)
                 }
             }
             return target
@@ -196,9 +194,13 @@ object GifEncoder {
                              cancel: (() -> Unit)?) {
         cancel?.invoke()
         val center = appearance.placement.centerY() * height
-        val halfHeight = (height * .045f).coerceAtLeast(.5f)
-        canvas.drawRect(width * .125f, (center - halfHeight).coerceAtLeast(0f),
-            width * .875f, (center + halfHeight).coerceAtMost(height.toFloat()),
+        val size = appearance.caption.colorBarSize
+        val halfHeight = (height * (size?.heightPercent?.div(200f) ?: .045f)).coerceAtLeast(.5f)
+        val halfWidth = size?.widthPercent?.div(200f)
+        val left = halfWidth?.let { .5f - it } ?: .125f
+        val right = halfWidth?.let { .5f + it } ?: .875f
+        canvas.drawRect(width * left, (center - halfHeight).coerceAtLeast(0f),
+            width * right, (center + halfHeight).coerceAtMost(height.toFloat()),
             Paint().apply { color = appearance.tone.color })
     }
 
@@ -317,7 +319,7 @@ object GifEncoder {
                                     if (sourceBitmap.width == w && sourceBitmap.height == h && doc.edits == neutral &&
                                         !needsPhotoBackground && cue?.appearance == null) sourceBitmap
                                     else renderFrame(sourceBitmap, doc, maxEdge = null, cancel = cancel, colors = colors,
-                                        timedCaption = cue?.appearance)
+                                        overlays = cue?.appearance?.layers.orEmpty())
                                 }
                             }
                             paletteTiming.measure {

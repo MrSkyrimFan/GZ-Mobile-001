@@ -35,12 +35,14 @@ internal fun ProColorRangeRefinementPanel(
     onSpec: (ProColorRangeRefinement?) -> Unit,
     onCompare: (Boolean) -> Unit,
     onApply: () -> Unit,
-    onCancel: () -> Unit
+    onCancel: () -> Unit,
+    title: String = "Refine Color range",
+    canClear: Boolean = true
 ) {
     val canEdit = enabled && !verifying
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-color-range-refinement-panel"),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text("Refine Color range", color = EditorWhite, fontSize = 16.sp)
+        Text(title, color = EditorWhite, fontSize = 16.sp)
         Text(layerName, color = EditorMuted, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onCancel,
@@ -79,9 +81,11 @@ internal fun ProColorRangeRefinementPanel(
             TextButton(onClick = { onCompare(true) }, enabled = canEdit,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-refine-after")
                     .semantics { selected = after }) { Text("After") }
-            TextButton(onClick = { onSpec(null) }, enabled = canEdit && spec != null,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-refine-clear")) {
-                Text("Clear refinement")
+            if (canClear) {
+                TextButton(onClick = { onSpec(null) }, enabled = canEdit && spec != null,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-color-range-refine-clear")) {
+                    Text("Clear refinement")
+                }
             }
         }
     }

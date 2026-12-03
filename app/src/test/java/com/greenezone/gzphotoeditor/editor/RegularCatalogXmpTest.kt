@@ -92,6 +92,53 @@ class RegularCatalogXmpTest {
         for (xml in malformed) assertThrows(RegularCatalogXmp.Malformed::class.java) { read(xml) }
     }
 
+    @Test fun creatorsUseAnOrderedUnicodeSequenceWithExplicitEmptyAndAbsentValues() {
+        val original = RegularCatalog.Metadata("Photo", rating = 1, creators = listOf("Previous"))
+        val names = listOf("東京 🦊", "Café & <Press>, Á")
+        val sequence = "<c:creator><r:Seq><r:li>東京 🦊</r:li>" +
+            "<r:li>Café &amp; &lt;Press&gt;, Á</r:li></r:Seq></c:creator>"
+        val updated = read(packet(sequence)).applyTo(original)
+        assertEquals(original.copy(creators = names), updated)
+        val output = RegularCatalogXmp.write(updated).toString(Charsets.UTF_8)
+        assertTrue(output.contains("<dc:creator><rdf:Seq>"))
+        assertTrue(output.indexOf("東京 🦊") < output.indexOf("Café &amp; &lt;Press&gt;, Á"))
+        assertEquals(names, read(output).creators)
+
+        val absent = read(packet("<x:Rating>2</x:Rating>"))
+        assertNull(absent.creators)
+        assertEquals(original.copy(rating = 2), absent.applyTo(original))
+        assertFalse(RegularCatalogXmp.write(original.copy(creators = null)).toString(Charsets.UTF_8)
+            .contains("<dc:creator>"))
+        val clear = read(packet("<c:creator><r:Seq/></c:creator>"))
+        assertEquals(emptyList<String>(), clear.creators)
+        assertEquals(original.copy(creators = emptyList()), clear.applyTo(original))
+        assertEquals(emptyList<String>(), RegularCatalogXmp.read(
+            RegularCatalogXmp.write(clear.applyTo(original)).inputStream()).creators)
+    }
+
+    @Test fun invalidCreatorArraysAndAmbiguousPlacementCannotReturnOtherMetadata() {
+        fun creators(items: String) = "<c:creator><r:Seq>$items</r:Seq></c:creator>"
+        val entry = "<r:li>Creator</r:li>"
+        val malformed = listOf(
+            packet("<x:Rating>3</x:Rating>", "c:creator=\"Not a sequence\""),
+            packet("<c:creator><r:Bag>$entry</r:Bag></c:creator>"),
+            packet("<c:creator>Text without a sequence</c:creator>"),
+            packet(creators(entry) + creators(entry)),
+            packet(creators(entry + "<r:li> Creator </r:li>")),
+            packet(creators("<r:li/>")),
+            packet(creators("<r:_1>Creator</r:_1>")),
+            packet(creators("<r:li xml:lang=\"fr\">Auteur</r:li>")),
+            packet(creators("<r:li r:resource=\"urn:person\"/>")),
+            packet(creators("<r:li><r:Description/></r:li>")),
+            packet(creators("<r:li>${"A".repeat(121)}</r:li>")),
+            packet(creators((1..17).joinToString("") { "<r:li>Creator $it</r:li>" })),
+            packet("<x:Rating>3</x:Rating><x:Unknown>${creators(entry)}</x:Unknown>"),
+            packet(creators(entry)).replace("</r:RDF>",
+                "<r:Description r:about=\"another-photo\">${creators(entry)}</r:Description></r:RDF>")
+        )
+        for (xml in malformed) assertThrows(RegularCatalogXmp.Malformed::class.java) { read(xml) }
+    }
+
     @Test fun malformedDuplicateOversizedAndDtdPacketsCannotReturnAPatch() {
         val duplicate = packet("<x:Rating>5</x:Rating>", "x:Rating=\"3\"")
         val properties = listOf(

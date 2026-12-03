@@ -101,9 +101,10 @@ internal fun RegularDevelopSource.developedProxy(
         return displayProxy(maxEdge, exposure, checkActive)
     }
     require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
-    return withDevelopedRows(
-        proof?.target ?: PrecisionTiff16.ColorSpace.SRGB, document, checkActive, scratchDirectory, maxEdge
-    ) { source, sourceWidth, sourceHeight ->
+    val display = PrecisionTiff16.ColorSpace.SRGB
+    val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), display) ?: display
+    return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
+            source, sourceWidth, sourceHeight ->
         val longer = maxOf(sourceWidth, sourceHeight)
         val channels = if (source.hasAlpha) 4 else 3
         val width = precisionPreviewSide(sourceWidth, longer, maxEdge)
@@ -111,8 +112,8 @@ internal fun RegularDevelopSource.developedProxy(
         val pixels = IntArray(width * height)
         val row = FloatArray(sourceWidth * channels)
         val factor = 2.0.pow(exposure.toDouble())
-        val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha) }
-        val displayGain = if (proofRow == null) factor else 1.0
+        val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha, display, sampled) }
+        val displayGain = if (proof == null || proof.workingRange) factor else 1.0
 
         fun color(linear: Float): Int {
             val adjusted = (linear * displayGain).coerceIn(0.0, 1.0)

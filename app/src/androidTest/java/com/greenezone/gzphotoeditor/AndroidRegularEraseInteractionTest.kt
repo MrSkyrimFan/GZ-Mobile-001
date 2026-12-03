@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.ContentValues
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -20,6 +22,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -39,7 +42,7 @@ import kotlin.math.min
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularEraseInteractionTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private lateinit var context: Context
     private val resolver get() = context.contentResolver
     private val baseColor = Color.rgb(20, 70, 110)
     private val names = mutableListOf<String>()
@@ -59,7 +62,14 @@ class AndroidRegularEraseInteractionTest {
     private fun fixture(
         initial: EditDocument = EditDocument(), collage: Boolean = false,
         run: (String) -> Unit
-    ) {
+    ) = RegularDngWorkspace(InstrumentationRegistry.getInstrumentation().targetContext).use { fixture ->
+        val storage = fixture.storage
+        context = storage
+        val activityContext = object : ContextWrapper(rule.activity) {
+            override fun getFilesDir() = storage.filesDir
+            override fun getCacheDir() = storage.cacheDir
+            override fun getSharedPreferences(name: String, mode: Int) = storage.getSharedPreferences(name, mode)
+        }
         val source = media("gz-erase-source-")
         val output = media("gz-erase-output-")
         destination = output
@@ -110,7 +120,7 @@ class AndroidRegularEraseInteractionTest {
                 }
             }
             rule.setContent {
-                CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
+                CompositionLocalProvider(LocalContext provides activityContext, LocalActivityResultRegistryOwner provides picker) {
                     MaterialTheme(colorScheme = darkColorScheme()) {
                         if (mounted.value) {
                             if (collage) CollageWorkspaceScreen(parent.value, {
@@ -126,6 +136,8 @@ class AndroidRegularEraseInteractionTest {
                 waitForCollage()
                 editSelectedTile()
             } else {
+                val options = rule.onNodeWithTag("workspace-options", useUnmergedTree = true)
+                rule.waitUntil(15_000) { options.isDisplayed() }
                 command("New Photo")
                 waitForPhoto()
                 reopenPhoto(projectName)
@@ -148,9 +160,9 @@ class AndroidRegularEraseInteractionTest {
         }
     }
 
-    private fun waitForPhoto() = rule.waitUntil(15_000) {
-        rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
-    }
+    private fun photoTools() = rule.onNodeWithTag("photo-tools", useUnmergedTree = true)
+
+    private fun waitForPhoto() = rule.waitUntil(15_000) { photoTools().isDisplayed() }
 
     private fun waitForCollage() = rule.waitUntil(15_000) {
         rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
@@ -161,19 +173,22 @@ class AndroidRegularEraseInteractionTest {
     )
 
     private fun ensureToolsVisible() {
-        if (rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isEmpty()) canvas().performClick()
-        rule.onNodeWithTag("photo-tools").assertIsDisplayed()
+        if (!photoTools().isDisplayed()) canvas().performClick()
+        photoTools().assertIsDisplayed()
     }
 
     private fun command(label: String) {
-        rule.onNodeWithText("Options", substring = false).performClick()
+        rule.onNodeWithTag("workspace-options", useUnmergedTree = true)
+            .assertIsDisplayed().assertIsEnabled().performClick()
         rule.onNodeWithText(label, substring = false).performClick()
     }
 
     private fun tab(name: String) {
         ensureToolsVisible()
-        rule.onNodeWithTag("photo-tools").performScrollToNode(hasText(name))
-        rule.onNodeWithText(name, substring = false).performClick()
+        val title = hasText(name)
+        photoTools().performScrollToNode(title)
+        rule.onNode(hasClickAction() and hasAnyAncestor(hasTestTag("photo-tools")) and hasAnyDescendant(title),
+            useUnmergedTree = true).assertIsDisplayed().assertIsEnabled().performClick()
     }
 
     private fun ink(erase: Boolean, thickness: Float = .05f) {
@@ -182,7 +197,7 @@ class AndroidRegularEraseInteractionTest {
         rule.onNodeWithContentDescription("Adjust Brush thickness")
             .performSemanticsAction(SemanticsActions.SetProgress) { it(thickness) }
         canvas().performClick()
-        rule.onNodeWithTag("photo-tools").assertDoesNotExist()
+        photoTools().assertDoesNotExist()
     }
 
     private data class Fitted(val left: Float, val top: Float, val width: Float, val height: Float) {

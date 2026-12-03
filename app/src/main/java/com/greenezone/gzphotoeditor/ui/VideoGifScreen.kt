@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -68,6 +69,8 @@ fun VideoGifScreen(
         onSession = { session = it }
     )
 }
+
+private data class GifVideoCaptionView(val owner: WorkspaceOperationToken, val frame: Int, val tick: Long)
 
 @Composable
 internal fun VideoGifScreenContent(
@@ -177,13 +180,13 @@ internal fun VideoGifScreenContent(
     var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
     val savedName = custody.savedName
-    val editingAvailable = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
+    fun editingAvailable() = !busy && !departure.pending && saveCapture == null && mediaPick == null &&
         framingOffer == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
-    val enabled = editingAvailable && !exporting
+    val enabled = editingAvailable() && !exporting
     val deleteUnavailable = when {
         clip == null && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
             "No active GIF work to delete."
-        !editingAvailable -> "Wait for the current operation to finish."
+        !editingAvailable() -> "Wait for the current operation to finish."
         else -> gifExport.deleteUnavailableReason(custody.identity.ownerId)
     }
     var dragStart by remember { mutableStateOf<GifProjectSnapshot?>(null) }
@@ -195,10 +198,28 @@ internal fun VideoGifScreenContent(
     var collapsed by remember { mutableStateOf(session.videoCollapsed) }
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(session.videoChromeVisible) }
-    var inspectedCaptionTick by remember(document) { mutableStateOf<Long?>(null) }
+    val recoveredCaptionView = remember {
+        session.videoCaptionTick?.takeIf { tick ->
+            session.route == GifWorkspaceRoute.VIDEO && session.identity?.ownerId == custody.identity.ownerId &&
+                session.contentRevision == custody.revision && session.videoPosition == session.videoSeek &&
+                GifRootRecoveryStore.isInteriorVideoCaptionTick(document, session.videoSeek, tick)
+        }?.let { GifVideoCaptionView(custody.token(), session.videoSeek, it) }
+    }
+    var inspectedCaption by remember { mutableStateOf(recoveredCaptionView) }
+    var acknowledgedCaption by remember { mutableStateOf(recoveredCaptionView) }
+    var playbackCaptionTick by remember(diagnosticOperation, document, custody.identity.ownerId, playing) {
+        mutableStateOf<Long?>(null)
+    }
 
-    fun pauseAt(frame: Int) {
-        inspectedCaptionTick = null
+    fun currentCaptionTick(): Long? = inspectedCaption?.takeIf {
+        custody.matches(it.owner) && custody.current === document && it.frame == seek
+    }?.tick
+
+    val inspectedCaptionTick = currentCaptionTick()
+    fun pauseAt(frame: Int, captionTick: Long? = null, captionOwner: WorkspaceOperationToken? = null) {
+        if (captionOwner != null && !custody.matches(captionOwner)) return
+        inspectedCaption = captionTick?.let { GifVideoCaptionView(captionOwner ?: custody.token(), frame, it) }
+        playbackCaptionTick = null
         playing = false
         seek = frame
         position = frame
@@ -210,18 +231,24 @@ internal fun VideoGifScreenContent(
             GifWorkspaceRoute.PHOTOS else GifWorkspaceRoute.VIDEO
     ) = GifProjectSnapshot(current, name, route, custody.identity)
 
-    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) =
-        custody.retain(session.copy(
+    fun captureVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO): GifWorkspaceSession {
+        // Keep the last settled keyed view while a new frame is being decoded.
+        val view = acknowledgedCaption?.takeIf {
+            route == GifWorkspaceRoute.VIDEO && custody.matches(it.owner) && custody.current === document
+        }
+        return custody.retain(session.copy(
             route = route,
             videoTab = tab,
-            videoSeek = seek,
-            videoPosition = position,
+            videoSeek = view?.frame ?: seek,
+            videoPosition = view?.frame ?: position,
+            videoCaptionTick = view?.tick,
             history = history,
             savedName = custody.savedName,
             videoCollapsed = collapsed,
             videoChromeVisible = chromeVisible,
             offerExportRecoveryOnEntry = true
         ), history)
+    }
 
     fun persistVideoSession(route: GifWorkspaceRoute = GifWorkspaceRoute.VIDEO) =
         onSession(captureVideoSession(route))
@@ -310,9 +337,8 @@ internal fun VideoGifScreenContent(
     fun compareDisplayFraming() {
         if (!enabled || custody.identity.project == null) return
         finishSlide()
-        val captionTick = inspectedCaptionTick
-        pauseAt(position)
-        inspectedCaptionTick = captionTick
+        val captionTick = currentCaptionTick()
+        pauseAt(position, captionTick)
         val captured = custody.current
         val token = custody.token()
         val frame = position
@@ -602,6 +628,11 @@ internal fun VideoGifScreenContent(
                 GifSegmentAction.EARLIER -> track.move(active, -1)
                 GifSegmentAction.LATER -> track.move(active, 1)
                 GifSegmentAction.REMOVE -> track.remove(active)
+                GifSegmentAction.TRIM_START, GifSegmentAction.TRIM_END -> {
+                    val segment = track.items.firstOrNull { it.id == active } ?: return
+                    if (action == GifSegmentAction.TRIM_START) track.trim(active, moment, segment.endMs)
+                    else track.trim(active, segment.startMs, moment)
+                }
                 GifSegmentAction.TOGGLE_FRAME_HOLD ->
                     track.withFrameHold(active, moment, GifVideoFrameHolds.DEFAULT_TICKS.takeUnless { held })
             } ?: return
@@ -613,9 +644,17 @@ internal fun VideoGifScreenContent(
             return
         }
         val schedule = updated.schedule
-        val frame = if (holdAction || held) {
-            schedule.times.indices.firstOrNull { schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment }
-        } else null
+        val frame = when {
+            action.trimsSegment -> {
+                val wasReturning = original.isReturnVisit(expectedFrame)
+                schedule.times.indices.filter { schedule.segments?.get(it) == expectedSegment }
+                    .minWithOrNull(compareBy<Int> { abs(schedule.times[it] - moment) }
+                        .thenBy { if (updated.isReturnVisit(it) == wasReturning) 0 else 1 })
+            }
+            holdAction || held ->
+                schedule.times.indices.firstOrNull { schedule.segments?.get(it) == frameOwner && schedule.times[it] == moment }
+            else -> null
+        }
         val nextFrame = frame ?: selected?.let { schedule.segments?.indexOf(it) }?.takeIf { it >= 0 } ?: 0
         finishSlide()
         commit(edited, nextFrame)
@@ -674,6 +713,7 @@ internal fun VideoGifScreenContent(
     fun finishVideoRouteExit() {
         finishSlide()
         val frameCount = document.video?.let { GifVideoMath.frameCount(it) } ?: 0
+        acknowledgedCaption = null
         pauseAt(position.coerceIn(0, (frameCount - 1).coerceAtLeast(0)))
         GifPreviewDiagnostics.record(diagnosticOperation,
             stage = GifDiagnosticStage.G7_LIFECYCLE,
@@ -732,6 +772,18 @@ internal fun VideoGifScreenContent(
     val count = remember(clip) { clip?.let { GifVideoMath.frameCount(it) } ?: 0 }
     val time = remember(clip) { clip?.let { GifVideoMath.frameTimesMs(it) }.orEmpty() }
     val activeFrame = position.coerceIn(0, (count - 1).coerceAtLeast(0))
+    val previewSuspended = busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)
+    val previewOwner = custody.token()
+    var settledStill by remember(diagnosticOperation, document, custody.identity.ownerId, custody.revision,
+        playing, previewSuspended, verifiedPreview) {
+        mutableStateOf<Pair<Int, Long?>?>(null)
+    }
+    fun canTrimSelectedSegment(frame: Int): Boolean =
+        tab == VideoGifTab.TIMELINE && chromeVisible && !collapsed && !playing && frame == position &&
+            frame == seek && settledStill == (frame to currentCaptionTick()) && editingAvailable() &&
+            dragStart == null && !gifExport.active && !(gifExport.recoveryOpen && gifExport.request != null) &&
+            !showMenu && !toolsMenuOpen && !showSaved && !showHelp && outputPreview == null
+
     val setEdits: (EditDocument) -> Unit = { commit(document.copy(edits = it)) }
     val slideEdits: (EditDocument) -> Unit = { slide(document.copy(edits = it)) }
 
@@ -821,7 +873,7 @@ internal fun VideoGifScreenContent(
                     Text("© 2026 Greenezone Software LLC", color = EditorMuted, fontSize = 12.sp)
                 }
             } else {
-                if (busy || exporting || deletion.working || (sourceFingerprint != null && verifiedPreview == null)) {
+                if (previewSuspended) {
                     // Suspend decoding, frame caches and thumbnail bitmaps while
                     // replacing the source or encoding output, particularly on
                     // low-memory Android 10 devices.
@@ -833,9 +885,35 @@ internal fun VideoGifScreenContent(
                     GifFramePreview(exactPreview, diagnosticOperation, playing, seek,
                         editedCodecFailed = editedCodecFailed, readerOwner = videoReaderOwner,
                         inspectedCaptionTick = inspectedCaptionTick,
-                        onFrame = { position = it },
-                        onEnd = { pauseAt(it) },
-                        onError = { playing = false; notice = "Preview unavailable. $it" },
+                        onPlaybackFrame = { frame, tick ->
+                            if (playing && custody.matches(previewOwner)) {
+                                position = frame
+                                playbackCaptionTick = tick
+                            }
+                        },
+                        onEnd = { frame ->
+                            if (playing && custody.matches(previewOwner)) {
+                                pauseAt(frame, playbackCaptionTick.takeIf { position == frame })
+                            }
+                        },
+                        onError = {
+                            settledStill = null
+                            playing = false
+                            notice = "Preview unavailable. $it"
+                        },
+                        onPausedFrameSettled = { frame, tick ->
+                            val requested = seek.coerceIn(0, (count - 1).coerceAtLeast(0))
+                            val verified = sourceFingerprint != null && verifiedPreview?.fingerprint == sourceFingerprint
+                            if ((sourceFingerprint == null || verified) && !playing &&
+                                custody.matches(previewOwner) && custody.current === document &&
+                                frame == requested && tick == currentCaptionTick()) {
+                                settledStill = frame to tick
+                                acknowledgedCaption = inspectedCaption?.takeIf { view ->
+                                    verified && tick == view.tick && frame == view.frame &&
+                                        GifRootRecoveryStore.isInteriorVideoCaptionTick(document, frame, view.tick)
+                                }
+                            }
+                        },
                         modifier = Modifier.weight(1f).fillMaxWidth()
                             .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
                             .semantics {
@@ -854,7 +932,9 @@ internal fun VideoGifScreenContent(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically) {
                             TextButton(enabled = enabled && count > 1 && (sourceFingerprint == null || verifiedPreview != null), onClick = {
-                                if (playing) pauseAt(position) else {
+                                if (playing) {
+                                    pauseAt(position, playbackCaptionTick.takeIf { custody.matches(previewOwner) })
+                                } else {
                                     seek = if (activeFrame == count - 1) 0 else activeFrame
                                     playing = true
                                 }
@@ -895,11 +975,14 @@ internal fun VideoGifScreenContent(
                                         // Replace input nodes when the project owner changes, even if the timeline looks identical.
                                         key(timelineOwner) {
                                             GifTimeline(clip, activeFrame, count, enabled, canEditSegments = !playing,
+                                                canTrimSegment = canTrimSelectedSegment(activeFrame),
                                                 onSeek = { if (custody.identity.ownerId == timelineOwner) pauseAt(it) },
                                                 onTrim = { requested, end -> trimTimeline(timelineOwner, requested, end) },
                                                 onFinish = { if (custody.identity.ownerId == timelineOwner) finishSlide() },
                                                 onSegmentAction = { action, frame, segment ->
-                                                    editSegment(action, document, segmentOwner, frame, segment)
+                                                    if (!action.trimsSegment || canTrimSelectedSegment(frame)) {
+                                                        editSegment(action, document, segmentOwner, frame, segment)
+                                                    }
                                                 })
                                         }
                                     }
@@ -939,29 +1022,42 @@ internal fun VideoGifScreenContent(
                                     VideoGifTab.LOOKS -> GifLooksDeck(document.edits, enabled, setEdits)
                                     VideoGifTab.CAPTION -> {
                                         GifCaptionDeck(document.edits, enabled, setEdits, slideEdits, ::finishSlide)
-                                        val schedule = remember(document) { document.captionSchedule() }
-                                        val duration = schedule?.duration ?: remember(clip) {
-                                            GifVideoMath.frameDelaysMs(clip).sumOf {
-                                                com.greenezone.gzphotoeditor.editor.GifCaptionSchedule.toTicks(it).toLong()
-                                            }
-                                        }
-                                        GifTimedCaptionDeck(document.timedCaptions, duration, enabled,
+                                        val schedule = remember(document) { document.captionSchedule(includeEmpty = true) }
+                                        val requestedStill = seek.coerceIn(0, (count - 1).coerceAtLeast(0))
+                                        // Seeking updates the requested cursor before the still is published.
+                                        val playhead = if (!playing && settledStill == (requestedStill to inspectedCaptionTick)) {
+                                            schedule?.previewPart(requestedStill, inspectedCaptionTick)
+                                        } else null
+                                        val captionOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
+                                        fun canUseCaption() = tab == VideoGifTab.CAPTION && chromeVisible && !collapsed &&
+                                            editingAvailable() && !gifExport.active &&
+                                            !(gifExport.recoveryOpen && gifExport.request != null) &&
+                                            !showMenu && !toolsMenuOpen && !showSaved && !showHelp &&
+                                            outputPreview == null && custody.matches(captionOwner) &&
+                                            custody.current === document
+
+                                        GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L, enabled,
+                                            ownerId = captionOwner.ownerId, playhead = playhead,
+                                            canCommit = ::canUseCaption,
                                             onCommit = { next ->
-                                                if (custody.current === document) {
+                                                if (custody.matches(captionOwner) && custody.current === document) {
                                                     finishSlide()
-                                                    if (custody.current === document) commit(document.copy(timedCaptions = next))
+                                                    if (custody.matches(captionOwner) && custody.current === document) {
+                                                        commit(document.copy(timedCaptions = next))
+                                                    }
                                                 }
                                             },
                                             canInspectKey = { caption, key ->
                                                 schedule?.partForKey(caption, key) != null
                                             },
                                             onInspect = { cue, key ->
-                                                val selection = schedule?.let {
-                                                    if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
-                                                }
-                                                selection?.let { part ->
-                                                    pauseAt(part.sourceIndex)
-                                                    inspectedCaptionTick = part.start
+                                                if (canUseCaption()) {
+                                                    val selection = schedule?.let {
+                                                        if (key == null) it.firstPartFor(cue.id) else it.partForKey(cue, key)
+                                                    }
+                                                    selection?.let { part ->
+                                                        pauseAt(part.sourceIndex, part.start, captionOwner)
+                                                    }
                                                 }
                                             })
                                     }
@@ -1199,11 +1295,20 @@ private fun VideoGifWorkspaceLayout(content: @Composable ColumnScope.() -> Unit,
     }
 }
 
-private enum class GifSegmentAction { SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD }
+private enum class GifSegmentAction {
+    SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD, TRIM_START, TRIM_END;
+
+    val trimsSegment: Boolean get() = this == TRIM_START || this == TRIM_END
+}
+
+private fun GifVideoClip.isReturnVisit(frame: Int): Boolean {
+    val count = schedule.times.size
+    return pingPong && count > 2 && frame >= (count + 2) / 2
+}
 
 @Composable
 private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boolean, canEditSegments: Boolean,
-    onSeek: (Int) -> Unit, onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
+    canTrimSegment: Boolean, onSeek: (Int) -> Unit, onTrim: (Long, Boolean) -> Unit, onFinish: () -> Unit,
     onSegmentAction: (GifSegmentAction, Int, String?) -> Unit) {
     fun label(value: String): Modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)
         .semantics { contentDescription = value }
@@ -1223,7 +1328,7 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
         }
     }
     if (track != null) {
-        GifSegmentDeck(clip, track, index, enabled, canEditSegments, onSeek, onSegmentAction)
+        GifSegmentDeck(clip, track, index, enabled, canEditSegments, canTrimSegment, onSeek, onSegmentAction)
         return
     }
     Text("Trim  ${timeLabel(clip.startMs)} – ${timeLabel(clip.endMs)}", Modifier.padding(start = 14.dp),
@@ -1250,7 +1355,7 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
 @Composable
 private fun GifSegmentDeck(
     clip: GifVideoClip, track: GifVideoSegments, frame: Int, available: Boolean, canEdit: Boolean,
-    onSeek: (Int) -> Unit, onAction: (GifSegmentAction, Int, String?) -> Unit
+    canTrim: Boolean, onSeek: (Int) -> Unit, onAction: (GifSegmentAction, Int, String?) -> Unit
 ) {
     val identities = clip.schedule.segments ?: return
     val id = identities.getOrNull(frame) ?: return
@@ -1277,5 +1382,23 @@ private fun GifSegmentDeck(
         DockChip("Earlier", false, available && canEdit && position > 0) { onAction(GifSegmentAction.EARLIER, frame, id) }
         DockChip("Later", false, available && canEdit && position < track.items.lastIndex) { onAction(GifSegmentAction.LATER, frame, id) }
         DockChip("Remove segment", false, available && canEdit && track.items.size > 1) { onAction(GifSegmentAction.REMOVE, frame, id) }
+    }
+    GifOptions {
+        key(active, frame, moment) {
+            val mountedTrim = remember { AtomicBoolean() }
+            DisposableEffect(mountedTrim) {
+                mountedTrim.set(true)
+                onDispose { mountedTrim.set(false) }
+            }
+            fun trim(action: GifSegmentAction) {
+                if (mountedTrim.get()) onAction(action, frame, id)
+            }
+            DockChip("Start segment here", false, canTrim && moment > active.startMs && active.endMs - moment >= min) {
+                trim(GifSegmentAction.TRIM_START)
+            }
+            DockChip("End segment before here", false, canTrim && moment - active.startMs >= min) {
+                trim(GifSegmentAction.TRIM_END)
+            }
+        }
     }
 }

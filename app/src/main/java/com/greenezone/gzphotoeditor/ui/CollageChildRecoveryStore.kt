@@ -78,6 +78,12 @@ internal object CollageChildRecoveryStore {
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
 
+    // Accessed under this store's monitor. Each mounted child has its own publication authority.
+    class MountedCheckpoint(restored: Snapshot?) {
+        var lastCheckpoint: Snapshot? = restored
+        var closing: Boolean = false
+    }
+
     private fun file(context: Context) = File(context.filesDir, FILE)
 
     @Synchronized fun read(context: Context): Snapshot = read(file(context))
@@ -162,11 +168,47 @@ internal object CollageChildRecoveryStore {
         return Snapshot(draft, commit(path, encoded, checkActive))
     }
 
+    @Synchronized fun publishMounted(
+        context: Context, mounted: MountedCheckpoint, expectedVersion: String?, draft: Draft, checkActive: () -> Unit
+    ): Snapshot? {
+        if (mounted.closing) return null
+        return publish(context, expectedVersion, draft, checkActive).also { mounted.lastCheckpoint = it }
+    }
+
     @Synchronized fun retire(context: Context, anchor: Anchor, expectedVersion: String?): Retirement? {
         val path = file(context)
         val current = read(path)
         if (current.draft?.anchor != anchor) return null
         if (current.version != expectedVersion) throw IOException("A newer draft of that tile exists.")
+        return writeRetirement(path, current)
+    }
+
+    @Synchronized fun retireMounted(
+        context: Context, mounted: MountedCheckpoint, parentId: String, tileId: String, tileRevision: Long,
+        editorOwner: String, confirmedRevision: Long
+    ): Retirement? {
+        mounted.closing = true
+        val path = file(context)
+        val current = read(path)
+        val draft = current.draft ?: return null
+        val anchor = draft.anchor
+        if (anchor.parentId != parentId || anchor.tileId != tileId || anchor.tileRevision != tileRevision ||
+            draft.child.editorOwner != editorOwner) return null
+        // The writer records its exact digest before releasing the monitor or acknowledging on Main.
+        if (current.version != mounted.lastCheckpoint?.version) throw IOException("The saved tile draft changed.")
+        if (draft.child.revision > confirmedRevision) throw IOException("A newer draft of that tile exists.")
+        return writeRetirement(path, current)
+    }
+
+    @Synchronized fun undoMountedRetirement(context: Context, mounted: MountedCheckpoint, retirement: Retirement?) {
+        try {
+            retirement?.let { undoRetirement(context, it) }
+        } finally {
+            mounted.closing = false
+        }
+    }
+
+    private fun writeRetirement(path: File, current: Snapshot): Retirement {
         val marker = JSONObject().put("version", 1).put("retired", UUID.randomUUID().toString())
             .toString().toByteArray(Charsets.UTF_8)
         return Retirement(current, commit(path, marker) {})
@@ -347,12 +389,13 @@ internal fun KeepCollageChildCheckpoint(
     tileRevision: Long,
     child: CollageChildPhotoState?,
     restored: CollageChildRecoveryStore.Snapshot?,
+    mounted: CollageChildRecoveryStore.MountedCheckpoint,
     onAcknowledged: (CollageChildRecoveryStore.Snapshot) -> Unit
 ) {
     val context = LocalContext.current
     val latest by rememberUpdatedState(parent to child)
     val report by rememberUpdatedState(onAcknowledged)
-    LaunchedEffect(context, parentId, tileId, tileRevision) {
+    LaunchedEffect(context, parentId, tileId, tileRevision, mounted) {
         try {
             val completedTile = if (restored != null) {
                 checkNotNull(restored.draft).anchor.completedTileVersion
@@ -370,9 +413,9 @@ internal fun KeepCollageChildCheckpoint(
                         val task = currentCoroutineContext()
                         val anchor = CollageChildRecoveryStore.Anchor(parentVersion, completedTile, parentId,
                             tileId, tileRevision)
-                        CollageChildRecoveryStore.publish(context, expected.version,
+                        CollageChildRecoveryStore.publishMounted(context, mounted, expected.version,
                             CollageChildRecoveryStore.Draft(anchor, parentState, current)) { task.ensureActive() }
-                    }
+                    } ?: return@collect
                     report(expected)
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {

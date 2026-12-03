@@ -608,56 +608,65 @@ class RegularBatchExportTest {
         val dng = asset(30, "pair-dng").copy(bayerDng = RegularCatalog.BayerDng(3, 2))
         val catalog = imported(imported(imported(RegularCatalog.empty(), srgb, 11, 12, EditDocument()),
             p3, 21, 22, EditDocument(grade = Grade(exposure = -1f))), dng, 31, 32, EditDocument())
-        fun pair(base: Int, profile: PrecisionTiff16.ColorSpace): Selection {
+        fun pair(base: Int, pngProfile: PrecisionTiff16.ColorSpace, tiffProfile: PrecisionTiff16.ColorSpace): Selection {
             val png = request(200 + base).copy(nativePng16 = true,
-                displayP3Png = profile == PrecisionTiff16.ColorSpace.DISPLAY_P3)
-            val tiff = request(300 + base, format = ImageExportFormat.TIFF).copy(nativeTiff16Profile = profile)
+                displayP3Png = pngProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+            val tiff = request(300 + base, format = ImageExportFormat.TIFF).copy(nativeTiff16Profile = tiffProfile)
             return Selection(id(base + 1), 1, id(base + 2), listOf(png, tiff))
         }
-        for (profile in PrecisionTiff16.ColorSpace.entries) {
-            val srgbPair = pair(10, profile)
-            val p3Pair = pair(20, profile)
-            val job = RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair))
-            assertEquals(listOf(srgb, p3), job.items.map { it.source })
-            for (item in job.items) {
-                val (png, tiff) = item.outputs.map { it.plan }
-                assertEquals("image/png", png.mime)
-                assertTrue(png.nativePng16)
-                assertEquals(profile == PrecisionTiff16.ColorSpace.DISPLAY_P3, png.displayP3Png)
-                assertEquals("image/tiff", tiff.mime)
-                assertEquals(profile, tiff.nativeTiff16Profile)
-                assertFalse(tiff.displayP3Png)
-            }
-            val staged = accepted(job.stage(job.revision, id(310),
-                stage(400).copy(pixelSize = RegularBatchExport.StagePixelSize(3, 2))))
-            val encoded = wire(staged)
-            assertEquals(12, encoded.bytes[5].toInt())
-            val decoded = RegularBatchExportCodec.read(encoded.bytes.inputStream(), encoded.identity).job
-            assertEquals(staged.snapshot, decoded.snapshot)
-            assertArrayEquals(encoded.bytes, wire(decoded).bytes)
-            for (oldVersion in 6..11) {
-                val body = encoded.bytes.copyOf(encoded.bytes.size - 32)
-                body[5] = oldVersion.toByte()
-                val resealed = body + MessageDigest.getInstance("SHA-256").digest(body)
-                assertThrows(RegularBatchExportCodec.Malformed::class.java) {
-                    RegularBatchExportCodec.read(resealed.inputStream())
+        for (pngProfile in PrecisionTiff16.ColorSpace.entries) {
+            for (tiffProfile in PrecisionTiff16.ColorSpace.entries) {
+                val srgbPair = pair(10, pngProfile, tiffProfile)
+                val p3Pair = pair(20, pngProfile, tiffProfile)
+                val job = RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair))
+                assertEquals(listOf(srgb, p3), job.items.map { it.source })
+                for (item in job.items) {
+                    val (png, tiff) = item.outputs.map { it.plan }
+                    assertEquals("image/png", png.mime)
+                    assertTrue(png.nativePng16)
+                    assertEquals(pngProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3, png.displayP3Png)
+                    assertEquals("image/tiff", tiff.mime)
+                    assertEquals(tiffProfile, tiff.nativeTiff16Profile)
+                    assertFalse(tiff.displayP3Png)
+                }
+                val staged = accepted(job.stage(job.revision, id(310),
+                    stage(400).copy(pixelSize = RegularBatchExport.StagePixelSize(3, 2))))
+                val encoded = wire(staged)
+                val expectedVersion = if (pngProfile == tiffProfile) 12 else 13
+                assertEquals(expectedVersion, encoded.bytes[5].toInt())
+                val decoded = RegularBatchExportCodec.read(encoded.bytes.inputStream(), encoded.identity).job
+                assertEquals(staged.snapshot, decoded.snapshot)
+                assertArrayEquals(encoded.bytes, wire(decoded).bytes)
+                for (wrongVersion in (6..13).filter { it != expectedVersion }) {
+                    val body = encoded.bytes.copyOf(encoded.bytes.size - 32)
+                    body[5] = wrongVersion.toByte()
+                    val resealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+                    assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+                        RegularBatchExportCodec.read(resealed.inputStream())
+                    }
                 }
             }
-            assertThrows(IllegalArgumentException::class.java) {
-                RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair.copy(outputs = srgbPair.outputs.reversed())))
-            }
-            assertThrows(IllegalArgumentException::class.java) {
-                RegularBatchExport.freeze(id(100), catalog,
-                    listOf(srgbPair, p3Pair.copy(outputs = p3Pair.outputs.take(1))))
-            }
-            assertThrows(IllegalArgumentException::class.java) {
-                RegularBatchExport.freeze(id(100), catalog, listOf(pair(30, profile)))
-            }
         }
-        val srgbPair = pair(10, PrecisionTiff16.ColorSpace.SRGB)
-        val wrongProfile = srgbPair.outputs[1].copy(nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        val srgbProfile = PrecisionTiff16.ColorSpace.SRGB
+        val p3Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        val srgbPair = pair(10, srgbProfile, srgbProfile)
+        val p3Pair = pair(20, srgbProfile, p3Profile)
         assertThrows(IllegalArgumentException::class.java) {
-            RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair.copy(outputs = listOf(srgbPair.outputs[0], wrongProfile))))
+            RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair.copy(outputs = srgbPair.outputs.reversed())))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair.copy(outputs = p3Pair.outputs.take(1))))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(pair(30, srgbProfile, srgbProfile)))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair))
+        }
+        val anotherPng = request(310).copy(nativePng16 = true)
+        assertThrows(IllegalArgumentException::class.java) {
+            RegularBatchExport.freeze(id(100), catalog,
+                listOf(srgbPair.copy(outputs = listOf(srgbPair.outputs[0], anotherPng))))
         }
     }
 

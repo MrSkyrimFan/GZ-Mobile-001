@@ -23,7 +23,8 @@ import com.greenezone.gzphotoeditor.editor.ProPixelSize
 
 @Composable
 internal fun ProCanvasSizeDialog(
-    size: ProPixelSize, detail: String?, onDismiss: () -> Unit, onApply: (ProPixelSize) -> String?
+    size: ProPixelSize, detail: String?, onDismiss: () -> Unit, onApply: (ProPixelSize) -> String?,
+    resample: Boolean = false
 ) {
     var width by remember(size) { mutableStateOf(size.width.toString()) }
     var height by remember(size) { mutableStateOf(size.height.toString()) }
@@ -32,10 +33,11 @@ internal fun ProCanvasSizeDialog(
     val validWidth = width.toIntOrNull()?.takeIf { it in 1..max }
     val validHeight = height.toIntOrNull()?.takeIf { it in 1..max }
     val keyboard = KeyboardOptions(keyboardType = KeyboardType.Number)
+    val tagPrefix = if (resample) "pro-image-size" else "pro-canvas"
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Canvas size") },
+        title = { Text(if (resample) "Image size" else "Canvas size") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 detail?.let { Text(it) }
@@ -46,7 +48,7 @@ internal fun ProCanvasSizeDialog(
                     }
                 },
                     singleLine = true, label = { Text("Width in pixels") }, keyboardOptions = keyboard,
-                    isError = validWidth == null, modifier = Modifier.fillMaxWidth().testTag("pro-canvas-width"))
+                    isError = validWidth == null, modifier = Modifier.fillMaxWidth().testTag("$tagPrefix-width"))
                 OutlinedTextField(height, { value ->
                     if (value.length <= 4 && value.all { it in '0'..'9' }) {
                         height = value
@@ -54,7 +56,7 @@ internal fun ProCanvasSizeDialog(
                     }
                 },
                     singleLine = true, label = { Text("Height in pixels") }, keyboardOptions = keyboard,
-                    isError = validHeight == null, modifier = Modifier.fillMaxWidth().testTag("pro-canvas-height"))
+                    isError = validHeight == null, modifier = Modifier.fillMaxWidth().testTag("$tagPrefix-height"))
                 Text("Enter 1 to $max pixels per side.")
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -64,7 +66,9 @@ internal fun ProCanvasSizeDialog(
                 if (validWidth != null && validHeight != null) {
                     error = onApply(ProPixelSize(validWidth, validHeight))
                 }
-            }, enabled = validWidth != null && validHeight != null) { Text("Apply canvas size") }
+            }, enabled = validWidth != null && validHeight != null) {
+                Text(if (resample) "Apply image size" else "Apply canvas size")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

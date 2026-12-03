@@ -125,6 +125,13 @@ internal object PrecisionPng16 {
 
     private data class Raster(val info: Info, val samples: ShortArray)
 
+    private data class DecodedImage(val width: Int, val height: Int, val raster: Raster?)
+
+    internal sealed interface PickerImage {
+        data class Opened(val frame: Frame) : PickerImage
+        data class Untagged(val width: Int, val height: Int) : PickerImage
+    }
+
     /** An 8-bit straight ARGB display proxy. Its array is owned by the caller. */
     data class DisplayProxy(val width: Int, val height: Int, val straightArgb: IntArray)
 
@@ -239,12 +246,20 @@ internal object PrecisionPng16 {
         companion object {
             internal fun read(
                 source: InputStream, cancelCheck: () -> Unit, allowWorkingIcc: Boolean
-            ): Frame = try {
-                val raster = decode(source, cancelCheck, allowWorkingIcc)
-                cancelCheck()
-                Frame(raster)
-            } catch (truncated: EOFException) {
-                throw IOException("Truncated 16-bit PNG.", truncated)
+            ): Frame = Frame(checkNotNull(decodeSdr(source, cancelCheck, allowWorkingIcc).raster))
+
+            internal fun readForPicker(source: InputStream, cancelCheck: () -> Unit): PickerImage {
+                val image = decodeSdr(source, cancelCheck, allowWorkingIcc = true, inspectUntagged = true)
+                val raster = image.raster
+                return if (raster == null) PickerImage.Untagged(image.width, image.height)
+                    else PickerImage.Opened(Frame(raster))
+            }
+
+            internal fun readAssigned(
+                source: InputStream, colorSpace: PrecisionTiff16.ColorSpace, cancelCheck: () -> Unit
+            ): Frame {
+                val image = decodeSdr(source, cancelCheck, allowWorkingIcc = true, assignedSpace = colorSpace)
+                return Frame(checkNotNull(image.raster))
             }
         }
     }
@@ -292,9 +307,9 @@ internal object PrecisionPng16 {
             }
 
             fun read(source: InputStream, checkActive: () -> Unit): Rec2020PqFrame = try {
-                val raster = decode(source, checkActive, allowWorkingIcc = false, requireRec2020Pq = true)
+                val image = decode(source, checkActive, allowWorkingIcc = false, requireRec2020Pq = true)
                 checkActive()
-                Rec2020PqFrame(raster)
+                Rec2020PqFrame(checkNotNull(image.raster))
             } catch (truncated: EOFException) {
                 throw IOException("Truncated HDR PQ PNG.", truncated)
             }
@@ -452,12 +467,27 @@ internal object PrecisionPng16 {
 
     private fun displaySample(sample: Int): Int = (sample * 255 + MAX_SAMPLE / 2) / MAX_SAMPLE
 
+    private fun decodeSdr(
+        source: InputStream,
+        cancelCheck: () -> Unit,
+        allowWorkingIcc: Boolean,
+        inspectUntagged: Boolean = false,
+        assignedSpace: PrecisionTiff16.ColorSpace? = null
+    ): DecodedImage = try {
+        decode(source, cancelCheck, allowWorkingIcc, inspectUntagged = inspectUntagged,
+            assignedSpace = assignedSpace).also { cancelCheck() }
+    } catch (truncated: EOFException) {
+        throw IOException("Truncated 16-bit PNG.", truncated)
+    }
+
     private fun decode(
         source: InputStream,
         cancelCheck: () -> Unit,
         allowWorkingIcc: Boolean,
-        requireRec2020Pq: Boolean = false
-    ): Raster {
+        requireRec2020Pq: Boolean = false,
+        inspectUntagged: Boolean = false,
+        assignedSpace: PrecisionTiff16.ColorSpace? = null
+    ): DecodedImage {
         cancelCheck()
         val input = PngInput(DataInputStream(source))
         input.readSignature()
@@ -531,26 +561,38 @@ internal object PrecisionPng16 {
                     }
                     IDAT -> {
                         val data = image ?: run {
-                            val renderingIntent = if (requireRec2020Pq) {
-                                checked(rec2020Pq, "An explicit full-range Rec.2020 PQ declaration is required.")
-                                0
-                            } else intent ?: profile?.intent ?: throw IOException(if (allowWorkingIcc)
-                                "An explicit sRGB or supported embedded ICC profile is required."
-                            else "An explicit sRGB chunk is required.")
-                            val space = profile?.space ?: PrecisionTiff16.ColorSpace.SRGB
-                            val expectedColors = if (space == PrecisionTiff16.ColorSpace.SRGB) srgbChromaticities
-                                else displayP3Chromaticities
-                            // ICC defines the samples. Permit small rounded legacy fallback hints only for that case.
-                            val gammaTolerance = if (profile == null) 0 else 5
-                            val colorTolerance = if (profile == null) 0 else 2
-                            checked(gamma == null || abs(checkNotNull(gamma).toLong() - SRGB_GAMMA) <= gammaTolerance,
-                                "PNG gamma conflicts with the declared RGB profile.")
-                            val hints = colorants
-                            checked(hints == null || hints.indices.all { i ->
-                                abs(hints[i].toLong() - expectedColors[i]) <= colorTolerance
-                            }, "PNG chromaticities conflict with the declared RGB profile.")
-                            ImageData(Info(width, height, colorType == RGBA, renderingIntent, space), cancelCheck)
-                                .also { image = it }
+                            val untagged = intent == null && profile == null && gamma == null && colorants == null
+                            val renderingIntent = when {
+                                requireRec2020Pq -> {
+                                    checked(rec2020Pq, "An explicit full-range Rec.2020 PQ declaration is required.")
+                                    0
+                                }
+                                assignedSpace != null -> {
+                                    checked(untagged, "A source profile can only be assigned to an untagged PNG.")
+                                    0
+                                }
+                                inspectUntagged && untagged -> null
+                                else -> intent ?: profile?.intent ?: throw IOException(if (allowWorkingIcc)
+                                    "An explicit sRGB or supported embedded ICC profile is required."
+                                else "An explicit sRGB chunk is required.")
+                            }
+                            val hasAlpha = colorType == RGBA
+                            val info = renderingIntent?.let { value ->
+                                val space = assignedSpace ?: profile?.space ?: PrecisionTiff16.ColorSpace.SRGB
+                                val expectedColors = if (space == PrecisionTiff16.ColorSpace.SRGB) srgbChromaticities
+                                    else displayP3Chromaticities
+                                // A recognized ICC permits small rounded legacy fallback hints.
+                                val gammaTolerance = if (profile == null) 0 else 5
+                                val colorTolerance = if (profile == null) 0 else 2
+                                checked(gamma == null || abs(checkNotNull(gamma).toLong() - SRGB_GAMMA) <= gammaTolerance,
+                                    "PNG gamma conflicts with the declared RGB profile.")
+                                val hints = colorants
+                                checked(hints == null || hints.indices.all { i ->
+                                    abs(hints[i].toLong() - expectedColors[i]) <= colorTolerance
+                                }, "PNG chromaticities conflict with the declared RGB profile.")
+                                Info(width, height, hasAlpha, value, space)
+                            }
+                            ImageData(width, height, hasAlpha, info, cancelCheck).also { image = it }
                         }
                         input.readData(chunk, scratch, data::consume)
                     }
@@ -661,13 +703,17 @@ internal object PrecisionPng16 {
     }
 
     private class ImageData(
-        private val info: Info,
+        private val width: Int,
+        private val height: Int,
+        hasAlpha: Boolean,
+        private val info: Info?,
         private val cancelCheck: () -> Unit
     ) {
-        private val channels = if (info.hasAlpha) 4 else 3
-        private val samples = ShortArray(info.width * info.height * channels)
+        private val channels = if (hasAlpha) 4 else 3
+        // A picker can validate untagged scanlines without retaining a renderable raster.
+        private val samples = info?.let { ShortArray(width * height * channels) }
         private val pixelBytes = 2 * channels
-        private var row = ByteArray(1 + info.width * pixelBytes)
+        private var row = ByteArray(1 + width * pixelBytes)
         private var previous = ByteArray(row.size)
         private var rowUsed = 0
         private var rows = 0
@@ -699,7 +745,7 @@ internal object PrecisionPng16 {
         }
 
         private fun readRow() {
-            checked(rows < info.height, "PNG has more image data than its dimensions allow.")
+            checked(rows < height, "PNG has more image data than its dimensions allow.")
             val filter = row[0].toInt()
             checked(filter in 0..4, "Unsupported PNG scanline filter.")
             if (filter != 0) {
@@ -716,10 +762,12 @@ internal object PrecisionPng16 {
                     row[i] = (row[i].toInt() + prediction).toByte()
                 }
             }
-            for (i in 1 until row.size step 2) {
-                val high = row[i].toInt() and 255
-                val low = row[i + 1].toInt() and 255
-                samples[sampleIndex++] = ((high shl 8) or low).toShort()
+            if (samples != null) {
+                for (i in 1 until row.size step 2) {
+                    val high = row[i].toInt() and 255
+                    val low = row[i + 1].toInt() and 255
+                    samples[sampleIndex++] = ((high shl 8) or low).toShort()
+                }
             }
             val old = previous
             previous = row
@@ -728,10 +776,10 @@ internal object PrecisionPng16 {
             rows++
         }
 
-        fun finish(): Raster {
-            checked(inflater.finished() && rows == info.height && rowUsed == 0,
+        fun finish(): DecodedImage {
+            checked(inflater.finished() && rows == height && rowUsed == 0,
                 "PNG image data does not match its declared dimensions.")
-            return Raster(info, samples)
+            return DecodedImage(width, height, samples?.let { Raster(checkNotNull(info), it) })
         }
 
         fun close() = inflater.end()

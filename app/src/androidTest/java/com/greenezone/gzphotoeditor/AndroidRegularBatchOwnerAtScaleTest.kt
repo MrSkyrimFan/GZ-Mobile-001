@@ -1,15 +1,19 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.os.Debug
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.system.Os
 import android.util.Log
+import android.view.KeyEvent
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
 import androidx.activity.result.ActivityResultRegistry
@@ -20,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -47,6 +52,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.Fixture
 import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
@@ -72,6 +78,8 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.io.FilterInputStream
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -90,6 +98,7 @@ import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -231,6 +240,154 @@ class AndroidRegularBatchOwnerAtScaleTest {
             inputs.uris.forEachIndexed { index, uri ->
                 assertArrayEquals("Original source $index", inputs.sourceBytes[index], fixture.read(uri))
             }
+        }
+    }
+
+    @Test fun originalSizeBatchReportsPhotoScaleWriteAndReadback() = runBlocking {
+        val width = 3000
+        val height = 2000
+        val sourceCount = 3
+        val formats = listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)
+        val outputCount = sourceCount * formats.size
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val providerRoot = File(context.filesDir, "regular-hdr-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "catalog-batch-photo-scale-").toFile()
+        try {
+            Fixture().use { fixture ->
+                val authority = context.packageName + ".hdrmerge"
+                val tree = Uri.parse("content://$authority/tree/photo-scale")
+                val destinationFolder = File(folder, "deliveries").apply { check(mkdir()) }
+                val existingText = "Existing unrelated file"
+                val existing = File(destinationFolder, "existing.txt").apply { writeText(existingText) }
+
+                val sources = List(sourceCount) { index ->
+                    val file = File(folder, "landscape-$index.jpg")
+                    writeBatchLandscapeJpeg(file, width, height, index)
+                    val uri = FileProvider.getUriForFile(context, authority, file)
+                    val bytes = measurePhotoScaleBytes(fixture.resolver, uri)
+                    RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), bytes.sha256, bytes.length)
+                }
+                assertEquals(sourceCount, sources.map { it.sha256 }.toSet().size)
+                val sourceIndexById = sources.withIndex().associate { it.value.id to it.index }
+                val recipe = EditDocument(grade = Grade(exposure = -.5f))
+                val catalog = sources.foldIndexed(RegularCatalog.empty()) { index, model, source ->
+                    (model.importOriginal(source, UUID.randomUUID(), UUID.randomUUID(),
+                        "Landscape ${index + 1}", recipe) as RegularCatalog.Update.Accepted).catalog
+                }
+                assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+                val exactCatalog = snapshot(fixture.catalogStore)
+
+                val documents = PhotoScaleBatchDocuments(context, authority, tree, destinationFolder)
+                val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+                val memory = PhotoScaleMemorySamples()
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val picker = FolderPicker()
+                    mount(host, fixture, picker, makeRunner)
+                    openBatch()
+                    tap("PNG + JPEG")
+                    tap("Select all shown")
+                    await("Original size · $sourceCount selected · $outputCount files").assertIsDisplayed()
+                    tap("Choose output folder…")
+
+                    val baseline = memory.read()
+                    val sampler = thread(name = "catalog-batch-memory", isDaemon = true) {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                        try {
+                            while (true) {
+                                Thread.sleep(500)
+                                memory.sample()
+                            }
+                        } catch (_: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                        }
+                    }
+                    val start = SystemClock.elapsedRealtimeNanos()
+                    var reachedVerified = false
+                    try {
+                        deliver(picker, tree)
+                        // Bound this observation without adding a product throughput target.
+                        await("$outputCount of $outputCount verified", 120_000).assertIsDisplayed()
+                        reachedVerified = true
+                    } finally {
+                        val end = SystemClock.elapsedRealtimeNanos()
+                        val elapsedMs = (end - start) / 1_000_000L
+                        sampler.interrupt()
+                        sampler.join()
+                        val finalReading = memory.read()
+                        checkpoint("photo-size api=${Build.VERSION.SDK_INT} sourcePixels=${width}x$height " +
+                            "sources=$sourceCount outputsPlanned=$outputCount verifiedUi=$reachedVerified " +
+                            "sourceBytes=${sources.sumOf { it.byteLength }} elapsedMs=$elapsedMs " +
+                            "runtimeMaxHeapBytes=${Runtime.getRuntime().maxMemory()} " +
+                            "baseline=$baseline final=$finalReading ${memory.inFlightReceipt(start, end)}")
+                    }
+                }
+
+                val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+                assertTrue(RegularBatchRunner.complete(completed))
+                val expectedItems = exactCatalog.catalog.query()
+                assertEquals(expectedItems.map { it.id }, completed.items.map { it.id })
+                assertEquals(outputCount, documents.deliveries.size)
+                val destinationUris = hashSetOf<Uri>()
+                val outputNames = hashSetOf<String>()
+                val outputHashes = hashSetOf<String>()
+                var outputBytes = 0L
+                for ((index, frozen) in completed.items.withIndex()) {
+                    val expected = expectedItems[index]
+                    assertEquals(expected.version, frozen.version)
+                    assertEquals(expected.head.id, frozen.revisionId)
+                    assertEquals(expected.head.recipe, frozen.recipe)
+                    assertEquals(exactCatalog.catalog.sourceAsset(expected.sourceAssetId), frozen.source)
+                    assertEquals(formats, frozen.outputs.map { it.plan.settings.format })
+                    for (output in frozen.outputs) {
+                        assertEquals(Phase.VERIFIED, output.phase)
+                        assertEquals(1, output.attempts.size)
+                        assertEquals(RegularBatchExport.StagePixelSize(width, height), output.stage?.pixelSize)
+                        val delivery = documents.deliveries.getValue(output.plan.id)
+                        val proof = requireNotNull(output.publication)
+                        assertEquals(delivery.destination, proof.destination)
+                        val uri = Uri.parse(proof.destination.uri)
+                        assertTrue(destinationUris.add(uri))
+                        assertTrue(outputNames.add(output.plan.fileName))
+                        val read = measurePhotoScaleBytes(fixture.resolver, uri)
+                        assertEquals(read, proof.independentlyRead)
+                        assertTrue(outputHashes.add(read.sha256))
+                        outputBytes += read.length
+                        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        requireNotNull(fixture.resolver.openInputStream(uri)).use {
+                            BitmapFactory.decodeStream(it, null, bounds)
+                        }
+                        assertEquals(width, bounds.outWidth)
+                        assertEquals(height, bounds.outHeight)
+                        assertEquals(output.plan.mime, bounds.outMimeType)
+                        val previewOptions = BitmapFactory.Options().apply { inSampleSize = 16 }
+                        val preview = requireNotNull(fixture.resolver.openInputStream(uri)).use {
+                            requireNotNull(BitmapFactory.decodeStream(it, null, previewOptions))
+                        }
+                        try {
+                            assertPhotoScaleMarker(preview, sourceIndexById.getValue(frozen.source.id),
+                                output.plan.settings.format)
+                        } finally {
+                            preview.recycle()
+                        }
+                        checkpoint("photo-size item=${index + 1} format=${output.plan.settings.format} " +
+                            "bytes=${read.length} copyMs=${requireNotNull(delivery.copyNanos) / 1_000_000.0} " +
+                            "readbackMs=${requireNotNull(delivery.readbackNanos) / 1_000_000.0}")
+                    }
+                }
+                assertEquals(outputCount, destinationUris.size)
+                assertEquals(outputNames + existing.name, requireNotNull(destinationFolder.list()).toSet())
+                assertEquals(existingText, existing.readText())
+                assertEquals(exactCatalog.identity, snapshot(fixture.catalogStore).identity)
+                for ((index, source) in sources.withIndex()) {
+                    assertEquals("Original source $index", RegularBatchExport.Bytes(source.sha256, source.byteLength),
+                        measurePhotoScaleBytes(fixture.resolver, Uri.parse(source.uri)))
+                }
+                checkpoint("photo-size verifiedOutputs=$outputCount outputBytes=$outputBytes overwrites=0 " +
+                    "sourceHashes=${sources.joinToString(",") { it.sha256 }}")
+            }
+        } finally {
+            folder.deleteRecursively()
         }
     }
 
@@ -790,6 +947,159 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun deliveryPlacementStaysIndependentAcrossColdBatchRetry() = runBlocking {
+        Fixture().use { fixture ->
+            val sourceBytes = ByteArrayOutputStream().use { stream ->
+                val colors = intArrayOf(Color.RED, Color.GREEN, Color.BLUE)
+                val pixels = IntArray(120 * 40) { colors[(it % 120) / 40] }
+                val bitmap = Bitmap.createBitmap(pixels, 120, 40, Bitmap.Config.ARGB_8888)
+                try {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    stream.toByteArray()
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            val sourceUri = fixture.media("batch-placement-${UUID.randomUUID()}.png", sourceBytes)
+            val source = RegularCatalog.SourceAsset(
+                UUID.randomUUID(), sourceUri.toString(), sha256(sourceBytes), sourceBytes.size.toLong()
+            )
+            val catalog = (RegularCatalog.empty().importOriginal(
+                source, UUID.randomUUID(), UUID.randomUUID(), "Placement proof", EditDocument()
+            ) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val catalogIdentity = snapshot(fixture.catalogStore).identity
+
+            val documents = MediaDocuments(fixture)
+            val lowSpace = AtomicBoolean(true)
+            val makeRunner: (Context) -> RegularBatchRunner = { context ->
+                RegularBatchRunner(context, documents) { path ->
+                    if (lowSpace.get() && documents.writeCalls >= 1) 0L else path.usableSpace
+                }
+            }
+            val paused = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                tap("PNG + JPEG")
+                tap("Select all shown")
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-PNG")
+                touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
+                touchTag("regular-batch-size-JPEG")
+                touchTag("regular-batch-preset-INSTAGRAM_PORTRAIT")
+
+                val pngPlacement = "regular-batch-placement-PNG"
+                touchTag(pngPlacement)
+                val pngFill = compose.onNodeWithTag("$pngPlacement-FILL")
+                val dismissedFill = requireNotNull(
+                    pngFill.fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                )
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                pngFill.assertDoesNotExist()
+
+                touchTag(pngPlacement)
+                compose.runOnIdle { dismissedFill() }
+                pngFill.assertIsDisplayed()
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+                await("PNG · Fit entire image").assertIsDisplayed()
+
+                touchTag("regular-batch-placement-JPEG")
+                compose.runOnIdle { dismissedFill() }
+                touchTag("regular-batch-placement-JPEG-FILL")
+                await("PNG · Fit entire image").assertIsDisplayed()
+                await("JPEG · Fill frame, crop edges").assertIsDisplayed()
+                tap("Apply sizes")
+                await("PNG 1080 × 1080 · JPEG 1080 × 1350 · Fill · 1 selected · 2 files").assertIsDisplayed()
+
+                tap("Choose output folder…")
+                deliver(picker, Uri.parse("content://media/tree/batch"))
+                await("1 of 2 verified", 60_000).assertIsDisplayed()
+                await("Retry storage and resume").assertIsDisplayed()
+                requireNotNull(makeRunner(fixture.storage).active()).job
+            }
+            val (fit, waiting) = paused.items.single().outputs
+            assertEquals(source, paused.items.single().source)
+            assertEquals(Phase.VERIFIED, fit.phase)
+            assertEquals(ImageExportFormat.PNG, fit.plan.settings.format)
+            assertEquals(SocialPreset.INSTAGRAM_SQUARE, fit.plan.settings.preset)
+            assertEquals(ExportPlacement.FIT, fit.plan.settings.placement)
+            assertEquals(ImageExportFormat.JPEG, waiting.plan.settings.format)
+            assertEquals(SocialPreset.INSTAGRAM_PORTRAIT, waiting.plan.settings.preset)
+            assertEquals(ExportPlacement.FILL, waiting.plan.settings.placement)
+            assertEquals(Failure.LOW_STORAGE, waiting.failure)
+            assertTrue(waiting.attempts.isEmpty())
+
+            val journal = File(fixture.storage.filesDir,
+                "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
+            DataInputStream(journal.inputStream()).use {
+                assertEquals(0x475a424a, it.readInt())
+                assertEquals(3, it.readUnsignedShort())
+            }
+            val fitReceipt = requireNotNull(fit.publication)
+            val fitUri = Uri.parse(fitReceipt.destination.uri)
+            val fitBytes = fixture.read(fitUri)
+            assertEquals(RegularBatchExport.Bytes(sha256(fitBytes), fitBytes.size.toLong()), fitReceipt.independentlyRead)
+            val padded = requireNotNull(BitmapFactory.decodeByteArray(fitBytes, 0, fitBytes.size))
+            try {
+                assertEquals(1080, padded.width)
+                assertEquals(1080, padded.height)
+                assertEquals(Color.BLACK, padded.getPixel(540, 30))
+                assertEquals(Color.RED, padded.getPixel(90, 540))
+                assertEquals(Color.GREEN, padded.getPixel(540, 540))
+                assertEquals(Color.BLUE, padded.getPixel(990, 540))
+            } finally {
+                padded.recycle()
+            }
+            assertEquals(1, documents.createCalls)
+            assertEquals(1, documents.writeCalls)
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 2 verified").assertIsDisplayed()
+                await("Fit entire image").assertIsDisplayed()
+                await("Fill frame, crop edges").assertIsDisplayed()
+                assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
+                lowSpace.set(false)
+                tap("Retry storage and resume")
+                await("2 of 2 verified", 60_000).assertIsDisplayed()
+                await("Saved 1080 × 1350").assertIsDisplayed()
+            }
+
+            val completed = requireNotNull(makeRunner(fixture.storage).active()).job
+            assertEquals(paused.jobId, completed.jobId)
+            assertEquals(fit, completed.output(fit.plan.id))
+            assertArrayEquals(fitBytes, fixture.read(fitUri))
+            val fill = requireNotNull(completed.output(waiting.plan.id))
+            assertEquals(waiting.plan, fill.plan)
+            assertEquals(1, fill.attempts.size)
+            assertEquals(RegularBatchExport.StagePixelSize(1080, 1350), fill.stage?.pixelSize)
+            val fillReceipt = requireNotNull(fill.publication)
+            val fillUri = Uri.parse(fillReceipt.destination.uri)
+            assertTrue(fillUri != fitUri && fillUri != sourceUri && fitUri != sourceUri)
+            val fillBytes = fixture.read(fillUri)
+            assertEquals(RegularBatchExport.Bytes(sha256(fillBytes), fillBytes.size.toLong()), fillReceipt.independentlyRead)
+            assertEquals(1080 to 1350, baselineJpegFrame(fillBytes))
+            val cropped = requireNotNull(BitmapFactory.decodeByteArray(fillBytes, 0, fillBytes.size))
+            try {
+                for ((x, y) in listOf(96 to 60, 540 to 675, 984 to 1290)) {
+                    val pixel = cropped.getPixel(x, y)
+                    assertTrue("Fill should retain only the center stripe at $x, $y",
+                        Color.red(pixel) <= 14 && Color.green(pixel) >= 241 && Color.blue(pixel) <= 14)
+                }
+            } finally {
+                cropped.recycle()
+            }
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertEquals(1, documents.scopeClaims)
+            assertArrayEquals(sourceBytes, fixture.read(sourceUri))
+            assertEquals(catalogIdentity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
     @Test fun jpegCreditFreezesAtEnqueueAndSurvivesCatalogEditAndColdStorageRetry() = runBlocking {
         Fixture().use { fixture ->
             val inputs = fixture.catalog(1)
@@ -1178,6 +1488,20 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     @Test fun nativeCatalogBatchPairedPngAndTiffColdRetryKeepsVerifiedSibling() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+    }
+
+    @Test fun nativeCatalogBatchMixedPngAndTiffProfilesColdRetryKeepsVerifiedSibling() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.SRGB)
+    }
+
+    private suspend fun nativeCatalogBatchPairedProfilesColdRetry(tiffProfile: PrecisionTiff16.ColorSpace) {
+        val pairedLabel = if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
+            "16-bit Display P3 PNG + TIFF"
+        } else {
+            "16-bit Display P3 PNG + sRGB TIFF"
+        }
+        val journalVersion = if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 12 else 13
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -1210,7 +1534,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                             }
                             ImageExportFormat.TIFF -> {
                                 check(!plan.nativePng16 && !plan.displayP3Png && plan.mime == "image/tiff" &&
-                                    plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                                    plan.nativeTiff16Profile == tiffProfile)
                                 if (tree == firstFolder) originalAlias else tiffUri
                             }
                             else -> error("Unexpected native batch format")
@@ -1249,11 +1573,25 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     openBatch()
                     tap("Select all shown")
                     compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
-                    val paired = await("16-bit Display P3 PNG + TIFF")
+                    val paired = await(pairedLabel)
                     if (!paired.isDisplayed()) paired.performScrollTo()
                     paired.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                     compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
                     await("Original size · 1 selected · 2 files").assertIsDisplayed()
+                    if (tiffProfile == PrecisionTiff16.ColorSpace.SRGB) {
+                        val retainedChoose = requireNotNull(await("Choose output folder…").assertIsEnabled()
+                            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                        val clear = requireNotNull(await("Clear").assertIsEnabled()
+                            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                        compose.runOnIdle {
+                            assertTrue(clear())
+                            assertTrue(retainedChoose())
+                            assertNull(picker.pending)
+                        }
+                        await("Original size · 0 selected · 0 files").assertIsDisplayed()
+                        await("Choose output folder…").assertIsNotEnabled()
+                        tap("Select all shown")
+                    }
                     tap("Choose output folder…")
                     deliver(picker, firstFolder)
                     await("Destination uncertain", 60_000).assertIsDisplayed()
@@ -1279,7 +1617,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     "${RegularBatchExportStore.DIRECTORY_NAME}/${paused.jobId}/${RegularBatchExportStore.PUBLISHED_FILE_NAME}")
                 DataInputStream(stored.inputStream()).use {
                     assertEquals(0x475a424a, it.readInt())
-                    assertEquals(12, it.readUnsignedShort())
+                    assertEquals(journalVersion, it.readUnsignedShort())
                 }
                 assertEquals(paused.snapshot, stored.inputStream().use { RegularBatchExportCodec.read(it).job.snapshot })
                 val latest = snapshot(fixture.catalogStore)
@@ -1309,7 +1647,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertEquals(listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF, ImageExportFormat.TIFF), created.toList())
                 assertArrayEquals(pngBytes, fixture.read(pngUri))
                 val tiffBytes = fixture.read(tiffUri)
-                assertNativeBatchTiff16Delivery(tiffBytes)
+                assertEquals(Phase.VERIFIED, tiff.phase)
+                assertNativeBatchTiff16Delivery(tiffBytes, colorSpace = tiffProfile)
                 val verifiedTiff = requireNotNull(tiff.publication)
                 assertEquals(tiffUri.toString(), verifiedTiff.destination.uri)
                 assertEquals(RegularBatchExport.Bytes(sha256(tiffBytes), tiffBytes.size.toLong()), verifiedTiff.independentlyRead)
@@ -1591,7 +1930,10 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }.toByteArray()
 
-    private fun assertNativeBatchTiff16Delivery(bytes: ByteArray, firstAlpha: Int = 0x8123) {
+    private fun assertNativeBatchTiff16Delivery(
+        bytes: ByteArray, firstAlpha: Int = 0x8123,
+        colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.DISPLAY_P3
+    ) {
         val tiff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         fun short(at: Int) = tiff.getShort(at).toInt() and 0xffff
         assertEquals(0x4949, short(0))
@@ -1628,19 +1970,28 @@ class AndroidRegularBatchOwnerAtScaleTest {
         assertArrayEquals(intArrayOf(16, 16, 16, 16), IntArray(4) { short(tiff.getInt(depth + 8) + 2 * it) })
         val icc = entry(34_675)
         assertEquals(7, short(icc + 2))
-        assertEquals(588, tiff.getInt(icc + 4))
+        val profileLength = tiff.getInt(icc + 4)
+        val (expectedLength, expectedSha) = when (colorSpace) {
+            PrecisionTiff16.ColorSpace.SRGB -> 576 to
+                "eb6cc98bea01536a45646fc1fbe57f0de8ae79440734fea099a9fe5672e2e262"
+            PrecisionTiff16.ColorSpace.DISPLAY_P3 -> 588 to
+                "f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436"
+        }
+        assertEquals(expectedLength, profileLength)
         val start = tiff.getInt(icc + 8)
-        assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
-            sha256(bytes.copyOfRange(start, start + 588)))
+        assertEquals(expectedSha, sha256(bytes.copyOfRange(start, start + profileLength)))
         val strip = scalar(273)
         assertEquals(48, scalar(279))
         assertEquals(bytes.size, strip + 48)
-        // The same sRGB fixture and independent D65/IEC oracle as the managed PNG16 route.
-        val rgb = intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+        // IEC sRGB transfer at 0.5 linear exposure, with the D65 matrix conversion for Display P3.
+        val rgb = when (colorSpace) {
+            PrecisionTiff16.ColorSpace.SRGB -> intArrayOf(23644, 11370, 35918, 23650, 0, 48192, 29062, 100, 6494)
+            PrecisionTiff16.ColorSpace.DISPLAY_P3 -> intArrayOf(22042, 12015, 34648, 21518, 2991, 46291, 26509, 4368, 7281)
+        }
         repeat(2) { row ->
             val rgba = IntArray(12) { short(strip + row * 24 + it * 2) }
             for (i in rgb.indices) {
-                assertEquals("Display P3 TIFF16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
+                assertEquals("$colorSpace TIFF16 sample $i", rgb[i].toDouble(), rgba[i + i / 3].toDouble(), 1.0)
             }
             assertArrayEquals(intArrayOf(firstAlpha, 0xffff, 0x1234), intArrayOf(rgba[3], rgba[7], rgba[11]))
         }
@@ -1823,6 +2174,173 @@ class AndroidRegularBatchOwnerAtScaleTest {
             segment += 2 + length
         }
         error("The provider JPEG did not contain a baseline frame.")
+    }
+
+    private fun writeBatchLandscapeJpeg(file: File, width: Int, height: Int, index: Int) {
+        // Original synthetic terrain, gradual tones and bounded texture. Keep one bitmap and one row.
+        val ridge = IntArray(width) { x ->
+            val phase = x * 9.0 / width + index * .6
+            (height * (.54 + .08 * StrictMath.sin(phase) + .016 * StrictMath.sin(phase * 3.7))).toInt()
+        }
+        val random = java.util.Random(54021L + index)
+        val row = IntArray(width)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.setHasAlpha(false)
+            for (y in 0 until height) {
+                for (x in row.indices) {
+                    val depth = y - ridge[x]
+                    val band = (x + y / 2 + index * 29) % 93
+                    val texture = (minOf(band, 92 - band) - 23) / 3 + random.nextInt(33) - 16
+                    row[x] = if (depth < 0) {
+                        val light = 85 + 52 * y / height + texture
+                        Color.rgb(light, light + 22, light + 50)
+                    } else {
+                        val light = 45 + 95 * depth / height + texture
+                        Color.rgb(light + 22, light + 34, light + 12)
+                    }
+                }
+                bitmap.setPixels(row, 0, width, 0, y, width, 1)
+            }
+            val markerEdge = 256
+            val left = width / 4 - markerEdge / 2
+            val top = height / 4 - markerEdge / 2
+            row.fill(photoScaleMarker(index), 0, markerEdge)
+            repeat(markerEdge) { y ->
+                bitmap.setPixels(row, 0, markerEdge, left, top + y, markerEdge, 1)
+            }
+            file.outputStream().buffered().use { check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it)) }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun photoScaleMarker(sourceIndex: Int): Int = when (sourceIndex) {
+        0 -> Color.rgb(224, 96, 96)
+        1 -> Color.rgb(96, 224, 96)
+        2 -> Color.rgb(96, 96, 224)
+        else -> error("Unknown photo-scale source index $sourceIndex")
+    }
+
+    private fun assertPhotoScaleMarker(bitmap: Bitmap, sourceIndex: Int, format: ImageExportFormat) {
+        val marker = photoScaleMarker(sourceIndex)
+        // With the other grade controls neutral, −0.5 EV scales each encoded channel by 1/√2.
+        // The centers of the flat JPEG patches allow a small tolerance for both codec passes.
+        fun exposed(channel: Int) = (channel / StrictMath.sqrt(2.0) + .5).toInt()
+        val expected = listOf(exposed(Color.red(marker)), exposed(Color.green(marker)), exposed(Color.blue(marker)))
+        val centerX = bitmap.width / 4
+        val centerY = bitmap.height / 4
+        val label = "Photo-scale source ${sourceIndex + 1} $format exposure marker"
+        for (y in centerY - 1..centerY + 1) {
+            for (x in centerX - 1..centerX + 1) {
+                val pixel = bitmap.getPixel(x, y)
+                assertEquals("$label red", expected[0].toDouble(), Color.red(pixel).toDouble(), 8.0)
+                assertEquals("$label green", expected[1].toDouble(), Color.green(pixel).toDouble(), 8.0)
+                assertEquals("$label blue", expected[2].toDouble(), Color.blue(pixel).toDouble(), 8.0)
+            }
+        }
+    }
+
+    private fun measurePhotoScaleBytes(resolver: ContentResolver, uri: Uri): RegularBatchExport.Bytes {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(64 * 1024)
+        var length = 0L
+        requireNotNull(resolver.openInputStream(uri)).use { source ->
+            while (true) {
+                val count = source.read(buffer)
+                if (count < 0) break
+                check(count > 0)
+                digest.update(buffer, 0, count)
+                length += count
+            }
+        }
+        val sha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        return RegularBatchExport.Bytes(sha, length)
+    }
+
+    private class PhotoScaleBatchDocuments(
+        private val context: Context,
+        private val authority: String,
+        private val tree: Uri,
+        private val folder: File
+    ) : RegularBatchDocuments {
+        class Delivery(val destination: RegularBatchExport.Destination, val file: File) {
+            @Volatile var copyNanos: Long? = null
+            @Volatile var readbackNanos: Long? = null
+        }
+
+        val deliveries = ConcurrentHashMap<UUID, Delivery>()
+        private val resolver = context.contentResolver
+
+        override fun persistScope(tree: Uri) = requireScope(tree)
+        override fun requireScope(tree: Uri) { check(tree == this.tree) }
+
+        override fun create(
+            plan: RegularBatchExport.OutputPlan, beforeCreate: () -> Unit
+        ): RegularBatchExport.Destination {
+            requireScope(Uri.parse(plan.scopeUri))
+            beforeCreate()
+            val file = File(folder, plan.fileName).apply { check(createNewFile()) }
+            val uri = FileProvider.getUriForFile(context, authority, file)
+            val target = RegularBatchExport.Destination(plan.scopeUri, uri.toString(), "$authority:${plan.fileName}")
+            check(deliveries.putIfAbsent(plan.id, Delivery(target, file)) == null)
+            return target
+        }
+
+        override fun write(target: RegularBatchExport.Destination): OutputStream {
+            val delivery = deliveries.values.single { it.destination == target }
+            check(delivery.copyNanos == null && delivery.file.isFile && delivery.file.length() == 0L)
+            val start = SystemClock.elapsedRealtimeNanos()
+            val stream = requireNotNull(resolver.openOutputStream(Uri.parse(target.uri), "wt"))
+            return object : FilterOutputStream(stream) {
+                override fun write(buffer: ByteArray, offset: Int, length: Int) = stream.write(buffer, offset, length)
+
+                override fun close() {
+                    super.close()
+                    delivery.copyNanos = SystemClock.elapsedRealtimeNanos() - start
+                }
+            }
+        }
+
+        override fun read(target: RegularBatchExport.Destination): InputStream {
+            val delivery = deliveries.values.single { it.destination == target }
+            check(delivery.copyNanos != null && delivery.readbackNanos == null)
+            val start = SystemClock.elapsedRealtimeNanos()
+            val stream = requireNotNull(resolver.openInputStream(Uri.parse(target.uri)))
+            return object : FilterInputStream(stream) {
+                override fun close() {
+                    super.close()
+                    delivery.readbackNanos = SystemClock.elapsedRealtimeNanos() - start
+                }
+            }
+        }
+    }
+
+    private class PhotoScaleMemorySamples {
+        data class Reading(val pssKiB: Long, val managedBytes: Long, val nativeBytes: Long)
+        private data class Sample(val start: Long, val end: Long, val reading: Reading)
+
+        private val runtime = Runtime.getRuntime()
+        private val samples = mutableListOf<Sample>()
+
+        fun read() = Reading(Debug.getPss(), runtime.totalMemory() - runtime.freeMemory(),
+            Debug.getNativeHeapAllocatedSize())
+
+        fun sample() {
+            val start = SystemClock.elapsedRealtimeNanos()
+            val reading = read()
+            samples += Sample(start, SystemClock.elapsedRealtimeNanos(), reading)
+        }
+
+        // Called after joining the sampler. Keep only reads wholly inside the timed window.
+        fun inFlightReceipt(start: Long, end: Long): String {
+            val inFlight = samples.filter { it.start >= start && it.end <= end }
+            if (inFlight.isEmpty()) return "inFlightSamples=0"
+            val max = Reading(inFlight.maxOf { it.reading.pssKiB },
+                inFlight.maxOf { it.reading.managedBytes }, inFlight.maxOf { it.reading.nativeBytes })
+            val costMs = inFlight.sumOf { it.end - it.start } / 1_000_000.0
+            return "inFlightSamples=${inFlight.size} inFlightMax=$max inFlightSamplingCostMs=$costMs"
+        }
     }
 
     private fun mount(

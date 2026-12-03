@@ -47,6 +47,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PhotoGeometryPlan
+import com.greenezone.gzphotoeditor.editor.RegularCatalogSourceBytes
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularLensEdits
@@ -92,6 +93,8 @@ private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val PROTECTED_CATALOG_PRECISION_FIELD = "protectCatalogOriginal"
+private const val PRECISION_ASSIGNMENT_FIELD = "sourceAssignment"
+private const val PRECISION_ASSIGNMENT_VERSION = 1
 private const val DISPLAY_P3_PNG_SCHEMA = "display-p3-png16-v1"
 private const val DISPLAY_P3_SHARPENED_PNG_SCHEMA = "display-p3-png16-sharpen-v1"
 private const val DNG_PRECISION_SCHEMA = "calibrated-dng-to-srgb-png16-v1"
@@ -111,8 +114,10 @@ private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
 private const val PANORAMA_TO_PNG_SCHEMA = "planar-panorama-to-srgb-rgba16-v1"
 private const val HDR_SDR_PNG_SCHEMA = "hdr-reinhard-sdr-srgb-png16-v1"
+private const val HDR_SDR_P3_PNG_SCHEMA = "hdr-reinhard-sdr-display-p3-png16-v1"
 private const val HDR_PQ_PNG_SCHEMA = "hdr-rec2020-pq-png16-v1"
 private const val PQ_IMPORT_SDR_PNG_SCHEMA = "pq-png16-to-reinhard-sdr-srgb-png16-v1"
+private const val PQ_IMPORT_SDR_P3_PNG_SCHEMA = "pq-png16-to-reinhard-sdr-display-p3-png16-v1"
 private const val PQ_IMPORT_PQ_PNG_SCHEMA = "pq-png16-to-rec2020-pq-png16-v1"
 private val precisionExportSettings = ExportSettings(
     format = ImageExportFormat.PNG,
@@ -133,7 +138,8 @@ internal data class PhotoExportRequest(
     val sharpenPngOutput: Boolean = false,
     val hdrPqOutput: Boolean = false,
     val displayP3Png: Boolean = false,
-    val protectCatalogOriginal: Boolean = false
+    val protectCatalogOriginal: Boolean = false,
+    val hdrSdrColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
@@ -144,6 +150,9 @@ internal data class PhotoExportRequest(
             (!hdrConversion || precision != null && tiffColorSpace == null) &&
             !(hdrWhitePoint != null && hdrPqOutput)) {
             "Native HDR export requires an explicit SDR tone map or HDR PQ conversion."
+        }
+        require(hdrSdrColorSpace == PrecisionTiff16.ColorSpace.SRGB || hdrWhitePoint != null) {
+            "A Display P3 HDR delivery requires an explicit SDR tone map."
         }
         require(!sharpenTiffOutput || (precision != null && tiffColorSpace != null)) {
             "Output sharpening requires a verified 16-bit TIFF export."
@@ -159,6 +168,9 @@ internal data class PhotoExportRequest(
         require(!protectCatalogOriginal || (precision != null &&
             (precisionFormat == RegularPrecisionFormat.PNG16 || precisionFormat == RegularPrecisionFormat.DNG))) {
             "Catalog precision protection requires a verified native PNG16 or DNG source."
+        }
+        require(precision?.assignedSourceProfile == null || !protectCatalogOriginal) {
+            "Explicitly assigned originals must use a Regular photo request."
         }
         require(precision == null || precision.matchesFormat(precisionFormat)) {
             "The verified precision source does not match this format."
@@ -218,6 +230,9 @@ internal data class PhotoExportRequest(
             }
         } else JSONObject().apply {
             put("precisionSchema", when {
+                hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3 ->
+                    if (precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16) PQ_IMPORT_SDR_P3_PNG_SCHEMA
+                    else HDR_SDR_P3_PNG_SCHEMA
                 hdrWhitePoint != null && precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 ->
                     PQ_IMPORT_SDR_PNG_SCHEMA
                 hdrPqOutput && precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16 -> PQ_IMPORT_PQ_PNG_SCHEMA
@@ -252,6 +267,10 @@ internal data class PhotoExportRequest(
                 put("bytes", precision.byteLength)
                 put("width", precision.width)
                 put("height", precision.height)
+                precision.assignedSourceProfile?.let {
+                    put(PRECISION_ASSIGNMENT_FIELD, JSONObject().put("version", PRECISION_ASSIGNMENT_VERSION)
+                        .put("profile", it.token))
+                }
             })
             put("exposureBits", edits.grade.exposure.toRawBits())
             if (!edits.precisionLens.isManualNeutral) put("lens", edits.precisionLens.wire())
@@ -333,7 +352,8 @@ internal data class PhotoExportRequest(
             val sharpenTiffOutput = schema == TIFF_SHARPENED_SCHEMA
             val isTiff = schema == TIFF_PRECISION_SCHEMA || sharpenTiffOutput
             val hdrPqOutput = schema == HDR_PQ_PNG_SCHEMA || schema == PQ_IMPORT_PQ_PNG_SCHEMA
-            val hdrWhitePoint = if (schema == HDR_SDR_PNG_SCHEMA || schema == PQ_IMPORT_SDR_PNG_SCHEMA) {
+            val hdrSdrP3 = schema == HDR_SDR_P3_PNG_SCHEMA || schema == PQ_IMPORT_SDR_P3_PNG_SCHEMA
+            val hdrWhitePoint = if (hdrSdrP3 || schema == HDR_SDR_PNG_SCHEMA || schema == PQ_IMPORT_SDR_PNG_SCHEMA) {
                 RegularHdrWhitePoint.fromWire(photo.get("hdrWhitePoint")) ?: return null
             } else null
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
@@ -402,15 +422,23 @@ internal data class PhotoExportRequest(
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
-                HDR_SDR_PNG_SCHEMA, HDR_PQ_PNG_SCHEMA -> RegularPrecisionFormat.HDR_FLOAT
-                PQ_IMPORT_SDR_PNG_SCHEMA, PQ_IMPORT_PQ_PNG_SCHEMA -> RegularPrecisionFormat.REC2020_PQ_PNG16
+                HDR_SDR_PNG_SCHEMA, HDR_SDR_P3_PNG_SCHEMA, HDR_PQ_PNG_SCHEMA -> RegularPrecisionFormat.HDR_FLOAT
+                PQ_IMPORT_SDR_PNG_SCHEMA, PQ_IMPORT_SDR_P3_PNG_SCHEMA, PQ_IMPORT_PQ_PNG_SCHEMA ->
+                    RegularPrecisionFormat.REC2020_PQ_PNG16
                 TIFF_PRECISION_SCHEMA, TIFF_SHARPENED_SCHEMA, DISPLAY_P3_PNG_SCHEMA, DISPLAY_P3_SHARPENED_PNG_SCHEMA ->
                     RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
             }
             val tiffSpace = if (isTiff) PrecisionTiff16.ColorSpace.valueOf(photo.get("workingSpace") as String) else null
             val source = photo.getJSONObject("precisionSource")
-            if (source.length() != 5) return null
+            val hasAssignment = source.has(PRECISION_ASSIGNMENT_FIELD)
+            if (source.length() != (if (hasAssignment) 6 else 5)) return null
+            val assignment = if (hasAssignment) {
+                if (format != RegularPrecisionFormat.PNG16 || protectCatalogOriginal) return null
+                val proof = source.getJSONObject(PRECISION_ASSIGNMENT_FIELD)
+                if (proof.length() != 2 || proof.get("version") != PRECISION_ASSIGNMENT_VERSION) return null
+                RegularWorkingProfile.fromToken(proof.get("profile") as String) ?: return null
+            } else null
             val bytes = when (val stored = source.get("bytes")) {
                 is Int -> stored.toLong()
                 is Long -> stored
@@ -420,7 +448,8 @@ internal data class PhotoExportRequest(
                 sha256 = source.get("sha256") as String,
                 byteLength = bytes,
                 width = source.get("width") as Int,
-                height = source.get("height") as Int
+                height = source.get("height") as Int,
+                assignedSourceProfile = assignment
             )
             val exposure = Float.fromBits(photo.get("exposureBits") as Int)
             return PhotoExportRequest(
@@ -439,7 +468,8 @@ internal data class PhotoExportRequest(
                 sharpenPngOutput = sharpenPngOutput,
                 hdrPqOutput = hdrPqOutput,
                 displayP3Png = displayP3Png,
-                protectCatalogOriginal = protectCatalogOriginal
+                protectCatalogOriginal = protectCatalogOriginal,
+                hdrSdrColorSpace = if (hdrSdrP3) PrecisionTiff16.ColorSpace.DISPLAY_P3 else PrecisionTiff16.ColorSpace.SRGB
             )
         }
     }
@@ -554,9 +584,11 @@ internal class PhotoExportController(
     fun requestHdrSdrPng(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
         nativeOwnerId: String, whitePoint: RegularHdrWhitePoint,
-        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT
+        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT,
+        colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
     ) = requestExport(source, nativeOwnerId) {
-        PhotoExportRequest(it, precisionExportSettings, document, identity, format, hdrWhitePoint = whitePoint)
+        PhotoExportRequest(it, precisionExportSettings, document, identity, format,
+            hdrWhitePoint = whitePoint, hdrSdrColorSpace = colorSpace)
     }
 
     fun requestHdrPqPng(
@@ -706,6 +738,8 @@ internal class PhotoExportController(
             val white = request.hdrWhitePoint
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
+            val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+            val assignedOriginal = identity.assignedSourceProfile != null
             val protectedCr2Model = when (request.precisionFormat) {
                 RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D"
                 RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D"
@@ -743,7 +777,8 @@ internal class PhotoExportController(
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
             } else if (request.sharpenTiffOutput || request.sharpenPngOutput || request.displayP3Png ||
-                request.protectCatalogOriginal || RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
+                assignedOriginal || request.protectCatalogOriginal ||
+                RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
                 val sourceAuthority = request.source.authority
                 val privateSource = sourceAuthority == context.packageName + ".focusstack" ||
                     sourceAuthority == context.packageName + ".panoramastitch"
@@ -760,8 +795,15 @@ internal class PhotoExportController(
                     if (request.protectCatalogOriginal && sourceStat == null) {
                         throw IOException("The native Catalog original must be a readable regular document for protected export.")
                     }
+                    if (assignedOriginal && sourceStat == null) {
+                        throw IOException("The assigned original must be a readable regular document for protected export.")
+                    }
                     if (request.displayP3Png && sourceStat == null) {
                         throw IOException("The original must be a readable regular document for a protected Display P3 PNG export.")
+                    }
+                    if (request.precisionFormat == RegularPrecisionFormat.NIKON_D2H_NEF) {
+                        // A readable alias can be refused before developing and staging the full sensor image.
+                        sourceStat?.let { stat -> verifyDistinctDestination(output, stat, aliasMessage) }
                     }
                     it.createInputStream().use { input ->
                         RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
@@ -776,8 +818,17 @@ internal class PhotoExportController(
             }
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    if (importedPq || protectedCr2Model != null || request.displayP3Png || request.protectCatalogOriginal) {
-                        openProtectedPrecisionDestination(output, requireNotNull(sourceStat), aliasMessage, record)
+                    if (assignedOriginal || importedPq || hdrSdrP3 || protectedCr2Model != null ||
+                        request.displayP3Png || request.protectCatalogOriginal) {
+                        val sourceChanged = if (hdrSdrP3) "The HDR original changed while preparing export. Open the photo again."
+                            else "The assigned original changed while preparing export. Open the photo again."
+                        openProtectedPrecisionDestination(
+                            output, requireNotNull(sourceStat), aliasMessage, record,
+                            sourceToRecheck = request.source.takeIf { assignedOriginal || hdrSdrP3 },
+                            sourceChangedMessage = sourceChanged,
+                            exactSource = identity.takeIf { hdrSdrP3 },
+                            checkActive = { ensureActive() }
+                        )
                     } else {
                         sourceStat?.let { verifyDistinctDestination(output, it, aliasMessage) }
                         journal.copying(record)
@@ -788,7 +839,7 @@ internal class PhotoExportController(
                 val space = request.tiffColorSpace
                 when {
                     white != null -> (source as RegularHdrLinearSource).writeToneMappedSdrPng(
-                        stream, request.edits, white, context.cacheDir
+                        stream, request.edits, white, context.cacheDir, request.hdrSdrColorSpace
                     ) { ensureActive() }
                     request.hdrPqOutput -> (source as RegularHdrLinearSource).writeHdrPqPng(
                         stream, request.edits, context.cacheDir
@@ -808,6 +859,7 @@ internal class PhotoExportController(
             val format = when (request.tiffColorSpace) {
                 null -> when {
                     request.hdrPqOutput -> "HDR PQ · 16-bit PNG"
+                    hdrSdrP3 -> "Tone-mapped SDR · 16-bit PNG · Display P3"
                     white != null -> "Tone-mapped SDR · 16-bit PNG"
                     request.displayP3Png && request.sharpenPngOutput -> "16-bit PNG · Display P3 · sharpened"
                     request.displayP3Png -> "16-bit PNG · Display P3"
@@ -824,7 +876,9 @@ internal class PhotoExportController(
         catch (_: ErrnoException) { null }
 
     private fun openProtectedPrecisionDestination(
-        output: Uri, source: StructStat, aliasMessage: String, record: PendingExport
+        output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
+        sourceToRecheck: Uri?, sourceChangedMessage: String,
+        exactSource: RegularPrecisionSource.Identity?, checkActive: () -> Unit
     ): OutputStream {
         // Open without truncation. The descriptor we verify must be the descriptor we write.
         val writer = resolver.openFileDescriptor(output, "rw")
@@ -834,6 +888,19 @@ internal class PhotoExportController(
                 ?: throw IOException("Choose a regular destination document so the original can be protected.")
             if (source.st_dev == destination.st_dev && source.st_ino == destination.st_ino) {
                 throw IOException(aliasMessage)
+            }
+            if (sourceToRecheck != null) {
+                // Reopen the original after staging and check its actual read descriptor.
+                val matches = resolver.openAssetFileDescriptor(sourceToRecheck, "r")?.use { original ->
+                    val current = regularFileStat(original.parcelFileDescriptor) ?: return@use false
+                    if (current.st_dev != source.st_dev || current.st_ino != source.st_ino) return@use false
+                    exactSource == null || original.createInputStream().use { input ->
+                        RegularCatalogSourceBytes.matches(
+                            input, exactSource.sha256, exactSource.byteLength, ByteArray(32 * 1024), checkActive
+                        )
+                    }
+                } == true
+                if (!matches) throw IOException(sourceChangedMessage)
             }
             Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
             journal.copying(record)

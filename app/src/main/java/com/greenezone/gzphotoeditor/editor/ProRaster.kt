@@ -12,13 +12,19 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Own rendering pipeline for stacked, independently editable bitmap layers. */
 object ProRaster {
     private const val MAX_GROUP_SCRATCH_BYTES = 32L * 1024 * 1024
 
     internal fun supportsGroupShadow(size: ProPixelSize): Boolean = size.pixelCount * 4 <= MAX_GROUP_SCRATCH_BYTES
+
+    internal fun supportsGroupStroke(size: ProPixelSize): Boolean =
+        size.pixelCount * 4 + ProGroupStroke.scratchBytes(size.width, size.height) <= MAX_GROUP_SCRATCH_BYTES
 
     class MissingLayer(val position: Int, cause: Throwable) :
         IllegalStateException("Layer " + (position + 1) + " cannot access its source photo", cause)
@@ -245,29 +251,33 @@ object ProRaster {
     private fun renderGroupEffects(
         bitmap: Bitmap, stack: ProEffectStack, document: ProDocument, checkActive: () -> Unit
     ) {
-        val index = stack.effects.indexOfFirst { it.groupShadow }
-        if (index < 0) {
+        if (stack.effects.none { it.expandsGroupAlpha }) {
             renderOrderedImage(bitmap, stack, canReuse = true, checkActive = checkActive)
             return
         }
-        val shadow = stack.effects[index]
-        if (!shadow.enabled || shadow.strength == 0) {
-            val visible = stack.effects.filterNot { it.groupShadow }
-            if (visible.isNotEmpty()) {
-                renderOrderedImage(bitmap, ProEffectStack(stack.owner, visible), canReuse = true, checkActive = checkActive)
+        val effects = stack.effects.filter { !it.expandsGroupAlpha || it.enabled && it.strength > 0 }
+        val nativeSize = ProMath.intendedCanvasSize(document)
+        var segmentStart = 0
+        fun renderSegment(end: Int) {
+            if (segmentStart == end) return
+            val segment = ProEffectStack(stack.owner, effects.subList(segmentStart, end))
+            renderOrderedImage(bitmap, segment, canReuse = true, checkActive = checkActive)
+        }
+        effects.forEachIndexed { index, effect ->
+            if (effect.expandsGroupAlpha) {
+                renderSegment(index)
+                val stroke = effect.groupOuterStroke
+                if (stroke != null) {
+                    ProGroupStroke.render(bitmap, nativeSize, ProGroupStroke.width(effect.amount),
+                        effect.strength, stroke, checkActive)
+                } else {
+                    renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount),
+                        effect.strength, nativeSize, checkActive)
+                }
+                segmentStart = index + 1
             }
-            return
         }
-        val before = stack.effects.take(index)
-        if (before.isNotEmpty()) {
-            renderOrderedImage(bitmap, ProEffectStack(stack.owner, before), canReuse = true, checkActive = checkActive)
-        }
-        renderGroupShadow(bitmap, ProGroupShadow.distance(shadow.amount), shadow.strength,
-            ProMath.intendedCanvasSize(document), checkActive)
-        val after = stack.effects.drop(index + 1)
-        if (after.isNotEmpty()) {
-            renderOrderedImage(bitmap, ProEffectStack(stack.owner, after), canReuse = true, checkActive = checkActive)
-        }
+        renderSegment(effects.size)
     }
 
     private fun renderGroupShadow(
@@ -626,9 +636,12 @@ object ProRaster {
                 } else null
                 val projection = if (inspectThis) {
                     ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose).also {
-                        val inspectionBounds = if (contentGeometry == null) null
-                            else if (onlyMask) Rect(0, 0, width, height)
-                            else contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
+                        val inspectionBounds = when {
+                            mask?.linkedSelection != null -> Rect(0, 0, width, height)
+                            contentGeometry == null -> null
+                            onlyMask -> Rect(0, 0, width, height)
+                            else -> contentGeometry.canvasBounds().apply { union(it.canvasBounds()) }
+                        }
                         inspectProjection = InspectPaintedMask(it, requireNotNull(mask), inspectionBounds, refinedColorRange)
                     }
                 } else null
@@ -651,7 +664,8 @@ object ProRaster {
                 val painted = mask?.takeIf { it.enabled && it.hasRasterCoverage }
                 if (painted != null) {
                     val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose)
-                    val bounds = (contentGeometry ?: geometry).canvasBounds()
+                    val bounds = if (painted.linkedSelection != null && attachment == null) Rect(0, 0, width, height)
+                        else (contentGeometry ?: geometry).canvasBounds()
                     if (!bounds.isEmpty) {
                         val isolated = canvas.saveLayer(RectF(bounds), paint)
                         try {
@@ -693,11 +707,6 @@ object ProRaster {
             }
         }
 
-        fun contributes(node: ProLayerNode, layer: ProLayer?): Boolean = when (node) {
-            is ProLayerNode.Group -> node.opacity != 0f
-            is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
-        }
-
         val regionalGroupBounds = mutableMapOf<String, Rect>()
         fun renderGroups(
             nodes: List<ProLayerNode>, destination: Bitmap, groupCanvas: Canvas = Canvas(destination)
@@ -724,7 +733,7 @@ object ProRaster {
                     renderLayer(baseIndex, requireNotNull(baseLayer), destination, groupCanvas)
                     continue
                 }
-                if (!contributes(node, baseLayer) && inspection == null) {
+                if (!contributesToGroup(node, baseLayer) && inspection == null) {
                     while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
                     continue
                 }
@@ -785,53 +794,10 @@ object ProRaster {
             if (tree == null || onlyMask) {
                 document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
             } else {
-                val fullScratch = width.toLong() * height * 4
                 val allowRegionalGroups = inspection == null && draftLayer < 0 && draftImage == null &&
                     draftStroke == null && sharpenComparison == null
-                fun concurrentScratch(nodes: List<ProLayerNode>, topLevel: Boolean = false): Long {
-                    var peak = 0L
-                    var position = 0
-                    while (position < nodes.size) {
-                        val node = nodes[position++]
-                        val firstClip = position
-                        var liveClip = false
-                        while (true) {
-                            val clip = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
-                            if (clip.clippingBase != node.id) break
-                            position++
-                            if (!liveClip) {
-                                val layer = document.layers.getOrNull(document.indexOfLayerId(clip.id))
-                                liveClip = contributes(clip, layer)
-                            }
-                        }
-                        if (node is ProLayerNode.Group && !node.visible) continue
-                        if (node is ProLayerNode.Layer && position == firstClip) continue
-                        val layer = if (node is ProLayerNode.Layer) {
-                            document.layers.getOrNull(document.indexOfLayerId(node.id))
-                        } else null
-                        if (!contributes(node, layer) && inspection == null) continue
-                        val region = if (allowRegionalGroups && topLevel && position == firstClip &&
-                            node is ProLayerNode.Group) {
-                            isolatedPhotoGroupBounds(node, document, width, height)
-                        } else null
-                        val nested = when {
-                            region != null -> {
-                                regionalGroupBounds[node.id] = region
-                                region.width().toLong() * region.height() * 4
-                            }
-                            node is ProLayerNode.Group -> {
-                                val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
-                                    !ProPassThroughGroupRaster.needsBackdropCopy(node)
-                                concurrentScratch(node.children) + if (direct) 0L else fullScratch
-                            }
-                            else -> fullScratch
-                        }
-                        // Clip overlays are allocated after the nested group has released its scratch.
-                        peak = maxOf(peak, nested, if (liveClip) 2 * fullScratch else 0L)
-                    }
-                    return peak
-                }
-                val scratchBytes = concurrentScratch(tree.roots, topLevel = true)
+                val scratchBytes = groupScratchBytes(document, tree.roots, width, height,
+                    inspect = inspection != null, regionalGroupBounds = regionalGroupBounds.takeIf { allowRegionalGroups })
                 require(scratchBytes <= MAX_GROUP_SCRATCH_BYTES) {
                     "This group composition exceeds the current rendering budget."
                 }
@@ -851,6 +817,80 @@ object ProRaster {
             output.recycle()
             throw problem
         }
+    }
+
+    /** Check the complete native graph before an edit can publish an active group stroke. */
+    internal fun supportsGroupStrokeComposition(document: ProDocument): Boolean {
+        val tree = document.layerTree ?: return true
+        if (tree.groupEffectStacks.none { stack ->
+                stack.effects.any { it.groupOuterStroke != null && it.enabled && it.strength > 0 }
+            }) return true
+        val size = ProMath.intendedCanvasSize(document)
+        return groupScratchBytes(document, tree.roots, size.width, size.height, inspect = false,
+            regionalGroupBounds = mutableMapOf()) <= MAX_GROUP_SCRATCH_BYTES
+    }
+
+    private fun contributesToGroup(node: ProLayerNode, layer: ProLayer?): Boolean = when (node) {
+        is ProLayerNode.Group -> node.opacity != 0f
+        is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
+    }
+
+    private fun groupScratchBytes(
+        document: ProDocument,
+        nodes: List<ProLayerNode>,
+        width: Int,
+        height: Int,
+        inspect: Boolean,
+        regionalGroupBounds: MutableMap<String, Rect>? = null
+    ): Long {
+        val fullScratch = width.toLong() * height * 4
+        var peak = 0L
+        var position = 0
+        while (position < nodes.size) {
+            val node = nodes[position++]
+            val firstClip = position
+            var liveClip = false
+            while (true) {
+                val clip = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                if (clip.clippingBase != node.id) break
+                position++
+                if (!liveClip) {
+                    val layer = document.layers.getOrNull(document.indexOfLayerId(clip.id))
+                    liveClip = contributesToGroup(clip, layer)
+                }
+            }
+            if (node is ProLayerNode.Group && !node.visible) continue
+            if (node is ProLayerNode.Layer && position == firstClip) continue
+            val layer = if (node is ProLayerNode.Layer) {
+                document.layers.getOrNull(document.indexOfLayerId(node.id))
+            } else null
+            if (!contributesToGroup(node, layer) && !inspect) continue
+            val region = if (regionalGroupBounds != null && position == firstClip &&
+                node is ProLayerNode.Group) {
+                isolatedPhotoGroupBounds(node, document, width, height)
+            } else null
+            val nested = when {
+                region != null -> {
+                    regionalGroupBounds?.set(node.id, region)
+                    region.width().toLong() * region.height() * 4
+                }
+                node is ProLayerNode.Group -> {
+                    val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
+                        !ProPassThroughGroupRaster.needsBackdropCopy(node)
+                    val strokeScratch = if (node.effectStack?.effects?.any {
+                            it.groupOuterStroke != null && it.enabled && it.strength > 0
+                        } == true) {
+                        ProGroupStroke.scratchBytes(width, height)
+                    } else 0L
+                    maxOf(groupScratchBytes(document, node.children, width, height, inspect), strokeScratch) +
+                        if (direct) 0L else fullScratch
+                }
+                else -> fullScratch
+            }
+            // Clip overlays are allocated after the nested group has released its scratch.
+            peak = maxOf(peak, nested, if (liveClip) 2 * fullScratch else 0L)
+        }
+        return peak
     }
 
     /** A cropped scratch is safe only when every live leaf draws within its recorded image rectangle. */
@@ -973,15 +1013,45 @@ object ProRaster {
             maxOf(1.0, orientedWidth.toDouble() / editedDimensions.width, orientedHeight.toDouble() / editedDimensions.height)
         } else 1.0
         val magnification = layer.advancedPrecision?.let { pose ->
-            maxOf(1.0, pose.scaleX * (1.0 + kotlin.math.abs(pose.skewY)),
+            val affine = maxOf(1.0, pose.scaleX * (1.0 + kotlin.math.abs(pose.skewY)),
                 pose.scaleY * (1.0 + kotlin.math.abs(pose.skewX)))
+            if (layer.hasPhotoPerspective) affine / ProLayerPrecision.minimumPhotoDivisor(pose) else affine
         } ?: 1.0
-        val edge = (maxOf(width, height) * layer.scale.coerceIn(.1f, 2f) * 1.3 * cropFactor * magnification)
-            .roundToInt().coerceIn(96, if (preview) 2048 else 5600)
+        val estimatedEdge = (maxOf(width, height) * layer.scale.coerceIn(.1f, 2f) * 1.3 * cropFactor * magnification)
+            .roundToInt()
+        val projectiveEdge = if (layer.hasPhotoPerspective && original != null && editedDimensions != null) {
+            photoPerspectiveDecodeEdge(layer, width, height, original, editedDimensions)
+        } else 0
+        val edge = maxOf(estimatedEdge, projectiveEdge).coerceIn(96, if (preview) 2048 else 5600)
         val pixels = (width.toDouble() * height * 2 * cropFactor * cropFactor * magnification * magnification)
             .toLong()
             .coerceIn(250_000L, if (preview) 3_000_000L else 12_000_000L)
         return edge to pixels
+    }
+
+    private fun photoPerspectiveDecodeEdge(
+        layer: ProLayer, width: Int, height: Int, source: ProPixelSize, edited: ProPixelSize
+    ): Int {
+        val map = ProLayerPrecision.projection(layer, width, height)?.localToArtboard ?: return 0
+        val m = map.matrixValues()
+        val w = minOf(m[8], m[8] + m[6], m[8] + m[7], m[8] + m[6] + m[7])
+        // Each quotient-rule numerator is affine in the other coordinate, so its
+        // largest magnitude occurs at an endpoint. Bound the denominator separately.
+        fun derivative(row: Int, axis: Int, editedPixels: Int): Double {
+            val other = 1 - axis
+            val step = m[6 + axis]
+            val start = m[row + axis] * m[8] - m[row + 2] * step
+            val end = start + m[row + axis] * m[6 + other] - m[row + other] * step
+            return maxOf(abs(start), abs(end)) / (w * w * editedPixels)
+        }
+        val xx = derivative(0, 0, edited.width)
+        val xy = derivative(0, 1, edited.height)
+        val yx = derivative(3, 0, edited.width)
+        val yy = derivative(3, 1, edited.height)
+        // Bound the local stretch in any direction from row and column norms.
+        val rowSum = maxOf(xx + xy, yx + yy)
+        val columnSum = maxOf(xx + yx, xy + yy)
+        return ceil(source.edge * sqrt(rowSum * columnSum)).toInt()
     }
 
     private fun renderClonedImage(

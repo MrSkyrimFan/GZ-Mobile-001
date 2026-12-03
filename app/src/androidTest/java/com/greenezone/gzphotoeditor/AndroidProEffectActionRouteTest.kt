@@ -1,9 +1,13 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import android.provider.MediaStore
@@ -13,10 +17,12 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
@@ -92,7 +98,7 @@ class AndroidProEffectActionRouteTest {
             touch("Save action")
             waitText("These layers already use these ordered effects.")
             val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
-            assertEquals(listOf(ProPortableEffect.from(invert), ProPortableEffect.from(threshold)), action.pattern.effects)
+            assertEquals(listOf(ProPortableEffect.from(invert), ProPortableEffect.from(threshold)), (action.pattern as ProEffectActionPattern).effects)
             assertEquals(ProEffectScope.LAYER_CONTENT, action.pattern.scope)
             val savedBytes = File(unknownDirectory, action.id + ".json").readText(Charsets.UTF_8)
             assertFalse(savedBytes.contains(donorUri.toString()))
@@ -325,7 +331,7 @@ class AndroidProEffectActionRouteTest {
             touch("Save action")
             waitText("These layers already use these ordered effects.")
             val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
-            assertEquals(listOf(null, range), action.pattern.effects.map { it.brightnessRange })
+            assertEquals(listOf(null, range), (action.pattern as ProEffectActionPattern).effects.map { it.brightnessRange })
             val file = File(File(folder, "pro-actions-v1"), action.id + ".json")
             val actionBytes = file.readBytes()
             val wire = JSONObject(String(actionBytes, Charsets.UTF_8))
@@ -496,7 +502,7 @@ class AndroidProEffectActionRouteTest {
             waitText("This group already uses these ordered effects.")
             val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
             assertEquals(ProEffectScope.GROUP_OUTPUT, action.pattern.scope)
-            assertEquals(listOf(ProPortableEffect.from(invert), ProPortableEffect.from(threshold)), action.pattern.effects)
+            assertEquals(listOf(ProPortableEffect.from(invert), ProPortableEffect.from(threshold)), (action.pattern as ProEffectActionPattern).effects)
             val actionFile = File(File(folder, "pro-actions-v1"), action.id + ".json")
             val savedAction = actionFile.readText(Charsets.UTF_8)
             val wire = JSONObject(savedAction)
@@ -556,7 +562,7 @@ class AndroidProEffectActionRouteTest {
             assertSame((before.first.layerTree?.node(groupId) as ProLayerNode.Group).mask, selected.mask)
             assertEquals(protectedGroup, applied.first.layerTree?.node(protectedId))
             val effects = requireNotNull(selected.effectStack).effects
-            assertEquals(action.pattern.effects, effects.map(ProPortableEffect::from))
+            assertEquals((action.pattern as ProEffectActionPattern).effects, effects.map(ProPortableEffect::from))
             assertEquals(2, effects.map { it.id }.distinct().size)
             assertTrue(effects.none { it.id in setOf(invert.id, threshold.id, bevel.id) })
             // Invert makes 128 become 127 and 17 become 238. Both hit the red range
@@ -658,8 +664,8 @@ class AndroidProEffectActionRouteTest {
             val leftEffects = requireNotNull(newLeft.effectStack).effects
             val rightEffect = requireNotNull(newRight.effectStack).effects.single()
             assertEquals(originalInvert, leftEffects.first())
-            assertEquals(action.pattern.effects.single(), ProPortableEffect.from(leftEffects.last()))
-            assertEquals(action.pattern.effects.single(), ProPortableEffect.from(rightEffect))
+            assertEquals((action.pattern as ProEffectActionPattern).effects.single(), ProPortableEffect.from(leftEffects.last()))
+            assertEquals((action.pattern as ProEffectActionPattern).effects.single(), ProPortableEffect.from(rightEffect))
             assertEquals(3, listOf(originalInvert.id, leftEffects.last().id, rightEffect.id).distinct().size)
             assertEquals(listOf(Color.RED, Color.MAGENTA, Color.BLUE), samples(storage, applied))
 
@@ -681,6 +687,243 @@ class AndroidProEffectActionRouteTest {
             }
             owned.forEach { resolver.delete(it, null, null) }
             check(folder.deleteRecursively())
+        }
+    }
+
+    @Test
+    fun savedIsolatedGroupOpacityReplaysInOneUndoAndDecodesAfterNamedReopen() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-group-opacity-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val library = ProActionLibrary(folder)
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            assertLegacyActionWires()
+            val otherAction = library.save("Removal witness", ProGroupOpacityActionPattern(.75f))
+            val artboard = ProPixelSize(64, 64)
+            val donor = image(401, "Opacity donor photo", source(owned, Color.YELLOW), .5f, .8f)
+            val donorGroup = ProLayerNode.Group(id(411), "Opacity donor", listOf(ProLayerNode.Layer(id(401))),
+                opacity = .5f)
+            val donorDocument = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(donorGroup)))
+            val red = image(402, "Red photo", source(owned, Color.RED), .25f, .375f)
+            val green = image(403, "Green photo", source(owned, Color.GREEN), .75f, .375f)
+            val marker = ProLayer("", kind = ProLayerKind.SHAPE, name = "Blue marker", layerId = id(404),
+                x = .5f, y = .15f, scale = .5f, edits = EditDocument(creative = CreativeDocument(shapes = listOf(
+                    ShapeOverlay(width = .25f, height = .25f, color = Color.BLUE, filled = true)))))
+            val leftId = id(412)
+            val mask = ProGroupMask(id(421), leftId, artboard, ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, .45, 1.0, 1.0)))))
+            val invert = ProEffectInstance(id(422), ProPixelEffect.INVERT)
+            val left = ProLayerNode.Group(leftId, "Left group", listOf(ProLayerNode.Layer(id(402))), mask = mask,
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, leftId), listOf(invert)))
+            val right = ProLayerNode.Group(id(413), "Right group", listOf(ProLayerNode.Layer(id(403))),
+                opacity = .25f)
+            val readout = ProLayerNode.Group(id(414), "Readout group", listOf(ProLayerNode.Layer(id(404))),
+                compositing = ProGroupCompositing.PASS_THROUGH)
+            val originalBytes = owned.associateWith(::bytes)
+            val destination = ProDocument(listOf(red, green, marker), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(left, right, readout)))
+            val destinationName = "Opacity action target"
+            assertTrue(ProStore.save(storage, destinationName, destination))
+            val originalProject = requireNotNull(ProStore.loadNamed(storage, destinationName))
+            val work = Work(donorDocument)
+            route = work
+            mount(work, storage)
+
+            rule.openProTool("Layers")
+            tag("pro-group-${donorGroup.id}")
+            rule.openProTool("Effects")
+            tag("pro-effect-actions-open")
+            waitText("Group · Opacity donor")
+            rule.onNodeWithTag("pro-effect-action-save-open").assertIsNotEnabled()
+            tag("pro-group-opacity-action-save-open")
+            waitText("Save group opacity action")
+            waitText("Group opacity · 50%")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Half opacity")
+            touch("Save action")
+            waitText("This group already uses this opacity.")
+            assertEquals(donorDocument, rule.runOnIdle { work.document.value })
+            val libraryBeforeRemoval = library.read()
+            val action = libraryBeforeRemoval.filterIsInstance<ProActionLibraryEntry.Available>()
+                .single { it.name == "Half opacity" }.action
+            assertEquals(ProGroupOpacityActionPattern(.5f), action.pattern)
+            val actionFolder = File(folder, "pro-actions-v1")
+            val actionFile = File(actionFolder, action.id + ".json")
+            val otherFile = File(actionFolder, otherAction.id + ".json")
+            val otherBytes = otherFile.readBytes()
+            val actionBytes = actionFile.readBytes()
+            val expectedWire = """{"version":4,"id":"${action.id}","name":"Half opacity","steps":[{"type":"setIsolatedGroupOpacity","opacityBits":1056964608}]}"""
+            assertArrayEquals(expectedWire.toByteArray(Charsets.UTF_8), actionBytes)
+            val unknown = JSONObject(expectedWire.replace("setIsolatedGroupOpacity", "unknownGroupStep"))
+            val exception = runCatching { ProActionCodec.decode(unknown, action.id) }.exceptionOrNull()
+            assertEquals("This saved action contains an unsupported step.", exception?.message)
+            val invalid = JSONObject(expectedWire)
+            invalid.getJSONArray("steps").getJSONObject(0).put("opacityBits", Float.NaN.toRawBits())
+            assertTrue(runCatching { ProActionCodec.decode(invalid, action.id) }.isFailure)
+
+            fun openRemoval(name: String) {
+                touch("Remove saved action…", scroll = true)
+                waitText("Remove $name from Saved actions?")
+            }
+            fun retainedClick(label: String): () -> Boolean = requireNotNull(
+                rule.onNodeWithText(label, substring = false).fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action
+            )
+
+            openRemoval(action.name)
+            val oldConfirm = retainedClick("Remove action")
+            val oldCancel = retainedClick("Cancel")
+            touch("Cancel")
+            waitText("Saved actions")
+            fun assertRetainedRemovalIgnored(name: String) {
+                rule.runOnIdle {
+                    oldConfirm()
+                    oldCancel()
+                }
+                rule.onNodeWithText("Remove $name from Saved actions?", substring = false).assertIsDisplayed()
+                rule.onNodeWithText("Remove action", substring = false).assertIsEnabled()
+                assertEquals(libraryBeforeRemoval, library.read())
+                assertArrayEquals(actionBytes, actionFile.readBytes())
+                assertArrayEquals(otherBytes, otherFile.readBytes())
+            }
+
+            openRemoval(action.name)
+            assertRetainedRemovalIgnored(action.name)
+            touch("Cancel")
+            waitText("Saved actions")
+            tag("pro-effect-action-${otherAction.id}")
+            openRemoval(otherAction.name)
+            assertRetainedRemovalIgnored(otherAction.name)
+            touch("Remove action")
+            rule.waitUntil(15_000) { library.read() == libraryBeforeRemoval.filter { it.id != otherAction.id } }
+            waitText("Saved actions")
+            assertFalse(otherFile.exists())
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            touch("Close")
+
+            option("Open project…")
+            touch(destinationName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == destination && work.session.value.saveTarget.savedRef == originalProject.project
+            }
+            val before = rule.runOnIdle { work.session.value }
+            val beforePixels = listOf(Color.CYAN, Color.argb(64, 0, 255, 0), Color.BLUE)
+            val afterPixels = listOf(Color.argb(128, 0, 255, 255), Color.argb(128, 0, 255, 0), Color.BLUE)
+            assertEquals(beforePixels, samples(storage, destination))
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            listOf(right, left, readout).forEach { tag("pro-group-${it.id}") }
+            fun review() {
+                tag("pro-effect-actions-multi")
+                waitText("Saved actions")
+                tag("pro-effect-action-${action.id}")
+            }
+            review()
+            waitText("Readout group must use Isolated compositing for saved actions.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            assertEquals(destination to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            touch("Close")
+            tag("pro-group-${readout.id}")
+            review()
+            val plan = (ProEffectActions.preflight(destination, setOf(right.id, left.id), action) as
+                ProActionPreflight.Ready).plan
+            assertEquals(listOf(left.id, right.id), plan.targets.map { it.id })
+            waitText("Set opacity on 2 of 2 selected groups.")
+            waitText("Left group · 100% → 50%")
+            waitText("Right group · 25% → 50%")
+            rule.onNodeWithTag("pro-effect-action-mode-append").assertDoesNotExist()
+            assertEquals(destination to before.history, rule.runOnIdle { work.document.value to work.session.value.history })
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 groups.")
+
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            assertEquals(before.contentRevision + 1, after.contentRevision)
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(destination, after.history.undo.last().document)
+            assertTrue(after.history.redo.isEmpty())
+            assertEquals(destination.copy(layerTree = ProLayerTree(listOf(
+                left.copy(opacity = .5f), right.copy(opacity = .5f), readout))), applied)
+            assertEquals(afterPixels, samples(storage, applied))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            assertEquals(beforePixels, samples(storage, work.document.value))
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+
+            val resultName = "Opacity action result"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(resultName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, resultName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(resultName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            assertArrayEquals(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10), png.copyOf(8))
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(afterPixels, listOf(decoded.getPixel(16, 32), decoded.getPixel(48, 32), decoded.getPixel(32, 10)))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(16, 24))
+            } finally { decoded.recycle() }
+            assertEquals(originalProject, ProStore.loadNamed(storage, destinationName))
+            assertArrayEquals(actionBytes, actionFile.readBytes())
+            originalBytes.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            route?.let { work ->
+                rule.runOnIdle { work.mounted.value = false }
+                rule.waitForIdle()
+            }
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+    private fun assertLegacyActionWires() {
+        val point = """{"kind":"INVERT","amountBits":1056964608,"strength":255,"enabled":true}"""
+        val range = point.dropLast(1) + ""","range":{"channel":"RED","minimum":16,"maximum":240,"softness":0}}"""
+        val cases = listOf(Triple(1, "LAYER_CONTENT", point), Triple(2, "LAYER_CONTENT", range),
+            Triple(3, "GROUP_OUTPUT", range))
+        for ((version, scope, effect) in cases) {
+            val identity = id(480 + version)
+            val wire = """{"version":$version,"id":"$identity","name":"Legacy effect","steps":[{"type":"replaceOrderedEffects","scope":"$scope","effects":[$effect]}]}"""
+            assertEquals(wire, ProActionCodec.encode(ProActionCodec.decode(JSONObject(wire), identity)).toString())
         }
     }
 

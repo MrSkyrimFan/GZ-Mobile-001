@@ -25,24 +25,26 @@ class AndroidProLassoGestureTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val resolver get() = context.contentResolver
     private val canvas get() = rule.onNodeWithContentDescription("Pro editable composition")
+    private val recovery = ProFixtureNativeRecovery(context)
 
     private fun click(text: String) = rule.onNodeWithText(text).performClick()
 
     private fun switchToPro() {
-        rule.onNodeWithContentDescription("Choose editing workspace").performClick()
-        click("Photo editing Pro")
+        rule.awaitFixtureWorkspaceChooser().performTouchInput { click(center) }
+        rule.onNodeWithText("Photo editing Pro", substring = false).assertIsEnabled().performTouchInput { click(center) }
     }
 
     private fun openProject(name: String) {
+        val named = requireNotNull(ProStore.loadNamed(context, name)).project
         rule.onNodeWithText("Options").performClick()
         click("Open project…")
         rule.waitUntil(15_000) { rule.onAllNodesWithText(name).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText(name).performScrollTo().performClick()
-        rule.waitUntil(15_000) {
-            rule.onAllNodesWithText("Saved Pro projects").fetchSemanticsNodes().isEmpty() &&
+        rule.waitUntil("the mounted Lasso fixture and its native owner", 15_000) {
+            val owned = recovery.observe(named)
+            owned != null && rule.onAllNodesWithText("Saved Pro projects").fetchSemanticsNodes().isEmpty() &&
                 rule.onAllNodesWithContentDescription("Pro editable composition").fetchSemanticsNodes().isNotEmpty() &&
-                rule.onAllNodes(hasContentDescription("Choose editing workspace") and isEnabled())
-                    .fetchSemanticsNodes().isNotEmpty()
+                rule.onAllNodes(fixtureWorkspaceChooser).fetchSemanticsNodes().isNotEmpty()
         }
     }
 
@@ -55,11 +57,12 @@ class AndroidProLassoGestureTest {
         val previous = requireNotNull(ProStore.loadNamed(context, name)).project
         rule.onNodeWithText("Options").performClick()
         click("Save project")
-        rule.waitUntil(15_000) {
+        rule.waitUntil("the visible Lasso fixture Save acknowledgement", 15_000) {
             val saved = ProStore.loadNamed(context, name)?.project
             saved != null && saved.id == previous.id && saved.version != previous.version &&
-                rule.onAllNodes(hasContentDescription("Choose editing workspace") and isEnabled())
-                    .fetchSemanticsNodes().isNotEmpty()
+                rule.onNodeWithText("Editable Pro project saved", substring = false).isDisplayed() &&
+                rule.onAllNodes(fixtureWorkspaceChooser).fetchSemanticsNodes().isNotEmpty() &&
+                recovery.observe(saved) != null
         }
         rule.onAllNodesWithText("Save Pro project").assertCountEquals(0)
     }
@@ -91,6 +94,7 @@ class AndroidProLassoGestureTest {
             }
             body(name)
         } finally {
+            recovery.retireActive()
             ProStore.delete(context, name)
             resolver.delete(uri, null, null)
         }

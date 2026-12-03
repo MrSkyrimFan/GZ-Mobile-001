@@ -66,7 +66,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifAspect
-import com.greenezone.gzphotoeditor.editor.GifCaptionSchedule
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifFit
@@ -205,7 +204,8 @@ internal data class GifWorkspaceSession(
     val videoChromeVisible: Boolean = true,
     val photoToolsExpanded: Boolean = true,
     val offerExportRecoveryOnEntry: Boolean = true,
-    val contentRevision: Long = 0L
+    val contentRevision: Long = 0L,
+    val videoCaptionTick: Long? = null
 )
 
 /** Native save state is outside Undo: undoing an edit cannot undo a completed publication. */
@@ -546,7 +546,7 @@ private fun GifMakerRouteContent(
                 project = named?.project, savedDocument = named?.content)
             onDocument(recovery.document)
             onSession(session.copy(route = route, savedName = named?.project?.name,
-                identity = identity, identities = mapOf(identity.ownerId to identity)))
+                identity = identity, identities = mapOf(identity.ownerId to identity), videoCaptionTick = null))
             restored = true
         }
         return
@@ -586,9 +586,12 @@ private fun GifMakerRouteContent(
         ))
     }
     var playing by remember { mutableStateOf(false) }
-    var captionTick by remember(document) { mutableStateOf<Long?>(null) }
+    var captionTick by remember(document.takeIf { it.timedCaptions != null }, document.frames,
+        document.delayMs, document.photoTrack, document.photoDirection, document.photoSpeedPercent) {
+        mutableStateOf<Long?>(null)
+    }
     var trimStartId by remember { mutableStateOf<String?>(null) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
+    var photoPreview by remember { mutableStateOf<Pair<Any, Bitmap>?>(null) }
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -630,13 +633,17 @@ private fun GifMakerRouteContent(
     var openingProject by remember { mutableStateOf(false) }
     var photoSourceJob by remember { mutableStateOf<Job?>(null) }
     var savedNames by remember { mutableStateOf<List<String>>(emptyList()) }
-    val editingAvailable = !openingProject && saveCapture == null && !departure.pending &&
+    fun editingAvailable() = !openingProject && saveCapture == null && !departure.pending &&
         mediaPick == null && linkedTransfer == null && packageTransfer == null && deletion.target == null && !deletion.working
-    val enabled = !exporting && editingAvailable
+    val enabled = !exporting && editingAvailable()
+    fun photoDeckAvailable(expectedTool: GifTool) = tool == expectedTool && chromeVisible && toolsExpanded &&
+        editingAvailable() && !gifExport.active && !(gifExport.recoveryOpen && gifExport.request != null) &&
+        !menuExpanded && !toolsMenuOpen && !projectsOpen && !helpOpen && outputPreview == null
+
     val deleteUnavailable = when {
         document.frames.isEmpty() && history.undo.isEmpty() && history.redo.isEmpty() && savedName == null ->
             "No active GIF work to delete."
-        !editingAvailable -> "Wait for the current operation to finish."
+        !editingAvailable() -> "Wait for the current operation to finish."
         else -> gifExport.deleteUnavailableReason(custody.identity.ownerId)
     }
 
@@ -652,6 +659,7 @@ private fun GifMakerRouteContent(
             route = route,
             photoTool = tool,
             photoIndex = index.coerceIn(0, document.frames.lastIndex.coerceAtLeast(0)),
+            videoCaptionTick = null,
             history = history,
             savedName = custody.savedName,
             photoChromeVisible = chromeVisible,
@@ -740,14 +748,16 @@ private fun GifMakerRouteContent(
         timingLatest = null
     }
 
+    fun prepareLegacyPhotoTrack(): GifPhotoTrack? = try {
+        GifPhotoTrack.fromLegacy(document.frames, document.delayMs) { java.util.UUID.randomUUID().toString() }
+    } catch (_: IllegalArgumentException) {
+        notice = "This sequence has a source that cannot be used for individual timing."
+        null
+    }
+
     fun adoptPhotoTrack() {
         if (!enabled || document.photoTrack != null || document.frames.size < 2 || custody.current !== document) return
-        val track = try {
-            GifPhotoTrack.fromLegacy(document.frames, document.delayMs) { java.util.UUID.randomUUID().toString() }
-        } catch (_: IllegalArgumentException) {
-            notice = "This sequence has a source that cannot be used for individual timing."
-            return
-        }
+        val track = prepareLegacyPhotoTrack() ?: return
         playing = false
         commit(document.withPhotoTrack(track))
     }
@@ -789,9 +799,21 @@ private fun GifMakerRouteContent(
         }
     }
 
-    fun editCurrentPhoto(transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
+    val displayedPhotoOwner = custody.identity.ownerId
+    val displayedPhotoRevision = custody.revision
+    val displayedPhotoIndex = index
+    fun hasEditableLegacyPhoto() = document.photoTrack == null && index in document.frames.indices &&
+        GifMath.validForRecovery(document)
+
+    fun editCurrentPhoto(insert: Boolean = false, transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
         if (!enabled || custody.current !== document) return
-        val track = document.photoTrack ?: return
+        if (insert && (!editingAvailable() || gifExport.active || timingStart != null ||
+                document.frames.size >= GifMath.MAX_FRAMES || custody.identity.ownerId != displayedPhotoOwner ||
+                custody.revision != displayedPhotoRevision || index != displayedPhotoIndex)) return
+        val track = document.photoTrack ?: run {
+            if (!insert || !hasEditableLegacyPhoto()) return
+            prepareLegacyPhotoTrack() ?: return
+        }
         val selected = track.frames.getOrNull(index) ?: return
         val next = transform(track, index, selected.id) ?: return
         if (next == track) return
@@ -850,9 +872,11 @@ private fun GifMakerRouteContent(
     }
 
     fun choosePhotoSource() {
-        if (!enabled || !GifMath.valid(custody.current)) return
-        val uri = custody.current.frames.getOrNull(index) ?: return
-        val frame = custody.current.photoTrack?.frames?.getOrNull(index)
+        if (!enabled || !photoDeckAvailable(GifTool.FRAMES) || timingStart != null || custody.current !== document ||
+            custody.identity.ownerId != displayedPhotoOwner || custody.revision != displayedPhotoRevision ||
+            index != displayedPhotoIndex || !GifMath.validForRecovery(document)) return
+        val uri = document.frames.getOrNull(index) ?: return
+        val frame = document.photoTrack?.frames?.getOrNull(index)
         playing = false
         if (frame?.sourceIdentity != null) {
             mediaPick = GifMediaPickRequest(custody.token(), GifMediaPickKind.RELINK_PHOTO, frame.id)
@@ -1082,13 +1106,15 @@ private fun GifMakerRouteContent(
             if (firstOccurrence < 0) null else it.periodParts(firstOccurrence).first().appearance
         }
     }
-    LaunchedEffect(document.frames, document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity,
-        index, document.fit, document.aspect, document.size, displayedCue) {
-        if (index !in document.frames.indices) { preview = null; return@LaunchedEffect }
+    val previewIndex = index
+    val previewRequest = remember(document.frames, document.photoTrack?.frames?.getOrNull(previewIndex)?.sourceIdentity,
+        previewIndex, document.fit, document.aspect, document.size, displayedCue) { Any() }
+    LaunchedEffect(previewRequest) {
+        if (previewIndex !in document.frames.indices) { photoPreview = null; return@LaunchedEffect }
         try {
             val frame = withContext(Dispatchers.Default) {
                 val decoding = currentCoroutineContext()
-                val source = GifPhotoSource.decode(context, document, index,
+                val source = GifPhotoSource.decode(context, document, previewIndex,
                     document.size.maxEdge * 2, 1_100_000L) { decoding.ensureActive() }
                 try {
                     GifEncoder.renderCaptionFrame(source, document, appearance = displayedCue)
@@ -1096,30 +1122,34 @@ private fun GifMakerRouteContent(
                     if (!source.isRecycled) source.recycle()
                 }
             }
-            preview = frame
+            photoPreview = previewRequest to frame
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            preview = null
+            photoPreview = null
             playing = false
-            val verified = document.photoTrack?.frames?.getOrNull(index)?.sourceIdentity != null
-            notice = if (verified) "Photo ${index + 1} unavailable. Relink its original source."
-                else "Photo ${index + 1} unavailable. Remove or replace it."
+            val verified = document.photoTrack?.frames?.getOrNull(previewIndex)?.sourceIdentity != null
+            notice = if (verified) "Photo ${previewIndex + 1} unavailable. Relink its original source."
+                else "Photo ${previewIndex + 1} unavailable. Remove or replace it."
         }
     }
     LaunchedEffect(playing, document.frames, document.delayMs, document.forever,
         document.photoTrack, document.photoDirection, document.photoSpeedPercent, document.repeatCount, timed) {
         if (!playing || document.frames.size < 2) return@LaunchedEffect
         if (timed != null) {
-            var occurrence = timed.partAt(captionTick ?: -1L)?.sourceIndex
-                ?: playbackPositions.indexOf(index).coerceAtLeast(0)
+            val selectedPart = captionTick?.let(timed::partAt)
+                ?.takeIf { playbackPositions.getOrNull(it.sourceIndex) == index }
+            var occurrence = selectedPart?.sourceIndex ?: playbackPositions.indexOf(index).coerceAtLeast(0)
+            var firstPartTick = selectedPart?.start ?: 0L
             var remainingLoops = document.repeatCount ?: 0
             while (playing) {
                 index = playbackPositions[occurrence]
                 for (part in timed.periodParts(occurrence)) {
+                    if (part.start < firstPartTick) continue
                     captionTick = part.start
                     delay(part.delay * 10L)
                 }
+                firstPartTick = 0L
                 occurrence++
                 if (occurrence == playbackPositions.size) {
                     if (document.forever || remainingLoops > 0) {
@@ -1147,15 +1177,20 @@ private fun GifMakerRouteContent(
             val positions = track.frames.mapIndexed { position, frame -> frame.id to position }.toMap()
             val start = track.frames.getOrNull(index)?.id
             var occurrence = plan.indexOfFirst { it.frame.id == start }.coerceAtLeast(0)
+            var outputTick = plan.take(occurrence).sumOf { it.delayCentiseconds.toLong() }
             var remainingLoops = document.repeatCount ?: 0
             while (playing) {
                 val frame = plan[occurrence]
                 index = positions.getValue(frame.frame.id)
+                // Ping-pong can visit the same photo at more than one output time.
+                captionTick = outputTick
                 delay(frame.delayCentiseconds * 10L)
+                outputTick += frame.delayCentiseconds
                 occurrence++
                 if (occurrence == plan.size) {
                     if (document.forever || remainingLoops > 0) {
                         occurrence = 0
+                        outputTick = 0L
                         if (!document.forever) remainingLoops--
                     } else playing = false
                 }
@@ -1172,8 +1207,9 @@ private fun GifMakerRouteContent(
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF080B10)),
         contentAlignment = Alignment.Center) {
         val deckHeight = maxHeight * .38f
+        val preview = photoPreview?.second
         if (preview != null) {
-            Image(bitmap = preview!!.asImageBitmap(),
+            Image(bitmap = preview.asImageBitmap(),
                 contentDescription = "Animated GIF frame preview",
                 modifier = Modifier.fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures(onTap = { chromeVisible = !chromeVisible }) }
@@ -1312,7 +1348,7 @@ private fun GifMakerRouteContent(
                                 }) { Text("Remove photo", color = Color(0xFFFFA2A2)) }
                             }
                             val selectedFrame = document.photoTrack?.frames?.getOrNull(index)
-                            if (document.frames.size >= 2 && index in document.frames.indices) {
+                            if (index in document.frames.indices) {
                                 TextButton(enabled = enabled, onClick = ::choosePhotoSource,
                                     modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(if (selectedFrame?.sourceIdentity == null) "Verify original photo"
@@ -1325,28 +1361,31 @@ private fun GifMakerRouteContent(
                                     Text("Verify all originals")
                                 }
                             }
-                            if (selectedFrame != null) {
+                            val selectedHold = selectedFrame?.holdMs ?: document.delayMs.takeIf { hasEditableLegacyPhoto() }
+                            if (selectedHold != null) {
                                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val canInsert = enabled && document.frames.size < GifMath.MAX_FRAMES
+                                    val canInsert = enabled && timingStart == null && document.frames.size < GifMath.MAX_FRAMES
                                     TextButton(enabled = canInsert, onClick = {
-                                        editCurrentPhoto { track, _, id ->
+                                        editCurrentPhoto(insert = true) { track, _, id ->
                                             track.duplicate(id, java.util.UUID.randomUUID().toString())
                                         }
                                     }) { Text("Duplicate photo") }
-                                    TextButton(enabled = canInsert && selectedFrame.holdMs >= 200, onClick = {
-                                        editCurrentPhoto { track, position, id ->
+                                    TextButton(enabled = canInsert && selectedHold >= 2 * GifPhotoTrack.MIN_HOLD_MS, onClick = {
+                                        editCurrentPhoto(insert = true) { track, position, id ->
                                             track.splitHold(id, track.frames[position].holdMs / 2, java.util.UUID.randomUUID().toString())
                                         }
                                     }) { Text("Split hold") }
-                                    TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
-                                        Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                    if (selectedFrame != null) {
+                                        TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
+                                            Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                        }
+                                        TextButton(enabled = enabled && trimStartId != null, onClick = {
+                                            val beginning = trimStartId
+                                            if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
+                                            trimStartId = null
+                                        }) { Text("Keep through this photo") }
                                     }
-                                    TextButton(enabled = enabled && trimStartId != null, onClick = {
-                                        val beginning = trimStartId
-                                        if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
-                                        trimStartId = null
-                                    }) { Text("Keep through this photo") }
                                 }
                             }
                         }
@@ -1422,15 +1461,29 @@ private fun GifMakerRouteContent(
                             }
                         }
                         GifTool.CAPTIONS -> {
-                            val duration = timed?.duration ?: (document.photoPlayback()
-                                ?.sumOf { it.delayCentiseconds.toLong() }
-                                ?: document.frames.size.toLong() * GifCaptionSchedule.toTicks(document.delayMs))
-                            GifTimedCaptionDeck(document.timedCaptions, duration, enabled && document.frames.size >= 2,
-                                onCommit = {
-                                    if (custody.current === document) {
+                            val schedule = timed ?: remember(document) { document.captionSchedule(includeEmpty = true) }
+                            val playhead = if (!playing && photoPreview?.first === previewRequest) {
+                                schedule?.let {
+                                    val inspected = captionTick?.let(it::partAt)
+                                        ?.takeIf { part -> playbackPositions.getOrNull(part.sourceIndex) == previewIndex }
+                                    inspected ?: it.previewPart(playbackPositions.indexOf(previewIndex))
+                                }
+                            } else null
+                            val captionOwner = remember(custody.identity.ownerId, custody.revision) { custody.token() }
+                            GifTimedCaptionDeck(document.timedCaptions, schedule?.duration ?: 0L,
+                                enabled && document.frames.size >= 2, ownerId = captionOwner.ownerId,
+                                playhead = playhead,
+                                canCommit = {
+                                    photoDeckAvailable(GifTool.CAPTIONS) && custody.matches(captionOwner) &&
+                                        custody.current === document
+                                },
+                                onCommit = { next ->
+                                    if (custody.matches(captionOwner) && custody.current === document) {
                                         playing = false
                                         finishPhotoTiming()
-                                        if (custody.current === document) commit(document.copy(timedCaptions = it))
+                                        if (custody.matches(captionOwner) && custody.current === document) {
+                                            commit(document.copy(timedCaptions = next))
+                                        }
                                     }
                                 },
                                 canInspectKey = { caption, key -> timed?.partForKey(caption, key) != null },

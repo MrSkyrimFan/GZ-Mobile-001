@@ -18,10 +18,12 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProSavedSelections
 import kotlin.math.roundToInt
 
@@ -45,6 +48,10 @@ internal fun ProGroupMaskPanel(
     groupName: String,
     mask: ProGroupMask?,
     savedSelections: ProSavedSelections,
+    photoRanges: List<ProLayer>,
+    copyingPhotoRange: Boolean,
+    onCopyPhotoRange: (ProLayer) -> Unit,
+    onCancelPhotoRangeCopy: () -> Unit,
     enabled: Boolean,
     onCreateRevealed: () -> Unit,
     onApplySelection: (String) -> Unit,
@@ -66,6 +73,10 @@ internal fun ProGroupMaskPanel(
     val current = mask?.takeIf { it.groupId == groupId }
     val available = enabled && (mask == null || current != null)
     var pickingSelection by remember(groupId) { mutableStateOf(false) }
+    var photoRangePicker by remember(groupId) { mutableStateOf<Any?>(null) }
+    val visiblePhotoRangePicker = photoRangePicker
+    val livePhotoRanges by rememberUpdatedState(photoRanges)
+    val canChoosePhotoRange by rememberUpdatedState(available && !painting && !copyingPhotoRange)
     val channels = savedSelections.channels
 
     Column(
@@ -76,6 +87,9 @@ internal fun ProGroupMaskPanel(
             "$groupName · Group mask", color = EditorWhite, fontWeight = FontWeight.SemiBold,
             fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
         )
+        if (current?.pixelBase != null) {
+            Text("Base · Fixed to canvas", color = EditorMuted, fontSize = 12.sp)
+        }
         if (current != null) {
             TextButton(
                 onClick = onTogglePainting,
@@ -154,6 +168,45 @@ internal fun ProGroupMaskPanel(
                         stateDescription = if (pickingSelection) "Expanded" else "Collapsed"
                     }) {
                     Text(if (pickingSelection) "Hide saved selections" else "Use saved selection")
+                }
+            }
+        }
+
+        if (copyingPhotoRange) {
+            Text("Checking the photo and copying its refined range…", color = EditorMuted)
+            TextButton(onClick = onCancelPhotoRangeCopy, modifier = maskAction("photo-copy-cancel")) {
+                Text("Cancel copy")
+            }
+        } else if (photoRanges.isNotEmpty() && !painting) {
+            TextButton(onClick = {
+                if (canChoosePhotoRange && photoRangePicker === visiblePhotoRangePicker) {
+                    photoRangePicker = if (visiblePhotoRangePicker == null) Any() else null
+                }
+            }, enabled = available, modifier = maskAction("photo-ranges").semantics {
+                stateDescription = if (visiblePhotoRangePicker != null) "Expanded" else "Collapsed"
+            }) {
+                Text(if (visiblePhotoRangePicker != null) "Hide photos" else "Copy refined photo range…")
+            }
+            if (visiblePhotoRangePicker != null) {
+                DisposableEffect(visiblePhotoRangePicker) {
+                    onDispose {
+                        if (photoRangePicker === visiblePhotoRangePicker) photoRangePicker = null
+                    }
+                }
+                for (photo in photoRanges) key(photo.layerId) {
+                    TextButton(
+                        onClick = {
+                            if (canChoosePhotoRange && photoRangePicker === visiblePhotoRangePicker &&
+                                photo in livePhotoRanges) {
+                                photoRangePicker = null
+                                onCopyPhotoRange(photo)
+                            }
+                        },
+                        enabled = available,
+                        modifier = Modifier.fillMaxWidth().then(maskAction("photo-range-${photo.layerId}"))
+                    ) {
+                        Text(photo.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

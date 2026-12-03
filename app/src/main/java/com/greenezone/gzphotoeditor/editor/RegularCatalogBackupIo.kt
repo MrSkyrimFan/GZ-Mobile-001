@@ -26,26 +26,33 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
 
     class MissingSource(val sourceId: UUID) : IOException("A backup photo is missing or has different bytes.")
     class MissingBookmark(val sourceId: UUID) : IOException("This provider did not grant lasting read access. Choose another copy.")
+    class OriginalAvailable(val sourceId: UUID) : IOException("The original is available again. Its existing link was kept.")
 
     suspend fun inspect(uri: Uri): Restore = io { check ->
         require(uri.scheme == "content")
         val archive = (resolver.openInputStream(uri) ?: throw IOException("The backup document is unavailable."))
             .use { RegularCatalogCodec.read(it, checkActive = check) }
-        val snapshot = archive.catalog.dehydrate()
+        Restore(archive, inspectLinks(archive.catalog, check))
+    }
+
+    suspend fun inspectMissingLinks(catalog: RegularCatalog): List<Link> = io { check ->
+        inspectLinks(catalog, check).filter { it.uri == null }
+    }
+
+    private fun inspectLinks(catalog: RegularCatalog, checkActive: () -> Unit): List<Link> {
+        val snapshot = catalog.dehydrate()
         val names = snapshot.items.groupBy { it.sourceAssetId }.mapValues { (_, items) ->
             items.first().metadata.name
         }
         val buffer = ByteArray(BUFFER_BYTES)
         val bookmarks = persistedReadBookmarks()
-        val links = snapshot.sources.map { source ->
-            val archived = Uri.parse(source.uri)
-            val linked = archived.takeIf { uri ->
-                (!DocumentsContract.isDocumentUri(context, uri) || uri in bookmarks) &&
-                    matches(source, uri, buffer, check)
+        return snapshot.sources.map { source ->
+            val uri = Uri.parse(source.uri)
+            val linked = uri.takeIf {
+                hasDurableAccess(it, bookmarks) && matches(source, it, buffer, checkActive)
             }
             Link(source, names.getValue(source.id), linked)
         }
-        Restore(archive, links)
     }
 
     suspend fun relink(link: Link, uri: Uri): Link = io { check ->
@@ -55,22 +62,63 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     }
 
     suspend fun prepareRestore(current: RegularCatalog, restore: Restore): RegularCatalog = io { check ->
-        val resolved = restore.links.map { link -> link to (link.uri ?: throw MissingSource(link.source.id)) }
+        val archive = restore.archive.catalog
+        val sourceIds = restore.links.mapTo(HashSet()) { it.source.id }
+        if (sourceIds.size != archive.sourceCount || sourceIds.size != restore.links.size) {
+            throw RegularCatalogBackup.Conflict()
+        }
+        val resolved = restore.links.map { link ->
+            if (archive.sourceAsset(link.source.id) != link.source) throw RegularCatalogBackup.Conflict()
+            link to (link.uri ?: throw MissingSource(link.source.id))
+        }
         val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
             .associate { (link, uri) -> link.source.id to uri.toString() }
-        val merged = RegularCatalogBackup.merge(current, restore.archive.catalog, relinks, check)
+        val merged = RegularCatalogBackup.merge(current, archive, relinks, check)
+        verifyResolvedLinks(resolved, check)
+        merged
+    }
+
+    suspend fun prepareLiveRepair(current: RegularCatalog, links: List<Link>): RegularCatalog = io { check ->
+        val sourceIds = links.mapTo(HashSet()) { it.source.id }
+        if (links.isEmpty() || sourceIds.size != links.size) throw RegularCatalogBackup.Conflict()
+        val resolved = links.map { link ->
+            check()
+            if (!link.picked || current.sourceAsset(link.source.id) != link.source) {
+                throw RegularCatalogBackup.Conflict()
+            }
+            link to (link.uri ?: throw MissingSource(link.source.id))
+        }
+        val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
+            .associate { (link, uri) -> link.source.id to uri.toString() }
+        val repaired = RegularCatalogBackup.merge(current, current, relinks, check)
+
+        val buffer = ByteArray(BUFFER_BYTES)
+        val bookmarks = persistedReadBookmarks()
+        for ((link, replacement) in resolved) {
+            val original = Uri.parse(link.source.uri)
+            if (replacement != original && hasDurableAccess(original, bookmarks) &&
+                matches(link.source, original, buffer, check)) {
+                throw OriginalAvailable(link.source.id)
+            }
+        }
+        verifyResolvedLinks(resolved, check)
+        repaired
+    }
+
+    private fun verifyResolvedLinks(resolved: List<Pair<Link, Uri>>, checkActive: () -> Unit) {
         val buffer = ByteArray(BUFFER_BYTES)
         val distinctSources = resolved.distinctBy { (link, uri) ->
             val source = link.source
-            Triple(uri, source.sha256 to source.byteLength, source.bayerDng to source.png16DisplayP3)
+            Triple(uri, source.sha256 to source.byteLength,
+                Triple(source.bayerDng, source.png16Srgb, source.png16DisplayP3))
         }
         for ((link, uri) in distinctSources) {
-            if (!matches(link.source, uri, buffer, check)) throw MissingSource(link.source.id)
+            if (!matches(link.source, uri, buffer, checkActive)) throw MissingSource(link.source.id)
         }
         var bookmarks = persistedReadBookmarks()
         for ((uri, links) in resolved.groupBy { (_, uri) -> uri }) {
-            check()
-            if (!DocumentsContract.isDocumentUri(context, uri) || uri in bookmarks) continue
+            checkActive()
+            if (hasDurableAccess(uri, bookmarks)) continue
             if (links.any { (link, _) -> link.picked }) {
                 try {
                     resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -79,7 +127,6 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
             }
             if (uri !in bookmarks) throw MissingBookmark(links.first().first.source.id)
         }
-        merged
     }
 
     suspend fun publish(catalog: RegularCatalog, uri: Uri, editorSource: Uri?): RegularCatalogCodec.Identity = io { check ->
@@ -105,6 +152,9 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     private fun persistedReadBookmarks(): Set<Uri> =
         resolver.persistedUriPermissions.filter { it.isReadPermission }.mapTo(HashSet()) { it.uri }
 
+    private fun hasDurableAccess(uri: Uri, bookmarks: Set<Uri>): Boolean =
+        !DocumentsContract.isDocumentUri(context, uri) || uri in bookmarks
+
     private fun matches(
         source: RegularCatalog.SourceAsset, uri: Uri, buffer: ByteArray, checkActive: () -> Unit
     ): Boolean {
@@ -117,11 +167,11 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
                         val decoded = RegularDngSource.open(input, requireNotNull(source.precisionIdentity()), checkActive)
                         decoded.metadata.bayer != null
                     }
-                    source.png16DisplayP3 != null -> {
+                    source.png16Profile != null -> {
                         val decoded = RegularPrecisionSource.openCatalog(
                             input, requireNotNull(source.precisionIdentity()), checkActive
                         )
-                        decoded.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+                        decoded.colorSpace == source.png16Profile
                     }
                     else -> RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
                 }

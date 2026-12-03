@@ -30,7 +30,7 @@ import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProAdvancedTransformValueDialog(
-    base: ProPrecisionTransform, vectorPerspective: Boolean, enabled: Boolean,
+    base: ProPrecisionTransform, allowPerspective: Boolean, enabled: Boolean,
     onSet: (ProPrecisionTransform) -> Boolean, onDismiss: () -> Unit
 ) {
     var field by remember(base) { mutableStateOf(ProAdvancedTransformValue.SCALE_X) }
@@ -45,7 +45,7 @@ internal fun ProAdvancedTransformValueDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (choice in ProAdvancedTransformValue.entries.filter { vectorPerspective || !it.isPerspective }) {
+                    for (choice in ProAdvancedTransformValue.entries.filter { allowPerspective || !it.isPerspective }) {
                         FilterChip(selected = field == choice, onClick = {
                             if (field != choice) {
                                 field = choice

@@ -1,0 +1,65 @@
+package com.greenezone.gzphotoeditor.editor
+
+/** Downsample the whole editable photo composition on its existing normalized poses. */
+internal object ProImageSize {
+    fun canDownsample(document: ProDocument, exportPixelBudget: Long): Boolean {
+        val size = document.canvasSize ?: return false
+        var divisor = size.width
+        var remainder = size.height
+        while (remainder != 0) {
+            val nextRemainder = divisor % remainder
+            divisor = remainder
+            remainder = nextRemainder
+        }
+
+        // The reduced ratio gives the smallest exact pixel dimensions.
+        val minimum = ProPixelSize(size.width / divisor, size.height / divisor)
+        return downsample(document, minimum, exportPixelBudget) is ProCanvasExtentChange.Changed
+    }
+
+    private fun supportsNativePhotos(document: ProDocument): Boolean {
+        val neutral = EditDocument()
+        return ProCanvasExtent.supportsPhotos(document) && document.savedColorRanges.ranges.isEmpty() &&
+            document.layers.all { layer ->
+                layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
+                    layer.paintedMask == null && layer.effectStack == null && layer.retouches.isEmpty() &&
+                    layer.authoredClone == null && layer.authoredHeal == null &&
+                    layer.liquify == null && layer.localTone == null
+            }
+    }
+
+    fun downsample(
+        document: ProDocument, next: ProPixelSize, exportPixelBudget: Long
+    ): ProCanvasExtentChange {
+        val before = document.canvasSize
+        if (before == null || !supportsNativePhotos(document) || !ProMath.valid(document)) {
+            return ProCanvasExtentChange.Declined("Image size needs a flat composition of unmasked native photos.")
+        }
+        if (before == next) return ProCanvasExtentChange.Unchanged
+        if (next.width.toLong() * before.height != before.width.toLong() * next.height) {
+            return ProCanvasExtentChange.Declined("Keep the current width-to-height ratio.")
+        }
+        val maxEdge = ProMath.MAX_EXPORT_EDGE
+        if (exportPixelBudget <= 0 || next.within(maxEdge, exportPixelBudget) != next) {
+            return ProCanvasExtentChange.Declined("These dimensions exceed the full-size export limit on this device.")
+        }
+        val previousOutput = before.within(maxEdge, exportPixelBudget)
+        if (next.width >= previousOutput.width || next.height >= previousOutput.height) {
+            return ProCanvasExtentChange.Declined("Enter dimensions smaller than the current full-image export.")
+        }
+        if (document.layers.none { layer ->
+                layer.visible && layer.opacity > 0f &&
+                    exportSamplePixels(layer, next) < exportSamplePixels(layer, previousOutput)
+            }) {
+            return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
+        }
+        return ProCanvasExtentChange.Changed(document.copy(canvasSize = next))
+    }
+
+    private fun exportSamplePixels(layer: ProLayer, canvas: ProPixelSize): Long {
+        val source = requireNotNull(layer.sourceSize)
+        val (edge, pixels) = ProRaster.imageDecodeBudget(layer, canvas.width, canvas.height, preview = false)
+        val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
+        return width.toLong() * height
+    }
+}

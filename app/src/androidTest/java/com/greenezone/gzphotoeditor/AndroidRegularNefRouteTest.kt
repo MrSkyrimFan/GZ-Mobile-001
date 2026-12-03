@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -7,10 +9,13 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -32,6 +37,7 @@ import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.CRC32
 import java.util.zip.InflaterInputStream
 import org.json.JSONObject
@@ -183,8 +189,11 @@ class AndroidRegularNefRouteTest {
         val wrongGrid = d1hCalibration(2012, 1324)
         val sentinel = byteArrayOf(15, 35, 55, 75)
         val project = "Nikon D1H optical grid"
+        val preparedAt = AtomicLong()
 
-        RegularDngWorkspace(instrumentation.targetContext).use { fixture ->
+        RegularDngWorkspace(instrumentation.targetContext,
+            beforeNativeOpenPublication = { preparedAt.set(SystemClock.elapsedRealtime()) }
+        ).use { fixture ->
             val source = fixture.nef("optical-source-d1h", original)
             val calibration = fixture.lensCalibration("d1h-calibration", profileBytes)
             val wrongCalibration = fixture.lensCalibration("d1h-uncropped-sensor-calibration", wrongGrid)
@@ -238,9 +247,40 @@ class AndroidRegularNefRouteTest {
             }
             fixture.withEditor(compose) { editor ->
                 editor.awaitRecreatedPrecisionPhoto()
-                editor.openProject(project, restoredPhoto = true)
-                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef &&
                     it.document == saved.document && it.uri == source }
+                editor.openMountedPhotoOption("Open project…")
+                editor.waitText(project)
+                compose.onNodeWithText(project, substring = false).performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Open project")
+                preparedAt.set(0L)
+                val openStarted = SystemClock.elapsedRealtime()
+                compose.onNodeWithText("Open project", substring = false)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                var observed: NativeRegularState? = null
+                val reopened = try {
+                    editor.awaitRegular {
+                        observed = it
+                        it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                            it.document == saved.document && it.uri == source
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val prepared = preparedAt.get().takeIf { it >= openStarted }?.minus(openStarted)
+                    val openStatus = hasAnyAncestor(isDialog()) or
+                        hasText("Could not open that project.", substring = true)
+                    val mounted = runCatching {
+                        compose.onAllNodes(openStatus).fetchSemanticsNodes()
+                            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                            .map { it.text }.distinct().take(16)
+                    }.getOrElse { listOf("Unavailable (${it.javaClass.simpleName})") }
+                    val detail = "D1H named Open prepublicationMs=$prepared, sameOwner=${observed?.ownerId == saved.ownerId}, " +
+                        "sameSavedRef=${observed?.savedRef == saved.savedRef}, " +
+                        "sameDocument=${observed?.document == saved.document}, mounted=$mounted"
+                    Log.i("GzD1hNamedOpen", detail)
+                    timeout.addSuppressed(AssertionError(detail))
+                    throw timeout
+                }
                 assertEquals(RegularPrecisionFormat.NIKON_D1H_NEF, reopened.precisionFormat)
                 assertEquals(identity, reopened.precision)
                 val journal = PendingExportJournal(fixture.storage.filesDir)

@@ -45,6 +45,7 @@ import com.greenezone.gzphotoeditor.ui.ProGuideMatchSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
+import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
 import java.io.OutputStream
@@ -59,14 +60,29 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.text.AnnotatedString
 import com.greenezone.gzphotoeditor.editor.BrushPoint
+import com.greenezone.gzphotoeditor.editor.CreativeDocument
+import com.greenezone.gzphotoeditor.editor.CropFrame
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.EmbeddedProProjectFile
+import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerPrecision
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ShapeOverlay
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
+import com.greenezone.gzphotoeditor.editor.ProImageSize
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProLayerKind
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMath
+import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProPaintedMaskProjection
 import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 import com.greenezone.gzphotoeditor.editor.ProSelection
 import com.greenezone.gzphotoeditor.editor.ProSelectionKind
 import com.greenezone.gzphotoeditor.editor.ProToolMath
+import com.greenezone.gzphotoeditor.editor.withLayerTree
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
 
 @RunWith(AndroidJUnit4::class)
@@ -214,7 +230,7 @@ class AndroidProAdvancedTransformTest {
         }
 
         enter("scale-x")
-        rule.onNodeWithTag("pro-advanced-exact-axis-perspective-x").assertDoesNotExist()
+        rule.onNodeWithTag("pro-advanced-exact-axis-perspective-x").assertExists()
         type("24.999999999999999999")
         rule.onNodeWithTag("pro-advanced-exact-set").assertIsNotEnabled()
         type("62.")
@@ -286,6 +302,368 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(source, bytes(work.photo))
     }
+
+    @Test fun croppedPhotoPerspectiveUsesTheWarpedHitAndReopensTheNativeOutput() = withWork { work, owned ->
+        fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val largeSource = ProPixelSize(2000, 2000)
+        val affinePhoto = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/perspective-detail", layerId = id(6), x = .85f, y = .85f, scale = .4f),
+            largeSource, placementId = id(7)
+        )
+        val magnifiedPhoto = affinePhoto.copy(advancedPrecision = ProPrecisionTransform(
+            pivotX = 1.0, pivotY = 1.0, perspectiveX = .25, perspectiveY = .25))
+        // The visible corner has divisor .5 and Jacobian [[1200, 400], [400, 1200]].
+        // Its largest stretch is 1600 pixels across the normalized source.
+        for (preview in listOf(true, false)) {
+            assertEquals(520 to 2_000_000L, ProRaster.imageDecodeBudget(affinePhoto, 1000, 1000, preview))
+            val (edge, pixels) = ProRaster.imageDecodeBudget(magnifiedPhoto, 1000, 1000, preview)
+            assertEquals(if (preview) 3_000_000L else 8_000_000L, pixels)
+            val (decodedWidth, decodedHeight) = ImagePipeline.decodeSize(2000, 2000, edge, pixels)
+            assertTrue("Decode must cover the corner stretch on both axes", minOf(decodedWidth, decodedHeight) >= 1600)
+        }
+
+        val sourceBytes = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Cropped perspective photo", layerId = id(1), scale = .5f,
+                edits = EditDocument(cropFrame = CropFrame(.125f, .25f, .625f, .75f))),
+            size, placementId = id(2)
+        )
+        val witness = ProLayer("", name = "Selection witness", kind = ProLayerKind.SHAPE, x = .08f, y = .08f,
+            layerId = id(3), edits = EditDocument(creative = CreativeDocument(shapes =
+                listOf(ShapeOverlay(width = .08f, height = .08f, color = Color.GREEN, filled = true)))))
+        val initial = ProDocument(listOf(witness, photo), background = ProBackground.TRANSPARENT, canvasSize = size)
+        val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+        assertEquals(ProPixelSize(32, 32), ProImageGeometry.editedSize(size, photo.edits))
+        assertTrue(ProLayerPrecision.supportsPerspective(initial, photo))
+        val affine = initial.copy(layers = listOf(witness, photo.copy(advancedPrecision = ProPrecisionTransform(scaleX = .75))))
+        val oldWire = ProStore.encode(affine)
+        val oldRecord = JSONObject(oldWire).getJSONArray("layers").getJSONObject(1).getJSONObject("advancedPrecision")
+        assertEquals(20, JSONObject(oldWire).getInt("version"))
+        assertEquals(1, oldRecord.getInt("version"))
+        assertEquals("3fe8000000000000", oldRecord.getString("scaleX"))
+        assertFalse(oldRecord.has("perspectiveX"))
+        assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+        assertTrue(ProStore.save(work.context, work.name, initial))
+
+        fun openNamed(expected: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+        fun stage() {
+            tag("pro-advanced-transform-open")
+            setField("perspective-x", .25f)
+            tag("pro-advanced-exact-open")
+            waitText("Exact transform value")
+            tag("pro-advanced-exact-axis-perspective-y")
+            rule.onNodeWithTag("pro-advanced-exact-value").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetText) { assertTrue(it(AnnotatedString("-12.5"))) }
+            rule.onNodeWithTag("pro-advanced-exact-set").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) {
+                rule.onAllNodes(hasTestTag("pro-advanced-transform-apply") and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.waitUntil(15_000) { canvasPixel(15.5f / EDGE, 43.5f / EDGE) == RED }
+        }
+
+        openNamed(initial)
+        rule.openProTool("Layers")
+        tag("pro-layer-1")
+        rule.openProTool("Transform")
+        val before = snapshot(work)
+        stage()
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+        tag("pro-advanced-transform-cancel")
+        rule.waitUntil(15_000) { canvasPixel(15.5f / EDGE, 43.5f / EDGE) != RED }
+        assertEquals(before.document, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        stage()
+        tag("pro-advanced-transform-apply")
+        rule.waitUntil(15_000) {
+            work.document.value.layers[1].advancedPrecision == pose &&
+                work.session.value.contentRevision == before.session.contentRevision + 1
+        }
+        val authored = snapshot(work)
+        val layer = photo.copy(advancedPrecision = pose)
+        assertEquals(initial.copy(layers = listOf(witness, layer)), authored.document)
+        assertEquals(before.session.history.undo.size + 1, authored.session.history.undo.size)
+        assertEquals(before.document, authored.session.history.undo.last().document)
+        assertEquals(before.session.sourceRevision, authored.session.sourceRevision)
+
+        // Independent projection of the post-crop half-size frame: both coordinates use this divisor.
+        val corners = requireNotNull(ProLayerPrecision.projection(layer, EDGE, EDGE)).corners
+        for ((index, corner) in listOf(0.0 to 0.0, 1.0 to 0.0, 1.0 to 1.0, 0.0 to 1.0).withIndex()) {
+            val (u, v) = corner
+            val qx = u - .5
+            val qy = v - .5
+            val divisor = 1 + .25 * qx - .125 * qy
+            assertEquals(32 + 32 * qx / divisor, corners[index].x, 1e-8)
+            assertEquals(32 + 32 * qy / divisor, corners[index].y, 1e-8)
+        }
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        fun at(x: Int, y: Int) = pixels[y * EDGE + x]
+        assertEquals(RED, at(14, 45))
+        assertEquals(0, Color.alpha(at(47, 20)))
+        // The x=32 source color boundary lies at .75 in the cropped frame.
+        assertEquals(RED, at(35, 32))
+        assertEquals(BLUE, at(43, 32))
+
+        val layerMask = ProSelection(kind = ProSelectionKind.RECTANGLE, centerX = .5f, centerY = .5f,
+            width = .5f, height = .5f)
+        assertFalse(ProMath.valid(authored.document.copy(layers = listOf(witness, layer.copy(mask = layerMask)))))
+        val maskedGroup = ProLayerNode.Group(id(4), "Masked group", listOf(ProLayerNode.Layer(id(1))),
+            mask = ProGroupMask(id(5), id(4), size))
+        assertFalse(ProMath.valid(authored.document.withLayerTree(
+            ProLayerTree(listOf(ProLayerNode.Layer(id(3)), maskedGroup)))))
+        val clipped = ProLayerTree(listOf(ProLayerNode.Layer(id(3)), ProLayerNode.Layer(id(1), clippingBase = id(3))))
+        assertFalse(ProMath.valid(authored.document.withLayerTree(clipped)))
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == authored.document }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(authored.document, saved.content.document)
+        val wire = ProStore.encode(saved.content.document)
+        assertEquals(93, JSONObject(wire).getInt("version"))
+        val record = JSONObject(wire).getJSONArray("layers").getJSONObject(1).getJSONObject("advancedPrecision")
+        assertEquals(2, record.getInt("version"))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 92).toString()))
+        assertNull(ProStore.decode(JSONObject(oldWire).put("version", 93).toString()))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(authored.document)
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(sourceBytes, bytes(work.photo))
+
+        rule.openProTool("Layers")
+        tag("pro-layer-0")
+        fun viewport() = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        canvas.performTouchInput {
+            val span = minOf(width, height) * .12f
+            val delta = Offset(span, 0f)
+            down(0, center - delta)
+            down(1, center + delta)
+            updatePointerTo(0, center - delta * 1.5f)
+            updatePointerTo(1, center + delta * 1.5f)
+            move()
+            up(0)
+            up(1)
+        }
+        rule.waitUntil(15_000) { viewport().zoom in 1.4f..1.6f }
+        fun hold(x: Float, y: Float) {
+            val view = viewport()
+            canvas.performTouchInput {
+                val side = minOf(width, height) * view.zoom
+                val point = center + Offset((x / EDGE - view.x) * side, (y / EDGE - view.y) * side)
+                down(point)
+                advanceEventTime(650L)
+                up()
+            }
+        }
+        // A point inside the former flat bounds misses, and the expanded edge picks the photo after zoom.
+        hold(47.5f, 20.5f)
+        assertEquals(0, snapshot(work).session.selectedLayer)
+        hold(14.5f, 45.5f)
+        rule.waitUntil(15_000) { work.session.value.selectedLayer == 1 }
+        assertEquals(authored.document, snapshot(work).document)
+    }
+
+    @Test fun croppedPhotoPerspectiveKeepsItsOwnedHardRectangleAcrossNativeAndPortableReopen() =
+        withWork { work, owned ->
+            val original = bytes(work.photo)
+            val sourceSize = ProPixelSize(EDGE, EDGE)
+            val artboard = ProPixelSize(128, 128)
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Masked perspective photo", scale = .5f,
+                    layerId = "53b89200-0000-4000-8000-000000000081",
+                    edits = EditDocument(cropFrame = CropFrame(.125f, .25f, .625f, .75f))),
+                sourceSize, placementId = "53b89200-0000-4000-8000-000000000082"
+            )
+            val rectangle = ProToolMath.applySelection(
+                ProSelection(ProSelectionKind.RECTANGLE, width = .375f, height = .375f), photo, 1f)
+            val maskedPhoto = photo.copy(mask = rectangle)
+            val initial = ProDocument(listOf(maskedPhoto), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+            val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+            val warped = maskedPhoto.copy(advancedPrecision = pose)
+            val expected = initial.copy(layers = listOf(warped))
+            val oldWire = ProStore.encode(initial)
+            assertEquals(8, JSONObject(oldWire).getInt("version"))
+            assertEquals(oldWire, ProStore.encode(requireNotNull(ProStore.decode(oldWire))))
+            val unmaskedWire = ProStore.encode(expected.copy(layers = listOf(warped.copy(mask = null))))
+            assertEquals(93, JSONObject(unmaskedWire).getInt("version"))
+            assertEquals(unmaskedWire, ProStore.encode(requireNotNull(ProStore.decode(unmaskedWire))))
+            for (unsupported in listOf(rectangle.copy(anchor = null), rectangle.copy(centerX = .25f),
+                rectangle.copy(feather = .05f), rectangle.copy(kind = ProSelectionKind.ELLIPSE))) {
+                val layer = maskedPhoto.copy(mask = unsupported)
+                val document = initial.copy(layers = listOf(layer))
+                assertFalse(ProLayerPrecision.supportsPerspective(document, layer))
+                assertFalse(ProMath.valid(document.copy(layers = listOf(layer.copy(advancedPrecision = pose)))))
+            }
+            // Coincident edges remain inside despite the Float storage of both authored values.
+            val edgePhoto = photo.copy(scale = .2f)
+            val edgeMask = ProToolMath.applySelection(
+                ProSelection(ProSelectionKind.RECTANGLE, width = .2f, height = .2f), edgePhoto, 1f)
+            val edgeMasked = edgePhoto.copy(mask = edgeMask)
+            assertTrue(ProLayerPrecision.supportsPerspective(initial.copy(layers = listOf(edgeMasked)), edgeMasked))
+            assertTrue(ProMath.valid(initial.copy(layers = listOf(edgeMasked.copy(advancedPrecision = pose)))))
+            val thinSize = ProPixelSize(6, 12_000)
+            val thinPhoto = ProImageGeometry.recordImport(photo.copy(edits = EditDocument()), thinSize,
+                placementId = requireNotNull(photo.nativePlacementId))
+            val thinMask = ProToolMath.applySelection(rectangle, thinPhoto, thinSize.aspect)
+            val thinMasked = thinPhoto.copy(mask = thinMask)
+            val thin = initial.copy(layers = listOf(thinMasked), canvasSize = thinSize)
+            assertTrue(ProLayerPrecision.supportsPerspective(thin, thinMasked))
+            assertTrue(ProMath.valid(thin.copy(layers = listOf(thinMasked.copy(advancedPrecision = pose)))))
+
+            // These old authoring corners would cross the projection horizon on a small photo.
+            val smallPhoto = photo.copy(scale = .1f)
+            val fullArtboard = ProToolMath.applySelection(
+                ProSelection(ProSelectionKind.RECTANGLE, width = 1f, height = 1f), smallPhoto, 1f)
+            val smallMasked = smallPhoto.copy(mask = fullArtboard)
+            assertFalse(ProLayerPrecision.supportsPerspective(initial.copy(layers = listOf(smallMasked)), smallMasked))
+            val horizonPose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = .25)
+            assertFalse(ProMath.valid(initial.copy(layers = listOf(smallMasked.copy(advancedPrecision = horizonPose)))))
+            assertTrue(ProStore.save(work.context, work.name, initial))
+
+            fun openNamed(document: ProDocument) {
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == document && work.session.value.saveTarget.savedRef?.name == work.name
+                }
+                waitForEditableCanvas()
+            }
+
+            openNamed(initial)
+            val flat = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+            fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * artboard.width + x]
+            assertEquals(0, Color.alpha(at(flat, 38, 83)))
+            assertEquals(BLUE, at(flat, 86, 51))
+            rule.openProTool("Transform")
+            val before = snapshot(work)
+            tag("pro-advanced-transform-open")
+            setField("perspective-x", .25f)
+            val applyTag = "pro-advanced-transform-apply"
+            fun awaitApply() {
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag(applyTag) and isEnabled()).fetchSemanticsNodes().size == 1
+                }
+            }
+            awaitApply()
+            val previousApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val retainedPerspectiveX = requireNotNull(rule.onNodeWithTag("pro-advanced-perspective-x").performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            val nextPerspectiveY = requireNotNull(rule.onNodeWithTag("pro-advanced-perspective-y").performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.SetProgress].action)
+            rule.runOnIdle {
+                assertTrue(nextPerspectiveY(-.125f))
+                assertTrue(retainedPerspectiveX(.125f))
+                previousApply()
+                assertEquals(before.document, work.document.value)
+            }
+            assertEquals(before.session.history, snapshot(work).session.history)
+            val retainedY = rule.onNodeWithTag("pro-advanced-perspective-y").fetchSemanticsNode()
+                .config[SemanticsProperties.ProgressBarRangeInfo].current
+            assertEquals(-.125f, retainedY, 0f)
+            setField("perspective-x", .25f)
+            awaitApply()
+            rule.waitUntil(15_000) { canvasPixel(38.5f / 128f, 83.5f / 128f) == RED }
+            val exposedApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            tapText("Options")
+            waitText("Open project…")
+            rule.runOnIdle {
+                exposedApply()
+                assertEquals(before.document, work.document.value)
+            }
+            rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Open project…", substring = false).fetchSemanticsNodes().isEmpty()
+            }
+            tag(applyTag)
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val authored = snapshot(work)
+            assertEquals(before.session.history.undo.size + 1, authored.session.history.undo.size)
+            assertEquals(before.document, authored.session.history.undo.last().document)
+            assertEquals(before.session.sourceRevision, authored.session.sourceRevision)
+            rule.openProTool("Mask")
+            waitText("Reset photo perspective to replace this mask or change its feather.")
+            rule.onNodeWithText("New selection", substring = false).assertIsNotEnabled()
+
+            // The mask occupied local [.125,.875]² before the homogeneous divide.
+            // Original columns 8..39 were cropped in, with the red/blue boundary at local .75.
+            val projected = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+            assertEquals(RED, at(projected, 38, 83))
+            assertEquals(0, Color.alpha(at(projected, 86, 51)))
+            assertEquals(RED, at(projected, 62, 64))
+            assertEquals(BLUE, at(projected, 85, 76))
+            assertEquals(0, Color.alpha(at(projected, 95, 66)))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == expected }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(expected, named.content.document)
+            val nativeWire = ProStore.encode(named.content.document)
+            assertEquals(94, JSONObject(nativeWire).getInt("version"))
+            assertEquals(nativeWire, ProStore.encode(requireNotNull(ProStore.decode(nativeWire))))
+            assertNull(ProStore.decode(JSONObject(nativeWire).put("version", 93).toString()))
+            assertNull(ProStore.decode(JSONObject(unmaskedWire).put("version", 94).toString()))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(expected)
+            assertArrayEquals(projected, exportPng(work, owned, chooseFormat = true, expectedSize = artboard))
+
+            val portableBytes = ByteArrayOutputStream().also {
+                EmbeddedProProjectFile.write(rule.activity, named.content, photo.layerId, it) {}
+            }.toByteArray()
+            portableBytes.inputStream().use { stream ->
+                EmbeddedProProjectFile.open(rule.activity, stream) {}.use { staged ->
+                    val reopened = staged.publish {}
+                    try {
+                        reopened.prepareAdoption()
+                        assertEquals(photo.layerId, reopened.selectedLayerId)
+                        val portablePhoto = reopened.project.document.layers.single()
+                        val portableUri = Uri.parse(portablePhoto.uri)
+                        assertNotEquals(work.photo, portableUri)
+                        assertArrayEquals(original, bytes(portableUri))
+                        fun restoreUri(document: ProDocument) = document.copy(layers = document.layers.map { layer ->
+                            if (layer.uri == portablePhoto.uri) layer.copy(uri = photo.uri) else layer
+                        })
+                        assertEquals(expected, restoreUri(reopened.project.document))
+                        assertEquals(named.content.resetDocument, restoreUri(reopened.project.resetDocument))
+                        val image = ProRaster.renderBoundSources(rule.activity, reopened.project.document,
+                            artboard.width, artboard.height, preview = false)
+                        try {
+                            val pixels = IntArray(projected.size)
+                            image.getPixels(pixels, 0, artboard.width, 0, 0, artboard.width, artboard.height)
+                            assertArrayEquals(projected, pixels)
+                        } finally { image.recycle() }
+                    } finally { reopened.discardUnadopted() }
+                }
+            }
+            assertArrayEquals(original, bytes(work.photo))
+        }
 
     @Test fun actualBodyDragSnapsToAVisibleGuideAndReopensTheSameNativePosition() =
         withOwnedTransformPhotos(::verifyCenterGuideSnap)
@@ -974,6 +1352,132 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(mainSource, bytes(work.photo))
         assertArrayEquals(smallBytes, bytes(smallSource))
     }
+
+    @Test fun imageSizeDownsamplesThePhotoCompositionWithOriginalsAndHistoryIntact() =
+        withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
+            val mainBytes = bytes(work.photo)
+            val sourceSize = ProPixelSize(256, 256)
+            val targetSize = ProPixelSize(128, 128)
+            val neighborSize = ProPixelSize(16, 16)
+            val neighborUri = media("image-size-neighbor") { output ->
+                val image = Bitmap.createBitmap(neighborSize.width, neighborSize.height, Bitmap.Config.ARGB_8888)
+                try {
+                    val pixels = IntArray(neighborSize.pixelCount.toInt()) { index ->
+                        if (index % neighborSize.width < neighborSize.width / 2) Color.GREEN else Color.YELLOW
+                    }
+                    image.setPixels(pixels, 0, neighborSize.width, 0, 0, neighborSize.width, neighborSize.height)
+                    check(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+                } finally { image.recycle() }
+            }.also { owned += it }
+            val neighborBytes = bytes(neighborUri)
+            val original = ProMaskSource.open(work.context, work.photo, sourceSize.edge, sourceSize.pixelCount)
+            original.bitmap.recycle()
+            val main = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f,
+                    originalIdentity = original.source).withNewLayerId(), sourceSize
+            )
+            val neighbor = ProImageGeometry.recordImport(
+                ProLayer(neighborUri.toString(), name = "Neighbor", x = .8125f, y = .75f,
+                    scale = .125f).withNewLayerId(), neighborSize
+            )
+            val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = sourceSize)
+            val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base))
+            fun nativePhotoAt(size: ProPixelSize): ProDocument {
+                val photo = ProImageGeometry.recordImport(
+                    ProLayer("content://fixture/image-size").withNewLayerId(), size
+                )
+                val canvas = ProDocument(layers = listOf(photo), canvasSize = size)
+                return canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            }
+            val testExportBudget = 1_000_000L
+            assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(64, 64)), testExportBudget))
+            assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(257, 256)), testExportBudget))
+
+            val neutral = requireNotNull(ProImageGeometry.reset(initial))
+            val seedName = "${work.name} source"
+            assertTrue(ProStore.save(work.context, seedName, initial, neutral))
+            option("Open project…")
+            tapText(seedName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
+            waitForEditableCanvas()
+
+            fun sourceSamples(document: ProDocument): Map<String, ProPixelSize> {
+                val size = requireNotNull(document.canvasSize)
+                val samples = mutableMapOf<String, ProPixelSize>()
+                ProRaster.renderWithLoader(document, size.width, size.height, preview = false) { layer, edge, pixels ->
+                    ProMaskSource.open(work.context, Uri.parse(layer.uri), edge, pixels, layer.originalIdentity).bitmap.also {
+                        samples[layer.uri] = ProPixelSize(it.width, it.height)
+                    }
+                }.recycle()
+                return samples
+            }
+
+            rule.openProTool("Canvas")
+            val before = snapshot(work)
+            tag("pro-image-size")
+            val width = rule.onNodeWithTag("pro-image-size-width")
+            val height = rule.onNodeWithTag("pro-image-size-height")
+            width.performTextReplacement("128")
+            height.performTextReplacement("96")
+            tapText("Apply image size")
+            waitText("Keep the current width-to-height ratio.")
+            tapText("Cancel")
+            assertEquals(before.document, snapshot(work).document)
+            assertEquals(before.session.history, snapshot(work).session.history)
+
+            tag("pro-image-size")
+            width.performTextReplacement("128")
+            height.performTextReplacement("128")
+            tapText("Apply image size")
+            val expected = initial.copy(canvasSize = targetSize)
+            rule.waitUntil(15_000) { work.document.value == expected }
+            val resized = snapshot(work)
+            assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
+            assertEquals(initial, resized.session.history.undo.last().document)
+            assertEquals(before.session.saveTarget, resized.session.saveTarget)
+            assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+            assertEquals(mapOf(main.uri to ProPixelSize(250, 250), neighbor.uri to neighborSize), sourceSamples(initial))
+            assertEquals(mapOf(main.uri to ProPixelSize(125, 125), neighbor.uri to neighborSize), sourceSamples(expected))
+
+            val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = targetSize)
+            assertEquals(RED, pixels[64 * 128 + 12])
+            assertEquals(BLUE, pixels[64 * 128 + 80])
+            assertEquals(Color.GREEN, pixels[96 * 128 + 99])
+            assertEquals(Color.YELLOW, pixels[96 * 128 + 108])
+            assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 100])
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == expected }
+
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(expected, saved.content.document)
+            assertEquals(neutral, saved.content.resetDocument)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project }
+            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = targetSize))
+
+            rule.openProTool("Layers")
+            tapText("+ Add layer", scroll = true)
+            tapText("Shape layer", scroll = true)
+            rule.waitUntil(15_000) { work.document.value.layers.any { it.kind == ProLayerKind.SHAPE } }
+            rule.openProTool("Canvas")
+            rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
+            assertEquals(targetSize, snapshot(work).document.canvasSize)
+            assertArrayEquals(mainBytes, bytes(work.photo))
+            assertArrayEquals(neighborBytes, bytes(neighborUri))
+        }
 
     @Test fun paintedAndAnalyticMaskBindingsUseTheSameAffineAsPhotoHitTesting() {
         val size = ProPixelSize(EDGE, EDGE)

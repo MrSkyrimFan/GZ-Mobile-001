@@ -63,9 +63,8 @@ data class RegularLensProfile internal constructor(
 
 internal fun RegularPrecisionFormat.supportsLensCalibration(): Boolean = when (this) {
     RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16, RegularPrecisionFormat.DNG,
-    RegularPrecisionFormat.NIKON_D1H_NEF -> true
+    RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF -> true
     RegularPrecisionFormat.HDR_FLOAT, RegularPrecisionFormat.FOCUS_FLOAT, RegularPrecisionFormat.PANORAMA_FLOAT,
-    RegularPrecisionFormat.NIKON_D2H_NEF,
     RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
     RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
     RegularPrecisionFormat.REC2020_PQ_PNG16, RegularPrecisionFormat.CANON_30D_CR2,

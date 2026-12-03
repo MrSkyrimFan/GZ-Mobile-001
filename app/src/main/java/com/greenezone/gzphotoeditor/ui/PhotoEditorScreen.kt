@@ -127,6 +127,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
@@ -166,6 +167,7 @@ import com.greenezone.gzphotoeditor.editor.PrivacyRaster
 import com.greenezone.gzphotoeditor.editor.SavedLooks
 import com.greenezone.gzphotoeditor.editor.SavedPhotoProjectMetadata
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -173,6 +175,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -185,6 +188,10 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
 
+private class ProWorkingSaveReceipt(val expected: NativeWorkState) {
+    val result = CompletableDeferred<NativeWorkFailure?>()
+}
+
 private data class PhotoReplacement(
     val uri: Uri,
     val edits: EditDocument? = null,
@@ -196,8 +203,16 @@ private data class PhotoReplacement(
     val focusStack: PreparedFocusStack? = null,
     val panorama: PreparedPanorama? = null,
     val reblendPrior: NativeWorkState? = null,
-    val packagedPhoto: RegularPortablePhotoFile.Imported? = null
+    val packagedPhoto: RegularPortablePhotoFile.Imported? = null,
+    val assignedPngSource: RegularPrecisionSource.Identity? = null
 )
+
+private data class PngSourceProfileChoice(
+    val token: WorkspaceOperationToken,
+    val uri: Uri,
+    val untagged: RegularPrecisionSource.OpenResult.AssignmentRequired
+)
+
 private data class CatalogPickerRequest(val id: UUID, val bayerDng: Boolean)
 
 internal fun regularDngPickerMimeTypes(): Array<String> =
@@ -458,7 +473,8 @@ fun PhotoEditorScreen(
     recoverStandaloneRegular: Boolean = false,
     beforeNativeOpenPublication: suspend () -> Unit = {},
     restoredCollageChild: CollageChildPhotoState? = null,
-    onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null
+    onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null,
+    registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -484,6 +500,7 @@ fun PhotoEditorScreen(
     var catalogStatus by remember(context) { mutableStateOf<String?>(null) }
     var catalogSelectedItem by remember(context) { mutableStateOf<UUID?>(null) }
     var catalogSelectedCollection by remember(context) { mutableStateOf<UUID?>(null) }
+    var catalogCollectionSelectionToken by remember(context) { mutableStateOf(Any()) }
     var catalogPickerRequest by remember(context) { mutableStateOf<CatalogPickerRequest?>(null) }
     val needsNativeRestore = remember(nativeStore, tileEntryBaseline) {
         tileEntryBaseline == null && nativeStore.hasRecoveryRecord()
@@ -491,6 +508,7 @@ fun PhotoEditorScreen(
     var nativeReady by remember(context, tileEntryBaseline) { mutableStateOf(!needsNativeRestore) }
     var nativeCatalog by remember(context) { mutableStateOf<NativeWorkCatalog?>(null) }
     var nativeActive by remember(context) { mutableStateOf<NativeWorkLoaded?>(null) }
+    var proWorkingSaveReceipt by remember(context) { mutableStateOf<ProWorkingSaveReceipt?>(null) }
     var stagedNamedPro by remember(context) { mutableStateOf<PreparedNamedWorkspace?>(null) }
     var inlineProSaveAcknowledgement by remember(context) { mutableStateOf<ProInlineSaveAcknowledgement?>(null) }
     var nativeOpenError by remember(context) { mutableStateOf<String?>(null) }
@@ -599,6 +617,7 @@ fun PhotoEditorScreen(
     var contentRevision by remember { mutableStateOf(0L) }
     var activePhotoProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var pendingDeparture by remember { mutableStateOf<PhotoDeparture?>(null) }
+    var pngSourceProfileChoice by remember { mutableStateOf<PngSourceProfileChoice?>(null) }
     var photoPackageTransfer by remember { mutableStateOf<RegularPhotoPackageTransfer?>(null) }
     var photoPackageChoice by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     DisposableEffect(context) {
@@ -629,6 +648,8 @@ fun PhotoEditorScreen(
     var photoCollision by remember { mutableStateOf<NamedProjectRef?>(null) }
     var tileWorkspace by remember { mutableStateOf<WorkspaceMode?>(null) }
     var gestureEpoch by remember { mutableStateOf(0L) }
+    var stickerSelectionGeneration by remember { mutableStateOf(0L) }
+    var paragraphToolGeneration by remember { mutableStateOf(0L) }
     var gestureViewStart by remember { mutableStateOf<Pair<Int, CreativeToolState>?>(null) }
     var gestureLookStart by remember { mutableStateOf<String?>(null) }
     lateinit var requestWorkspaceChange: (WorkspaceMode) -> Unit
@@ -643,6 +664,21 @@ fun PhotoEditorScreen(
     var selectedProject by remember { mutableStateOf<NamedProjectRef?>(null) }
     var savedLooks by remember { mutableStateOf(SavedLooks.load(context)) }
     var savedProjects by remember { mutableStateOf(emptyList<SavedPhotoProjectMetadata>()) }
+
+    if (registerCollageChildCloseState != null) {
+        val settledCloseRevision = remember(photoExport) {
+            {
+                if (!busy && !photoExport.inProgress.value && !painting && !liveGesture &&
+                    gestureStart == null && pendingDeparture == null && !showTileExit &&
+                    !showTextDialog && !showSaveProject && !showSaveLook
+                ) CollageChildRevision(photoOwnerId, contentRevision) else null
+            }
+        }
+        DisposableEffect(registerCollageChildCloseState, settledCloseRevision) {
+            registerCollageChildCloseState(settledCloseRevision)
+            onDispose { registerCollageChildCloseState(null) }
+        }
+    }
 
     fun cancelDraft(): Boolean {
         val start = gestureStart ?: return false
@@ -757,6 +793,16 @@ fun PhotoEditorScreen(
     fun verifyPhotoForPackage(): Boolean = recoverStandaloneRegular && onDoneCollagePhoto == null &&
         context.cacheDir.usableSpace >= 128L * 1024 * 1024
 
+    fun departureOwned(pending: PhotoDeparture): Boolean =
+        pending.token.ownerId == photoOwnerId && pending.token.contentRevision == contentRevision
+
+    fun ownsPngSourceProfileChoice(choice: PngSourceProfileChoice): Boolean {
+        val pending = pendingDeparture ?: return false
+        return pngSourceProfileChoice === choice && pending.kind == PhotoDepartureKind.PICK_PRECISION &&
+            pending.token == choice.token && departureOwned(pending) &&
+            workspaceNavigation.current == WorkspaceMode.PHOTO
+    }
+
     fun loadPhoto(
         uri: Uri,
         restored: EditDocument? = null,
@@ -775,6 +821,7 @@ fun PhotoEditorScreen(
         packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
+        onPngProfileRequired: ((RegularPrecisionSource.OpenResult.AssignmentRequired) -> Unit)? = null,
         onLoadFinished: () -> Unit = {},
         publish: suspend (PreparedRegularPhoto, loadIsCurrent: () -> Boolean, install: () -> Unit) -> Unit =
             { _, _, install -> install() }
@@ -792,6 +839,14 @@ fun PhotoEditorScreen(
                     // Some pickers grant access only for this session.
                 }
                 val prepared = when {
+                    onPngProfileRequired != null -> when (val picked = openPrecisionPngForPicker(context, uri)) {
+                        is RegularPrecisionSource.OpenResult.Opened ->
+                            prepareDecodedPrecisionPhoto(context, picked.source, restored)
+                        is RegularPrecisionSource.OpenResult.AssignmentRequired -> {
+                            if (request == loadingToken && beforePublish()) onPngProfileRequired(picked)
+                            return@launch
+                        }
+                    }
                     precisionFormat != null -> {
                         if (expectedCatalog != null) {
                             if ((precisionFormat != RegularPrecisionFormat.PNG16 && precisionFormat != RegularPrecisionFormat.DNG) ||
@@ -861,7 +916,8 @@ fun PhotoEditorScreen(
                 onLoadFinished()
                 if (request == loadingToken) {
                     busy = false
-                    if (pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
+                    if (pngSourceProfileChoice?.let(::ownsPngSourceProfileChoice) != true &&
+                        pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_HDR_PQ,
                             PhotoDepartureKind.PICK_DNG, PhotoDepartureKind.PICK_TIFF,
                             PhotoDepartureKind.PICK_NEF, PhotoDepartureKind.PICK_NIKON_D2H,
@@ -923,6 +979,7 @@ fun PhotoEditorScreen(
         contentRevision += 1
         activePhotoProject = null
         pendingDeparture = null
+        pngSourceProfileChoice = null
         sourceUri = null
         collageSourceIdentity = null
         original = null
@@ -1442,9 +1499,6 @@ fun PhotoEditorScreen(
     }
 
 
-    fun departureOwned(pending: PhotoDeparture): Boolean =
-        pending.token.ownerId == photoOwnerId && pending.token.contentRevision == contentRevision
-
     fun cancelDeparture() {
         pendingDeparture?.replacement?.packagedPhoto?.close()
         photoPackageTransfer = null
@@ -1452,6 +1506,7 @@ fun PhotoEditorScreen(
         photoUiEpoch += 1
         photoRetryIntent = null
         pendingDeparture = null
+        pngSourceProfileChoice = null
         photoPickerToken = null
         stickerPickerToken = null
         hdrMergeToken = null
@@ -1518,6 +1573,23 @@ fun PhotoEditorScreen(
         return true
     }
 
+    suspend fun reconcileRetiredProExport(retiredOwners: Set<String>) {
+        if (retiredOwners.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            try {
+                val owner = startupJournal.read(ExportWorkspace.PRO)
+                    ?.takeIf { it.restoreNativeDraft }?.let { it.nativeOwnerId ?: it.id }
+                if (owner != null && owner in retiredOwners) {
+                    startupJournal.suppressNativeRestores(listOf(ExportWorkspace.PRO to owner))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // The native catalog still forbids restoration; the frozen export remains available.
+            }
+        }
+    }
+
     suspend fun commitStandaloneRoot(
         expectedRootId: String?,
         stillOwned: () -> Boolean,
@@ -1568,16 +1640,17 @@ fun PhotoEditorScreen(
         val catalogOpen = candidate.catalogOpen
         val reblendPrior = candidate.reblendPrior
         val hdrMotionRevision = hdrMerge?.revisedRecipe != null
-        val focusRegionRevision = focusStack?.revisedRecipe != null
-        val compositeRevision = hdrMotionRevision || focusRegionRevision || panorama?.reblendInputs != null
+        val focusRevision = focusStack?.revisedRecipe != null
+        val compositeRevision = hdrMotionRevision || focusRevision || panorama?.reblendInputs != null
         fun finishOpen() {
             pendingDeparture = null
+            pngSourceProfileChoice = null
             showRegularExit = false
             showProjects = false
             if (catalogOpen != null) showCatalog = false
             if (reblendPrior != null) notice = when {
                 hdrMotionRevision -> "Revised HDR copy opened. Previous HDR merge kept in working drafts."
-                focusRegionRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
+                focusRevision -> "Revised focus copy opened. Previous focus stack kept in working drafts."
                 else -> "Revised panorama opened. Previous panorama kept in working drafts."
             }
         }
@@ -1594,7 +1667,7 @@ fun PhotoEditorScreen(
             cancelDeparture()
             reportOpenFailure(when {
                 hdrMotionRevision -> "This HDR merge changed. Open Motion protection again."
-                focusRegionRevision -> "This focus stack changed. Open its source map again."
+                focusRevision -> "This focus stack changed. Open its source map again."
                 else -> "This panorama changed. Reopen placement before reblending."
             })
             return
@@ -1633,14 +1706,16 @@ fun PhotoEditorScreen(
 
         val owner = UUID.randomUUID().toString()
         val initialDocument = candidate.edits ?: EditDocument()
+        val inspectPngProfile = pending.kind == PhotoDepartureKind.PICK_PRECISION &&
+            candidate.precisionFormat == RegularPrecisionFormat.PNG16 && candidate.assignedPngSource == null
         var packageInstallation = false
         var compositePublicationSubmitted = false
         loadPhoto(candidate.uri, candidate.edits, establishBaseline = true,
             projectRef = candidate.projectRef, restoredOwnerId = owner,
             beforePublish = ::ownsDeparture, onLoaded = ::finishOpen,
             precisionFormat = candidate.precisionFormat,
-            expectedPrecision = packaged?.precision ?: hdrMerge?.identity ?: focusStack?.identity ?: panorama?.identity
-                ?: catalogOpen?.source?.precisionIdentity(),
+            expectedPrecision = candidate.assignedPngSource ?: packaged?.precision ?: hdrMerge?.identity
+                ?: focusStack?.identity ?: panorama?.identity ?: catalogOpen?.source?.precisionIdentity(),
             expectedCollageSource = packaged?.takeIf { it.precision == null }?.let {
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
@@ -1652,6 +1727,12 @@ fun PhotoEditorScreen(
                 packageInstallation = packaged?.beginInstallation() == true
                 packaged == null || packageInstallation
             },
+            onPngProfileRequired = if (inspectPngProfile) { untagged ->
+                if (workspaceNavigation.current == WorkspaceMode.PHOTO) {
+                    pngSourceProfileChoice = PngSourceProfileChoice(pending.token, candidate.uri, untagged)
+                    notice = ""
+                }
+            } else null,
             onLoadFinished = {
                 if (packageInstallation) packaged?.finishInstallation()
                 if (!compositePublicationSubmitted) discardUnsubmittedComposite()
@@ -1704,7 +1785,7 @@ fun PhotoEditorScreen(
                         try {
                             when {
                                 hdrMotionRevision -> verifyHdrMotionRevision(context, requireNotNull(hdrMerge))
-                                focusRegionRevision -> verifyFocusRegionRevision(context, requireNotNull(focusStack))
+                                focusRevision -> verifyFocusRegionRevision(context, requireNotNull(focusStack))
                                 else -> verifyPanoramaReblend(context, requireNotNull(panorama))
                             }
                         } catch (canceled: CancellationException) {
@@ -1712,7 +1793,7 @@ fun PhotoEditorScreen(
                         } catch (_: Exception) {
                             if (stillOwned()) reportOpenFailure(when {
                                 hdrMotionRevision -> "A retained HDR bracket changed or became unavailable. Your HDR merge is unchanged."
-                                focusRegionRevision -> "A retained focus photo changed or became unavailable. Your focus stack is unchanged."
+                                focusRevision -> "A retained focus photo changed or became unavailable. Your focus stack is unchanged."
                                 else -> "A retained panorama shot changed or became unavailable. Your panorama is unchanged."
                             })
                             return@publication
@@ -1804,7 +1885,7 @@ fun PhotoEditorScreen(
                         reportOpenFailure(when {
                             reblendExportHeld -> when {
                                 hdrMotionRevision -> "Finish or dismiss the previous export before revising motion protection. Your HDR merge is unchanged."
-                                focusRegionRevision -> "Finish or dismiss the previous export before revising the focus region. Your focus stack is unchanged."
+                                focusRevision -> "Finish or dismiss the previous export before revising this focus stack. Your focus stack is unchanged."
                                 else -> "Finish or dismiss the previous export before reblending. Your panorama is unchanged."
                             }
                             catalogRejected -> "This catalog item changed or could not be verified. Your photo is unchanged."
@@ -1820,8 +1901,16 @@ fun PhotoEditorScreen(
             })
     }
 
+    fun selectRegularCatalogCollection(id: UUID?) {
+        if (catalogSelectedCollection != id) {
+            catalogSelectedCollection = id
+            catalogCollectionSelectionToken = Any()
+        }
+    }
+
     fun refreshRegularCatalog() {
         if (busy || exporting || catalogBusy || pendingDeparture != null || cancelDraft()) return
+        catalogCollectionSelectionToken = Any()
         showCatalog = true
         showRegularCatalogBackup = false
         catalogXmpSelection = null
@@ -1836,7 +1925,7 @@ fun PhotoEditorScreen(
                         catalogSnapshot = result.value
                         if (catalogSelectedItem?.let(result.value.catalog::item) == null) catalogSelectedItem = null
                         if (catalogSelectedCollection?.let(result.value.catalog::collection) == null) {
-                            catalogSelectedCollection = null
+                            selectRegularCatalogCollection(null)
                         }
                     }
                     is RegularCatalogStore.Result.Failed ->
@@ -1906,34 +1995,57 @@ fun PhotoEditorScreen(
         selectAfter: UUID? = null,
         checkOwner: () -> Unit = {},
         selectCollectionAfter: UUID? = null,
+        selectedTarget: RegularCatalogItemTarget? = null,
+        selectedCollectionTarget: RegularCatalogCollectionTarget? = null,
+        collectionSelectionToken: Any? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
+        fun ownsSelection(): Boolean {
+            if (selectedTarget == null && selectedCollectionTarget == null) return true
+            if (!showCatalog || pendingDeparture != null || workspaceNavigation.current != WorkspaceMode.PHOTO) return false
+            val catalog = catalogSnapshot?.catalog
+            if (selectedTarget != null && (catalogSelectedItem != selectedTarget.itemId ||
+                    !selectedTarget.matches(catalog?.item(selectedTarget.itemId)))) return false
+            return selectedCollectionTarget == null || (
+                catalogCollectionSelectionToken === collectionSelectionToken &&
+                    catalogSelectedCollection == selectedCollectionTarget.collectionId &&
+                    selectedCollectionTarget.matchesManual(catalog?.collection(selectedCollectionTarget.collectionId)) &&
+                    !showRegularBatch && !showRegularCatalogBackup && catalogXmpSelection == null &&
+                    catalogPickerRequest == null && catalogDuplicateReport == null
+                )
+        }
+        fun checkMutationOwner() {
+            checkOwner()
+            if (!ownsSelection()) throw CancellationException("The selected Catalog entry changed.")
+        }
         if (!showCatalog || catalogBusy || (catalogDuplicateJob != null && !catalogDuplicateCancelling) ||
-            busy || exporting || pendingDeparture != null) return
+            busy || exporting || pendingDeparture != null || !ownsSelection()) return
         catalogDuplicateReport = null
         catalogBusy = true
         catalogStatus = null
         fun showSnapshot(snapshot: RegularCatalogStore.Snapshot?, adopted: Boolean) {
             catalogSnapshot = snapshot
             if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
-                catalogSelectedCollection = null
-            if (adopted && selectAfter != null) {
+                selectRegularCatalogCollection(null)
+            val maySelect = adopted && ownsSelection()
+            if (maySelect && selectAfter != null) {
                 catalogSelectedItem = selectAfter
-                catalogSelectedCollection = null
+                selectRegularCatalogCollection(null)
             }
-            if (adopted && selectCollectionAfter != null) {
+            if (maySelect && selectCollectionAfter != null) {
                 catalogSelectedItem = null
-                catalogSelectedCollection = selectCollectionAfter
+                selectRegularCatalogCollection(selectCollectionAfter)
             }
         }
         scope.launch {
             try {
-                checkOwner()
+                checkMutationOwner()
                 when (val update = change(expected.catalog)) {
                     is RegularCatalog.Update.Rejected -> catalogStatus = when (update.reason) {
                         RegularCatalog.Rejection.STALE, RegularCatalog.Rejection.MISSING ->
-                            "This catalog item changed. Reopen the catalog and try again."
+                            if (selectedCollectionTarget != null) "This collection changed. Reopen the catalog and try again."
+                            else "This catalog item changed. Reopen the catalog and try again."
                         RegularCatalog.Rejection.INVALID_METADATA -> "Enter a valid catalog name."
                         else -> "The catalog could not apply this change."
                     }
@@ -1948,7 +2060,7 @@ fun PhotoEditorScreen(
                             }
                             return@launch
                         }
-                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, checkOwner)) {
+                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, ::checkMutationOwner)) {
                             is RegularCatalogStore.Result.Ok -> {
                                 showSnapshot(committed.value, adopted = true)
                                 catalogStatus = success
@@ -2173,7 +2285,8 @@ fun PhotoEditorScreen(
         }
         val recipe = try {
             RegularPortablePhotoRecipe(state.document, state.reset, state.history,
-                state.precisionFormat.takeIf { state.precision != null }, size.first, size.second)
+                state.precisionFormat.takeIf { state.precision != null }, size.first, size.second,
+                assignedSourceProfile = state.precision?.assignedSourceProfile)
         } catch (problem: IllegalArgumentException) {
             notice = problem.message ?: "This photo uses edits outside the portable package format."
             return
@@ -2247,6 +2360,17 @@ fun PhotoEditorScreen(
             allowUnverifiedFallback = retained == null)
     }
 
+    fun applyNativeProWork(pro: NativeProState?, initialNotice: String? = null) {
+        proDocument = pro?.document ?: ProDocument()
+        proSession = if (pro == null) ProWorkspaceSession() else ProWorkspaceSession(
+            documentEstablished = pro.documentEstablished, selectedLayer = pro.selectedLayer,
+            history = pro.history, resetDocument = pro.reset, saveTarget = pro.saveTarget,
+            nextWorkId = pro.nextWorkId, entryDocument = pro.entry, baselines = pro.baselines,
+            ownerId = pro.ownerId, contentRevision = pro.contentRevision, sourceRevision = pro.sourceRevision,
+            initialNotice = initialNotice
+        )
+    }
+
     fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
         val regular = state.regular
         if (regular == null) {
@@ -2263,15 +2387,7 @@ fun PhotoEditorScreen(
             photoEntryDocument = regular.entry
             history = regular.history
         }
-        if (preserveIndependentPro) return
-        val pro = state.pro
-        proDocument = pro?.document ?: ProDocument()
-        proSession = if (pro == null) ProWorkspaceSession() else ProWorkspaceSession(
-            documentEstablished = pro.documentEstablished, selectedLayer = pro.selectedLayer,
-            history = pro.history, resetDocument = pro.reset, saveTarget = pro.saveTarget,
-            nextWorkId = pro.nextWorkId, entryDocument = pro.entry, baselines = pro.baselines,
-            ownerId = pro.ownerId, contentRevision = pro.contentRevision, sourceRevision = pro.sourceRevision
-        )
+        if (!preserveIndependentPro) applyNativeProWork(state.pro)
     }
 
     fun markLinkedProClean(expected: NativeProState?) {
@@ -2646,12 +2762,44 @@ fun PhotoEditorScreen(
         }
     }
 
+    suspend fun awaitProWorkingSave(
+        written: NativeWorkState,
+        saved: NamedProjectRef,
+        mounted: ProWorkspaceSession
+    ): NativeWorkFailure? {
+        val previous = nativeActive ?: return NativeWorkFailure.STALE
+        val activePro = previous.state.pro ?: return NativeWorkFailure.STALE
+        val authored = requireNotNull(written.pro)
+        if (workspaceNavigation.current != WorkspaceMode.PRO || proWorkingSaveReceipt != null ||
+            previous.ref.id != written.id || previous.state.mode != NativeWorkMode.PRO ||
+            previous.state.regular != null || previous.state.link != null ||
+            activePro.ownerId != authored.ownerId || activePro.saveTarget.workId != authored.saveTarget.workId ||
+            activePro.nativeOwnerKey() != authored.nativeOwnerKey() ||
+            proDocument != authored.document || proSession != mounted ||
+            mounted.ownerId != authored.ownerId || mounted.saveTarget.workId != authored.saveTarget.workId ||
+            mounted.nativeOwnerKey() != authored.nativeOwnerKey() ||
+            mounted.contentRevision != authored.contentRevision || mounted.sourceRevision != authored.sourceRevision ||
+            mounted.saveTarget.savedRef != saved ||
+            mounted.baselines[mounted.saveTarget.workId]?.savedDocument != authored.document) {
+            return NativeWorkFailure.STALE
+        }
+        val expected = captureNativeWork(NativeWorkMode.PRO)
+        if (previous.state == expected) return null
+        val receipt = ProWorkingSaveReceipt(expected)
+        proWorkingSaveReceipt = receipt
+        return try {
+            receipt.result.await()
+        } finally {
+            if (proWorkingSaveReceipt === receipt) proWorkingSaveReceipt = null
+        }
+    }
+
     suspend fun saveCapturedPro(
         intent: ProjectSaveIntent,
         captured: ProDocument,
         session: ProWorkspaceSession
-    ): ProjectSaveResult {
-        val (managed, linked) = withContext(Dispatchers.Main.immediate) {
+    ): ProNamedSaveOutcome {
+        val (previous, work) = withContext(Dispatchers.Main.immediate) {
             val previous = nativeActive?.state?.takeIf {
                 it.pro?.nativeOwnerKey() == session.nativeOwnerKey()
             }
@@ -2660,23 +2808,28 @@ fun PhotoEditorScreen(
                 it.nativeOwnerKey() == session.nativeOwnerKey() &&
                     it.contentRevision == session.contentRevision && it.document == captured
             }
-            (previous != null) to if (expected == null) null else checkNotNull(state).copy(
+            previous to if (expected == null) null else checkNotNull(state).copy(
                 pro = expected.copy(reset = session.resetDocument, selectedLayer = session.selectedLayer,
                     saveTarget = session.saveTarget, baselines = session.baselines, history = session.history))
         }
-        if (!managed) return withContext(Dispatchers.IO) {
-            ProStore.saveNamed(context, intent, captured, session.resetDocument)
+        if (previous == null) return withContext(Dispatchers.IO) {
+            ProNamedSaveOutcome(ProStore.saveNamed(context, intent, captured, session.resetDocument))
         }
-        if (linked == null) return ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED)
-        val saved = when (val prepared = nativeStore.prepare(linked)) {
+        if (work == null) return ProNamedSaveOutcome(ProjectSaveResult.Rejected(ProjectSaveFailure.TARGET_CHANGED))
+        val saved = when (val prepared = nativeStore.prepare(work)) {
             is NativeWorkResult.Ok -> try { nativeStore.saveNamed(intent, prepared.value) }
                 finally { nativeStore.release(prepared.value) }
             is NativeWorkResult.Failed -> ProjectSaveResult.Rejected(ProjectSaveFailure.STORAGE_FAILURE)
         }
-        if (saved is ProjectSaveResult.Saved) withContext(Dispatchers.Main.immediate) {
-            markLinkedRegularClean(linked.regular)
-        }
-        return saved
+        if (saved !is ProjectSaveResult.Saved) return ProNamedSaveOutcome(saved)
+        withContext(Dispatchers.Main.immediate) { markLinkedRegularClean(work.regular) }
+        val standalone = previous.id == work.id && previous.mode == NativeWorkMode.PRO &&
+            previous.regular == null && previous.link == null && work.regular == null && work.link == null
+        return if (standalone) {
+            ProNamedSaveOutcome(saved) { mounted ->
+                withContext(Dispatchers.Main.immediate) { awaitProWorkingSave(work, saved.project, mounted) }
+            }
+        } else ProNamedSaveOutcome(saved)
     }
 
     fun closeStandaloneRegular(
@@ -2933,13 +3086,14 @@ fun PhotoEditorScreen(
             val startupProOwner = coldExport?.takeIf { it.workspace == ExportWorkspace.PRO }
                 ?.let { it.nativeOwnerId ?: it.id }
             val startupProRetired = startupProOwner != null && startupProOwner in catalog.retiredOwnerIds
+            reconcileRetiredProExport(catalog.retiredOwnerIds)
             if (active == null) {
                 if (route != null) {
                     proDocument = ProDocument()
                     proSession = ProWorkspaceSession()
                     closeCurrentPhoto(recoveryResolved = true)
                     workspaceNavigation = WorkspaceNavigation(current = route.workspace())
-                } else if (recoverStandaloneRegular && startupProRetired) {
+                } else if (startupProRetired) {
                     proDocument = ProDocument()
                     proSession = ProWorkspaceSession()
                     recoveredPhotoHandled = true
@@ -2992,19 +3146,8 @@ fun PhotoEditorScreen(
         nativeReady && switchRequest == null && !switchBusy && !busy && !exporting &&
             (standaloneRegularRoot() == null || gestureStart == null) && !liveGesture && !painting
 
-    LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
-        proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
-        proSession.saveTarget.savedRef, canCheckpointNativeWork()) {
-        val previous = nativeActive ?: return@LaunchedEffect
-        if (!canCheckpointNativeWork()) return@LaunchedEffect
-        val mode = when (workspaceNavigation.current) {
-            WorkspaceMode.PHOTO -> NativeWorkMode.REGULAR
-            WorkspaceMode.PRO -> NativeWorkMode.PRO
-            else -> return@LaunchedEffect
-        }
-        val current = captureNativeWork(mode)
-        if (current.id != previous.ref.id || previous.state == current) return@LaunchedEffect
-
+    suspend fun checkpointNativeWork(current: NativeWorkState): NativeWorkFailure? {
+        val mode = current.mode
         fun stillOwnsEdit(): Boolean = canCheckpointNativeWork() &&
             workspaceNavigation.current == mode.workspace() && nativeActive?.ref?.id == current.id &&
             captureNativeWork(mode) == current
@@ -3013,7 +3156,7 @@ fun PhotoEditorScreen(
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> {
                 if (stillOwnsEdit()) notice = nativeWorkMessage(result.reason)
-                return@LaunchedEffect
+                return result.reason
             }
         }
         try {
@@ -3024,35 +3167,67 @@ fun PhotoEditorScreen(
                         nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, prepared.state)
                     })
                 if (failed != null && stillOwnsEdit()) notice = nativeWorkMessage(failed)
-                return@LaunchedEffect
+                return failed
             }
             // A prior checkpoint can advance this root while its new generation is staged.
             // Re-read on one stale revision while the exact completed edit still owns the route.
             repeat(2) {
-                if (!stillOwnsEdit()) return@LaunchedEffect
+                if (!stillOwnsEdit()) return NativeWorkFailure.STALE
                 val catalog = when (val loaded = nativeStore.recover()) {
                     is NativeWorkResult.Ok -> loaded.value
                     is NativeWorkResult.Failed -> {
                         notice = nativeWorkMessage(loaded.reason)
-                        return@LaunchedEffect
+                        return loaded.reason
                     }
                 }
-                if (catalog.active?.ref?.id != current.id || !stillOwnsEdit()) return@LaunchedEffect
+                if (catalog.active?.ref?.id != current.id || !stillOwnsEdit()) return NativeWorkFailure.STALE
                 when (val result = nativeStore.acknowledge(catalog.revision, prepared)) {
                     is NativeWorkResult.Ok -> {
                         nativeCatalog = result.value
                         nativeActive = result.value.active?.let { NativeWorkLoaded(it.ref, prepared.state) }
-                        return@LaunchedEffect
+                        return null
                     }
                     is NativeWorkResult.Failed -> if (result.reason != NativeWorkFailure.STALE) {
                         if (stillOwnsEdit()) notice = nativeWorkMessage(result.reason)
-                        return@LaunchedEffect
+                        return result.reason
                     }
                 }
             }
             if (stillOwnsEdit()) notice = nativeWorkMessage(NativeWorkFailure.STALE)
+            return NativeWorkFailure.STALE
         } finally {
             withContext(NonCancellable) { nativeStore.release(prepared) }
+        }
+    }
+
+    val waitingProSave = proWorkingSaveReceipt
+    LaunchedEffect(nativeActive?.ref?.id, workspaceNavigation.current, contentRevision,
+        proSession.contentRevision, proSession.selectedLayer, activePhotoProject,
+        proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave) {
+        var failure: NativeWorkFailure? = NativeWorkFailure.STALE
+        try {
+            val previous = nativeActive ?: return@LaunchedEffect
+            if (!canCheckpointNativeWork()) return@LaunchedEffect
+            val mode = when (workspaceNavigation.current) {
+                WorkspaceMode.PHOTO -> NativeWorkMode.REGULAR
+                WorkspaceMode.PRO -> NativeWorkMode.PRO
+                else -> return@LaunchedEffect
+            }
+            val current = captureNativeWork(mode)
+            if (current.id != previous.ref.id) return@LaunchedEffect
+            if (waitingProSave != null && waitingProSave.expected != current) {
+                waitingProSave.result.complete(NativeWorkFailure.STALE)
+            }
+            failure = if (previous.state == current) null else checkpointNativeWork(current)
+        } finally {
+            if (waitingProSave != null && proWorkingSaveReceipt === waitingProSave &&
+                currentCoroutineContext().isActive) {
+                val exact = failure == null && canCheckpointNativeWork() &&
+                    workspaceNavigation.current == WorkspaceMode.PRO &&
+                    nativeActive?.state == waitingProSave.expected &&
+                    captureNativeWork(NativeWorkMode.PRO) == waitingProSave.expected
+                waitingProSave.result.complete(if (exact) null else failure ?: NativeWorkFailure.STALE)
+            }
         }
     }
 
@@ -3082,6 +3257,15 @@ fun PhotoEditorScreen(
             LaunchedEffect(request.id) {
                 picker.launch(if (request.bayerDng) regularDngPickerMimeTypes() else arrayOf("image/jpeg", "image/png"))
             }
+        }
+    }
+
+    LaunchedEffect(pngSourceProfileChoice, pendingDeparture, photoOwnerId, contentRevision,
+        workspaceNavigation.current) {
+        val choice = pngSourceProfileChoice ?: return@LaunchedEffect
+        if (!ownsPngSourceProfileChoice(choice)) {
+            pngSourceProfileChoice = null
+            if (pendingDeparture?.token == choice.token) cancelDeparture()
         }
     }
 
@@ -3372,11 +3556,52 @@ fun PhotoEditorScreen(
                     proSession = session
                     openWorkingDraft(id, NativeWorkMode.PRO)
                 },
+                openStandaloneNamedProject = open@{ named, source, ownsRequest ->
+                    val outgoing = nativeActive
+                    val previousPro = source.session
+                    val previousPhotoOwner = photoOwnerId
+                    val previousPhotoRevision = contentRevision
+                    fun stillOwned() = ownsRequest() && workspaceNavigation.current == WorkspaceMode.PRO &&
+                        proSession.ownerId == previousPro.ownerId && proSession.saveTarget == previousPro.saveTarget &&
+                        proSession.contentRevision == previousPro.contentRevision &&
+                        proSession.sourceRevision == previousPro.sourceRevision && proDocument == source.document &&
+                        photoOwnerId == previousPhotoOwner && contentRevision == previousPhotoRevision
+
+                    if (busy || switchBusy || switchRequest != null || !stillOwned()) {
+                        return@open NativeWorkFailure.STALE
+                    }
+                    busy = true
+                    try {
+                        stageStandaloneProNamedOpen(nativeStore, named, source, outgoing) { work, parked, claim ->
+                            beforeNativeOpenPublication()
+                            commitStandaloneRoot(outgoing?.ref?.id, ::stillOwned,
+                                write = { catalog ->
+                                    if (catalog.active?.ref != outgoing?.ref) {
+                                        NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                                    } else {
+                                        val published = nativeStore.acknowledge(
+                                            catalog.revision, work, displaced = parked, openedPro = claim
+                                        )
+                                        if (published is NativeWorkResult.Ok) {
+                                            claim.discardedOwnerId?.let { reconcileRetiredProExport(setOf(it)) }
+                                        }
+                                        published
+                                    }
+                                },
+                                onCommitted = { catalog ->
+                                    nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, work.state)
+                                    applyNativeProWork(work.state.pro, initialNotice = "Pro project opened")
+                                })
+                        }
+                    } finally {
+                        busy = false
+                    }
+                },
                 prepareOpenedNamedProject = { loaded ->
                     stagedNamedPro?.photo?.discard()
                     stagedNamedPro = null
                     val manifest = loaded.content.linkedWork
-                    if (manifest == null) true else {
+                    if (manifest == null) false else {
                         val owner = proSession.nativeOwnerKey()
                         val revision = proSession.contentRevision
                         val catalog = when (val current = nativeStore.recover()) {
@@ -3524,6 +3749,7 @@ fun PhotoEditorScreen(
     }
 
     if (showCatalog && pendingDeparture == null) {
+        val mountedCollectionSelection = catalogCollectionSelectionToken
         RegularCatalogOverlay(
             snapshot = catalogSnapshot,
             catalogStore = regularCatalogStore,
@@ -3544,7 +3770,7 @@ fun PhotoEditorScreen(
             onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = true) },
             onSelectItem = { catalogSelectedItem = it },
             onSelectCollection = {
-                catalogSelectedCollection = it
+                selectRegularCatalogCollection(it)
                 catalogSelectedItem = null
             },
             onOpenItem = ::openRegularCatalogItem,
@@ -3563,17 +3789,19 @@ fun PhotoEditorScreen(
             onRestoreSnapshot = { latest ->
                 catalogSnapshot = latest
                 if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
-                if (catalogSelectedCollection?.let(latest.catalog::collection) == null) catalogSelectedCollection = null
+                if (catalogSelectedCollection?.let(latest.catalog::collection) == null) selectRegularCatalogCollection(null)
                 catalogStatus = null
             },
             onSelectXmp = { catalogXmpSelection = it },
-            onApplyXmp = { selection, patch ->
+            onApplyXmp = applyXmp@{ selection, patch ->
+                val target = selection.item.target()
+                if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp
                 catalogXmpSelection = null
                 if (catalogSnapshot?.identity != selection.snapshot.identity) {
                     catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
                 } else {
-                    mutateRegularCatalog("XMP metadata imported.") { current ->
-                        val item = current.item(selection.item.id)
+                    mutateRegularCatalog("XMP metadata imported.", selectedTarget = target) { current ->
+                        val item = current.item(target.itemId)
                         if (item == null || item != selection.item)
                             RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)
                         else current.updateItem(item.id, item.version, patch.applyTo(item.metadata))
@@ -3591,6 +3819,9 @@ fun PhotoEditorScreen(
                     mutation.success,
                     selectAfter = mutation.selectAfter,
                     selectCollectionAfter = mutation.selectCollectionAfter,
+                    selectedTarget = mutation.selectedTarget,
+                    selectedCollectionTarget = mutation.selectedCollectionTarget,
+                    collectionSelectionToken = mountedCollectionSelection,
                     change = mutation.change
                 )
             }
@@ -3763,12 +3994,29 @@ fun PhotoEditorScreen(
                         )
                     }
                     activeSticker?.let { layer ->
+                        val stickerOwner = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                        val stickerEpoch = gestureEpoch
+                        val stickerSelection = stickerSelectionGeneration
+                        val stickerDocument = document
                         RegularStickerTransformOverlay(
                             imageWidth = stableCoordinates.width,
                             imageHeight = stableCoordinates.height,
                             item = layer,
                             targetKey = listOf(photoOwnerId, layer.id, gestureEpoch),
                             onBegin = ::beginStickerCanvasEdit,
+                            onTransformStep = transform@{ next ->
+                                if (photoOwnerId != stickerOwner.ownerId || contentRevision != stickerOwner.contentRevision ||
+                                    gestureEpoch != stickerEpoch || stickerSelectionGeneration != stickerSelection ||
+                                    document !== stickerDocument || compare || zoom > 1.001f || showCatalog ||
+                                    stickerPickerToken != null || showTileExit || showSaveLook || showSaveProject ||
+                                    showProjects || photoRetryIntent != null || photoCollision != null) {
+                                    return@transform false
+                                }
+                                val edit = beginStickerCanvasEdit(layer.id) ?: return@transform false
+                                edit.update(next)
+                                edit.finish(false)
+                                true
+                            },
                             onTap = { chromeVisible = !chromeVisible }
                         )
                     }
@@ -4028,6 +4276,9 @@ fun PhotoEditorScreen(
                         contentRevision == developRevision && gestureEpoch == developEpoch &&
                         photoToolsExpanded && !busy && !exporting && pendingDeparture == null &&
                         !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
+                fun ownsVisibleProofHost(): Boolean =
+                    ownsDevelopInput() && chromeVisible && original != null && !optionsExpanded && switchRequest == null &&
+                        !photoExport.dialogVisible && !photoExport.recoveryVisible
                 key(developOwner) {
                     RegularDevelopDock(
                         document = document, enabled = !busy && !exporting,
@@ -4043,7 +4294,7 @@ fun PhotoEditorScreen(
                                 ownsLookInput() && look.matches(profile, document) && commit(look.applyTo(document))
                             }
                         },
-                        onProofChange = { if (ownsDevelopInput()) outputProof = it },
+                        onProofChange = { if (ownsVisibleProofHost()) outputProof = it },
                         onCancel = { if (ownsDevelopInput()) cancelDraft() },
                         onCommit = { if (ownsDevelopInput()) commit(it) },
                         onSlide = { if (ownsDevelopInput()) slide(it) },
@@ -4055,11 +4306,12 @@ fun PhotoEditorScreen(
                             if (ownsDevelopInput()) developSource?.let { autoPrecisionAdjust(it, whiteBalance = false) }
                         },
                         inputProfile = precisionSource?.inputWorkingProfile(),
+                        assignedSourceProfile = developSource?.identity?.assignedSourceProfile,
                         widePreviewRequested = widePreviewRequested,
                         widePreviewActive = widePreviewActive,
                         widePreviewReady = widePreviewReady,
                         widePreviewBefore = wideBefore,
-                        onWidePreviewChange = { if (ownsDevelopInput()) widePreviewRequested = it },
+                        onWidePreviewChange = { if (ownsVisibleProofHost()) widePreviewRequested = it },
                         onHdrMotion = if (developSource is RegularHdrSource && standaloneRegularRoot() != null) {
                             {
                                 if (ownsDevelopInput() && switchRequest == null && !cancelDraft()) {
@@ -4077,6 +4329,12 @@ fun PhotoEditorScreen(
                     )
                 }
             } else if (original != null && photoToolsExpanded) {
+                val captionOwner = photoOwnerId
+                val captionRevision = contentRevision
+                val captionDocument = document
+                val captionSelection = creativeTools.textIndex
+                val captionTool = paragraphToolGeneration
+                val captionGesture = gestureEpoch
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
@@ -4096,6 +4354,12 @@ fun PhotoEditorScreen(
                     actions = RegularDockActions(
                         onTab = {
                             cancelDraft()
+                            if (selectedTab != it && (selectedTab == EditTab.STICKERS || it == EditTab.STICKERS)) {
+                                stickerSelectionGeneration += 1
+                            }
+                            if (selectedTab != it && (selectedTab == EditTab.TEXT || it == EditTab.TEXT)) {
+                                paragraphToolGeneration += 1
+                            }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -4123,9 +4387,38 @@ fun PhotoEditorScreen(
                         onProjects = ::openProjects,
                         onOpen = ::openPicker,
                         onCollage = { chooseWorkspace(WorkspaceMode.COLLAGE) },
-                        onCreativeTool = { cancelDraft(); creativeTools = it },
+                        onCreativeTool = { selected ->
+                            cancelDraft()
+                            if (creativeTools.selectedSticker(document)?.id != selected.selectedSticker(document)?.id) {
+                                stickerSelectionGeneration += 1
+                            }
+                            creativeTools = selected
+                        },
                         onNewText = { editWords(true) },
                         onEditText = { editWords(false) },
+                        onParagraphAlignment = align@{ index, alignment ->
+                            if (photoOwnerId != captionOwner || contentRevision != captionRevision ||
+                                document !== captionDocument || creativeTools.textIndex != captionSelection ||
+                                selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
+                                gestureEpoch != captionGesture || !photoToolsExpanded || !chromeVisible ||
+                                original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
+                                busy || exporting || gestureStart != null || liveGesture || painting ||
+                                pendingDeparture != null || switchRequest != null || optionsExpanded ||
+                                showTextDialog || showSaveProject || showSaveLook || showProjects ||
+                                showTileExit || showRegularExit || showCatalog || showPhotoReset ||
+                                showPhotoDelete || showPhotoHelp || photoCollision != null || photoRetryIntent != null ||
+                                photoExport.dialogVisible || photoExport.recoveryVisible) return@align
+                            val captions = document.creative.text
+                            if (captions.isEmpty() || index != captionSelection.coerceIn(0, captions.lastIndex)) return@align
+                            val caption = captions[index]
+                            val paragraph = caption.paragraph ?: return@align
+                            if (caption.arc != null || paragraph.verticalAlignment == alignment) return@align
+                            val updated = captions.toMutableList()
+                            updated[index] = caption.copy(paragraph = paragraph.copy(verticalAlignment = alignment))
+                            if (commit(document.copy(creative = document.creative.copy(text = updated)))) {
+                                activeLook = "custom"
+                            }
+                        },
                         onAddSticker = ::openStickerBrowser,
                         onHistogram = {},
                         onCommitAndSelect = { next, selected ->
@@ -4160,6 +4453,7 @@ fun PhotoEditorScreen(
                 onOpenTools = { photoToolsExpanded = true },
                 onToggleExpanded = {
                     if (photoToolsExpanded && precisionSource != null) cancelDraft()
+                    if (selectedTab == EditTab.TEXT) paragraphToolGeneration += 1
                     photoToolsExpanded = !photoToolsExpanded
                 },
                 target = if (original == null) "Open a photo to use tools."
@@ -4173,6 +4467,32 @@ fun PhotoEditorScreen(
         editor = {
             if (onDoneCollagePhoto == null) {
                 PhotoExportDialogs(photoExport, sourceUri, sourceSize, document, busy, notice, photoOwnerId, catalogIdentity)
+            }
+            pngSourceProfileChoice?.takeIf(::ownsPngSourceProfileChoice)?.let { choice ->
+                fun dismissChoice() {
+                    if (ownsPngSourceProfileChoice(choice)) cancelDeparture()
+                }
+
+                AlertDialog(
+                    onDismissRequest = ::dismissChoice,
+                    title = { Text("Assign source profile") },
+                    text = { Text("This 16-bit PNG has no color profile. Choose the profile that describes its original colors.") },
+                    confirmButton = {
+                        Row {
+                            for (profile in RegularWorkingProfile.entries) {
+                                TextButton(onClick = {
+                                    if (!busy && !exporting && ownsPngSourceProfileChoice(choice)) {
+                                        pngSourceProfileChoice = null
+                                        openPreparedPhoto(PhotoReplacement(choice.uri,
+                                            precisionFormat = RegularPrecisionFormat.PNG16,
+                                            assignedPngSource = choice.untagged.assign(profile)))
+                                    }
+                                }, enabled = !busy && !exporting) { Text(profile.label) }
+                            }
+                        }
+                    },
+                    dismissButton = { TextButton(onClick = ::dismissChoice) { Text("Cancel") } }
+                )
             }
             stickerPickerToken?.let { request ->
                 RegularStickerBrowser(
@@ -4215,10 +4535,8 @@ fun PhotoEditorScreen(
                         val old = prior.regular ?: return@adopt false
                         val revised = stage.revisedRecipe ?: return@adopt false
                         val retained = source.recipe
-                        if (!RegularFocusDevelop.canReviseRegion(retained) || prior.id != root.ref.id ||
-                            old.precision != source.identity || revised.inputs != retained.inputs ||
-                            revised.crop != retained.crop || revised.referenceSha256 != retained.referenceSha256 ||
-                            revised.manualRegion == retained.manualRegion) return@adopt false
+                        if (prior.id != root.ref.id || old.precision != source.identity ||
+                            !RegularFocusDevelop.canAdoptRevision(retained, revised)) return@adopt false
                         val candidate = PhotoReplacement(stage.uri, edits = old.document,
                             precisionFormat = RegularPrecisionFormat.FOCUS_FLOAT, focusStack = stage, reblendPrior = prior)
                         focusMapToken = null
@@ -4306,14 +4624,14 @@ fun PhotoEditorScreen(
                     key(token.operationId) {
                         RegularHdrSdrExportDialog(source, captured, onDismiss = {
                             if (hdrSdrExportToken == token) hdrSdrExportToken = null
-                        }) { whitePoint ->
+                        }) { whitePoint, outputSpace ->
                             if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
                                 token.contentRevision == contentRevision && document == captured &&
                                 precisionSource === source && !busy && !exporting && pendingDeparture == null &&
                                 switchRequest == null && gestureStart == null) {
                                 hdrSdrExportToken = null
                                 photoExport.requestHdrSdrPng(
-                                    sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format
+                                    sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format, outputSpace
                                 )
                             }
                         }
