@@ -57,6 +57,8 @@ import java.io.File
 import java.security.MessageDigest
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Actual picker routes plus the named publication boundary used by nested photo saves. */
 @RunWith(AndroidJUnit4::class)
@@ -233,7 +235,8 @@ class AndroidCollagePickerOwnershipTest {
                 cornerRadius = 0f, quality = CollageQuality.STANDARD))
         val relocated = initial.copy(photos = listOf(tile.copy(uri = copy.toString()), other))
         val picker = DelayedPicker()
-        mount(storage.filesDir, initial, picker)
+        val publisher = AndroidCollageRootRecoveryTest.HeldRootPublish()
+        mount(storage.filesDir, initial, picker, publisher)
         rule.waitUntil(15_000) {
             rule.onNodeWithContentDescription("Photo collage preview").isDisplayed()
         }
@@ -315,14 +318,31 @@ class AndroidCollagePickerOwnershipTest {
             rule.onNodeWithText("Collage project saved", substring = false).isDisplayed() &&
                 CollageStore.loadNamed(storage, name)?.content == relocated
         }
-        rule.onNodeWithContentDescription("Undo").performClick()
-        rule.waitUntil(15_000) { current == initial }
-        option("Open project…")
-        rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
-        rule.onNodeWithText(name, substring = false).performClick()
-        rule.onNodeWithText("Open", substring = false).performClick()
-        rule.waitUntil(15_000) { rule.onNodeWithText("Keep your collage edits?", substring = false).isDisplayed() }
-        rule.onNodeWithText("Discard", substring = false).performClick()
+        publisher.arm()
+        try {
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.waitUntil(15_000) { current == initial }
+            assertTrue("Undo began publishing its recovery revision", publisher.awaitEntered())
+            option("Open project…")
+            rule.waitUntil(15_000) { rule.onNodeWithText(name, substring = false).isDisplayed() }
+            rule.onNodeWithText(name, substring = false).performClick()
+            rule.onNodeWithText("Open", substring = false).performClick()
+            rule.waitUntil(15_000) {
+                rule.onNodeWithText("Keep your collage edits?", substring = false).isDisplayed()
+            }
+            val discard = requireNotNull(rule.onNodeWithText("Discard", substring = false)
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val returned = CountDownLatch(1)
+            rule.activity.runOnUiThread {
+                discard()
+                returned.countDown()
+            }
+            assertTrue("Discard must leave the main thread free while recovery publishes",
+                returned.await(10, TimeUnit.SECONDS))
+            assertEquals(initial, current)
+        } finally {
+            publisher.release()
+        }
         rule.waitUntil(15_000) {
             current == relocated && rule.onNodeWithText("Saved collage opened", substring = false).isDisplayed()
         }
@@ -447,12 +467,18 @@ class AndroidCollagePickerOwnershipTest {
         }
     }
 
-    private fun mount(folder: File, initial: CollageDocument, picker: DelayedPicker) {
+    private fun mount(folder: File, initial: CollageDocument, picker: DelayedPicker,
+        publisher: AndroidCollageRootRecoveryTest.HeldRootPublish? = null) {
         current = initial
         rule.setContent {
             val base = LocalContext.current
             val context = remember(base, folder) {
-                object : ContextWrapper(base) { override fun getFilesDir(): File = folder }
+                object : ContextWrapper(base) {
+                    override fun getFilesDir(): File {
+                        publisher?.beforeFilesDir()
+                        return folder
+                    }
+                }
             }
             CompositionLocalProvider(LocalContext provides context, LocalActivityResultRegistryOwner provides picker) {
                 MaterialTheme(colorScheme = darkColorScheme()) {

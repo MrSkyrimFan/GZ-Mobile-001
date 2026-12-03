@@ -303,7 +303,7 @@ class AndroidCollageRootRecoveryTest {
         }
     }
 
-    private class HeldRootPublish {
+    internal class HeldRootPublish {
         private val armed = AtomicBoolean()
         private val entered = CountDownLatch(1)
         private val released = CountDownLatch(1)

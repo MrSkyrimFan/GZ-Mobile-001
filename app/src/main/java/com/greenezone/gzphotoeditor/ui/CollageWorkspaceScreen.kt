@@ -401,6 +401,7 @@ internal fun CollageWorkspaceScreenContent(
     var acknowledgedChild by remember { mutableStateOf<CollageChildRecoveryStore.Snapshot?>(null) }
     var childChoice by remember { mutableStateOf<CollageChildChoice?>(null) }
     var pendingDeparture by remember { mutableStateOf<CollageDeparture?>(null) }
+    var committingDeparture by remember { mutableStateOf(false) }
     var showDeparture by remember { mutableStateOf(false) }
     var saveAttempt by remember { mutableStateOf<CollageSaveAttempt?>(null) }
     var saveIntent by remember { mutableStateOf<ProjectSaveIntent?>(null) }
@@ -430,7 +431,7 @@ internal fun CollageWorkspaceScreenContent(
     var showExportRecovery by remember { mutableStateOf(recoveredExport != null) }
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
-    fun busy() = exporting || loadingProject || preparingSources || validatingRelink != null ||
+    fun busy() = committingDeparture || exporting || loadingProject || preparingSources || validatingRelink != null ||
         writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null
 
     fun endTileSelection() {
@@ -662,10 +663,11 @@ internal fun CollageWorkspaceScreenContent(
         return CollageCompletedTileTarget(matching.key, matching.value, restoreMatchingRoot = true)
     }
 
-    fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
+    suspend fun completeDeparture(departure: CollageDeparture, resolved: CollageDocument,
         resolvedHistory: CollageHistory, discard: Boolean = false, recoveryVerified: Boolean = false,
         embeddedDocument: CollageDocument? = null, childParent: CollageChildRecoveryStore.VerifiedParent? = null,
         completedTileTarget: CollageCompletedTileTarget? = null, onCommitted: () -> Unit = {}) {
+        if (committingDeparture || pendingDeparture !== departure) return
         val destination = departure.destination
         val sourceRecovery = destination is CollageDestination.Recover ||
             destination is CollageDestination.RecoverRoot || destination is CollageDestination.ResumeChild ||
@@ -858,20 +860,29 @@ internal fun CollageWorkspaceScreenContent(
             }
             true
         }
-        val accepted = if (destination is CollageDestination.Switch) {
-            try {
-                onTrySwitch?.invoke(destination.mode, commitPrepared) ?: run {
-                    if (commitPrepared()) { onSwitch(destination.mode); true } else false
+        committingDeparture = true
+        try {
+            rootRecoveryMutation.withLock {
+                // Publication acknowledges the on-disk revision before retirement can read it.
+                if (pendingDeparture !== departure) return@withLock
+                val accepted = if (destination is CollageDestination.Switch) {
+                    try {
+                        onTrySwitch?.invoke(destination.mode, commitPrepared) ?: run {
+                            if (commitPrepared()) { onSwitch(destination.mode); true } else false
+                        }
+                    } catch (_: Exception) { false }
+                } else commitPrepared()
+                if (!accepted) {
+                    clearDeparture()
+                    conflictNotice = failureMessage ?:
+                        "The workspace could not be opened. Your collage and unapplied tile edits are still open."
+                } else {
+                    onCommitted()
+                    if (destination == CollageDestination.Back) onBack()
                 }
-            } catch (_: Exception) { false }
-        } else commitPrepared()
-        if (!accepted) {
-            clearDeparture()
-            conflictNotice = failureMessage ?:
-                "The workspace could not be opened. Your collage and unapplied tile edits are still open."
-        } else {
-            onCommitted()
-            if (destination == CollageDestination.Back) onBack()
+            }
+        } finally {
+            committingDeparture = false
         }
     }
 
@@ -884,7 +895,7 @@ internal fun CollageWorkspaceScreenContent(
         pendingDeparture = departure
         menuExpanded = false
         if (dirty(candidate)) showDeparture = true
-        else completeDeparture(departure, candidate, departure.candidateHistory)
+        else scope.launch { completeDeparture(departure, candidate, departure.candidateHistory) }
     }
 
     fun startLinkedTransfer(action: CollageFileAction) {
@@ -2122,11 +2133,16 @@ internal fun CollageWorkspaceScreenContent(
             message = if (savedProject != null)
                 "Save changes to “${savedProject!!.name}”, discard only the unsaved changes, or cancel."
                 else "Save an editable collage, discard the unsaved changes, or cancel.",
-            saveEnabled = !recoveringTileEdit && CollageMath.validCount(departure.candidate.photos.size),
+            saveEnabled = !committingDeparture && !recoveringTileEdit &&
+                CollageMath.validCount(departure.candidate.photos.size),
             saveDisabledReason = if (!CollageMath.validCount(departure.candidate.photos.size))
                 "Add at least one photo before saving this collage." else null,
             onSave = { beginSave(departure = departure) },
-            onDiscard = { completeDeparture(departure, baseline(), baselineHistory(), discard = true) },
+            onDiscard = {
+                val saved = baseline()
+                val savedHistory = baselineHistory()
+                scope.launch { completeDeparture(departure, saved, savedHistory, discard = true) }
+            },
             onCancel = ::clearDeparture
         )
     }
