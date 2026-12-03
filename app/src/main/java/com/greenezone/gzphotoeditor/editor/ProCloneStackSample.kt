@@ -116,10 +116,9 @@ internal class ProCloneStackSample private constructor(
             val index = document.layers.indexOfFirst { it === layer }
             if (index < 0) return null
             val sourceTree = document.layerTree
-            val scopedTree = if (sourceTree != null) {
-                if (sampling != ProCloneSampling.VISIBLE) return null
-                visibleGroupTree(document, sourceTree, target.layerId) ?: return null
-            } else null
+            val scopedTree = sourceTree?.let {
+                sampledGroupTree(document, it, target.layerId, sampling) ?: return null
+            }
             val participants = if (scopedTree != null) {
                 scopedTree.paintOrder.map { id ->
                     document.layers.getOrNull(document.indexOfLayerId(id)) ?: return null
@@ -156,10 +155,25 @@ internal class ProCloneStackSample private constructor(
             return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
         }
 
-        /** Keep the live group in the donor compositor so it applies opacity after combining its photos. */
-        private fun visibleGroupTree(document: ProDocument, tree: ProLayerTree, targetId: String): ProLayerTree? {
-            if (!tree.canEdit(targetId) || tree.roots.none { it is ProLayerNode.Layer && it.id == targetId }) return null
-            val roots = tree.roots.mapNotNull { node ->
+        /** Keep isolated opacity on the group after combining the participating photos. */
+        private fun sampledGroupTree(
+            document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
+        ): ProLayerTree? {
+            if (!tree.canEdit(targetId)) return null
+            val scope = when (sampling) {
+                ProCloneSampling.VISIBLE -> tree.roots.takeIf { roots ->
+                    roots.any { it is ProLayerNode.Layer && it.id == targetId }
+                } ?: return null
+                ProCloneSampling.CURRENT_AND_BELOW -> {
+                    val group = tree.roots.filterIsInstance<ProLayerNode.Group>().firstOrNull { root ->
+                        root.children.any { child -> child is ProLayerNode.Layer && child.id == targetId }
+                    } ?: return null
+                    val childEnd = group.children.indexOfFirst { it.id == targetId } + 1
+                    tree.roots.takeWhile { it.id != group.id } + group.copy(children = group.children.take(childEnd))
+                }
+                ProCloneSampling.ORIGINAL -> return null
+            }
+            val roots = scope.mapNotNull { node ->
                 when (node) {
                     is ProLayerNode.Layer -> {
                         if (node.clippingBase != null) return null

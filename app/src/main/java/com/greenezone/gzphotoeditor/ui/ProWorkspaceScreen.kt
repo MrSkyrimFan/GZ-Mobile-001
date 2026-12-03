@@ -1735,7 +1735,7 @@ internal fun ProWorkspaceScreenContent(
         val target = capture.gesture.target
         val stroke = requireNotNull(capture.stroke)
         if (stroke.alignedDestination != null && !stack.supportsAlignedDonor) {
-            throw ProCloneStackSample.Declined("Use Fixed donor to sample the visible groups.")
+            throw ProCloneStackSample.Declined("Use Fixed donor to sample grouped photos.")
         }
         val recipe = owner.layer.authoredClone?.recipe ?: ProCloneRecipe()
         val footprint = stroke.donorRegionFor(target)?.pixelCount ?: 0
