@@ -3803,13 +3803,17 @@ fun PhotoEditorScreen(
                 catalogStatus = null
             },
             onSelectXmp = selectMetadata@{ selection ->
-                if (catalogXmpSelection != null) return@selectMetadata
+                if (catalogSelectedItem != selection.item.id ||
+                    catalogSnapshot?.identity != selection.snapshot.identity) return@selectMetadata
+                val previous = catalogXmpSelection
+                // An explicit XMP action can retarget the review after the selected row changes.
+                if (previous != null && (previous.fromOriginalIptc || selection.fromOriginalIptc ||
+                        previous.item.id == selection.item.id)) return@selectMetadata
                 if (selection.fromOriginalIptc &&
                     (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
                         pendingDeparture != null || showRegularBatch || showRegularCatalogBackup ||
                         catalogPickerRequest != null || catalogDuplicateJob != null ||
-                        catalogBusy || busy || exporting || catalogSelectedItem != selection.item.id ||
-                        catalogSnapshot?.identity != selection.snapshot.identity)
+                        catalogBusy || busy || exporting)
                 ) return@selectMetadata
                 catalogXmpSelection = selection
             },
