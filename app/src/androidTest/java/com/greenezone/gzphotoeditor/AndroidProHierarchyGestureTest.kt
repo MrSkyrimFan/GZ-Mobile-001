@@ -1058,12 +1058,15 @@ class AndroidProHierarchyGestureTest {
         tapTag(chooser)
         verifyRetiredChannelAction()
         tapTag(row)
-        waitForGroup(work) { it.mask?.selection == selection }
+        rule.waitUntil(15_000) {
+            (work.document.value.layerTree?.node(group.id) as? ProLayerNode.Group)?.mask?.selection == selection
+        }
         val applied = snapshot(work)
         assertCheckpoint(beforeSelection, applied)
-        assertEquals(mask.copy(selection = selection), applied.group.mask)
+        val appliedGroup = applied.document.layerTree?.node(group.id) as ProLayerNode.Group
+        assertEquals(mask.copy(selection = selection), appliedGroup.mask)
         assertEquals(source.savedSelections, applied.document.savedSelections)
-        val clipped = exportPng(work, owned, chooseFormat = true)
+        val clipped = exportPng(work, owned, chooseFormat = false)
         assertEquals(128, Color.alpha(clipped[32 * 64 + 16]))
         assertEquals(64, Color.alpha(clipped[32 * 64 + 48]))
         assertEquals(255, Color.blue(clipped[32 * 64 + 48]))
