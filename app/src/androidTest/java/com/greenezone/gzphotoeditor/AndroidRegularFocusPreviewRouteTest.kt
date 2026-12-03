@@ -586,6 +586,9 @@ class AndroidRegularFocusPreviewRouteTest {
                             touchTag("regular-focus-region-revision-bounds", scroll = true)
                             edge(0, "8")
                             touchTag("regular-focus-region-bounds-apply")
+                            val priority = "regular-focus-region-revision-priority"
+                            touchTag(priority, scroll = true)
+                            compose.onNodeWithTag(priority).assertIsNotEnabled()
                         }
                         touchTag("regular-focus-region-revision-preview", scroll = true)
                         waitText("Aligned focus preview · 62 × 63")
@@ -599,6 +602,8 @@ class AndroidRegularFocusPreviewRouteTest {
                     val cancelled = appendDonor(editFirst = false).inputStream().use { RegularFocusSource.open(it) }
                     assertEquals(listOf(initial, added), cancelled.recipe.manualRegions)
                     assertEquals(secondHash, cancelled.contribution(4, 21).source.identity.sha256)
+                    assertEquals(RegularFocusStack.Decision.MANUAL, cancelled.contribution(16, 21).decision)
+                    assertEquals(firstHash, cancelled.contribution(16, 21).source.identity.sha256)
                     touchText("Close")
                     compose.waitUntil(15_000) { stages() == priorFiles }
                     assertEquals(original, awaitRegular(fixture.store) { it.ownerId == original.ownerId })
@@ -617,9 +622,9 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertEquals(retained.inputs, result.recipe.inputs)
                     assertEquals(retained.referenceSha256, result.recipe.referenceSha256)
                     assertEquals(retained.crop, result.recipe.crop)
-                    assertEquals(listOf(edited, added), result.recipe.manualRegions)
+                    assertEquals(listOf(added, edited), result.recipe.manualRegions)
                     assertEquals(34 * 63, result.count(RegularFocusStack.Decision.MANUAL))
-                    for ((x, donor) in listOf(10 to secondHash, 16 to firstHash, 26 to firstHash)) {
+                    for ((x, donor) in listOf(10 to secondHash, 16 to secondHash, 26 to firstHash)) {
                         assertEquals(RegularFocusStack.Decision.MANUAL, result.contribution(x, 21).decision)
                         assertEquals(donor, result.contribution(x, 21).source.identity.sha256)
                     }
@@ -632,7 +637,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertArrayEquals(marker, fixture.read(output))
                     deliver(pickers, Pick.PNG, output)
                     waitText("Saved 62 × 63 · 16-bit PNG", substring = true)
-                    assertEquals(listOf(srgb(scene(16, 22) + .07f, 65_535), srgb(scene(26, 22) + .07f, 65_535)),
+                    assertEquals(listOf(srgb(scene(16, 22), 65_535), srgb(scene(26, 22) + .07f, 65_535)),
                         pngSamples(fixture.read(output)))
                     save(revisedName)
                     revised = awaitRegular(fixture.store) { it.ownerId == copy.ownerId && it.savedRef != null }
@@ -642,7 +647,11 @@ class AndroidRegularFocusPreviewRouteTest {
                     val restored = awaitRegular(fixture.store) {
                         it.ownerId != revised.ownerId && it.savedRef == revised.savedRef && it.uri == revised.uri
                     }
-                    assertArrayEquals(revisedBytes, fixture.read(restored.uri))
+                    val reopenedBytes = fixture.read(restored.uri)
+                    assertArrayEquals(revisedBytes, reopenedBytes)
+                    val reopened = RegularFocusSource.open(reopenedBytes.inputStream(), restored.precision)
+                    assertEquals(listOf(added, edited), reopened.recipe.manualRegions)
+                    assertEquals(secondHash, reopened.contribution(16, 21).source.identity.sha256)
                     waitText("Focus stack · Source map retained")
                     command("focus_map")
                     for (id in 1..2) {
