@@ -67,6 +67,13 @@ internal enum class RegularRawCameraCapability(
         CanonCr2Layout.EOS_1000D.cropLeft, CanonCr2Layout.EOS_1000D.cropTop,
         CanonCr2Layout.EOS_1000D.outputWidth, CanonCr2Layout.EOS_1000D.outputHeight, 3651, "RGGB",
         "08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c"
+    ),
+    CANON_EOS_20D_LOSSLESS_12(
+        "Canon EOS 20D", "Canon", "Canon EOS 20D", RegularPrecisionFormat.CANON_20D_CR2,
+        CanonCr2Layout.EOS_20D.sensorWidth, CanonCr2Layout.EOS_20D.sensorHeight,
+        CanonCr2Layout.EOS_20D.cropLeft, CanonCr2Layout.EOS_20D.cropTop,
+        CanonCr2Layout.EOS_20D.outputWidth, CanonCr2Layout.EOS_20D.outputHeight, 4095, "RGGB",
+        "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033"
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
@@ -74,6 +81,7 @@ internal enum class RegularRawCameraCapability(
         CANON_EOS_350D_LOSSLESS_12, CANON_EOS_400D_LOSSLESS_12 -> 255
         CANON_EOS_40D_LOSSLESS_14 -> 1021
         CANON_EOS_30D_LOSSLESS_12 -> 127
+        CANON_EOS_20D_LOSSLESS_12 -> 126
         else -> 0
     }
     val canonLayout: CanonCr2Layout? get() = when (this) {
@@ -83,6 +91,7 @@ internal enum class RegularRawCameraCapability(
         CANON_EOS_40D_LOSSLESS_14 -> CanonCr2Layout.EOS_40D
         CANON_EOS_30D_LOSSLESS_12 -> CanonCr2Layout.EOS_30D
         CANON_EOS_1000D_LOSSLESS_12 -> CanonCr2Layout.EOS_1000D
+        CANON_EOS_20D_LOSSLESS_12 -> CanonCr2Layout.EOS_20D
         else -> null
     }
     private val colors = LongArray(4) { "RGB".indexOf(mosaic[it]).toLong() }
@@ -95,7 +104,7 @@ internal enum class RegularRawCameraCapability(
 
     fun acceptsIdentity(source: RegularPrecisionSource.Identity): Boolean {
         if (!matchesDimensions(source.width, source.height)) return false
-        // 400D and 40D have the same output crop. Known originals still retain their camera identity.
+        // Camera variants can share an output crop. Known originals still retain their camera identity.
         if (entries.any { it != this && it.sampleSha256 == source.sha256 }) return false
         val canon = canonLayout
         val sourceBytes = if (canon != null)
@@ -146,6 +155,11 @@ internal enum class RegularRawCameraCapability(
             .6771, -.1139, -.0977,
             -.7818, 1.5123, .2928,
             -.1244, .1437, .7533
+        )
+        CANON_EOS_20D_LOSSLESS_12 -> listOf(
+            .6599, -.0537, -.0891,
+            -.8071, 1.5783, .2424,
+            -.1983, .2234, .7462
         )
     }
 

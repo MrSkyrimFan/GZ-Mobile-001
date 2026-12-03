@@ -42,7 +42,8 @@ internal sealed interface RegularDevelopSource {
                 RegularPrecisionFormat.NIKON_D1H_NEF, RegularPrecisionFormat.NIKON_D2H_NEF,
                 RegularPrecisionFormat.CANON_350D_CR2, RegularPrecisionFormat.CANON_400D_CR2,
                 RegularPrecisionFormat.CANON_450D_CR2, RegularPrecisionFormat.CANON_40D_CR2,
-                RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2 -> {
+                RegularPrecisionFormat.CANON_30D_CR2, RegularPrecisionFormat.CANON_1000D_CR2,
+                RegularPrecisionFormat.CANON_20D_CR2 -> {
                     val camera = requireNotNull(RegularRawCameraCapability.forFormat(format))
                     RegularRawCameraSource.open(source, camera, expected, cancelCheck)
                 }
