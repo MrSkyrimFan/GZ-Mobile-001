@@ -4004,16 +4004,16 @@ fun PhotoEditorScreen(
                             item = layer,
                             targetKey = listOf(photoOwnerId, layer.id, gestureEpoch),
                             onBegin = ::beginStickerCanvasEdit,
-                            onMoveStep = move@{ x, y ->
+                            onTransformStep = transform@{ next ->
                                 if (photoOwnerId != stickerOwner.ownerId || contentRevision != stickerOwner.contentRevision ||
                                     gestureEpoch != stickerEpoch || stickerSelectionGeneration != stickerSelection ||
                                     document !== stickerDocument || compare || zoom > 1.001f || showCatalog ||
                                     stickerPickerToken != null || showTileExit || showSaveLook || showSaveProject ||
                                     showProjects || photoRetryIntent != null || photoCollision != null) {
-                                    return@move false
+                                    return@transform false
                                 }
-                                val edit = beginStickerCanvasEdit(layer.id) ?: return@move false
-                                edit.update(layer.copy(x = x, y = y))
+                                val edit = beginStickerCanvasEdit(layer.id) ?: return@transform false
+                                edit.update(next)
                                 edit.finish(false)
                                 true
                             },
