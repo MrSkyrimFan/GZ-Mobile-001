@@ -438,30 +438,33 @@ internal fun RegularBatchCatalogPanel(
                         else -> "Choose a 16-bit output profile for native Catalog photos."
                     })
                 }
-                Button(
-                    enabled = !busy && selectedShown > 0 && compatible,
-                    onClick = chooseOutputFolder@{
-                        if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
-                            jpegQualityMenu != null || current !== displayed || (displayed != null && !newPlan) ||
-                            selected != displayedSelection || format != displayedFormat ||
-                            jpegQuality != displayedJpegQuality || deliverySizes != displayedSizes ||
-                            numberedNames != displayedNames ||
-                            embedCatalogCredit != displayedCredit || displayP3Png != displayedP3 ||
-                            selectedItems.isEmpty() || !compatible) return@chooseOutputFolder
-                        val targets = selectedItems.map {
-                            RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
-                        }
-                        folder = BatchFolderRequest.New(
-                            targets, outputSettings, displayedNames,
-                            displayedCredit && !nativePrecision && ImageExportFormat.JPEG in displayedFormat.formats,
-                            displayedFormat.nativeP3Png16 ||
-                                (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
-                            displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile
-                        )
-                        chooseFolder.launch(null)
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp)
-                ) { Text("Choose output folder…") }
+                // Keep retained button actions bound to the output settings they displayed.
+                key(outputSettings) {
+                    Button(
+                        enabled = !busy && selectedShown > 0 && compatible,
+                        onClick = chooseOutputFolder@{
+                            if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
+                                jpegQualityMenu != null || current !== displayed || (displayed != null && !newPlan) ||
+                                selected != displayedSelection || format != displayedFormat ||
+                                jpegQuality != displayedJpegQuality || deliverySizes != displayedSizes ||
+                                numberedNames != displayedNames ||
+                                embedCatalogCredit != displayedCredit || displayP3Png != displayedP3 ||
+                                selectedItems.isEmpty() || !compatible) return@chooseOutputFolder
+                            val targets = selectedItems.map {
+                                RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
+                            }
+                            folder = BatchFolderRequest.New(
+                                targets, outputSettings, displayedNames,
+                                displayedCredit && !nativePrecision && ImageExportFormat.JPEG in displayedFormat.formats,
+                                displayedFormat.nativeP3Png16 ||
+                                    (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
+                                displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile
+                            )
+                            chooseFolder.launch(null)
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) { Text("Choose output folder…") }
+                }
                 status?.let { BatchStatus(it) }
                 LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     items(visible, key = { it.id }) { item ->
