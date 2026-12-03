@@ -179,7 +179,7 @@ private class MountedCollageChild(restored: CollageChildRecoveryStore.Snapshot?)
 private data class CollageTileSelection(
     val entry: CollageTileEntry, val parentRevision: Long, val session: Any
 )
-private class MountedCollageTileEdit(val target: CollageTileSelection) {
+private class MountedCollageTileAction(val target: CollageTileSelection) {
     var mounted = true
 }
 
@@ -1190,16 +1190,16 @@ internal fun CollageWorkspaceScreenContent(
     fun ownsTileSelection(target: CollageTileSelection): Boolean =
         target.session === tileSelection && target.parentRevision == contentRevision && tileEntry() == target.entry
 
-    fun canOpenTileEditor(target: CollageTileSelection): Boolean =
+    fun canUseSelectedTileActions(target: CollageTileSelection): Boolean =
         ownsTileSelection(target) && editingTile == null && section == CollageSection.TILES &&
             toolsVisible && toolsExpanded && !menuExpanded && !toolsMenuOpen && !showHelp && !savedList &&
             saveAttempt == null && conflictNotice == null && pendingDeparture == null && !showExport &&
             !showExportRecovery && deleteWorkRequest == null && replaceConfirmation == null && preparedRelink == null &&
             childChoice == null && rootChoices.isEmpty() && mediaToken == null && tileSourceChoice == null
 
-    fun requestEditingTile(action: MountedCollageTileEdit) {
+    fun requestEditingTile(action: MountedCollageTileAction) {
         val target = action.target
-        fun canStart() = action.mounted && canOpenTileEditor(target)
+        fun canStart() = action.mounted && canUseSelectedTileActions(target)
         if (busy() || !canStart() || cancelLayout()) return
         recoveringTileEdit = true
         scope.launch {
@@ -1218,6 +1218,15 @@ internal fun CollageWorkspaceScreenContent(
         }
     }
 
+    fun removeSelectedTile(action: MountedCollageTileAction) {
+        val target = action.target
+        if (busy() || !action.mounted || !canUseSelectedTileActions(target) || cancelLayout()) return
+        val current = latestDocument
+        val next = current.copy(photos = current.photos.filterNot { it.id == target.entry.tile.id })
+        commit(next)
+        selectPhoto(selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0)), newSession = true)
+    }
+
     fun discardPriorChild(choice: CollageChildChoice) {
         if (busy() || childChoice !== choice || !ownsTileSelection(choice.target)) return
         val exact = choice.saved
@@ -1230,7 +1239,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 if (childChoice === choice) {
                     childChoice = null
-                    if (canOpenTileEditor(choice.target)) startChild(choice.target.entry)
+                    if (canUseSelectedTileActions(choice.target)) startChild(choice.target.entry)
                 }
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) { conflictNotice = "The saved draft changed. Your current collage is unchanged." }
@@ -2030,7 +2039,7 @@ internal fun CollageWorkspaceScreenContent(
                             onRelink = relinkEntry?.let { entry ->
                                 { requestRelink(entry, displayedRevision, displayedSelection) }
                             },
-                            editTarget = displayedEntry?.let { CollageTileSelection(it, displayedRevision, displayedSelection) },
+                            tileTarget = displayedEntry?.let { CollageTileSelection(it, displayedRevision, displayedSelection) },
                             onEdit = ::requestEditingTile,
                             onLeft = {
                                 val id = latestDocument.photos.getOrNull(selected)?.id
@@ -2046,13 +2055,7 @@ internal fun CollageWorkspaceScreenContent(
                                 commit(next)
                                 selectPhoto(next.photos.indexOfFirst { it.id == id }.coerceAtLeast(0))
                             },
-                            onRemove = {
-                                val next = latestDocument.copy(photos = latestDocument.photos.filterIndexed { index, _ ->
-                                    index != selected
-                                })
-                                commit(next)
-                                selectPhoto(selected.coerceIn(0, next.photos.lastIndex.coerceAtLeast(0)))
-                            }
+                            onRemove = ::removeSelectedTile
                         )
                     }
                     if (!hasPhotos) Text("© 2026 Greenezone Software LLC", color = EditorMuted,
@@ -2392,6 +2395,22 @@ internal fun CollageWorkspaceScreenContent(
 }
 
 @Composable
+private fun CollageTileActionChip(
+    label: String,
+    target: CollageTileSelection?,
+    enabled: Boolean,
+    onAction: (MountedCollageTileAction) -> Unit
+) {
+    val action = remember(target) { target?.let(::MountedCollageTileAction) }
+    DisposableEffect(action) { onDispose { action?.mounted = false } }
+    key(action) {
+        DockChip(label, false, enabled && action != null) {
+            action?.let(onAction)
+        }
+    }
+}
+
+@Composable
 private fun CollageControls(
     document: CollageDocument,
     selected: Int,
@@ -2407,11 +2426,11 @@ private fun CollageControls(
     onReplace: () -> Unit,
     relinkMissing: Boolean,
     onRelink: (() -> Unit)?,
-    editTarget: CollageTileSelection?,
-    onEdit: (MountedCollageTileEdit) -> Unit,
+    tileTarget: CollageTileSelection?,
+    onEdit: (MountedCollageTileAction) -> Unit,
     onLeft: () -> Unit,
     onRight: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: (MountedCollageTileAction) -> Unit
 ) {
     val layout = document.layout
     when (section) {
@@ -2508,15 +2527,7 @@ private fun CollageControls(
             LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-tile-actions"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                item {
-                    val action = remember(editTarget) { editTarget?.let(::MountedCollageTileEdit) }
-                    DisposableEffect(action) { onDispose { action?.mounted = false } }
-                    key(action) {
-                        DockChip("Edit selected", false, enabled && action != null) {
-                            action?.let(onEdit)
-                        }
-                    }
-                }
+                item { CollageTileActionChip("Edit selected", tileTarget, enabled, onEdit) }
                 if (onRelink != null && relinkMissing) {
                     item {
                         key(document.photos.getOrNull(selected)) {
@@ -2527,7 +2538,7 @@ private fun CollageControls(
                 item { DockChip("Replace", false, enabled, onReplace) }
                 item { DockChip("Move left", false, enabled && selected > 0, onLeft) }
                 item { DockChip("Move right", false, enabled && selected < document.photos.lastIndex, onRight) }
-                item { DockChip("Remove", false, enabled, onRemove) }
+                item { CollageTileActionChip("Remove", tileTarget, enabled, onRemove) }
                 if (onRelink != null && !relinkMissing) {
                     item {
                         key(document.photos.getOrNull(selected)) {

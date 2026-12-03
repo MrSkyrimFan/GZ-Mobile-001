@@ -28,29 +28,37 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     class MissingBookmark(val sourceId: UUID) : IOException("This provider did not grant lasting read access. Choose another copy.")
     class OriginalAvailable(val sourceId: UUID) : IOException("The original is available again. Its existing link was kept.")
 
-    suspend fun inspect(uri: Uri): Restore = io { check ->
+    suspend fun inspect(uri: Uri, current: RegularCatalog? = null): Restore = io { check ->
         require(uri.scheme == "content")
         val archive = (resolver.openInputStream(uri) ?: throw IOException("The backup document is unavailable."))
             .use { RegularCatalogCodec.read(it, checkActive = check) }
-        Restore(archive, inspectLinks(archive.catalog, check))
+        Restore(archive, inspectLinks(archive.catalog, current, check))
     }
 
     suspend fun inspectMissingLinks(catalog: RegularCatalog): List<Link> = io { check ->
-        inspectLinks(catalog, check).filter { it.uri == null }
+        inspectLinks(catalog, null, check).filter { it.uri == null }
     }
 
-    private fun inspectLinks(catalog: RegularCatalog, checkActive: () -> Unit): List<Link> {
+    private fun inspectLinks(
+        catalog: RegularCatalog,
+        current: RegularCatalog?,
+        checkActive: () -> Unit
+    ): List<Link> {
         val snapshot = catalog.dehydrate()
         val names = snapshot.items.groupBy { it.sourceAssetId }.mapValues { (_, items) ->
             items.first().metadata.name
         }
         val buffer = ByteArray(BUFFER_BYTES)
         val bookmarks = persistedReadBookmarks()
+        fun verifiedUri(source: RegularCatalog.SourceAsset, value: String): Uri? =
+            Uri.parse(value).takeIf { hasDurableAccess(it, bookmarks) && matches(source, it, buffer, checkActive) }
+
         return snapshot.sources.map { source ->
-            val uri = Uri.parse(source.uri)
-            val linked = uri.takeIf {
-                hasDurableAccess(it, bookmarks) && matches(source, it, buffer, checkActive)
-            }
+            // An older backup can still point at the location the live catalog repaired.
+            val liveUri = current?.sourceAsset(source.id)
+                ?.takeIf { it.uri != source.uri && it.copy(uri = source.uri) == source }
+                ?.uri
+            val linked = liveUri?.let { verifiedUri(source, it) } ?: verifiedUri(source, source.uri)
             Link(source, names.getValue(source.id), linked)
         }
     }

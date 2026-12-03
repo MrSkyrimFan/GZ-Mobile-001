@@ -29,6 +29,7 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -917,6 +918,55 @@ class AndroidProHierarchyGestureTest {
             assertEquals(0, Color.alpha(at(straight, 43, 20)))
             assertEquals(Color.BLUE, at(straight, 53, 28))
             assertEquals(Color.RED, at(straight, 62, 34))
+
+            openGroupMask()
+            val beforeMove = snapshot(work)
+            val positionTag = "pro-group-mask-base-position"
+            val oldOpener = requireNotNull(rule.onNodeWithTag(positionTag).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            option("Export image…")
+            val cancelExport = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+            cancelExport.assertIsDisplayed()
+            rule.runOnIdle { oldOpener() }
+            rule.onNodeWithText("Position mask base", substring = false).assertDoesNotExist()
+            cancelExport.performTouchInput { click(center) }
+            rule.runOnIdle { oldOpener() }
+            rule.onNodeWithText("Position mask base", substring = false).assertDoesNotExist()
+            tapTag(positionTag)
+            waitText("Position mask base")
+            val left = rule.onNodeWithTag("pro-group-mask-base-left")
+            val applyPosition = rule.onNodeWithTag("pro-group-mask-base-apply")
+            left.performTextReplacement("16")
+            val oldApply = requireNotNull(applyPosition.assertIsDisplayed().assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val setLeft = requireNotNull(left.fetchSemanticsNode().config[SemanticsActions.SetText].action)
+            rule.runOnIdle {
+                assertTrue(setLeft(AnnotatedString("33")))
+                oldApply()
+            }
+            applyPosition.assertIsNotEnabled()
+            val afterInvalid = snapshot(work)
+            assertEquals(beforeMove.document, afterInvalid.document)
+            assertEquals(beforeMove.session.history, afterInvalid.session.history)
+            assertEquals(beforeMove.session.contentRevision, afterInvalid.session.contentRevision)
+            left.performTextReplacement("16")
+            rule.runOnIdle { oldApply() }
+            applyPosition.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { currentMask()?.pixelBase?.left == 16 }
+            val moved = snapshot(work)
+            val movedMask = requireNotNull(rule.runOnIdle(::currentMask))
+            assertCheckpoint(beforeMove, moved)
+            assertEquals(copiedMask.copy(pixelBase = base.copy(left = 16)), movedMask)
+            assertEquals(beforeMove.document.layers, moved.document.layers)
+            assertEquals(moved.document, ProStore.decode(ProStore.encode(moved.document)))
+            val translated = exportPng(work, owned, chooseFormat = false)
+            assertEquals(255, Color.alpha(at(straight, 12, 20)))
+            assertEquals(0, Color.alpha(at(translated, 12, 20)))
+            assertEquals(0, Color.alpha(at(straight, 44, 20)))
+            assertEquals(Color.RED, at(translated, 44, 20))
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value == beforeMove.document }
 
             openGroupMask()
             val beforePaint = snapshot(work)
