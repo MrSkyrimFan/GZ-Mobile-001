@@ -14,13 +14,19 @@ data class ProEffectMaskRange(
 }
 
 internal fun ProPaintedMaskAttachment.isFixedEffectBase(): Boolean =
-    !linked && mask.rotationDegrees == 0f && mask.scale in .1f..2f
+    !linked && mask.scale in .1f..2f
 
 internal fun supportsFixedEffectMaskBase(layer: ProLayer, artboardAspect: Float): Boolean =
-    layer.rotationDegrees == 0f && ProPaintedMaskAttachment.supports(layer, artboardAspect)
+    ProPaintedMaskAttachment.supports(layer, artboardAspect)
 
 internal val ProLayer.hasFixedEffectMaskBase: Boolean
     get() = effectStack?.effects?.any { it.paintedMask?.refinedRange?.fixedAttachment != null } == true
+
+internal val ProLayer.hasRotatedFixedEffectMaskBase: Boolean
+    get() = effectStack?.effects?.any { effect ->
+        val fixed = effect.paintedMask?.refinedRange?.fixedAttachment
+        fixed != null && (rotationDegrees != 0f || fixed.mask.rotationDegrees != 0f)
+    } == true
 
 internal fun ProLayer.fixedEffectMaskBasesFit(artboardAspect: Float): Boolean =
     effectStack?.effects?.all { effect ->
@@ -98,7 +104,8 @@ internal class ProEffectMaskBaseGrid(
     private val artboard: ProPixelSize,
     private val grid: ProPixelSize,
     private val bounds: ProRect,
-    private val photoAspect: Float
+    private val photoAspect: Float,
+    private val preparedPhoto: ProMaskArtboardPose? = null
 ) {
     fun projection(pose: ProMaskArtboardPose): (ProMaskRegion) -> ProMaskRegion {
         val fixed = pose.bounds(photoAspect, artboard.width, artboard.height)
@@ -106,11 +113,26 @@ internal class ProEffectMaskBaseGrid(
         val height = (fixed.bottom - fixed.top).toDouble()
         val stepX = (bounds.right - bounds.left).toDouble() / grid.width
         val stepY = (bounds.bottom - bounds.top).toDouble() / grid.height
-        val firstX = (bounds.left.toDouble() + stepX / 2 - fixed.left) / width
-        val firstY = (bounds.top.toDouble() + stepY / 2 - fixed.top) / height
+        val centerX = bounds.left.toDouble() + stepX / 2
+        val centerY = bounds.top.toDouble() + stepY / 2
+        // Prepared pixels need the same turn as the placed image. Inspection already uses artboard pixels.
+        val toFixed = Matrix().apply {
+            preparedPhoto?.let {
+                setRotate(it.rotationDegrees, it.x * artboard.width, it.y * artboard.height)
+            }
+            postRotate(-pose.rotationDegrees, pose.x * artboard.width, pose.y * artboard.height)
+        }
+        val affine = FloatArray(9).also(toFixed::getValues)
+        val xx = affine[Matrix.MSCALE_X].toDouble()
+        val xy = affine[Matrix.MSKEW_X].toDouble()
+        val yx = affine[Matrix.MSKEW_Y].toDouble()
+        val yy = affine[Matrix.MSCALE_Y].toDouble()
+        val firstX = (xx * centerX + xy * centerY + affine[Matrix.MTRANS_X] - fixed.left) / width
+        val firstY = (yx * centerX + yy * centerY + affine[Matrix.MTRANS_Y] - fixed.top) / height
         return { region ->
-            region.copy(firstX = firstX, firstY = firstY, columnX = stepX / width, columnY = 0.0,
-                rowX = 0.0, rowY = stepY / height)
+            region.copy(firstX = firstX, firstY = firstY,
+                columnX = xx * stepX / width, columnY = yx * stepX / height,
+                rowX = xy * stepY / width, rowY = yy * stepY / height)
         }
     }
 }
@@ -153,8 +175,10 @@ internal class ProEffectImageMaskTiles(
     private val masks = stack.effects.associateBy(ProEffectInstance::id)
     private val samplers = mutableMapOf<String, ProEffectMaskCoverageSampler>()
     private val fixedGrid = if (stack.effects.any { it.paintedMask?.refinedRange?.fixedAttachment != null }) {
-        ProEffectMaskBaseGrid(artboard, ProPixelSize(width, height),
-            ProMath.bounds(layer, artboard.width, artboard.height), layer.aspect)
+        ProEffectMaskBaseGrid(
+            artboard, ProPixelSize(width, height), ProMath.bounds(layer, artboard.width, artboard.height),
+            layer.aspect, preparedPhoto = ProMaskArtboardPose.photo(layer)
+        )
     } else null
     private val sourceX: DoubleArray
     private val sourceY: DoubleArray

@@ -16,6 +16,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,7 +39,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
-private class HdrSdrSelection(val whitePoint: RegularHdrWhitePoint, val profile: RegularWorkingProfile)
+private class HdrSdrSelection(
+    val whitePoint: RegularHdrWhitePoint,
+    val profile: RegularWorkingProfile,
+    val markOutsideSrgb: Boolean = false
+)
 
 @Composable
 internal fun RegularHdrSdrExportDialog(
@@ -59,7 +64,8 @@ internal fun RegularHdrSdrExportDialog(
             val rendered = withContext(Dispatchers.Default) {
                 val task = currentCoroutineContext()
                 val raster = source.toneMappedSdrProxy(
-                    512, document, selected.whitePoint, context.cacheDir, selected.profile.space
+                    512, document, selected.whitePoint, context.cacheDir, selected.profile.space,
+                    markOutsideSrgb = selected.markOutsideSrgb
                 ) { task.ensureActive() }
                 task.ensureActive()
                 Bitmap.createBitmap(raster.straightArgb, raster.width, raster.height, Bitmap.Config.ARGB_8888)
@@ -111,7 +117,7 @@ internal fun RegularHdrSdrExportDialog(
                             selected = selected.whitePoint == value,
                             onClick = {
                                 if (choice === selected && selected.whitePoint != value) {
-                                    choice = HdrSdrSelection(value, selected.profile)
+                                    choice = HdrSdrSelection(value, selected.profile, selected.markOutsideSrgb)
                                 }
                             },
                             label = { Text(value.multiplier.toString() + "×") },
@@ -120,23 +126,40 @@ internal fun RegularHdrSdrExportDialog(
                     }
                 }
                 Text("A higher white point rolls more highlight detail into the SDR range. The proof includes your current exposure.")
+                if (selected.profile == RegularWorkingProfile.DISPLAY_P3) {
+                    key(selected) {
+                        FilterChip(
+                            selected = selected.markOutsideSrgb,
+                            onClick = {
+                                if (choice === selected) {
+                                    choice = HdrSdrSelection(selected.whitePoint, selected.profile, !selected.markOutsideSrgb)
+                                }
+                            },
+                            label = { Text("Mark colors outside sRGB") },
+                            modifier = Modifier.testTag("regular-hdr-sdr-gamut-warning")
+                        )
+                    }
+                }
                 val ready = proof
                 if (ready != null) {
                     val projection = if (selected.profile == RegularWorkingProfile.DISPLAY_P3) " · sRGB projection of Display P3"
                         else ""
-                    Text("SDR proof · ${selected.whitePoint.multiplier}× white$projection")
+                    val warning = if (selected.markOutsideSrgb) " · gamut warning on" else ""
+                    Text("SDR proof · ${selected.whitePoint.multiplier}× white$projection$warning")
                     Image(ready, "Tone-mapped SDR proof", Modifier.fillMaxWidth()
                         .heightIn(max = 250.dp).testTag("regular-hdr-sdr-proof"))
                 } else Text(problem ?: "Rendering SDR proof…")
             }
         },
         confirmButton = {
-            val rendered = proof
-            TextButton(enabled = rendered != null, onClick = {
-                if (choice === selected && rendered != null && proof === rendered) {
-                    onExport(selected.whitePoint, selected.profile.space)
-                }
-            }, modifier = Modifier.testTag("regular-hdr-sdr-export")) { Text("Export 16-bit PNG") }
+            key(selected) {
+                val rendered = proof
+                TextButton(enabled = rendered != null, onClick = {
+                    if (choice === selected && rendered != null && proof === rendered) {
+                        onExport(selected.whitePoint, selected.profile.space)
+                    }
+                }, modifier = Modifier.testTag("regular-hdr-sdr-export")) { Text("Export 16-bit PNG") }
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )

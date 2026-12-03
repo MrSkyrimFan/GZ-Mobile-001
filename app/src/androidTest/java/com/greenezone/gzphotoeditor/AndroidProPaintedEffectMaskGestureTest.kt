@@ -1035,6 +1035,7 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(97, JSONObject(fixedWire).getInt("version"))
             assertEquals(fixed.document, ProStore.decode(fixedWire))
             assertNull(ProStore.decode(JSONObject(fixedWire).put("version", 96).toString()))
+            assertNull(ProStore.decode(JSONObject(fixedWire).put("version", 99).toString()))
             val missingFixedBase = JSONObject(fixedWire)
             filterMaskRecord(missingFixedBase).remove("fixedRangeAttachment")
             assertNull(ProStore.decode(missingFixedBase.toString()))
@@ -1044,23 +1045,16 @@ class AndroidProPaintedEffectMaskGestureTest {
 
             rule.openProTool("Transform")
             rule.onNodeWithTag("pro-advanced-transform-open").assertDoesNotExist()
-            tapText("Rotate", scroll = true)
-            val beforeRotation = snapshot(work)
             val transformValue = SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)
-            rule.onNode(transformValue).assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) {
-                it(45f)
-            }
-            waitText("Link the filter mask base to its photo before changing this geometry.")
-            val rotationRefused = snapshot(work)
-            assertEquals(beforeRotation, rotationRefused)
-            assertEquals(fixed.document, rotationRefused.document)
             tapText("X", scroll = true)
+            val beforeMove = snapshot(work)
+            assertEquals(fixed.document, beforeMove.document)
             rule.onNode(transformValue).assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) {
                 assertTrue(it(.75f))
             }
             rule.waitUntil(15_000) { work.document.value.layers.single().x == .75f }
             val moved = snapshot(work)
-            assertCheckpoint(rotationRefused, moved)
+            assertCheckpoint(beforeMove, moved)
             assertEquals(fixed.layer.copy(x = .75f), moved.layer)
             option("Save project")
             rule.waitUntil(15_000) {
@@ -1097,6 +1091,57 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(gray(64), movedPixels[32 * EDGE + 29])
             assertEquals(gray(191), movedPixels[32 * EDGE + 40])
             assertEquals(gray(32), movedPixels[32 * EDGE + 48])
+
+            rule.openProTool("Transform")
+            tapText("Center on canvas", scroll = true)
+            rule.waitUntil(15_000) { work.document.value == fixed.document }
+            tapText("Rotate", scroll = true)
+            val beforeTurn = snapshot(work)
+            rule.onNode(transformValue).assertIsDisplayed().performSemanticsAction(SemanticsActions.SetProgress) {
+                assertTrue(it(90f))
+            }
+            rule.waitUntil(15_000) { work.document.value.layers.single().rotationDegrees == 90f }
+            val turned = snapshot(work)
+            assertCheckpoint(beforeTurn, turned)
+            assertEquals(fixed.layer.copy(rotationDegrees = 90f), turned.layer)
+
+            val turnedWire = ProStore.encode(turned.document)
+            assertEquals(99, JSONObject(turnedWire).getInt("version"))
+            assertEquals(turned.document, ProStore.decode(turnedWire))
+            assertNull(ProStore.decode(JSONObject(turnedWire).put("version", 97).toString()))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == fixed.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == turned.document }
+
+            option("Save project")
+            rule.waitUntil(15_000) {
+                val reopened = ProStore.loadNamed(work.context, work.name)
+                reopened != null && reopened.content.document == turned.document &&
+                    work.session.value.saveTarget.savedRef == reopened.project
+            }
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(turned.document)
+            openStack()
+            openSelectedFilter()
+            tag("pro-effect-mask-view-mask_only")
+            fun turnedMaskPixel(x: Int, y: Int) = canvasPixel((x + .5f) / EDGE, (y + .5f) / EDGE)
+            rule.waitUntil(15_000) {
+                turnedMaskPixel(32, 13) == Color.BLACK && turnedMaskPixel(32, 24) == Color.WHITE &&
+                    turnedMaskPixel(48, 24) == Color.BLACK && turnedMaskPixel(32, 52) == Color.WHITE
+            }
+            val turnedPixels = exportPng(work, owned, chooseFormat = true)
+            fun turnedPixel(x: Int, y: Int) = turnedPixels[y * EDGE + x]
+            // Rotation makes the source split horizontal and turns the conceal stroke to (32, 13).
+            // The grown Filter base still spans artboard columns 8 through 43.
+            assertEquals(gray(64), turnedPixel(32, 13))
+            assertEquals(gray(191), turnedPixel(32, 24))
+            assertEquals(gray(64), turnedPixel(48, 24))
+            assertEquals(gray(223), turnedPixel(32, 52))
             assertArrayEquals(original, bytes(work.photo))
         }
 

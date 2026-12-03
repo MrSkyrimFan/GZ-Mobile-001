@@ -3337,7 +3337,7 @@ internal fun ProWorkspaceScreenContent(
         val range = mask.refinedRange ?: return
         val owner = layerEditOwner(layer) ?: return
         if (!supportsFixedEffectMaskBase(layer, owner.document.canvasAspectRatio)) {
-            notice = "A fixed filter base requires an uncropped, unrotated photo without flips or advanced transforms."
+            notice = "A fixed filter base requires original photo geometry without crop, image rotation, flips or advanced transforms."
             return
         }
         effectMaskBaseEdit = ProEffectMaskBaseEdit(editor, owner, effect, mask, range)
