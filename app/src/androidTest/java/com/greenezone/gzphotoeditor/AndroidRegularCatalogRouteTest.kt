@@ -3083,8 +3083,16 @@ class AndroidRegularCatalogRouteTest {
                 val credit = compose.onNodeWithTag("regular-catalog-xmp-field-credit").performScrollTo()
                 credit.assertIsDisplayed().assertIsEnabled().assertIsOn().performTouchInput { click(center) }
                 credit.assertIsOff()
-                compose.onNodeWithTag(CatalogXmpTags.APPLY).assertIsDisplayed().assertIsEnabled()
-                    .performTouchInput { click(center) }
+                val apply = compose.onNodeWithTag(CatalogXmpTags.APPLY)
+                val staleApply = requireNotNull(apply.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                credit.performTouchInput { click(center) }
+                credit.assertIsOn().performTouchInput { click(center) }
+                credit.assertIsOff()
+                compose.runOnIdle { staleApply() }
+                apply.assertIsDisplayed().assertIsEnabled()
+                assertEquals(external, fixture.catalog().item(targetId))
+                apply.performTouchInput { click(center) }
                 awaitText("XMP metadata imported.")
                 val imported = requireNotNull(fixture.catalog().item(targetId))
                 assertEquals(RegularCatalog.Metadata("Café & 山", 4, RegularCatalog.Flag.REJECTED, setOf("niño", "東京"),
