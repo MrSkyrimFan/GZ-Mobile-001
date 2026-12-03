@@ -1005,11 +1005,36 @@ class AndroidProCubicPathGestureTest {
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == applied.document }
         val addBefore = snapshot(work)
+        fun captureAdd(): () -> Boolean {
+            lateinit var action: () -> Boolean
+            rule.onNodeWithTag("pro-cubic-difference-add").performSemanticsAction(SemanticsActions.OnClick) {
+                action = it
+            }
+            return action
+        }
+        fun assertAddWasIgnored() {
+            rule.onNodeWithTag("pro-cubic-difference-apply").assertDoesNotExist()
+            assertEquals(addBefore.session.history, snapshot(work).session.history)
+            assertEquals(addBefore.document, snapshot(work).document)
+        }
+        val styleCoveredAdd = captureAdd()
+        tag("pro-cubic-stroke-style")
+        rule.runOnIdle { styleCoveredAdd() }
+        tag("pro-cubic-stroke-cancel")
+        assertAddWasIgnored()
+        val exportCoveredAdd = captureAdd()
+        option("Export image…")
+        val closeExport = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+        closeExport.assertIsDisplayed()
+        rule.runOnIdle { exportCoveredAdd() }
+        closeExport.performTouchInput { click(center) }
+        assertAddWasIgnored()
+        val cancelledAdd = captureAdd()
         tag("pro-cubic-difference-add")
         rule.onNodeWithTag("pro-cubic-boolean-union").assertIsSelected()
         tag("pro-cubic-difference-cancel")
-        assertEquals(addBefore.session.history, snapshot(work).session.history)
-        assertEquals(addBefore.document, snapshot(work).document)
+        rule.runOnIdle { cancelledAdd() }
+        assertAddWasIgnored()
         tag("pro-cubic-difference-add")
         tag("pro-cubic-difference-apply")
         rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath?.contours?.size == 3 }

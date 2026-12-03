@@ -3000,9 +3000,15 @@ internal fun ProWorkspaceScreenContent(
         else changeLayer { it.copy(cubicPath = revised) }
     }
 
+    fun additionalOutlineInForeground() = !finishedOutput &&
+        !showFile && !showHelp && !showProjects && !showSave && !showExport && !showExportRecovery &&
+        !showAdd && !confirmDelete && pendingSavedDelete == null && pendingReplace == null &&
+        linkedOriginalsRequest == null && addPickerOwner == null
+
     fun beginCubicBoolean(layer: ProLayer, path: ProCubicPath, selectedContourId: String, addOutline: Boolean) {
         if (!ownsDocumentDeck() || section != ProSection.STYLE || layer.cubicPath !== path ||
             cubicGesture != null || cubicBooleanDraft?.let(::ownsCubicBoolean) == true) return
+        if (addOutline && !additionalOutlineInForeground()) return
         val owner = layerEditOwner(layer) ?: return
         val operation = path.booleanOperation
         val kind = operation?.kind ?: ProCubicBooleanKind.DIFFERENCE
@@ -3014,6 +3020,7 @@ internal fun ProWorkspaceScreenContent(
 
     fun applyCubicBoolean(draft: ProCubicBooleanDraft) {
         if (!ownsDocumentDeck() || !ownsCubicBoolean(draft)) return
+        if (draft.added != null && draft.source.contours.size > 1 && !additionalOutlineInForeground()) return
         val added = if (draft.kind == ProCubicBooleanKind.UNION) draft.added?.let { draft.source.placeUnionOutline(it) }
             else draft.added
         val revised = draft.source.withBoolean(draft.kind, draft.keepId, added)
@@ -8053,6 +8060,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         booleanDraft = composedCubicBoolean,
+                                        additionalOutlineForeground = additionalOutlineInForeground(),
                                         onBeginBoolean = { contourId, addOutline ->
                                             beginCubicBoolean(active, vector, contourId, addOutline)
                                         },

@@ -25,7 +25,9 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProVectorFillRule
 import com.greenezone.gzphotoeditor.editor.ProVectorStroke
 import com.greenezone.gzphotoeditor.editor.cubicProjection
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 internal enum class ProCubicPointPart(val label: String) {
@@ -103,6 +106,7 @@ internal fun ProCubicPathPanel(
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
     booleanDraft: ProCubicBooleanDraft?,
+    additionalOutlineForeground: Boolean,
     onBeginBoolean: (String, Boolean) -> Unit,
     onChooseBoolean: (ProCubicBooleanDraft, ProCubicBooleanKind) -> Unit,
     onChooseBooleanKeep: (ProCubicBooleanDraft, String) -> Unit,
@@ -229,8 +233,15 @@ internal fun ProCubicPathPanel(
                 }
             }
         }
-        if (canAddBooleanOutline) {
-            TextButton(enabled = enabled, onClick = { onBeginBoolean(contour.id, true) },
+        if (canAddBooleanOutline) key(path, styleOwner, contour.id, enabled, additionalOutlineForeground) {
+            val mounted = remember { AtomicBoolean(true) }
+            DisposableEffect(mounted) {
+                onDispose { mounted.set(false) }
+            }
+            TextButton(enabled = enabled && additionalOutlineForeground,
+                onClick = {
+                    if (mounted.get() && enabled && additionalOutlineForeground) onBeginBoolean(contour.id, true)
+                },
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-difference-add")) {
                 Text("Add another outline…")
             }
