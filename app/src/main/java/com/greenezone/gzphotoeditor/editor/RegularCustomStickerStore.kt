@@ -33,6 +33,8 @@ internal class RegularCustomStickerStore(private val context: Context) {
 
     private data class Record(val choice: RegularStickerChoice, val bytes: Long, val active: Boolean)
 
+    data class Listing(val active: List<RegularStickerChoice>, val retired: List<RegularStickerChoice>)
+
     class PortableArtwork internal constructor(private val file: File, val length: Long) {
         fun source(): InputStream = file.inputStream()
     }
@@ -156,18 +158,31 @@ internal class RegularCustomStickerStore(private val context: Context) {
         record.choice
     }
 
-    fun list(): List<RegularStickerChoice> = synchronized(guard) {
-        if (!directory.exists()) return@synchronized emptyList()
+    fun list(): List<RegularStickerChoice> = listing().active
+
+    fun listing(): Listing = synchronized(guard) {
+        if (!directory.exists()) return@synchronized Listing(emptyList(), emptyList())
         val names = directory.list() ?: throw IOException("Custom sticker storage is unavailable.")
-        names.asSequence().filter { it.endsWith(".json") }.take(MAX_COUNT)
-            .mapNotNull { read(it.removeSuffix(".json")) }.filter { it.active }
-            .map { it.choice }.sortedBy { it.name.lowercase(Locale.ROOT) }.toList()
+        val (active, retired) = names.asSequence().filter { it.endsWith(".json") }.take(MAX_COUNT)
+            .mapNotNull { read(it.removeSuffix(".json")) }
+            .sortedBy { it.choice.name.lowercase(Locale.ROOT) }
+            .partition { it.active }
+        Listing(active.map { it.choice }, retired.map { it.choice })
     }
 
     fun retire(ref: RegularStickerRef): Boolean = synchronized(guard) {
         require(ref.pack == PACK_ID)
         val current = read(ref.artwork) ?: return@synchronized false
         if (current.active) write(current.copy(active = false))
+        true
+    }
+
+    fun restore(ref: RegularStickerRef, checkActive: () -> Unit): Boolean = synchronized(guard) {
+        require(ref.pack == PACK_ID)
+        val current = read(ref.artwork) ?: return@synchronized false
+        verify(original(ref.artwork), ref.artwork, current.bytes, checkActive)
+        checkActive()
+        if (!current.active) write(current.copy(active = true))
         true
     }
 
