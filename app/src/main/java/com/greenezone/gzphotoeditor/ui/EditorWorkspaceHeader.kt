@@ -54,7 +54,8 @@ fun EditorWorkspaceHeader(
     onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     workspaceSelectionEnabled: Boolean = true,
-    allowWhileBusy: Set<WorkspaceCommandId> = emptySet()
+    allowWhileBusy: Set<WorkspaceCommandId> = emptySet(),
+    animateOptionsDismissal: Boolean = true
 ) {
     require(commands.map { it.id }.distinct().size == commands.size) {
         "A workspace command must have exactly one Options entry."
@@ -70,29 +71,31 @@ fun EditorWorkspaceHeader(
                     onClick = { onMenuExpandedChange(true) },
                     modifier = Modifier.heightIn(min = 48.dp).testTag("workspace-options")
                 ) { Text("Options", color = EditorMint, fontWeight = FontWeight.Bold) }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { onMenuExpandedChange(false) }
-                ) {
-                    commands.sortedBy { it.id.optionsPosition() }.forEach { command ->
-                        val commandEnabled = command.enabled && (enabled || command.id in allowWhileBusy)
-                        DropdownMenuItem(
-                            modifier = Modifier.heightIn(min = 48.dp)
-                                .testTag("workspace-command-" + command.id.name.lowercase()),
-                            enabled = commandEnabled,
-                            onClick = {
-                                onMenuExpandedChange(false)
-                                command.onInvoke()
-                            },
-                            text = {
-                                Column {
-                                    Text(command.label)
-                                    if (!commandEnabled) {
-                                        Text(command.disabledReason ?: "Wait for the current operation.", fontSize = 12.sp)
+                if (menuExpanded || animateOptionsDismissal) {
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { onMenuExpandedChange(false) }
+                    ) {
+                        commands.sortedBy { it.id.optionsPosition() }.forEach { command ->
+                            val commandEnabled = command.enabled && (enabled || command.id in allowWhileBusy)
+                            DropdownMenuItem(
+                                modifier = Modifier.heightIn(min = 48.dp)
+                                    .testTag("workspace-command-" + command.id.name.lowercase()),
+                                enabled = commandEnabled,
+                                onClick = {
+                                    onMenuExpandedChange(false)
+                                    command.onInvoke()
+                                },
+                                text = {
+                                    Column {
+                                        Text(command.label)
+                                        if (!commandEnabled) {
+                                            Text(command.disabledReason ?: "Wait for the current operation.", fontSize = 12.sp)
+                                        }
                                     }
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }

@@ -308,8 +308,8 @@ class AndroidProArrangementGestureTest {
             tag("pro-arrange-selection")
             tag(action)
             rule.waitUntil(15_000) { applied() }
-            tag("pro-arrange-back")
-            tag("pro-group-select-done")
+            // Leave Layers through the mounted tool picker after the completed arrangement.
+            rule.openProTool("Mask")
         }
 
         assertTrue(ProStore.save(work.context, work.name, initial))

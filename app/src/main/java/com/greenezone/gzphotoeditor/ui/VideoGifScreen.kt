@@ -33,6 +33,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -132,12 +133,15 @@ internal fun VideoGifScreenContent(
             lastExport = uri
             notice = "GIF saved"
         }, initiallyShowRecovery = session.offerExportRecoveryOnEntry)
-    val exportAcknowledgement = gifExport.uiAcknowledgement
-    LaunchedEffect(exportAcknowledgement) {
-        if (exportAcknowledgement > 0) {
-            gifExport.noteStartAcknowledgementEffect(exportAcknowledgement)
+    // Observe the request from the mounted effect without rebuilding it with the editor.
+    LaunchedEffect(gifExport) {
+        snapshotFlow { gifExport.uiAcknowledgement }.collectLatest { sequence ->
+            if (sequence == 0L) return@collectLatest
+            gifExport.noteStartAcknowledgementEffect(sequence)
+            gifExport.awaitStartProgressDraw(sequence)
             withFrameNanos { }
-            gifExport.noteStartAcknowledgementFrame(exportAcknowledgement)
+            if (sequence != gifExport.uiAcknowledgement) return@collectLatest
+            gifExport.noteStartAcknowledgementFrame(sequence)
             gifExport.acknowledgeVisibleState()
         }
     }
@@ -928,7 +932,8 @@ internal fun VideoGifScreenContent(
                 canUndo = enabled && history.undo.isNotEmpty(), canRedo = enabled && history.redo.isNotEmpty(),
                 onUndo = { restore(history.undo(snapshot())) }, onRedo = { restore(history.redo(snapshot())) },
                 onChooseWorkspace = ::requestSwitch, menuExpanded = showMenu,
-                onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack)
+                onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack,
+                animateOptionsDismissal = !exporting)
 
             if (notice.isNotBlank()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),

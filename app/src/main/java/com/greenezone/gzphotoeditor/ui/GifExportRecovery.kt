@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -44,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -171,7 +173,7 @@ internal class GifExportOperation(
     private var requestedPaintAt: Long? = null
     private var startHandoffSequence: Long? = null
     private var firstProgressLayoutAt: Long? = null
-    private var firstProgressDrawAt: Long? = null
+    private var firstProgressDrawAt by mutableStateOf<Long?>(null)
 
     internal fun attachEarlyProgress(view: VideoGifProgressView) {
         earlyProgress = view
@@ -211,6 +213,12 @@ internal class GifExportOperation(
 
     internal fun noteStartAcknowledgementEffect(sequence: Long) {
         traceStartHandoff("effect-entry", sequence)
+    }
+
+    internal suspend fun awaitStartProgressDraw(sequence: Long) {
+        if (sequence == startHandoffSequence) {
+            snapshotFlow { firstProgressDrawAt }.first { it != null }
+        }
     }
 
     internal fun noteStartAcknowledgementFrame(sequence: Long) {
