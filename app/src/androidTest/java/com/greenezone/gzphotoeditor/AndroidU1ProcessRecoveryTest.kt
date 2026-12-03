@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -399,12 +400,15 @@ class AndroidU1ProcessRecoveryTest {
             compose.onNodeWithTag("pro-canvas-width").performTextReplacement("80")
             compose.onNodeWithTag("pro-canvas-height").performTextReplacement("40")
             tapText("Apply canvas size")
-            awaitActiveWork(store, "The mounted canvas dimensions must reach native recovery") {
+            awaitActiveWork(store, "The mounted canvas dimensions must reach native recovery",
+                timeoutDetails = ::canvasResizeDetails) {
                 it.pro?.document?.let { document ->
                     document.canvasSize == recoveryCanvasSize && ProMath.sizedBlankCanvas(document)
                 } == true
             }
 
+            compose.onNodeWithText("Canvas size · 80 × 40", substring = false)
+                .performScrollTo().assertIsDisplayed()
             editCanvasBackground(ProBackground.BLACK)
             val black = awaitActiveWork(store, "The mounted black canvas must reach native recovery") {
                 it.pro?.document?.background == ProBackground.BLACK
@@ -509,6 +513,21 @@ class AndroidU1ProcessRecoveryTest {
         } finally {
             canvasRecoveryReceipt.delete()
         }
+    }
+
+    private fun canvasResizeDetails(root: NativeWorkState?): String {
+        val pro = root?.pro
+        val canvasText = hasAnyAncestor(isDialog()) or hasTestTag("pro-blank-canvas-size") or
+            hasText("Canvas size", substring = true) or hasText("Blank canvas", substring = true)
+        val mounted = runCatching {
+            compose.onAllNodes(canvasText, useUnmergedTree = true).fetchSemanticsNodes().flatMap { node ->
+                node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } +
+                    listOfNotNull(node.config.getOrNull(SemanticsProperties.EditableText)?.text)
+            }.distinct().take(20)
+        }.fold({ it.joinToString() }, { "<unavailable: ${it.javaClass.simpleName}>" })
+        return "nativeRoot=${root?.id}, mode=${root?.mode}, revision=${pro?.contentRevision}, " +
+            "size=${pro?.document?.canvasSize}, background=${pro?.document?.background}, " +
+            "layers=${pro?.document?.layers?.size}; mounted=[$mounted]"
     }
 
     private fun editCanvasBackground(background: ProBackground) {
@@ -1439,7 +1458,10 @@ class AndroidU1ProcessRecoveryTest {
         }
 
     private fun awaitActiveWork(
-        store: NativeWorkStore, missing: String, matches: (NativeWorkState) -> Boolean
+        store: NativeWorkStore,
+        missing: String,
+        timeoutDetails: ((NativeWorkState?) -> String)? = null,
+        matches: (NativeWorkState) -> Boolean
     ): NativeWorkState {
         var matched: NativeWorkState? = null
         var observed: NativeWorkState? = null
@@ -1465,6 +1487,9 @@ class AndroidU1ProcessRecoveryTest {
                 if (current != null && matches(current)) matched = current
                 matched != null
             }
+        } catch (timeout: ComposeTimeoutException) {
+            if (timeoutDetails == null) throw timeout
+            throw AssertionError("$missing. ${timeoutDetails(observed)}", timeout)
         } finally {
             if (matched == null) {
                 val last = observed

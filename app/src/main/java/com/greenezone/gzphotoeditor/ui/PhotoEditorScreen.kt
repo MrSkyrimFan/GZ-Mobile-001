@@ -140,6 +140,7 @@ import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProSaveTarget
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
@@ -3261,27 +3262,50 @@ fun PhotoEditorScreen(
         nativeReady && switchRequest == null && !switchBusy && !busy && !exporting &&
             (standaloneRegularRoot() == null || gestureStart == null) && !liveGesture && !painting
 
-    suspend fun checkpointNativeWork(current: NativeWorkState): NativeWorkFailure? {
+    // An explicitly created canvas can start working recovery before any photo or named Open.
+    fun canPublishFirstProCanvas(): Boolean =
+        recoverStandaloneRegular && tileEntryBaseline == null && onDoneCollagePhoto == null &&
+            recoveredPro == null && sourceUri == null && nativeActive == null &&
+            (nativeCatalog?.let { catalog ->
+                catalog.active == null && proSession.ownerId !in catalog.retiredOwnerIds &&
+                    catalog.drafts.none { it.ref.id == proSession.ownerId }
+            } ?: !needsNativeRestore) &&
+            proSession.documentEstablished && ProMath.sizedBlankCanvas(proDocument)
+
+    suspend fun checkpointNativeWork(
+        current: NativeWorkState,
+        expectedRootId: String?
+    ): NativeWorkFailure? {
         val mode = current.mode
+        val firstProCanvas = expectedRootId == null
         fun stillOwnsEdit(): Boolean = canCheckpointNativeWork() &&
-            workspaceNavigation.current == mode.workspace() && nativeActive?.ref?.id == current.id &&
-            captureNativeWork(mode) == current
+            workspaceNavigation.current == mode.workspace() && nativeActive?.ref?.id == expectedRootId &&
+            (!firstProCanvas || canPublishFirstProCanvas()) && captureNativeWork(mode) == current
+        fun reportFailure(reason: NativeWorkFailure) {
+            if (!stillOwnsEdit()) return
+            if (firstProCanvas) nativeOpenError = nativeWorkMessage(reason)
+            else notice = nativeWorkMessage(reason)
+        }
 
         val prepared = when (val result = nativeStore.prepare(current)) {
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> {
-                if (stillOwnsEdit()) notice = nativeWorkMessage(result.reason)
+                reportFailure(result.reason)
                 return result.reason
             }
         }
         try {
-            if (mode == NativeWorkMode.REGULAR && standaloneRegularRoot()?.ref?.id == current.id) {
-                val failed = commitStandaloneRoot(current.id, ::stillOwnsEdit,
-                    write = { catalog -> nativeStore.acknowledge(catalog.revision, prepared) },
+            if (firstProCanvas || mode == NativeWorkMode.REGULAR && standaloneRegularRoot()?.ref?.id == current.id) {
+                val failed = commitStandaloneRoot(expectedRootId, ::stillOwnsEdit,
+                    write = { catalog ->
+                        if (firstProCanvas && catalog.drafts.any { it.ref.id == current.id }) {
+                            NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                        } else nativeStore.acknowledge(catalog.revision, prepared)
+                    },
                     onCommitted = { catalog ->
                         nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, prepared.state)
                     })
-                if (failed != null && stillOwnsEdit()) notice = nativeWorkMessage(failed)
+                if (failed != null) reportFailure(failed)
                 return failed
             }
             // A prior checkpoint can advance this root while its new generation is staged.
@@ -3321,19 +3345,20 @@ fun PhotoEditorScreen(
         proSession.saveTarget.savedRef, canCheckpointNativeWork(), waitingProSave) {
         var failure: NativeWorkFailure? = NativeWorkFailure.STALE
         try {
-            val previous = nativeActive ?: return@LaunchedEffect
             if (!canCheckpointNativeWork()) return@LaunchedEffect
             val mode = when (workspaceNavigation.current) {
                 WorkspaceMode.PHOTO -> NativeWorkMode.REGULAR
                 WorkspaceMode.PRO -> NativeWorkMode.PRO
                 else -> return@LaunchedEffect
             }
+            val previous = nativeActive
+            if (previous == null && (mode != NativeWorkMode.PRO || !canPublishFirstProCanvas())) return@LaunchedEffect
             val current = captureNativeWork(mode)
-            if (current.id != previous.ref.id) return@LaunchedEffect
+            if (previous != null && current.id != previous.ref.id) return@LaunchedEffect
             if (waitingProSave != null && waitingProSave.expected != current) {
                 waitingProSave.result.complete(NativeWorkFailure.STALE)
             }
-            failure = if (previous.state == current) null else checkpointNativeWork(current)
+            failure = if (previous?.state == current) null else checkpointNativeWork(current, previous?.ref?.id)
         } finally {
             if (waitingProSave != null && proWorkingSaveReceipt === waitingProSave &&
                 currentCoroutineContext().isActive) {
