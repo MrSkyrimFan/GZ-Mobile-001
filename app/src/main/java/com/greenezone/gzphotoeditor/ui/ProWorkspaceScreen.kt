@@ -1346,6 +1346,10 @@ internal fun ProWorkspaceScreenContent(
                     it.brushDynamics.isNotEmpty() || it.backdropGradient != null || it.localTone != null ||
                     it.paintedMask?.attachment != null }) &&
             !ProMath.valid(next)) return false
+        if (!ProRaster.supportsGroupStrokeComposition(next)) {
+            notice = "This group composition exceeds the current rendering budget."
+            return false
+        }
         history = history.checkpoint(historyEntry(latestDocument), ProHistoryEntry(next, nextReset, nextSelection, nextTarget))
         resetDocument = nextReset
         saveTarget = nextTarget

@@ -1100,6 +1100,59 @@ class AndroidProPassThroughGroupGestureTest {
         assertArrayEquals(original, bytes(work.photo))
     }
 
+    @Test fun nestedGroupStrokeRefusalPreservesHistoryAndNativeExport() = withWork { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(2000, 2000)
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Original", scale = .5f).withNewLayerId(),
+            ProPixelSize(EDGE, EDGE)
+        )
+        val innerId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, innerId)
+        val stroke = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE, amount = 0f,
+            enabled = false, groupOuterStroke = ProGroupStrokeColor.BLACK)
+        val inner = ProLayerNode.Group(innerId, "Inner group", listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))),
+            effectStack = ProEffectStack(owner, listOf(stroke)))
+        val outer = ProLayerNode.Group(UUID.randomUUID().toString(), "Outer group", listOf(inner))
+        val baseline = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(outer)))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+        rule.openProTool("Layers")
+        tag("pro-group-$innerId")
+        rule.openProTool("Effects")
+        waitText("Inner group · Effects")
+
+        val beforeEnable = snapshot(work)
+        tag("pro-group-effect-toggle")
+        waitText("This group composition exceeds the current rendering budget.")
+        assertEquals(beforeEnable.document, snapshot(work).document)
+        assertEquals(beforeEnable.session.history, snapshot(work).session.history)
+        assertEquals(beforeEnable.session.contentRevision, snapshot(work).session.contentRevision)
+
+        tag("pro-group-effect-remove")
+        rule.waitUntil(15_000) {
+            (work.document.value.layerTree?.node(innerId) as? ProLayerNode.Group)?.effectStack == null
+        }
+        val beforeAdd = snapshot(work)
+        tag("pro-effects-add")
+        tag("pro-effects-add-outer-stroke")
+        waitText("This group composition exceeds the current rendering budget.")
+        val afterAdd = snapshot(work)
+        assertEquals(beforeAdd.document, afterAdd.document)
+        assertEquals(beforeAdd.session.history, afterAdd.session.history)
+        assertEquals(beforeAdd.session.contentRevision, afterAdd.session.contentRevision)
+        assertEquals(baseline, ProStore.load(work.context, work.name))
+        assertArrayEquals(original, bytes(work.photo))
+
+        val pixels = exportPng(work, outputFolder, chooseFormat = true, edge = size.width)
+        assertEquals(BACKDROP, pixels[1000 * size.width + 1000])
+        assertEquals(Color.TRANSPARENT, pixels[0])
+    }
+
     @Test fun v73GroupLightIsStrictAndCoexistsWithV72GroupAndFilterFlow() {
         fun id() = UUID.randomUUID().toString()
         val size = ProPixelSize(64, 64)
@@ -1322,7 +1375,7 @@ class AndroidProPassThroughGroupGestureTest {
         tapText(label, scroll = true)
     }
 
-    private fun exportPng(work: Work, outputFolder: File, chooseFormat: Boolean): IntArray {
+    private fun exportPng(work: Work, outputFolder: File, chooseFormat: Boolean, edge: Int = EDGE): IntArray {
         val output = ownedPng(outputFolder, "output") { it.write(byteArrayOf(31, 47, 59, 71)) }
         rule.runOnIdle { work.output = output }
         option("Export image…")
@@ -1336,12 +1389,12 @@ class AndroidProPassThroughGroupGestureTest {
             png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
                 PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
         }
-        waitText("Exported 64 × 64.", substring = true)
+        waitText("Exported $edge × $edge.", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))
         try {
-            assertEquals(EDGE, image.width)
-            assertEquals(EDGE, image.height)
-            return IntArray(EDGE * EDGE).also { image.getPixels(it, 0, EDGE, 0, 0, EDGE, EDGE) }
+            assertEquals(edge, image.width)
+            assertEquals(edge, image.height)
+            return IntArray(edge * edge).also { image.getPixels(it, 0, edge, 0, 0, edge, edge) }
         } finally {
             image.recycle()
         }

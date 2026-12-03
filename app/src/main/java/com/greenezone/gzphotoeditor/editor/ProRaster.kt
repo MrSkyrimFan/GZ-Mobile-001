@@ -707,11 +707,6 @@ object ProRaster {
             }
         }
 
-        fun contributes(node: ProLayerNode, layer: ProLayer?): Boolean = when (node) {
-            is ProLayerNode.Group -> node.opacity != 0f
-            is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
-        }
-
         val regionalGroupBounds = mutableMapOf<String, Rect>()
         fun renderGroups(
             nodes: List<ProLayerNode>, destination: Bitmap, groupCanvas: Canvas = Canvas(destination)
@@ -738,7 +733,7 @@ object ProRaster {
                     renderLayer(baseIndex, requireNotNull(baseLayer), destination, groupCanvas)
                     continue
                 }
-                if (!contributes(node, baseLayer) && inspection == null) {
+                if (!contributesToGroup(node, baseLayer) && inspection == null) {
                     while ((nodes.getOrNull(position) as? ProLayerNode.Layer)?.clippingBase == node.id) position++
                     continue
                 }
@@ -799,59 +794,10 @@ object ProRaster {
             if (tree == null || onlyMask) {
                 document.layers.forEachIndexed { index, layer -> renderLayer(index, layer, output, canvas) }
             } else {
-                val fullScratch = width.toLong() * height * 4
                 val allowRegionalGroups = inspection == null && draftLayer < 0 && draftImage == null &&
                     draftStroke == null && sharpenComparison == null
-                fun concurrentScratch(nodes: List<ProLayerNode>, topLevel: Boolean = false): Long {
-                    var peak = 0L
-                    var position = 0
-                    while (position < nodes.size) {
-                        val node = nodes[position++]
-                        val firstClip = position
-                        var liveClip = false
-                        while (true) {
-                            val clip = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
-                            if (clip.clippingBase != node.id) break
-                            position++
-                            if (!liveClip) {
-                                val layer = document.layers.getOrNull(document.indexOfLayerId(clip.id))
-                                liveClip = contributes(clip, layer)
-                            }
-                        }
-                        if (node is ProLayerNode.Group && !node.visible) continue
-                        if (node is ProLayerNode.Layer && position == firstClip) continue
-                        val layer = if (node is ProLayerNode.Layer) {
-                            document.layers.getOrNull(document.indexOfLayerId(node.id))
-                        } else null
-                        if (!contributes(node, layer) && inspection == null) continue
-                        val region = if (allowRegionalGroups && topLevel && position == firstClip &&
-                            node is ProLayerNode.Group) {
-                            isolatedPhotoGroupBounds(node, document, width, height)
-                        } else null
-                        val nested = when {
-                            region != null -> {
-                                regionalGroupBounds[node.id] = region
-                                region.width().toLong() * region.height() * 4
-                            }
-                            node is ProLayerNode.Group -> {
-                                val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
-                                    !ProPassThroughGroupRaster.needsBackdropCopy(node)
-                                val strokeScratch = if (node.effectStack?.effects?.any {
-                                        it.groupOuterStroke != null && it.enabled && it.strength > 0
-                                    } == true) {
-                                    ProGroupStroke.scratchBytes(width, height)
-                                } else 0L
-                                maxOf(concurrentScratch(node.children), strokeScratch) +
-                                    if (direct) 0L else fullScratch
-                            }
-                            else -> fullScratch
-                        }
-                        // Clip overlays are allocated after the nested group has released its scratch.
-                        peak = maxOf(peak, nested, if (liveClip) 2 * fullScratch else 0L)
-                    }
-                    return peak
-                }
-                val scratchBytes = concurrentScratch(tree.roots, topLevel = true)
+                val scratchBytes = groupScratchBytes(document, tree.roots, width, height,
+                    inspect = inspection != null, regionalGroupBounds = regionalGroupBounds.takeIf { allowRegionalGroups })
                 require(scratchBytes <= MAX_GROUP_SCRATCH_BYTES) {
                     "This group composition exceeds the current rendering budget."
                 }
@@ -871,6 +817,80 @@ object ProRaster {
             output.recycle()
             throw problem
         }
+    }
+
+    /** Check the complete native graph before an edit can publish an active group stroke. */
+    internal fun supportsGroupStrokeComposition(document: ProDocument): Boolean {
+        val tree = document.layerTree ?: return true
+        if (tree.groupEffectStacks.none { stack ->
+                stack.effects.any { it.groupOuterStroke != null && it.enabled && it.strength > 0 }
+            }) return true
+        val size = ProMath.intendedCanvasSize(document)
+        return groupScratchBytes(document, tree.roots, size.width, size.height, inspect = false,
+            regionalGroupBounds = mutableMapOf()) <= MAX_GROUP_SCRATCH_BYTES
+    }
+
+    private fun contributesToGroup(node: ProLayerNode, layer: ProLayer?): Boolean = when (node) {
+        is ProLayerNode.Group -> node.opacity != 0f
+        is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
+    }
+
+    private fun groupScratchBytes(
+        document: ProDocument,
+        nodes: List<ProLayerNode>,
+        width: Int,
+        height: Int,
+        inspect: Boolean,
+        regionalGroupBounds: MutableMap<String, Rect>? = null
+    ): Long {
+        val fullScratch = width.toLong() * height * 4
+        var peak = 0L
+        var position = 0
+        while (position < nodes.size) {
+            val node = nodes[position++]
+            val firstClip = position
+            var liveClip = false
+            while (true) {
+                val clip = nodes.getOrNull(position) as? ProLayerNode.Layer ?: break
+                if (clip.clippingBase != node.id) break
+                position++
+                if (!liveClip) {
+                    val layer = document.layers.getOrNull(document.indexOfLayerId(clip.id))
+                    liveClip = contributesToGroup(clip, layer)
+                }
+            }
+            if (node is ProLayerNode.Group && !node.visible) continue
+            if (node is ProLayerNode.Layer && position == firstClip) continue
+            val layer = if (node is ProLayerNode.Layer) {
+                document.layers.getOrNull(document.indexOfLayerId(node.id))
+            } else null
+            if (!contributesToGroup(node, layer) && !inspect) continue
+            val region = if (regionalGroupBounds != null && position == firstClip &&
+                node is ProLayerNode.Group) {
+                isolatedPhotoGroupBounds(node, document, width, height)
+            } else null
+            val nested = when {
+                region != null -> {
+                    regionalGroupBounds?.set(node.id, region)
+                    region.width().toLong() * region.height() * 4
+                }
+                node is ProLayerNode.Group -> {
+                    val direct = node.compositing == ProGroupCompositing.PASS_THROUGH &&
+                        !ProPassThroughGroupRaster.needsBackdropCopy(node)
+                    val strokeScratch = if (node.effectStack?.effects?.any {
+                            it.groupOuterStroke != null && it.enabled && it.strength > 0
+                        } == true) {
+                        ProGroupStroke.scratchBytes(width, height)
+                    } else 0L
+                    maxOf(groupScratchBytes(document, node.children, width, height, inspect), strokeScratch) +
+                        if (direct) 0L else fullScratch
+                }
+                else -> fullScratch
+            }
+            // Clip overlays are allocated after the nested group has released its scratch.
+            peak = maxOf(peak, nested, if (liveClip) 2 * fullScratch else 0L)
+        }
+        return peak
     }
 
     /** A cropped scratch is safe only when every live leaf draws within its recorded image rectangle. */
