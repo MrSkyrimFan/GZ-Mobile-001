@@ -10,8 +10,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -77,61 +79,77 @@ internal fun ProAdvancedTransformPanel(
 ) {
     val scaleRange = ProPrecisionProjection.MIN_AXIS_FACTOR.toFloat()..ProPrecisionProjection.MAX_AXIS_FACTOR.toFloat()
     val skew = ProLayerPrecision.MAX_SKEW.toFloat()
-    var exactRequest by remember { mutableStateOf<ProAdvancedValueRequest?>(null) }
-    Column(Modifier.padding(horizontal = 12.dp).testTag("pro-advanced-transform-panel")) {
-        Text("Advanced transform · $name", color = EditorWhite, fontSize = 15.sp)
-        Row(Modifier.fillMaxWidth()) {
-            TextButton(enabled = enabled && changed, onClick = onApply,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-apply")) {
-                Text("Apply")
+    var exactRequest by remember(owner) { mutableStateOf<ProAdvancedValueRequest?>(null) }
+    val shownRequest = exactRequest
+    val visibleRequest = shownRequest?.takeIf { it.owner === owner && it.draft === draft && it.base === pose }
+    val panelControl = remember(owner, shownRequest) { Any() }
+    val currentPanelControl by rememberUpdatedState(panelControl)
+    val panelEnabled = enabled && visibleRequest == null
+
+    fun ownsPanelInput() = panelEnabled && exactRequest === shownRequest && currentPanelControl === panelControl
+
+    fun updateFromPanel(change: (ProPrecisionTransform) -> ProPrecisionTransform) {
+        if (ownsPanelInput()) onUpdatePose(change)
+    }
+
+    key(panelControl) {
+        Column(Modifier.padding(horizontal = 12.dp).testTag("pro-advanced-transform-panel")) {
+            Text("Advanced transform · $name", color = EditorWhite, fontSize = 15.sp)
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(enabled = panelEnabled && changed,
+                    onClick = { if (ownsPanelInput() && changed) onApply() },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-apply")) {
+                    Text("Apply")
+                }
+                TextButton(enabled = panelEnabled, onClick = { if (ownsPanelInput()) onCancel() },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-cancel")) {
+                    Text("Cancel")
+                }
             }
-            TextButton(enabled = enabled, onClick = onCancel,
-                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-cancel")) {
-                Text("Cancel")
+            TextButton(enabled = panelEnabled, onClick = {
+                if (ownsPanelInput()) exactRequest = ProAdvancedValueRequest(owner, draft, pose)
+            }, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-exact-open")) {
+                Text("Enter exact values…")
             }
-        }
-        TextButton(enabled = enabled, onClick = { exactRequest = ProAdvancedValueRequest(owner, draft, pose) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-exact-open")) {
-            Text("Enter exact values…")
-        }
-        Text("The pivot stays at the layer’s X/Y position.", color = EditorMuted, fontSize = 13.sp)
-        AdvancedTransformSlider("Scale X", "scale-x", pose.scaleX, scaleRange, enabled) {
-            onUpdatePose { current -> current.copy(scaleX = it) }
-        }
-        AdvancedTransformSlider("Scale Y", "scale-y", pose.scaleY, scaleRange, enabled) {
-            onUpdatePose { current -> current.copy(scaleY = it) }
-        }
-        AdvancedTransformSlider("Skew X", "skew-x", pose.skewX, -skew..skew, enabled) {
-            onUpdatePose { current -> current.copy(skewX = it) }
-        }
-        AdvancedTransformSlider("Skew Y", "skew-y", pose.skewY, -skew..skew, enabled) {
-            onUpdatePose { current -> current.copy(skewY = it) }
-        }
-        AdvancedTransformSlider("Pivot X", "pivot-x", pose.pivotX, 0f..1f, enabled) {
-            onUpdatePose { current -> current.copy(pivotX = it) }
-        }
-        AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, enabled) {
-            onUpdatePose { current -> current.copy(pivotY = it) }
-        }
-        if (allowPerspective) {
-            val perspective = ProLayerPrecision.MAX_PERSPECTIVE.toFloat()
-            AdvancedTransformSlider("Perspective X", "perspective-x", pose.perspectiveX,
-                -perspective..perspective, enabled) {
-                onUpdatePose { current -> current.copy(perspectiveX = it) }
+            Text("The pivot stays at the layer’s X/Y position.", color = EditorMuted, fontSize = 13.sp)
+            AdvancedTransformSlider("Scale X", "scale-x", pose.scaleX, scaleRange, panelEnabled) {
+                updateFromPanel { current -> current.copy(scaleX = it) }
             }
-            AdvancedTransformSlider("Perspective Y", "perspective-y", pose.perspectiveY,
-                -perspective..perspective, enabled) {
-                onUpdatePose { current -> current.copy(perspectiveY = it) }
+            AdvancedTransformSlider("Scale Y", "scale-y", pose.scaleY, scaleRange, panelEnabled) {
+                updateFromPanel { current -> current.copy(scaleY = it) }
             }
-        } else Text("Perspective is available on eligible photos and editable vector paths without masks.",
-            color = EditorMuted, fontSize = 13.sp)
-        TextButton(enabled = enabled && pose != ProLayerPrecision.neutral,
-            onClick = { onExactPose(ProLayerPrecision.neutral) },
-            modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-reset")) {
-            Text("Reset advanced transform")
+            AdvancedTransformSlider("Skew X", "skew-x", pose.skewX, -skew..skew, panelEnabled) {
+                updateFromPanel { current -> current.copy(skewX = it) }
+            }
+            AdvancedTransformSlider("Skew Y", "skew-y", pose.skewY, -skew..skew, panelEnabled) {
+                updateFromPanel { current -> current.copy(skewY = it) }
+            }
+            AdvancedTransformSlider("Pivot X", "pivot-x", pose.pivotX, 0f..1f, panelEnabled) {
+                updateFromPanel { current -> current.copy(pivotX = it) }
+            }
+            AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, panelEnabled) {
+                updateFromPanel { current -> current.copy(pivotY = it) }
+            }
+            if (allowPerspective) {
+                val perspective = ProLayerPrecision.MAX_PERSPECTIVE.toFloat()
+                AdvancedTransformSlider("Perspective X", "perspective-x", pose.perspectiveX,
+                    -perspective..perspective, panelEnabled) {
+                    updateFromPanel { current -> current.copy(perspectiveX = it) }
+                }
+                AdvancedTransformSlider("Perspective Y", "perspective-y", pose.perspectiveY,
+                    -perspective..perspective, panelEnabled) {
+                    updateFromPanel { current -> current.copy(perspectiveY = it) }
+                }
+            } else Text("Perspective is available on eligible photos and editable vector paths without masks.",
+                color = EditorMuted, fontSize = 13.sp)
+            TextButton(enabled = panelEnabled && pose != ProLayerPrecision.neutral,
+                onClick = { if (ownsPanelInput()) onExactPose(ProLayerPrecision.neutral) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-reset")) {
+                Text("Reset advanced transform")
+            }
         }
     }
-    exactRequest?.takeIf { it.owner === owner && it.draft === draft && it.base === pose }?.let { request ->
+    visibleRequest?.let { request ->
         ProAdvancedTransformValueDialog(request.base, allowPerspective = allowPerspective, enabled = enabled,
             onSet = { requested ->
                 (exactRequest === request && enabled && onExactPose(requested)).also { staged ->
