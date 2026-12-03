@@ -23,8 +23,10 @@ g08_prepare_capture() {
   [[ "${guest_digest%% *}" == "$digest" ]] || fail "Guest fixture digest differs."
   g08_extra_args=" -e gifLongSourceSha256 $digest"
 
+  if [[ -r "$ANDROID_HOME/emulator/source.properties" ]]; then
+    cat "$ANDROID_HOME/emulator/source.properties" > "$receipts/emulator-sdk-package.txt" || true
+  fi
   {
-    "$ANDROID_HOME/emulator/emulator" -version 2>&1
     for name in ro.build.fingerprint ro.build.type ro.product.cpu.abi dalvik.vm.heapgrowthlimit; do
       printf '%s=%s\n' "$name" "$(guest_prop "$name")"
     done
@@ -34,7 +36,10 @@ g08_prepare_capture() {
   for source in linux.ftrace linux.process_stats android.log; do
     grep -Fq "$source" "$receipts/perfetto-query.txt" || fail "Perfetto data source unavailable: $source"
   done
-  cat /proc/stat /proc/pressure/cpu > "$receipts/host-cpu-before.txt"
+  {
+    cat /proc/stat
+    if [[ -r /proc/pressure/cpu ]]; then cat /proc/pressure/cpu || true; fi
+  } > "$receipts/host-cpu-before.txt"
   g08_trace_path="/data/misc/perfetto-traces/g08-$G08_DIAGNOSTIC_ARM.pftrace"
   cp "$script_dir/g08-api35.pbtxt" "$receipts/"
   g08_trace_pid="$(timeout 35s adb shell perfetto --txt -c - -o "$g08_trace_path" --background-wait \
@@ -105,7 +110,10 @@ g08_stop_capture() {
     if ! timeout 4s adb shell "test -d /proc/$pid" >/dev/null 2>&1; then break; fi
     sleep .25
   done
-  cat /proc/stat /proc/pressure/cpu > "$receipts/host-cpu-after.txt"
+  {
+    cat /proc/stat
+    if [[ -r /proc/pressure/cpu ]]; then cat /proc/pressure/cpu || true; fi
+  } > "$receipts/host-cpu-after.txt"
   timeout 25s adb pull "$g08_trace_path" "$receipts/g08.pftrace" > "$receipts/perfetto-pull.txt" 2>&1
   test -s "$receipts/g08.pftrace"
 }
@@ -145,9 +153,15 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     --apk "$input/app.apk" --test-apk "$input/test.apk" || run_status=$?
   printf '%s\n' "$run_status" > "$out/runner-command.exit-code.txt"
 
-  receipt_status=0
-  python3 "$scripts/android-instrumentation-receipt.py" --raw "$out/ordinary.instrumentation.txt" \
-    --output "$out/ordinary.xml" || receipt_status=$?
+  receipt_status=1
+  if [[ -s "$out/ordinary.instrumentation.txt" ]]; then
+    receipt_status=0
+    python3 "$scripts/android-instrumentation-receipt.py" --raw "$out/ordinary.instrumentation.txt" \
+      --output "$out/ordinary.xml" || receipt_status=$?
+  else
+    printf 'Guest instrumentation receipt unavailable (runner exit %s).\n' "$run_status" \
+      | tee "$out/instrumentation-unavailable.txt" >&2
+  fi
   if [[ "$arm" == generate ]]; then
     [[ "$run_status" == 0 && "$receipt_status" == 0 ]] || exit 1
     mapfile -t packages < "$out/packages.txt"
@@ -159,9 +173,15 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
       > "$out/generated-guest.sha256"
     cmp <(cut -d ' ' -f 1 "$out/generated-guest.sha256") <(cut -d ' ' -f 1 "$input/fixture.sha256")
   else
-    analysis_status=0
-    "$RUNNER_TEMP/g08-perfetto/bin/python" "$scripts/g08-api35-trace.py" "$out" "$input/fixture.sha256" \
-      || analysis_status=$?
+    analysis_status=1
+    if [[ -s "$out/g08.pftrace" ]]; then
+      analysis_status=0
+      "$RUNNER_TEMP/g08-perfetto/bin/python" "$scripts/g08-api35-trace.py" "$out" "$input/fixture.sha256" \
+        || analysis_status=$?
+    else
+      printf 'Perfetto trace unavailable (runner exit %s).\n' "$run_status" \
+        | tee "$out/trace-unavailable.txt" >&2
+    fi
     [[ "$run_status" == 0 && "$receipt_status" == 0 && "$analysis_status" == 0 ]]
   fi
 fi

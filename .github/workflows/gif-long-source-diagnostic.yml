@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 4
+          fetch-depth: 5
       - name: Verify frozen application and diagnostic-only source delta
         run: |
           mkdir -p "$G08_RECEIPTS/inputs"
@@ -49,25 +49,29 @@ jobs:
           java-version: "17"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
       - run: sdkmanager "build-tools;36.0.0"
-      - name: Restore the frozen diagnostic APK pair
+      - name: Restore the frozen diagnostic APK pair and shared fixture
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: g08-api35-fixed-fixture
-          run-id: 47028555065
+          run-id: 47030736468
           github-token: ${{ github.token }}
           path: recovered-g08
-      - name: Verify the unchanged diagnostic APK pair and prepare trace reading
+      - name: Verify the unchanged diagnostic APK pair and fixture
         run: |
           input="$G08_RECEIPTS/inputs"
           cp recovered-g08/inputs/app.apk "$input/app.apk"
           cp recovered-g08/inputs/test.apk "$input/test.apk"
+          cp recovered-g08/inputs/portrait-125s.mp4 "$input/portrait-125s.mp4"
           printf '%s  %s\n' \
             '7e6763d43fdbc9cf9aad3189935dcf99fd0892cb10f0ec97dc2f367e0d498b85' app.apk \
             'b9e6456c09d8a53217f6298e0ce7f73a2398d873bea64d637bb451f296c9d730' test.apk \
             > "$input/apks.sha256"
-          (cd "$input" && sha256sum --check --strict apks.sha256)
-          printf 'run=%s\nartifact=%s\nzip_sha256=%s\n' 47028555065 15683750474 \
-            5015c711e0d5717f28927f3d56a32d90877d2fcfb6254b126851667d2f8345f6 \
+          printf '%s  %s\n' \
+            'fee1db10c6608502c7c1c0773833974ebf7a3b75f561529715c90257dca4dd0f' portrait-125s.mp4 \
+            > "$input/fixture.sha256"
+          (cd "$input" && sha256sum --check --strict apks.sha256 fixture.sha256)
+          printf 'run=%s\nartifact=%s\nzip_sha256=%s\n' 47030736468 15683317909 \
+            167c5ec4dcc7bb260dca0189c839b163c860b892f8f063327c2f021d09d03ef6 \
             > "$input/signed-input-receipt.txt"
           unzip -Z1 "$input/test.apk" > "$input/test-apk-entries.txt"
           grep -Fxq assets/gif_portrait_motion_fixture.mp4 "$input/test-apk-entries.txt"
@@ -97,28 +101,11 @@ jobs:
           "$trace_processor" --version > "$G08_RECEIPTS/trace-processor-version.txt"
           "$RUNNER_TEMP/g08-perfetto/bin/python" -m py_compile .github/scripts/g08-api35-trace.py
       - name: Enable KVM
+        id: kvm
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Generate the exact shared AVC fixture once
-        id: generate
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_3a
-          cores: 2
-          ram-size: 2048M
-          avd-name: g08-generator
-          force-avd-creation: true
-          pre-emulator-launch-script: |
-            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/g08-generator.avd/config.ini"
-            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/g08-generator.avd/config.ini"
-          disable-animations: true
-          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: bash .github/scripts/g08-api35.sh generate
       - name: Capture the ordinary isolated profile
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
@@ -137,7 +124,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/scripts/g08-api35.sh isolated
       - name: Capture the profile after the four original methods
-        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.kvm.outcome == 'success' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -155,7 +142,7 @@ jobs:
           emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/scripts/g08-api35.sh original-prefix
       - name: Report both timing dispositions
-        if: ${{ !cancelled() && steps.generate.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.kvm.outcome == 'success' }}
         run: |
           python3 - <<'PY'
           import json
