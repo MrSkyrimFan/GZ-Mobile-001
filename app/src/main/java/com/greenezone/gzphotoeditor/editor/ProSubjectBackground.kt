@@ -14,13 +14,15 @@ internal object ProSubjectBackground {
 
     data class CutoutState(val layerId: String, val matteEnabled: Boolean?)
 
-    private fun paintedMatte(layer: ProLayer): ProPaintedMask? = layer.paintedMask?.takeIf {
-        layer.kind == ProLayerKind.IMAGE && it.layerId == layer.layerId && it.subject?.atNativeResolution == true
+    private fun paintedCutout(layer: ProLayer): ProPaintedMask? = layer.paintedMask?.takeIf { mask ->
+        layer.kind == ProLayerKind.IMAGE && mask.layerId == layer.layerId &&
+            mask.placementId == layer.nativePlacementId && mask.source.size == layer.sourceSize &&
+            (mask.subject?.atNativeResolution == true || mask.linkedSelection != null)
     }
 
     fun cutoutState(layer: ProLayer): CutoutState? {
         val id = layer.layerId?.takeIf { layer.kind == ProLayerKind.IMAGE } ?: return null
-        paintedMatte(layer)?.let { return CutoutState(id, it.enabled) }
+        paintedCutout(layer)?.let { return CutoutState(id, it.enabled) }
         val attachment = layer.compoundMask?.attachment ?: return null
         return CutoutState(id, matteEnabled = null).takeIf {
             attachment.layerId == id && attachment.layerKind == layer.kind &&
@@ -106,7 +108,7 @@ internal object ProSubjectBackground {
         if (document.layerTree?.canEdit(subjectId) == false) return null
         val index = document.indexOfLayerId(subjectId)
         val layer = document.layers.getOrNull(index) ?: return null
-        val painted = paintedMatte(layer) ?: return null
+        val painted = paintedCutout(layer) ?: return null
         if (painted.enabled == enabled) return document
         return document.copy(layers = document.layers.toMutableList().also {
             it[index] = layer.copy(paintedMask = painted.copy(enabled = enabled))
