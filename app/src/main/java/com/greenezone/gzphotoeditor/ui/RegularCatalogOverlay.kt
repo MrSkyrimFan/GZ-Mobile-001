@@ -88,6 +88,14 @@ internal fun RegularCatalogOverlay(
 
     val scanningDuplicates = onCancelDuplicates != null
     val operationInProgress = busy || pickerPending || scanningDuplicates
+    fun openMetadata(target: RegularCatalogItemTarget, fromOriginalIptc: Boolean) {
+        val current = snapshot ?: return
+        val item = current.catalog.item(target.itemId)
+        if (item != null && target.matches(item)) {
+            onSelectXmp(RegularCatalogXmpSelection(current, item, fromOriginalIptc))
+        }
+    }
+
     BackHandler {
         when {
             onCancelDuplicates != null -> onCancelDuplicates()
@@ -187,12 +195,8 @@ internal fun RegularCatalogOverlay(
                 onAddCurrentPhoto = onAddCurrentPhoto,
                 onBatchExport = onOpenBatch,
                 onBackup = onOpenBackup,
-                onSidecar = { target ->
-                    val item = snapshot.catalog.item(target.itemId)
-                    if (item != null && target.matches(item)) {
-                        onSelectXmp(RegularCatalogXmpSelection(snapshot, item))
-                    }
-                },
+                onSidecar = { openMetadata(it, fromOriginalIptc = false) },
+                onReadOriginalIptc = { openMetadata(it, fromOriginalIptc = true) },
                 onEditMetadata = { target, metadata ->
                     mutateRegularCatalog("Photo details saved.", selectedTarget = target) { current ->
                         if (!target.matches(current.item(target.itemId))) {

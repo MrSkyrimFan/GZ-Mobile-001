@@ -279,7 +279,7 @@ private fun isSupportedCatalogMedia(file: File, checkActive: () -> Unit): Boolea
         false
     }
 
-private suspend fun <T> readVerifiedCatalogBytes(
+internal suspend fun <T> readVerifiedCatalogBytes(
     context: Context, uri: Uri, expected: CatalogMediaIdentity?,
     read: (File, CatalogMediaIdentity, () -> Unit) -> T
 ): T = withContext(Dispatchers.IO) {
@@ -3802,9 +3802,12 @@ fun PhotoEditorScreen(
                 if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp
                 catalogXmpSelection = null
                 if (catalogSnapshot?.identity != selection.snapshot.identity) {
-                    catalogStatus = "The catalog item changed. Reopen its XMP sidecar actions."
+                    catalogStatus = if (selection.fromOriginalIptc) {
+                        "The catalog item changed. Reopen its IPTC metadata review."
+                    } else "The catalog item changed. Reopen its XMP sidecar actions."
                 } else {
-                    mutateRegularCatalog("XMP metadata imported.", selectedTarget = target) { current ->
+                    val success = if (selection.fromOriginalIptc) "IPTC metadata imported." else "XMP metadata imported."
+                    mutateRegularCatalog(success, selectedTarget = target) { current ->
                         val item = current.item(target.itemId)
                         if (item == null || item != selection.item)
                             RegularCatalog.Update.Rejected(RegularCatalog.Rejection.STALE)

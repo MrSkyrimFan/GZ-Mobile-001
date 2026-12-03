@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
@@ -70,6 +71,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
 import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularJpegIptc
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
@@ -3347,6 +3349,90 @@ class AndroidRegularCatalogRouteTest {
                     assertArrayEquals(replaceBytes, fixture.read(replace))
                     assertArrayEquals(clearBytes, fixture.read(clear))
                 }
+
+                val caption = "Café at the pier\nMorning light 山"
+                val credit = "Café wire 山"
+                val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit)
+                val jpeg = owned("classic-iptc.jpg", jpegBytes)
+                val priorPhoto = requireNotNull(fixture.native())
+                val priorItem = requireNotNull(fixture.catalog().item(itemId))
+                val ambiguous = classicIptcJpeg(caption, credit, repeatedCredit = true)
+                assertThrows(RegularJpegIptc.Malformed::class.java) {
+                    RegularJpegIptc.read(ambiguous.inputStream())
+                }
+
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    val pickers = PickerResults()
+                    mount(host, fixture, pickers)
+                    assertEquals(priorPhoto, awaitNative(fixture) { it.ownerId == priorPhoto.ownerId })
+                    openCatalog()
+
+                    fun touch(tag: String) {
+                        val action = compose.onNodeWithTag(tag)
+                        if (!action.isDisplayed()) action.performScrollTo()
+                        action.assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                    }
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
+                    touch(Tags.IMPORT)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, jpeg)
+                    awaitText("Photo added to the catalog.")
+                    val catalog = fixture.catalog()
+                    val neutral = catalog.query().single { catalog.sourceAsset(it.sourceAssetId)?.uri == jpeg.toString() }
+                    assertEquals("classic-iptc", neutral.metadata.name)
+                    assertEquals(EditDocument(), neutral.head.document())
+                    assertEquals("", neutral.metadata.description)
+                    assertNull(neutral.metadata.creditLine)
+                    select(neutral.id)
+
+                    fun previewIptc() {
+                        touch(Tags.IPTC_ORIGINAL)
+                        awaitText("IPTC from original JPEG")
+                        awaitText("Description · $caption")
+                        awaitText("Credit · $credit")
+                        assertEquals(neutral, fixture.catalog().item(neutral.id))
+                    }
+
+                    previewIptc()
+                    touch(CatalogXmpTags.CANCEL)
+                    assertEquals(neutral, fixture.catalog().item(neutral.id))
+
+                    previewIptc()
+                    try {
+                        val replacement = jpegBytes.copyOf().apply {
+                            this[lastIndex - 2] = (this[lastIndex - 2].toInt() xor 1).toByte()
+                        }
+                        fixture.replace(jpeg, replacement)
+                        touch(CatalogXmpTags.APPLY)
+                        awaitText("The catalog original changed or became unavailable.")
+                        assertEquals(neutral, fixture.catalog().item(neutral.id))
+                        assertArrayEquals(replacement, fixture.read(jpeg))
+                    } finally {
+                        fixture.replace(jpeg, jpegBytes)
+                    }
+                    touch(CatalogXmpTags.CANCEL)
+
+                    previewIptc()
+                    val creditField = compose.onNodeWithTag("regular-catalog-xmp-field-credit")
+                    creditField.assertIsOn()
+                    touch("regular-catalog-xmp-field-credit")
+                    creditField.assertIsOff()
+                    touch(CatalogXmpTags.APPLY)
+                    awaitText("IPTC metadata imported.")
+                    val withCaption = neutral.copy(version = neutral.version + 1,
+                        metadata = neutral.metadata.copy(description = caption))
+                    assertEquals(withCaption, fixture.catalog().item(neutral.id))
+
+                    touch(Tags.IPTC_ORIGINAL)
+                    awaitText("Credit · $credit")
+                    touch(CatalogXmpTags.APPLY)
+                    awaitText("IPTC metadata imported.")
+                    val withBoth = withCaption.copy(version = withCaption.version + 1,
+                        metadata = withCaption.metadata.copy(creditLine = credit))
+                    assertEquals(withBoth, fixture.catalog().item(neutral.id))
+                    assertEquals(priorItem, fixture.catalog().item(itemId))
+                    assertEquals(priorPhoto, fixture.native())
+                    assertArrayEquals(jpegBytes, fixture.read(jpeg))
+                }
             } finally {
                 folder.deleteRecursively()
             }
@@ -4157,6 +4243,72 @@ class AndroidRegularCatalogRouteTest {
 
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun classicIptcJpeg(caption: String, credit: String, repeatedCredit: Boolean = false): ByteArray {
+        fun data(write: DataOutputStream.() -> Unit): ByteArray =
+            ByteArrayOutputStream().also { output -> DataOutputStream(output).use(write) }.toByteArray()
+
+        val bitmap = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        val jpeg = try {
+            bitmap.eraseColor(0xff516283.toInt())
+            ByteArrayOutputStream().also {
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it))
+            }.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+
+        val iim = data {
+            fun dataset(record: Int, field: Int, value: ByteArray) {
+                writeByte(0x1c)
+                writeByte(record)
+                writeByte(field)
+                writeShort(value.size)
+                write(value)
+            }
+            dataset(1, 90, byteArrayOf(0x1b, 0x25, 0x47))
+            dataset(2, 5, "Unselected IPTC title".encodeToByteArray())
+            dataset(2, 110, credit.encodeToByteArray())
+            if (repeatedCredit) dataset(2, 110, "Other credit".encodeToByteArray())
+            dataset(2, 120, caption.encodeToByteArray())
+        }
+        val photoshop = data {
+            fun resource(id: Int, name: String, value: ByteArray) {
+                writeBytes("8BIM")
+                writeShort(id)
+                writeByte(name.length)
+                writeBytes(name)
+                if (name.length % 2 == 0) writeByte(0)
+                writeInt(value.size)
+                write(value)
+                if (value.size % 2 == 1) writeByte(0)
+            }
+            writeBytes("Photoshop 3.0\u0000")
+            resource(0x0fab, "", byteArrayOf(0x1c, 0x01, 0x02))
+            resource(0x0404, "IPTC", iim)
+        }
+        val xmp = ("http://ns.adobe.com/xap/1.0/\u0000" + """
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                xmlns:p="http://ns.adobe.com/photoshop/1.0/">
+                <rdf:Description rdf:about="" p:Credit="Different embedded XMP credit"/>
+            </rdf:RDF>
+        """.trimIndent()).encodeToByteArray()
+
+        return data {
+            fun segment(marker: Int, value: ByteArray) {
+                writeShort(marker)
+                writeShort(value.size + 2)
+                write(value)
+            }
+            val initialOffset = if (jpeg[2] == 0xff.toByte() && jpeg[3] == 0xe0.toByte()) {
+                4 + ((jpeg[4].toInt() and 255) shl 8) + (jpeg[5].toInt() and 255)
+            } else 2
+            write(jpeg, 0, initialOffset)
+            segment(0xffe1, xmp)
+            segment(0xffed, photoshop)
+            write(jpeg, initialOffset, jpeg.size - initialOffset)
+        }
+    }
 
     private fun png(depth: Int, seed: Int, stored: Boolean = false): ByteArray {
         val compressed = ByteArrayOutputStream()

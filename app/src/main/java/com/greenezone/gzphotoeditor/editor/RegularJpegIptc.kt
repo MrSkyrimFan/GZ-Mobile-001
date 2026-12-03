@@ -1,0 +1,126 @@
+package com.greenezone.gzphotoeditor.editor
+
+import java.io.DataInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+
+/** Read IPTC IIM caption and credit from a standard Photoshop JPEG APP13 resource. */
+internal object RegularJpegIptc {
+    private const val APP13 = 0xed
+    private const val IPTC_RESOURCE = 0x0404
+    private const val RESOURCE_SIGNATURE = 0x3842494d // 8BIM
+    private const val DATASET_MARKER = 0x1c
+    private const val CHARACTER_SET = 0x015a
+    private const val CREDIT = 0x026e
+    private const val CAPTION = 0x0278
+    private val photoshop = "Photoshop 3.0\u0000".toByteArray(Charsets.US_ASCII)
+    private val utf8Designation = byteArrayOf(0x1b, 0x25, 0x47)
+
+    class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+    fun read(source: InputStream, checkActive: () -> Unit = {}): RegularCatalogXmp.Patch? {
+        val input = DataInputStream(source.buffered())
+        checkActive()
+        input.mark(2)
+        if (input.readUnsignedShort() != 0xffd8) {
+            throw Malformed("IPTC import requires a JPEG original.")
+        }
+        input.reset()
+
+        var packet: ByteArray? = null
+        RegularJpegXmp.walkHeader(input, checkActive) { marker, _, size, bytes ->
+            if (marker == APP13 && size >= photoshop.size && photoshop.indices.all { bytes[it] == photoshop[it] }) {
+                val resources = ByteBuffer.wrap(bytes, 0, size)
+                resources.position(photoshop.size)
+                while (resources.hasRemaining()) {
+                    checkActive()
+                    if (resources.remaining() < 7 || resources.int != RESOURCE_SIGNATURE) invalidResource()
+                    val id = resources.short.toInt() and 0xffff
+                    val nameBytes = resources.unsignedByte()
+                    val nameTail = nameBytes + if (nameBytes % 2 == 0) 1 else 0
+                    if (resources.remaining() < nameTail + Int.SIZE_BYTES) invalidResource()
+                    resources.position(resources.position() + nameTail)
+                    val length = resources.int
+                    if (length < 0 || length > resources.remaining() ||
+                        length % 2 > resources.remaining() - length) invalidResource()
+                    if (id == IPTC_RESOURCE) {
+                        if (packet != null) throw Malformed("The JPEG contains more than one IPTC resource.")
+                        packet = ByteArray(length).also { resources.get(it) }
+                    } else resources.position(resources.position() + length)
+                    if (length % 2 == 1) resources.get()
+                }
+            }
+        }
+        return packet?.let { readDatasets(it, checkActive) }
+    }
+
+    private fun readDatasets(packet: ByteArray, checkActive: () -> Unit): RegularCatalogXmp.Patch? {
+        val fields = mutableMapOf<Int, ByteArray>()
+        val input = ByteBuffer.wrap(packet)
+        while (input.hasRemaining()) {
+            checkActive()
+            if (input.remaining() < 5 || input.unsignedByte() != DATASET_MARKER) invalidDataset()
+            val dataset = input.short.toInt() and 0xffff
+            val length = datasetLength(input)
+            val maximum = when (dataset) {
+                CHARACTER_SET, CREDIT -> 32
+                CAPTION -> 2_000
+                else -> null
+            }
+            if (maximum == null) {
+                input.position(input.position() + length)
+            } else {
+                if (length > maximum) invalidDataset()
+                if (dataset in fields) throw Malformed("The JPEG contains repeated IPTC metadata fields.")
+                fields[dataset] = ByteArray(length).also { input.get(it) }
+            }
+        }
+
+        val encoding = fields[CHARACTER_SET]
+        val charset = when {
+            encoding == null -> Charsets.US_ASCII
+            encoding.contentEquals(utf8Designation) -> Charsets.UTF_8
+            else -> throw Malformed("The JPEG declares an unsupported IPTC character encoding.")
+        }
+        fun decode(bytes: ByteArray): String = try {
+            charset.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(bytes)).toString()
+        } catch (invalid: CharacterCodingException) {
+            throw Malformed("The IPTC text does not match its character encoding.", invalid)
+        }
+
+        val caption = fields[CAPTION]?.let {
+            RegularCatalog.normalizeDescription(decode(it)) ?: throw Malformed("The IPTC caption is invalid.")
+        }
+        val credit = fields[CREDIT]?.let {
+            RegularCatalog.normalizeCreditLine(decode(it)) ?: throw Malformed("The IPTC credit line is invalid.")
+        }
+        return if (caption == null && credit == null) null
+        else RegularCatalogXmp.Patch(description = caption, creditLine = credit)
+    }
+
+    private fun datasetLength(input: ByteBuffer): Int {
+        val word = input.short.toInt() and 0xffff
+        val length = if (word <= 0x7fff) word.toLong() else {
+            val octets = word and 0x7fff
+            if (octets !in 1..4 || octets > input.remaining()) invalidDataset()
+            var extended = 0L
+            repeat(octets) { extended = (extended shl 8) or input.unsignedByte().toLong() }
+            if (extended <= 0x7fff) invalidDataset()
+            extended
+        }
+        if (length > input.remaining()) invalidDataset()
+        return length.toInt()
+    }
+
+    private fun ByteBuffer.unsignedByte() = get().toInt() and 0xff
+
+    private fun invalidResource(): Nothing = throw Malformed("The Photoshop JPEG resource block is malformed.")
+
+    private fun invalidDataset(): Nothing = throw Malformed("The JPEG contains an invalid IPTC dataset.")
+}

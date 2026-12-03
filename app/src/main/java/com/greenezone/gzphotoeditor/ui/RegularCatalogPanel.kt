@@ -84,7 +84,8 @@ internal data class RegularCatalogPanelActions(
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
-    val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null
+    val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -120,6 +121,7 @@ internal object RegularCatalogPanelTags {
     const val SYNC = "regular-catalog-sync"
     const val BACKUP = "regular-catalog-backup"
     const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
+    const val IPTC_ORIGINAL = "regular-catalog-iptc-original"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -783,6 +785,11 @@ private fun CatalogItem(
                         if (consumeDraft()) save(draft.target, metadata)
                     }
                 }
+            }
+            actions.onReadOriginalIptc?.let { read ->
+                CatalogAction("Read IPTC from original…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                    if (liveMetadataTarget == target) read(target)
+                })
             }
         }
     }
