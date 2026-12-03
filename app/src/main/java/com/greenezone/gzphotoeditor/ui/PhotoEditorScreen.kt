@@ -458,7 +458,26 @@ private data class PhotoDeparture(
     val discard: Boolean = false
 )
 
-private class CollageTileExit(val workspace: WorkspaceMode?)
+private data class CollageTileApplyTarget(
+    val entry: CollagePhoto,
+    val child: CollageChildRevision,
+    val gestureEpoch: Long,
+    val uiEpoch: Long,
+    val uri: Uri?,
+    val source: ProMaskSourceRef?,
+    val edits: EditDocument
+)
+
+private sealed interface CollageTileApplyAction {
+    val target: CollageTileApplyTarget
+
+    data class Done(override val target: CollageTileApplyTarget) : CollageTileApplyAction
+    class Exit(override val target: CollageTileApplyTarget, val workspace: WorkspaceMode?) : CollageTileApplyAction
+}
+
+private class CollageTileApplyCheck {
+    var job: Job? = null
+}
 
 /**
  * Image-first editor. The image covers the entire canvas behind lightweight chrome.
@@ -486,6 +505,7 @@ fun PhotoEditorScreen(
     // The parent Collage record changes only through Apply or Done. Keep this
     // entry snapshot immutable while the nested editor loads/saves other media.
     val tileEntryBaseline = remember(initialCollagePhoto) { initialCollagePhoto }
+    val liveCollageEntry by rememberUpdatedState(initialCollagePhoto)
 
     val startupJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val nativeStore = remember(context) { NativeWorkStore(context) }
@@ -617,8 +637,8 @@ fun PhotoEditorScreen(
     var switchError by remember { mutableStateOf<String?>(null) }
     var switchBusy by remember { mutableStateOf(false) }
     var switchCommitting by remember { mutableStateOf(false) }
-    var tileExit by remember { mutableStateOf<CollageTileExit?>(null) }
-    var tileApplyCheck by remember { mutableStateOf<Job?>(null) }
+    var tileExit by remember { mutableStateOf<CollageTileApplyAction.Exit?>(null) }
+    var tileApplyCheck by remember { mutableStateOf<CollageTileApplyCheck?>(null) }
     var closeAfterProjectSave by remember { mutableStateOf(false) }
 
     var photoOwnerId by remember { mutableStateOf(UUID.randomUUID().toString()) }
@@ -958,13 +978,34 @@ fun PhotoEditorScreen(
         workspaceNavigation.commitBack()?.let { workspaceNavigation = it }
     }
 
-    fun finishCollageTile(exit: CollageTileExit? = null) {
-        val entry = initialCollagePhoto ?: return
-        if (!scope.isActive || busy || exporting || tileExit !== exit || pendingDeparture != null || cancelDraft()) return
-        val uri = sourceUri
-        val source = collageSourceIdentity
-        val edited = entry.copy(uri = uri?.toString() ?: entry.uri,
-            edits = document, sourceIdentity = if (uri == null) entry.sourceIdentity else source)
+    fun captureCollageTileApplyTarget(): CollageTileApplyTarget? = liveCollageEntry?.let { entry ->
+        CollageTileApplyTarget(entry, CollageChildRevision(photoOwnerId, contentRevision),
+            gestureEpoch, photoUiEpoch, sourceUri, collageSourceIdentity, document)
+    }
+
+    fun ownsCollageApplyTarget(target: CollageTileApplyTarget): Boolean =
+        liveCollageEntry === target.entry && photoOwnerId == target.child.editorOwner &&
+            contentRevision == target.child.revision && gestureEpoch == target.gestureEpoch &&
+            photoUiEpoch == target.uiEpoch && sourceUri == target.uri &&
+            collageSourceIdentity == target.source && document === target.edits
+
+    fun ownsCollageApplyForeground(exit: CollageTileApplyAction.Exit?): Boolean =
+        scope.isActive && chromeVisible && workspaceNavigation.current == WorkspaceMode.PHOTO &&
+            tileExit === exit && !busy && !exporting && pendingDeparture == null && switchRequest == null &&
+            !optionsExpanded && !showRegularExit && !showPhotoHelp && !showPhotoReset && !showPhotoDelete &&
+            !showTextDialog && !showSaveProject && !showSaveLook && !showProjects && !showCatalog &&
+            photoCollision == null && photoRetryIntent == null && stickerPickerToken == null &&
+            !photoExport.dialogVisible && !photoExport.recoveryVisible
+
+    fun finishCollageTile(action: CollageTileApplyAction) {
+        val exit = action as? CollageTileApplyAction.Exit
+        val target = action.target
+        if (!ownsCollageApplyForeground(exit) || !ownsCollageApplyTarget(target) || cancelDraft()) return
+        val entry = target.entry
+        val uri = target.uri
+        val source = target.source
+        val edited = entry.copy(uri = uri?.toString() ?: entry.uri, edits = target.edits,
+            sourceIdentity = if (uri == null) entry.sourceIdentity else source)
         val mode = exit?.workspace
         fun apply() {
             if (mode == null) onDoneCollagePhoto?.invoke(edited)
@@ -977,38 +1018,44 @@ fun PhotoEditorScreen(
             return
         }
 
-        val owner = photoOwnerId
-        val revision = contentRevision
-        val epoch = gestureEpoch
+        val check = CollageTileApplyCheck()
         val previousNotice = notice
         val checkingNotice = "Checking the tile source…"
+        fun releaseCheck(): Boolean {
+            if (tileApplyCheck !== check) return false
+            tileApplyCheck = null
+            busy = false
+            if (notice == checkingNotice) notice = previousNotice
+            return true
+        }
+
+        tileApplyCheck = check
         notice = checkingNotice
         busy = true
-        tileApplyCheck = scope.launch {
-            val job = currentCoroutineContext()
-            val failure = try {
-                runInterruptible(Dispatchers.IO) {
-                    ProMaskSource.snapshot(context, uri, source) { job.ensureActive() }.close()
+        // Enter the cleanup block before Back can cancel the verification in this UI turn.
+        check.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                val job = currentCoroutineContext()
+                val failure = try {
+                    runInterruptible(Dispatchers.IO) {
+                        ProMaskSource.snapshot(context, uri, source) { job.ensureActive() }.close()
+                    }
+                    job.ensureActive()
+                    null
+                } catch (canceled: CancellationException) { throw canceled }
+                catch (_: ProMaskSource.Changed) {
+                    "The tile source changed. Your edits are still open."
+                } catch (_: OutOfMemoryError) {
+                    "Not enough memory to verify the tile source. Your edits are still open."
+                } catch (_: Exception) {
+                    "Could not verify the tile source. Your edits are still open."
                 }
-                job.ensureActive()
-                null
-            } catch (canceled: CancellationException) { throw canceled }
-            catch (_: ProMaskSource.Changed) {
-                "The tile source changed. Your edits are still open."
-            } catch (_: OutOfMemoryError) {
-                "Not enough memory to verify the tile source. Your edits are still open."
-            } catch (_: Exception) {
-                "Could not verify the tile source. Your edits are still open."
+                if (!releaseCheck() || !ownsCollageApplyForeground(null) || !ownsCollageApplyTarget(target) ||
+                    painting || liveGesture || gestureStart != null) return@launch
+                if (failure == null) apply() else notice = failure
             } finally {
-                tileApplyCheck = null
-                busy = false
-                if (notice == checkingNotice) notice = previousNotice
+                releaseCheck()
             }
-            if (photoOwnerId != owner || contentRevision != revision || gestureEpoch != epoch ||
-                sourceUri != uri || collageSourceIdentity != source || document !== edited.edits ||
-                exporting || painting || liveGesture || gestureStart != null ||
-                pendingDeparture != null || tileExit != null) return@launch
-            if (failure == null) apply() else notice = failure
         }
     }
 
@@ -1099,7 +1146,7 @@ fun PhotoEditorScreen(
 
     fun requestTileBack() {
         tileApplyCheck?.let {
-            it.cancel()
+            it.job?.cancel()
             notice = "Tile apply canceled. Your edits are still open."
             return
         }
@@ -1111,7 +1158,7 @@ fun PhotoEditorScreen(
         } else if (!chromeVisible) {
             chromeVisible = true
         } else if (isPhotoDirty()) {
-            tileExit = CollageTileExit(null)
+            tileExit = captureCollageTileApplyTarget()?.let { CollageTileApplyAction.Exit(it, workspace = null) }
         } else {
             onCancelCollagePhoto?.invoke()
         }
@@ -3057,7 +3104,7 @@ fun PhotoEditorScreen(
         if (onDoneCollagePhoto != null) {
             if (onRequestCollageWorkspace == null || cancelDraft()) return@changeWorkspace
             if (isPhotoDirty()) {
-                tileExit = CollageTileExit(mode)
+                tileExit = captureCollageTileApplyTarget()?.let { CollageTileApplyAction.Exit(it, mode) }
             } else onRequestCollageWorkspace(mode, null)
             return@changeWorkspace
         }
@@ -4620,8 +4667,14 @@ fun PhotoEditorScreen(
                         TextButton(onClick = { if (!busy && !exporting) {
                             cancelDraft(); onCancelCollagePhoto?.invoke()
                         } }, enabled = !busy && !exporting) { Text("Cancel", color = EditorWhite) }
-                        TextButton(onClick = { finishCollageTile() }, enabled = !busy && !exporting) {
-                            Text("Done", color = EditorMint)
+                        captureCollageTileApplyTarget()?.let { target ->
+                            key(target.child, target.gestureEpoch, target.uiEpoch) {
+                                val action = CollageTileApplyAction.Done(target)
+                                TextButton(onClick = { finishCollageTile(action) },
+                                    enabled = ownsCollageApplyForeground(null)) {
+                                    Text("Done", color = EditorMint)
+                                }
+                            }
                         }
                     }
                 }
