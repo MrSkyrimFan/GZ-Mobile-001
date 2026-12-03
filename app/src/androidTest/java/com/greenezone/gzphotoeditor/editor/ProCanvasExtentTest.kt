@@ -55,13 +55,16 @@ class ProCanvasExtentTest {
             document.layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) })
         val grouped = document.copy(layerTree = ProLayerTree(listOf(group)))
         val hidden = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(visible = false))))
-        val fading = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(opacity = .5f))))
-        for (unsupported in listOf(hidden, fading)) {
+        val passThroughFade = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(
+            opacity = .5f, compositing = ProGroupCompositing.PASS_THROUGH))))
+        val zero = grouped.copy(layerTree = ProLayerTree(listOf(group.copy(opacity = .001f))))
+        for (unsupported in listOf(hidden, passThroughFade, zero)) {
             val downsampled = ProImageSize.downsample(unsupported, ProPixelSize(16, 16), budget)
             assertTrue(downsampled is ProCanvasExtentChange.Declined)
-            assertTrue((downsampled as ProCanvasExtentChange.Declined).reason.contains("visible, fully opaque groups"))
+            assertTrue((downsampled as ProCanvasExtentChange.Declined).reason.contains("visible groups"))
             assertEquals(originalSize, unsupported.canvasSize)
         }
+        checkImageSizeContributors()
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
@@ -78,6 +81,60 @@ class ProCanvasExtentTest {
         val oversized = ProCanvasExtent.resizePhotos(costly, ProPixelSize(3_000, 3_000), budget)
         assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."), oversized)
         assertEquals(largeCanvas, costly.canvasSize)
+    }
+
+    private fun checkImageSizeContributors() {
+        val size = ProPixelSize(256, 256)
+        val next = ProPixelSize(128, 128)
+        val big = ProImageGeometry.recordImport(ProLayer("content://fixture/reducing").withNewLayerId(), size)
+        val small = ProImageGeometry.recordImport(
+            ProLayer("content://fixture/native", x = .875f, y = .875f, scale = .125f).withNewLayerId(), ProPixelSize(16, 16))
+        val outerId = "8e200000-0000-4000-8000-000000000080"
+        val innerId = "8e200000-0000-4000-8000-000000000081"
+        fun composition(photo: ProLayer, innerOpacity: Float, outerOpacity: Float): ProDocument {
+            val inner = ProLayerNode.Group(innerId, "Inner", listOf(ProLayerNode.Layer(requireNotNull(photo.layerId))),
+                opacity = innerOpacity)
+            val outer = ProLayerNode.Group(outerId, "Outer", listOf(inner), opacity = outerOpacity)
+            val base = ProDocument(layers = listOf(photo, small), canvasSize = size,
+                layerTree = ProLayerTree(listOf(outer, ProLayerNode.Layer(requireNotNull(small.layerId)))))
+            return base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        }
+        // The small sibling is visible and always decodes at 16 × 16. Only the large photo can witness resampling.
+        for (silent in listOf(composition(big.copy(visible = false), .5f, .5f),
+                composition(big.copy(opacity = .001f), .5f, .5f),
+                composition(big.copy(opacity = 4f / 255), .25f, .1f))) {
+            assertFalse(ProImageSize.canDownsample(silent, budget))
+            val refusal = ProImageSize.downsample(silent, next, budget) as ProCanvasExtentChange.Declined
+            assertTrue(refusal.reason.contains("reduces sampling"))
+        }
+        val visible = composition(big.copy(opacity = .25f), .25f, .5f)
+        assertTrue(ProImageSize.canDownsample(visible, budget))
+        assertEquals(visible.copy(canvasSize = next),
+            (ProImageSize.downsample(visible, next, budget) as ProCanvasExtentChange.Changed).document)
+        assertTrue(ProImageSize.downsample(visible, next, 10_000L) is ProCanvasExtentChange.Declined)
+
+        val roots = requireNotNull(visible.layerTree).roots
+        val outer = roots.first() as ProLayerNode.Group
+        val sibling = roots.last() as ProLayerNode.Layer
+        fun withNodes(group: ProLayerNode.Group, leaf: ProLayerNode.Layer = sibling) =
+            visible.copy(layerTree = ProLayerTree(listOf(group, leaf)))
+        assertTrue(ProImageSize.canDownsample(withNodes(outer.copy(opacity = 1f,
+            compositing = ProGroupCompositing.PASS_THROUGH)), budget))
+        assertFalse(ProImageSize.canDownsample(withNodes(outer, sibling.copy(clippingBase = outer.id)), budget))
+        val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, outer.id), listOf(
+            ProEffectInstance("8e200000-0000-4000-8000-000000000082", ProPixelEffect.INVERT)))
+        assertFalse(ProImageSize.canDownsample(withNodes(outer.copy(effectStack = effect)), budget))
+
+        val largeSize = ProPixelSize(4096, 4096)
+        val large = ProImageGeometry.recordImport(ProLayer("content://fixture/large").withNewLayerId(), largeSize)
+        var nodes: List<ProLayerNode> = listOf(ProLayerNode.Layer(requireNotNull(large.layerId)))
+        for (id in listOf(outerId, innerId, "8e200000-0000-4000-8000-000000000083")) {
+            nodes = listOf(ProLayerNode.Group(id, "Faded", nodes, opacity = .5f))
+        }
+        val base = ProDocument(layers = listOf(large), canvasSize = largeSize, layerTree = ProLayerTree(nodes))
+        val costly = base.copy(sourceCanvasSetup = ProCanvasSetup.from(base))
+        assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."),
+            ProImageSize.downsample(costly, ProPixelSize(2048, 2048), largeSize.pixelCount))
     }
 
     private fun composition(): ProDocument {
