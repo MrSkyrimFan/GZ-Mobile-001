@@ -1221,6 +1221,8 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertEquals(away, snapshot(work))
             rule.openProTool("Transform")
             val before = snapshot(work)
+            rule.runOnIdle { staleFlip() }
+            assertEquals(before, snapshot(work))
             tag(flip)
             val flippedLayer = initialLayer.copy(edits = initialLayer.edits.copy(mirrored = true))
             val flipped = initial.copy(layers = listOf(flippedLayer))

@@ -280,7 +280,8 @@ private fun ProLayerTransformActions(
     onAdvanced: () -> Unit, onFlip: (ProLayer) -> Unit
 ) {
     if (layer.canFlipFilterPhoto(artboardAspect)) {
-        TextButton(enabled = enabled, onClick = { onFlip(layer) },
+        val mounted = rememberProDialogMount(layer)
+        TextButton(enabled = enabled, onClick = { if (mounted.get()) onFlip(layer) },
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-transform-filter-photo-flip-x")) {
             Text("Flip photo horizontally")
         }
