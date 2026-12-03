@@ -7978,10 +7978,11 @@ internal fun ProWorkspaceScreenContent(
                                 if (activeGroup != null && section == ProSection.MASK) {
                                     val foreground = groupMaskInForeground()
                                     key(activeGroup.id, foreground) {
-                                        val mounted = rememberProDialogMount(activeGroup.id)
+                                        val mounted = remember { mutableStateOf(true) }
+                                        DisposableEffect(mounted) { onDispose { mounted.value = false } }
                                         val positionTarget = ProGroupEdit(document, activeGroup.id, saveTarget.workId, contentRevision)
                                         val ownsControls = {
-                                            mounted.get() && foreground && groupMaskInForeground() &&
+                                            mounted.value && foreground && groupMaskInForeground() &&
                                                 latestDocument.layerTree?.node(activeGroup.id) === activeGroup
                                         }
                                         val ownsBasePosition = remember(sliderControl, activeGroup.id, ownerId) {
