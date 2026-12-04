@@ -1397,9 +1397,14 @@ class AndroidProAdvancedTransformTest {
         val crop = ProSelection(ProSelectionKind.RECTANGLE, centerX = .84375f, centerY = .75f,
             width = .25f, height = .125f)
         val neighbor = neighborPhoto.copy(mask = ProToolMath.applySelection(crop, neighborPhoto, originalSize.aspect))
-        val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Photo pair",
-            listOf(main, neighbor).map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
-        val initial = base.copy(layers = listOf(main, neighbor), sourceCanvasSetup = ProCanvasSetup.from(base),
+        val affinePhoto = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Precise photo", x = .75f, y = .125f, scale = .125f).withNewLayerId(),
+            originalSize
+        ).copy(advancedPrecision = ProPrecisionTransform(scaleX = 1.25, scaleY = .75, skewX = .25))
+        val photos = listOf(main, neighbor, affinePhoto)
+        val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Layered photos",
+            photos.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
+        val initial = base.copy(layers = photos, sourceCanvasSetup = ProCanvasSetup.from(base),
             layerTree = ProLayerTree(listOf(group)))
         val neutral = requireNotNull(ProImageGeometry.reset(initial))
         val seedName = "Extent source"
@@ -1417,6 +1422,9 @@ class AndroidProAdvancedTransformTest {
         assertEquals(throughGroup(BLUE), initialPixels[32 * 64 + 40])
         assertEquals(throughGroup(Color.GREEN), initialPixels[45 * 64 + 54])
         assertEquals(throughGroup(Color.YELLOW), initialPixels[51 * 64 + 54])
+        // On the same y row the tilted photo covers both samples on opposite sides of its split.
+        assertEquals(throughGroup(RED), initialPixels[8 * 64 + 45])
+        assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 50])
         assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 2])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 18])

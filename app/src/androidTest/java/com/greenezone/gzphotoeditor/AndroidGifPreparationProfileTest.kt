@@ -386,8 +386,11 @@ class AndroidGifPreparationProfileTest {
             assertEquals(0L, pickerCount.get())
             rule.runOnIdle { assertEquals(recipe, current) }
             assertNull(PendingExportJournal(File(folder, "files")).read(ExportWorkspace.GIF))
-            rule.onNodeWithText("Options").assertIsEnabled()
+            val options = rule.onNodeWithText("Options").assertIsEnabled()
             rule.onNodeWithTag("workspace-tools").assertIsEnabled()
+            options.performClick()
+            rule.onNodeWithText("Export GIF…").assertIsDisplayed().assertIsEnabled()
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
             assertArrayEquals(sourceHash, hash(source))
         } finally {
             rule.runOnIdle { rule.activity.setContentView(android.widget.FrameLayout(rule.activity)) }
