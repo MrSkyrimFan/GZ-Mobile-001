@@ -455,6 +455,16 @@ class AndroidRegularDngDefaultCropTest {
                 assertEquals(34127.0, rows[0][2].toDouble(), 1.0)
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                if (constantMarker) {
+                    val invalidBytes = constantMarkerBayerDngBytes(phase = 4)
+                    assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(invalidBytes) }
+                    val invalid = fixture.sensor("constant-stage-one-invalid-phase", invalidBytes)
+                    editor.openMountedDng(invalid)
+                    editor.waitText("This DNG is unsupported or unreadable. Your current work is unchanged.")
+                    assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                    assertArrayEquals(delivered, fixture.read(output))
+                    assertArrayEquals(invalidBytes, fixture.read(invalid))
+                }
                 assertArrayEquals(bytes, fixture.read(source))
             })
         }
@@ -577,7 +587,7 @@ internal fun listedPointBayerDngBytes(): ByteArray = Base64.getDecoder().decode(
 )
 
 /** Replace only the final Stage 1 declaration, leaving the independently packed sensor codes intact. */
-private fun constantMarkerBayerDngBytes(): ByteArray {
+private fun constantMarkerBayerDngBytes(phase: Int = 3): ByteArray {
     val listed = listedPointBayerDngBytes()
     val tiff = ByteBuffer.wrap(listed).order(ByteOrder.LITTLE_ENDIAN)
     val ifd = tiff.getInt(4)
@@ -590,6 +600,6 @@ private fun constantMarkerBayerDngBytes(): ByteArray {
     ByteBuffer.wrap(constant).order(ByteOrder.LITTLE_ENDIAN).putInt(entry + 4, 28)
     ByteBuffer.wrap(constant, offset, 28).order(ByteOrder.BIG_ENDIAN)
         .putInt(1).putInt(4).putInt(0x01030000).putInt(0).putInt(8)
-        .putInt(1_023).putInt(3)
+        .putInt(1_023).putInt(phase)
     return constant
 }

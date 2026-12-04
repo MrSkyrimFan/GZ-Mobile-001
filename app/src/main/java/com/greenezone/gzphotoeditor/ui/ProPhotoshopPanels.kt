@@ -92,6 +92,7 @@ internal fun ProSelectionPanel(
 internal fun ProAnalyticMaskPanel(
     layer: ProLayer,
     enabled: Boolean,
+    featherEnabled: Boolean,
     onOpenSelect: () -> Unit,
     onInvert: () -> Unit,
     onRemove: () -> Unit,
@@ -124,9 +125,11 @@ internal fun ProAnalyticMaskPanel(
         }
     }
     if (mask != null && warped) {
-        Text("Reset photo perspective to replace this mask or change its feather.", color = EditorMuted,
-            fontSize = 12.sp, modifier = Modifier.padding(horizontal = 13.dp))
-    } else if (mask != null) {
+        Text(if (featherEnabled) "Reset photo perspective to replace this mask."
+            else "Reset photo perspective to replace this mask or change its feather.",
+            color = EditorMuted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 13.dp))
+    }
+    if (mask != null && featherEnabled) {
         SingleAdjustment("Feather", mask.feather, 0f, .2f, enabled,
             onReset = onResetFeather, onChange = onFeather, onFinished = onFinish)
     }

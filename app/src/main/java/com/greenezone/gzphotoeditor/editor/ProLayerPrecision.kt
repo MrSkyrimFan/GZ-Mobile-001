@@ -94,7 +94,13 @@ internal object ProLayerPrecision {
             }
         }
 
-    private fun photoPerspectiveFitsHierarchy(tree: ProLayerTree?, layer: ProLayer): Boolean {
+    fun canFeatherMask(document: ProDocument, layer: ProLayer): Boolean =
+        layer.mask != null && (!layer.hasPhotoPerspective ||
+            photoPerspectiveFitsHierarchy(document.layerTree, layer, feathered = true))
+
+    private fun photoPerspectiveFitsHierarchy(
+        tree: ProLayerTree?, layer: ProLayer, feathered: Boolean = (layer.mask?.feather ?: 0f) > 0f
+    ): Boolean {
         if (tree == null) return true
         val id = layer.layerId ?: return false
         fun find(nodes: List<ProLayerNode>, ancestorMasked: Boolean, topLevel: Boolean): Boolean? {
@@ -112,8 +118,7 @@ internal object ProLayerPrecision {
                         } else {
                             !providesClip || topLevel && layer.mask == null
                         }
-                        val supportsFeather = topLevel || (layer.mask?.feather ?: 0f) == 0f
-                        return !ancestorMasked && supportedClip && supportsFeather
+                        return !ancestorMasked && supportedClip && (topLevel || !feathered)
                     }
                 }
             }

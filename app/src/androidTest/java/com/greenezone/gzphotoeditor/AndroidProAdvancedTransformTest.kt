@@ -774,7 +774,8 @@ class AndroidProAdvancedTransformTest {
             assertEquals(before.document, authored.session.history.undo.last().document)
             assertEquals(before.session.sourceRevision, authored.session.sourceRevision)
             rule.openProTool("Mask")
-            waitText("Reset photo perspective to replace this mask or change its feather.")
+            waitText("Reset photo perspective to replace this mask.")
+            rule.onNodeWithContentDescription("Adjust Feather").assertIsEnabled()
             rule.onNodeWithText("New selection", substring = false).assertIsNotEnabled()
 
             // The mask occupied local [.125,.875]² before the homogeneous divide.
@@ -958,6 +959,22 @@ class AndroidProAdvancedTransformTest {
         hold(38.5f, 83.5f)
         rule.waitUntil(15_000) { work.session.value.selectedLayer == 1 }
         assertEquals(expected, snapshot(work).document)
+
+        rule.openProTool("Mask")
+        waitText("Reset photo perspective to replace this mask.")
+        rule.onNodeWithText("New selection", substring = false).assertIsNotEnabled()
+        val beforeFeather = snapshot(work)
+        rule.onNodeWithContentDescription("Adjust Feather").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.1f)) }
+        val softened = expected.copy(layers = listOf(witness,
+            masked.copy(mask = mask.copy(feather = .1f), advancedPrecision = pose)))
+        rule.waitUntil(15_000) { work.document.value == softened }
+        assertEquals(beforeFeather.session.history.undo.size + 1, snapshot(work).session.history.undo.size)
+        val widened = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+        assertTrue(Color.alpha(widened[64 * 128 + 34]) > Color.alpha(pixel(34, 64)))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == expected }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
     }
 
     private fun assertPortablePerspective(
