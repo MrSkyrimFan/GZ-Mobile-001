@@ -8,10 +8,14 @@ import android.net.Uri
 import android.system.Os
 import android.system.OsConstants
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
@@ -40,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
@@ -59,6 +64,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -293,6 +299,137 @@ class AndroidRegularTiffSharpeningRouteTest {
             }
         } finally {
             if (!keep) check(providerRoot.deleteRecursively())
+        }
+    }
+
+    @Test fun taggedP3Png16BringsEditableOpacityAndExposureAcrossBothWorkspaces() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        val original = fixturePng(23_000, profile)
+        val suffix = java.util.UUID.randomUUID().toString().take(8)
+        val proName = "P3 Pro $suffix"
+        val regularName = "P3 Regular $suffix"
+        fun touch(label: String) = compose.onNodeWithText(label, substring = false)
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        fun bring(label: String, header: String, editor: RegularDngEditor) {
+            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            touch(label)
+            editor.waitText("Bring current work")
+            touch("Bring current work")
+            editor.waitText(header)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.png("typed-bridge-source", original)
+            val firstDelivery = fixture.png("typed-bridge-opacity", SENTINEL)
+            val finalDelivery = fixture.png("typed-bridge-exposure", SENTINEL)
+            fun export(editor: RegularDngEditor, output: Uri): DeliveryPng {
+                editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                editor.deliverPngExport(output) { assertArrayEquals(SENTINEL, fixture.read(output)) }
+                editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                return DeliveryPng(fixture.read(output), profile)
+            }
+
+            Closeable {
+                assertTrue(ProjectStore.delete(fixture.storage, regularName))
+                ProStore.deletionTarget(fixture.storage, proName)?.let { named ->
+                    assertTrue(ProStore.deleteNamed(fixture.storage, named))
+                }
+            }.use {
+                fixture.withProviderEditor(compose, source) { editor ->
+                    editor.openPrecisionPng(source)
+                    editor.exposureValue("+0.00")
+                    val master = editor.awaitRegular { it.uri == source && it.precision != null }
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    compose.openProTool("Blend")
+                    compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    touch("Save project as…")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(proName)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved")
+                    val proNamed = requireNotNull(ProStore.loadNamed(fixture.storage, proName))
+                    val proPhoto = proNamed.content.document.layers.single()
+                    assertEquals(.5f, proPhoto.opacity, 0f)
+                    val sourceIdentity = requireNotNull(master.precision)
+                    val proIdentity = requireNotNull(proPhoto.precisionPng16)
+                    assertEquals(sourceIdentity.sha256, proIdentity.sha256)
+                    assertEquals(sourceIdentity.byteLength, proIdentity.bytes)
+                    assertEquals(sourceIdentity.width, proIdentity.size.width)
+                    assertEquals(sourceIdentity.height, proIdentity.size.height)
+                    assertEquals(source.toString(), proPhoto.uri)
+                    assertNotNull(proNamed.content.linkedWork)
+                    val beforeProOpen = editor.awaitPro { it.document == proNamed.content.document }
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    touch("Open project…")
+                    editor.waitText(proName)
+                    compose.onNodeWithText(proName, substring = false).performScrollTo().performTouchInput { click(center) }
+                    val reopenedPro = editor.awaitPro {
+                        it.ownerId != beforeProOpen.ownerId && it.saveTarget.savedRef == proNamed.project
+                    }
+                    assertEquals(proNamed.content.document, reopenedPro.document)
+                    compose.openProTool("Blend")
+                    val reopenedOpacity = compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                        .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                    assertEquals(.5f, reopenedOpacity, .001f)
+
+                    bring("Photo editing", "Photo ▾", editor)
+                    editor.awaitRegular { it.uri != source && it.precision != null }
+                    val half = export(editor, firstDelivery)
+                    assertEquals(30_000, half.channel(10, 0, 0))
+                    assertEquals(30_001, half.channel(11, 0, 0))
+                    assertEquals(30_002, half.channel(12, 0, 0))
+                    half.expect(128, 32, 41_000, 37_000, 30_000, 16_384)
+                    editor.setExposure(.25f, "+0.25")
+                    editor.saveProject(regularName, scrollToCommand = true)
+                    val regular = requireNotNull(ProjectStore.loadNamed(fixture.storage, regularName))
+                    assertEquals(.25f, regular.content.document.grade.exposure, 0f)
+
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    bring("Photo editing", "Photo ▾", editor)
+                    val retained = editor.awaitRegular { it.uri != source && it.precision != null &&
+                        it.document.grade.exposure == 0f }
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    bring("Photo editing", "Photo ▾", editor)
+                    assertEquals(retained, editor.awaitRegular { it.ownerId == retained.ownerId })
+                    val singleFinish = export(editor, finalDelivery)
+                    fun exposed(sample: Int): Int {
+                        val encoded = sample / 65_535.0
+                        val linear = if (encoded <= .04045) encoded / 12.92
+                            else Math.pow((encoded + .055) / 1.055, 2.4)
+                        val adjusted = (linear * Math.pow(2.0, .25)).coerceAtMost(1.0)
+                        val signal = if (adjusted <= .0031308) adjusted * 12.92
+                            else 1.055 * Math.pow(adjusted, 1.0 / 2.4) - .055
+                        return Math.round(signal * 65_535).toInt()
+                    }
+                    singleFinish.expect(128, 32, exposed(41_000), exposed(37_000), exposed(30_000), 16_384)
+                    assertEquals(proNamed.content, requireNotNull(ProStore.loadNamed(fixture.storage, proName)).content)
+                    editor.openProject(regularName, restoredPhoto = true, discardCurrentWork = true)
+                    assertEquals(regular, ProjectStore.loadNamed(fixture.storage, regularName))
+                    val reopened = editor.awaitRegular { it.savedRef == regular.project }
+                    assertEquals(.25f, reopened.document.grade.exposure, 0f)
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    touch("Reset all edits")
+                    val resetPro = editor.awaitPro { pro ->
+                        pro.document.linkedFinishes.isEmpty() &&
+                            pro.document.layers.singleOrNull()?.opacity == 1f
+                    }
+                    assertEquals(proIdentity, resetPro.document.layers.single().precisionPng16)
+                    bring("Photo editing", "Photo ▾", editor)
+                    val reset = editor.awaitRegular { it.ownerId != reopened.ownerId && it.precision != null &&
+                        it.document.grade.exposure == 0f }
+                    val neutral = DeliveryPng(fixture.read(reset.uri), profile)
+                    neutral.expect(128, 32, 41_000, 37_000, 30_000, 32_768)
+                    assertEquals(30_000, neutral.channel(10, 0, 0))
+                    assertEquals(30_001, neutral.channel(11, 0, 0))
+                    assertArrayEquals(original, fixture.read(source))
+                }
+            }
         }
     }
 

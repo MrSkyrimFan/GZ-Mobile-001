@@ -28,7 +28,8 @@ internal data class NativeDerivativeRef(
     val sha: String,
     val parent: NativeRevisionRef,
     val bytes: Long,
-    val hasAlpha: Boolean
+    val hasAlpha: Boolean,
+    val precisionPng16: RegularPrecisionSource.Identity? = null
 )
 
 internal data class NativeRegularState(

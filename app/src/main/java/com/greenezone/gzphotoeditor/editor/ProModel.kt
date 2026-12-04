@@ -112,7 +112,8 @@ data class ProLayer(
     val brushDynamics: List<ProBrushStrokeDynamics> = emptyList(),
     val backdropGradient: ProBackdropGradient? = null,
     val localTone: ProLocalToneRecord? = null,
-    val originalIdentity: ProMaskSourceRef? = null
+    val originalIdentity: ProMaskSourceRef? = null,
+    val precisionPng16: ProMaskSourceRef? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -491,6 +492,12 @@ object ProMath {
             document.linkedFinishes.size <= MAX_LINKED_FINISHES &&
             (document.layers.size in 1..MAX_LAYERS || sizedBlankCanvas(document)) &&
             validHierarchy(document) &&
+            document.layers.all { layer ->
+                layer.precisionPng16?.let { source ->
+                    source.bytes <= PrecisionPng16.MAX_SOURCE_BYTES && layer.kind == ProLayerKind.IMAGE &&
+                        layer.sourceSize == source.size
+                } != false
+            } &&
             ProLayerPrecision.validPhotoPerspectiveHierarchy(document) &&
             document.layers.mapNotNull(ProLayer::nativePlacementId).let { it.size == it.toSet().size } &&
             document.layers.mapNotNull(ProLayer::layerId).let { ids ->

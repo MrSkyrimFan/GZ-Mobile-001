@@ -1487,9 +1487,11 @@ internal fun CollageWorkspaceScreenContent(
         launchTileSource(TileSourceChoice(entry, relinkSelection = selection))
     }
 
-    fun requestReplace() {
-        val entry = tileEntry() ?: return
-        if (!busy()) replaceConfirmation = TileSourceChoice(entry)
+    fun requestReplace(action: MountedCollageTileAction) {
+        val target = action.target
+        if (busy() || !action.mounted || target.addPhotosToken != null || mediaToken != null ||
+            !canUseSelectedTileActions(target)) return
+        replaceConfirmation = TileSourceChoice(target.entry)
     }
     fun openMulti() {
         if (busy() || mediaToken != null || cancelLayout()) return
@@ -2446,7 +2448,7 @@ private fun CollageControls(
     onSection: (CollageSection) -> Unit,
     onControl: (FrameControl) -> Unit,
     onSelect: (Int) -> Unit,
-    onReplace: () -> Unit,
+    onReplace: (MountedCollageTileAction) -> Unit,
     relinkMissing: Boolean,
     onRelink: (() -> Unit)?,
     tileTarget: CollageTileSelection?,
@@ -2557,7 +2559,10 @@ private fun CollageControls(
                         }
                     }
                 }
-                item { DockChip("Replace", false, enabled, onReplace) }
+                item {
+                    CollageTileActionChip("Replace", tileTarget,
+                        enabled && tileTarget != null && tileTarget.addPhotosToken == null, onReplace)
+                }
                 item {
                     CollageTileActionChip("Move left", tileTarget, enabled && selected > 0) { onMove(it, -1) }
                 }

@@ -475,6 +475,12 @@ internal object PrecisionPng16 {
     private fun encodeSdr(linear: Double): Double =
         if (linear <= .0031308) linear * 12.92 else 1.055 * linear.pow(1.0 / 2.4) - .055
 
+    /** Match a stored SDR16 pass before replaying any subsequent native finish. */
+    internal fun quantizedSdr16Linear(linear: Double): Double {
+        val value = (encodeSdr(linear.coerceIn(0.0, 1.0)) * MAX_SAMPLE).roundToInt().toDouble() / MAX_SAMPLE
+        return if (value <= .04045) value / 12.92 else ((value + .055) / 1.055).pow(2.4)
+    }
+
     internal fun writeRec2020Pq(
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
         cancelCheck: () -> Unit, fillRow: (Int, ShortArray) -> Unit
