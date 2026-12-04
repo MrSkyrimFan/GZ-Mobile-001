@@ -16,8 +16,13 @@ internal object ProCanvasExtent {
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
                     layer.layerId != null &&
                     layer.mask?.let { it.anchor != null && it.kind != ProSelectionKind.ELLIPSE } != false &&
-                    layer.advancedPrecision == null && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
+                    supportsPrecision(layer) && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
             }
+
+    private fun supportsPrecision(layer: ProLayer): Boolean {
+        val pose = layer.advancedPrecision ?: return true
+        return !pose.hasPerspective && layer.mask == null && layer.compoundMask == null && layer.paintedMask == null
+    }
 
     fun resizePhotos(
         document: ProDocument, next: ProPixelSize, exportPixelBudget: Long
@@ -46,6 +51,9 @@ internal object ProCanvasExtent {
                 return ProCanvasExtentChange.Declined("${layer.name} would exceed the supported photo placement range.")
             }
             val placed = layer.copy(x = x, y = y, scale = scale)
+            if (layer.advancedPrecision != null && !keepsPreciseProjection(layer, placed, before, next)) {
+                return ProCanvasExtentChange.Declined("${layer.name}'s precise placement would change at these dimensions.")
+            }
             if (!keepsMaskProjection(layer, placed, before, next)) {
                 return ProCanvasExtentChange.Declined("${layer.name}'s mask would move at these dimensions.")
             }
@@ -62,6 +70,14 @@ internal object ProCanvasExtent {
             return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
         return ProCanvasExtentChange.Changed(resized)
+    }
+
+    private fun keepsPreciseProjection(
+        layer: ProLayer, placed: ProLayer, before: ProPixelSize, next: ProPixelSize
+    ): Boolean {
+        val original = ProLayerPrecision.projection(layer, before.width, before.height) ?: return false
+        val resized = ProLayerPrecision.projection(placed, next.width, next.height) ?: return false
+        return original.localToArtboard.matrixValues().contentEquals(resized.localToArtboard.matrixValues())
     }
 
     private fun keepsMaskProjection(

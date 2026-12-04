@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.view.View
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
@@ -23,8 +24,12 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,11 +60,13 @@ fun EditorWorkspaceHeader(
     modifier: Modifier = Modifier,
     workspaceSelectionEnabled: Boolean = true,
     allowWhileBusy: Set<WorkspaceCommandId> = emptySet(),
-    animateOptionsDismissal: Boolean = true
+    animateOptionsDismissal: Boolean = true,
+    hideOptionsWindowForExport: Boolean = false
 ) {
     require(commands.map { it.id }.distinct().size == commands.size) {
         "A workspace command must have exactly one Options entry."
     }
+    val workspaceView = if (hideOptionsWindowForExport) LocalView.current else null
     BackHandler(enabled = menuExpanded) { onMenuExpandedChange(false) }
     Column(modifier.fillMaxWidth().testTag("workspace-header").padding(horizontal = 7.dp, vertical = 3.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
@@ -76,6 +83,13 @@ fun EditorWorkspaceHeader(
                         expanded = menuExpanded,
                         onDismissRequest = { onMenuExpandedChange(false) }
                     ) {
+                        val popupView = if (hideOptionsWindowForExport) LocalView.current else null
+                        val hiddenWindow = if (popupView != null) remember(popupView) { mutableStateOf<View?>(null) }
+                            else null
+                        if (menuExpanded && hiddenWindow != null) SideEffect {
+                            hiddenWindow.value?.visibility = View.VISIBLE
+                            hiddenWindow.value = null
+                        }
                         commands.sortedBy { it.id.optionsPosition() }.forEach { command ->
                             val commandEnabled = command.enabled && (enabled || command.id in allowWhileBusy)
                             DropdownMenuItem(
@@ -83,6 +97,14 @@ fun EditorWorkspaceHeader(
                                     .testTag("workspace-command-" + command.id.name.lowercase()),
                                 enabled = commandEnabled,
                                 onClick = {
+                                    if (command.id == WorkspaceCommandId.EXPORT && hiddenWindow != null) {
+                                        val window = popupView?.rootView
+                                        if (window != null && window !== workspaceView?.rootView) {
+                                            // Compose still owns dismissal of the separate Options window.
+                                            hiddenWindow.value = window
+                                            window.visibility = View.INVISIBLE
+                                        }
+                                    }
                                     onMenuExpandedChange(false)
                                     command.onInvoke()
                                 },

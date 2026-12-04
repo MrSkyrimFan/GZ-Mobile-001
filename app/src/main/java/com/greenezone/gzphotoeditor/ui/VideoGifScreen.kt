@@ -932,7 +932,7 @@ internal fun VideoGifScreenContent(
                 onUndo = { restore(history.undo(snapshot())) }, onRedo = { restore(history.redo(snapshot())) },
                 onChooseWorkspace = ::requestSwitch, menuExpanded = showMenu,
                 onMenuExpandedChange = { showMenu = it }, enabled = enabled, onBack = ::requestBack,
-                animateOptionsDismissal = !exporting)
+                animateOptionsDismissal = !exporting, hideOptionsWindowForExport = true)
 
             if (notice.isNotBlank()) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp),

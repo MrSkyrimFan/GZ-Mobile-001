@@ -75,6 +75,11 @@ class ProCanvasExtentTest {
         assertFalse(ProCanvasExtent.supportsPhotos(fixed))
         assertTrue(ProCanvasExtent.resizePhotos(fixed, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
 
+        val perspective = document.layers.first().copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
+        val projected = document.copy(layers = listOf(perspective))
+        assertFalse(ProCanvasExtent.supportsPhotos(projected))
+        assertTrue(ProCanvasExtent.resizePhotos(projected, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
