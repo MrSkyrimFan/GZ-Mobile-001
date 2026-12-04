@@ -747,6 +747,12 @@ private fun CatalogNameDialog(
     )
 }
 
+internal fun RegularCatalog.Item.catalogProvenance(sourceName: String?): String = when (origin) {
+    RegularCatalog.ItemOrigin.Original -> "Original item"
+    is RegularCatalog.ItemOrigin.VirtualCopy -> if (sourceName == null) "Virtual copy" else "Virtual copy of $sourceName"
+    RegularCatalog.ItemOrigin.Unrecorded -> "Photo"
+}
+
 @Composable
 private fun CatalogItem(
     item: RegularCatalog.Item,
@@ -766,14 +772,8 @@ private fun CatalogItem(
     DisposableEffect(target, selected) {
         onDispose { metadataDraft = null }
     }
-    val provenance = when (item.origin) {
-        RegularCatalog.ItemOrigin.Original -> "Original item"
-        is RegularCatalog.ItemOrigin.VirtualCopy -> if (sourceName == null) "Virtual copy"
-            else "Virtual copy of " + sourceName
-        RegularCatalog.ItemOrigin.Unrecorded -> "Photo"
-    }
     val subtitle = buildList {
-        add(provenance)
+        add(item.catalogProvenance(sourceName))
         if (item.metadata.rating > 0) add(ratingLabel(item.metadata.rating))
         if (item.metadata.flag != RegularCatalog.Flag.UNFLAGGED) add(flagLabel(item.metadata.flag))
         if (item.metadata.favorite) add("Favorite")

@@ -4122,7 +4122,7 @@ class AndroidRegularCatalogRouteTest {
                 openStacks()
                 val stack = StackTags.stack(created.id)
                 compose.onNodeWithTag(stack).assertIsDisplayed()
-                    .assertTextContains("2 photos · Top photo: Bridge panorama")
+                    .assertTextContains("2 photos · Top photo: Bridge panorama · Original item")
                 panelAction(stack)
                 val high = compose.onNodeWithTag(StackTags.member(ids[2])).assertIsDisplayed()
                 val low = compose.onNodeWithTag(StackTags.member(ids[1])).assertIsDisplayed()
@@ -4190,6 +4190,76 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(retained.copy(allocatedIds = retained.allocatedIds + created.id), final)
                 assertEquals(opened, fixture.native())
                 photos.forEachIndexed { index, uri -> assertArrayEquals(originals[index], fixture.read(uri)) }
+            }
+        }
+    }
+
+    @Test fun photoStackDistinguishesTheOriginalFromAnEditedVirtualCopyWithTheSameName() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val bytes = png(8, 171)
+            val source = fixture.createMedia(bytes)
+            val sourceId = UUID.randomUUID()
+            val originalId = UUID.randomUUID()
+            val originalRevision = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val copyRevision = UUID.randomUUID()
+            val label = "Pier at dawn"
+            val edits = EditDocument(grade = Grade(exposure = .35f))
+            fixture.changeCatalog { catalog ->
+                val asset = RegularCatalog.SourceAsset(sourceId, source.toString(), sha256(bytes), bytes.size.toLong())
+                val imported = catalog.importOriginal(asset, originalId, originalRevision, label, EditDocument())
+                    as RegularCatalog.Update.Accepted
+                imported.catalog.virtualCopy(originalId, 1, copyId, copyRevision, label, edits)
+            }
+            val retained = fixture.catalog().dehydrate()
+            fun openStacks() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(StackTags.OPEN)
+                panelAction(StackTags.OPEN)
+            }
+
+            lateinit var saved: RegularCatalog.Stack
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                openStacks()
+                panelAction(StackTags.NEW)
+                compose.onNodeWithTag(StackTags.NAME).performTextReplacement("Pier versions")
+                fun choose(detail: String) {
+                    val row = hasText(label, substring = false) and hasText(detail, substring = false)
+                    compose.onNodeWithTag(StackTags.CANDIDATES).performScrollToNode(row)
+                    compose.onNode(row).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                }
+                choose("Original item · Add to stack")
+                choose("Virtual copy of $label · Add to stack")
+                panelAction(StackTags.top(copyId))
+                panelAction(StackTags.SAVE)
+                awaitText("Photo stack saved.")
+                saved = fixture.catalog().stacks().single()
+                assertEquals(listOf(copyId, originalId), saved.memberIds)
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                openCatalog()
+                openStacks()
+                compose.onNodeWithTag(StackTags.stack(saved.id)).assertIsDisplayed()
+                    .assertTextContains("2 photos · Top photo: $label · Virtual copy of $label")
+                panelAction(StackTags.stack(saved.id))
+                compose.onNode(hasText(label, substring = false) and
+                    hasText("Original item · Open photo", substring = false)).assertIsDisplayed()
+                val editedCopy = hasText(label, substring = false) and
+                    hasText("Virtual copy of $label · Top photo · Open photo", substring = false)
+                compose.onNode(editedCopy).assertIsDisplayed().assertIsEnabled().performTouchInput { click() }
+                val opened = awaitNative(fixture) { it.uri == source && it.document == edits }
+                assertEquals(edits, opened.clean)
+                val catalog = fixture.catalog()
+                assertEquals(originalRevision, catalog.item(originalId)?.head?.id)
+                assertEquals(copyRevision, catalog.item(copyId)?.head?.id)
+                assertEquals(retained.items, catalog.dehydrate().items)
+                assertEquals(retained.sources, catalog.dehydrate().sources)
+                assertEquals(saved, catalog.stack(saved.id))
+                assertArrayEquals(bytes, fixture.read(source))
             }
         }
     }
