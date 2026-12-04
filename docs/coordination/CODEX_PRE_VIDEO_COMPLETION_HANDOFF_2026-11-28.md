@@ -1,8 +1,8 @@
 # Codex handoff — complete the pre-Video professional app
 
-> The application and evidence snapshots below are the original dispatch baseline. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) for exact current application custody and the next live engineering step.
+> **Historical November 28 dispatch.** This package retains the owner’s scope and the original application/evidence snapshot. The [December 3 safe halt](SAFE_HALT_2026-12-03.md) controls execution. The [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) records current custody and the first action after Lance directly resumes. December 3 batching, review and artifact-promotion rules supersede conflicting cadence below.
 
-November 28, 2026 (America/Denver). **Current engineering dispatch.** Read this entire handoff and its new blueprint/audit/research documents before editing. The owner relay supplies the exact commit containing this package; resolve all relative references at that commit, then compare live main and preserve any newer authorized work.
+November 28, 2026 (America/Denver). **Original engineering dispatch.** Read this entire handoff and its new blueprint/audit/research documents before editing. The owner relay supplies the exact commit containing this package; resolve all relative references at that commit, then compare live main and preserve any newer authorized work.
 
 The owner reports that the supplied v28 functions work, rejects Pro's tool-use UI, and directs a full completion program. Pro must use Regular's actual easy inline tool pattern with Pro tools. Complete the remaining required Pro, Regular, Collage, GIF and shared pre-Video scope before presenting one coherent final phone package. The owner does not want a relay after each small implementation or diagnostic.
 
@@ -18,7 +18,7 @@ The owner reports that the supplied v28 functions work, rejects Pro's tool-use U
 | Current priority | Regular-style Pro tool presentation, real image masks early, complete remaining R2–R4; parallel/interleaved R1/R5/R6/R7 through pre-Video R8 readiness. |
 | Preserved gates | Four explicit owner workspace locks before Video; all-five editing acceptance before final EN/ES onboarding; finished app and website before Console; explicit public publication approval. |
 
-Standing agreed branch/PR/review/qualified-merge authority continues. Diagnose, implement, independently review, test, repair failures, integrate and continue. There is no arbitrary one-experiment rule and no owner approval required for ordinary algorithm/library investigation, bounded dependency repair or a justified test-harness correction. Preserve failures and explain what each new observation resolves. Do not retry unchanged failures until green or weaken established limits.
+Standing agreed branch/PR/review/qualified-merge authority applies once Lance directly resumes. Diagnose, implement, independently review, test, repair failures, integrate and continue. There is no arbitrary one-experiment rule and no owner approval required for ordinary algorithm/library investigation, bounded dependency repair or a justified test-harness correction. Preserve failures and explain what each new observation resolves. Do not retry unchanged failures until green or weaken established limits.
 
 A genuine owner-only scope decision, essential inaccessible input with no authorized alternative, higher-priority restriction or unresolved material limitation may block its named action. State it precisely and continue independent authorized work. Do not convert a missing physical observation into a blanket engineering stop.
 
@@ -78,7 +78,7 @@ The blueprint supplies detailed contracts and observable exits. Workstream lette
 
 Record each user-visible result, relevant source and decisive evidence in the existing ledger. Use targeted checks during implementation and full qualification at coherent checkpoints and for final delivery. Keep one owner handoff for the complete integrated package.
 
-If practical execution limits force a checkpoint, preserve the exact state and next action in the ledger and continue when execution is available; do not fabricate completion or require another 25/50 planning cycle. Do not deliver a partial feature build as the promised finished pre-Video package.
+If execution limits interrupt an active batch, preserve the exact state and next action in the ledger. For an owner-requested halt, wait for Lance’s direct resume and use the checkpoint. Keep the complete pre-Video delivery gate.
 
 ## 5. Non-negotiable correctness and product contracts
 

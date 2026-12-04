@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering and release gates
 
-> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Engineering paused at Lance’s request.** Wait for Lance’s direct resume. The full pre-Video scope and the scoped PR #68 v28 handset credit carry forward. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Current exact application gate
 
@@ -25,7 +25,7 @@ The checked PRO-01 items apply to their exact engineering run and demonstrated b
 
 ## Current complete pre-Video gate
 
-The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) authorize continuous engineering. Before delivering the promised integrated acceptance package:
+The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) and [blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) define the remaining engineering scope. The [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) governs when that work resumes. The integrated acceptance package requires these exits:
 
 - [ ] Pro actually uses Regular's inline tool/deck pattern, with one canonical property home, explicit targets and actual full-panel pointer/accessibility evidence.
 - [ ] All required P01–P16 and R01–R18 children, remaining shared S01–S08 and G01–G08/C01–C04 outcomes are implemented and engineering-qualified; any essential unavailable external evidence is explicit, not a false completion.

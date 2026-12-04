@@ -1,6 +1,6 @@
 # Owner directive — complete the four current workspaces with one familiar interface
 
-> The December 3 owner rules in [AGENTS.md](../../AGENTS.md#owner-directed-engineering-autonomy) and the [active ledger](../WORK_LEDGER.md#current-engineering-qualification) govern cadence, review, qualification and current price. The approved scope and acceptance sequence below remain in force.
+> **Scope remains in force.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) controls execution until Lance directly resumes. The December 3 rules in [AGENTS.md](../../AGENTS.md) and the [active ledger](../WORK_LEDGER.md#current-engineering-qualification) supersede the earlier review-count and exact-merge cadence in the historical clauses below. Use at most one bounded independent reviewer at a time. Verify candidate and merge app, test and build inputs and retain the exact signed original when they match. The owner-approved scope, price contract and acceptance sequence are in the active records.
 
 Recorded November 28, 2026 (America/Denver). This is the later owner direction following the v28 review and phone script, not the earlier morning shape/menu report.
 

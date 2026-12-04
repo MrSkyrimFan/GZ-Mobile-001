@@ -1,5 +1,7 @@
 # Independent U1 correction review and R1.1 qualification disposition
 
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Follow the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 November 26, 2026 (America/Denver). This is a bounded review of PR #49 and draft PR #50, followed by the next diagnostic instruction. It supplements the single [work ledger](../WORK_LEDGER.md#u1-review-correction-and-qualification-hold); it does not introduce another roadmap or reopen the completed U1 design.
 
 ## Verdict

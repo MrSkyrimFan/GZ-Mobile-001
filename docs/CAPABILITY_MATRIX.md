@@ -1,6 +1,6 @@
 # GZ Editor Pro — capability and evidence inventory
 
-> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Engineering paused at Lance’s request.** Wait for Lance’s direct resume. The full pre-Video scope and the scoped PR #68 v28 handset credit carry forward. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner evidence and current execution
 
