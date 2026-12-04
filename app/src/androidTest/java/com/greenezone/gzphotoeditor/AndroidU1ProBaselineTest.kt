@@ -647,6 +647,15 @@ class AndroidU1ProBaselineTest {
 
     @Test fun linkedRegularFinishKeepsItsArtboardWhenAnotherAspectIsTapped() {
         val initial = ProDocument(listOf(shape("Bridge shape")), canvasSize = ProPixelSize(48, 48))
+        assertTrue("The ordinary bridge fixture is a valid Pro document", ProMath.valid(initial))
+        val encoded = ProStore.encode(initial)
+        assertNotNull("The ordinary bridge fixture round-trips through the Pro codec", ProStore.decode(encoded))
+        ProRaster.renderOutput(context, initial, ProPixelSize(48, 48), preview = false).let { rendered ->
+            try {
+                assertEquals(48, rendered.width)
+                assertEquals(48, rendered.height)
+            } finally { rendered.recycle() }
+        }
         val store = NativeWorkStore(context)
         val linked = runBlocking {
             val derivative = when (val staged = store.stageDerivative(initial)) {

@@ -8,6 +8,7 @@ import android.net.Uri
 import android.system.Os
 import android.system.OsConstants
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -355,6 +356,15 @@ class AndroidRegularTiffSharpeningRouteTest {
                 assertEquals(sourceIdentity.height, proIdentity.size.height)
                 assertEquals(source.toString(), proPhoto.uri)
                 assertNotNull(proNamed.content.linkedWork)
+                compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                touch("Open project…")
+                editor.waitText(proName)
+                compose.onNodeWithText(proName, substring = false).performScrollTo().performTouchInput { click(center) }
+                editor.waitText("Pro project opened")
+                compose.openProTool("Blend")
+                val reopenedOpacity = compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                    .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                assertEquals(.5f, reopenedOpacity, .001f)
 
                 bring("Photo editing", "Photo ▾", editor)
                 editor.awaitRegular { it.uri != source && it.precision != null }
@@ -364,7 +374,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 assertEquals(30_002, half.channel(12, 0, 0))
                 half.expect(128, 32, 41_000, 37_000, 30_000, 16_384)
                 editor.setExposure(.25f, "+0.25")
-                editor.saveProject(regularName)
+                editor.saveProject(regularName, scrollToCommand = true)
                 val regular = requireNotNull(ProjectStore.loadNamed(fixture.storage, regularName))
                 assertEquals(.25f, regular.content.document.grade.exposure, 0f)
 
@@ -390,6 +400,17 @@ class AndroidRegularTiffSharpeningRouteTest {
                 editor.openProject(regularName, restoredPhoto = true)
                 val reopened = editor.awaitRegular { it.savedRef == regular.project }
                 assertEquals(.25f, reopened.document.grade.exposure, 0f)
+                bring("Photo editing Pro", "Photo Pro ▾", editor)
+                compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                touch("Reset all edits")
+                editor.waitText("Pro edits reset. Undo restores the previous work.")
+                bring("Photo editing", "Photo ▾", editor)
+                val reset = editor.awaitRegular { it.ownerId != reopened.ownerId && it.precision != null &&
+                    it.document.grade.exposure == 0f }
+                val neutral = DeliveryPng(fixture.read(reset.uri), profile)
+                neutral.expect(128, 32, 41_000, 37_000, 30_000, 32_768)
+                assertEquals(30_000, neutral.channel(10, 0, 0))
+                assertEquals(30_001, neutral.channel(11, 0, 0))
                 assertArrayEquals(original, fixture.read(source))
             }
         }
