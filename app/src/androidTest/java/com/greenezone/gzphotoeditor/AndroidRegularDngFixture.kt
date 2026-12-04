@@ -31,6 +31,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
+import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -432,14 +433,23 @@ internal object RegularDngTestBytes {
 internal class RegularDngWorkspace private constructor(
     private val target: Context,
     private val root: File,
-    private val beforeNativeOpenPublication: suspend () -> Unit
+    private val beforeNativeOpenPublication: suspend () -> Unit,
+    private val providerBacked: Boolean
 ) : Closeable {
     constructor(target: Context, beforeNativeOpenPublication: suspend () -> Unit = {}) : this(
         target, Files.createTempDirectory(target.cacheDir.toPath(), "r05-dng-route-").toFile(),
-        beforeNativeOpenPublication
+        beforeNativeOpenPublication, false
     )
 
-    constructor(target: Context, root: File) : this(target, root, {})
+    constructor(target: Context, root: File) : this(target, root, {}, false)
+
+    companion object {
+        /** The native FileProvider caches its files and cache roots by authority in this process. */
+        fun providerBacked(target: Context): RegularDngWorkspace = RegularDngWorkspace(
+            target, Files.createTempDirectory(target.cacheDir.toPath(), "precision-bring-route-").toFile(),
+            {}, true
+        )
+    }
 
     private val files = File(root, "files").apply { check(mkdirs() || isDirectory) }
     private val cache = File(root, "cache").apply { check(mkdir() || isDirectory) }
@@ -460,6 +470,62 @@ internal class RegularDngWorkspace private constructor(
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { mountEditor(it, pickers) }
             test(RegularDngEditor(compose, pickers, store))
+        }
+    }
+
+    /** Park the prior route while this fixture uses the real provider roots. */
+    fun withProviderEditor(compose: ComposeTestRule, source: Uri, test: (RegularDngEditor) -> Unit) {
+        check(providerBacked)
+        fun <T> checked(result: NativeWorkResult<T>): T = when (result) {
+            is NativeWorkResult.Ok -> result.value
+            is NativeWorkResult.Failed -> error("Native provider fixture could not change work: ${result.reason}")
+        }
+        val prior = runBlocking {
+            val catalog = checked(store.recover())
+            val held = catalog.active?.let { checked(store.prepare(checked(store.load(it.ref)).state)) }
+            try {
+                checked(store.acknowledge(catalog.revision, active = null, displaced = held,
+                    route = NativeWorkMode.REGULAR))
+            } finally {
+                held?.let { store.release(it) }
+            }
+            catalog
+        }
+        try {
+            withEditor(compose, test)
+        } finally {
+            runBlocking {
+                val retainedIds = (listOfNotNull(prior.active) + prior.drafts).map { it.ref.id }.toSet()
+                var catalog = checked(store.recover())
+                val fixtureRoots = (listOfNotNull(catalog.active) + catalog.drafts)
+                    .filter { it.ref.id !in retainedIds }
+                for (root in fixtureRoots) {
+                    val loaded = checked(store.load(root.ref))
+                    val state = loaded.state
+                    check(state.regular?.uri == source ||
+                        state.pro?.document?.layers?.any { it.uri == source.toString() } == true) {
+                        "The native provider fixture cannot retire an unrelated work root"
+                    }
+                    if (catalog.active?.ref != root.ref) {
+                        val prepared = checked(store.prepare(state))
+                        try {
+                            catalog = checked(store.acknowledge(catalog.revision, prepared, resume = root.ref))
+                        } finally {
+                            store.release(prepared)
+                        }
+                    }
+                    catalog = checked(store.delete(catalog.revision, requireNotNull(catalog.active).ref))
+                }
+                val parked = prior.active?.let { previous ->
+                    catalog.drafts.single { it.ref.id == previous.ref.id }
+                }
+                val prepared = parked?.let { checked(store.prepare(checked(store.load(it.ref)).state)) }
+                try {
+                    checked(store.acknowledge(catalog.revision, prepared, resume = parked?.ref, route = prior.route))
+                } finally {
+                    prepared?.let { store.release(it) }
+                }
+            }
         }
     }
 
@@ -519,8 +585,8 @@ internal class RegularDngWorkspace private constructor(
     }
 
     private fun contextFor(base: Context): Context = object : ContextWrapper(base) {
-        override fun getFilesDir(): File = files
-        override fun getCacheDir(): File = cache
+        override fun getFilesDir(): File = if (providerBacked) base.filesDir else files
+        override fun getCacheDir(): File = if (providerBacked) base.cacheDir else cache
         override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
             val scoped = root.name + "-" + name
             prefs += scoped
