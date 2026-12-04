@@ -103,19 +103,22 @@ internal object ProLayerPrecision {
         return group.children.all { child ->
             when (child) {
                 is ProLayerNode.Layer -> document.layers.getOrNull(document.indexOfLayerId(child.id))
-                    ?.let { !it.hasPhotoPerspective || it.mask == null } == true
+                    ?.let { !it.hasPhotoPerspective || supportsOwnedMaskUnderGroup(it) } == true
                 is ProLayerNode.Group -> !groupContainsPhotoPerspective(document, child)
             }
         }
     }
 
-    fun hasPhotoPerspectiveUnderGroupMask(document: ProDocument): Boolean =
+    fun hasPhotoPerspectiveUnderGroupMask(document: ProDocument, requirePhotoMask: Boolean = false): Boolean =
         document.layerTree?.roots?.any { node ->
             node is ProLayerNode.Group && node.mask != null && node.children.any { child ->
                 child is ProLayerNode.Layer && document.layers.getOrNull(document.indexOfLayerId(child.id))
-                    ?.hasPhotoPerspective == true
+                    ?.let { it.hasPhotoPerspective && (!requirePhotoMask || it.mask != null) } == true
             }
         } == true
+
+    private fun supportsOwnedMaskUnderGroup(layer: ProLayer): Boolean =
+        layer.mask?.let { it.kind == ProSelectionKind.RECTANGLE && it.anchor != null && it.feather == 0f } != false
 
     fun canFeatherMask(document: ProDocument, layer: ProLayer): Boolean =
         layer.mask != null && (!layer.hasPhotoPerspective ||
@@ -148,7 +151,8 @@ internal object ProLayerPrecision {
                         } else {
                             !providesClip || topLevel
                         }
-                        val supportedParentMask = !ancestorMasked || directMaskedGroup && layer.mask == null
+                        val supportedParentMask = !ancestorMasked ||
+                            directMaskedGroup && supportsOwnedMaskUnderGroup(layer)
                         return supportedParentMask && supportedClip && (topLevel || !feathered)
                     }
                 }
