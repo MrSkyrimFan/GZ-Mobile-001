@@ -2,7 +2,7 @@
 
 Updated November 28, 2026 (America/Denver).
 
-**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The owner credits the supplied v28 functions and rejects the tool UI. Pro must use Regular’s actual inline interaction and complete P01–P16. The [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) controls execution. [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The owner credits the supplied v28 functions and rejects the tool UI. Pro must use Regular’s actual inline interaction and complete P01–P16. The [December 3 checkpoint](coordination/SAFE_HALT_2026-12-03.md) retains the prior execution state. [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
 
@@ -240,7 +240,7 @@ Keep the existing Regular Open limits, GIF 6-second sampled-motion and 15-second
 
 ## 9. Focused handset credit and current engineering autonomy
 
-The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Pro's actual tool-use presentation remains rejected. After Lance directly resumes, the program continues autonomously through internal batches and delivers one coherent integrated pre-Video candidate, under the [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
+The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Pro's actual tool-use presentation remains rejected. Once resumed by Lance, engineering continues autonomously through internal batches and delivers one coherent integrated pre-Video candidate, under the [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
 
 The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) pins the delivered v28 APK, exact source/runs, hash and signature. The focused owner check covers:
 1. New Photo and consistent Options/Tools/history locations.

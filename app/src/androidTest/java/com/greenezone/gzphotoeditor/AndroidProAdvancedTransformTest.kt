@@ -7,7 +7,11 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BlurMaskFilter
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -626,7 +630,7 @@ class AndroidProAdvancedTransformTest {
                 })
                 else -> mask.copy(centerX = .25f)
             }
-            for (unsupported in listOf(mask.copy(anchor = null), outside, mask.copy(feather = .05f))) {
+            for (unsupported in listOf(mask.copy(anchor = null), outside, mask.copy(feather = .21f))) {
                 val layer = maskedPhoto.copy(mask = unsupported)
                 val document = initial.copy(layers = listOf(layer))
                 assertFalse(ProLayerPrecision.supportsPerspective(document, layer))
@@ -814,36 +818,181 @@ class AndroidProAdvancedTransformTest {
             openNamed(expected)
             assertArrayEquals(projected, exportPng(work, owned, chooseFormat = true, expectedSize = artboard))
 
-            val portableBytes = ByteArrayOutputStream().also {
-                EmbeddedProProjectFile.write(rule.activity, named.content, photo.layerId, it) {}
-            }.toByteArray()
-            portableBytes.inputStream().use { stream ->
-                EmbeddedProProjectFile.open(rule.activity, stream) {}.use { staged ->
-                    val reopened = staged.publish {}
-                    try {
-                        reopened.prepareAdoption()
-                        assertEquals(photo.layerId, reopened.selectedLayerId)
-                        val portablePhoto = reopened.project.document.layers.single()
-                        val portableUri = Uri.parse(portablePhoto.uri)
-                        assertNotEquals(work.photo, portableUri)
-                        assertArrayEquals(original, bytes(portableUri))
-                        fun restoreUri(document: ProDocument) = document.copy(layers = document.layers.map { layer ->
-                            if (layer.uri == portablePhoto.uri) layer.copy(uri = photo.uri) else layer
-                        })
-                        assertEquals(expected, restoreUri(reopened.project.document))
-                        assertEquals(named.content.resetDocument, restoreUri(reopened.project.resetDocument))
-                        val image = ProRaster.renderBoundSources(rule.activity, reopened.project.document,
-                            artboard.width, artboard.height, preview = false)
-                        try {
-                            val pixels = IntArray(projected.size)
-                            image.getPixels(pixels, 0, artboard.width, 0, 0, artboard.width, artboard.height)
-                            assertArrayEquals(projected, pixels)
-                        } finally { image.recycle() }
-                    } finally { reopened.discardUnadopted() }
-                }
-            }
+            assertPortablePerspective(named.content, photo, work.photo, original, projected, artboard)
             assertArrayEquals(original, bytes(work.photo))
         }
+
+    @Test fun photoPerspectiveCarriesItsFeatheredMaskThroughTargetingAndReopen() = withWork { work, owned ->
+        fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val original = bytes(work.photo)
+        val artboard = ProPixelSize(128, 128)
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Soft aperture", scale = .5f, layerId = id(91),
+                edits = EditDocument(cropFrame = CropFrame(.125f, .25f, .625f, .75f))),
+            ProPixelSize(EDGE, EDGE), placementId = id(92)
+        )
+        val selection = ProSelection(ProSelectionKind.RECTANGLE, width = .375f, height = .375f, feather = .05f)
+        val mask = ProToolMath.applySelection(selection, photo, 1f)
+        val masked = photo.copy(mask = mask)
+        val witness = ProLayer("", name = "Selection witness", kind = ProLayerKind.SHAPE, x = .08f, y = .08f,
+            layerId = id(93), edits = EditDocument(creative = CreativeDocument(shapes =
+                listOf(ShapeOverlay(width = .08f, height = .08f, color = Color.GREEN, filled = true)))))
+        val initial = ProDocument(listOf(witness, masked), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+        val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+        val expected = initial.copy(layers = listOf(witness, masked.copy(advancedPrecision = pose)))
+        assertTrue(ProLayerPrecision.supportsPerspective(initial, masked))
+        val unsupportedTrees = listOf(
+            ProLayerTree(listOf(ProLayerNode.Layer(id(93)), ProLayerNode.Layer(id(91), clippingBase = id(93)))),
+            ProLayerTree(listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))),
+            ProLayerTree(listOf(ProLayerNode.Layer(id(93)),
+                ProLayerNode.Group(id(94), "Nested", listOf(ProLayerNode.Layer(id(91))))))
+        )
+        for (tree in unsupportedTrees) assertFalse(ProMath.valid(expected.withLayerTree(tree)))
+
+        assertTrue(ProStore.save(work.context, work.name, initial))
+        fun openNamed(document: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == document && work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+
+        openNamed(initial)
+        rule.openProTool("Layers")
+        tag("pro-layer-1")
+        rule.openProTool("Transform")
+        val before = snapshot(work)
+        tag("pro-advanced-transform-open")
+        setField("perspective-x", .25f)
+        setField("perspective-y", -.125f)
+        val applyTag = "pro-advanced-transform-apply"
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag(applyTag) and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        tag(applyTag)
+        rule.waitUntil(15_000) { work.document.value == expected }
+        val authored = snapshot(work)
+        assertEquals(before.session.history.undo.size + 1, authored.session.history.undo.size)
+        assertEquals(initial, authored.session.history.undo.last().document)
+        assertEquals(before.session.sourceRevision, authored.session.sourceRevision)
+
+        val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+        fun pixel(x: Int, y: Int) = pixels[y * artboard.width + x]
+        val flatCoverage = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        try {
+            val rectangle = Path().apply { addRect(40f, 40f, 88f, 88f, Path.Direction.CW) }
+            Canvas(flatCoverage).drawPath(rectangle, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                maskFilter = BlurMaskFilter(6.4f, BlurMaskFilter.Blur.NORMAL)
+            })
+            fun alongEdge(x: Int, y: Int, channel: (Int) -> Int) {
+                val dx = x + .5 - 64.0
+                val dy = y + .5 - 64.0
+                val inverseDivisor = 1.0 - (.25 * dx - .125 * dy) / 64.0
+                // Undo the authored homography independently and sample at pixel centers.
+                val sx = 63.5 + dx / inverseDivisor
+                val sy = 63.5 + dy / inverseDivisor
+                val left = kotlin.math.floor(sx).toInt()
+                val top = kotlin.math.floor(sy).toInt()
+                val tx = sx - left
+                val ty = sy - top
+                fun alpha(ix: Int, iy: Int) = Color.alpha(flatCoverage.getPixel(ix, iy))
+                val upper = alpha(left, top) * (1 - tx) + alpha(left + 1, top) * tx
+                val lower = alpha(left, top + 1) * (1 - tx) + alpha(left + 1, top + 1) * tx
+                val reference = upper * (1 - ty) + lower * ty
+                val actual = pixel(x, y)
+                assertTrue("Expected a soft edge at ($x, $y), alpha=${Color.alpha(actual)}",
+                    Color.alpha(actual) in 12..230)
+                assertTrue("Projected alpha at ($x, $y) was ${Color.alpha(actual)}, expected $reference",
+                    kotlin.math.abs(Color.alpha(actual) - reference) <= 7.0)
+                assertTrue(channel(actual) >= 247)
+            }
+            alongEdge(34, 64, Color::red)
+            alongEdge(88, 64, Color::blue)
+            assertTrue(Color.blue(pixel(79, 48)) >= 247)
+        } finally { flatCoverage.recycle() }
+        assertEquals(RED, pixel(62, 64))
+        assertEquals(0, Color.alpha(pixel(93, 55)))
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == expected }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(expected, named.content.document)
+        val native = ProStore.encode(named.content.document)
+        assertEquals(109, JSONObject(native).getInt("version"))
+        assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+        assertNull(ProStore.decode(JSONObject(native).put("version", 108).toString()))
+        assertNull(ProStore.decode(JSONObject(ProStore.encode(initial)).put("version", 109).toString()))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(expected)
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = artboard))
+        assertPortablePerspective(named.content, photo, work.photo, original, pixels, artboard)
+        assertArrayEquals(original, bytes(work.photo))
+
+        rule.openProTool("Layers")
+        tag("pro-layer-0")
+        fun hold(x: Float, y: Float) {
+            val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+            canvas.performTouchInput {
+                val side = minOf(width, height) * view.zoom
+                val point = center + Offset((x / 128f - view.x) * side, (y / 128f - view.y) * side)
+                down(point)
+                advanceEventTime(650L)
+                up()
+            }
+        }
+        // Inverse sampling puts the miss outside and the hit inside the authored selection contour.
+        // The independent PNG assertions above still measure the visible feather beyond that contour.
+        hold(86.5f, 51.5f)
+        assertEquals(0, snapshot(work).session.selectedLayer)
+        hold(38.5f, 83.5f)
+        rule.waitUntil(15_000) { work.session.value.selectedLayer == 1 }
+        assertEquals(expected, snapshot(work).document)
+    }
+
+    private fun assertPortablePerspective(
+        project: ProStore.SavedProject, photo: ProLayer, source: Uri, original: ByteArray,
+        projected: IntArray, artboard: ProPixelSize
+    ) {
+        val portableBytes = ByteArrayOutputStream().also {
+            EmbeddedProProjectFile.write(rule.activity, project, photo.layerId, it) {}
+        }.toByteArray()
+        portableBytes.inputStream().use { stream ->
+            EmbeddedProProjectFile.open(rule.activity, stream) {}.use { staged ->
+                val reopened = staged.publish {}
+                try {
+                    reopened.prepareAdoption()
+                    assertEquals(photo.layerId, reopened.selectedLayerId)
+                    val portablePhoto = reopened.project.document.layers.single { it.layerId == photo.layerId }
+                    val portableUri = Uri.parse(portablePhoto.uri)
+                    assertNotEquals(source, portableUri)
+                    assertArrayEquals(original, bytes(portableUri))
+                    fun restoreUri(document: ProDocument) = document.copy(layers = document.layers.map { layer ->
+                        if (layer.uri == portablePhoto.uri) layer.copy(uri = photo.uri) else layer
+                    })
+                    assertEquals(project.document, restoreUri(reopened.project.document))
+                    assertEquals(project.resetDocument, restoreUri(reopened.project.resetDocument))
+                    val image = ProRaster.renderBoundSources(rule.activity, reopened.project.document,
+                        artboard.width, artboard.height, preview = false)
+                    try {
+                        val pixels = IntArray(projected.size)
+                        image.getPixels(pixels, 0, artboard.width, 0, 0, artboard.width, artboard.height)
+                        assertArrayEquals(projected, pixels)
+                    } finally { image.recycle() }
+                } finally { reopened.discardUnadopted() }
+            }
+        }
+    }
 
     @Test fun actualBodyDragSnapsToAVisibleGuideAndReopensTheSameNativePosition() =
         withOwnedTransformPhotos(::verifyCenterGuideSnap)
@@ -1604,7 +1753,10 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeDownsamplesAnEditablePhotoGroupWithoutChangingItsLayerTree() =
         verifyImageSizeDownsampling(grouped = true)
 
-    private fun verifyImageSizeDownsampling(grouped: Boolean) =
+    @Test fun imageSizeResamplesAnUnmaskedPerspectivePhotoWithoutChangingItsPose() =
+        verifyImageSizeDownsampling(grouped = false, perspective = true)
+
+    private fun verifyImageSizeDownsampling(grouped: Boolean, perspective: Boolean = false) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
             val sourceSize = ProPixelSize(256, 256)
@@ -1626,7 +1778,11 @@ class AndroidProAdvancedTransformTest {
             val main = ProImageGeometry.recordImport(
                 ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f,
                     originalIdentity = original.source).withNewLayerId(), sourceSize
-            )
+            ).let { layer ->
+                if (perspective) layer.copy(advancedPrecision = ProPrecisionTransform(
+                    perspectiveX = .25, perspectiveY = -.125
+                )) else layer
+            }
             val neighbor = ProImageGeometry.recordImport(
                 ProLayer(neighborUri.toString(), name = "Neighbor", x = .8125f, y = .75f,
                     scale = .125f).withNewLayerId(), neighborSize
@@ -1697,8 +1853,11 @@ class AndroidProAdvancedTransformTest {
             assertEquals(initial, resized.session.history.undo.last().document)
             assertEquals(before.session.saveTarget, resized.session.saveTarget)
             assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
-            assertEquals(mapOf(main.uri to ProPixelSize(250, 250), neighbor.uri to neighborSize), sourceSamples(initial))
-            assertEquals(mapOf(main.uri to ProPixelSize(125, 125), neighbor.uri to neighborSize), sourceSamples(expected))
+            val fullSamples = if (perspective) ProPixelSize(256, 256) else ProPixelSize(250, 250)
+            // The projective corner stretch needs 178 samples at 128 × 128 for this pose.
+            val reducedSamples = if (perspective) ProPixelSize(178, 178) else ProPixelSize(125, 125)
+            assertEquals(mapOf(main.uri to fullSamples, neighbor.uri to neighborSize), sourceSamples(initial))
+            assertEquals(mapOf(main.uri to reducedSamples, neighbor.uri to neighborSize), sourceSamples(expected))
 
             val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = targetSize)
             assertEquals(RED, pixels[64 * 128 + 12])

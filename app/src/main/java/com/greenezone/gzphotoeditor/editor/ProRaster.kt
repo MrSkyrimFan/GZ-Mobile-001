@@ -3,17 +3,21 @@ package com.greenezone.gzphotoeditor.editor
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.BlurMaskFilter
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Shader
 import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -75,6 +79,52 @@ object ProRaster {
             Canvas(alpha).drawPath(ProToolMath.projectedPath(mask, layer, width, height), paint)
             return alpha
         } catch (e: Throwable) { alpha.recycle(); throw e }
+    }
+
+    private fun applyProjectedFeather(canvas: Canvas, layer: ProLayer, mask: ProSelection) {
+        val width = canvas.width
+        val height = canvas.height
+        val anchor = requireNotNull(mask.anchor)
+        val referenceWidth = height * anchor.canvasAspect
+        val radius = (mask.feather * minOf(referenceWidth, height.toFloat())).coerceAtLeast(.001f)
+        val path = ProToolMath.path(mask, width, height).apply {
+            transform(Matrix().apply { setScale(referenceWidth / width, 1f) })
+        }
+        val bounds = RectF().also { path.computeBounds(it, true) }
+        val margin = 3f * radius
+        val maskWidth = bounds.width() + 2f * margin
+        val maskHeight = bounds.height() + 2f * margin
+        // Keep the authored scratch tile within the output pixel budget before its transparent border.
+        val rasterScale = minOf(1.0, maxOf(width, height).toDouble() / maxOf(maskWidth, maskHeight),
+            sqrt(width.toDouble() * height / (maskWidth.toDouble() * maskHeight))).toFloat()
+        val left = floor((bounds.left - margin) * rasterScale).toInt() - 2
+        val top = floor((bounds.top - margin) * rasterScale).toInt() - 2
+        val right = ceil((bounds.right + margin) * rasterScale).toInt() + 2
+        val bottom = ceil((bounds.bottom + margin) * rasterScale).toInt() + 2
+        val tile = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
+        try {
+            Canvas(tile).apply {
+                translate(-left.toFloat(), -top.toFloat())
+                scale(rasterScale, rasterScale)
+                drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+                })
+            }
+            val projection = ProToolMath.maskTransform(anchor, layer, width, height).apply {
+                preScale(width / referenceWidth, 1f)
+                preTranslate(left / rasterScale, top / rasterScale)
+                preScale(1f / rasterScale, 1f / rasterScale)
+            }
+            val coverage = BitmapShader(tile, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(projection)
+            }
+            // Draw across the isolation layer so transparent coverage also clears outside the tile.
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                shader = coverage
+                blendMode = if (mask.inverted) BlendMode.DST_OUT else BlendMode.DST_IN
+            })
+        } finally { tile.recycle() }
     }
 
     private fun renderAdjustment(
@@ -737,13 +787,16 @@ object ProRaster {
                     }
                     return
                 }
-                val feather = featherMask(layer, width, height)
-                val saved = if (feather == null) canvas.save() else
-                    canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                val projectedFeather = layer.mask?.takeIf { layer.hasPhotoPerspective && it.feather > 0f }
+                val feather = if (projectedFeather == null) featherMask(layer, width, height) else null
+                val hasFeather = feather != null || projectedFeather != null
+                val saved = if (hasFeather) canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), paint)
+                    else canvas.save()
                 try {
                     clipMask(canvas, layer)
                     drawPlacedImage(canvas, outputImage, frame, layer, width, height,
-                        if (feather == null) paint else Paint(Paint.FILTER_BITMAP_FLAG))
+                        if (hasFeather) Paint(Paint.FILTER_BITMAP_FLAG) else paint)
+                    if (projectedFeather != null) applyProjectedFeather(canvas, layer, projectedFeather)
                     if (feather != null) {
                         canvas.drawBitmap(feather, null, Rect(0, 0, width, height),
                             Paint().apply { blendMode = BlendMode.DST_IN })
