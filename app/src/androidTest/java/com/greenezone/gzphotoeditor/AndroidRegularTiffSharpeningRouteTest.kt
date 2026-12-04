@@ -315,7 +315,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val displayP3 = workingProfile == RegularWorkingProfile.DISPLAY_P3
         val profile = if (displayP3) PrecisionWorkingProfiles.bytes(workingProfile.space) else null
-        val original = fixturePng(23_000, profile)
+        val original = fixturePng(23_000, profile, coloredPatch = true)
         val suffix = java.util.UUID.randomUUID().toString().take(8)
         val proName = "${workingProfile.label} Pro $suffix"
         val regularName = "${workingProfile.label} Regular $suffix"
@@ -1041,7 +1041,9 @@ class AndroidRegularTiffSharpeningRouteTest {
         private fun ushort(offset: Int) = data.getShort(offset).toInt() and 65_535
     }
 
-    private fun fixturePng(firstGray: Int, p3Profile: ByteArray? = null): ByteArray {
+    private fun fixturePng(
+        firstGray: Int, p3Profile: ByteArray? = null, coloredPatch: Boolean = p3Profile != null
+    ): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(WIDTH)
@@ -1063,7 +1065,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                             else -> 23_000
                         }
                         writer.writeShort(gray)
-                        if (p3Profile != null && y == 32 && x == 128) {
+                        if (coloredPatch && y == 32 && x == 128) {
                             writer.writeShort(37_000)
                             writer.writeShort(30_000)
                         } else repeat(2) { writer.writeShort(gray) }
