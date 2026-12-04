@@ -259,7 +259,7 @@ internal suspend fun prepareBring(
         }
         val editedSize = ProImageGeometry.editedSize(source, regular.document)
         val original = ProLayer(regular.uri.toString(), name = "Original photo",
-            precisionPng16 = precision).withNewLayerId()
+            precisionPng16 = precision?.let(ProPrecisionBridge::photoRef)).withNewLayerId()
         val input = ProImageGeometry.recordImport(original, source)
         val placed = ProImageGeometry.bind(input.copy(edits = regular.document), source)
         val canvas = ProDocument(layers = listOf(placed), background = ProBackground.TRANSPARENT,

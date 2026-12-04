@@ -11,6 +11,14 @@ import kotlin.math.pow
 internal object ProPrecisionBridge {
     private val outputProfile = PrecisionTiff16.ColorSpace.DISPLAY_P3
 
+    fun photoRef(identity: RegularPrecisionSource.Identity): ProMaskSourceRef {
+        require(identity.assignedSourceProfile == null)
+        return ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height))
+    }
+
+    fun typedIdentity(reference: ProMaskSourceRef): RegularPrecisionSource.Identity =
+        RegularPrecisionSource.Identity(reference.sha256, reference.bytes, reference.size.width, reference.size.height)
+
     fun encodeIdentity(identity: RegularPrecisionSource.Identity): JSONObject {
         require(identity.assignedSourceProfile == null)
         return JSONObject().put("sha256", identity.sha256).put("bytes", identity.byteLength)
@@ -53,11 +61,12 @@ internal object ProPrecisionBridge {
         checkActive: () -> Unit
     ): ProPixelSize {
         val layer = document.layers.single()
-        val identity = requireNotNull(layer.precisionPng16)
-        val size = ProPixelSize(identity.width, identity.height)
+        val reference = requireNotNull(layer.precisionPng16)
+        val identity = typedIdentity(reference)
+        val size = reference.size
         val neutralLayer = ProImageGeometry.recordImport(
             ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
-                edits = layer.edits, precisionPng16 = identity),
+                edits = layer.edits, precisionPng16 = reference),
             size, placementId = requireNotNull(layer.nativePlacementId)
         )
         require(layer == neutralLayer && document.canvasSize == size &&

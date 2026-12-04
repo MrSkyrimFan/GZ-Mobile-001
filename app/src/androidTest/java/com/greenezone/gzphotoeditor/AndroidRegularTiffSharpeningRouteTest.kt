@@ -347,7 +347,12 @@ class AndroidRegularTiffSharpeningRouteTest {
                 val proNamed = requireNotNull(ProStore.loadNamed(fixture.storage, proName))
                 val proPhoto = proNamed.content.document.layers.single()
                 assertEquals(.5f, proPhoto.opacity, 0f)
-                assertEquals(master.precision, proPhoto.precisionPng16)
+                val sourceIdentity = requireNotNull(master.precision)
+                val proIdentity = requireNotNull(proPhoto.precisionPng16)
+                assertEquals(sourceIdentity.sha256, proIdentity.sha256)
+                assertEquals(sourceIdentity.byteLength, proIdentity.bytes)
+                assertEquals(sourceIdentity.width, proIdentity.size.width)
+                assertEquals(sourceIdentity.height, proIdentity.size.height)
                 assertEquals(source.toString(), proPhoto.uri)
                 assertNotNull(proNamed.content.linkedWork)
 

@@ -1188,7 +1188,9 @@ object ProStore {
                     put(ORIGINAL_IDENTITY, original.size.toJson()
                         .put("sha256", original.sha256).put("bytes", original.bytes))
                 }
-                layer.precisionPng16?.let { put(VERIFIED_P3_PNG_LAYER, ProPrecisionBridge.encodeIdentity(it)) }
+                layer.precisionPng16?.let {
+                    put(VERIFIED_P3_PNG_LAYER, ProPrecisionBridge.encodeIdentity(ProPrecisionBridge.typedIdentity(it)))
+                }
                 put("x", layer.x.toDouble()); put("y", layer.y.toDouble())
                 put("scale", layer.scale.toDouble()); put("opacity", layer.opacity.toDouble())
                 put("visible", layer.visible); put("blend", layer.blend.name)
@@ -1786,7 +1788,7 @@ object ProStore {
                     originalIdentity = originalReferences[idx],
                     precisionPng16 = if (o.has(VERIFIED_P3_PNG_LAYER)) {
                         require(version >= VERIFIED_P3_PNG_LAYER_VERSION && o.get("kind") == ProLayerKind.IMAGE.name)
-                        ProPrecisionBridge.decodeIdentity(o.getJSONObject(VERIFIED_P3_PNG_LAYER))
+                        ProPrecisionBridge.photoRef(ProPrecisionBridge.decodeIdentity(o.getJSONObject(VERIFIED_P3_PNG_LAYER)))
                     } else null
                 )
             }

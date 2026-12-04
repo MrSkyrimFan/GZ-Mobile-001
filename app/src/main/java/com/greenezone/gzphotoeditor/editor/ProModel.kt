@@ -113,7 +113,7 @@ data class ProLayer(
     val backdropGradient: ProBackdropGradient? = null,
     val localTone: ProLocalToneRecord? = null,
     val originalIdentity: ProMaskSourceRef? = null,
-    val precisionPng16: RegularPrecisionSource.Identity? = null
+    val precisionPng16: ProMaskSourceRef? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -494,8 +494,8 @@ object ProMath {
             validHierarchy(document) &&
             document.layers.all { layer ->
                 layer.precisionPng16?.let { source ->
-                    source.assignedSourceProfile == null && layer.kind == ProLayerKind.IMAGE &&
-                        layer.sourceSize == ProPixelSize(source.width, source.height)
+                    source.bytes <= PrecisionPng16.MAX_SOURCE_BYTES && layer.kind == ProLayerKind.IMAGE &&
+                        layer.sourceSize == source.size
                 } != false
             } &&
             ProLayerPrecision.validPhotoPerspectiveHierarchy(document) &&
