@@ -94,6 +94,7 @@ private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val PROTECTED_CATALOG_PRECISION_FIELD = "protectCatalogOriginal"
 private const val CALIBRATED_VIGNETTE_FIELD = "calibratedVignette"
+private const val CALIBRATED_FRINGE_FIELD = "calibratedFringe"
 private const val PRECISION_ASSIGNMENT_FIELD = "sourceAssignment"
 private const val PRECISION_ASSIGNMENT_VERSION = 1
 private const val DISPLAY_P3_PNG_SCHEMA = "display-p3-png16-v1"
@@ -289,6 +290,7 @@ internal data class PhotoExportRequest(
             if (!edits.precisionLens.isManualNeutral) put("lens", edits.precisionLens.wire())
             edits.precisionLens.calibrationProfile?.let { put("lensCalibration", it.wire()) }
             if (edits.precisionLens.useVignetteWithCalibration) put(CALIBRATED_VIGNETTE_FIELD, true)
+            if (edits.precisionLens.useFringeWithCalibration) put(CALIBRATED_FRINGE_FIELD, true)
             if (!edits.precisionDetail.isNeutral) put("detail", edits.precisionDetail.wire())
             if (!edits.precisionProfile.isNeutral) put("profile", edits.precisionProfile.wire())
             if (!edits.precisionPerspective.isNeutral) put("perspective", edits.precisionPerspective.wire())
@@ -398,6 +400,8 @@ internal data class PhotoExportRequest(
             } else null
             val calibratedVignette = photo.has(CALIBRATED_VIGNETTE_FIELD)
             if (calibratedVignette && (calibration == null || photo.get(CALIBRATED_VIGNETTE_FIELD) != true)) return null
+            val calibratedFringe = photo.has(CALIBRATED_FRINGE_FIELD)
+            if (calibratedFringe && (calibration == null || photo.get(CALIBRATED_FRINGE_FIELD) != true)) return null
             val schemaFields = when {
                 isTiff -> 5
                 hdrWhitePoint != null || displayP3Png -> 4
@@ -436,7 +440,8 @@ internal data class PhotoExportRequest(
                 (if (tone.isNeutral) 0 else 1) + (if (curve.isNeutral) 0 else 1) +
                 (if (saturation.isNeutral) 0 else 1) + (if (componentCurves.isNeutral) 0 else 1) +
                 (if (mixer.isNeutral) 0 else 1) + (if (sharpenPngOutput) 1 else 0) +
-                (if (protectCatalogOriginal) 1 else 0) + (if (calibratedVignette) 1 else 0)
+                (if (protectCatalogOriginal) 1 else 0) + (if (calibratedVignette) 1 else 0) +
+                (if (calibratedFringe) 1 else 0)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -487,7 +492,8 @@ internal data class PhotoExportRequest(
                 Uri.parse(source.get("uri") as String),
                 settings,
                 EditDocument(grade = Grade(exposure = exposure),
-                    precisionLens = lens.copy(calibrationProfile = calibration, useVignetteWithCalibration = calibratedVignette),
+                    precisionLens = lens.copy(calibrationProfile = calibration,
+                        useVignetteWithCalibration = calibratedVignette, useFringeWithCalibration = calibratedFringe),
                     precisionDetail = detail, precisionProfile = profile, precisionPerspective = perspective,
                     precisionWhiteBalance = whiteBalance, precisionTone = tone, precisionCurve = curve,
                     precisionSaturation = saturation, precisionComponentCurves = componentCurves,

@@ -36,12 +36,12 @@ import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularProofWarningRange
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 
-private enum class DevelopControl(val label: String, val manualLens: Boolean = false) {
+private enum class DevelopControl(val label: String) {
     EXPOSURE("Exposure"),
-    DISTORTION("Distortion", manualLens = true),
-    RED("Red fringe", manualLens = true),
-    BLUE("Blue fringe", manualLens = true),
-    LIGHT("Vignette", manualLens = true),
+    DISTORTION("Distortion"),
+    RED("Red fringe"),
+    BLUE("Blue fringe"),
+    LIGHT("Vignette"),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
     WARMTH("Warmth"), TINT("Tint"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
@@ -389,13 +389,18 @@ internal fun RegularDevelopDock(
                 modifier = Modifier.padding(horizontal = 8.dp).testTag("regular-develop-auto-white-balance")
             ) { Text("Auto white balance") }
         }
-        val vignette = control == DevelopControl.LIGHT
-        val paused = control.manualLens && lens.calibrationProfile != null &&
-            (!vignette || !lens.useVignetteWithCalibration)
-        if (paused) {
-            Text(if (vignette) "Enable Vignette in Lens calibration."
-                else "Remove the calibration to adjust the manual lens settings.",
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
+        val calibratedAvailability = if (lens.calibrationProfile == null) null else when (control) {
+            DevelopControl.LIGHT -> "Enable Vignette in Lens calibration.".takeUnless { lens.useVignetteWithCalibration }
+            DevelopControl.RED, DevelopControl.BLUE -> when {
+                !lens.calibratedFringeAvailable -> "This profile has no remaining safe fringe adjustment."
+                !lens.useFringeWithCalibration -> "Enable Red/Blue fringe in Lens calibration."
+                else -> null
+            }
+            DevelopControl.DISTORTION -> "Remove the calibration to adjust manual distortion."
+            else -> null
+        }
+        calibratedAvailability?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 14.dp))
         }
         val autoTone: (@Composable () -> Unit)? = if (control == DevelopControl.EXPOSURE && onAutoTone != null) {
             {
@@ -406,7 +411,7 @@ internal fun RegularDevelopDock(
                 ) { Text("Auto tone", maxLines = 1) }
             }
         } else null
-        SingleAdjustment(label, value, min, max, enabled && !paused,
+        SingleAdjustment(label, value, min, max, enabled && calibratedAvailability == null,
             onReset = { onCommit(recipe(0f)) }, onChange = { onSlide(recipe(it)) }, onFinished = onFinish,
             inlineAction = autoTone,
             valueSuffix = when {

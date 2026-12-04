@@ -45,10 +45,12 @@ internal data class RegularLensProfileTarget(
     val document: EditDocument
 )
 
+internal enum class RegularCalibratedLensOption { VIGNETTE, FRINGE }
+
 internal class RegularLensProfileAccess(
     val target: () -> RegularLensProfileTarget?,
     val apply: (RegularLensProfileTarget, RegularLensProfile?) -> Boolean,
-    val setVignette: (RegularLensProfileTarget, Boolean) -> Boolean
+    val setOption: (RegularLensProfileTarget, RegularCalibratedLensOption, Boolean) -> Boolean
 )
 
 private data class VerifiedCalibration(val target: RegularLensProfileTarget, val profile: RegularLensProfile)
@@ -141,16 +143,26 @@ internal fun RegularLensProfilePanel(
         if (profile != null && target != null) {
             Text("Calibration active · ${profile.width} × ${profile.height}",
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("regular-lens-calibration-active"))
-            val vignette = target.document.precisionLens.useVignetteWithCalibration
+            val lens = target.document.precisionLens
+            val fringeAvailable = lens.calibratedFringeAvailable
+            val optionsEnabled = enabled && !loading && requested == null && verified == null
             key(target) {
-                DockChip("Use Vignette with calibration", vignette,
-                    enabled && !loading && requested == null && verified == null) {
+                fun setOption(option: RegularCalibratedLensOption, value: Boolean) {
                     if (scope.isActive && liveIsVisible() && !loading && requested == null && verified == null &&
                         liveAccess.target() == target) {
-                        liveAccess.setVignette(target, !vignette)
+                        liveAccess.setOption(target, option, value)
                     }
                 }
+                DockChip("Use Vignette with calibration", lens.useVignetteWithCalibration, optionsEnabled) {
+                    setOption(RegularCalibratedLensOption.VIGNETTE, !lens.useVignetteWithCalibration)
+                }
+                DockChip("Use Red/Blue fringe with calibration", lens.useFringeWithCalibration,
+                    optionsEnabled && (fringeAvailable || lens.useFringeWithCalibration)) {
+                    setOption(RegularCalibratedLensOption.FRINGE, !lens.useFringeWithCalibration)
+                }
             }
+            if (!fringeAvailable) Text("This profile has no remaining safe fringe adjustment.",
+                style = MaterialTheme.typography.bodySmall)
         }
         notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
     }

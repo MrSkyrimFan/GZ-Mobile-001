@@ -82,6 +82,19 @@ class RegularOpticsTest {
         }
     }
 
+    @Test fun calibratedFringeUsesOnlyRemainingWarpBudget() {
+        val profile = RegularLensProfile("2b".repeat(32), 5, 5, 2.5, 2.5, 2.0, 2.0,
+            -.1499999, 0.0, 0.0, 0.0, 0.0)
+        val edits = RegularLensEdits(redShift = 1f, blueShift = -1f, calibrationProfile = profile)
+        val base = profile.calibration(5, 5)
+        assertEquals(base, edits.calibration(5, 5))
+        val corrected = edits.copy(useFringeWithCalibration = true).calibration(5, 5)
+        assertTrue(corrected.redRadial in 1e-8..1e-7)
+        assertEquals(-corrected.redRadial, corrected.blueRadial, 0.0)
+        assertEquals(base, corrected.copy(redRadial = 0.0, blueRadial = 0.0))
+        assertThrows(IllegalArgumentException::class.java) { base.copy(redRadial = REGULAR_MANUAL_FRINGE) }
+    }
+
     @Test fun linearResamplingUsesPremultipliedColorOnlyDuringInterpolation() {
         val frame = RegularOptics(5, 5, true, RegularLensCalibration(radial1 = .125)) { _, row ->
             repeat(5) { x ->

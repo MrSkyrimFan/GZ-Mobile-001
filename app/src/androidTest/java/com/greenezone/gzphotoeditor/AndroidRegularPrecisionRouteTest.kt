@@ -43,6 +43,8 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPerspectiveEdits
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -771,6 +773,144 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
+    @Test fun calibratedFringeKeepsProfileVignetteAndStraightAlphaThroughNamedReopenAndExport() {
+        WorkspaceFixture(target).use { fixture ->
+            val original = perspectiveGridPng(horizontal = false, alpha = 32_769, blueBand = true)
+            val source = fixture.createMedia("fringe-source", original)
+            val profileBytes = pinholeCalibration()
+            val profile = fixture.createCalibration(profileBytes)
+            val dormantDestination = fixture.createMedia("fringe-dormant", SENTINEL)
+            val activeDestination = fixture.createMedia("fringe-active", SENTINEL)
+            val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 5, 5)
+            val project = "Calibrated fringe fixture"
+            withPerspectiveEditor(fixture) { pickers ->
+                openPhoto("Open 16-bit PNG…", pickers, source)
+                val opened = awaitRegular(fixture.store) { it.uri == source && it.precision == identity }
+                awaitMountedExposure(opened.ownerId)
+                fun setOptics(label: String, value: Float) {
+                    developChoice(label)
+                    compose.onNodeWithContentDescription("Adjust $label", substring = false)
+                        .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { set ->
+                            assertTrue(set(value))
+                        }
+                }
+                setOptics("Red fringe", 1f)
+                setOptics("Blue fringe", -1f)
+                setOptics("Vignette", .5f)
+                val manual = awaitRegular(fixture.store) { it.ownerId == opened.ownerId &&
+                    it.document.precisionLens.redShift == 1f && it.document.precisionLens.blueShift == -1f &&
+                    it.document.precisionLens.edgeLight == .5f }
+
+                developChoice("Lens calibration")
+                chooseCalibration(pickers, profile)
+                tap("Apply calibration")
+                waitText("Calibration active · 5 × 5")
+                tap("Use Vignette with calibration")
+                val dormant = awaitRegular(fixture.store) {
+                    it.ownerId == opened.ownerId && it.document.precisionLens.useVignetteWithCalibration
+                }
+                val calibrated = requireNotNull(dormant.document.precisionLens.calibrationProfile)
+                assertEquals(sha256(profileBytes), calibrated.sha256)
+                assertEquals(manual.document.precisionLens.copy(
+                    calibrationProfile = calibrated, useVignetteWithCalibration = true
+                ), dormant.document.precisionLens)
+                developChoice("Red fringe")
+                compose.onNodeWithContentDescription("Adjust Red fringe", substring = false).assertIsNotEnabled()
+                waitText("Enable Red/Blue fringe in Lens calibration.")
+
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                fun export(state: NativeRegularState, destination: Uri, expectedPixels: IntArray) {
+                    tap("Options")
+                    tap("Export image…")
+                    compose.waitUntil(15_000) { pickers.destinationReady }
+                    val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(pending))
+                    assertEquals(state.ownerId, pending.nativeOwnerId)
+                    assertEquals(source, request.source)
+                    assertEquals(identity, request.precision)
+                    assertEquals(state.document, request.edits)
+                    if (state.document.precisionLens.useFringeWithCalibration) {
+                        val wire = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                        val badFlag = JSONObject(wire.payload).put("calibratedFringe", false)
+                        assertNull(PhotoExportRequest.decode(pending.copy(recipe = wire.copy(payload = badFlag.toString()).encode())))
+                        val missingProfile = JSONObject(wire.payload).apply {
+                            remove("lensCalibration")
+                            remove("calibratedVignette")
+                        }
+                        assertNull(PhotoExportRequest.decode(
+                            pending.copy(recipe = wire.copy(payload = missingProfile.toString()).encode())
+                        ))
+                    }
+                    assertArrayEquals(SENTINEL, fixture.read(destination))
+                    compose.runOnIdle { pickers.deliverDestination(destination) }
+                    waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
+                    compose.waitUntil(15_000) { journal.read(ExportWorkspace.PHOTO) == null }
+                    assertPrecisionOutput(fixture.read(destination), expectedPixels, intent = 0, width = 5, height = 5)
+                }
+                // Independent pinhole inverse map, linear-light bilinear taps and green coverage.
+                export(dormant, dormantDestination, intArrayOf(
+                    62989, 0, 0, 32769, 63593, 8003, 0, 32769, 1755, 64294, 0, 32769, 0, 10408, 63356, 32769, 0, 0, 62989, 32769,
+                    63963, 0, 0, 32769, 64921, 3180, 0, 32769, 202, 65394, 0, 32769, 0, 5742, 64792, 32769, 0, 0, 63963, 32769,
+                    63963, 0, 0, 32769, 65012, 559, 0, 32769, 202, 65394, 0, 32769, 0, 4038, 64884, 32769, 0, 0, 63963, 32769,
+                    62989, 0, 0, 32769, 63865, 3809, 0, 32769, 1755, 64294, 0, 32769, 0, 7567, 63629, 32769, 0, 0, 62989, 32769,
+                    61176, 0, 0, 32769, 61653, 8186, 0, 32769, 4228, 62251, 0, 32769, 0, 12094, 61209, 32769, 0, 0, 61176, 32769
+                ))
+
+                developChoice("Lens calibration")
+                tap("Use Red/Blue fringe with calibration")
+                val expected = dormant.document.copy(precisionLens =
+                    dormant.document.precisionLens.copy(useFringeWithCalibration = true))
+                val active = awaitRegular(fixture.store) { it.ownerId == dormant.ownerId && it.document == expected }
+                assertEquals(dormant.history.undo + dormant.document, active.history.undo)
+                developChoice("Red fringe")
+                compose.onNodeWithContentDescription("Adjust Red fringe", substring = false).assertIsEnabled()
+                developChoice("Blue fringe")
+                compose.onNodeWithContentDescription("Adjust Blue fringe", substring = false).assertIsEnabled()
+                compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == active.ownerId && it.document == dormant.document }
+                compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+                awaitRegular(fixture.store) { it.ownerId == active.ownerId && it.document == expected }
+
+                tap("Options")
+                tap("Save project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextInput(project)
+                tap("Save")
+                waitText("Project saved on your phone")
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                val saved = awaitRegular(fixture.store) { it.savedRef == named.project && it.clean == expected }
+                assertEquals(source, named.content.image)
+                assertEquals(expected, named.content.document)
+                val portable = RegularPortablePhotoRecipe(expected, EditDocument(), saved.history,
+                    RegularPrecisionFormat.PNG16, identity.width, identity.height)
+                assertEquals(portable, RegularPortablePhotoRecipe.decode(portable.encode {}, {}))
+                val field = "precision.calibratedFringe=1"
+                val encoded = EditDocumentCodec.encode(expected)
+                assertEquals(expected, EditDocumentCodec.decode(encoded))
+                assertEquals(dormant.document, EditDocumentCodec.decode(encoded.replace("$field\n", "")))
+                assertNull(EditDocumentCodec.decode(encoded.replace(field, "precision.calibratedFringe=0")))
+                assertNull(EditDocumentCodec.decode(EditDocumentCodec.encode(EditDocument()) + "\n$field"))
+
+                tap("Options")
+                tap("Open project…")
+                compose.onNodeWithText(project, substring = false).performScrollTo().assertIsDisplayed().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(fixture.store) { it.ownerId != saved.ownerId &&
+                    it.savedRef == named.project && it.document == expected && it.precision == identity && it.uri == source }
+                awaitMountedExposure(reopened.ownerId)
+                // Red has +.012 and blue −.012 radial residual on top of the same map and Vignette.
+                export(reopened, activeDestination, intArrayOf(
+                    62989, 0, 0, 32769, 63633, 8003, 0, 32769, 1755, 64294, 0, 32769, 0, 10408, 63315, 32769, 0, 0, 62989, 32769,
+                    63963, 0, 0, 32769, 64934, 3180, 0, 32769, 202, 65394, 0, 32769, 0, 5742, 64779, 32769, 0, 0, 63963, 32769,
+                    63963, 0, 0, 32769, 65025, 559, 0, 32769, 202, 65394, 0, 32769, 0, 4038, 64871, 32769, 0, 0, 63963, 32769,
+                    62989, 0, 0, 32769, 63905, 3809, 0, 32769, 1755, 64294, 0, 32769, 0, 7567, 63589, 32769, 0, 0, 62989, 32769,
+                    61176, 0, 0, 32769, 61745, 8186, 0, 32769, 4228, 62251, 0, 32769, 0, 12094, 61116, 32769, 0, 0, 61176, 32769
+                ))
+            }
+            assertArrayEquals(original, fixture.read(source))
+            assertArrayEquals(profileBytes, fixture.read(profile))
+        }
+    }
+
     private fun developChoice(label: String) =
         compose.onNodeWithText(label, substring = false).performScrollTo().assertIsDisplayed().performClick()
 
@@ -1236,7 +1376,7 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
-    private fun perspectiveGridPng(horizontal: Boolean, alpha: Int = 65_535): ByteArray {
+    private fun perspectiveGridPng(horizontal: Boolean, alpha: Int = 65_535, blueBand: Boolean = false): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(5)
@@ -1251,7 +1391,7 @@ class AndroidRegularPrecisionRouteTest {
                     val band = if (horizontal) y else x
                     it.writeShort(if (band < 2) 65_535 else 0)
                     it.writeShort(if (band == 2) 65_535 else 0)
-                    it.writeShort(32_769)
+                    it.writeShort(if (blueBand) (if (band >= 3) 65_535 else 0) else 32_769)
                     it.writeShort(alpha)
                 }
             }
