@@ -214,26 +214,24 @@ internal class GifExportOperation(
         startProgress?.draw?.complete(Unit)
     }
 
-    internal fun noteStartAcknowledgementEffect(sequence: Long) {
+    internal suspend fun acknowledgeVideoFrame(sequence: Long) {
         traceStartHandoff("effect-entry", sequence)
-    }
-
-    internal suspend fun awaitAcknowledgementFrame(sequence: Long) {
         val operation = startProgress?.takeIf { it.sequence == sequence }
         if (operation == null) {
             withFrameNanos { }
+            if (sequence == uiAcknowledgement) acknowledgeVisibleState()
             return
         }
-        // A native or Compose draw can resume the waiter directly on the UI thread.
-        // The next Android frame is independent of the editor's recomposition backlog.
+        // Wait for the first progress draw and the next Android frame. Publish that
+        // acknowledgement on the same dispatcher that resumed the frame waiter.
         withContext(AndroidUiDispatcher.Main + Dispatchers.Main.immediate) {
             operation.draw.await()
             withFrameNanos { }
+            if (sequence == uiAcknowledgement && startProgress === operation) {
+                traceStartHandoff("frame-resumed", sequence)
+                acknowledgeVisibleState()
+            }
         }
-    }
-
-    internal fun noteStartAcknowledgementFrame(sequence: Long) {
-        traceStartHandoff("frame-resumed", sequence)
     }
 
     private fun traceStartHandoff(phase: String, sequence: Long? = startProgress?.sequence) {

@@ -136,12 +136,7 @@ internal fun VideoGifScreenContent(
     // Observe the request from the mounted effect without rebuilding it with the editor.
     LaunchedEffect(gifExport) {
         snapshotFlow { gifExport.uiAcknowledgement }.collectLatest { sequence ->
-            if (sequence == 0L) return@collectLatest
-            gifExport.noteStartAcknowledgementEffect(sequence)
-            gifExport.awaitAcknowledgementFrame(sequence)
-            if (sequence != gifExport.uiAcknowledgement) return@collectLatest
-            gifExport.noteStartAcknowledgementFrame(sequence)
-            gifExport.acknowledgeVisibleState()
+            if (sequence != 0L) gifExport.acknowledgeVideoFrame(sequence)
         }
     }
     LaunchedEffect(gifExport.visibleCompletion) {
