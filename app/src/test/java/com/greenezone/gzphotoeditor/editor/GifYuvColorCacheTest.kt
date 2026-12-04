@@ -88,6 +88,25 @@ class GifYuvColorCacheTest {
         assertEquals(32 * 1024, cache.storageBytes)
     }
 
+    @Test fun identicalLumaCopiesTheCompletePreviousOutputRow() {
+        val cache = EditedVideoPreviewReader.YuvColorCache()
+        val previousLuma = byteArrayOf(17, 99, -1)
+        val currentLuma = byteArrayOf(17, 99, -1)
+        // Three source samples have already expanded to a five-pixel output row.
+        val pixels = intArrayOf(17, 11, 11, 22, 33, 33, 0, 0, 0, 0, 0, 17)
+        assertTrue(cache.reuseOriginalArgbRow(currentLuma, previousLuma, pixels, offset = 6, width = 5))
+        val expected = intArrayOf(17, 11, 11, 22, 33, 33, 11, 11, 22, 33, 33, 17)
+        assertArrayEquals(expected, pixels)
+        assertEquals(1L, cache.reusedArgbRows)
+
+        currentLuma[2] = -2
+        pixels.fill(0, fromIndex = 6, toIndex = 11)
+        assertFalse(cache.reuseOriginalArgbRow(currentLuma, previousLuma, pixels, offset = 6, width = 5))
+        assertArrayEquals(intArrayOf(17, 11, 11, 22, 33, 33, 0, 0, 0, 0, 0, 17), pixels)
+        assertEquals(1L, cache.reusedArgbRows)
+        assertEquals(32 * 1024, cache.storageBytes)
+    }
+
     @Test fun originalRowsMatchScalarColorAcrossCropParityAndPlaneStrides() {
         val cache = EditedVideoPreviewReader.YuvColorCache()
         val yValues = byteArrayOf(0, 17, 17, 99, 99, 99, 99, 7, -1, 60, 60)

@@ -359,14 +359,19 @@ internal class EditedVideoPreviewReader private constructor(
             for (row in 0 until height) {
                 if (row % 32 == 0) checkActive()
                 val sourceRow = crop.top + row
-                y.cacheRow(sourceRow, crop, 0)
                 val chromaRow = sourceRow / 2
-                if (chromaRow != previousChromaRow) {
+                val sameChromaRow = chromaRow == previousChromaRow
+                y.cacheRow(sourceRow, crop, 0, keepPrevious = sameChromaRow)
+                if (!sameChromaRow) {
                     u.cacheRow(sourceRow, crop, 1)
                     v.cacheRow(sourceRow, crop, 1)
                     previousChromaRow = chromaRow
                 }
                 val offset = row * width
+                // Both rows use the same chroma samples, color metadata, and output coordinates.
+                if (sameChromaRow &&
+                    cache.reuseOriginalArgbRow(y.cachedBytes(), y.previousCachedBytes(), pixels, offset, width)
+                ) continue
                 cache.copyOriginalRow(
                     y.cachedBytes(), u.cachedBytes(), v.cachedBytes(), u.pixelStride, v.pixelStride,
                     sourceWidth, crop.left % 2 != 0, expanded ?: pixels, if (expanded == null) offset else 0, color
@@ -485,6 +490,8 @@ internal class EditedVideoPreviewReader private constructor(
             private set
         var misses = 0L
             private set
+        var reusedArgbRows = 0L
+            private set
         val storageBytes: Int get() = entries.size * Long.SIZE_BYTES
 
         fun pixel(sample: Int, color: PreviewColor): Int {
@@ -500,6 +507,16 @@ internal class EditedVideoPreviewReader private constructor(
             val exact = color.pixel(packed and 255, (packed ushr 8) and 255, packed ushr 16)
             entries[slot] = (key.toLong() shl Int.SIZE_BITS) or (exact.toLong() and 0xffff_ffffL)
             return exact
+        }
+
+        /** Caller has established identical chroma samples, color metadata, and output coordinates. */
+        fun reuseOriginalArgbRow(
+            currentLuma: ByteArray, previousLuma: ByteArray, pixels: IntArray, offset: Int, width: Int
+        ): Boolean {
+            if (!currentLuma.contentEquals(previousLuma)) return false
+            pixels.copyInto(pixels, offset, offset - width, offset)
+            reusedArgbRows++
+            return true
         }
 
         /** Adjacent upright pixels share one chroma sample except across an odd crop boundary. */
@@ -669,7 +686,7 @@ internal class EditedVideoPreviewReader private constructor(
 
         fun read(x: Int, y: Int) = buffer.get(origin + y * rowStride + x * pixelStride).toInt() and 255
 
-        fun cacheRow(sourceY: Int, crop: Rect, subsampleShift: Int) {
+        fun cacheRow(sourceY: Int, crop: Rect, subsampleShift: Int, keepPrevious: Boolean = false) {
             val rows = requireNotNull(filtered)
             val view = requireNotNull(rowBuffer)
             val start = crop.left shr subsampleShift
@@ -677,11 +694,18 @@ internal class EditedVideoPreviewReader private constructor(
             val byteCount = (end - start) * pixelStride + 1
             rows.start = start
             rows.reserve(byteCount)
+            if (keepPrevious) {
+                // Use the existing second row buffer to retain the other luma row in the pair.
+                val previous = rows.upper
+                rows.upper = rows.lower
+                rows.lower = previous
+            }
             view.position(origin + (sourceY shr subsampleShift) * rowStride + start * pixelStride)
             view.get(rows.upper, 0, byteCount)
         }
 
         fun cachedBytes(): ByteArray = requireNotNull(filtered).upper
+        fun previousCachedBytes(): ByteArray = requireNotNull(filtered).lower
 
         fun readCached(x: Int): Int {
             val rows = requireNotNull(filtered)
@@ -742,6 +766,7 @@ internal class EditedVideoPreviewReader private constructor(
                     " samplePackMs=" + samplePackTiming.wallMs + " samplePackCpuMs=" + samplePackTiming.cpuMs +
                     " colorCacheHits=" + (colorCache?.hits ?: 0L) +
                     " colorCacheMisses=" + (colorCache?.misses ?: 0L) +
+                    " reusedArgbRows=" + (colorCache?.reusedArgbRows ?: 0L) +
                     " colorCacheBytes=" + (colorCache?.storageBytes ?: 0) +
                     " sampleRowBytes=" + sampleRowStorageBytes + " expansionRowBytes=" + sampleExpansionRowBytes +
                     " borrowedArgbFrames=" + borrowedArgbFrames + " borrowedArgbConvertMs=" + borrowedArgbTiming.wallMs +
