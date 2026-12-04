@@ -1,13 +1,10 @@
 name: GZ Editor Pro Android CI
 on:
-  push:
-    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
   workflow_dispatch:
 
-# Superseded feature pushes should not consume emulator minutes in parallel.
-# A merged-main run is never cancelled by a subsequent push.
+# Stop superseded pull request checks when a new revision arrives.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -20,22 +17,47 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Select application verification
+        id: scope
+        shell: bash
+        run: |
+          application=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            changed="$(mktemp)"
+            git diff --name-only --no-renames -z HEAD^ HEAD > "$changed"
+            application=false
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                docs/*|*.md) ;;
+                *) application=true; break ;;
+              esac
+            done < "$changed"
+            rm -- "$changed"
+          fi
+          printf 'application=%s\n' "$application" >> "$GITHUB_OUTPUT"
       - name: Set up JDK 17
+        if: steps.scope.outputs.application == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
       - name: Android SDK
+        if: steps.scope.outputs.application == 'true'
         uses: android-actions/setup-android@v4
       - name: Install compile SDK
+        if: steps.scope.outputs.application == 'true'
         run: |
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - name: Gradle 9.6
+        if: steps.scope.outputs.application == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
       - name: Verify brand and no forbidden permissions
+        if: steps.scope.outputs.application == 'true'
         run: |
           reject_matches() {
             local status
@@ -51,21 +73,24 @@ jobs:
           reject_matches 'ChromaVale|Focavera|com[.]greenezone[.](chromavale|focavera)' app/src/main app/build.gradle.kts settings.gradle.kts
           reject_matches 'android[.]permission[.](INTERNET|READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' app/src/main
       - name: Test and assemble
+        if: steps.scope.outputs.application == 'true'
         run: gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify testing package
+        if: steps.scope.outputs.application == 'true'
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
           unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -q 'classes.dex'
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --min-sdk-version 29             app/build/outputs/apk/debug/app-debug.apk | tee app/build/apk-signature-verified.txt
           grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true'             app/build/apk-signature-verified.txt
       - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.application == 'true'
         with:
           name: gz-editor-pro-debug
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
   android-emulator:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # Preserve time for the full Android 15 inventory and the separate process routes.
     # The 749-method predecessor reached the earlier 85-minute host limit.
@@ -128,7 +153,7 @@ jobs:
   # Exercise media providers, frame decoding, GIF export and Pro compositing
   # on the actual minimum supported emulator API independently of API35.
   android-minimum-api29:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     # The 781-method run completed in 87m09s. Leave room for host timing variation.
     timeout-minutes: 105

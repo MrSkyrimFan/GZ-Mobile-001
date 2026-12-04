@@ -61,7 +61,7 @@ Capture the current difference through real navigation at the exact baseline: Re
 
 Verify peer switching, inline Layers selection, property targeting, actual pointer hit regions, one-gesture Undo/Redo/cancel, no drag-induced chrome toggle, Save/Open, linked Bring and decoded output. Test populated decks plus busy states in portrait/landscape, 320dp/200% text, system insets and accessibility. Existing header-only evidence is not full-panel evidence. Map changed UI assertions to the new route while retaining every inherited identity and safety/output intent. Independent review must inspect actual screens/interactions, not only semantics calls or helper results.
 
-Qualify the coherent internal integration under the normal candidate/exact-merge gates. Then **continue the next workstream yourself**. Do not stop to request a routine owner phone relay for this first UI slice.
+Qualify the coherent internal integration under the current [project verification rules](../../AGENTS.md#engineering-behavior). Continue the next workstream directly and reserve owner handset testing for the integrated package.
 
 ## 4. Continue through the whole authorized program
 
@@ -76,7 +76,7 @@ The blueprint supplies detailed contracts and observable exits. Workstream lette
 | E | Remaining R1/S01–S08, precise G01–G08/C01–C04 gaps, RV5 and F03/B2 | Interleave actual dependencies. Protect passed GIF playback/seek and Collage layouts; implement missing photo-sequence/timeline/recovery and selected-tile inheritance instead of redoing them. |
 | F | Complete pre-Video engineering/device readiness, all-family/child evidence reconciliation and one owner delivery | No false completion with missing capabilities or essential evidence. Prepare four finite acceptance dossiers; owner locks remain pending until explicitly given. |
 
-For each internal batch record current SHA, target outcome, owned files, dependencies, reproduction/reference oracle, support matrix, exits and next decisive check in the one ledger. Use targeted tests during implementation, full qualification for coherent final candidate/exact application merge, and independent reviews. A broad program still needs reviewable native migrations and changes; “all at once” means continuous authorized execution and one coherent owner handoff, not a single unreviewable commit or no checkpoints.
+Record each user-visible result, relevant source and decisive evidence in the existing ledger. Use targeted checks during implementation and full qualification at coherent checkpoints and for final delivery. Keep one owner handoff for the complete integrated package.
 
 If practical execution limits force a checkpoint, preserve the exact state and next action in the ledger and continue when execution is available; do not fabricate completion or require another 25/50 planning cycle. Do not deliver a partial feature build as the promised finished pre-Video package.
 
@@ -98,9 +98,9 @@ If practical execution limits force a checkpoint, preserve the exact state and n
 
 Preserve all **326 baseline Android test identities** and their substantive assertions. Add meaningful cases for new risks; UI route changes may require a documented assertion mapping, not coverage deletion. Retain original failing attempts.
 
-Final coherent candidates and exact application merges require JVM, build/signing, API29/API35, applicable independent new-process recovery lanes and independent decoded outputs. New source/format features need meaningful numerical or external-reader oracles. Pixel precision, mask alpha, group blend semantics and RAW calibration cannot be established by screenshots alone.
+The final coherent signed candidate requires JVM, builds, signing, API29/API35, applicable independent new-process recovery and independent decoded outputs. Verify source and relevant build inputs at merge and promote the exact signed artifact when they match. New source and format features need numerical or external-reader oracles.
 
-Use three independent scopes with actual findings and corrections:
+Review the relevant risks below. Use bounded independent review when it adds evidence:
 1. Interaction, discoverability, target ownership and accessibility.
 2. Numerical/native/format/source custody and compatibility.
 3. Lifecycle, provider/export recovery, performance and inherited coverage.
@@ -111,7 +111,7 @@ A real runtime failure triggers causal investigation and justified correction/ex
 
 ## 7. Final delivery to Lance
 
-Produce one integrated, uniquely versioned test APK from the exact qualified merged run. It must include the completed intended package, not reuse the older v28 filename/identity. Verify manifest, signature, package/storage isolation, size and SHA-256. Provide an actual direct APK download when the delivery channel supports materialization, plus the pinned source/artifact receipt; label any ZIP honestly.
+Deliver one integrated, uniquely identified test APK from its actual qualified build. Verify manifest, signature, package/storage isolation, size and SHA-256. Include the direct APK download when supported and link the pinned source and test receipt. Label any ZIP clearly.
 
 Give:
 - A plain-language list of implemented capabilities and how to find them in the common layout.

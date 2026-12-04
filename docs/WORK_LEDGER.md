@@ -6,6 +6,11 @@
 
 ## Current integrated application and qualification
 
+### Current owner execution rules
+
+The December 3 owner directive keeps the entire pre-Video build and replaces automatic duplicate qualification. Close required workflows in grouped changes with affected checks before wider integration. Fix shared fixture readiness or isolation defects at their source. Use one bounded subagent at most and preserve relevant test, custody and timing evidence. At merge, compare application, test and relevant build inputs with the tested candidate. Promote its exact signed bytes when they match, retaining the actual build-source identity. Run affected checks for material changes. Documentation-only changes require neither APK builds nor Android sweeps. The owner price is US $3.99 as a one-time purchase. The integrated APK, additions list and phone script follow the complete required pre-Video engineering work. [Project rules](../AGENTS.md#engineering-behavior).
+
+
 ### PR #121 exact merge and the next engineering batch
 
 PR #121 at `e6bbe0200d695733214cfca041b7302a7c371f09`, tree `27d4e7bcdf80d769d2ee4d5841fe353d168c6a00`, matches the passing candidate `ac5336f96fa8ce84a847b0a2e6eef367ba1d4f08` exactly at the file-tree level. Fresh wrapper `41c6363dcad07964bc6b13d8f4e889537222f50d` assembled a new signed app `9c5ae43d3d9eef0b6cd605f32301bd06e0e7f5f672d7248fa4349d4feb7e0c9a` and test APK `cb473cf124f8e7958281a3fc658158d70275c46c77fcd13e4973844b052bc915`. JVM, both Android builds, signing, all 971 ordinary methods on API29 and API35, and ten external recovery phases on each API passed. Both inventories match SHA-256 `8c44f23f0c4eb21d994cb0d96cbcbf390edf215920df62a45b9fd5689006b485` and retain all 970 inherited identities. The previous candidate and failed receipts remain separately pinned. [Fresh exact merge](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47230401770/artifacts/15789765796) · [Verified candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47220995796/artifacts/15786210393).

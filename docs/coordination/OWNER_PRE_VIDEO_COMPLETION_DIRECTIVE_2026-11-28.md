@@ -1,5 +1,7 @@
 # Owner directive — complete the four current workspaces with one familiar interface
 
+> The December 3 owner rules in [AGENTS.md](../../AGENTS.md#owner-directed-engineering-autonomy) and the [active ledger](../WORK_LEDGER.md#current-engineering-qualification) govern cadence, review, qualification and current price. The approved scope and acceptance sequence below remain in force.
+
 Recorded November 28, 2026 (America/Denver). This is the later owner direction following the v28 review and phone script, not the earlier morning shape/menu report.
 
 ## Evidence received and its limits
