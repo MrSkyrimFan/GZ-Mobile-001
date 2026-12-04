@@ -2,7 +2,7 @@
 
 > **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](docs/WORK_LEDGER.md#current-engineering-qualification) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
-**Greenezone Software LLC** · Android photo editing · Target **$2.99 one-time** purchase
+**Greenezone Software LLC** · Android photo editing · **US $3.99 one-time** purchase
 
 **Current engineering and phone status** — Follow the live exact-application record for the latest candidate and merged Android 10 and 15 results. The supplied PR #68 v28 handset observations retain their original scope. Four formal workspace approvals remain pending. [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 

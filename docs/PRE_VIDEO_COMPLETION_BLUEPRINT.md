@@ -214,11 +214,11 @@ For every required child, maintain a row in the canonical ledger's linked eviden
 
 1. **Contract and baseline:** define the actual user task, native/pixel/time/resource invariants and exact baseline. For a reported regression, reproduce it; for a genuinely missing feature, record an absent-workflow/source baseline and independent expected result rather than inventing a failure.
 2. **Implementation and targeted checks:** verify kernels, ownership, bounds and compatibility while integrating the real UI. Keep ordinary failures and reasoned corrections. No arbitrary one-attempt cap; each experiment must resolve a concrete hypothesis.
-3. **Three independent review scopes:** requirements/UX/complete child scope; implementation/math/data/compatibility; evidence/output/performance/recovery and test integrity. Correct findings before declaring the package qualified.
-4. **Integrated qualification:** complete JVM/build/signing and API29/API35 suites on the final application candidate and exact merge. Preserve all 326 inherited identities and substantive assertions/limits, plus meaningful new cases. Old routes may be mapped only where the owner explicitly superseded them. Prove the candidate/merge application and test tree identity, or qualify the actual changed merge.
+3. **Proportionate review:** cover changed interactions and ownership, numerical/native/output behavior, and affected recovery/performance. Use at most one active subagent for a bounded check that addresses a material risk. Reuse verified findings.
+4. **Integrated qualification:** run complete JVM/build/signing and API29/API35 with applicable recovery on the final signed candidate. Retain inherited identities, assertions and limits. Verify application, test and relevant build inputs at merge and promote the same immutable signed artifact when they match. Rerun the checks justified by material differences.
 5. **Delivery and owner acceptance:** one verified exercised APK, coherent additions/limitations report and organized handset tasks; retain actual failed attempts. Owner observations and formal locks are recorded distinctly. No production publication or Video unlock by inference.
 
-If source/tests change after qualification, assess the actual delta and rerun the gates it invalidates; do not reuse unrelated old passes. Documentation-only commits neither rebuild nor constitute a new tested app.
+Assess exact changes to application code, tests, dependencies, build settings and packaging. Rerun the gates those changes invalidate. Record the actual build source, signed bytes and their evidence. Documentation-only changes require neither a build nor an Android sweep.
 
 ### Minimum evidence dimensions
 

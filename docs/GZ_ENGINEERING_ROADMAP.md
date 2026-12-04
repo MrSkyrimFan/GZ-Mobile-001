@@ -44,7 +44,7 @@ The legacy Pro streaming optimization passes in the recorded CI environments; th
 
 ## Product contract
 
-A paid-once, fully offline Android creative application with five separate, understandable workspaces. Target price remains US $2.99 once. No runtime AI/ML inference, cloud/account requirement, ads, telemetry SDK, subscription, credits, watermark or in-app purchase. Imported originals are read-only. No copying proprietary source, presets, artwork or branding.
+A paid-once, fully offline Android creative application with five separate, understandable workspaces. The owner price is US $3.99 as a one-time purchase. No runtime AI/ML inference, cloud/account requirement, ads, telemetry SDK, subscription, credits, watermark or in-app purchase. Imported originals are read-only. No copying proprietary source, presets, artwork or branding.
 
 | Workspace | Intended job and boundaries |
 | --- | --- |
@@ -266,10 +266,10 @@ Performance goals from older blueprints conflict in places and are **provisional
 ## Execution controls that prevent drift and repetition
 
 1. Select the first unblocked ledger item; state its user-visible result, exact baseline, owner, affected files, reproduction, exit criteria and next decisive observation before editing.
-2. Use parallel agents for distinct implementation or independent review. One owner per shared file; root integrates reviewed blobs. Keep all repository engineering remote; no local clone/mirror.
+2. Work directly by default. Use at most one active subagent for a bounded contribution or a material review risk. Keep one owner per shared file and all repository engineering remote.
 3. Preserve existing evidence and corrected behavior. Unmentioned supplied phone checks 1–5 are owner-protected. The named U1 corrections and latest continuous pre-Video program authorize Pro presentation replacement, missing required features and their necessary dependencies; do not redesign unrelated passed behavior without subsequent owner direction. Regression checks do not imply permission for unrelated cleanup.
 4. A failed run triggers diagnosis of exact failure/phase, one causal hypothesis and a bounded correction/experiment. Do not retry an unchanged application failure or widen a timeout until green. A justified infrastructure retry keeps the original result and rationale.
-5. Run appropriate tests once per changed candidate. Full API29/API35 and JVM at the final candidate and merge remain required; do not rerun settled receipt parsing or rebuild documentation-only changes to manufacture progress.
+5. Test affected workflows during implementation and use broader coverage at coherent checks and final delivery. Verify matching application, tests and build inputs at merge and retain the tested signed bytes. Material changes require their affected checks. Documentation changes require no application build or Android sweep.
 6. UI source presence, a helper probe, fixture success, handset success and owner acceptance are distinct statuses. Do not call whole families complete from a button, compile or narrow synthetic test.
 7. Keep a single active ledger and this roadmap. Update status/evidence in place; retain earlier runs as history. Do not create another competing master plan or let handoffs revive stale commands.
 8. If work drifts, identify the mismatch against the selected item, stop that extra change, reconcile the ledger, and continue the correct next action. Do not restart intake or replay completed repairs.

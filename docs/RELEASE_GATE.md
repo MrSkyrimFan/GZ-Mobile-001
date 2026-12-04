@@ -4,7 +4,7 @@
 
 ## Current exact application gate
 
-The ledger records candidate and exact merged results for JVM, build, signing, both Android APIs and the separate process-recovery routes. Integrated pre-Video readiness and the later owner, workspace and release gates remain open. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+The ledger records the actual signed build source, JVM, build, signing, Android and independent recovery evidence. An unchanged integration promotes the tested artifact after source and build-input provenance verify. Material changes require the affected checks. Integrated pre-Video readiness and the later owner, workspace and publication gates remain open. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current Pro gate — PRO-01 and the full professional scope
 
@@ -30,8 +30,8 @@ The [completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_202
 - [ ] Pro actually uses Regular's inline tool/deck pattern, with one canonical property home, explicit targets and actual full-panel pointer/accessibility evidence.
 - [ ] All required P01–P16 and R01–R18 children, remaining shared S01–S08 and G01–G08/C01–C04 outcomes are implemented and engineering-qualified; any essential unavailable external evidence is explicit, not a false completion.
 - [ ] Numerical/native/format/source preservation and real lifecycle/provider recovery are verified, including inherited identities/limits, RV5 and relevant F03/B2 workload evidence.
-- [ ] Three independent review scopes resolve interaction/ownership, output/custody and lifecycle/performance/coverage findings.
-- [ ] Exact candidate and exact application merge pass JVM/build/signing/API29/API35 and applicable external recovery lanes, with a uniquely identified integrated APK.
+- [ ] Review affected interaction/ownership, output/custody and lifecycle/performance. Close material findings and use bounded independent review where it adds evidence.
+- [ ] The exact integrated signed candidate passes JVM, build/signing, API29/API35 and applicable external recovery. Verify identical application/test and build inputs at merge or run the checks justified by changes. Record the actual artifact hash and build source.
 - [ ] One additions-focused owner script and four complete acceptance dossiers are ready; formal locks await explicit owner decisions.
 
 Do not rerun unchanged passed phone scripts, infer Video permission, or postpone licensed-asset/security checks until release. Final all-five/onboarding/website/Console/publication gates remain unchanged.
