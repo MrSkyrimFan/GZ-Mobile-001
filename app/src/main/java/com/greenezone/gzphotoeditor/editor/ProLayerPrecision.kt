@@ -113,10 +113,9 @@ internal object ProLayerPrecision {
                         val clippingBase = node.clippingBase
                         val providesClip = next?.clippingBase == id
                         val supportedClip = if (clippingBase != null) {
-                            topLevel && layer.mask == null &&
-                                nodes.any { it is ProLayerNode.Layer && it.id == clippingBase }
+                            topLevel && nodes.any { it is ProLayerNode.Layer && it.id == clippingBase }
                         } else {
-                            !providesClip || topLevel && layer.mask == null
+                            !providesClip || topLevel
                         }
                         return !ancestorMasked && supportedClip && (topLevel || !feathered)
                     }
