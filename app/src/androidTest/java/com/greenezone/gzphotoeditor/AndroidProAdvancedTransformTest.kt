@@ -546,7 +546,11 @@ class AndroidProAdvancedTransformTest {
         tag("pro-advanced-transform-open")
         setField("perspective-x", .25f)
         setField("perspective-y", -.125f)
-        tag("pro-advanced-transform-apply")
+        val applyTag = "pro-advanced-transform-apply"
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag(applyTag) and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        tag(applyTag)
         rule.waitUntil(15_000) { work.document.value == expected }
 
         // The fixed base covers [32,96) on both axes. Inverting the photo homography
