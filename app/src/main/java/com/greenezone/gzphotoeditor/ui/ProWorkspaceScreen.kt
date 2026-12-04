@@ -1461,7 +1461,7 @@ internal fun ProWorkspaceScreenContent(
         if (!next.layers.all { canChangeFixedEffectMaskGeometry(it, next.canvasAspectRatio) }) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if (!ProLayerPrecision.validPhotoPerspectiveHierarchy(next)) {
-            notice = "Reset the photo’s perspective before clipping it or adding a group mask."
+            notice = "Reset the photo’s perspective to use this clipping or group mask arrangement."
             return false
         }
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
@@ -1474,7 +1474,9 @@ internal fun ProWorkspaceScreenContent(
                     it.brushDynamics.isNotEmpty() || it.backdropGradient != null || it.localTone != null ||
                     it.paintedMask?.attachment != null }) &&
             !ProMath.valid(next)) return false
-        if (!ProRaster.supportsGroupExpandingEffectComposition(next)) {
+        val nextExportSize = ProMath.intendedCanvasSize(next).within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget)
+        if (!ProRaster.supportsProjectedGroupMaskComposition(next, nextExportSize) ||
+            !ProRaster.supportsGroupExpandingEffectComposition(next)) {
             notice = "This group composition exceeds the current rendering budget."
             return false
         }
