@@ -499,7 +499,13 @@ class AndroidProAdvancedTransformTest {
     @Test fun photoPerspectiveKeepsTheClippedLayerInsideItsWarpedBaseThroughNamedReopen() =
         verifyPhotoPerspectiveInClippingRun(onBase = true)
 
-    private fun verifyPhotoPerspectiveInClippingRun(onBase: Boolean) = withWork { work, owned ->
+    @Test fun featheredPerspectiveKeepsAClippedPhotoWithinItsOwnSoftSelection() =
+        verifyPhotoPerspectiveInClippingRun(onBase = false, feathered = true)
+
+    @Test fun featheredPerspectiveKeepsTheSoftBaseCoverageOfAClippingRun() =
+        verifyPhotoPerspectiveInClippingRun(onBase = true, feathered = true)
+
+    private fun verifyPhotoPerspectiveInClippingRun(onBase: Boolean, feathered: Boolean = false) = withWork { work, owned ->
         val original = bytes(work.photo)
         val baseUri = media("projective-clip-base") { output ->
             val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
@@ -519,10 +525,13 @@ class AndroidProAdvancedTransformTest {
         val lowerId = requireNotNull(lower.layerId)
         val upperId = requireNotNull(upper.layerId)
         val tree = ProLayerTree(listOf(ProLayerNode.Layer(lowerId), ProLayerNode.Layer(upperId, clippingBase = lowerId)))
-        val initial = ProDocument(listOf(lower, upper), background = ProBackground.TRANSPARENT,
-            canvasSize = artboard, layerTree = tree)
-        val perspective = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
         val target = if (onBase) 0 else 1
+        val layers = listOf(lower, upper).mapIndexed { index, layer ->
+            if (!feathered || index != target) layer else layer.copy(mask = ProToolMath.applySelection(
+                ProSelection(ProSelectionKind.RECTANGLE, width = .375f, height = .375f, feather = .05f), layer, 1f))
+        }
+        val initial = ProDocument(layers, background = ProBackground.TRANSPARENT, canvasSize = artboard, layerTree = tree)
+        val perspective = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
         val expected = initial.copy(layers = initial.layers.mapIndexed { index, layer ->
             if (index == target) layer.copy(advancedPrecision = perspective) else layer
         })
@@ -542,7 +551,7 @@ class AndroidProAdvancedTransformTest {
         openNamed(initial)
         val before = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
         fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * artboard.width + x]
-        assertEquals(BLUE, at(before, 94, 45))
+        if (!feathered) assertEquals(BLUE, at(before, 94, 45))
         assertEquals(Color.TRANSPARENT, at(before, 30, 76))
         rule.openProTool("Layers")
         tag("pro-layer-$target")
@@ -560,15 +569,36 @@ class AndroidProAdvancedTransformTest {
         // The fixed base covers [32,96) on both axes. Inverting the photo homography
         // places (94,45) beyond its right edge and (30,76) inside the warped photo.
         val projected = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
-        if (onBase) {
+        if (feathered) {
+            val edgeCoordinates = listOf(34 to 64, 88 to 64)
+            val expectedAlpha = perspectiveFeatherReference(edgeCoordinates)
+            edgeCoordinates.zip(expectedAlpha).forEachIndexed { index, (coordinate, alpha) ->
+                val (x, y) = coordinate
+                val pixel = at(projected, x, y)
+                val selectedChannel = if (index == 0) Color.red(pixel) else Color.blue(pixel)
+                val otherChannel = if (index == 0) Color.blue(pixel) else Color.red(pixel)
+                assertEquals(0, otherChannel)
+                if (onBase) {
+                    assertEquals(alpha, Color.alpha(pixel).toDouble(), 7.0)
+                    assertTrue(selectedChannel >= 247)
+                    assertEquals(0, Color.green(pixel))
+                } else {
+                    assertEquals(255, Color.alpha(pixel))
+                    assertEquals(alpha, selectedChannel.toDouble(), 7.0)
+                    assertEquals(255.0 - alpha, Color.green(pixel).toDouble(), 7.0)
+                }
+            }
+        } else if (onBase) {
             assertEquals(Color.TRANSPARENT, at(projected, 94, 45))
             assertEquals(Color.GREEN, at(projected, 30, 76))
         } else {
             assertEquals(Color.GREEN, at(projected, 94, 45))
             assertEquals(Color.TRANSPARENT, at(projected, 30, 76))
         }
-        assertEquals(RED, at(projected, 48, 64))
-        assertEquals(BLUE, at(projected, 80, 64))
+        val opaqueRedX = if (feathered) 60 else 48
+        val opaqueBlueX = if (feathered) 71 else 80
+        assertEquals(RED, at(projected, opaqueRedX, 64))
+        assertEquals(BLUE, at(projected, opaqueBlueX, 64))
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == initial }
         history("Redo")
@@ -578,8 +608,9 @@ class AndroidProAdvancedTransformTest {
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
         assertEquals(expected, saved.content.document)
         val encoded = ProStore.encode(saved.content.document)
-        assertEquals(108, JSONObject(encoded).getInt("version"))
-        assertNull(ProStore.decode(JSONObject(encoded).put("version", 107).toString()))
+        val version = if (feathered) 110 else 108
+        assertEquals(version, JSONObject(encoded).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(encoded).put("version", version - 1).toString()))
         openNamed(expected)
         assertArrayEquals(projected, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
         assertArrayEquals(original, bytes(work.photo))
@@ -843,8 +874,10 @@ class AndroidProAdvancedTransformTest {
         val expected = initial.copy(layers = listOf(witness, masked.copy(advancedPrecision = pose)))
         assertTrue(ProLayerPrecision.supportsPerspective(initial, masked))
         val unsupportedTrees = listOf(
-            ProLayerTree(listOf(ProLayerNode.Layer(id(93)), ProLayerNode.Layer(id(91), clippingBase = id(93)))),
-            ProLayerTree(listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))),
+            ProLayerTree(listOf(ProLayerNode.Group(id(94), "Nested clipping",
+                listOf(ProLayerNode.Layer(id(93)), ProLayerNode.Layer(id(91), clippingBase = id(93)))))),
+            ProLayerTree(listOf(ProLayerNode.Group(id(94), "Nested clipping",
+                listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))))),
             ProLayerTree(listOf(ProLayerNode.Layer(id(93)),
                 ProLayerNode.Group(id(94), "Nested", listOf(ProLayerNode.Layer(id(91))))))
         )
@@ -881,39 +914,16 @@ class AndroidProAdvancedTransformTest {
 
         val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
         fun pixel(x: Int, y: Int) = pixels[y * artboard.width + x]
-        val flatCoverage = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
-        try {
-            val rectangle = Path().apply { addRect(40f, 40f, 88f, 88f, Path.Direction.CW) }
-            Canvas(flatCoverage).drawPath(rectangle, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                maskFilter = BlurMaskFilter(6.4f, BlurMaskFilter.Blur.NORMAL)
-            })
-            fun alongEdge(x: Int, y: Int, channel: (Int) -> Int) {
-                val dx = x + .5 - 64.0
-                val dy = y + .5 - 64.0
-                val inverseDivisor = 1.0 - (.25 * dx - .125 * dy) / 64.0
-                // Undo the authored homography independently and sample at pixel centers.
-                val sx = 63.5 + dx / inverseDivisor
-                val sy = 63.5 + dy / inverseDivisor
-                val left = kotlin.math.floor(sx).toInt()
-                val top = kotlin.math.floor(sy).toInt()
-                val tx = sx - left
-                val ty = sy - top
-                fun alpha(ix: Int, iy: Int) = Color.alpha(flatCoverage.getPixel(ix, iy))
-                val upper = alpha(left, top) * (1 - tx) + alpha(left + 1, top) * tx
-                val lower = alpha(left, top + 1) * (1 - tx) + alpha(left + 1, top + 1) * tx
-                val reference = upper * (1 - ty) + lower * ty
-                val actual = pixel(x, y)
-                assertTrue("Expected a soft edge at ($x, $y), alpha=${Color.alpha(actual)}",
-                    Color.alpha(actual) in 12..230)
-                assertTrue("Projected alpha at ($x, $y) was ${Color.alpha(actual)}, expected $reference",
-                    kotlin.math.abs(Color.alpha(actual) - reference) <= 7.0)
-                assertTrue(channel(actual) >= 247)
-            }
-            alongEdge(34, 64, Color::red)
-            alongEdge(88, 64, Color::blue)
-            assertTrue(Color.blue(pixel(79, 48)) >= 247)
-        } finally { flatCoverage.recycle() }
+        val edgeCoordinates = listOf(34 to 64, 88 to 64)
+        edgeCoordinates.zip(perspectiveFeatherReference(edgeCoordinates)).forEachIndexed { index, (coordinate, alpha) ->
+            val (x, y) = coordinate
+            val actual = pixel(x, y)
+            assertTrue("Expected a soft edge at ($x, $y), alpha=${Color.alpha(actual)}",
+                Color.alpha(actual) in 12..230)
+            assertEquals(alpha, Color.alpha(actual).toDouble(), 7.0)
+            assertTrue((if (index == 0) Color.red(actual) else Color.blue(actual)) >= 247)
+        }
+        assertTrue(Color.blue(pixel(79, 48)) >= 247)
         assertEquals(RED, pixel(62, 64))
         assertEquals(0, Color.alpha(pixel(93, 55)))
 
@@ -975,6 +985,33 @@ class AndroidProAdvancedTransformTest {
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == expected }
         assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+    }
+
+    private fun perspectiveFeatherReference(coordinates: List<Pair<Int, Int>>): List<Double> {
+        val flat = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        return try {
+            val rectangle = Path().apply { addRect(40f, 40f, 88f, 88f, Path.Direction.CW) }
+            Canvas(flat).drawPath(rectangle, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                maskFilter = BlurMaskFilter(6.4f, BlurMaskFilter.Blur.NORMAL)
+            })
+            coordinates.map { (x, y) ->
+                val dx = x + .5 - 64.0
+                val dy = y + .5 - 64.0
+                val inverseDivisor = 1.0 - (.25 * dx - .125 * dy) / 64.0
+                // Undo the homography independently and sample the source at pixel centers.
+                val sx = 63.5 + dx / inverseDivisor
+                val sy = 63.5 + dy / inverseDivisor
+                val left = kotlin.math.floor(sx).toInt()
+                val top = kotlin.math.floor(sy).toInt()
+                val tx = sx - left
+                val ty = sy - top
+                fun alpha(ix: Int, iy: Int) = Color.alpha(flat.getPixel(ix, iy))
+                val upper = alpha(left, top) * (1 - tx) + alpha(left + 1, top) * tx
+                val lower = alpha(left, top + 1) * (1 - tx) + alpha(left + 1, top + 1) * tx
+                upper * (1 - ty) + lower * ty
+            }
+        } finally { flat.recycle() }
     }
 
     private fun assertPortablePerspective(
