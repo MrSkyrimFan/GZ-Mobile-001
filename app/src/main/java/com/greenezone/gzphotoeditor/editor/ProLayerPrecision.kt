@@ -132,12 +132,13 @@ internal object ProLayerPrecision {
         ): Boolean? {
             for ((index, node) in nodes.withIndex()) {
                 when (node) {
-                    is ProLayerNode.Group ->
+                    is ProLayerNode.Group -> {
                         val compatibleMask = topLevel && node.mask != null &&
                             node.compositing == ProGroupCompositing.ISOLATED &&
                             (nodes.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != node.id
                         find(node.children, ancestorMasked || node.mask != null, topLevel = false,
                             directMaskedGroup = compatibleMask)?.let { return it }
+                    }
                     is ProLayerNode.Layer -> if (node.id == id) {
                         val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
                         val clippingBase = node.clippingBase
