@@ -41,13 +41,14 @@ internal object ProLayerPrecision {
 
     private fun supportsPhotoPerspective(layer: ProLayer): Boolean =
         layer.kind == ProLayerKind.IMAGE && supports(layer) &&
-            layer.mask?.let(::hardRectangleFitsPhoto) != false &&
+            layer.mask?.let(::hardMaskFitsPhoto) != false &&
             layer.compoundMask == null && layer.paintedMask == null &&
             layer.effectStack?.effects?.none { it.paintedMask != null } != false
 
-    private fun hardRectangleFitsPhoto(mask: ProSelection): Boolean {
+    private fun hardMaskFitsPhoto(mask: ProSelection): Boolean {
         val anchor = mask.anchor ?: return false
-        if (mask.kind != ProSelectionKind.RECTANGLE || mask.feather != 0f || !ProToolMath.valid(mask)) return false
+        val supportedShape = mask.kind == ProSelectionKind.RECTANGLE || mask.kind == ProSelectionKind.ELLIPSE
+        if (!supportedShape || mask.feather != 0f || !ProToolMath.valid(mask)) return false
         val canvasAspect = anchor.canvasAspect.toDouble()
         val imageAspect = anchor.imageAspect.toDouble()
         val width = min(canvasAspect, imageAspect) * anchor.scale.toDouble()
@@ -67,8 +68,8 @@ internal object ProLayerPrecision {
         val top = centerY - halfHeight
         val bottom = centerY + halfHeight
         fun inside(x: Double, y: Double) = authored.hit(ProGeometryPoint(x, y)) != null
-        // The affine authoring frame makes this contour convex. All four corners must
-        // stay in the local aperture whose current projective divisor is bounded.
+        // The four corners enclose the contour in its affine authoring frame.
+        // Keep that enclosure inside the local aperture with a bounded projective divisor.
         return inside(left, top) && inside(right, top) && inside(right, bottom) && inside(left, bottom)
     }
 

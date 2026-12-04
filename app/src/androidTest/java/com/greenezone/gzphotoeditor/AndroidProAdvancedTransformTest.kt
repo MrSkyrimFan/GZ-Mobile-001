@@ -488,7 +488,14 @@ class AndroidProAdvancedTransformTest {
     }
 
     @Test fun croppedPhotoPerspectiveKeepsItsOwnedHardRectangleAcrossNativeAndPortableReopen() =
+        verifyCroppedPhotoPerspectiveWithHardMask(ProSelectionKind.RECTANGLE, expectedNativeVersion = 94)
+
+    @Test fun croppedPhotoPerspectiveKeepsItsOwnedHardEllipseAcrossNativeAndPortableReopen() =
+        verifyCroppedPhotoPerspectiveWithHardMask(ProSelectionKind.ELLIPSE, expectedNativeVersion = 107)
+
+    private fun verifyCroppedPhotoPerspectiveWithHardMask(kind: ProSelectionKind, expectedNativeVersion: Int) =
         withWork { work, owned ->
+            val ellipse = kind == ProSelectionKind.ELLIPSE
             val original = bytes(work.photo)
             val sourceSize = ProPixelSize(EDGE, EDGE)
             val artboard = ProPixelSize(128, 128)
@@ -498,9 +505,8 @@ class AndroidProAdvancedTransformTest {
                     edits = EditDocument(cropFrame = CropFrame(.125f, .25f, .625f, .75f))),
                 sourceSize, placementId = "53b89200-0000-4000-8000-000000000082"
             )
-            val rectangle = ProToolMath.applySelection(
-                ProSelection(ProSelectionKind.RECTANGLE, width = .375f, height = .375f), photo, 1f)
-            val maskedPhoto = photo.copy(mask = rectangle)
+            val mask = ProToolMath.applySelection(ProSelection(kind, width = .375f, height = .375f), photo, 1f)
+            val maskedPhoto = photo.copy(mask = mask)
             val initial = ProDocument(listOf(maskedPhoto), background = ProBackground.TRANSPARENT, canvasSize = artboard)
             val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
             val warped = maskedPhoto.copy(advancedPrecision = pose)
@@ -511,8 +517,10 @@ class AndroidProAdvancedTransformTest {
             val unmaskedWire = ProStore.encode(expected.copy(layers = listOf(warped.copy(mask = null))))
             assertEquals(93, JSONObject(unmaskedWire).getInt("version"))
             assertEquals(unmaskedWire, ProStore.encode(requireNotNull(ProStore.decode(unmaskedWire))))
-            for (unsupported in listOf(rectangle.copy(anchor = null), rectangle.copy(centerX = .25f),
-                rectangle.copy(feather = .05f), rectangle.copy(kind = ProSelectionKind.ELLIPSE))) {
+            val freehand = ProToolMath.applySelection(ProSelection(ProSelectionKind.LASSO, points = listOf(
+                BrushPoint(.375f, .375f), BrushPoint(.625f, .375f), BrushPoint(.5f, .625f))), photo, 1f)
+            for (unsupported in listOf(mask.copy(anchor = null), mask.copy(centerX = .25f),
+                mask.copy(feather = .05f), freehand)) {
                 val layer = maskedPhoto.copy(mask = unsupported)
                 val document = initial.copy(layers = listOf(layer))
                 assertFalse(ProLayerPrecision.supportsPerspective(document, layer))
@@ -528,7 +536,7 @@ class AndroidProAdvancedTransformTest {
             val thinSize = ProPixelSize(6, 12_000)
             val thinPhoto = ProImageGeometry.recordImport(photo.copy(edits = EditDocument()), thinSize,
                 placementId = requireNotNull(photo.nativePlacementId))
-            val thinMask = ProToolMath.applySelection(rectangle, thinPhoto, thinSize.aspect)
+            val thinMask = ProToolMath.applySelection(mask, thinPhoto, thinSize.aspect)
             val thinMasked = thinPhoto.copy(mask = thinMask)
             val thin = initial.copy(layers = listOf(thinMasked), canvasSize = thinSize)
             assertTrue(ProLayerPrecision.supportsPerspective(thin, thinMasked))
@@ -556,8 +564,16 @@ class AndroidProAdvancedTransformTest {
             openNamed(initial)
             val flat = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
             fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * artboard.width + x]
-            assertEquals(0, Color.alpha(at(flat, 38, 83)))
-            assertEquals(BLUE, at(flat, 86, 51))
+            // The ellipse has local radius .375. Inverting the authored homography at
+            // these centers puts the red pixel outside (.395) then inside (.356) and
+            // the blue pixel inside (.356) then outside (.395). The crop's color
+            // boundary is local x=.75, independently of the layer mask.
+            val redX = if (ellipse) 41 else 38
+            val redY = if (ellipse) 75 else 83
+            val removedBlueX = if (ellipse) 85 else 86
+            val removedBlueY = if (ellipse) 56 else 51
+            assertEquals(0, Color.alpha(at(flat, redX, redY)))
+            assertEquals(BLUE, at(flat, removedBlueX, removedBlueY))
             rule.openProTool("Transform")
             val before = snapshot(work)
             tag("pro-advanced-transform-open")
@@ -622,7 +638,7 @@ class AndroidProAdvancedTransformTest {
             rule.onNodeWithTag("pro-advanced-exact-set").assertIsDisplayed().assertIsEnabled()
                 .performTouchInput { click(center) }
             awaitApply()
-            rule.waitUntil(15_000) { canvasPixel(38.5f / 128f, 83.5f / 128f) == RED }
+            rule.waitUntil(15_000) { canvasPixel((redX + .5f) / 128f, (redY + .5f) / 128f) == RED }
             val exposedApply = requireNotNull(rule.onNodeWithTag(applyTag).performScrollTo()
                 .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             tapText("Options")
@@ -648,10 +664,16 @@ class AndroidProAdvancedTransformTest {
             // The mask occupied local [.125,.875]² before the homogeneous divide.
             // Original columns 8..39 were cropped in, with the red/blue boundary at local .75.
             val projected = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
-            assertEquals(RED, at(projected, 38, 83))
-            assertEquals(0, Color.alpha(at(projected, 86, 51)))
+            assertEquals(RED, at(projected, redX, redY))
+            assertEquals(0, Color.alpha(at(projected, removedBlueX, removedBlueY)))
             assertEquals(RED, at(projected, 62, 64))
-            assertEquals(BLUE, at(projected, 85, 76))
+            if (ellipse) {
+                assertEquals(BLUE, at(projected, 82, 58))
+                // This pixel fits the rectangular aperture but falls outside the ellipse.
+                assertEquals(0, Color.alpha(at(projected, 38, 83)))
+            } else {
+                assertEquals(BLUE, at(projected, 85, 76))
+            }
             assertEquals(0, Color.alpha(at(projected, 95, 66)))
 
             history("Undo")
@@ -663,10 +685,10 @@ class AndroidProAdvancedTransformTest {
             val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
             assertEquals(expected, named.content.document)
             val nativeWire = ProStore.encode(named.content.document)
-            assertEquals(94, JSONObject(nativeWire).getInt("version"))
+            assertEquals(expectedNativeVersion, JSONObject(nativeWire).getInt("version"))
             assertEquals(nativeWire, ProStore.encode(requireNotNull(ProStore.decode(nativeWire))))
-            assertNull(ProStore.decode(JSONObject(nativeWire).put("version", 93).toString()))
-            assertNull(ProStore.decode(JSONObject(unmaskedWire).put("version", 94).toString()))
+            assertNull(ProStore.decode(JSONObject(nativeWire).put("version", expectedNativeVersion - 1).toString()))
+            assertNull(ProStore.decode(JSONObject(unmaskedWire).put("version", expectedNativeVersion).toString()))
             rule.runOnIdle {
                 work.document.value = ProDocument()
                 work.session.value = ProWorkspaceSession()
