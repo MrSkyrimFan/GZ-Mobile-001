@@ -961,6 +961,9 @@ object ProRaster {
         is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
     }
 
+    internal fun supportsProjectedGroupMaskComposition(document: ProDocument, size: ProPixelSize): Boolean =
+        !ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(document) || supportsGroupComposition(document, size)
+
     private fun groupScratchBytes(
         document: ProDocument,
         nodes: List<ProLayerNode>,

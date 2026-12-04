@@ -83,7 +83,7 @@ internal fun ProGroupMaskWorkspace(
 ) {
     val context = LocalContext.current
     val unlocked = document.layerTree?.canEdit(group.id) == true
-    val containsPerspective = ProLayerPrecision.groupContainsPhotoPerspective(document, group)
+    val supportsGroupMask = ProLayerPrecision.canEditGroupMask(document, group)
     val displayedCopy = copyState.request
     LaunchedEffect(displayedCopy) {
         val request = displayedCopy ?: return@LaunchedEffect
@@ -128,7 +128,7 @@ internal fun ProGroupMaskWorkspace(
         onCancelPhotoRangeCopy = {
             if (displayedCopy != null && copyState.owns(displayedCopy)) copyState.clear(displayedCopy)
         },
-        enabled = available && unlocked && !containsPerspective && displayedCopy == null,
+        enabled = available && unlocked && supportsGroupMask && displayedCopy == null,
         onCreateRevealed = { controls.updateMask { it ?: newGroupMask() } },
         onApplySelection = { id ->
             val recipe = document.savedSelections.channels.firstOrNull { it.id == id }?.selection
@@ -186,7 +186,7 @@ internal fun ProGroupMaskWorkspace(
     if (!unlocked) {
         Text("Unlock this group in Layers to edit its mask.", color = EditorMuted,
             modifier = Modifier.padding(horizontal = 12.dp))
-    } else if (containsPerspective) {
+    } else if (!supportsGroupMask) {
         Text("Reset photo perspective in this group before adding a group mask.", color = EditorMuted,
             modifier = Modifier.padding(horizontal = 12.dp))
     }
