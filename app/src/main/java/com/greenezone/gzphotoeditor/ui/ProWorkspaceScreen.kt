@@ -8873,6 +8873,7 @@ internal fun ProWorkspaceScreenContent(
                             } else ProAnalyticMaskPanel(
                                 layer = panelLayer ?: active,
                                 enabled = available,
+                                featherEnabled = ProLayerPrecision.canFeatherMask(document, active),
                                 onOpenSelect = { if (ownsActiveDeck()) selectTool(ProSection.SELECT) },
                                 onInvert = {
                                     if (ownsActiveDeck() && layerEditOwner(active) != null) {
@@ -8888,13 +8889,13 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 },
                                 onFeather = { value ->
-                                    if (ownsActiveDeck()) changeLayer({ layer ->
-                                        layer.copy(mask = layer.mask?.copy(feather = value))
-                                    }, true)
+                                    if (ownsActiveDeck() && ProLayerPrecision.canFeatherMask(latestDocument, active)) {
+                                        changeLayer({ layer -> layer.copy(mask = layer.mask?.copy(feather = value)) }, true)
+                                    }
                                 },
                                 onResetFeather = {
-                                    if (ownsActiveDeck()) changeLayer {
-                                        it.copy(mask = it.mask?.copy(feather = 0f))
+                                    if (ownsActiveDeck() && ProLayerPrecision.canFeatherMask(latestDocument, active)) {
+                                        changeLayer { it.copy(mask = it.mask?.copy(feather = 0f)) }
                                     }
                                 },
                                 onFinish = { if (ownsActiveDeck()) finishSlider() }
