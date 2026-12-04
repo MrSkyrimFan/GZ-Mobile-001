@@ -46,8 +46,14 @@ internal object RegularFocusDevelop {
 
     fun prepare(
         slices: List<Slice>, referenceIndex: Int, manualSelection: VerifiedManualSelection?, checkActive: () -> Unit = {}
+    ): Prepared = prepare(slices, referenceIndex, listOfNotNull(manualSelection), checkActive)
+
+    fun prepare(
+        slices: List<Slice>, referenceIndex: Int, manualSelections: List<VerifiedManualSelection>,
+        checkActive: () -> Unit = {}
     ): Prepared {
         require(slices.size in 2..RegularFocusSource.MAX_INPUTS && referenceIndex in slices.indices)
+        require(manualSelections.size <= RegularFocusStack.MAX_MANUAL_REGIONS)
         require(slices[referenceIndex].exposure == null) { "The focus reference defines zero exposure correction." }
         for (slice in slices) {
             val verified = slice.exposure ?: continue
@@ -55,7 +61,7 @@ internal object RegularFocusDevelop {
                 "A photo with exposure correction changed. Restore the original or set the correction again."
             }
         }
-        val manualSlice = manualSelection?.let { selected ->
+        val manualSlices = manualSelections.map { selected ->
             val found = slices.singleOrNull { it.uri == selected.selection.sourceUri }
                 ?: throw IllegalArgumentException("The source selected for the focus region is unavailable.")
             require(found.source.identity == selected.expected) {
@@ -93,10 +99,10 @@ internal object RegularFocusDevelop {
         val inputs = slices.zip(offsets).map { (slice, offset) ->
             RegularFocusSource.Input(slice.uri, slice.source.identity, offset, slice.exposureQuarterStops)
         }.sortedBy { it.identity.sha256 }
-        val manual = if (manualSelection != null && manualSlice != null) {
-            RegularFocusStack.ManualRegion(manualSlice.source.identity.sha256, manualSelection.selection.pixels(crop))
-        } else null
-        return plan(RegularFocusSource.Recipe(crop, reference.identity.sha256, inputs, manual), slices, checkActive)
+        val regions = manualSelections.zip(manualSlices).mapIndexed { index, (selected, slice) ->
+            RegularFocusStack.ManualRegion(slice.source.identity.sha256, selected.selection.pixels(crop), id = index + 1)
+        }
+        return plan(RegularFocusSource.Recipe(crop, reference.identity.sha256, inputs, regions), slices, checkActive)
     }
 
     fun canReviseRegion(recipe: RegularFocusSource.Recipe): Boolean =
