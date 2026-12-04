@@ -951,10 +951,11 @@ class AndroidProAdvancedTransformTest {
                 up()
             }
         }
-        hold(93.5f, 55.5f)
+        // Inverse sampling puts the miss outside and the hit inside the authored selection contour.
+        // The independent PNG assertions above still measure the visible feather beyond that contour.
+        hold(86.5f, 51.5f)
         assertEquals(0, snapshot(work).session.selectedLayer)
-        // The photo expands past its former left edge here despite the narrow soft aperture.
-        hold(31.5f, 78.5f)
+        hold(38.5f, 83.5f)
         rule.waitUntil(15_000) { work.session.value.selectedLayer == 1 }
         assertEquals(expected, snapshot(work).document)
     }
@@ -1752,7 +1753,10 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeDownsamplesAnEditablePhotoGroupWithoutChangingItsLayerTree() =
         verifyImageSizeDownsampling(grouped = true)
 
-    private fun verifyImageSizeDownsampling(grouped: Boolean) =
+    @Test fun imageSizeResamplesAnUnmaskedPerspectivePhotoWithoutChangingItsPose() =
+        verifyImageSizeDownsampling(grouped = false, perspective = true)
+
+    private fun verifyImageSizeDownsampling(grouped: Boolean, perspective: Boolean = false) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
             val sourceSize = ProPixelSize(256, 256)
@@ -1774,7 +1778,11 @@ class AndroidProAdvancedTransformTest {
             val main = ProImageGeometry.recordImport(
                 ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f,
                     originalIdentity = original.source).withNewLayerId(), sourceSize
-            )
+            ).let { layer ->
+                if (perspective) layer.copy(advancedPrecision = ProPrecisionTransform(
+                    perspectiveX = .25, perspectiveY = -.125
+                )) else layer
+            }
             val neighbor = ProImageGeometry.recordImport(
                 ProLayer(neighborUri.toString(), name = "Neighbor", x = .8125f, y = .75f,
                     scale = .125f).withNewLayerId(), neighborSize
@@ -1845,8 +1853,11 @@ class AndroidProAdvancedTransformTest {
             assertEquals(initial, resized.session.history.undo.last().document)
             assertEquals(before.session.saveTarget, resized.session.saveTarget)
             assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
-            assertEquals(mapOf(main.uri to ProPixelSize(250, 250), neighbor.uri to neighborSize), sourceSamples(initial))
-            assertEquals(mapOf(main.uri to ProPixelSize(125, 125), neighbor.uri to neighborSize), sourceSamples(expected))
+            val fullSamples = if (perspective) ProPixelSize(256, 256) else ProPixelSize(250, 250)
+            // The projective corner stretch needs 178 samples at 128 × 128 for this pose.
+            val reducedSamples = if (perspective) ProPixelSize(178, 178) else ProPixelSize(125, 125)
+            assertEquals(mapOf(main.uri to fullSamples, neighbor.uri to neighborSize), sourceSamples(initial))
+            assertEquals(mapOf(main.uri to reducedSamples, neighbor.uri to neighborSize), sourceSamples(expected))
 
             val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = targetSize)
             assertEquals(RED, pixels[64 * 128 + 12])

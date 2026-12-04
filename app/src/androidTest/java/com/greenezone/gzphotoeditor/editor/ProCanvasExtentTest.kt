@@ -219,6 +219,20 @@ class ProCanvasExtentTest {
         val touching = photos.zip(listOf(.46875f, .5f, .53125f)) { layer, y -> layer.copy(y = y) }
         checkEligibility(grouped(touching), false)
 
+        // Advanced pivots separate legacy-coincident strips. Y scale alone can create the opposite result.
+        val separatedByPivot = photos.take(2).zip(listOf(0.0, 1.0)) { layer, pivot ->
+            layer.copy(advancedPrecision = ProPrecisionTransform(pivotY = pivot))
+        }
+        val overlappingByScale = touching.map { layer ->
+            layer.copy(advancedPrecision = ProPrecisionTransform(scaleY = 4.0))
+        }
+        val preciseDisjoint = grouped(separatedByPivot)
+        val preciseOverlap = grouped(overlappingByScale)
+        checkEligibility(preciseDisjoint, false)
+        checkEligibility(preciseOverlap, true)
+        assertEquals(0, outputAlphas(preciseDisjoint)[1])
+        assertEquals(1, outputAlphas(preciseOverlap)[1])
+
         // Rounded source-over at 53 yields 95 then 128. Truncation yields 127 and loses the group.
         val marginal = photos.map { it.copy(opacity = 53f / 255) }
         checkEligibility(grouped(marginal, groupAlpha = 1), true)

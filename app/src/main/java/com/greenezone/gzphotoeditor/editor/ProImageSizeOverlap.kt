@@ -74,7 +74,10 @@ internal object ProImageSizeOverlap {
         return false
     }
 
-    private fun photoEdges(layer: ProLayer, size: ProPixelSize): List<Edge> {
+    private fun photoCorners(layer: ProLayer, size: ProPixelSize): List<ProGeometryPoint> {
+        if (layer.advancedPrecision != null) {
+            return ProLayerPrecision.projection(layer, size.width, size.height)?.corners.orEmpty()
+        }
         val frame = ProMath.bounds(layer, size.width, size.height)
         val xy = floatArrayOf(frame.left, frame.top, frame.right, frame.top,
             frame.right, frame.bottom, frame.left, frame.bottom)
@@ -82,7 +85,11 @@ internal object ProImageSizeOverlap {
             Matrix().apply { setRotate(layer.rotationDegrees, layer.x * size.width, layer.y * size.height) }
                 .mapPoints(xy)
         }
-        val corners = List(4) { ProGeometryPoint(xy[2 * it].toDouble(), xy[2 * it + 1].toDouble()) }
+        return List(4) { ProGeometryPoint(xy[2 * it].toDouble(), xy[2 * it + 1].toDouble()) }
+    }
+
+    private fun photoEdges(layer: ProLayer, size: ProPixelSize): List<Edge> {
+        val corners = photoCorners(layer, size)
         return corners.mapIndexedNotNull { index, first ->
             val second = corners[(index + 1) % corners.size]
             when {
