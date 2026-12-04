@@ -128,6 +128,8 @@ object ProStore {
     private const val FEATHERED_PHOTO_PERSPECTIVE_VERSION = 109
     private const val MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION = 110
     private const val GROUP_MASK_PHOTO_PERSPECTIVE_VERSION = 111
+    private const val VERIFIED_P3_PNG_LAYER_VERSION = 112
+    private const val VERIFIED_P3_PNG_LAYER = "verifiedDisplayP3Png16"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
@@ -1186,6 +1188,7 @@ object ProStore {
                     put(ORIGINAL_IDENTITY, original.size.toJson()
                         .put("sha256", original.sha256).put("bytes", original.bytes))
                 }
+                layer.precisionPng16?.let { put(VERIFIED_P3_PNG_LAYER, ProPrecisionBridge.encodeIdentity(it)) }
                 put("x", layer.x.toDouble()); put("y", layer.y.toDouble())
                 put("scale", layer.scale.toDouble()); put("opacity", layer.opacity.toDouble())
                 put("visible", layer.visible); put("blend", layer.blend.name)
@@ -1273,6 +1276,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.precisionPng16 != null } -> VERIFIED_P3_PNG_LAYER_VERSION
                 document.hasPhotoPerspectiveUnderGroupMask() -> GROUP_MASK_PHOTO_PERSPECTIVE_VERSION
                 document.hasClippedPhotoPerspective(requireMask = true) -> MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION
                 document.hasFeatheredPhotoPerspective() -> FEATHERED_PHOTO_PERSPECTIVE_VERSION
@@ -1589,7 +1593,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_MASK_PHOTO_PERSPECTIVE_VERSION) return null
+            if (version !in 1..VERIFIED_P3_PNG_LAYER_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1779,7 +1783,11 @@ object ProStore {
                     } else emptyList(),
                     backdropGradient = o.readBackdropGradient(version),
                     localTone = parsedTone[idx],
-                    originalIdentity = originalReferences[idx]
+                    originalIdentity = originalReferences[idx],
+                    precisionPng16 = if (o.has(VERIFIED_P3_PNG_LAYER)) {
+                        require(version >= VERIFIED_P3_PNG_LAYER_VERSION && o.get("kind") == ProLayerKind.IMAGE.name)
+                        ProPrecisionBridge.decodeIdentity(o.getJSONObject(VERIFIED_P3_PNG_LAYER))
+                    } else null
                 )
             }
             if (version < LINKED_FILTER_RANGE_VERSION) {
@@ -1855,7 +1863,8 @@ object ProStore {
                     (version >= MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION || !it.hasClippedPhotoPerspective(requireMask = true)) &&
                     (version != MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION || it.hasClippedPhotoPerspective(requireMask = true)) &&
                     (version >= GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || !it.hasPhotoPerspectiveUnderGroupMask()) &&
-                    (version != GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspectiveUnderGroupMask()) }
+                    (version != GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspectiveUnderGroupMask()) &&
+                    (version != VERIFIED_P3_PNG_LAYER_VERSION || it.layers.any { layer -> layer.precisionPng16 != null }) }
         } catch (_: Exception) { null }
     }
 

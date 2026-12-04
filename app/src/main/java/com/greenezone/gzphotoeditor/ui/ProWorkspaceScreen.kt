@@ -5403,6 +5403,10 @@ internal fun ProWorkspaceScreenContent(
 
     fun startExport() {
         if (busy || exporting || !exportJournalReady || !ProMath.valid(document)) return
+        if (document.layers.any { it.precisionPng16 != null }) {
+            notice = "Bring this work to Regular to export the Display P3 PNG16."
+            return
+        }
         showExport = false
         if (pendingExport != null) {
             showExportRecovery = true
@@ -7155,6 +7159,15 @@ internal fun ProWorkspaceScreenContent(
     }
 
     val available = canEditDocument() && liquifyState.retextureApplying == null && insetBevelApply == null && !localTone.working
+    val hasPrecisionPhoto = document.layers.any { it.precisionPng16 != null }
+    val exportAvailable = available && exportJournalReady &&
+        (pendingExport != null || ProMath.valid(document) && !hasPrecisionPhoto)
+    val exportUnavailable = when {
+        pendingExport != null -> null
+        hasPrecisionPhoto -> "Bring this work to Regular to export the Display P3 PNG16."
+        !ProMath.valid(document) -> "Add a layer before exporting."
+        else -> null
+    }
     val hasUnsavedWork = linkedDraftDirty || workspaceSnapshot().isDirty(document)
     val hasWork = documentEstablished || resetDocument != null || document != ProDocument() ||
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
@@ -7221,20 +7234,17 @@ internal fun ProWorkspaceScreenContent(
                             startSave(asCopy = true)
                         },
                         WorkspaceCommand(WorkspaceCommandId.EXPORT, "Export image…",
-                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
-                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null) {
+                            exportAvailable, exportUnavailable) {
                             if (!cancelGesture() && !hasUnresolvedToolDraft()) {
                                 showExportRecovery = pendingExport != null
                                 showExport = !showExportRecovery
                             }
                         },
                         WorkspaceCommand(WorkspaceCommandId.EXPORT_OPENRASTER, "Export OpenRaster…",
-                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
-                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
+                            exportAvailable, exportUnavailable,
                             onInvoke = { prepareLayeredExport(ProLayeredFormat.OPEN_RASTER) }),
                         WorkspaceCommand(WorkspaceCommandId.EXPORT_PSD, "Export PSD…",
-                            available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),
-                            if (!ProMath.valid(document) && pendingExport == null) "Add a layer before exporting." else null,
+                            exportAvailable, exportUnavailable,
                             onInvoke = { prepareLayeredExport(ProLayeredFormat.PSD) }),
                         WorkspaceCommand(WorkspaceCommandId.EXPORT_EMBEDDED_PRO, "Export Pro package…",
                             available && exportJournalReady && (ProMath.valid(document) || pendingExport != null),

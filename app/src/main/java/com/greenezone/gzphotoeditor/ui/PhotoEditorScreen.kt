@@ -85,6 +85,7 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProPrecisionBridge
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.CropMath
 import com.greenezone.gzphotoeditor.editor.CropRatio
@@ -2546,8 +2547,12 @@ fun PhotoEditorScreen(
 
     fun launchNativeSwitch(request: RegularProSwitchRequest, bring: Boolean, save: ProjectSaveIntent? = null) {
         if (switchBusy || switchBecameStale(request)) return
-        if (bring && request.source.regular?.precision != null) {
-            switchError = "This 16-bit photo can switch workspaces separately. Its native edits stay in Regular."
+        val precision = request.source.regular?.takeIf { it.precision != null }
+        if (bring && request.source.mode == NativeWorkMode.REGULAR && precision != null &&
+            (precision.precisionFormat != RegularPrecisionFormat.PNG16 ||
+                precision.precision?.assignedSourceProfile != null ||
+                !ProPrecisionBridge.supportsExposure(precision.document))) {
+            switchError = "For precision Bring, use a tagged Display P3 PNG16 with exposure adjustments only."
             return
         }
         switchBusy = true

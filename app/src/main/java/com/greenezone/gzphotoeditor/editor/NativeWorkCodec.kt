@@ -22,8 +22,11 @@ internal class NativeWorkCodec(
         require(state.id.length in 1..MAX_KEY && state.activeExists())
         val version = when (state.regular?.takeIf { it.precision != null }?.precisionFormat) {
             null -> VERSION
-            RegularPrecisionFormat.PNG16 -> if (state.regular?.precision?.assignedSourceProfile != null)
-                ASSIGNED_PNG_PRECISION_VERSION else PNG_PRECISION_VERSION
+            RegularPrecisionFormat.PNG16 -> when {
+                state.link != null -> DISPLAY_P3_PRECISION_LINK_VERSION
+                state.regular?.precision?.assignedSourceProfile != null -> ASSIGNED_PNG_PRECISION_VERSION
+                else -> PNG_PRECISION_VERSION
+            }
             RegularPrecisionFormat.DNG -> DNG_PRECISION_VERSION
             RegularPrecisionFormat.TIFF16 -> if (state.regular?.precision?.assignedSourceProfile != null)
                 ASSIGNED_TIFF_PRECISION_VERSION else TIFF_PRECISION_VERSION
@@ -43,12 +46,14 @@ internal class NativeWorkCodec(
         }
         state.regular?.let(::validateWorkingProfileUse)
         if (version != VERSION) {
-            require(state.link == null)
+            if (version == DISPLAY_P3_PRECISION_LINK_VERSION) verifyPrecisionLink(state)
+            else require(state.link == null)
             if (version in HDR_FLOAT_VERSION..PANORAMA_FLOAT_VERSION || version == REC2020_PQ_PNG16_VERSION) {
                 require(state.mode == NativeWorkMode.REGULAR && state.pro == null)
             }
             validatePrecisionRegular(requireNotNull(state.regular))
         }
+        if (version != DISPLAY_P3_PRECISION_LINK_VERSION) require(state.link?.derivative?.precisionPng16 == null)
         val regularState = state.regular?.let(::encodeRegularState)
         val proState = state.pro?.let(::encodeProState)
         val link = state.link?.let { current ->
@@ -84,6 +89,10 @@ internal class NativeWorkCodec(
                     VERSION -> require(regular?.has(PRECISION_SOURCE) != true)
                     PNG_PRECISION_VERSION -> require(precision != null &&
                         !precision.has(PRECISION_FORMAT) && !state.has("link"))
+                    DISPLAY_P3_PRECISION_LINK_VERSION -> {
+                        require(precision != null && state.has("pro") && state.has("link"))
+                        ProPrecisionBridge.decodeIdentity(precision)
+                    }
                     ASSIGNED_PNG_PRECISION_VERSION -> {
                         require(precision != null && precision.length() == 5 &&
                             !precision.has(PRECISION_FORMAT) && !state.has("link"))
@@ -170,10 +179,22 @@ internal class NativeWorkCodec(
             checkedKey(json.getString("id")), NativeWorkMode.valueOf(json.getString("mode")),
             json.optJSONObject("regular")?.let { decodeRegularState(it, format) },
             json.optJSONObject("pro")?.let(::decodeProState),
-            json.optJSONObject("link")?.let(::decodeLink)
+            json.optJSONObject("link")?.let { decodeLink(it, json.get("version") == DISPLAY_P3_PRECISION_LINK_VERSION) }
         )
         require(state.activeExists())
+        if (json.get("version") == DISPLAY_P3_PRECISION_LINK_VERSION) verifyPrecisionLink(state)
         return state
+    }
+
+    private fun verifyPrecisionLink(state: NativeWorkState) {
+        val regular = requireNotNull(state.regular)
+        val source = requireNotNull(regular.precision)
+        val link = requireNotNull(state.link)
+        require(state.pro != null && regular.precisionFormat == RegularPrecisionFormat.PNG16 &&
+            source.assignedSourceProfile == null && link.ownedPlacementId != null)
+        link.derivative?.let { derivative ->
+            require(regular.uri == derivative.uri && derivative.precisionPng16 == source)
+        }
     }
 
     private fun NativeWorkState.activeExists(): Boolean =
@@ -406,12 +427,14 @@ internal class NativeWorkCodec(
             verifyDerivative(it)
             put("derivative", JSONObject().put("size", sizeJson(it.size)).put("sha", it.sha)
                 .put("parent", keepRef(it.parent, NativeWorkMode.PRO)).put("bytes", it.bytes)
-                .put("alpha", it.hasAlpha))
+                .put("alpha", it.hasAlpha).apply {
+                    it.precisionPng16?.let { identity -> put("verifiedP3Png16", ProPrecisionBridge.encodeIdentity(identity)) }
+                })
         }
         link.regularInput?.let { put("input", sizeJson(it)) }
     }
 
-    private fun decodeLink(json: JSONObject): NativeWorkLink = NativeWorkLink(
+    private fun decodeLink(json: JSONObject, precisionLink: Boolean): NativeWorkLink = NativeWorkLink(
         optionalKey(json, "placement"),
         json.optJSONObject("regular")?.let { readRef(it, NativeWorkMode.REGULAR).also(::verifyRef) },
         json.optJSONObject("pro")?.let { readRef(it, NativeWorkMode.PRO).also(::verifyRef) },
@@ -419,7 +442,11 @@ internal class NativeWorkCodec(
             val sha = checkedSha(it.getString("sha"))
             NativeDerivativeRef(files.derivativeUri(sha), readSize(it.getJSONObject("size")), sha,
                 readRef(it.getJSONObject("parent"), NativeWorkMode.PRO).also(::verifyRef),
-                it.getLong("bytes"), it.getBoolean("alpha")).also(::verifyDerivative)
+                it.getLong("bytes"), it.getBoolean("alpha"),
+                if (it.has("verifiedP3Png16")) {
+                    require(precisionLink)
+                    ProPrecisionBridge.decodeIdentity(it.getJSONObject("verifiedP3Png16"))
+                } else null).also(::verifyDerivative)
         },
         json.optJSONObject("input")?.let(::readSize)
     )
@@ -427,6 +454,10 @@ internal class NativeWorkCodec(
     fun verifyDerivative(ref: NativeDerivativeRef) {
         checkBridgeSize(ref.size)
         require(ref.parent.mode == NativeWorkMode.PRO && files.derivativeUri(ref.sha) == ref.uri)
+        ref.precisionPng16?.let { identity ->
+            require(identity.assignedSourceProfile == null && ref.hasAlpha && identity.sha256 == ref.sha &&
+                identity.byteLength == ref.bytes && identity.width == ref.size.width && identity.height == ref.size.height)
+        }
         files.verify(files.derivative(ref.sha), ref.bytes, ref.sha, NativeWorkFiles.MAX_DERIVATIVE_BYTES)
         keptDerivatives += ref.sha
     }
@@ -576,6 +607,7 @@ internal class NativeWorkCodec(
         private const val ASSIGNED_PNG_PRECISION_VERSION = 17
         private const val CANON_20D_CR2_VERSION = 18
         private const val ASSIGNED_TIFF_PRECISION_VERSION = 19
+        private const val DISPLAY_P3_PRECISION_LINK_VERSION = 20
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
         private const val ASSIGNED_SOURCE_PROFILE = "assignedSourceProfile"

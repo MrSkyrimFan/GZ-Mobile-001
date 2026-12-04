@@ -518,6 +518,13 @@ object ProRaster {
         val privateSource = context?.let { EmbeddedProSources.proof(it, uri) }
         val expected = bound ?: comparisonSource ?: privateSource
         if (privateSource != null && privateSource != expected) throw ProMaskSource.Changed()
+        layer.precisionPng16?.let { identity ->
+            if (expected != null && expected.sha256 != identity.sha256) throw ProMaskSource.Changed()
+            val source = ProPrecisionBridge.open(resolver, uri, identity, cancel ?: {})
+            val (width, height) = ImagePipeline.decodeSize(identity.width, identity.height, edge, pixels)
+            val proxy = source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = cancel ?: {})
+            return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+        }
         return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
         else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
     }
