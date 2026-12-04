@@ -391,6 +391,8 @@ jobs:
                     f"{reader['borrowedArgbConvertCpuMs']} ms CPU, stage {checks['pipelineTotalMs']} ms")
           if set(summaries) != set(arms):
               raise SystemExit("Complete paired capture is unavailable. Inspect the raw receipts.")
+          if any(item["borrowed_reader"]["reusedArgbRows"] <= 0 for item in summaries.values()):
+              raise SystemExit("An original-fixture arm did not exercise exact ARGB row reuse.")
           if len({(item["fixture_sha256"], item["output_sha256"]) for item in summaries.values()}) != 1:
               raise SystemExit("Fixed input or output differs between diagnostic arms.")
           expected_environment = (root / arms[0] / "trace-environment.txt").read_bytes()
