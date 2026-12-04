@@ -223,7 +223,9 @@ internal class NativeWorkStore(context: Context) {
             }
         }
 
-    suspend fun stageDerivative(document: ProDocument): NativeWorkResult<NativeDerivativeRef> =
+    suspend fun stageDerivative(
+        document: ProDocument, requirePrecision: Boolean = false
+    ): NativeWorkResult<NativeDerivativeRef> =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
             guarded {
@@ -242,38 +244,61 @@ internal class NativeWorkStore(context: Context) {
                 var temporary: File? = null
                 try {
                     val stage = files.newDerivativeStage().also { temporary = it }
-                    val bitmap = ProRaster.renderOutput(context, document, size, preview = false) {
-                        job.ensureActive()
-                        budget.check()
-                    }
                     val frame: ProPixelSize
                     val alpha: Boolean
-                    val samples: List<Int>
-                    try {
-                        frame = ProPixelSize(bitmap.width, bitmap.height)
-                        NativeWorkCodec.checkBridgeSize(frame)
-                        alpha = bitmap.hasAlpha()
-                        samples = samples(bitmap)
-                        FileOutputStream(stage).use { output ->
-                            val bounded = BoundedPngStream(output)
-                            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, bounded))
-                                throw IOException("Bridge PNG compression failed")
-                            output.fd.sync()
+                    val precision: RegularPrecisionSource.Identity?
+                    if (requirePrecision || document.layers.any { it.precisionPng16 != null }) {
+                        fun checkActive() {
+                            job.ensureActive()
+                            budget.check()
                         }
-                        budget.check()
-                    } finally {
-                        bitmap.recycle()
-                    }
-                    val decoded = BitmapFactory.decodeFile(stage.path, BitmapFactory.Options().apply {
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }) ?: throw NativeWorkUnavailable()
-                    try {
-                        if (decoded.width != frame.width || decoded.height != frame.height ||
-                            samples(decoded) != samples || (decoded.hasAlpha() && !alpha))
-                            throw NativeWorkUnavailable()
-                        budget.check()
-                    } finally {
-                        decoded.recycle()
+                        val codec = NativeWorkCodec(files)
+                        val finishes = document.linkedFinishes.map(codec::finishRecipe)
+                        frame = FileOutputStream(stage).use { output ->
+                            ProPrecisionBridge.write(context, document, finishes, BoundedPngStream(output), ::checkActive)
+                                .also { output.fd.sync() }
+                        }
+                        val checked = stage.inputStream().use { original ->
+                            RegularPrecisionSource.openManaged(original, expected = null, cancelCheck = ::checkActive)
+                        }
+                        require(checked.identity.width == frame.width && checked.identity.height == frame.height &&
+                            checked.frame.info.hasAlpha &&
+                            checked.frame.info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                        alpha = true
+                        precision = checked.identity
+                    } else {
+                        val bitmap = ProRaster.renderOutput(context, document, size, preview = false) {
+                            job.ensureActive()
+                            budget.check()
+                        }
+                        val samples: List<Int>
+                        try {
+                            frame = ProPixelSize(bitmap.width, bitmap.height)
+                            NativeWorkCodec.checkBridgeSize(frame)
+                            alpha = bitmap.hasAlpha()
+                            samples = samples(bitmap)
+                            FileOutputStream(stage).use { output ->
+                                val bounded = BoundedPngStream(output)
+                                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, bounded))
+                                    throw IOException("Bridge PNG compression failed")
+                                output.fd.sync()
+                            }
+                            budget.check()
+                        } finally {
+                            bitmap.recycle()
+                        }
+                        val decoded = BitmapFactory.decodeFile(stage.path, BitmapFactory.Options().apply {
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }) ?: throw NativeWorkUnavailable()
+                        try {
+                            if (decoded.width != frame.width || decoded.height != frame.height ||
+                                samples(decoded) != samples || (decoded.hasAlpha() && !alpha))
+                                throw NativeWorkUnavailable()
+                            budget.check()
+                        } finally {
+                            decoded.recycle()
+                        }
+                        precision = null
                     }
                     val bytes = stage.length()
                     val sha = NativeWorkFiles.digest(stage, NativeWorkFiles.MAX_DERIVATIVE_BYTES)
@@ -288,7 +313,7 @@ internal class NativeWorkStore(context: Context) {
                             }
                         }
                         files.publish(stage, output, bytes, sha, NativeWorkFiles.MAX_DERIVATIVE_BYTES)
-                        NativeDerivativeRef(files.derivativeUri(sha), frame, sha, parent, bytes, alpha)
+                        NativeDerivativeRef(files.derivativeUri(sha), frame, sha, parent, bytes, alpha, precision)
                             .also { protect(it, "d:" + sha, "r:" + parent.sha) }
                     }
                 } finally {

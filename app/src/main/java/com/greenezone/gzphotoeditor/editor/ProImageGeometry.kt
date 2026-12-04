@@ -74,8 +74,8 @@ internal object ProImageGeometry {
             }
             if (!recorded.valid()) return null
             recordImport(ProLayer(uri = layer.uri, name = layer.name, x = recorded.x, y = recorded.y,
-                scale = recorded.scale, layerId = layer.layerId, originalIdentity = layer.originalIdentity),
-                source, recorded.id, recorded)
+                scale = recorded.scale, layerId = layer.layerId, originalIdentity = layer.originalIdentity,
+                precisionPng16 = layer.precisionPng16), source, recorded.id, recorded)
         }
         return creation.copy(layers = layers)
     }
