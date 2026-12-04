@@ -429,13 +429,26 @@ internal object RegularDngTestBytes {
         "CAERAAQAAPf/APg3gO8A3f8Au/m8AN3+3f5vAG8AN3//AP/Z"
 }
 
-internal class RegularDngWorkspace(
+internal class RegularDngWorkspace private constructor(
     private val target: Context,
-    private val beforeNativeOpenPublication: suspend () -> Unit = {}
+    private val root: File,
+    private val beforeNativeOpenPublication: suspend () -> Unit
 ) : Closeable {
-    private val root = Files.createTempDirectory(target.cacheDir.toPath(), "r05-dng-route-").toFile()
-    private val files = File(root, "files").apply { check(mkdir()) }
-    private val cache = File(root, "cache").apply { check(mkdir()) }
+    constructor(target: Context, beforeNativeOpenPublication: suspend () -> Unit = {}) : this(
+        target, Files.createTempDirectory(target.cacheDir.toPath(), "r05-dng-route-").toFile(),
+        beforeNativeOpenPublication
+    )
+
+    constructor(target: Context, root: File) : this(target, root, {})
+
+    private val files = File(root, "files").apply { check(mkdirs() || isDirectory) }
+    private val cache = File(root, "cache").apply { check(mkdir() || isDirectory) }
+    private var retainedForReopen = false
+
+    fun retainForProcessReopen() {
+        check(owned.isEmpty())
+        retainedForReopen = true
+    }
     private val prefs = Collections.synchronizedSet(mutableSetOf<String>())
     private val resolver = target.contentResolver
     private val owned = mutableListOf<Uri>()
@@ -560,6 +573,7 @@ internal class RegularDngWorkspace(
     fun read(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
 
     override fun close() {
+        if (retainedForReopen) return
         owned.forEach { resolver.delete(it, null, null) }
         synchronized(prefs) { prefs.forEach { target.deleteSharedPreferences(it) } }
         root.deleteRecursively()

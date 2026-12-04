@@ -193,8 +193,107 @@ class AndroidRegularTiffSharpeningRouteTest {
     }
 
     @Test fun pngOutputSharpeningSurvivesNamedReopenAndColdRetryWithoutChangingTheSource() {
-        verifyPngOutputSharpening(displayP3 = false)
-        verifyPngOutputSharpening(displayP3 = true)
+        val phase = InstrumentationRegistry.getArguments().getString("r08P3RetryPhase")
+        if (phase == null) {
+            verifyPngOutputSharpening(displayP3 = false)
+            verifyPngOutputSharpening(displayP3 = true)
+        } else verifySeparateProcessP3Retry(phase)
+    }
+
+    private fun verifySeparateProcessP3Retry(phase: String) {
+        require(phase == "seed" || phase == "reopen")
+        val seed = phase == "seed"
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        val original = fixturePng(23_000, profile)
+        val providerRoot = File(context.filesDir, "regular-hdr-v1/gz-p3-retry-process")
+        val storageRoot = File(context.cacheDir, "gz-p3-retry-process-editor")
+        val receipt = File(providerRoot, "seed.json")
+        if (seed) {
+            check(!providerRoot.exists() && !storageRoot.exists())
+            check(providerRoot.mkdirs())
+        } else check(receipt.isFile && storageRoot.isDirectory)
+
+        fun providerFile(name: String, initial: ByteArray): Uri {
+            val file = File(providerRoot, name)
+            if (seed) check(file.createNewFile()) else check(file.isFile)
+            return FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", file)
+                .also { if (seed) replace(context, it, initial) }
+        }
+
+        var keep = false
+        try {
+            val source = providerFile("source.png", original)
+            val output = providerFile("sharpened.png", SENTINEL)
+            val pid = android.os.Process.myPid()
+            RegularDngWorkspace(context, storageRoot).use { fixture ->
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                if (seed) {
+                    fixture.withEditor(compose) { editor ->
+                        editor.openPrecisionPng(source)
+                        editor.exposureValue("+0.00")
+                        val opened = editor.awaitRegular { it.uri == source && it.precision != null }
+                        editor.saveProject(PNG_PROJECT)
+                        val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PNG_PROJECT))
+                        val owner = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == named.project }
+                        editor.openMountedPhotoOption("Export sharpened Display P3 16-bit PNG…")
+                        editor.deliverPngExport(sameProviderFileAlias(context, source)) {
+                            val pending = read(journal)
+                            val request = requireNotNull(PhotoExportRequest.decode(pending))
+                            assertEquals("display-p3-png16-sharpen-v1", schema(pending))
+                            assertTrue(request.displayP3Png && request.sharpenPngOutput)
+                            assertEquals(owner.precision, request.precision)
+                        }
+                        editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                        val pending = read(journal)
+                        assertEquals(PendingExportPhase.RETRY, pending.phase)
+                        assertEquals(owner.ownerId, pending.nativeOwnerId)
+                        assertEquals(owner, editor.awaitRegular { it.ownerId == owner.ownerId })
+                        assertArrayEquals(original, fixture.read(source))
+                        assertArrayEquals(SENTINEL, fixture.read(output))
+                        receipt.writeText(JSONObject().put("pid", pid).put("owner", owner.ownerId)
+                            .put("sourceRevision", owner.sourceRevision).put("contentRevision", owner.contentRevision)
+                            .put("pendingId", pending.id).put("recipe", pending.recipe).toString())
+                    }
+                    fixture.retainForProcessReopen()
+                    keep = true
+                } else {
+                    val expected = JSONObject(receipt.readText())
+                    assertNotEquals(expected.getInt("pid"), pid)
+                    android.util.Log.i("GzR08P3Retry", "Verified process transition ${expected.getInt("pid")} to $pid")
+                    fixture.withEditor(compose) { editor ->
+                        val owner = editor.awaitRegular { it.ownerId == expected.getString("owner") }
+                        assertEquals(source, owner.uri)
+                        assertEquals(expected.getLong("sourceRevision"), owner.sourceRevision)
+                        assertEquals(expected.getLong("contentRevision"), owner.contentRevision)
+                        val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, PNG_PROJECT))
+                        assertEquals(owner.savedRef, named.project)
+                        assertEquals(owner.document, named.content.document)
+                        val failed = read(journal)
+                        assertEquals(expected.getString("pendingId"), failed.id)
+                        assertEquals(expected.getString("recipe"), failed.recipe)
+                        editor.waitText("Resume export")
+                        compose.onNodeWithText("Retry export", substring = false).assertIsEnabled().performClick()
+                        editor.deliverPngExport(output) {
+                            val pending = read(journal)
+                            assertNotEquals(failed.id, pending.id)
+                            assertEquals(failed.recipe, pending.recipe)
+                            assertEquals(owner.ownerId, pending.nativeOwnerId)
+                            assertArrayEquals(SENTINEL, fixture.read(output))
+                        }
+                        editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3 · sharpened", substring = true)
+                        assertNull(journal.read(ExportWorkspace.PHOTO))
+                        assertEquals(owner, editor.awaitRegular { it.ownerId == owner.ownerId })
+                    }
+                    val delivered = DeliveryPng(fixture.read(output), profile)
+                    delivered.expect(128, 32, 44_880, 41_365, 35_484, 32_768)
+                    delivered.expect(129, 32, 65_000, 0)
+                    assertArrayEquals(original, fixture.read(source))
+                }
+            }
+        } finally {
+            if (!keep) check(providerRoot.deleteRecursively())
+        }
     }
 
     @Test fun ordinaryPngOutputSharpeningUsesFinalPixelsAndSurvivesColdRetry() {
