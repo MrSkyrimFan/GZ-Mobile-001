@@ -127,6 +127,7 @@ object ProStore {
     private const val CLIPPED_PHOTO_PERSPECTIVE_VERSION = 108
     private const val FEATHERED_PHOTO_PERSPECTIVE_VERSION = 109
     private const val MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION = 110
+    private const val GROUP_MASK_PHOTO_PERSPECTIVE_VERSION = 111
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
@@ -1272,6 +1273,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.hasPhotoPerspectiveUnderGroupMask() -> GROUP_MASK_PHOTO_PERSPECTIVE_VERSION
                 document.hasClippedPhotoPerspective(requireMask = true) -> MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION
                 document.hasFeatheredPhotoPerspective() -> FEATHERED_PHOTO_PERSPECTIVE_VERSION
                 document.hasClippedPhotoPerspective() -> CLIPPED_PHOTO_PERSPECTIVE_VERSION
@@ -1470,6 +1472,9 @@ object ProStore {
         }
     }
 
+    private fun ProDocument.hasPhotoPerspectiveUnderGroupMask(): Boolean =
+        ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(this)
+
     private fun ProDocument.hasFeatheredPhotoPerspective(): Boolean =
         layers.any { it.hasPhotoPerspective && (it.mask?.feather ?: 0f) > 0f }
 
@@ -1584,7 +1589,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION) return null
+            if (version !in 1..GROUP_MASK_PHOTO_PERSPECTIVE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1848,7 +1853,9 @@ object ProStore {
                     (version >= FEATHERED_PHOTO_PERSPECTIVE_VERSION || !it.hasFeatheredPhotoPerspective()) &&
                     (version != FEATHERED_PHOTO_PERSPECTIVE_VERSION || it.hasFeatheredPhotoPerspective()) &&
                     (version >= MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION || !it.hasClippedPhotoPerspective(requireMask = true)) &&
-                    (version != MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION || it.hasClippedPhotoPerspective(requireMask = true)) }
+                    (version != MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION || it.hasClippedPhotoPerspective(requireMask = true)) &&
+                    (version >= GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || !it.hasPhotoPerspectiveUnderGroupMask()) &&
+                    (version != GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspectiveUnderGroupMask()) }
         } catch (_: Exception) { null }
     }
 
@@ -2262,7 +2269,8 @@ object ProStore {
         if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION,
                 PHOTO_PERSPECTIVE_VERSION, MASKED_PHOTO_PERSPECTIVE_VERSION,
                 HARD_CONTOUR_PHOTO_PERSPECTIVE_VERSION, CLIPPED_PHOTO_PERSPECTIVE_VERSION,
-                FEATHERED_PHOTO_PERSPECTIVE_VERSION, MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION)) return true
+                FEATHERED_PHOTO_PERSPECTIVE_VERSION, MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION,
+                GROUP_MASK_PHOTO_PERSPECTIVE_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)

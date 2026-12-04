@@ -430,8 +430,9 @@ class AndroidProAdvancedTransformTest {
         assertFalse(ProMath.valid(authored.document.copy(layers = listOf(witness, layer.copy(mask = layerMask)))))
         val maskedGroup = ProLayerNode.Group(id(4), "Masked group", listOf(ProLayerNode.Layer(id(1))),
             mask = ProGroupMask(id(5), id(4), size))
+        val nestedMaskedGroup = ProLayerNode.Group(id(8), "Nested masked group", listOf(maskedGroup))
         assertFalse(ProMath.valid(authored.document.withLayerTree(
-            ProLayerTree(listOf(ProLayerNode.Layer(id(3)), maskedGroup)))))
+            ProLayerTree(listOf(ProLayerNode.Layer(id(3)), nestedMaskedGroup)))))
         val clippingRun = listOf(ProLayerNode.Layer(id(3)), ProLayerNode.Layer(id(1), clippingBase = id(3)))
         assertTrue(ProMath.valid(authored.document.withLayerTree(ProLayerTree(clippingRun))))
         val nestedClippingRun = ProLayerTree(listOf(ProLayerNode.Group(id(4), "Nested clipping", clippingRun)))
@@ -491,6 +492,94 @@ class AndroidProAdvancedTransformTest {
         hold(14.5f, 45.5f)
         rule.waitUntil(15_000) { work.session.value.selectedLayer == 1 }
         assertEquals(authored.document, snapshot(work).document)
+    }
+
+    @Test fun photoPerspectiveKeepsAnIndependentMaskOnItsIsolatedParent() = withWork { work, owned ->
+        fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val original = bytes(work.photo)
+        val artboard = ProPixelSize(128, 128)
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Masked group photo", layerId = id(101), scale = .5f),
+            ProPixelSize(EDGE, EDGE), placementId = id(102)
+        )
+        val selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(.1875, 0.0, .6875, 1.0))))
+        val mask = ProGroupMask(id(103), id(104), artboard, selection = selection)
+        val group = ProLayerNode.Group(id(104), "Photo aperture", listOf(ProLayerNode.Layer(id(101))), mask = mask)
+        val initial = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT,
+            canvasSize = artboard, layerTree = ProLayerTree(listOf(group)))
+        val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+        val expected = initial.copy(layers = listOf(photo.copy(advancedPrecision = pose)))
+        assertTrue(ProLayerPrecision.supportsPerspective(initial, photo))
+        assertTrue(ProStore.save(work.context, work.name, initial))
+
+        fun openNamed(document: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == document && work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+
+        openNamed(initial)
+        val flat = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+        fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * 128 + x]
+        assertEquals(0, Color.alpha(at(flat, 30, 76)))
+        rule.openProTool("Layers")
+        tag("pro-layer-0")
+        rule.openProTool("Transform")
+        tag("pro-advanced-transform-open")
+        setField("perspective-x", .25f)
+        setField("perspective-y", -.125f)
+        val apply = "pro-advanced-transform-apply"
+        rule.waitUntil(15_000) {
+            rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        tag(apply)
+        rule.waitUntil(15_000) { work.document.value == expected }
+        val projected = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+        assertEquals(RED, at(projected, 30, 76))
+        assertEquals(BLUE, at(projected, 80, 64))
+        assertEquals(0, Color.alpha(at(projected, 89, 64)))
+
+        rule.openProTool("Layers")
+        tag("pro-group-${group.id}")
+        rule.openProTool("Mask")
+        tag("pro-group-mask-invert")
+        val inverted = expected.withLayerTree(ProLayerTree(listOf(group.copy(mask = mask.copy(inverted = true)))))
+        rule.waitUntil(15_000) { work.document.value == inverted }
+        val inverse = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+        assertEquals(0, Color.alpha(at(inverse, 30, 76)))
+        assertEquals(BLUE, at(inverse, 89, 64))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == expected }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == expected }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(expected, saved.content.document)
+        val native = ProStore.encode(saved.content.document)
+        assertEquals(111, JSONObject(native).getInt("version"))
+        assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+        assertNull(ProStore.decode(JSONObject(native).put("version", 110).toString()))
+
+        val separate = ProLayer("", name = "Separate group child", kind = ProLayerKind.SHAPE, layerId = id(105),
+            edits = EditDocument(creative = CreativeDocument(shapes =
+                listOf(ShapeOverlay(width = .1f, height = .1f, color = Color.GREEN, filled = true)))))
+        val otherGroup = group.copy(children = listOf(ProLayerNode.Layer(id(105))))
+        val unrelated = expected.copy(layers = listOf(separate, expected.layers.single()),
+            layerTree = ProLayerTree(listOf(otherGroup, ProLayerNode.Layer(id(101)))))
+        val unchangedWire = ProStore.encode(unrelated)
+        assertEquals(93, JSONObject(unchangedWire).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(unchangedWire).put("version", 111).toString()))
+        openNamed(expected)
+        assertArrayEquals(projected, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+        assertArrayEquals(original, bytes(work.photo))
     }
 
     @Test fun photoPerspectiveKeepsTheIndependentClippingBaseThroughNamedReopen() =
