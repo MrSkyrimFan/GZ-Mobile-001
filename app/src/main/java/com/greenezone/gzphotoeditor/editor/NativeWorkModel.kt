@@ -29,7 +29,7 @@ internal data class NativeDerivativeRef(
     val parent: NativeRevisionRef,
     val bytes: Long,
     val hasAlpha: Boolean,
-    val precisionPng16: RegularPrecisionSource.Identity? = null
+    val precisionPng16: ProPrecisionPngRef? = null
 )
 
 internal data class NativeRegularState(
@@ -89,7 +89,8 @@ internal data class NativeWorkLink(
     val regularOrigin: NativeRevisionRef? = null,
     val proOrigin: NativeRevisionRef? = null,
     val derivative: NativeDerivativeRef? = null,
-    val regularInput: ProPixelSize? = null
+    val regularInput: ProPixelSize? = null,
+    val precisionProfile: RegularWorkingProfile? = null
 )
 
 internal data class NativeWorkState(

@@ -519,9 +519,9 @@ object ProRaster {
         val expected = bound ?: comparisonSource ?: privateSource
         if (privateSource != null && privateSource != expected) throw ProMaskSource.Changed()
         layer.precisionPng16?.let { reference ->
-            if (expected != null && expected != reference) throw ProMaskSource.Changed()
+            if (expected != null && expected != reference.source) throw ProMaskSource.Changed()
             val identity = ProPrecisionBridge.typedIdentity(reference)
-            val source = ProPrecisionBridge.open(resolver, uri, identity, cancel ?: {})
+            val source = ProPrecisionBridge.open(resolver, uri, identity, reference.profile, cancel ?: {})
             val (width, height) = ImagePipeline.decodeSize(identity.width, identity.height, edge, pixels)
             val proxy = source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = cancel ?: {})
             return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
