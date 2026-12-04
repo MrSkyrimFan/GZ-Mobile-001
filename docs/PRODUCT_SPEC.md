@@ -1,6 +1,6 @@
 # GZ Editor Pro product requirements
 
-> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Engineering paused at Lance’s request.** Wait for Lance’s direct resume. The full pre-Video scope and the scoped PR #68 v28 handset credit carry forward. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Latest owner requirements — professional workspaces and simple navigation
 
@@ -12,7 +12,7 @@ Shared Tools, Options, Undo/Redo, workspace selection and context controls occup
 
 **Delete** clears the current working session to a true empty workspace. **Reset all edits** retains existing media and performs one undoable neutral reset. **Regular↔Pro** has one four-choice surface: **Discard / Save current work / Bring current work / Cancel**. Discard opens blank; Save succeeds then opens blank; Bring carries current edits and editable native lineage with no named/hard save. Save-to-blank is the explicitly documented engineering interpretation; Bring is the path for continuing edits. Preserve unrelated destination work as a local draft without a second mandatory decision. Final Save from either workspace retains the complete linked native work.
 
-The latest directive authorizes replacement of Pro presentation, completion of the required unfinished pre-Video capabilities and necessary dependencies. Preserve successful current behavior and Regular's approved interaction; do not perform unrelated redesign or rebuild the application shell. Codex continues through internally reviewed integrations without routine owner relay.
+The latest directive authorizes replacement of Pro presentation, completion of the required unfinished pre-Video capabilities and necessary dependencies. Preserve successful current behavior and Regular's approved interaction; do not perform unrelated redesign or rebuild the application shell. After Lance directly resumes, Codex continues through internally reviewed integrations without routine owner relay.
 
 ### Current Pro authoring contract
 

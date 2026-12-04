@@ -1,14 +1,14 @@
 # GZ Editor Pro
 
-> **Current direction.** Complete the required pre-Video work with Pro’s inline interaction and the full Regular, Collage, GIF and shared scope. The supplied handset checks retain their PR #68 v28 scope. [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](docs/WORK_LEDGER.md#current-engineering-qualification) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Engineering paused at Lance’s request.** Wait for Lance’s direct resume. The full pre-Video scope and the scoped PR #68 v28 handset credit carry forward. [December 3 safe halt](docs/coordination/SAFE_HALT_2026-12-03.md) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](docs/WORK_LEDGER.md#current-engineering-qualification) · [Current execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 **Greenezone Software LLC** · Android photo editing · **US $3.99 one-time** purchase
 
 **Current engineering and phone status** — Follow the live exact-application record for the latest candidate and merged Android 10 and 15 results. The supplied PR #68 v28 handset observations retain their original scope. Four formal workspace approvals remain pending. [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 
-**Next engineering action** — Continue editable masks, professional Pro workflows and the remaining Regular, Collage, GIF and shared reliability work through integrated qualification. [Live execution](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md).
+**Next engineering action** — Engineering is paused. The exact starting point and resume sequence are in the [December 3 safe halt](docs/coordination/SAFE_HALT_2026-12-03.md); the ledger tracks the remaining Pro, Regular, Collage, GIF and shared work. [Ledger](docs/WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
-[Product requirements](docs/PRODUCT_SPEC.md) · [Shared workspace blueprint](docs/WORKSPACE_UX_BLUEPRINT.md) · [Pro blueprint](docs/PRO_WORKSPACE_BLUEPRINT.md) · [Current Codex handoff](docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) · [Single roadmap](docs/GZ_ENGINEERING_ROADMAP.md) · [77-family inventory](docs/CAPABILITY_MATRIX.md) · [Work ledger](docs/WORK_LEDGER.md) · [Release gates](docs/RELEASE_GATE.md).
+[Product requirements](docs/PRODUCT_SPEC.md) · [Shared workspace blueprint](docs/WORKSPACE_UX_BLUEPRINT.md) · [Pro blueprint](docs/PRO_WORKSPACE_BLUEPRINT.md) · [November 28 execution handoff](docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) · [Single roadmap](docs/GZ_ENGINEERING_ROADMAP.md) · [77-family inventory](docs/CAPABILITY_MATRIX.md) · [Work ledger](docs/WORK_LEDGER.md) · [Release gates](docs/RELEASE_GATE.md).
 
 ## Core contract
 - Fully offline. No runtime AI, subscriptions, ads, account, telemetry, in-app purchases, watermarks or network permission.

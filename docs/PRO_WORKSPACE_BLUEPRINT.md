@@ -2,9 +2,9 @@
 
 Updated November 28, 2026 (America/Denver).
 
-**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The latest owner directive credits v28 functionality and rejects the tool UI. Pro must use Regular's actual inline interaction; full P01–P16 remain required. PR #78 is the current merged engineering qualification; [current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion) continues through all required pre-Video work.
+**Status: controlling Pro capability contract, supplemented by the [pre-Video completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md).** The owner credits the supplied v28 functions and rejects the tool UI. Pro must use Regular’s actual inline interaction and complete P01–P16. The [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) controls execution. [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
-Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the current Codex dispatch](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
+Read with [PRODUCT_SPEC](PRODUCT_SPEC.md), [the shared workspace contract](WORKSPACE_UX_BLUEPRINT.md), [the single roadmap](GZ_ENGINEERING_ROADMAP.md), [the single ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion), [all 77 families](CAPABILITY_MATRIX.md), [release gates](RELEASE_GATE.md), [the new owner/source record](coordination/OWNER_PRO_FEEDBACK_2026-11-28.md), and [the November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). These current contracts supersede conflicting older interaction wording. Frozen snapshots remain historical evidence.
 
 ## 1. Product result and evidence boundary
 
@@ -226,7 +226,7 @@ Start with a reproducible baseline for the exact owner path. Keep source-support
 | **E04 — independent layer properties** | Two overlapping layers with different visible contents: A Hard light/40%, B Lighten/75%. Alternate selection, change A, change A's mode while retaining A's opacity, then history/reopen/export. B stays unchanged. Normal remains reachable; zero-opacity recovery works; only one layer-opacity editing home exists. |
 | **E05 — shared presentation** | Compare common-control bounds and real coordinate reachability across Regular, Pro, Collage parent/child and both GIF routes in empty/loaded/busy states. Include portrait/landscape, insets, 320dp and 200% text; confirm disabled/selected/value semantics and numeric/accessibility alternatives. |
 | **E06 — custody integration** | Changed shapes/properties remain editable after named Save/Open and new-process recovery, including a linked Regular↔Pro sequence. Preserve both inherited linked and standalone Regular lanes, failed source replacement, Close/Delete and independent retry ownership. Report exactly which live-kill versus cold-reopen boundary was exercised. |
-| **E07 — integrated qualification** | Preserve all 313 inherited Android identities and substantive safety/output/limit assertions, plus justified new regressions. Full JVM/build/signing/API29/API35 at final candidate and exact app merge, independent review, exact raw receipts and artifact identity. No weakening limits or unchanged retries until green. |
+| **E07 — integrated qualification** | Preserve all 313 inherited Android identities and substantive safety/output/limit assertions, plus justified new regressions. Full JVM/build/signing/API29/API35 at final candidate, affected review, exact raw receipts and artifact identity. Verify relevant input identity at merge and rerun checks material changes invalidate. No weakening limits or unchanged retries until green. |
 
 Tests that assert only shape existence are insufficient for E02. Semantics actions alone are insufficient for hit testing; actual pointer input and visible bounds/pixels are required. Independent raster tests remain essential for output correctness. If an inherited test names a deliberately removed duplicate/menu route, map it to the new route while retaining its identity and safety intent; document the reason.
 
@@ -240,7 +240,7 @@ Keep the existing Regular Open limits, GIF 6-second sampled-motion and 15-second
 
 ## 9. Focused handset credit and current engineering autonomy
 
-The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Pro's actual tool-use presentation remains rejected. The current program continues autonomously through internal batches and delivers one coherent integrated pre-Video candidate, under the [current handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
+The owner has now reported that the supplied v28 functions work. Credit the script at that scope; do not request it again unchanged. Pro's actual tool-use presentation remains rejected. After Lance directly resumes, the program continues autonomously through internal batches and delivers one coherent integrated pre-Video candidate, under the [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). The original focused script below records what was supplied; it is not a new relay gate.
 
 The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md) pins the delivered v28 APK, exact source/runs, hash and signature. The focused owner check covers:
 1. New Photo and consistent Options/Tools/history locations.
@@ -250,7 +250,7 @@ The [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11
 
 Codex performs automated/source/output/recovery qualification; Lance should not be asked to discover basic gesture failures or repeat all earlier successful checks. Keep advanced masking and other unfinished families visibly open until their later exits.
 
-After reporting the completed package, continue the next unblocked authorized Pro slice. Do not stop for approval of routine implementation choices, harmless setup corrections or every diagnostic. Escalate only a genuine owner-only scope decision, essential missing access/input without an alternative, a higher-priority restriction, or a specific material limitation; keep independent work moving.
+During active engineering, continue the next unblocked authorized Pro slice under the ledger until the integrated package reaches its engineering gates. Do not stop for approval of routine implementation choices, harmless setup corrections or every diagnostic. Escalate only a genuine owner-only scope decision, essential missing access/input without an alternative, a higher-priority restriction, or a specific material limitation; keep independent work moving.
 
 ## 10. Research register and limits
 

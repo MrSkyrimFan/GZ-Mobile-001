@@ -1,5 +1,7 @@
 # R1.1 selected Open — diagnostic review and autonomous repair
 
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 Date: November 27, 2026 (America/Denver).
 
 ## Decision and next action

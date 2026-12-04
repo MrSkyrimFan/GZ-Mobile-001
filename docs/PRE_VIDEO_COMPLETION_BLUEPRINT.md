@@ -1,6 +1,6 @@
 # Complete the four current workspaces — implementation blueprint
 
-Updated November 28, 2026 (America/Denver). Controlling implementation detail under PRODUCT_SPEC and GZ_ENGINEERING_ROADMAP. This is not a second roadmap. WORK_LEDGER alone orders and records execution.
+Updated November 28, 2026 (America/Denver). Controlling implementation detail under PRODUCT_SPEC and GZ_ENGINEERING_ROADMAP. This is not a second roadmap. WORK_LEDGER alone orders and records execution. Engineering is paused pending Lance’s direct resume. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## 1. Required outcome and current baseline
 
@@ -258,4 +258,4 @@ All original media and named work remain protected. No runtime AI/ML, ads, subsc
 
 The [research register](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md) is evidence for behavior and candidate engineering methods, not authority to copy software, assets, presets or trade dress. Codex may investigate, implement, measure and declare supported camera/interchange/device tiers within the required scope without a routine approval relay. Reducing an already-required capability, weakening an established gate, or making a genuine unresolved product/distribution choice requires an explicit owner disposition with evidence. Formal workspace locks remain later owner decisions; routine algorithm and defined-layout choices proceed autonomously.
 
-The current task publishes documentation only. Codex begins application work after reading the committed [execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md). Internal reviewed slices then continue without another routine relay.
+The [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) controls the current execution state. Reading the [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) establishes custody and scope. Lance’s direct resume reopens internal reviewed batches under the ledger.

@@ -1,5 +1,7 @@
 # Codex continuation — bounded U1 review follow-up
 
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Follow the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 Date: November 26, 2026 (America/Denver).
 Status: **Corrections required; ready for the owner's relay to Codex.**
 Repository: **MrSkyrimFan/GZ-Mobile-001**. Owner: Lance / Greenezone Software LLC.

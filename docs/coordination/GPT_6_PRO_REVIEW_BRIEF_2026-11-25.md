@@ -1,5 +1,7 @@
 # GPT-6 Pro independent repository review brief — 2026-11-25
 
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Follow the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 Owner-requested review handoff. This document packages the complete review instructions, remaining-scope checklist and next test plan; it does not replace the canonical roadmap, capability matrix or work ledger. Publication of this brief is documentation only and supplies no new application or qualification result.
 
 You are GPT-6 Pro, acting as an independent senior Android engineer, product reviewer and release-readiness reviewer for Lance / Greenezone Software LLC.

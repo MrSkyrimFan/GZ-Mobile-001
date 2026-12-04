@@ -1,5 +1,7 @@
 # GZ Editor Pro selected-Open repair and qualification blocker handoff
 
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 ## Disposition
 
 The Regular selected-Open performance repair is merged and passed the unchanged Regular gates at the exact candidate and exact application merge on both APIs. The v27 handset build remains held because the exact merged API35 suite still records one inherited GIF final-frame timeout. No final qualified replacement APK is available. [PR #50](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/50) · [Current disposition](../WORK_LEDGER.md#pr-50-exact-merge-qualification-incomplete)

@@ -1,5 +1,7 @@
 # GZ Editor Pro live review and safe-halt handoff
 
+> **Historical checkpoint.** The [December 3 safe halt](../SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 Lance requested a full current-chat transcript, a technical handoff, and a prompt for GPT‑6 Pro. He then directed Codex to halt after this handoff. Treat older commands in the archive as history. The safe-halt section governs the checkpoint. GPT‑6 Pro is reviewing and advising. Future engineering resumes on Lance's direct instruction.
 
 ## Start here

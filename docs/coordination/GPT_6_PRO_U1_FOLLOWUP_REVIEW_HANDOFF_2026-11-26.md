@@ -1,5 +1,7 @@
 # GPT-6 Pro review handoff — U1 correction and qualification hold
 
+> **Historical checkpoint.** The [December 3 safe halt](SAFE_HALT_2026-12-03.md) governs live execution. Use the [active ledger](../WORK_LEDGER.md#next-engineering-action--pre-video-completion) after Lance directly resumes. The original commands and evidence below describe their dated revision.
+
 November 26, 2026. Review the U1 corrections and the exact unresolved API35 R1.1 qualification result before the next handset recommendation. [Canonical receipt](../WORK_LEDGER.md#u1-review-correction-and-qualification-hold).
 
 - Production correction merge `b342f0bd656753b3692b741489438c6790d14d8b`, complete tree `046ac9806b7181c78cb1b30cf88505d02354e9cf`. [Application PR #49](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/49).

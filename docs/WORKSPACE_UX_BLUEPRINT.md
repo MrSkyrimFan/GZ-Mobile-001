@@ -1,6 +1,6 @@
 # Workspace interaction and tool-ownership blueprint
 
-**Status** — Controlling shared workspace behavior, amended by the [latest November 28 completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md). The supplied v28 Pro functions and earlier GIF check have owner credit; Pro tool navigation is explicitly rejected. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion). Existing qualification remains scoped to its receipts.
+**Status** — Controlling shared workspace behavior, amended by the [latest November 28 completion directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md). The supplied v28 Pro functions and earlier GIF check have owner credit; Pro tool navigation is explicitly rejected. [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current ledger](WORK_LEDGER.md#next-engineering-action--pre-video-completion). Existing qualification remains scoped to its receipts. Engineering is paused pending Lance’s direct resume. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md).
 Updated November 28, 2026 (America/Denver), preserving the [0.12.13 owner report](coordination/OWNER_PHONE_FEEDBACK_2026-11-25_V25.md), earlier passes and unaffected interaction requirements.
 
 This is the detailed interaction contract under [PRODUCT_SPEC](PRODUCT_SPEC.md), not a second roadmap. [GZ_ENGINEERING_ROADMAP](GZ_ENGINEERING_ROADMAP.md) preserves all 77 families; [WORK_LEDGER](WORK_LEDGER.md) alone orders execution. Latest direct owner instructions control. Historical blueprints, CQ answers and receipts remain evidence except for the specifically superseded interaction clauses named below.
@@ -196,9 +196,9 @@ Distinguish input receipt, model/property change and visible pixel change. Neutr
 
 The [PRO-01 E01–E07 exits](PRO_WORKSPACE_BLUEPRINT.md#8-pro-01-engineering-acceptance) define the qualified direct commands, real common anchors, immediate shape manipulation, independent layer properties, history/cancellation, native custody and independently decoded output. Earlier U1 evidence retains its bounded credit. Full Pro family exits remain open. [PRO-01 engineering receipt](coordination/PRO_01_ENGINEERING_RECEIPT_2026-11-28.md).
 
-## U1 acceptance — finite, observable and cumulative
+## U1 acceptance — historical qualification contract
 
-U1 is the owner's correction wave within the existing roadmap. Its detailed execution/files are in the [handoff](coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md). Before production fixes, record red reproductions against the qualified application; distinguish a source-supported condition from a reproduced handset state.
+U1 is the owner's correction wave within the existing roadmap. Its detailed execution/files are in the [handoff](coordination/CODEX_WORKSPACE_CORRECTION_HANDOFF_2026-11-25.md). Before production fixes, record red reproductions against the qualified application; distinguish a source-supported condition from a reproduced handset state. The table preserves the original U1 gates. For current qualification and promotion use [AGENTS](../AGENTS.md#engineering-behavior) and the [ledger](WORK_LEDGER.md#current-engineering-qualification).
 
 | Exit | Required evidence |
 | --- | --- |
