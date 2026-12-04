@@ -7,25 +7,26 @@ import java.io.OutputStream
 import org.json.JSONObject
 import kotlin.math.pow
 
-/** The first portable precision bridge keeps a tagged P3 photo as the editable source. */
+/** Keep the tagged PNG and its verified profile as the editable photo source. */
 internal object ProPrecisionBridge {
-    private val outputProfile = PrecisionTiff16.ColorSpace.DISPLAY_P3
-
-    fun photoRef(identity: RegularPrecisionSource.Identity): ProMaskSourceRef {
+    fun photoRef(identity: RegularPrecisionSource.Identity, profile: RegularWorkingProfile): ProPrecisionPngRef {
         require(identity.assignedSourceProfile == null)
-        return ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height))
+        return ProPrecisionPngRef(
+            ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height)),
+            profile
+        )
     }
 
-    fun typedIdentity(reference: ProMaskSourceRef): RegularPrecisionSource.Identity =
-        RegularPrecisionSource.Identity(reference.sha256, reference.bytes, reference.size.width, reference.size.height)
-
-    fun encodeIdentity(identity: RegularPrecisionSource.Identity): JSONObject {
-        require(identity.assignedSourceProfile == null)
-        return JSONObject().put("sha256", identity.sha256).put("bytes", identity.byteLength)
-            .put("width", identity.width).put("height", identity.height)
+    fun typedIdentity(reference: ProPrecisionPngRef): RegularPrecisionSource.Identity = reference.source.let { source ->
+        RegularPrecisionSource.Identity(source.sha256, source.bytes, source.size.width, source.size.height)
     }
 
-    fun decodeIdentity(json: JSONObject): RegularPrecisionSource.Identity {
+    fun encodeIdentity(reference: ProPrecisionPngRef): JSONObject = reference.source.let { source ->
+        JSONObject().put("sha256", source.sha256).put("bytes", source.bytes)
+            .put("width", source.size.width).put("height", source.size.height)
+    }
+
+    fun decodeIdentity(json: JSONObject, profile: RegularWorkingProfile): ProPrecisionPngRef {
         require(json.keys().asSequence().toSet() == setOf("sha256", "bytes", "width", "height"))
         fun integer(key: String): Long {
             val value = json.get(key)
@@ -34,28 +35,31 @@ internal object ProPrecisionBridge {
             require(integer.toDouble() == value.toDouble())
             return integer
         }
-        return RegularPrecisionSource.Identity(json.getString("sha256"), integer("bytes"),
-            Math.toIntExact(integer("width")), Math.toIntExact(integer("height")))
+        return photoRef(RegularPrecisionSource.Identity(json.getString("sha256"), integer("bytes"),
+            Math.toIntExact(integer("width")), Math.toIntExact(integer("height"))), profile)
     }
 
     fun supportsExposure(recipe: EditDocument): Boolean =
         recipe.grade.exposure in -2f..2f &&
             recipe.copy(grade = recipe.grade.copy(exposure = 0f)) == EditDocument()
 
-    fun open(resolver: ContentResolver, uri: Uri, identity: RegularPrecisionSource.Identity,
-        checkActive: () -> Unit
+    fun open(
+        resolver: ContentResolver, uri: Uri, identity: RegularPrecisionSource.Identity,
+        expectedProfile: RegularWorkingProfile? = null, checkActive: () -> Unit
     ): RegularPrecisionSource {
         require(identity.assignedSourceProfile == null)
         return requireNotNull(resolver.openInputStream(uri)).use {
             RegularPrecisionSource.openManaged(it, identity, checkActive)
         }.also { source ->
-            require(source.frame.info.colorSpace == outputProfile && source.frame.info.hasAlpha)
+            require(source.frame.info.hasAlpha &&
+                (expectedProfile == null || source.frame.info.colorSpace == expectedProfile.space))
         }
     }
 
     fun write(
         context: Context,
         document: ProDocument,
+        profile: RegularWorkingProfile,
         finishes: List<EditDocument>,
         output: OutputStream,
         checkActive: () -> Unit
@@ -63,7 +67,8 @@ internal object ProPrecisionBridge {
         val layer = document.layers.single()
         val reference = requireNotNull(layer.precisionPng16)
         val identity = typedIdentity(reference)
-        val size = reference.size
+        require(profile == reference.profile)
+        val size = reference.source.size
         val neutralLayer = ProImageGeometry.recordImport(
             ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
                 edits = layer.edits, precisionPng16 = reference),
@@ -74,9 +79,9 @@ internal object ProPrecisionBridge {
         val recipes = listOf(layer.edits) + finishes
         require(recipes.all(::supportsExposure))
         val gains = recipes.map { 2.0.pow(it.grade.exposure.toDouble()) }
-        val source = open(context.contentResolver, Uri.parse(layer.uri), identity, checkActive)
-        source.withDevelopedRows(outputProfile, EditDocument(), checkActive, scratchDirectory = null) { rows, width, height ->
-            PrecisionPng16.writeLinearRgb(width, height, output, hasAlpha = true, colorSpace = outputProfile,
+        val source = open(context.contentResolver, Uri.parse(layer.uri), identity, profile, checkActive)
+        source.withDevelopedRows(profile.space, EditDocument(), checkActive, scratchDirectory = null) { rows, width, height ->
+            PrecisionPng16.writeLinearRgb(width, height, output, hasAlpha = true, colorSpace = profile.space,
                 exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16) { y, row ->
                 rows.read(y, row)
                 for (x in 0 until width) {

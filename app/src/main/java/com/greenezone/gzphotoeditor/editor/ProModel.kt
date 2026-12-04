@@ -81,6 +81,8 @@ data class ProPaintedMask(
             linkedSelection != null || coverage.strokes.isNotEmpty()
 }
 
+data class ProPrecisionPngRef(val source: ProMaskSourceRef, val profile: RegularWorkingProfile)
+
 data class ProLayer(
     val uri: String,
     val edits: EditDocument = EditDocument(),
@@ -113,7 +115,7 @@ data class ProLayer(
     val backdropGradient: ProBackdropGradient? = null,
     val localTone: ProLocalToneRecord? = null,
     val originalIdentity: ProMaskSourceRef? = null,
-    val precisionPng16: ProMaskSourceRef? = null
+    val precisionPng16: ProPrecisionPngRef? = null
 ) {
     val nativePlacementId: String? get() = sourcePlacement?.id
 }
@@ -493,9 +495,9 @@ object ProMath {
             (document.layers.size in 1..MAX_LAYERS || sizedBlankCanvas(document)) &&
             validHierarchy(document) &&
             document.layers.all { layer ->
-                layer.precisionPng16?.let { source ->
-                    source.bytes <= PrecisionPng16.MAX_SOURCE_BYTES && layer.kind == ProLayerKind.IMAGE &&
-                        layer.sourceSize == source.size
+                layer.precisionPng16?.let { reference ->
+                    reference.source.bytes <= PrecisionPng16.MAX_SOURCE_BYTES && layer.kind == ProLayerKind.IMAGE &&
+                        layer.sourceSize == reference.source.size
                 } != false
             } &&
             ProLayerPrecision.validPhotoPerspectiveHierarchy(document) &&

@@ -224,7 +224,7 @@ internal class NativeWorkStore(context: Context) {
         }
 
     suspend fun stageDerivative(
-        document: ProDocument, requirePrecision: Boolean = false
+        document: ProDocument, requiredPrecisionProfile: RegularWorkingProfile? = null
     ): NativeWorkResult<NativeDerivativeRef> =
         withContext(Dispatchers.IO) {
             val job = currentCoroutineContext()
@@ -246,8 +246,9 @@ internal class NativeWorkStore(context: Context) {
                     val stage = files.newDerivativeStage().also { temporary = it }
                     val frame: ProPixelSize
                     val alpha: Boolean
-                    val precision: RegularPrecisionSource.Identity?
-                    if (requirePrecision || document.layers.any { it.precisionPng16 != null }) {
+                    val precision: ProPrecisionPngRef?
+                    val profile = requiredPrecisionProfile ?: document.layers.firstNotNullOfOrNull { it.precisionPng16?.profile }
+                    if (profile != null) {
                         fun checkActive() {
                             job.ensureActive()
                             budget.check()
@@ -255,7 +256,7 @@ internal class NativeWorkStore(context: Context) {
                         val codec = NativeWorkCodec(files)
                         val finishes = document.linkedFinishes.map(codec::finishRecipe)
                         frame = FileOutputStream(stage).use { output ->
-                            ProPrecisionBridge.write(context, document, finishes, BoundedPngStream(output), ::checkActive)
+                            ProPrecisionBridge.write(context, document, profile, finishes, BoundedPngStream(output), ::checkActive)
                                 .also { output.fd.sync() }
                         }
                         val checked = stage.inputStream().use { original ->
@@ -263,9 +264,9 @@ internal class NativeWorkStore(context: Context) {
                         }
                         require(checked.identity.width == frame.width && checked.identity.height == frame.height &&
                             checked.frame.info.hasAlpha &&
-                            checked.frame.info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                            checked.frame.info.colorSpace == profile.space)
                         alpha = true
-                        precision = checked.identity
+                        precision = ProPrecisionBridge.photoRef(checked.identity, profile)
                     } else {
                         val bitmap = ProRaster.renderOutput(context, document, size, preview = false) {
                             job.ensureActive()
