@@ -97,19 +97,23 @@ internal object ProLayerPrecision {
     private fun photoPerspectiveFitsHierarchy(tree: ProLayerTree?, layer: ProLayer): Boolean {
         if (tree == null) return true
         val id = layer.layerId ?: return false
-        fun find(nodes: List<ProLayerNode>, ancestorMasked: Boolean): Boolean? {
+        fun find(nodes: List<ProLayerNode>, ancestorMasked: Boolean, topLevel: Boolean): Boolean? {
             for ((index, node) in nodes.withIndex()) {
                 when (node) {
-                    is ProLayerNode.Group -> find(node.children, ancestorMasked || node.mask != null)?.let { return it }
+                    is ProLayerNode.Group ->
+                        find(node.children, ancestorMasked || node.mask != null, topLevel = false)?.let { return it }
                     is ProLayerNode.Layer -> if (node.id == id) {
                         val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
-                        return !ancestorMasked && node.clippingBase == null && next?.clippingBase != id
+                        val clippingBase = node.clippingBase
+                        val supportedClip = clippingBase == null || topLevel && layer.mask == null &&
+                            nodes.any { it is ProLayerNode.Layer && it.id == clippingBase }
+                        return !ancestorMasked && supportedClip && next?.clippingBase != id
                     }
                 }
             }
             return null
         }
-        return find(tree.roots, false) == true
+        return find(tree.roots, ancestorMasked = false, topLevel = true) == true
     }
 
     internal fun minimumPhotoDivisor(pose: ProPrecisionTransform): Double = minimumDivisor(pose, unitBounds)

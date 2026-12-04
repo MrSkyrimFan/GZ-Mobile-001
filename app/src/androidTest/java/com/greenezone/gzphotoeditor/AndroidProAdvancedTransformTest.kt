@@ -487,6 +487,81 @@ class AndroidProAdvancedTransformTest {
         assertEquals(authored.document, snapshot(work).document)
     }
 
+    @Test fun photoPerspectiveKeepsTheIndependentClippingBaseThroughNamedReopen() = withWork { work, owned ->
+        val original = bytes(work.photo)
+        val baseUri = media("projective-clip-base") { output ->
+            val bitmap = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.GREEN)
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally { bitmap.recycle() }
+        }.also { owned += it }
+        val baseBytes = bytes(baseUri)
+        val artboard = ProPixelSize(128, 128)
+        val lower = ProImageGeometry.recordImport(
+            ProLayer(baseUri.toString(), name = "Clip base", scale = .5f).withNewLayerId(), ProPixelSize(16, 16)
+        )
+        val upper = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Clipped photo", scale = .5f).withNewLayerId(), ProPixelSize(EDGE, EDGE)
+        )
+        val lowerId = requireNotNull(lower.layerId)
+        val upperId = requireNotNull(upper.layerId)
+        val tree = ProLayerTree(listOf(ProLayerNode.Layer(lowerId), ProLayerNode.Layer(upperId, clippingBase = lowerId)))
+        val initial = ProDocument(listOf(lower, upper), background = ProBackground.TRANSPARENT,
+            canvasSize = artboard, layerTree = tree)
+        val perspective = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+        val expected = initial.copy(layers = listOf(lower, upper.copy(advancedPrecision = perspective)))
+        assertFalse(ProLayerPrecision.supportsPerspective(initial, lower))
+        assertTrue(ProStore.save(work.context, work.name, initial))
+
+        fun openNamed(expectedDocument: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expectedDocument &&
+                    work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+
+        openNamed(initial)
+        val before = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+        fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * artboard.width + x]
+        assertEquals(BLUE, at(before, 94, 45))
+        assertEquals(Color.TRANSPARENT, at(before, 30, 76))
+        rule.openProTool("Layers")
+        tag("pro-layer-1")
+        rule.openProTool("Transform")
+        tag("pro-advanced-transform-open")
+        setField("perspective-x", .25f)
+        setField("perspective-y", -.125f)
+        tag("pro-advanced-transform-apply")
+        rule.waitUntil(15_000) { work.document.value == expected }
+
+        // The fixed base covers [32,96) on both axes. Inverting the photo homography
+        // places (94,45) beyond its right edge and (30,76) inside the warped photo.
+        val projected = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+        assertEquals(Color.GREEN, at(projected, 94, 45))
+        assertEquals(Color.TRANSPARENT, at(projected, 30, 76))
+        assertEquals(RED, at(projected, 48, 64))
+        assertEquals(BLUE, at(projected, 80, 64))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == expected }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(expected, saved.content.document)
+        val encoded = ProStore.encode(saved.content.document)
+        assertEquals(108, JSONObject(encoded).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(encoded).put("version", 107).toString()))
+        openNamed(expected)
+        assertArrayEquals(projected, exportPng(work, owned, chooseFormat = true, expectedSize = artboard))
+        assertArrayEquals(original, bytes(work.photo))
+        assertArrayEquals(baseBytes, bytes(baseUri))
+    }
+
     @Test fun croppedPhotoPerspectiveKeepsItsOwnedHardRectangleAcrossNativeAndPortableReopen() =
         verifyCroppedPhotoPerspectiveWithHardMask(ProSelectionKind.RECTANGLE, expectedNativeVersion = 94)
 
