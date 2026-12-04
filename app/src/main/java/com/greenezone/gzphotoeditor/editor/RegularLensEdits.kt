@@ -7,13 +7,14 @@ data class RegularLensEdits(
     val blueShift: Float = 0f,
     val edgeLight: Float = 0f,
     val calibrationProfile: RegularLensProfile? = null,
-    val useVignetteWithCalibration: Boolean = false
+    val useVignetteWithCalibration: Boolean = false,
+    val useFringeWithCalibration: Boolean = false
 ) {
     init {
         require(listOf(distortion, redShift, blueShift, edgeLight).all {
             it in -1f..1f && it.toRawBits() != Int.MIN_VALUE
         })
-        require(!useVignetteWithCalibration || calibrationProfile != null)
+        require(!(useVignetteWithCalibration || useFringeWithCalibration) || calibrationProfile != null)
     }
 
     val isNeutral: Boolean
@@ -22,14 +23,20 @@ data class RegularLensEdits(
     internal val isManualNeutral: Boolean
         get() = distortion == 0f && redShift == 0f && blueShift == 0f && edgeLight == 0f
 
+    internal val calibratedFringeAvailable: Boolean
+        get() = calibrationProfile?.let { it.calibration(it.width, it.height).manualFringeLimit > 0.0 } == true
+
     internal fun calibration(width: Int, height: Int): RegularLensCalibration {
         val calibrated = calibrationProfile?.calibration(width, height) ?: return manualCalibration()
-        return if (useVignetteWithCalibration && edgeLight != 0f) calibrated.withManualVignette(edgeLight) else calibrated
+        val fringe = if (useFringeWithCalibration && (redShift != 0f || blueShift != 0f)) {
+            calibrated.withManualFringe(redShift, blueShift)
+        } else calibrated
+        return if (useVignetteWithCalibration && edgeLight != 0f) fringe.withManualVignette(edgeLight) else fringe
     }
 
     private fun manualCalibration() = RegularLensCalibration(
-        radial1 = distortion.toDouble() * .08, redRadial = redShift.toDouble() * .012,
-        blueRadial = blueShift.toDouble() * .012, shading1 = edgeLight.toDouble() * .25
+        radial1 = distortion.toDouble() * .08, redRadial = redShift.toDouble() * REGULAR_MANUAL_FRINGE,
+        blueRadial = blueShift.toDouble() * REGULAR_MANUAL_FRINGE, shading1 = edgeLight.toDouble() * .25
     )
 
     internal fun wire(): String =

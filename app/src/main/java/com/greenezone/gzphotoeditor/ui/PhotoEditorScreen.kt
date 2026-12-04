@@ -4529,19 +4529,27 @@ fun PhotoEditorScreen(
                                     ownsDevelopInput() && currentLensCalibrationTarget() == target && commit(document.copy(
                                         precisionLens = lens.copy(
                                             calibrationProfile = profile,
-                                            useVignetteWithCalibration = lens.useVignetteWithCalibration && profile == lens.calibrationProfile
+                                            useVignetteWithCalibration = lens.useVignetteWithCalibration && profile == lens.calibrationProfile,
+                                            useFringeWithCalibration = lens.useFringeWithCalibration && profile == lens.calibrationProfile
                                         )
                                     ))
                                 },
-                                setVignette = { target, useVignette ->
+                                setOption = setOption@{ target, option, enabled ->
                                     val lens = document.precisionLens
-                                    ownsVisibleProofHost() && currentLensCalibrationTarget() == target &&
-                                        !showSaveProject && !showProjects && !showPhotoHelp && !showPhotoReset &&
-                                        !showPhotoDelete && tileExit == null && !showRegularExit && photoCollision == null &&
-                                        photoRetryIntent == null && dngPreviewToken == null && tiffExportToken == null &&
-                                        photoPackageChoice == null && photoPackageTransfer == null &&
-                                        lens.calibrationProfile != null && lens.useVignetteWithCalibration != useVignette &&
-                                        commit(document.copy(precisionLens = lens.copy(useVignetteWithCalibration = useVignette)))
+                                    if (!ownsVisibleProofHost() || currentLensCalibrationTarget() != target ||
+                                        showSaveProject || showProjects || showPhotoHelp || showPhotoReset ||
+                                        showPhotoDelete || tileExit != null || showRegularExit || photoCollision != null ||
+                                        photoRetryIntent != null || dngPreviewToken != null || tiffExportToken != null ||
+                                        photoPackageChoice != null || photoPackageTransfer != null ||
+                                        lens.calibrationProfile == null) return@setOption false
+                                    val next = when (option) {
+                                        RegularCalibratedLensOption.VIGNETTE -> lens.copy(useVignetteWithCalibration = enabled)
+                                        RegularCalibratedLensOption.FRINGE -> {
+                                            if (enabled && !lens.calibratedFringeAvailable) return@setOption false
+                                            lens.copy(useFringeWithCalibration = enabled)
+                                        }
+                                    }
+                                    next != lens && commit(document.copy(precisionLens = next))
                                 }
                             )
                         }

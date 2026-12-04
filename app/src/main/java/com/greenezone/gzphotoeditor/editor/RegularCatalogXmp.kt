@@ -42,6 +42,7 @@ internal object RegularCatalogXmp {
     private val keywords = Name(DC, "subject")
     private val colorLabel = Name(PHOTOSHOP, "LabelColor")
     private val credit = Name(PHOTOSHOP, "Credit")
+    private val headline = Name(PHOTOSHOP, "Headline")
     private val usageTerms = Name(XMP_RIGHTS, "UsageTerms")
     private val language = Name(XML, "lang")
     private val integralDecimal = Regex("[+]?[0-9]{1,12}(?:\\.0{1,12})?")
@@ -49,13 +50,14 @@ internal object RegularCatalogXmp {
     data class Patch(
         val name: String?, val rating: Int?, val tags: Set<String>?, val color: RegularCatalog.ColorLabel? = null,
         val description: String? = null, val creditLine: String? = null, val copyrightNotice: String? = null,
-        val creators: List<String>? = null
+        val creators: List<String>? = null, val headline: String? = null
     ) {
         fun applyTo(metadata: RegularCatalog.Metadata): RegularCatalog.Metadata =
             metadata.copy(name = name ?: metadata.name, rating = rating ?: metadata.rating,
                 tags = tags ?: metadata.tags, colorLabel = color ?: metadata.colorLabel,
                 description = description ?: metadata.description, creditLine = creditLine ?: metadata.creditLine,
-                copyrightNotice = copyrightNotice ?: metadata.copyrightNotice, creators = creators ?: metadata.creators)
+                copyrightNotice = copyrightNotice ?: metadata.copyrightNotice, creators = creators ?: metadata.creators,
+                headline = headline ?: metadata.headline)
     }
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
@@ -121,6 +123,9 @@ internal object RegularCatalogXmp {
             if (description.isNotEmpty()) {
                 val text = xmlText(description, allowNewline = true, allowTab = true)
                 appendLine("      <dc:description><rdf:Alt><rdf:li xml:lang=\"x-default\">$text</rdf:li></rdf:Alt></dc:description>")
+            }
+            metadata.headline?.let {
+                appendLine("      <photoshop:Headline xmlns:photoshop=\"$PHOTOSHOP\">${xmlText(safeHeadline(it))}</photoshop:Headline>")
             }
             metadata.creditLine?.let { line ->
                 appendLine("      <photoshop:Credit xmlns:photoshop=\"$PHOTOSHOP\">${xmlText(safeCredit(line))}</photoshop:Credit>")
@@ -224,7 +229,8 @@ internal object RegularCatalogXmp {
         var ratingAttribute: String? = null
         var colorAttribute: String? = null
         var creditAttribute: String? = null
-        val known = setOf(rating, title, caption, keywords, colorLabel, credit, copyright, creator)
+        var headlineAttribute: String? = null
+        val known = setOf(rating, title, caption, keywords, colorLabel, credit, copyright, creator, headline)
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
             if (copyright in entry.attributes) throw Malformed("XMP copyright notices require language alternatives.")
@@ -232,7 +238,8 @@ internal object RegularCatalogXmp {
             val rawRating = entry.attributes[rating]
             val rawColor = entry.attributes[colorLabel]
             val rawCredit = entry.attributes[credit]
-            if (rawRating == null && rawColor == null && rawCredit == null && nodes.isEmpty()) continue
+            val rawHeadline = entry.attributes[headline]
+            if (rawRating == null && rawColor == null && rawCredit == null && rawHeadline == null && nodes.isEmpty()) continue
             if (Name(RDF, "nodeID") in entry.attributes || Name(RDF, "ID") in entry.attributes)
                 throw Malformed("XMP metadata for RDF nodes is unsupported.")
             val subject = entry.attributes[about].orEmpty()
@@ -251,6 +258,10 @@ internal object RegularCatalogXmp {
                 if (creditAttribute != null) throw Malformed("The XMP credit line occurs more than once.")
                 creditAttribute = rawCredit
             }
+            if (rawHeadline != null) {
+                if (headlineAttribute != null) throw Malformed("The XMP headline occurs more than once.")
+                headlineAttribute = rawHeadline
+            }
             for (node in nodes) {
                 if (fields.put(node.name, node) != null) throw Malformed("An XMP field occurs more than once.")
             }
@@ -258,6 +269,7 @@ internal object RegularCatalogXmp {
         if (ratingAttribute != null && rating in fields) throw Malformed("The XMP rating occurs more than once.")
         if (colorAttribute != null && colorLabel in fields) throw Malformed("The XMP color label occurs more than once.")
         if (creditAttribute != null && credit in fields) throw Malformed("The XMP credit line occurs more than once.")
+        if (headlineAttribute != null && headline in fields) throw Malformed("The XMP headline occurs more than once.")
         val stars = (ratingAttribute ?: fields[rating]?.plainText())?.trim()?.let {
             val number = if (integralDecimal.matches(it)) it.substringBefore('.').toIntOrNull() else null
             if (number == null || number !in 0..5) throw Malformed("This XMP subset accepts whole-number ratings from 0 to 5.")
@@ -273,11 +285,12 @@ internal object RegularCatalogXmp {
             RegularCatalog.ColorLabel.entries.firstOrNull { it.label.equals(text, ignoreCase = true) }
         }
         val creditLine = (creditAttribute ?: fields[credit]?.plainText())?.let(::safeCredit)
+        val headlineText = (headlineAttribute ?: fields[headline]?.plainText())?.let(::safeHeadline)
         if (name == null && stars == null && tags == null && color == null && description == null &&
-            creditLine == null && copyrightNotice == null && creators == null) {
+            creditLine == null && copyrightNotice == null && creators == null && headlineText == null) {
             throw Malformed("No supported photo metadata was found.")
         }
-        return Patch(name, stars, tags, color, description, creditLine, copyrightNotice, creators)
+        return Patch(name, stars, tags, color, description, creditLine, copyrightNotice, creators, headlineText)
     }
 
     private fun checkCreatorPlacement(root: Element, rdf: Element, checkActive: () -> Unit) {
@@ -344,6 +357,9 @@ internal object RegularCatalogXmp {
 
     private fun safeCopyrightNotice(value: String): String = RegularCatalog.normalizeCopyrightNotice(value)
         ?: throw Malformed("Invalid XMP copyright notice.")
+
+    private fun safeHeadline(value: String): String = RegularCatalog.normalizeHeadline(value)
+        ?: throw Malformed("Invalid XMP headline.")
 
     private fun safeCredit(value: String): String = RegularCatalog.normalizeCreditLine(value)
         ?: throw Malformed("Invalid XMP credit line.")

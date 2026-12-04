@@ -1,8 +1,12 @@
 package com.greenezone.gzphotoeditor.editor
 
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
 /**
  * An editable mask on a group contribution. Its reference artboard defines the brush metric.
- * Its placement moves all coverage together in normalized artboard coordinates.
+ * Its placement transforms all coverage together in normalized artboard coordinates.
  */
 data class ProGroupMask(
     val id: String,
@@ -35,8 +39,19 @@ data class ProGroupMask(
 
     /** Projects normalized artboard input into the same mask space used by replay. */
     internal fun pointAt(x: Double, y: Double): ProMaskPoint? {
-        val localX = x - placement.x
-        val localY = y - placement.y
+        val localX: Double
+        val localY: Double
+        if (placement.isRotated) {
+            val projection = placement.projection(artboard, 1.0, 1.0) ?: return null
+            val inverse = projection.inverseCoefficients()
+            val dx = x - projection.originX
+            val dy = y - projection.originY
+            localX = inverse[0] * dx + inverse[1] * dy
+            localY = inverse[2] * dx + inverse[3] * dy
+        } else {
+            localX = (x - placement.originX) / placement.scale
+            localY = (y - placement.originY) / placement.scale
+        }
         if (localX !in 0.0..1.0 || localY !in 0.0..1.0) return null
         return ProMaskPoint(localX.toFloat(), localY.toFloat())
     }
@@ -44,10 +59,11 @@ data class ProGroupMask(
     internal fun samplerFor(
         ownerGroupId: String, outputSize: ProPixelSize, checkActive: () -> Unit = {}
     ): ProGroupMaskSampler? {
-        if (ownerGroupId != groupId || !ProMath.validSourceAspect(outputSize.aspect) ||
-            outputSize.edge.toDouble() > ProSelectionProjection.MAX_AFFINE_MAGNITUDE) return null
+        if (ownerGroupId != groupId || !ProMath.validSourceAspect(outputSize.aspect)) return null
+        val projection = placement.projection(artboard, outputSize.width.toDouble(), outputSize.height.toDouble())
+            ?: return null
         checkActive()
-        return ProGroupMaskSampler(this, outputSize, checkActive)
+        return ProGroupMaskSampler(this, outputSize, projection, checkActive)
     }
 
     companion object {
@@ -55,19 +71,71 @@ data class ProGroupMask(
     }
 }
 
-/** One offset and link state for the entire group mask, including its base and brush strokes. */
-data class ProGroupMaskPlacement(val x: Double = 0.0, val y: Double = 0.0, val linked: Boolean = false) {
+/** Uniform scale and clockwise rotation about the authored artboard center, followed by the offset. */
+data class ProGroupMaskPlacement(
+    val x: Double = 0.0, val y: Double = 0.0, val linked: Boolean = false,
+    val scalePercent: Int = DEFAULT_SCALE_PERCENT,
+    val rotationHundredths: Int = 0
+) {
     init {
-        require(x in -1.0..1.0 && y in -1.0..1.0)
+        require(x in -1.0..1.0 && y in -1.0..1.0 && scalePercent in MIN_SCALE_PERCENT..MAX_SCALE_PERCENT)
+        require(rotationHundredths in MIN_ROTATION_HUNDREDTHS..MAX_ROTATION_HUNDREDTHS)
     }
 
-    internal val isDefault: Boolean get() = x == 0.0 && y == 0.0 && !linked
+    internal val isScaled: Boolean get() = scalePercent != DEFAULT_SCALE_PERCENT
+    internal val isRotated: Boolean get() = rotationHundredths != 0
+    internal val isDefault: Boolean get() = x == 0.0 && y == 0.0 && !linked && !isScaled && !isRotated
+    internal val scale: Double get() = scalePercent / DEFAULT_SCALE_PERCENT.toDouble()
+    internal val originX: Double get() = if (isScaled) x + (1.0 - scale) / 2.0 else x
+    internal val originY: Double get() = if (isScaled) y + (1.0 - scale) / 2.0 else y
+
+    internal fun projection(
+        artboard: ProPixelSize, outputWidth: Double, outputHeight: Double
+    ): ProSelectionProjection? {
+        val radians = rotationHundredths * (Math.PI / 18_000)
+        val cosine = when (rotationHundredths) {
+            0 -> 1.0
+            -9_000, 9_000 -> 0.0
+            -18_000, 18_000 -> -1.0
+            else -> cos(radians)
+        }
+        val sine = when (rotationHundredths) {
+            0, -18_000, 18_000 -> 0.0
+            -9_000 -> -1.0
+            9_000 -> 1.0
+            else -> sin(radians)
+        }
+        // Rotate in authored pixels before mapping the normalized result to the output size.
+        val aspect = artboard.width.toDouble() / artboard.height
+        val xx = scale * cosine
+        val yy = xx
+        val xy = scale * sine * aspect
+        val yx = -scale * sine / aspect
+        val left = (if (isRotated) .5 + x - (xx + yx) * .5 else originX) * outputWidth
+        val top = (if (isRotated) .5 + y - (xy + yy) * .5 else originY) * outputHeight
+        val xAxisX = outputWidth * xx
+        val xAxisY = if (isRotated) outputHeight * xy else 0.0
+        val yAxisX = if (isRotated) outputWidth * yx else 0.0
+        val yAxisY = outputHeight * yy
+        val extent = maxOf(outputWidth, outputHeight, outputWidth * scale, outputHeight * scale,
+            abs(left), abs(top), abs(xAxisX), abs(xAxisY), abs(yAxisX), abs(yAxisY))
+        if (extent > ProSelectionProjection.MAX_AFFINE_MAGNITUDE) return null
+        return ProSelectionProjection(left, top, xAxisX, xAxisY, yAxisX, yAxisY)
+    }
 
     internal fun translated(dx: Double, dy: Double): ProGroupMaskPlacement? {
         val nextX = x + dx
         val nextY = y + dy
         if (nextX !in -1.0..1.0 || nextY !in -1.0..1.0) return null
         return copy(x = nextX, y = nextY)
+    }
+
+    companion object {
+        internal const val DEFAULT_SCALE_PERCENT = 100
+        internal const val MIN_SCALE_PERCENT = 25
+        internal const val MAX_SCALE_PERCENT = 400
+        internal const val MIN_ROTATION_HUNDREDTHS = -18_000
+        internal const val MAX_ROTATION_HUNDREDTHS = 18_000
     }
 }
 
@@ -83,26 +151,37 @@ data class ProGroupMaskPixelBase internal constructor(val left: Int, val top: In
     internal fun write(
         artboard: ProPixelSize, region: ProMaskRegion, output: IntArray, checkActive: () -> Unit
     ) {
-        require(region.columnY == 0.0 && region.rowX == 0.0)
         val size = plane.size
         val scaleX = artboard.width.toDouble() / size.width
         val scaleY = artboard.height.toDouble() / size.height
         val local = region.copy(
             firstX = (region.firstX * artboard.width - left) / size.width,
             firstY = (region.firstY * artboard.height - top) / size.height,
-            columnX = region.columnX * scaleX, rowY = region.rowY * scaleY
+            columnX = region.columnX * scaleX, columnY = region.columnY * scaleY,
+            rowX = region.rowX * scaleX, rowY = region.rowY * scaleY
         )
         plane.write(local, output, checkActive)
         // The photo sampler's neutral exterior is zero. A PSD folder also carries a declared
         // exterior, and its right and bottom edges belong to that exterior.
+        val axisAligned = local.columnY == 0.0 && local.rowX == 0.0
         for (row in 0 until local.height) {
             checkActive()
-            val y = local.firstY + (local.rowOffset + row) * local.rowY
+            val r = local.rowOffset + row
             val start = row * local.width
-            if (y < 0.0 || y >= 1.0) output.fill(plane.outside, start, start + local.width)
-            else for (column in 0 until local.width) {
-                val x = local.firstX + (local.columnOffset + column) * local.columnX
-                if (x < 0.0 || x >= 1.0) output[start + column] = plane.outside
+            if (axisAligned) {
+                val y = local.firstY + r * local.rowY
+                if (y < 0.0 || y >= 1.0) output.fill(plane.outside, start, start + local.width)
+                else for (column in 0 until local.width) {
+                    val x = local.firstX + (local.columnOffset + column) * local.columnX
+                    if (x < 0.0 || x >= 1.0) output[start + column] = plane.outside
+                }
+                continue
+            }
+            for (column in 0 until local.width) {
+                val c = local.columnOffset + column
+                val x = local.firstX + (c * local.columnX + r * local.rowX)
+                val y = local.firstY + (c * local.columnY + r * local.rowY)
+                if (x < 0.0 || x >= 1.0 || y < 0.0 || y >= 1.0) output[start + column] = plane.outside
             }
         }
     }
@@ -116,14 +195,14 @@ private fun validGroupMaskId(id: String): Boolean =
 internal class ProGroupMaskSampler(
     private val mask: ProGroupMask,
     private val outputSize: ProPixelSize,
+    private val projection: ProSelectionProjection,
     checkActive: () -> Unit
 ) {
     private val active = mask.enabled && mask.density != 0
-    private val vector = if (active) mask.selection?.coverageSampler(
-        ProSelectionProjection.canvas(outputSize.width, outputSize.height).copy(
-            originX = mask.placement.x * outputSize.width, originY = mask.placement.y * outputSize.height
-        )
-    ) else null
+    private val placement = mask.placement
+    private val vector = if (active) mask.selection?.coverageSampler(projection) else null
+    private val inverse = if (active && placement.isRotated &&
+        (mask.pixelBase != null || mask.coverage.strokes.isNotEmpty())) projection.inverseCoefficients() else null
     private val paint = if (active && mask.coverage.strokes.isNotEmpty())
         mask.coverage.sampler(mask.artboard.width, mask.artboard.height, checkActive) else null
     private var bytes = ByteArray(0)
@@ -133,6 +212,32 @@ internal class ProGroupMaskSampler(
     fun pointAt(x: Double, y: Double): ProMaskPoint? {
         if (x !in 0.0..outputSize.width.toDouble() || y !in 0.0..outputSize.height.toDouble()) return null
         return mask.pointAt(x / outputSize.width, y / outputSize.height)
+    }
+
+    private fun maskRegion(tile: ProSelectionTile): ProMaskRegion {
+        val rotated = inverse
+        if (rotated != null) {
+            val dx = .5 - projection.originX
+            val dy = .5 - projection.originY
+            return ProMaskRegion(
+                width = tile.width, height = tile.height,
+                firstX = rotated[0] * dx + rotated[1] * dy,
+                firstY = rotated[2] * dx + rotated[3] * dy,
+                columnX = rotated[0], columnY = rotated[2],
+                rowX = rotated[1], rowY = rotated[3],
+                columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
+            )
+        }
+        val width = outputSize.width.toDouble()
+        val height = outputSize.height.toDouble()
+        return ProMaskRegion(
+            width = tile.width, height = tile.height,
+            firstX = (.5 / width - placement.originX) / placement.scale,
+            firstY = (.5 / height - placement.originY) / placement.scale,
+            columnX = (1 / width) / placement.scale, columnY = 0.0,
+            rowX = 0.0, rowY = (1 / height) / placement.scale,
+            columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
+        )
     }
 
     /**
@@ -147,16 +252,7 @@ internal class ProGroupMaskSampler(
         if (active) {
             if (base.size < tile.size) base = IntArray(tile.size)
             val pixelBase = mask.pixelBase
-            val region = if (pixelBase != null || paint != null) {
-                val width = outputSize.width.toDouble()
-                val height = outputSize.height.toDouble()
-                ProMaskRegion(
-                    width = tile.width, height = tile.height,
-                    firstX = .5 / width - mask.placement.x, firstY = .5 / height - mask.placement.y,
-                    columnX = 1 / width, columnY = 0.0, rowX = 0.0, rowY = 1 / height,
-                    columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
-                )
-            } else null
+            val region = if (pixelBase != null || paint != null) maskRegion(tile) else null
             when {
                 pixelBase != null -> pixelBase.write(mask.artboard, requireNotNull(region), base, checkActive)
                 vector != null -> {

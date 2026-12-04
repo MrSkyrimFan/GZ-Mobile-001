@@ -5,6 +5,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 
+internal const val REGULAR_MANUAL_FRINGE = .012
+private const val MAX_WARP_DERIVATIVE = .9
+
 /** Brown–Conrady coefficients in the calibrated normalized camera coordinate system. */
 internal data class RegularLensCalibration(
     val focalX: Double = .5,
@@ -36,16 +39,40 @@ internal data class RegularLensCalibration(
         val r2 = x * x + y * y
         val r4 = r2 * r2
         val r6 = r4 * r2
-        // Conservative derivative bounds keep this inverse warp away from a fold over the artboard.
-        val derivative = 3 * r2 * (abs(radial1) + max(abs(redRadial), abs(blueRadial))) +
-            5 * r4 * abs(radial2) + 7 * r6 * abs(radial3) +
-            (6 * x + 6 * y) * (abs(tangent1) + abs(tangent2))
-        require(derivative <= .9) { "This calibration folds or strongly stretches the image." }
+        require(warpDerivativeBound(x, y, r2) <= MAX_WARP_DERIVATIVE) {
+            "This calibration folds or strongly stretches the image."
+        }
         val maximumShading = abs(shading1) * r2 + abs(shading2) * r4 + abs(shading3) * r6 +
             abs(manualVignette) * .5
         require(maximumShading <= .75) {
             "This shading calibration exceeds the declared correction range."
         }
+    }
+
+    // Conservative bound for the inverse warp over the full artboard.
+    private fun warpDerivativeBound(x: Double, y: Double, radiusSquared: Double): Double {
+        val r4 = radiusSquared * radiusSquared
+        val r6 = r4 * radiusSquared
+        return 3 * radiusSquared * (abs(radial1) + max(abs(redRadial), abs(blueRadial))) +
+            5 * r4 * abs(radial2) + 7 * r6 * abs(radial3) +
+            (6 * x + 6 * y) * (abs(tangent1) + abs(tangent2))
+    }
+
+    internal val manualFringeLimit: Double
+        get() {
+            val x = maxNormalizedX
+            val y = maxNormalizedY
+            val radiusSquared = x * x + y * y
+            // Both channels share the existing derivative budget. Leave room for rounding at its edge.
+            val headroom = (MAX_WARP_DERIVATIVE - warpDerivativeBound(x, y, radiusSquared) - 1e-12)
+                .coerceAtLeast(0.0)
+            return minOf(REGULAR_MANUAL_FRINGE, headroom / (3 * radiusSquared),
+                1.0 - max(abs(redRadial), abs(blueRadial)))
+        }
+
+    internal fun withManualFringe(red: Float, blue: Float): RegularLensCalibration {
+        val limit = manualFringeLimit
+        return copy(redRadial = redRadial + red * limit, blueRadial = blueRadial + blue * limit)
     }
 
     internal fun withManualVignette(amount: Float): RegularLensCalibration = copy(manualVignette = amount)

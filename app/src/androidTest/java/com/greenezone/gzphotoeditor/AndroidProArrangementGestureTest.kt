@@ -51,6 +51,7 @@ import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPixelBase
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProImportedPixelMask
 import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
 import com.greenezone.gzphotoeditor.editor.ProMaskPoint
@@ -64,6 +65,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
+import com.greenezone.gzphotoeditor.editor.ProSelectionTile
 import com.greenezone.gzphotoeditor.editor.ProCubicContour
 import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
@@ -321,7 +323,10 @@ class AndroidProArrangementGestureTest {
 
         // Evaluate the base and hard paint dab directly at every output pixel center. The backdrop
         // pixels come from the unchanged, disjoint references, independently of the Pro mask sampler.
-        fun verifyAlpha(label: String, pixels: IntArray, contentDy: Int, maskDx: Int, maskDy: Int) {
+        fun verifyAlpha(
+            label: String, pixels: IntArray, contentDy: Int, maskDx: Int, maskDy: Int,
+            scale: Int = 1, rotatedQuarterTurn: Boolean = false
+        ) {
             val expected = IntArray(EDGE * EDGE) { offset ->
                 val x = offset % EDGE
                 val y = offset / EDGE
@@ -329,12 +334,15 @@ class AndroidProArrangementGestureTest {
                     y - contentDy !in photoBox.top until photoBox.bottom) {
                     if (x < photoBox.left) Color.alpha(original[offset]) else 0
                 } else {
-                    val localX = x - maskDx
-                    val localY = y - maskDy
-                    val brushX = localX - 84
-                    val brushY = localY - 68
+                    val center = EDGE / 2.0
+                    val dx = (x + .5 - maskDx - center) / scale
+                    val dy = (y + .5 - maskDy - center) / scale
+                    val localX = center + if (rotatedQuarterTurn) dy else dx
+                    val localY = center + if (rotatedQuarterTurn) -dx else dy
+                    val brushX = localX - 84.5
+                    val brushY = localY - 68.5
                     val paint = if (brushX * brushX + brushY * brushY <= 16) 0 else
-                        if (localX in 72 until 104 && localY in 56 until 80) baseAlpha else 0
+                        if (localX >= 72 && localX < 104 && localY >= 56 && localY < 80) baseAlpha else 0
                     255 - ((255 - paint) * 192 + 127) / 255
                 }
             }
@@ -443,10 +451,138 @@ class AndroidProArrangementGestureTest {
         waitText("Editable Pro project saved")
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
         assertEquals(positioned.document, saved.content.document)
-        assertEquals(104, JSONObject(ProStore.encode(saved.content.document)).getInt("version"))
+        val positionedWire = ProStore.encode(saved.content.document)
+        assertEquals(104, JSONObject(positionedWire).getInt("version"))
         openNamed(saved.content.document)
         assertArrayEquals(positionedPixels, exportPng(work, owned, chooseFormat = true))
+
+        openGroupMask()
+        val beforeScale = snapshot(work)
+        val priorPlacement = groupMask(beforeScale.document).placement
+        tag("pro-group-mask-position")
+        val scale = rule.onNodeWithTag("pro-group-mask-position-scale").performScrollTo()
+        scale.performTextReplacement("401")
+        rule.onNodeWithTag("pro-group-mask-position-apply").assertIsNotEnabled()
+        scale.performTextReplacement("200")
+        rule.onNodeWithTag("pro-group-mask-position-apply").assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { groupMask(work.document.value).placement.scalePercent == 200 }
+        val scaled = snapshot(work)
+        assertCheckpoint(beforeScale, scaled)
+        assertEquals(beforeScale.document.layers, scaled.document.layers)
+        assertEquals(priorPlacement.copy(scalePercent = 200), groupMask(scaled.document).placement)
+        assertEquals(groupMask(beforeScale.document), groupMask(scaled.document).copy(placement = priorPlacement))
+
+        val scaleOnly = groupMask(scaled.document).copy(placement = ProGroupMaskPlacement(scalePercent = 200))
+        val scaleOnlyTree = requireNotNull(scaled.document.layerTree?.groupMask(groupId, scaleOnly))
+        val scaleOnlyDocument = scaled.document.copy(layerTree = scaleOnlyTree)
+        assertThrows(ProOraRejected::class.java) {
+            ProOraInterop.prepareExport(work.context, scaleOnlyDocument, work.name)
+        }
+        assertThrows(ProPsdRejected::class.java) {
+            ProPsdNativeBridge.prepareExport(work.context, scaleOnlyDocument, work.name)
+        }
+
+        val scaledPixels = exportPng(work, owned, chooseFormat = false)
+        assertFalse(positionedPixels.contentEquals(scaledPixels))
+        verifyAlpha("Independently scaled whole mask", scaledPixels, fixedDy, 4, -4, scale = 2)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == beforeScale.document }
+        assertEquals(positionedWire, ProStore.encode(snapshot(work).document))
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == scaled.document }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val scaledSaved = requireNotNull(ProStore.loadNamed(work.context, work.name)).content.document
+        assertEquals(scaled.document, scaledSaved)
+        val scaledWire = ProStore.encode(scaledSaved)
+        assertEquals(105, JSONObject(scaledWire).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(scaledWire).put("version", 104).toString()))
+        assertNull(ProStore.decode(JSONObject(positionedWire).put("version", 105).toString()))
+        openNamed(scaledSaved)
+        assertArrayEquals(scaledPixels, exportPng(work, owned, chooseFormat = true))
+
+        openGroupMask()
+        val beforeRotation = snapshot(work)
+        val scaledPlacement = groupMask(beforeRotation.document).placement
+        tag("pro-group-mask-position")
+        val rotation = rule.onNodeWithTag("pro-group-mask-position-rotation").performScrollTo()
+        rotation.performTextReplacement("180.01")
+        rule.onNodeWithTag("pro-group-mask-position-apply").assertIsNotEnabled()
+        rotation.performTextReplacement("90")
+        rule.onNodeWithTag("pro-group-mask-position-apply").assertIsDisplayed().assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { groupMask(work.document.value).placement.rotationHundredths == 9_000 }
+        val rotated = snapshot(work)
+        assertCheckpoint(beforeRotation, rotated)
+        assertEquals(beforeRotation.document.layers, rotated.document.layers)
+        assertEquals(scaledPlacement.copy(rotationHundredths = 9_000), groupMask(rotated.document).placement)
+        assertEquals(groupMask(beforeRotation.document),
+            groupMask(rotated.document).copy(placement = scaledPlacement))
+        val rotatedPixels = exportPng(work, owned, chooseFormat = false)
+        assertFalse(scaledPixels.contentEquals(rotatedPixels))
+        verifyAlpha("Independently rotated whole mask", rotatedPixels, fixedDy, 4, -4,
+            scale = 2, rotatedQuarterTurn = true)
+
+        val rotationOnly = groupMask(rotated.document).copy(placement = ProGroupMaskPlacement(rotationHundredths = 9_025))
+        val rotationOnlyTree = requireNotNull(rotated.document.layerTree?.groupMask(groupId, rotationOnly))
+        val rotationOnlyDocument = rotated.document.copy(layerTree = rotationOnlyTree)
+        assertEquals(rotationOnlyDocument, ProStore.decode(ProStore.encode(rotationOnlyDocument)))
+        assertThrows(ProOraRejected::class.java) {
+            ProOraInterop.prepareExport(work.context, rotationOnlyDocument, work.name)
+        }
+        assertThrows(ProPsdRejected::class.java) {
+            ProPsdNativeBridge.prepareExport(work.context, rotationOnlyDocument, work.name)
+        }
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == beforeRotation.document }
+        assertEquals(scaledWire, ProStore.encode(snapshot(work).document))
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == rotated.document }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val rotatedSaved = requireNotNull(ProStore.loadNamed(work.context, work.name)).content.document
+        assertEquals(rotated.document, rotatedSaved)
+        val rotatedWire = ProStore.encode(rotatedSaved)
+        assertEquals(106, JSONObject(rotatedWire).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(rotatedWire).put("version", 105).toString()))
+        assertNull(ProStore.decode(JSONObject(scaledWire).put("version", 106).toString()))
+        openNamed(rotatedSaved)
+        assertArrayEquals(rotatedPixels, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(sourceBytes, bytes(work.photo))
+
+        verifyNonsquareRotation(rotationOnly, imported)
+    }
+
+    private fun verifyNonsquareRotation(mask: ProGroupMask, imported: Boolean) {
+        val size = ProPixelSize(80, 48)
+        val selection = if (imported) null else ProCompoundSelection(listOf(ProSelectionOperation(
+            ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(24.0 / 80, 10.0 / 48, 38.0 / 80, 27.0 / 48)
+        )))
+        val pixelBase = if (imported) ProGroupMaskPixelBase(24, 10,
+            ProImportedPixelMask(ProPixelSize(14, 17), 255, ByteArray(14 * 17) { 190.toByte() })) else null
+        val rotated = mask.copy(artboard = size, selection = selection, coverage = ProMaskCoverage(),
+            pixelBase = pixelBase, density = 255, placement = mask.placement.copy(rotationHundredths = 9_000))
+        val sampler = requireNotNull(rotated.samplerFor(rotated.groupId, size))
+        val alpha = ByteArray(size.width * size.height)
+        sampler.fill(ProSelectionTile(size.width, size.height), alpha)
+        val knownAlpha = ByteArray(alpha.size) { offset ->
+            val x = offset % size.width + .5
+            val y = offset / size.width + .5
+            val sourceX = 40 + y - 24
+            val sourceY = 24 - (x - 40)
+            val inside = sourceX >= 24 && sourceX < 38 && sourceY >= 10 && sourceY < 27
+            (if (inside) {
+                if (imported) 190 else 255
+            } else {
+                if (imported) 255 else 0
+            }).toByte()
+        }
+        assertArrayEquals("Quarter turn on a nonsquare artboard", knownAlpha, alpha)
+        val point = requireNotNull(sampler.pointAt(45.5, 12.5))
+        assertEquals(28.5f / 80, point.x, .000001f)
+        assertEquals(18.5f / 48, point.y, .000001f)
     }
 
     private fun rectangle(name: String, x: Float, y: Float, color: Int) =
