@@ -141,7 +141,18 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertArrayEquals(sentinel, fixture.read(output))
 
                     requireNotNull(provider.openOutputStream(second, "wt")).use { it.write(secondBytes) }
-                    buildPreview()
+                    touchTag("regular-focus-region-2", scroll = true)
+                    touchTag("regular-focus-region-source-0", scroll = true)
+                    listOf("20", "0", "67", "100").forEachIndexed { index, value ->
+                        compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo().performTextReplacement(value)
+                    }
+                    touchTag("regular-focus-region-apply")
+                    waitText("Edit second focus region…")
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 62 × 63")
+                    for (id in 1..2) {
+                        compose.onNodeWithTag("regular-focus-preview-manual-$id").performScrollTo().assertIsDisplayed()
+                    }
                     val owned = (stages() - inherited).single()
                     ownedStages += owned
                     val exactProof = owned.readBytes()
@@ -170,7 +181,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     deliver(pickers, Pick.PNG, output)
                     waitText("Saved 62 × 63 · 16-bit PNG", substring = true)
                     val pixels = pngSamples(fixture.read(output))
-                    assertEquals(srgb(scene(16, 22), 65_535), pixels[0])
+                    assertEquals(srgb(scene(16, 22) + .07f, 65_535), pixels[0])
                     assertEquals(srgb(scene(26, 22) + .07f, 65_535), pixels[1])
                 }
                 assertArrayEquals(firstBytes, fixture.read(first))
@@ -987,17 +998,23 @@ class AndroidRegularFocusPreviewRouteTest {
     }
 
     private fun assertNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
-        assertEquals(2, bytes[5].toInt())
+        assertEquals(4, bytes[5].toInt())
         val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
         assertEquals(62, focus.identity.width)
         assertEquals(63, focus.identity.height)
-        assertEquals(RegularFocusStack.Region(0, 0, 25, 63), focus.recipe.manualRegion?.region)
-        assertEquals(sha(second), focus.recipe.manualRegion?.sourceSha256)
-        assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(16, 21).decision)
-        assertEquals(sha(first), focus.contribution(26, 21).source.identity.sha256)
+        val expectedRegions = listOf(
+            RegularFocusStack.ManualRegion(sha(second), RegularFocusStack.Region(0, 0, 25, 63)),
+            RegularFocusStack.ManualRegion(sha(first), RegularFocusStack.Region(12, 0, 42, 63), id = 2)
+        )
+        assertEquals(expectedRegions, focus.recipe.manualRegions)
+        for ((x, hash) in listOf(4 to sha(second), 16 to sha(first), 26 to sha(first))) {
+            assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(x, 21).decision)
+            assertEquals(hash, focus.contribution(x, 21).source.identity.sha256)
+        }
         val row = FloatArray(62 * 3)
         focus.copyRow(21, row)
-        assertEquals(scene(16, 22), row[16 * 3], .0002f)
+        assertEquals(scene(4, 22), row[4 * 3], .0002f)
+        assertEquals(scene(16, 22) + .07f, row[16 * 3], .0002f)
         assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
     }
 
