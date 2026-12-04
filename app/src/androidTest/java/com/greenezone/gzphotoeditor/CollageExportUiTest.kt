@@ -26,9 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasSetTextAction
@@ -124,13 +127,22 @@ class CollageExportUiTest {
         return uri
     }
 
-    private fun chooseDestination(destination: Uri, format: ImageExportFormat, cancelFirst: Boolean = false) =
+    private fun chooseDestination(
+        destination: Uri, format: ImageExportFormat, cancelFirst: Boolean = false, replacement: Uri? = null,
+        onReplacementLaunch: () -> Unit = {}
+    ) =
         object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 private var launches = 0
 
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                     input: I, options: ActivityOptionsCompat?) {
+                    if (contract is ActivityResultContracts.PickVisualMedia) {
+                        val source = requireNotNull(replacement)
+                        onReplacementLaunch()
+                        dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(source))
+                        return
+                    }
                     check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
                     assertEquals(Intent.ACTION_CREATE_DOCUMENT, input.action)
                     assertEquals(format.mime, input.type)
@@ -693,7 +705,20 @@ class CollageExportUiTest {
             val initial = CollageDocument(photos, CollageLayout(gap = 0f, margin = 0f, cornerRadius = 0f,
                 quality = CollageQuality.STANDARD))
             val observed = mutableStateOf(initial)
-            val picker = chooseDestination(outputUri, ImageExportFormat.PNG)
+            val replacementFile = File(folder, "replacement.png")
+            val second = Bitmap.createBitmap(512, 512, Bitmap.Config.ARGB_8888)
+            try {
+                second.eraseColor(Color.MAGENTA)
+                replacementFile.outputStream().use { assertTrue(second.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { second.recycle() }
+            val replacementBytes = replacementFile.readBytes()
+            val replacementUri = uri(replacementFile)
+            val replacementIdentity = ProMaskSourceRef(NamedProjectIdentity.version(replacementBytes),
+                replacementBytes.size.toLong(), ProPixelSize(512, 512))
+            var replacementLaunches = 0
+            val picker = chooseDestination(outputUri, ImageExportFormat.PNG, replacement = replacementUri) {
+                replacementLaunches++
+            }
             val exportJournal = PendingExportJournal(storage.filesDir)
             rule.setContent {
                 if (mounted.value) {
@@ -805,6 +830,61 @@ class CollageExportUiTest {
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(sourceUri)).use { it.readBytes() })
             Log.i("GzCollageUltraProof", "tiles=20 source=512x512 memoryClass=$memoryClass cap=$cap " +
                 "png=${bounds.outWidth}x${bounds.outHeight} bytes=${targetFile.length()} mountedSaveMs=$elapsed")
+
+            sections.performScrollToNode(photoSection)
+            rule.onNode(photoSection).performClick()
+            rule.onNodeWithText("Photo 1", substring = false).assertIsSelected()
+            val replace = hasText("Replace", substring = false)
+            val tileActions = rule.onNodeWithTag("collage-tile-actions")
+            tileActions.performScrollToNode(replace)
+            val staleReplace = requireNotNull(rule.onNode(replace).fetchSemanticsNode()
+                .config[SemanticsActions.OnClick].action)
+            rule.onNodeWithText("Photo 2", substring = false).performClick().assertIsSelected()
+            rule.runOnIdle { staleReplace() }
+            rule.onNodeWithText("Replace selected photo?", substring = false).assertDoesNotExist()
+
+            fun requestReplacement() {
+                tileActions.performScrollToNode(replace)
+                rule.onNode(replace).performTouchInput { click(center) }
+                waitForText("Replace selected photo?")
+            }
+            requestReplacement()
+            rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            rule.runOnIdle {
+                assertEquals(expected, observed.value)
+                assertEquals(0, replacementLaunches)
+            }
+            requestReplacement()
+            rule.onNode(hasText("Choose photo", substring = false) and hasAnyAncestor(isDialog())).performClick()
+            waitForText("Photo replaced; its old adjustments were cleared.")
+            val replacedPhoto = expected.photos[1].copy(uri = replacementUri.toString(),
+                edits = EditDocument(), sourceIdentity = replacementIdentity)
+            val replaced = expected.copy(photos = expected.photos.mapIndexed { index, item ->
+                if (index == 1) replacedPhoto else item
+            })
+            rule.waitUntil(10_000) { observed.value == replaced }
+            rule.runOnIdle { assertEquals(1, replacementLaunches) }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            undo.performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(expected, observed.value) }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+            redo.performTouchInput { click(center) }
+            rule.runOnIdle { assertEquals(replaced, observed.value) }
+            rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
+
+            val replacementName = "Twenty tiles replaced"
+            option("Save project as…")
+            val replacementNameField = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            replacementNameField.performTextReplacement(replacementName)
+            replacementNameField.assertTextContains(replacementName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { CollageStore.loadNamed(storage, replacementName) != null }
+            val savedReplacement = requireNotNull(CollageStore.loadNamed(storage, replacementName))
+            assertEquals(replaced, savedReplacement.content)
+            assertEquals(named, CollageStore.loadNamed(storage, projectName))
+            assertArrayEquals(originalBytes, originalFile.readBytes())
+            assertArrayEquals(replacementBytes, replacementFile.readBytes())
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()

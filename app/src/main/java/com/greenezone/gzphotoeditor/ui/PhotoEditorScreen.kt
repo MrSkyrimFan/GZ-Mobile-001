@@ -85,6 +85,7 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProPrecisionBridge
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.CropMath
 import com.greenezone.gzphotoeditor.editor.CropRatio
@@ -2488,7 +2489,12 @@ fun PhotoEditorScreen(
         )
     }
 
-    fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
+    fun applyNativeWork(
+        state: NativeWorkState,
+        prepared: PreparedRegularPhoto?,
+        preserveIndependentPro: Boolean = false,
+        initialProNotice: String? = null
+    ) {
         val regular = state.regular
         if (regular == null) {
             if (sourceUri != null) closeCurrentPhoto(recoveryResolved = true)
@@ -2504,7 +2510,7 @@ fun PhotoEditorScreen(
             photoEntryDocument = regular.entry
             history = regular.history
         }
-        if (!preserveIndependentPro) applyNativeProWork(state.pro)
+        if (!preserveIndependentPro) applyNativeProWork(state.pro, initialNotice = initialProNotice)
     }
 
     fun markLinkedProClean(expected: NativeProState?) {
@@ -2546,8 +2552,12 @@ fun PhotoEditorScreen(
 
     fun launchNativeSwitch(request: RegularProSwitchRequest, bring: Boolean, save: ProjectSaveIntent? = null) {
         if (switchBusy || switchBecameStale(request)) return
-        if (bring && request.source.regular?.precision != null) {
-            switchError = "This 16-bit photo can switch workspaces separately. Its native edits stay in Regular."
+        val precision = request.source.regular?.takeIf { it.precision != null }
+        if (bring && request.source.mode == NativeWorkMode.REGULAR && precision != null &&
+            (precision.precisionFormat != RegularPrecisionFormat.PNG16 ||
+                precision.precision?.assignedSourceProfile != null ||
+                !ProPrecisionBridge.supportsExposure(precision.document))) {
+            switchError = "For precision Bring, use a tagged Display P3 PNG16 with exposure adjustments only."
             return
         }
         switchBusy = true
@@ -3790,7 +3800,7 @@ fun PhotoEditorScreen(
                     if (staged != null && staged.ref == loaded.project && catalog != null) {
                         nativeCatalog = catalog
                         nativeActive = catalog.active?.let { NativeWorkLoaded(it.ref, staged.work.state) }
-                        applyNativeWork(staged.work.state, staged.photo)
+                        applyNativeWork(staged.work.state, staged.photo, initialProNotice = "Pro project opened")
                     } else {
                         staged?.photo?.discard()
                     }

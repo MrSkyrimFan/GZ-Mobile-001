@@ -195,7 +195,8 @@ internal suspend fun prepareBring(
 ): NativeWorkResult<NativeWorkState> {
     if (from.mode == NativeWorkMode.PRO) {
         val pro = from.pro ?: return NativeWorkResult.Failed(NativeWorkFailure.UNAVAILABLE)
-        val derivative = when (val staged = store.stageDerivative(pro.document)) {
+        val precision = from.link != null && from.regular?.precision != null
+        val derivative = when (val staged = store.stageDerivative(pro.document, requirePrecision = precision)) {
             is NativeWorkResult.Ok -> staged.value
             is NativeWorkResult.Failed -> return staged
         }
@@ -215,7 +216,8 @@ internal suspend fun prepareBring(
             clean = EditDocument(),
             reset = EditDocument(),
             history = EditHistory(),
-            savedRef = null
+            savedRef = null,
+            precision = derivative.precisionPng16
         )
         val link = (from.link ?: NativeWorkLink()).copy(
             derivative = derivative, regularInput = derivative.size
@@ -224,6 +226,11 @@ internal suspend fun prepareBring(
     }
 
     val regular = from.regular ?: return NativeWorkResult.Failed(NativeWorkFailure.UNAVAILABLE)
+    val precision = regular.precision
+    if (precision != null && (regular.precisionFormat != RegularPrecisionFormat.PNG16 ||
+            precision.assignedSourceProfile != null || !ProPrecisionBridge.supportsExposure(regular.document))) {
+        return NativeWorkResult.Failed(NativeWorkFailure.INVALID)
+    }
     val pro = from.pro
     val derivative = from.link?.derivative
     if (pro != null && derivative != null && regular.uri == derivative.uri) {
@@ -245,9 +252,14 @@ internal suspend fun prepareBring(
     }
 
     val initial = withContext(Dispatchers.IO) {
-        val source = ProImageGeometry.sourceSize(resolver, regular.uri)
+        val job = currentCoroutineContext()
+        val source = if (precision == null) ProImageGeometry.sourceSize(resolver, regular.uri) else {
+            val verified = ProPrecisionBridge.open(resolver, regular.uri, precision) { job.ensureActive() }
+            ProPixelSize(verified.identity.width, verified.identity.height)
+        }
         val editedSize = ProImageGeometry.editedSize(source, regular.document)
-        val original = ProLayer(regular.uri.toString(), name = "Original photo").withNewLayerId()
+        val original = ProLayer(regular.uri.toString(), name = "Original photo",
+            precisionPng16 = precision?.let(ProPrecisionBridge::photoRef)).withNewLayerId()
         val input = ProImageGeometry.recordImport(original, source)
         val placed = ProImageGeometry.bind(input.copy(edits = regular.document), source)
         val canvas = ProDocument(layers = listOf(placed), background = ProBackground.TRANSPARENT,
