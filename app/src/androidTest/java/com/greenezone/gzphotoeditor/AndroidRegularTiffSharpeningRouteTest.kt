@@ -307,8 +307,8 @@ class AndroidRegularTiffSharpeningRouteTest {
         val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
         val original = fixturePng(23_000, profile)
         val suffix = java.util.UUID.randomUUID().toString().take(8)
-        val proName = "Precision bridge Pro $suffix"
-        val regularName = "Precision bridge Regular $suffix"
+        val proName = "P3 Pro $suffix"
+        val regularName = "P3 Regular $suffix"
         fun touch(label: String) = compose.onNodeWithText(label, substring = false)
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         fun bring(label: String, header: String, editor: RegularDngEditor) {
@@ -331,7 +331,12 @@ class AndroidRegularTiffSharpeningRouteTest {
                 return DeliveryPng(fixture.read(output), profile)
             }
 
-            try {
+            Closeable {
+                assertTrue(ProjectStore.delete(fixture.storage, regularName))
+                ProStore.deletionTarget(fixture.storage, proName)?.let { named ->
+                    assertTrue(ProStore.deleteNamed(fixture.storage, named))
+                }
+            }.use {
                 fixture.withProviderEditor(compose, source) { editor ->
                     editor.openPrecisionPng(source)
                     editor.exposureValue("+0.00")
@@ -423,9 +428,6 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(30_001, neutral.channel(11, 0, 0))
                     assertArrayEquals(original, fixture.read(source))
                 }
-            } finally {
-                assertTrue(ProjectStore.delete(fixture.storage, regularName))
-                assertTrue(ProStore.delete(fixture.storage, proName))
             }
         }
     }

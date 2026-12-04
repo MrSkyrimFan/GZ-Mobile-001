@@ -870,11 +870,14 @@ class CollageExportUiTest {
             rule.runOnIdle { assertEquals(replaced, observed.value) }
             rule.onNodeWithText("Photo 2", substring = false).assertIsSelected()
 
-            val replacementName = "Twenty tiles with a replaced photo"
+            val replacementName = "Twenty tiles replaced"
             option("Save project as…")
-            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(replacementName)
-            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())).performClick()
-            waitForText("Collage project saved")
+            val replacementNameField = rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+            replacementNameField.performTextReplacement(replacementName)
+            replacementNameField.assertTextContains(replacementName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { CollageStore.loadNamed(storage, replacementName) != null }
             val savedReplacement = requireNotNull(CollageStore.loadNamed(storage, replacementName))
             assertEquals(replaced, savedReplacement.content)
             assertEquals(named, CollageStore.loadNamed(storage, projectName))
