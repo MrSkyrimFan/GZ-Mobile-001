@@ -41,13 +41,13 @@ internal object ProLayerPrecision {
 
     private fun supportsPhotoPerspective(layer: ProLayer): Boolean =
         layer.kind == ProLayerKind.IMAGE && supports(layer) &&
-            layer.mask?.let(::hardRectangleFitsPhoto) != false &&
+            layer.mask?.let(::hardMaskFitsPhoto) != false &&
             layer.compoundMask == null && layer.paintedMask == null &&
             layer.effectStack?.effects?.none { it.paintedMask != null } != false
 
-    private fun hardRectangleFitsPhoto(mask: ProSelection): Boolean {
+    private fun hardMaskFitsPhoto(mask: ProSelection): Boolean {
         val anchor = mask.anchor ?: return false
-        if (mask.kind != ProSelectionKind.RECTANGLE || mask.feather != 0f || !ProToolMath.valid(mask)) return false
+        if (mask.feather != 0f || !ProToolMath.valid(mask)) return false
         val canvasAspect = anchor.canvasAspect.toDouble()
         val imageAspect = anchor.imageAspect.toDouble()
         val width = min(canvasAspect, imageAspect) * anchor.scale.toDouble()
@@ -58,17 +58,23 @@ internal object ProLayerPrecision {
         val frame = ProPrecisionFrame(ProGeometryPoint(0.0, 0.0), width * units, height * units,
             anchor.rotation.toDouble())
         val authored = ProPrecisionProjection.create(frame, anchor.precision ?: neutral) ?: return false
-        val centerX = (mask.centerX.toDouble() - anchor.x) * canvasAspect * units
-        val centerY = (mask.centerY.toDouble() - anchor.y) * units
+        fun inside(x: Double, y: Double) = authored.hit(ProGeometryPoint(x, y)) != null
+        fun localX(x: Float) = (x.toDouble() - anchor.x) * canvasAspect * units
+        fun localY(y: Float) = (y.toDouble() - anchor.y) * units
+        if (mask.kind == ProSelectionKind.LASSO) {
+            // The whole outline stays in the convex aperture if every vertex does.
+            return mask.points.all { inside(localX(it.x), localY(it.y)) }
+        }
+        val centerX = localX(mask.centerX)
+        val centerY = localY(mask.centerY)
         val halfWidth = mask.width.toDouble() * canvasAspect * units / 2.0
         val halfHeight = mask.height.toDouble() * units / 2.0
         val left = centerX - halfWidth
         val right = centerX + halfWidth
         val top = centerY - halfHeight
         val bottom = centerY + halfHeight
-        fun inside(x: Double, y: Double) = authored.hit(ProGeometryPoint(x, y)) != null
-        // The affine authoring frame makes this contour convex. All four corners must
-        // stay in the local aperture whose current projective divisor is bounded.
+        // The four corners enclose the contour in its affine authoring frame.
+        // Keep that enclosure inside the local aperture with a bounded projective divisor.
         return inside(left, top) && inside(right, top) && inside(right, bottom) && inside(left, bottom)
     }
 
