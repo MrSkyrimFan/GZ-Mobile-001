@@ -130,6 +130,8 @@ object ProStore {
     private const val GROUP_MASK_PHOTO_PERSPECTIVE_VERSION = 111
     private const val VERIFIED_P3_PNG_LAYER_VERSION = 112
     private const val VERIFIED_P3_PNG_LAYER = "verifiedDisplayP3Png16"
+    private const val VERIFIED_SRGB_PNG_LAYER_VERSION = 113
+    private const val VERIFIED_SRGB_PNG_LAYER = "verifiedSrgbPng16"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
@@ -1189,7 +1191,11 @@ object ProStore {
                         .put("sha256", original.sha256).put("bytes", original.bytes))
                 }
                 layer.precisionPng16?.let {
-                    put(VERIFIED_P3_PNG_LAYER, ProPrecisionBridge.encodeIdentity(ProPrecisionBridge.typedIdentity(it)))
+                    val field = when (it.profile) {
+                        RegularWorkingProfile.SRGB -> VERIFIED_SRGB_PNG_LAYER
+                        RegularWorkingProfile.DISPLAY_P3 -> VERIFIED_P3_PNG_LAYER
+                    }
+                    put(field, ProPrecisionBridge.encodeIdentity(it))
                 }
                 put("x", layer.x.toDouble()); put("y", layer.y.toDouble())
                 put("scale", layer.scale.toDouble()); put("opacity", layer.opacity.toDouble())
@@ -1278,6 +1284,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.precisionPng16?.profile == RegularWorkingProfile.SRGB } ->
+                    VERIFIED_SRGB_PNG_LAYER_VERSION
                 document.layers.any { it.precisionPng16 != null } -> VERIFIED_P3_PNG_LAYER_VERSION
                 document.hasPhotoPerspectiveUnderGroupMask() -> GROUP_MASK_PHOTO_PERSPECTIVE_VERSION
                 document.hasClippedPhotoPerspective(requireMask = true) -> MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION
@@ -1595,7 +1603,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..VERIFIED_P3_PNG_LAYER_VERSION) return null
+            if (version !in 1..VERIFIED_SRGB_PNG_LAYER_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1786,10 +1794,18 @@ object ProStore {
                     backdropGradient = o.readBackdropGradient(version),
                     localTone = parsedTone[idx],
                     originalIdentity = originalReferences[idx],
-                    precisionPng16 = if (o.has(VERIFIED_P3_PNG_LAYER)) {
-                        require(version >= VERIFIED_P3_PNG_LAYER_VERSION && o.get("kind") == ProLayerKind.IMAGE.name)
-                        ProPrecisionBridge.photoRef(ProPrecisionBridge.decodeIdentity(o.getJSONObject(VERIFIED_P3_PNG_LAYER)))
-                    } else null
+                    precisionPng16 = when {
+                        o.has(VERIFIED_SRGB_PNG_LAYER) -> {
+                            require(version >= VERIFIED_SRGB_PNG_LAYER_VERSION &&
+                                !o.has(VERIFIED_P3_PNG_LAYER) && o.get("kind") == ProLayerKind.IMAGE.name)
+                            ProPrecisionBridge.decodeIdentity(o.getJSONObject(VERIFIED_SRGB_PNG_LAYER), RegularWorkingProfile.SRGB)
+                        }
+                        o.has(VERIFIED_P3_PNG_LAYER) -> {
+                            require(version >= VERIFIED_P3_PNG_LAYER_VERSION && o.get("kind") == ProLayerKind.IMAGE.name)
+                            ProPrecisionBridge.decodeIdentity(o.getJSONObject(VERIFIED_P3_PNG_LAYER), RegularWorkingProfile.DISPLAY_P3)
+                        }
+                        else -> null
+                    }
                 )
             }
             if (version < LINKED_FILTER_RANGE_VERSION) {
@@ -1866,7 +1882,10 @@ object ProStore {
                     (version != MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION || it.hasClippedPhotoPerspective(requireMask = true)) &&
                     (version >= GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || !it.hasPhotoPerspectiveUnderGroupMask()) &&
                     (version != GROUP_MASK_PHOTO_PERSPECTIVE_VERSION || it.hasPhotoPerspectiveUnderGroupMask()) &&
-                    (version != VERIFIED_P3_PNG_LAYER_VERSION || it.layers.any { layer -> layer.precisionPng16 != null }) }
+                    (version != VERIFIED_P3_PNG_LAYER_VERSION ||
+                        it.layers.any { layer -> layer.precisionPng16?.profile == RegularWorkingProfile.DISPLAY_P3 }) &&
+                    (version != VERIFIED_SRGB_PNG_LAYER_VERSION ||
+                        it.layers.any { layer -> layer.precisionPng16?.profile == RegularWorkingProfile.SRGB }) }
         } catch (_: Exception) { null }
     }
 
@@ -1919,7 +1938,7 @@ object ProStore {
         val baseline = reset?.let {
             if (it.optBoolean("empty")) {
                 if (it.usesLayerHierarchy() || it.usesSubjectWire() || it.usesEffectWire() ||
-                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() || it.usesBrushDynamicsWire() ||
+                    it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() || it.usesBrushDynamicsWire() ||
                     it.usesBackdropGradientWire() || it.usesImportedPixelMaskWire() ||
                     it.usesSelectionInversionWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
@@ -1936,7 +1955,7 @@ object ProStore {
         }
         if (baseline == null && reset?.let {
                 it.usesLayerHierarchy() || it.has(SAVED_SELECTIONS) || it.usesSubjectWire() ||
-                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesAdvancedPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() ||
+                    it.usesEffectWire() || it.usesSizedCanvasWire() || it.usesAuthoredRefinementWire() || it.usesCubicWire() || it.usesAuthoredRepairWire() || it.usesPrecisionWire() || it.usesColorRangeWire() || it.usesLiquifyWire() || it.usesLocalToneWire() || it.usesMaskAttachmentWire() ||
                     it.usesBrushDynamicsWire() || it.usesBackdropGradientWire() ||
                     it.usesImportedPixelMaskWire() || it.usesPaintedStrokeOpacityWire() || it.usesOriginalIdentityWire() ||
                     it.usesSavedColorRangesWire() || it.usesPaintedStrokePressureWire() || it.usesMaskStrokeFlowWire() ||
@@ -2276,16 +2295,18 @@ object ProStore {
         }
     }
 
-    private fun JSONObject.usesAdvancedPrecisionWire(): Boolean {
+    private fun JSONObject.usesPrecisionWire(): Boolean {
         if (optInt("version", -1) in setOf(ADVANCED_PRECISION_VERSION, VECTOR_PERSPECTIVE_VERSION,
                 PHOTO_PERSPECTIVE_VERSION, MASKED_PHOTO_PERSPECTIVE_VERSION,
                 HARD_CONTOUR_PHOTO_PERSPECTIVE_VERSION, CLIPPED_PHOTO_PERSPECTIVE_VERSION,
                 FEATHERED_PHOTO_PERSPECTIVE_VERSION, MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION,
-                GROUP_MASK_PHOTO_PERSPECTIVE_VERSION)) return true
+                GROUP_MASK_PHOTO_PERSPECTIVE_VERSION, VERIFIED_P3_PNG_LAYER_VERSION,
+                VERIFIED_SRGB_PNG_LAYER_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)
-            layer?.has(ProLayerPrecisionCodec.FIELD) == true ||
+            layer?.has(VERIFIED_P3_PNG_LAYER) == true || layer?.has(VERIFIED_SRGB_PNG_LAYER) == true ||
+                layer?.has(ProLayerPrecisionCodec.FIELD) == true ||
                 layer?.optJSONObject("mask")?.optJSONObject("imageAnchor")
                     ?.has(ProLayerPrecisionCodec.FIELD) == true
         }
@@ -2418,7 +2439,7 @@ object ProStore {
         val root = readProjectValue(reader, 0) { repeatedName = true } as? JSONObject ?: return null
         fun JSONObject.requiresStrictWire() = usesLayerHierarchy() || usesSubjectWire() || usesEffectWire() ||
             usesSizedCanvasWire() || usesAuthoredRefinementWire() || usesCubicWire() || usesAuthoredRepairWire() ||
-            usesAdvancedPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesLocalToneWire() || usesMaskAttachmentWire() || usesBrushDynamicsWire() ||
+            usesPrecisionWire() || usesColorRangeWire() || usesLiquifyWire() || usesLocalToneWire() || usesMaskAttachmentWire() || usesBrushDynamicsWire() ||
             usesBackdropGradientWire() || usesImportedPixelMaskWire() || usesPaintedStrokeOpacityWire() ||
             usesOriginalIdentityWire() || usesSavedColorRangesWire() || usesPaintedStrokePressureWire() ||
             usesMaskStrokeFlowWire() || usesSelectionInversionWire() || usesPaintedLinkedSelectionWire() ||

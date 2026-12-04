@@ -36,6 +36,8 @@ import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
+import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
+import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -46,6 +48,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -302,13 +305,20 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
-    @Test fun taggedP3Png16BringsEditableOpacityAndExposureAcrossBothWorkspaces() {
+    @Test fun taggedP3Png16BringsEditableOpacityAndExposureAcrossBothWorkspaces() =
+        exercisePrecisionBring(RegularWorkingProfile.DISPLAY_P3)
+
+    @Test fun taggedSrgbPng16BringsEditableOpacityAndExposureAcrossBothWorkspaces() =
+        exercisePrecisionBring(RegularWorkingProfile.SRGB)
+
+    private fun exercisePrecisionBring(workingProfile: RegularWorkingProfile) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        val displayP3 = workingProfile == RegularWorkingProfile.DISPLAY_P3
+        val profile = if (displayP3) PrecisionWorkingProfiles.bytes(workingProfile.space) else null
         val original = fixturePng(23_000, profile)
         val suffix = java.util.UUID.randomUUID().toString().take(8)
-        val proName = "P3 Pro $suffix"
-        val regularName = "P3 Regular $suffix"
+        val proName = "${workingProfile.label} Pro $suffix"
+        val regularName = "${workingProfile.label} Regular $suffix"
         fun touch(label: String) = compose.onNodeWithText(label, substring = false)
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         fun bring(label: String, header: String, editor: RegularDngEditor) {
@@ -325,9 +335,12 @@ class AndroidRegularTiffSharpeningRouteTest {
             val firstDelivery = fixture.png("typed-bridge-opacity", SENTINEL)
             val finalDelivery = fixture.png("typed-bridge-exposure", SENTINEL)
             fun export(editor: RegularDngEditor, output: Uri): DeliveryPng {
-                editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
-                editor.deliverPngExport(output) { assertArrayEquals(SENTINEL, fixture.read(output)) }
-                editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                if (displayP3) {
+                    editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                    editor.deliverPngExport(output) { assertArrayEquals(SENTINEL, fixture.read(output)) }
+                } else editor.sendExport(output) { assertArrayEquals(SENTINEL, fixture.read(output)) }
+                val notice = "Saved 256 × 35 · 16-bit PNG" + if (displayP3) " · Display P3" else ""
+                editor.waitText(notice, substring = true)
                 return DeliveryPng(fixture.read(output), profile)
             }
 
@@ -357,12 +370,24 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(.5f, proPhoto.opacity, 0f)
                     val sourceIdentity = requireNotNull(master.precision)
                     val proIdentity = requireNotNull(proPhoto.precisionPng16)
-                    assertEquals(sourceIdentity.sha256, proIdentity.sha256)
-                    assertEquals(sourceIdentity.byteLength, proIdentity.bytes)
-                    assertEquals(sourceIdentity.width, proIdentity.size.width)
-                    assertEquals(sourceIdentity.height, proIdentity.size.height)
+                    assertEquals(workingProfile, proIdentity.profile)
+                    assertEquals(sourceIdentity.sha256, proIdentity.source.sha256)
+                    assertEquals(sourceIdentity.byteLength, proIdentity.source.bytes)
+                    assertEquals(sourceIdentity.width, proIdentity.source.size.width)
+                    assertEquals(sourceIdentity.height, proIdentity.source.size.height)
                     assertEquals(source.toString(), proPhoto.uri)
-                    assertNotNull(proNamed.content.linkedWork)
+                    val link = requireNotNull(proNamed.content.linkedWork)
+                    val manifest = NativeWorkCodec(NativeWorkFiles(fixture.storage)).open(link)
+                    assertEquals(if (displayP3) 20 else 21, manifest.getInt("version"))
+                    val document = JSONObject(ProStore.encode(proNamed.content.document))
+                    assertEquals(if (displayP3) 112 else 113, document.getInt("version"))
+                    val fields = document.getJSONArray("layers").getJSONObject(0)
+                    val marker = if (displayP3) "verifiedDisplayP3Png16" else "verifiedSrgbPng16"
+                    val conflicting = if (displayP3) "verifiedSrgbPng16" else "verifiedDisplayP3Png16"
+                    assertFalse(fields.has(conflicting))
+                    assertEquals(sourceIdentity.sha256, fields.getJSONObject(marker).getString("sha256"))
+                    fields.put(conflicting, fields.getJSONObject(marker))
+                    assertNull(ProStore.decode(document.toString()))
                     val beforeProOpen = editor.awaitPro { it.document == proNamed.content.document }
                     compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
                     touch("Open project…")

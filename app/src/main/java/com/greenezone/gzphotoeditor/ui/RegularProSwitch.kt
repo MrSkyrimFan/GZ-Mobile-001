@@ -195,8 +195,8 @@ internal suspend fun prepareBring(
 ): NativeWorkResult<NativeWorkState> {
     if (from.mode == NativeWorkMode.PRO) {
         val pro = from.pro ?: return NativeWorkResult.Failed(NativeWorkFailure.UNAVAILABLE)
-        val precision = from.link != null && from.regular?.precision != null
-        val derivative = when (val staged = store.stageDerivative(pro.document, requirePrecision = precision)) {
+        val precisionProfile = from.link?.precisionProfile
+        val derivative = when (val staged = store.stageDerivative(pro.document, requiredPrecisionProfile = precisionProfile)) {
             is NativeWorkResult.Ok -> staged.value
             is NativeWorkResult.Failed -> return staged
         }
@@ -217,10 +217,11 @@ internal suspend fun prepareBring(
             reset = EditDocument(),
             history = EditHistory(),
             savedRef = null,
-            precision = derivative.precisionPng16
+            precision = derivative.precisionPng16?.let(ProPrecisionBridge::typedIdentity)
         )
         val link = (from.link ?: NativeWorkLink()).copy(
-            derivative = derivative, regularInput = derivative.size
+            derivative = derivative, regularInput = derivative.size,
+            precisionProfile = derivative.precisionPng16?.profile
         )
         return NativeWorkResult.Ok(from.copy(mode = NativeWorkMode.REGULAR, regular = regular, link = link))
     }
@@ -253,13 +254,15 @@ internal suspend fun prepareBring(
 
     val initial = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
-        val source = if (precision == null) ProImageGeometry.sourceSize(resolver, regular.uri) else {
-            val verified = ProPrecisionBridge.open(resolver, regular.uri, precision) { job.ensureActive() }
-            ProPixelSize(verified.identity.width, verified.identity.height)
+        val verified = precision?.let {
+            ProPrecisionBridge.open(resolver, regular.uri, it, from.link?.precisionProfile) { job.ensureActive() }
         }
+        val precisionRef = verified?.let {
+            ProPrecisionBridge.photoRef(it.identity, requireNotNull(it.inputWorkingProfile()))
+        }
+        val source = precisionRef?.source?.size ?: ProImageGeometry.sourceSize(resolver, regular.uri)
         val editedSize = ProImageGeometry.editedSize(source, regular.document)
-        val original = ProLayer(regular.uri.toString(), name = "Original photo",
-            precisionPng16 = precision?.let(ProPrecisionBridge::photoRef)).withNewLayerId()
+        val original = ProLayer(regular.uri.toString(), name = "Original photo", precisionPng16 = precisionRef).withNewLayerId()
         val input = ProImageGeometry.recordImport(original, source)
         val placed = ProImageGeometry.bind(input.copy(edits = regular.document), source)
         val canvas = ProDocument(layers = listOf(placed), background = ProBackground.TRANSPARENT,
@@ -286,7 +289,8 @@ internal suspend fun prepareBring(
         baselines = mapOf(0L to ProWorkBaseline(initial.first)),
         history = ProHistory()
     )
-    val link = (from.link ?: NativeWorkLink()).copy(ownedPlacementId = initial.third)
+    val link = (from.link ?: NativeWorkLink()).copy(ownedPlacementId = initial.third,
+        precisionProfile = initial.first.layers.single().precisionPng16?.profile)
     return NativeWorkResult.Ok(from.copy(mode = NativeWorkMode.PRO, pro = handoff, link = link))
 }
 

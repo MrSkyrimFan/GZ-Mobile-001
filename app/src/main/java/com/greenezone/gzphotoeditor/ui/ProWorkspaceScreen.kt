@@ -5404,7 +5404,7 @@ internal fun ProWorkspaceScreenContent(
     fun startExport() {
         if (busy || exporting || !exportJournalReady || !ProMath.valid(document)) return
         if (document.layers.any { it.precisionPng16 != null }) {
-            notice = "Bring this work to Regular to export the Display P3 PNG16."
+            notice = "Bring this work to Regular to export a 16-bit PNG."
             return
         }
         showExport = false
@@ -7164,7 +7164,7 @@ internal fun ProWorkspaceScreenContent(
         (pendingExport != null || ProMath.valid(document) && !hasPrecisionPhoto)
     val exportUnavailable = when {
         pendingExport != null -> null
-        hasPrecisionPhoto -> "Bring this work to Regular to export the Display P3 PNG16."
+        hasPrecisionPhoto -> "Bring this work to Regular to export a 16-bit PNG."
         !ProMath.valid(document) -> "Add a layer before exporting."
         else -> null
     }

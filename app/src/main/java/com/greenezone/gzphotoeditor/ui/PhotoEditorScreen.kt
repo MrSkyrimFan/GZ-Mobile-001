@@ -2557,7 +2557,7 @@ fun PhotoEditorScreen(
             (precision.precisionFormat != RegularPrecisionFormat.PNG16 ||
                 precision.precision?.assignedSourceProfile != null ||
                 !ProPrecisionBridge.supportsExposure(precision.document))) {
-            switchError = "For precision Bring, use a tagged Display P3 PNG16 with exposure adjustments only."
+            switchError = "For precision Bring, use a tagged sRGB or Display P3 PNG16 with exposure adjustments only."
             return
         }
         switchBusy = true
