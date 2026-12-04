@@ -49,8 +49,16 @@ internal object RegularCatalogStackTags {
     fun top(id: UUID) = "regular-catalog-stack-top-$id"
 }
 
-private class StackDraft(val prior: RegularCatalog.Stack?, val photos: List<RegularCatalog.Item>)
+private class StackDraft(
+    val prior: RegularCatalog.Stack?,
+    val photos: List<RegularCatalog.Item>,
+    val catalog: RegularCatalog
+)
 private class StackRemoval(val stack: RegularCatalog.Stack)
+
+private fun RegularCatalog.stackPhotoProvenance(photo: RegularCatalog.Item): String =
+    photo.catalogProvenance((photo.origin as? RegularCatalog.ItemOrigin.VirtualCopy)
+        ?.sourceItemId?.let(this::item)?.metadata?.name)
 
 @Composable
 internal fun RegularCatalogStacksDialog(
@@ -135,17 +143,18 @@ internal fun RegularCatalogStacksDialog(
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
                     if (expanded == null) {
                         items(stacks, key = RegularCatalog.Stack::id) { stack ->
-                            val top = catalog.item(stack.memberIds.first())?.metadata?.name
+                            val top = requireNotNull(catalog.item(stack.memberIds.first()))
                             StackPhotoAction(
-                                stack.name, "${stack.memberIds.size} photos · Top photo: $top",
+                                stack.name,
+                                "${stack.memberIds.size} photos · Top photo: ${top.metadata.name} · ${catalog.stackPhotoProvenance(top)}",
                                 RegularCatalogStackTags.stack(stack.id), !busy
                             ) { if (ownsStackList()) expandedId = stack.id }
                         }
                     } else {
                         items(expanded.memberIds, key = { it }) { id ->
                             val photo = requireNotNull(catalog.item(id))
-                            StackPhotoAction(photo.metadata.name,
-                                if (id == expanded.memberIds.first()) "Top photo · Open photo" else "Open photo",
+                            val action = if (id == expanded.memberIds.first()) "Top photo · Open photo" else "Open photo"
+                            StackPhotoAction(photo.metadata.name, "${catalog.stackPhotoProvenance(photo)} · $action",
                                 RegularCatalogStackTags.member(id), !busy) {
                                 if (ownsStackList()) {
                                     mounted = false
@@ -166,7 +175,7 @@ internal fun RegularCatalogStacksDialog(
         },
         confirmButton = {
             TextButton(enabled = !busy && (expanded != null || available.size >= 2),
-                onClick = { if (ownsStackList()) draft = StackDraft(expanded, available) },
+                onClick = { if (ownsStackList()) draft = StackDraft(expanded, available, catalog) },
                 modifier = Modifier.testTag(if (expanded == null) RegularCatalogStackTags.NEW else RegularCatalogStackTags.EDIT)
             ) { Text(if (expanded == null) "New stack" else "Edit stack") }
         },
@@ -205,12 +214,14 @@ private fun RegularCatalogStackEditor(
                 LazyColumn(Modifier.heightIn(max = 290.dp).testTag(RegularCatalogStackTags.CANDIDATES)) {
                     items(ordered, key = RegularCatalog.Item::id) { item ->
                         val position = members.indexOf(item.id)
+                        val action = when (position) {
+                            -1 -> "Add to stack"
+                            0 -> "Top photo · Remove from stack"
+                            else -> "Photo ${position + 1} · Remove from stack"
+                        }
                         Column {
-                            StackPhotoAction(item.metadata.name, when (position) {
-                                -1 -> "Add to stack"
-                                0 -> "Top photo · Remove from stack"
-                                else -> "Photo ${position + 1} · Remove from stack"
-                            }, RegularCatalogStackTags.candidate(item.id),
+                            StackPhotoAction(item.metadata.name, "${draft.catalog.stackPhotoProvenance(item)} · $action",
+                                RegularCatalogStackTags.candidate(item.id),
                                 !busy && (position >= 0 || members.size < RegularCatalog.MAX_STACK_MEMBERS)
                             ) {
                                 members = if (position >= 0) members - item.id else members + item.id
