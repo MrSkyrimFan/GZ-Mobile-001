@@ -41,13 +41,13 @@ internal object ProLayerPrecision {
 
     private fun supportsPhotoPerspective(layer: ProLayer): Boolean =
         layer.kind == ProLayerKind.IMAGE && supports(layer) &&
-            layer.mask?.let(::hardMaskFitsPhoto) != false &&
+            layer.mask?.let(::maskFitsPhoto) != false &&
             layer.compoundMask == null && layer.paintedMask == null &&
             layer.effectStack?.effects?.none { it.paintedMask != null } != false
 
-    private fun hardMaskFitsPhoto(mask: ProSelection): Boolean {
+    private fun maskFitsPhoto(mask: ProSelection): Boolean {
         val anchor = mask.anchor ?: return false
-        if (mask.feather != 0f || !ProToolMath.valid(mask)) return false
+        if (!ProToolMath.valid(mask)) return false
         val canvasAspect = anchor.canvasAspect.toDouble()
         val imageAspect = anchor.imageAspect.toDouble()
         val width = min(canvasAspect, imageAspect) * anchor.scale.toDouble()
@@ -112,7 +112,8 @@ internal object ProLayerPrecision {
                         } else {
                             !providesClip || topLevel && layer.mask == null
                         }
-                        return !ancestorMasked && supportedClip
+                        val supportsFeather = topLevel || (layer.mask?.feather ?: 0f) == 0f
+                        return !ancestorMasked && supportedClip && supportsFeather
                     }
                 }
             }
