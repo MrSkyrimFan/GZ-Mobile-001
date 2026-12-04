@@ -68,7 +68,7 @@ internal class RegularCatalogXmpSelection(
 
 internal enum class XmpPicker { READ, WRITE }
 
-private enum class XmpField { TITLE, RATING, COLOR, KEYWORDS, DESCRIPTION, CREDIT, COPYRIGHT, CREATORS }
+private enum class XmpField { TITLE, RATING, COLOR, KEYWORDS, DESCRIPTION, HEADLINE, CREDIT, COPYRIGHT, CREATORS }
 
 private class XmpFieldSelection(val included: Set<XmpField>)
 
@@ -83,6 +83,7 @@ private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
         patch.description?.let {
             put(XmpField.DESCRIPTION, if (it.isEmpty()) "Clear description" else "Description · $it")
         }
+        patch.headline?.let { put(XmpField.HEADLINE, if (it.isEmpty()) "Clear headline" else "Headline · $it") }
         patch.creditLine?.let { put(XmpField.CREDIT, if (it.isEmpty()) "Clear credit" else "Credit · $it") }
         patch.copyrightNotice?.let {
             put(XmpField.COPYRIGHT, if (it.isEmpty()) "Clear copyright notice" else "Copyright notice · $it")
@@ -106,6 +107,7 @@ private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
         color = patch.color.takeIf { XmpField.COLOR in selection },
         tags = patch.tags.takeIf { XmpField.KEYWORDS in selection },
         description = patch.description.takeIf { XmpField.DESCRIPTION in selection },
+        headline = patch.headline.takeIf { XmpField.HEADLINE in selection },
         creditLine = patch.creditLine.takeIf { XmpField.CREDIT in selection },
         copyrightNotice = patch.copyrightNotice.takeIf { XmpField.COPYRIGHT in selection },
         creators = patch.creators.takeIf { XmpField.CREATORS in selection }
@@ -138,7 +140,7 @@ internal fun RegularCatalogXmpDialog(
                 CatalogMediaIdentity(source.sha256, source.byteLength)) { stage, _, check ->
                 stage.inputStream().use { RegularJpegIptc.read(it, check) }
             }
-            if (patch == null) status = "No IPTC caption or credit line was found in this JPEG."
+            if (patch == null) status = "No IPTC caption, headline or credit line was found in this JPEG."
             else draft = XmpImportPreview(patch)
         } catch (canceled: CancellationException) { throw canceled }
         catch (invalid: RegularJpegIptc.Malformed) { status = invalid.message }
@@ -264,8 +266,8 @@ internal fun RegularCatalogXmpDialog(
                 Text(status ?: when {
                     busy -> if (selection.fromOriginalIptc) "Checking the catalog original…" else "Checking XMP sidecar…"
                     preview != null -> "Choose which metadata to apply."
-                    selection.fromOriginalIptc -> "Read the caption and credit embedded in the original JPEG."
-                    else -> "XMP transfers title, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."
+                    selection.fromOriginalIptc -> "Read the caption, headline and credit embedded in the original JPEG."
+                    else -> "XMP transfers title, headline, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."
                 }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {
                     if (!selection.fromOriginalIptc) {

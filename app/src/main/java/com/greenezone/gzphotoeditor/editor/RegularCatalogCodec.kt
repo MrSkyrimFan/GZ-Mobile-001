@@ -33,6 +33,7 @@ internal object RegularCatalogCodec {
     private const val SMART_SEARCH_VERSION = 12
     private const val COPYRIGHT_NOTICE_VERSION = 13
     private const val CREATORS_VERSION = 14
+    private const val HEADLINE_VERSION = 15
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -59,6 +60,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.items.any { it.metadata.headline != null } -> HEADLINE_VERSION
             snapshot.items.any { it.metadata.creators != null } -> CREATORS_VERSION
             snapshot.items.any { it.metadata.copyrightNotice != null } -> COPYRIGHT_NOTICE_VERSION
             snapshot.collections.any { it.rule?.searchText?.isNotEmpty() == true } -> SMART_SEARCH_VERSION
@@ -170,6 +172,17 @@ internal object RegularCatalogCodec {
                     }
                 }
             }
+            if (version >= HEADLINE_VERSION) {
+                val headline = metadata.headline
+                when {
+                    headline == null -> output.writeByte(0)
+                    headline.isEmpty() -> output.writeByte(2)
+                    else -> {
+                        output.writeByte(1)
+                        output.text(headline)
+                    }
+                }
+            }
             output.tags(metadata.tags)
             output.writeInt(item.undo.size)
             output.writeInt(item.redo.size)
@@ -244,7 +257,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..CREATORS_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..HEADLINE_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -344,6 +357,9 @@ internal object RegularCatalogCodec {
             require(version != CREATORS_VERSION || items.any { it.metadata.creators != null }) {
                 "Catalog creators version has no creators field."
             }
+            require(version != HEADLINE_VERSION || items.any { it.metadata.headline != null }) {
+                "Catalog headline version has no headline field."
+            }
             val stacks = if (version >= PHOTO_STACK_VERSION) {
                 val stackCount = count(RegularCatalog.MAX_STACKS)
                 require(version != PHOTO_STACK_VERSION || stackCount > 0) { "Catalog stack version has no saved stack." }
@@ -417,6 +433,16 @@ internal object RegularCatalogCodec {
                     else -> throw Malformed("Invalid catalog creators presence.")
                 }
             } else null
+            val headline = if (version >= HEADLINE_VERSION) {
+                when (input.readUnsignedByte()) {
+                    0 -> null
+                    1 -> text(RegularCatalog.MAX_HEADLINE_BYTES).also {
+                        require(it.isNotEmpty()) { "A cleared headline must use the empty marker." }
+                    }
+                    2 -> ""
+                    else -> throw Malformed("Invalid catalog headline presence.")
+                }
+            } else null
             val tags = tags()
             val undo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - 1)
             val redo = count(RegularCatalog.MAX_REVISIONS_PER_ITEM - undo - 1)
@@ -424,7 +450,7 @@ internal object RegularCatalogCodec {
             return RegularCatalog.Item(
                 id, source, itemVersion,
                 RegularCatalog.Metadata(name, rating, flag, tags, favorite, colorLabel, description, creditLine, copyright,
-                    creators),
+                    creators, headline),
                 head,
                 List(undo) { revision() }, List(redo) { revision() }, origin
             )

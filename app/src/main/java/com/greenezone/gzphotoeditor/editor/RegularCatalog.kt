@@ -67,7 +67,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val description: String = "",
         val creditLine: String? = null,
         val copyrightNotice: String? = null,
-        val creators: List<String>? = null
+        val creators: List<String>? = null,
+        val headline: String? = null
     )
 
     data class Revision internal constructor(val id: UUID, val recipe: String) {
@@ -463,6 +464,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         const val MAX_COPYRIGHT_NOTICE_CHARS = 2_048
         const val MAX_CREATORS_PER_ITEM = 16
         const val MAX_CREATOR_CHARS = 120
+        const val MAX_HEADLINE_BYTES = 256
         const val MAX_TAG_CHARS = 48
         const val MAX_URI_CHARS = 4096
         private val sha256Pattern = Regex("[a-f0-9]{64}")
@@ -592,8 +594,9 @@ internal class RegularCatalog private constructor(private val state: State) {
             val creditLine = metadata.creditLine?.let { normalizeCreditLine(it) ?: return null }
             val copyright = metadata.copyrightNotice?.let { normalizeCopyrightNotice(it) ?: return null }
             val creators = metadata.creators?.let { normalizeCreators(it) ?: return null }
+            val headline = metadata.headline?.let { normalizeHeadline(it) ?: return null }
             return metadata.copy(name = name, tags = tags, description = description, creditLine = creditLine,
-                copyrightNotice = copyright, creators = creators)
+                copyrightNotice = copyright, creators = creators, headline = headline)
         }
 
         private fun normalizedRule(rule: SmartRule): SmartRule? {
@@ -622,6 +625,14 @@ internal class RegularCatalog private constructor(private val state: State) {
 
         internal fun normalizeCreditLine(raw: String): String? =
             raw.trim().takeIf { it.isEmpty() || RegularJpegRights.validCredit(it) }
+
+        internal fun normalizeHeadline(raw: String): String? {
+            if (raw.length > MAX_HEADLINE_BYTES ||
+                raw.any { it.isISOControl() || it == '\uFFFE' || it == '\uFFFF' } ||
+                !Charsets.UTF_8.newEncoder().canEncode(raw)
+            ) return null
+            return raw.trim().takeIf { it.encodeToByteArray().size <= MAX_HEADLINE_BYTES }
+        }
 
         internal fun normalizeCreators(creators: List<String>): List<String>? {
             if (creators.size > MAX_CREATORS_PER_ITEM) return null

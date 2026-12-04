@@ -61,17 +61,19 @@ internal fun RegularCatalogMetadataForm(
     var label by remember(initial) { mutableStateOf(initial.colorLabel) }
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var description by remember(initial) { mutableStateOf(initial.description) }
+    var headline by remember(initial) { mutableStateOf(initial.headline.orEmpty()) }
     var creditLine by remember(initial) { mutableStateOf(initial.creditLine.orEmpty()) }
     var copyrightNotice by remember(initial) { mutableStateOf(initial.copyrightNotice.orEmpty()) }
     var creators by remember(initial) { mutableStateOf(initial.creators.orEmpty().joinToString("\n")) }
     val parsed = checkedCatalogTags(tags)
     val parsedDescription = RegularCatalog.normalizeDescription(description)
+    val parsedHeadline = RegularCatalog.normalizeHeadline(headline)
     val parsedCredit = RegularCatalog.normalizeCreditLine(creditLine)
     val parsedCopyright = RegularCatalog.normalizeCopyrightNotice(copyrightNotice)
     val parsedCreators = if (creators.length <= RegularCatalog.MAX_CREATORS_PER_ITEM * (RegularCatalog.MAX_CREATOR_CHARS + 2)) {
         RegularCatalog.normalizeCreators(if (creators.isBlank()) emptyList() else creators.lines())
     } else null
-    val valid = parsed != null && parsedDescription != null && parsedCredit != null &&
+    val valid = parsed != null && parsedDescription != null && parsedHeadline != null && parsedCredit != null &&
         parsedCopyright != null && parsedCreators != null
     AlertDialog(
         onDismissRequest = { if (enabled) onCancel() },
@@ -102,6 +104,18 @@ internal fun RegularCatalogMetadataForm(
                     minLines = 2,
                     maxLines = 4,
                     modifier = Modifier.fillMaxWidth().testTag("regular-catalog-description")
+                )
+                OutlinedTextField(
+                    value = headline,
+                    onValueChange = { headline = it },
+                    enabled = enabled,
+                    label = { Text("Headline") },
+                    singleLine = true,
+                    isError = parsedHeadline == null,
+                    supportingText = if (parsedHeadline == null) {
+                        { Text("Use one line of up to 256 UTF-8 bytes.") }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth().testTag("regular-catalog-headline")
                 )
                 OutlinedTextField(
                     value = creditLine,
@@ -147,14 +161,15 @@ internal fun RegularCatalogMetadataForm(
         confirmButton = {
             TextButton(
                 onClick = {
-                    if (parsed != null && parsedDescription != null && parsedCredit != null &&
-                        parsedCopyright != null && parsedCreators != null) {
+                    if (parsed != null && parsedDescription != null && parsedHeadline != null &&
+                        parsedCredit != null && parsedCopyright != null && parsedCreators != null) {
+                        val savedHeadline = parsedHeadline.takeIf { it.isNotEmpty() || initial.headline != null }
                         val credit = parsedCredit.takeIf { it.isNotEmpty() || initial.creditLine != null }
                         val rights = parsedCopyright.takeIf { it.isNotEmpty() || initial.copyrightNotice != null }
                         val names = parsedCreators.takeIf { it.isNotEmpty() || initial.creators != null }
                         onSave(initial.copy(rating = rating, flag = flag, tags = parsed, favorite = favorite,
                             colorLabel = label, description = parsedDescription, creditLine = credit, copyrightNotice = rights,
-                            creators = names))
+                            creators = names, headline = savedHeadline))
                     }
                 },
                 enabled = enabled && valid,

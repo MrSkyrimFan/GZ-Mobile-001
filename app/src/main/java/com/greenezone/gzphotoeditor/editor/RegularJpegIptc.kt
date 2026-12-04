@@ -7,13 +7,14 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
-/** Read IPTC IIM caption and credit from a standard Photoshop JPEG APP13 resource. */
+/** Read IPTC IIM caption, headline and credit from a standard Photoshop JPEG APP13 resource. */
 internal object RegularJpegIptc {
     private const val APP13 = 0xed
     private const val IPTC_RESOURCE = 0x0404
     private const val RESOURCE_SIGNATURE = 0x3842494d // 8BIM
     private const val DATASET_MARKER = 0x1c
     private const val CHARACTER_SET = 0x015a
+    private const val HEADLINE = 0x0269
     private const val CREDIT = 0x026e
     private const val CAPTION = 0x0278
     private val photoshop = "Photoshop 3.0\u0000".toByteArray(Charsets.US_ASCII)
@@ -67,6 +68,7 @@ internal object RegularJpegIptc {
             val length = datasetLength(input)
             val maximum = when (dataset) {
                 CHARACTER_SET, CREDIT -> 32
+                HEADLINE -> RegularCatalog.MAX_HEADLINE_BYTES
                 CAPTION -> 2_000
                 else -> null
             }
@@ -100,9 +102,12 @@ internal object RegularJpegIptc {
         val credit = fields[CREDIT]?.let {
             RegularCatalog.normalizeCreditLine(decode(it)) ?: throw Malformed("The IPTC credit line is invalid.")
         }
-        return if (caption == null && credit == null) null
+        val headline = fields[HEADLINE]?.let {
+            RegularCatalog.normalizeHeadline(decode(it)) ?: throw Malformed("The IPTC headline is invalid.")
+        }
+        return if (caption == null && credit == null && headline == null) null
         else RegularCatalogXmp.Patch(name = null, rating = null, tags = null,
-            description = caption, creditLine = credit)
+            description = caption, creditLine = credit, headline = headline)
     }
 
     private fun datasetLength(input: ByteBuffer): Int {

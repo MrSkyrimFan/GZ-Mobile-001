@@ -3354,6 +3354,9 @@ class AndroidRegularCatalogRouteTest {
             try {
                 val title = "Credit target"
                 val creditTag = "regular-catalog-credit"
+                val headlineTag = "regular-catalog-headline"
+                val authoredHeadline = "First café headline 山"
+                val sidecarHeadline = "Harbor & <morning> 山"
                 val authored = "Café & Co. 山"
                 val imported = "Studio & <press> 山"
                 val photoshop = "http://ns.adobe.com/photoshop/1.0/"
@@ -3367,8 +3370,17 @@ class AndroidRegularCatalogRouteTest {
                 val sourceBytes = png(8, 46)
                 val source = fixture.createCatalogDownload("credit-source", sourceBytes)
                 val keepBytes = packet(attributes = "xmp:Rating=\"3\"")
-                val replaceBytes = packet(body = "<ps:Credit>Studio &amp; &lt;press&gt; 山</ps:Credit>")
-                val clearBytes = packet(attributes = "ps:Credit=\"\"")
+                val replaceBytes = packet(body = "<ps:Credit>Studio &amp; &lt;press&gt; 山</ps:Credit>" +
+                    "<ps:Headline>Harbor &amp; &lt;morning&gt; 山</ps:Headline>")
+                val clearBytes = packet(attributes = "ps:Credit=\"\" ps:Headline=\"\"")
+                val duplicateHeadline = packet(attributes = "ps:Headline=\"First\"",
+                    body = "<ps:Headline>Second</ps:Headline>")
+                assertThrows(RegularCatalogXmp.Malformed::class.java) {
+                    RegularCatalogXmp.read(duplicateHeadline.inputStream())
+                }
+                assertThrows(RegularCatalogXmp.Malformed::class.java) {
+                    RegularCatalogXmp.read(packet(body = "<ps:Headline>${"山".repeat(86)}</ps:Headline>").inputStream())
+                }
                 val keep = owned("keep.xmp", keepBytes)
                 val replace = owned("replace.xmp", replaceBytes)
                 val clear = owned("clear.xmp", clearBytes)
@@ -3381,6 +3393,7 @@ class AndroidRegularCatalogRouteTest {
                 fixture.changeCatalog { it.importOriginal(asset, itemId, UUID.randomUUID(), title, edits) }
                 val initial = requireNotNull(fixture.catalog().item(itemId))
                 assertNull(initial.metadata.creditLine)
+                assertNull(initial.metadata.headline)
 
                 fun retainedClick(tag: String): () -> Boolean {
                     val button = compose.onNodeWithTag(tag)
@@ -3401,6 +3414,8 @@ class AndroidRegularCatalogRouteTest {
                     select(itemId)
                     val iptcBehindDetails = retainedClick(Tags.IPTC_ORIGINAL)
                     panelAction("regular-catalog-edit-details")
+                    val headlineInput = compose.onNodeWithTag(headlineTag).performScrollTo()
+                    headlineInput.performTextReplacement(authoredHeadline)
                     val creditInput = compose.onNodeWithTag(creditTag).performScrollTo()
                     creditInput.performTextReplacement(authored)
                     compose.runOnIdle { iptcBehindDetails() }
@@ -3409,7 +3424,7 @@ class AndroidRegularCatalogRouteTest {
                     panelAction("regular-catalog-save-details")
                     awaitText("Photo details saved.")
                     val authoredItem = initial.copy(version = initial.version + 1,
-                        metadata = initial.metadata.copy(creditLine = authored))
+                        metadata = initial.metadata.copy(creditLine = authored, headline = authoredHeadline))
                     assertEquals(authoredItem, fixture.catalog().item(itemId))
                     assertEquals(working, fixture.native())
 
@@ -3425,6 +3440,9 @@ class AndroidRegularCatalogRouteTest {
                     openCatalog()
                     select(itemId)
                     panelAction("regular-catalog-edit-details")
+                    val reopenedHeadline = compose.onNodeWithTag(headlineTag).performScrollTo()
+                    assertEquals(authoredHeadline,
+                        reopenedHeadline.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                     val reopened = compose.onNodeWithTag(creditTag).performScrollTo()
                     assertEquals(authored, reopened.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
                     compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog())).performClick()
@@ -3455,7 +3473,7 @@ class AndroidRegularCatalogRouteTest {
                         panelAction(CatalogXmpTags.APPLY)
                         awaitText("XMP metadata imported.")
                     }
-                    fun exportCredit(destination: Uri, expected: String) {
+                    fun exportMetadata(destination: Uri, expectedCredit: String, expectedHeadline: String) {
                         panelAction(CatalogXmpTags.EXPORT)
                         deliver(pickers, ActivityResultContracts.CreateDocument::class.java, destination)
                         awaitText("XMP sidecar verified.")
@@ -3464,8 +3482,13 @@ class AndroidRegularCatalogRouteTest {
                             .newDocumentBuilder().parse(bytes.inputStream())
                         val credit = packet.getElementsByTagNameNS(photoshop, "Credit")
                         assertEquals(1, credit.length)
-                        assertEquals(expected, credit.item(0).textContent)
-                        assertEquals(expected, RegularCatalogXmp.read(bytes.inputStream()).creditLine)
+                        assertEquals(expectedCredit, credit.item(0).textContent)
+                        val headline = packet.getElementsByTagNameNS(photoshop, "Headline")
+                        assertEquals(1, headline.length)
+                        assertEquals(expectedHeadline, headline.item(0).textContent)
+                        val decoded = RegularCatalogXmp.read(bytes.inputStream())
+                        assertEquals(expectedCredit, decoded.creditLine)
+                        assertEquals(expectedHeadline, decoded.headline)
                     }
 
                     val iptcWhileXmpOpens = retainedClick(Tags.IPTC_ORIGINAL)
@@ -3481,6 +3504,7 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithTag(CatalogXmpTags.APPLY).assertIsNotEnabled()
                     rating.performTouchInput { click() }.assertIsOn()
                     compose.onNodeWithText("Clear credit").assertDoesNotExist()
+                    compose.onNodeWithText("Clear headline").assertDoesNotExist()
                     assertEquals(authoredItem, fixture.catalog().item(itemId))
                     applyXmp()
                     val keptItem = authoredItem.copy(version = authoredItem.version + 1,
@@ -3490,26 +3514,29 @@ class AndroidRegularCatalogRouteTest {
                     openXmp()
                     importXmp(replace)
                     awaitText("Credit · $imported")
+                    awaitText("Headline · $sidecarHeadline")
                     assertEquals(keptItem, fixture.catalog().item(itemId))
                     applyXmp()
                     val importedItem = keptItem.copy(version = keptItem.version + 1,
-                        metadata = keptItem.metadata.copy(creditLine = imported))
+                        metadata = keptItem.metadata.copy(creditLine = imported, headline = sidecarHeadline))
                     assertEquals(importedItem, fixture.catalog().item(itemId))
 
                     openXmp()
-                    exportCredit(presentOutput, imported)
+                    exportMetadata(presentOutput, imported, sidecarHeadline)
                     importXmp(clear)
                     awaitText("Clear credit")
+                    awaitText("Clear headline")
                     panelAction(CatalogXmpTags.CANCEL)
                     assertEquals(importedItem, fixture.catalog().item(itemId))
                     importXmp(clear)
                     awaitText("Clear credit")
+                    awaitText("Clear headline")
                     applyXmp()
                     val clearedItem = importedItem.copy(version = importedItem.version + 1,
-                        metadata = importedItem.metadata.copy(creditLine = ""))
+                        metadata = importedItem.metadata.copy(creditLine = "", headline = ""))
                     assertEquals(clearedItem, fixture.catalog().item(itemId))
                     openXmp()
-                    exportCredit(clearOutput, "")
+                    exportMetadata(clearOutput, "", "")
                     assertEquals(clearedItem, fixture.catalog().item(itemId))
                     assertEquals(working, fixture.native())
                     assertArrayEquals(sourceBytes, fixture.read(source))
@@ -3520,11 +3547,12 @@ class AndroidRegularCatalogRouteTest {
 
                 val caption = "Café at the pier\nMorning light 山"
                 val credit = "Café wire 山"
-                val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit)
+                val iptcHeadline = "Pier arrivals 山"
+                val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit, iptcHeadline)
                 val jpeg = owned("classic-iptc.jpg", jpegBytes)
                 val priorPhoto = requireNotNull(fixture.native())
                 val priorItem = requireNotNull(fixture.catalog().item(itemId))
-                val ambiguous = classicIptcJpeg(caption, credit, repeatedCredit = true)
+                val ambiguous = classicIptcJpeg(caption, credit, iptcHeadline, repeatedCredit = true)
                 assertThrows(RegularJpegIptc.Malformed::class.java) {
                     RegularJpegIptc.read(ambiguous.inputStream())
                 }
@@ -3550,6 +3578,7 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals(EditDocument(), neutral.head.document())
                     assertEquals("", neutral.metadata.description)
                     assertNull(neutral.metadata.creditLine)
+                    assertNull(neutral.metadata.headline)
                     select(neutral.id)
                     val retiredIptc = retainedClick(Tags.IPTC_ORIGINAL)
                     select(itemId)
@@ -3562,6 +3591,7 @@ class AndroidRegularCatalogRouteTest {
                         awaitText("IPTC from original JPEG")
                         awaitText("Description · $caption")
                         awaitText("Credit · $credit")
+                        awaitText("Headline · $iptcHeadline")
                         assertEquals(neutral, fixture.catalog().item(neutral.id))
                     }
 
@@ -3595,7 +3625,7 @@ class AndroidRegularCatalogRouteTest {
                     touch(CatalogXmpTags.APPLY)
                     awaitText("IPTC metadata imported.")
                     val withCaption = neutral.copy(version = neutral.version + 1,
-                        metadata = neutral.metadata.copy(description = caption))
+                        metadata = neutral.metadata.copy(description = caption, headline = iptcHeadline))
                     assertEquals(withCaption, fixture.catalog().item(neutral.id))
 
                     touch(Tags.IPTC_ORIGINAL)
@@ -4483,7 +4513,9 @@ class AndroidRegularCatalogRouteTest {
     private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
-    private fun classicIptcJpeg(caption: String, credit: String, repeatedCredit: Boolean = false): ByteArray {
+    private fun classicIptcJpeg(
+        caption: String, credit: String, headline: String, repeatedCredit: Boolean = false
+    ): ByteArray {
         fun data(write: DataOutputStream.() -> Unit): ByteArray =
             ByteArrayOutputStream().also { output -> DataOutputStream(output).use(write) }.toByteArray()
 
@@ -4507,6 +4539,7 @@ class AndroidRegularCatalogRouteTest {
             }
             dataset(1, 90, byteArrayOf(0x1b, 0x25, 0x47))
             dataset(2, 5, "Unselected IPTC title".encodeToByteArray())
+            dataset(2, 105, headline.encodeToByteArray())
             dataset(2, 110, credit.encodeToByteArray())
             if (repeatedCredit) dataset(2, 110, "Other credit".encodeToByteArray())
             dataset(2, 120, caption.encodeToByteArray())
