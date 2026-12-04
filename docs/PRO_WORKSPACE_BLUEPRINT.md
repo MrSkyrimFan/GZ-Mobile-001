@@ -230,7 +230,7 @@ Start with a reproducible baseline for the exact owner path. Keep source-support
 
 Tests that assert only shape existence are insufficient for E02. Semantics actions alone are insufficient for hit testing; actual pointer input and visible bounds/pixels are required. Independent raster tests remain essential for output correctness. If an inherited test names a deliberately removed duplicate/menu route, map it to the new route while retaining its identity and safety intent; document the reason.
 
-Use targeted tests during implementation. Run broad qualification when a coherent final candidate is ready, then verify the exact merged application. Preserve each meaningful failure and diagnose it; routine correction iterations do not require an owner relay. Documentation-only work does not trigger application rebuilds or suites.
+Use targeted tests during implementation. Run broad qualification at coherent checkpoints and for the final signed candidate. Verify application, tests and relevant build inputs at merge and retain the tested signed artifact when they match. Preserve each meaningful failure and diagnose it; routine correction iterations do not require an owner relay. Documentation-only work does not trigger application rebuilds or suites.
 
 ### Performance evidence
 
@@ -275,4 +275,4 @@ Official sources were reviewed November 28, 2026. Their behavioral guidance info
 
 All 77 families and their required children remain. Regular photographic processing/RAW/color/catalog/batch/creative/stickers, complete Collage and GIF, remaining R1/RV5, device/accessibility qualification and later Video remain required. No Regular Masks/Histogram/Create collage UI; no new Pro Text authoring; preserve legacy content and authentic Pro paint/vectors/adjustments.
 
-No runtime AI/ML, ads, subscriptions, IAP, watermark, account/cloud dependence or source overwrite. Fully offline, $2.99 once. Four explicit owner workspace locks precede Video. All-five editing acceptance precedes final English/Spanish onboarding. Finished app and Greenezone website precede Play Console. Public publication requires explicit owner approval. This blueprint grants no completion percentage, workspace lock or release acceptance.
+No runtime AI/ML, ads, subscriptions, IAP, watermark, account/cloud dependence or source overwrite. Fully offline, US $3.99 as a one-time purchase. Four explicit owner workspace locks precede Video. All-five editing acceptance precedes final English/Spanish onboarding. Finished app and Greenezone website precede Play Console. Public publication requires explicit owner approval. This blueprint grants no completion percentage, workspace lock or release acceptance.
