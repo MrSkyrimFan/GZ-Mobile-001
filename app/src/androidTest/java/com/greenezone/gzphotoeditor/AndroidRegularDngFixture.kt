@@ -25,14 +25,18 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
+import com.greenezone.gzphotoeditor.editor.NativeProState
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
@@ -904,25 +908,39 @@ internal class RegularDngEditor(
         tap("Open project")
     }
 
-    fun awaitRegular(predicate: (NativeRegularState) -> Boolean): NativeRegularState {
-        var matched: NativeRegularState? = null
-        compose.waitUntil(15_000) {
-            val state = runBlocking {
-                val catalog = when (val result = store.recover()) {
-                    is NativeWorkResult.Ok -> result.value
-                    is NativeWorkResult.Failed -> error("Native work catalog could not be read: " + result.reason)
-                }
-                val ref = catalog.active?.ref ?: return@runBlocking null
-                when (val result = store.load(ref)) {
-                    is NativeWorkResult.Ok -> result.value.state.regular
-                    is NativeWorkResult.Failed -> {
-                        check(result.reason == NativeWorkFailure.STALE)
-                        null // The editor published a newer exact revision after the catalog read.
+    fun awaitRegular(predicate: (NativeRegularState) -> Boolean): NativeRegularState =
+        awaitWork { it.regular?.takeIf(predicate) }
+
+    fun awaitPro(predicate: (NativeProState) -> Boolean): NativeProState =
+        awaitWork { state -> state.pro?.takeIf { state.mode == NativeWorkMode.PRO && predicate(it) } }
+
+    private fun <T : Any> awaitWork(select: (NativeWorkState) -> T?): T {
+        var matched: T? = null
+        try {
+            compose.waitUntil(15_000) {
+                val state = runBlocking {
+                    val catalog = when (val result = store.recover()) {
+                        is NativeWorkResult.Ok -> result.value
+                        is NativeWorkResult.Failed -> error("Native work catalog could not be read: " + result.reason)
+                    }
+                    val ref = catalog.active?.ref ?: return@runBlocking null
+                    when (val result = store.load(ref)) {
+                        is NativeWorkResult.Ok -> result.value.state
+                        is NativeWorkResult.Failed -> {
+                            check(result.reason == NativeWorkFailure.STALE)
+                            null // The editor published a newer exact revision after the catalog read.
+                        }
                     }
                 }
+                matched = state?.let(select)
+                matched != null
             }
-            matched = state?.takeIf(predicate)
-            matched != null
+        } catch (failure: ComposeTimeoutException) {
+            val dialogText = compose.onAllNodes(hasAnyAncestor(isDialog()), useUnmergedTree = true)
+                .fetchSemanticsNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+                .map { it.text }.distinct().take(12)
+            Log.i("GzMountedNativeWork", "Native work not acknowledged. Dialogs: $dialogText")
+            throw failure
         }
         return requireNotNull(matched)
     }

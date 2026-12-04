@@ -358,11 +358,15 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(sourceIdentity.height, proIdentity.size.height)
                     assertEquals(source.toString(), proPhoto.uri)
                     assertNotNull(proNamed.content.linkedWork)
+                    val beforeProOpen = editor.awaitPro { it.document == proNamed.content.document }
                     compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
                     touch("Open project…")
                     editor.waitText(proName)
                     compose.onNodeWithText(proName, substring = false).performScrollTo().performTouchInput { click(center) }
-                    editor.waitText("Pro project opened")
+                    val reopenedPro = editor.awaitPro {
+                        it.ownerId != beforeProOpen.ownerId && it.saveTarget.savedRef == proNamed.project
+                    }
+                    assertEquals(proNamed.content.document, reopenedPro.document)
                     compose.openProTool("Blend")
                     val reopenedOpacity = compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
                         .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
@@ -405,7 +409,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
                     compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
                     touch("Reset all edits")
-                    editor.waitText("Pro edits reset. Undo restores the previous work.")
+                    val resetPro = editor.awaitPro { pro ->
+                        pro.document.linkedFinishes.isEmpty() &&
+                            pro.document.layers.singleOrNull()?.opacity == 1f
+                    }
+                    assertEquals(proIdentity, resetPro.document.layers.single().precisionPng16)
                     bring("Photo editing", "Photo ▾", editor)
                     val reset = editor.awaitRegular { it.ownerId != reopened.ownerId && it.precision != null &&
                         it.document.grade.exposure == 0f }

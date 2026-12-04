@@ -2489,7 +2489,12 @@ fun PhotoEditorScreen(
         )
     }
 
-    fun applyNativeWork(state: NativeWorkState, prepared: PreparedRegularPhoto?, preserveIndependentPro: Boolean = false) {
+    fun applyNativeWork(
+        state: NativeWorkState,
+        prepared: PreparedRegularPhoto?,
+        preserveIndependentPro: Boolean = false,
+        initialProNotice: String? = null
+    ) {
         val regular = state.regular
         if (regular == null) {
             if (sourceUri != null) closeCurrentPhoto(recoveryResolved = true)
@@ -2505,7 +2510,7 @@ fun PhotoEditorScreen(
             photoEntryDocument = regular.entry
             history = regular.history
         }
-        if (!preserveIndependentPro) applyNativeProWork(state.pro)
+        if (!preserveIndependentPro) applyNativeProWork(state.pro, initialNotice = initialProNotice)
     }
 
     fun markLinkedProClean(expected: NativeProState?) {
@@ -3795,7 +3800,7 @@ fun PhotoEditorScreen(
                     if (staged != null && staged.ref == loaded.project && catalog != null) {
                         nativeCatalog = catalog
                         nativeActive = catalog.active?.let { NativeWorkLoaded(it.ref, staged.work.state) }
-                        applyNativeWork(staged.work.state, staged.photo)
+                        applyNativeWork(staged.work.state, staged.photo, initialProNotice = "Pro project opened")
                     } else {
                         staged?.photo?.discard()
                     }
