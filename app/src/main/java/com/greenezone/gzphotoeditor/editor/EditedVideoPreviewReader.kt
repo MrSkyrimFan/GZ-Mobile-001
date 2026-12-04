@@ -55,7 +55,7 @@ internal class EditedVideoPreviewReader private constructor(
     private val colorCache = if (bulkSampleRows) YuvColorCache() else null
     private val bitmapTiming = GifStageTiming()
     private val borrowedArgbTiming = GifStageTiming()
-    private var borrowedArgb: GifFramePixels.BorrowedArgb? = null
+    private val borrowedArgb = arrayOfNulls<GifFramePixels.BorrowedArgb>(2)
     private var borrowedArgbFrames = 0L
     private var borrowedGroupedArgbFrames = 0L
     private val samplePackTiming = GifStageTiming()
@@ -76,21 +76,25 @@ internal class EditedVideoPreviewReader private constructor(
             materializeBitmap { picture.toBitmap(checkActive, colorCache) }
         })
 
-    /** The export synchronously consumes this plane before the next frame read. */
-    internal fun frameForExport(atMs: Long, edge: Int): GifFramePixels = readFrame(atMs, edge,
-        fromBitmap = { GifFramePixels.OwnedBitmap(it) }, fromPicture = { picture ->
+    /** The encoder finishes with this plane before the same slot is requested again. */
+    internal fun frameForExport(atMs: Long, edge: Int, slot: Int = 0): GifFramePixels = readFrame(atMs, edge,
+        fromBitmap = {
+            borrowedArgb[slot] = null
+            GifFramePixels.OwnedBitmap(it)
+        }, fromPicture = { picture ->
             if (!clip.reverse && picture.borrowable) {
                 borrowedArgbTiming.measure {
                     val width = picture.axes.width
                     val height = picture.axes.height
-                    val frame = borrowedArgb?.takeIf { it.width == width && it.height == height }
+                    val frame = borrowedArgb[slot]?.takeIf { it.width == width && it.height == height }
                         ?: GifFramePixels.BorrowedArgb(width, height, IntArray(width * height))
-                            .also { borrowedArgb = it }
+                            .also { borrowedArgb[slot] = it }
                     if (picture.copyBorrowedArgbTo(frame.pixels, checkActive, colorCache)) borrowedGroupedArgbFrames++
                     borrowedArgbFrames++
                     frame
                 }
             } else {
+                borrowedArgb[slot] = null
                 GifFramePixels.OwnedBitmap(materializeBitmap { picture.toBitmap(checkActive, colorCache) })
             }
         })
@@ -729,7 +733,7 @@ internal class EditedVideoPreviewReader private constructor(
     override fun close() {
         try {
             localWindow.clear()
-            borrowedArgb = null
+            borrowedArgb.fill(null)
             try { reverseStorage?.close() } finally {
                 try { decoder.release() } finally { extractor.release() }
             }

@@ -14,6 +14,10 @@ import java.io.Closeable
 import java.io.IOException
 import java.io.OutputStream
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
 data class GifVideoClip(
@@ -675,6 +679,12 @@ object VideoGifSource {
     internal fun writeWithArgbPreference(
         context: Context, doc: GifDocument, out: OutputStream, preferBorrowedArgb: Boolean,
         cancel: (() -> Unit)? = null, onProgress: ((Int, Int) -> Unit)? = null
+    ): Int = writeWithArgbPreference(context, doc, out, preferBorrowedArgb,
+        allowPrefetch = true, cancel = cancel, onProgress = onProgress)
+
+    internal fun writeWithArgbPreference(
+        context: Context, doc: GifDocument, out: OutputStream, preferBorrowedArgb: Boolean,
+        allowPrefetch: Boolean, cancel: (() -> Unit)? = null, onProgress: ((Int, Int) -> Unit)? = null
     ): Int {
         val clip = requireNotNull(doc.video)
         require(GifMath.valid(doc))
@@ -710,7 +720,10 @@ object VideoGifSource {
         Log.d("GzGifExportRoute", if (canStream) "route=streaming-codec" else "route=gif-or-retriever")
         return if (canStream) {
             val useArgb = preferBorrowedArgb && supportsBorrowedGifArgb(doc)
-            writeWithReader(doc, out, cancel, onProgress) { openStreamingExport(context, clip, useArgb, cancel) }
+            val prefetch = useArgb && allowPrefetch && hasIncreasingSourceFrames(clip)
+            writeWithReader(doc, out, cancel, onProgress, prefetch) { readCancel ->
+                openStreamingExport(context, clip, useArgb, prefetch, readCancel)
+            }
         } else {
             writeVideoFrames(context, doc, out, allowScaledBatches = true, cancel = cancel, onProgress = onProgress)
             0
@@ -721,8 +734,27 @@ object VideoGifSource {
         fun frame(atMs: Long, edge: Int): GifFramePixels
     }
 
-    private fun openStreamingExport(context: Context, clip: GifVideoClip, preferArgb: Boolean,
-                                    cancel: (() -> Unit)?): ExportFrameReader = object : ExportFrameReader {
+    private fun hasIncreasingSourceFrames(clip: GifVideoClip): Boolean {
+        val times = GifVideoMath.frameTimesMs(clip)
+        if (times.size < 2) return false
+        var prior = -1
+        for (time in times) {
+            val index = sourceIndex(clip.sourceTimesMs, time)
+            if (index <= prior) return false
+            prior = index
+        }
+        return true
+    }
+
+    private fun sourceIndex(times: List<Long>, time: Long): Int {
+        val found = times.binarySearch(time)
+        return if (found >= 0) found else (-found - 2).coerceAtLeast(0)
+    }
+
+    private fun openStreamingExport(
+        context: Context, clip: GifVideoClip, preferArgb: Boolean,
+        prefetch: Boolean, cancel: (() -> Unit)?
+    ): ExportFrameReader = object : ExportFrameReader {
         private var codec = try {
             EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = clip.reverse,
                 filterDownscaling = true) { cancel?.invoke() }
@@ -744,9 +776,10 @@ object VideoGifSource {
 
         override fun frame(atMs: Long, edge: Int): GifFramePixels {
             cancel?.invoke()
-            val picture = repeatedPicture?.also { repeatedPicture = null } ?: readFrame(atMs, edge)
+            val slot = if (prefetch) nextIndex and 1 else 0
+            val picture = repeatedPicture?.also { repeatedPicture = null } ?: readFrame(atMs, edge, slot)
             val next = schedule.getOrNull(++nextIndex)
-            if (next != null && sourceIndex(next) == sourceIndex(atMs)) {
+            if (next != null && sourceIndex(clip.sourceTimesMs, next) == sourceIndex(clip.sourceTimesMs, atMs)) {
                 // Borrowed pixels survive consecutive holds because no physical decode runs
                 // until the hold ends. A delivered bitmap still belongs to the encoder.
                 repeatedPicture = picture
@@ -759,15 +792,10 @@ object VideoGifSource {
             return picture
         }
 
-        private fun sourceIndex(time: Long): Int {
-            val found = clip.sourceTimesMs.binarySearch(time)
-            return if (found >= 0) found else (-found - 2).coerceAtLeast(0)
-        }
-
-        private fun readFrame(atMs: Long, edge: Int): GifFramePixels {
+        private fun readFrame(atMs: Long, edge: Int, slot: Int): GifFramePixels {
             val streaming = codec ?: return readFallback(atMs, edge)
             return try {
-                if (preferArgb) streaming.frameForExport(atMs, edge)
+                if (preferArgb) streaming.frameForExport(atMs, edge, slot)
                 else GifFramePixels.OwnedBitmap(streaming.frame(atMs, edge))
             } catch (failed: Exception) {
                 if (failed is CancellationException) throw failed
@@ -806,7 +834,8 @@ object VideoGifSource {
 
     private fun writeWithReader(doc: GifDocument, out: OutputStream,
                                 cancel: (() -> Unit)?, onProgress: ((Int, Int) -> Unit)?,
-                                openReader: () -> ExportFrameReader): Int {
+                                prefetch: Boolean = false,
+                                openReader: ((() -> Unit)?) -> ExportFrameReader): Int {
         val clip = requireNotNull(doc.video)
         val times = GifVideoMath.frameTimesMs(clip)
         val delays = GifVideoMath.frameDelaysMs(clip)
@@ -818,36 +847,111 @@ object VideoGifSource {
         val progressTiming = GifStageTiming()
         val closeTiming = GifStageTiming()
         var firstFrameNanos = 0L
+        val stopping = if (prefetch) AtomicBoolean() else null
+        val readCancel = if (stopping != null) {
+            {
+                if (stopping.get()) throw CancellationException("GIF frame read stopped")
+                cancel?.invoke()
+                Unit
+            }
+        } else cancel
         val borrowedFrames = totalTiming.measure {
-            val opened = openTiming.measure(openReader)
+            val opened = openTiming.measure { openReader(readCancel) }
             // Keep use()'s close and suppressed-exception behavior, while measuring
             // release separately from frame retrieval and color/encoding work.
             val measured = object : ExportFrameReader by opened {
                 override fun close() = closeTiming.measure { opened.close() }
             }
             measured.use { reader ->
-                GifEncoder.writeSourceFrames(out, doc, times.size, delays.first(), cancel,
-                    delayAt = { delays[it] }) { index ->
+                fun read(index: Int): GifFramePixels {
                     val frame = readTiming.measure { reader.frame(times[index], maxOf(w, h)) }
-                    val readEnd = System.nanoTime()
-                    if (index == 0) firstFrameNanos = readEnd - start
-                    try {
-                        progressTiming.measure { onProgress?.invoke(index + 1, times.size) }
-                        frame
-                    } catch (failed: Throwable) {
-                        frame.release()
-                        throw failed
+                    if (index == 0) firstFrameNanos = System.nanoTime() - start
+                    return frame
+                }
+                fun encode(load: (Int) -> GifFramePixels): Int =
+                    GifEncoder.writeSourceFrames(out, doc, times.size, delays.first(), cancel,
+                        delayAt = { delays[it] }) { index ->
+                        val frame = load(index)
+                        try {
+                            progressTiming.measure { onProgress?.invoke(index + 1, times.size) }
+                            frame
+                        } catch (failed: Throwable) {
+                            frame.release()
+                            throw failed
+                        }
                     }
+                if (stopping != null) {
+                    GifFramePrefetch(times.size, stopping, ::read).use { encode(it::frame) }
+                } else {
+                    encode(::read)
                 }
             }
         }
+        val totalCpuMs = totalTiming.cpuMs + if (prefetch) readTiming.cpuMs else 0L
         Log.d("GzGifExportStage",
             "frames=${times.size} canvas=${w}x$h sourceReadMs=${readTiming.wallMs} " +
                 "firstFrameMs=${firstFrameNanos / 1_000_000} totalMs=${totalTiming.wallMs} " +
                 "sourceReadCpuMs=${readTiming.cpuMs} openMs=${openTiming.wallMs} openCpuMs=${openTiming.cpuMs} " +
                 "progressMs=${progressTiming.wallMs} progressCpuMs=${progressTiming.cpuMs} " +
-                "closeMs=${closeTiming.wallMs} closeCpuMs=${closeTiming.cpuMs} totalCpuMs=${totalTiming.cpuMs} " +
-                "borrowedArgbFrames=$borrowedFrames")
+                "closeMs=${closeTiming.wallMs} closeCpuMs=${closeTiming.cpuMs} totalCpuMs=$totalCpuMs " +
+                "borrowedArgbFrames=$borrowedFrames prefetch=$prefetch")
         return borrowedFrames
+    }
+}
+
+/** One pending read. Frames are delivered in order and the encoder keeps only the current frame. */
+private class GifFramePrefetch(
+    private val count: Int,
+    private val stopping: AtomicBoolean,
+    private val load: (Int) -> GifFramePixels
+) : Closeable {
+    private val producer = Executors.newSingleThreadExecutor { Thread(it, "gz-gif-frame-read") }
+    private var pending: Future<GifFramePixels>? = null
+    private var expected = 0
+
+    private fun submit(index: Int): Future<GifFramePixels> = producer.submit<GifFramePixels> { load(index) }
+
+    fun frame(index: Int): GifFramePixels {
+        check(index == expected && index < count)
+        val next = pending ?: submit(index).also { pending = it }
+        val current = try {
+            next.get()
+        } catch (failed: ExecutionException) {
+            throw failed.cause ?: failed
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw interrupted
+        }
+        pending = null
+        expected++
+        try {
+            if (expected < count) pending = submit(expected)
+            return current
+        } catch (failed: Throwable) {
+            current.release()
+            throw failed
+        }
+    }
+
+    override fun close() {
+        stopping.set(true)
+        producer.shutdown()
+        val abandoned = pending ?: return
+        pending = null
+        var interrupted = false
+        try {
+            while (true) {
+                try {
+                    abandoned.get().release()
+                    return
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                } catch (_: ExecutionException) {
+                    return
+                }
+            }
+        } finally {
+            if (interrupted) Thread.currentThread().interrupt()
+        }
     }
 }

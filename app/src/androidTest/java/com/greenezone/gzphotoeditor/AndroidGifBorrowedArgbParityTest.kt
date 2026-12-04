@@ -20,11 +20,14 @@ import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.supportsBorrowedGifArgb
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.CRC32
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,6 +102,42 @@ class AndroidGifBorrowedArgbParityTest {
     }
 
     @Test
+    fun distinctFramesKeepExactGifBytesAcrossPrefetchAndCancellation() = withSource { document ->
+        val original = checkNotNull(document.video)
+        val clip = original.copy(endMs = original.sourceTimesMs[6])
+        val recipe = document.copy(video = clip)
+        val times = GifVideoMath.frameTimesMs(clip)
+        val sourceIndices = times.map { sourceIndex(clip, it) }
+        assertTrue(sourceIndices.size >= 4)
+        assertTrue(sourceIndices.zipWithNext().all { (a, b) -> b > a })
+        assertTrue(supportsBorrowedGifArgb(recipe))
+
+        val serial = encode(recipe, borrowed = true, prefetch = false)
+        val prefetched = encode(recipe, borrowed = true)
+        assertEquals(times.size, serial.borrowedFrames)
+        assertEquals(serial.borrowedFrames, prefetched.borrowedFrames)
+        assertEquals(times.indices.map { it + 1 to times.size }, prefetched.progress)
+        assertEquals(serial.progress, prefetched.progress)
+        assertArrayEquals(serial.bytes, prefetched.bytes)
+        assertDecodedFrames(serial.bytes, prefetched.bytes, sourceIndices)
+
+        val cancelled = AtomicBoolean()
+        val visited = mutableListOf<Int>()
+        assertThrows(CancellationException::class.java) {
+            VideoGifSource.writeWithArgbPreference(context, recipe, ByteArrayOutputStream(),
+                preferBorrowedArgb = true, allowPrefetch = true,
+                cancel = { if (cancelled.get()) throw CancellationException("Stop after acquiring the first frame") },
+                onProgress = { current, _ ->
+                    visited += current
+                    cancelled.set(true)
+                })
+        }
+        assertEquals(listOf(1), visited)
+        val retried = encode(recipe, borrowed = true)
+        assertArrayEquals(serial.bytes, retried.bytes)
+    }
+
+    @Test
     fun correctedWidescreenCanBorrowExactArgbAndKeepEveryGifByte() = withSource("gif_aspect_anamorphic.mp4") { doc ->
         val clip = checkNotNull(doc.video)
         assertTrue(clip.hasCorrectedGeometry)
@@ -158,10 +197,10 @@ class AndroidGifBorrowedArgbParityTest {
         val bytes: ByteArray, val borrowedFrames: Int, val progress: List<Pair<Int, Int>>
     )
 
-    private fun encode(document: GifDocument, borrowed: Boolean): Encoded {
+    private fun encode(document: GifDocument, borrowed: Boolean, prefetch: Boolean = true): Encoded {
         val output = ByteArrayOutputStream()
         val progress = mutableListOf<Pair<Int, Int>>()
-        val count = VideoGifSource.writeWithArgbPreference(context, document, output, preferBorrowedArgb = borrowed,
+        val count = VideoGifSource.writeWithArgbPreference(context, document, output, preferBorrowedArgb = borrowed, allowPrefetch = prefetch,
             onProgress = { completed, total -> progress += completed to total })
         return Encoded(output.toByteArray(), count, progress)
     }
