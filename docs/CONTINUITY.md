@@ -1,16 +1,16 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Engineering paused at Lance’s request.** Wait for Lance’s direct resume. The full pre-Video scope and the scoped PR #68 v28 handset credit carry forward. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
+> **Engineering active.** Lance resumed the pre-Video program on December 4. The full pre-Video scope and the scoped PR #68 v28 handset credit carry forward. [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Exact application status](WORK_LEDGER.md#current-engineering-qualification) · [Current execution](WORK_LEDGER.md#next-engineering-action--pre-video-completion).
 
 ## Owner direction and resume
 
 The owner reports the supplied v28 functions work and rejects Pro's different/confusing tool UI. Pro must use Regular's actual inline strip/deck pattern with its own capabilities. Regular's “done” is conditional on the full photographic inventory; the source audit confirms missing RAW/high-bit/color/catalog/batch and other scope. Earlier scoped GIF and supplied phone passes remain protected.
 
-After Lance resumes, use [AGENTS](../AGENTS.md), [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
+For the current program, use [AGENTS](../AGENTS.md), [latest directive](coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md), [completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md), [complete audit](coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md), [primary research](coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md), [November 28 execution handoff](coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md), then PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT, PRO_WORKSPACE_BLUEPRINT, the single roadmap/matrix/ledger and release gates. Reconcile actual applicable project-local instructions to these committed directions; do not claim unseen local edits.
 
 The qualification record pins the exact application revisions, Android results and exercised APK. The supplied handset evidence belongs to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
-Lance requested this pause after the current clipping batch. His direct resume reopens the existing pre-Video program at the first finite action in the [December 3 safe halt](coordination/SAFE_HALT_2026-12-03.md). One integrated owner delivery follows the required engineering. All 77 families and every required child remain in scope.
+Lance resumed engineering on December 4 from the retained clipping checkpoint. The ledger tracks the active batch and the full pre-Video program. One integrated owner delivery follows the required engineering. All 77 families and every required child remain in scope.
 
 B2/F03 quantitative workload evidence, RV5, wider source/recovery/device requirements and formal gates remain. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
 
