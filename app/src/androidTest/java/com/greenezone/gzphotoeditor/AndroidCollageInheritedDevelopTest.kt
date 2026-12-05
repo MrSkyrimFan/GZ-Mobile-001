@@ -370,14 +370,14 @@ class AndroidCollageInheritedDevelopTest {
                     currentDone()
                     activity.onBackPressedDispatcher.onBackPressed()
                 }
-                val canceled = "Tile apply canceled. Your edits are still open."
-                rule.mainClock.advanceTimeUntil(timeoutMillis = 1_500L) {
-                    rule.onAllNodesWithText(canceled, substring = false).fetchSemanticsNodes().size == 1
-                }
-                rule.onNodeWithText(canceled, substring = false).assertExists()
             } finally {
                 rule.mainClock.autoAdvance = true
             }
+            val canceled = "Tile apply canceled. Your edits are still open."
+            rule.waitUntil(timeoutMillis = 1_500L) {
+                rule.onAllNodesWithText(canceled, substring = false).fetchSemanticsNodes().size == 1
+            }
+            rule.onNodeWithText(canceled, substring = false).assertExists()
             rule.waitUntil(20_000) {
                 rule.onAllNodes(hasText("Done", substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
             }
