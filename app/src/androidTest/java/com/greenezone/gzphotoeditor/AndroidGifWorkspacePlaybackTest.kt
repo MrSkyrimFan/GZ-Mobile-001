@@ -117,6 +117,100 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun forwardGifDuplicationProtectsTheTimedOverlayOnTheOriginalVisit() {
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-forward-cue.gif", "image/gif") { output ->
+            val input = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 350, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(output, input) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-forward-cue-copy.gif", "image/gif") {}
+        try {
+            val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val original = VideoGifSource.document(context, source)
+            var latest = original
+            show(original, destination) { latest = it }
+            waitFrame(1)
+            rule.onNode(hasText("Caption", substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-add-timed-caption").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-timed-caption-text").performTextReplacement("Green frame only")
+            rule.onNodeWithTag("gif-timed-caption-start").performTextReplacement("0.35")
+            rule.onNodeWithTag("gif-timed-caption-end").performTextReplacement("0.70")
+            rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+            val captioned = rule.runOnIdle { latest }
+            val cue = requireNotNull(captioned.timedCaptions).items.single()
+            val before = requireNotNull(captioned.captionSchedule())
+            assertNull(before.periodParts(0).single().caption)
+            assertEquals(cue, before.periodParts(1).single().caption)
+            assertNull(before.periodParts(2).single().caption)
+
+            rule.onNode(hasText("Timeline", substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+            fun duplicateAt(index: Int) {
+                val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
+                val progress = scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+                if (progress != index.toFloat()) {
+                    scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(index.toFloat())) }
+                }
+                waitFrame(index + 1)
+                val action = hasText("Duplicate frame", substring = false) and isEnabled()
+                rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().size == 1 }
+                val button = rule.onNode(action)
+                button.onParent().performScrollTo()
+                button.performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+            }
+
+            duplicateAt(0)
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Duplicating this frame would change a timed overlay's frame appearance.")
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            assertSame(captioned, rule.runOnIdle { latest })
+            duplicateAt(2)
+            val expectedTimes = listOf(0L, 350L, 700L, 700L)
+            rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == expectedTimes } }
+            waitFrame(4)
+            val copied = rule.runOnIdle { latest }
+            val clip = requireNotNull(copied.video)
+            assertEquals(List(4) { 350 }, clip.schedule.delays)
+            val owners = requireNotNull(clip.schedule.segments)
+            assertNotEquals(owners[2], owners[3])
+            assertEquals(captioned.timedCaptions, copied.timedCaptions)
+            val after = requireNotNull(copied.captionSchedule())
+            assertTrue(after.preservesSurvivingAppearances(3, before))
+            assertEquals(cue, after.periodParts(1).single().caption)
+            assertNull(after.periodParts(3).single().caption)
+            assertEquals(copied, GifStore.decode(GifStore.encode(copied)))
+
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(captioned, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(copied, rule.runOnIdle { latest })
+            exportGif()
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
+            val bytes = requireNotNull(resolver.openInputStream(destination)).use { it.readBytes() }
+            val output = requireNotNull(VideoGifSource.document(context, destination).video)
+            assertEquals(List(4) { 350 }, GifVideoMath.frameDelaysMs(output))
+            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+            try {
+                (colors + Color.BLUE).forEachIndexed { index, color ->
+                    movie.setTime(index * 350 + 175)
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.draw(android.graphics.Canvas(frame), 0f, 0f)
+                    assertEquals(color, frame.getPixel(frame.width / 8, frame.height / 8))
+                }
+            } finally { frame.recycle() }
+            assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            resolver.delete(source, null, null)
+            resolver.delete(destination, null, null)
+        }
+    }
+
     @Test fun reverseControlChangesVisiblePixelsAndPlaysToOriginalFirstFrame() {
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
         val uri = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-three-colors.gif", "image/gif") { out ->

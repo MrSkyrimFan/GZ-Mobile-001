@@ -716,8 +716,7 @@ internal fun VideoGifScreenContent(
             GifSourceFrameAction.REMOVE -> frame.coerceAtMost(updated.schedule.times.lastIndex)
             GifSourceFrameAction.MOVE_EARLIER, GifSourceFrameAction.MOVE_LATER -> frame + action.offset
         }
-        if (captured.timedCaptions != null &&
-            (action != GifSourceFrameAction.DUPLICATE || !original.isGif || original.reverse)) {
+        if (captured.timedCaptions != null) {
             val before = requireNotNull(captured.captionSchedule())
             val after = requireNotNull(edited.captionSchedule())
             val keepsAppearances = when (action) {
