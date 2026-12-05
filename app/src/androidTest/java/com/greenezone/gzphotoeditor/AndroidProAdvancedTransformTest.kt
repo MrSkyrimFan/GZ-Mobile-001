@@ -494,14 +494,26 @@ class AndroidProAdvancedTransformTest {
         assertEquals(authored.document, snapshot(work).document)
     }
 
-    @Test fun photoPerspectiveKeepsAnIndependentMaskOnItsIsolatedParent() = withWork { work, owned ->
+    @Test fun photoPerspectiveKeepsAnIndependentMaskOnItsIsolatedParent() =
+        verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = false)
+
+    @Test fun photoPerspectiveKeepsItsHardMaskAndIndependentIsolatedParentMask() =
+        verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true)
+
+    private fun verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask: Boolean) = withWork { work, owned ->
         fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
         val original = bytes(work.photo)
         val artboard = ProPixelSize(128, 128)
-        val photo = ProImageGeometry.recordImport(
+        val originalPhoto = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Masked group photo", layerId = id(101), scale = .5f),
             ProPixelSize(EDGE, EDGE), placementId = id(102)
         )
+        val ownedMask = if (ownedHardMask) {
+            // The rectangle stays inside the photo's authored aperture [32, 96] on both axes.
+            val contour = ProSelection(ProSelectionKind.RECTANGLE, width = .484375f, height = .25f)
+            ProToolMath.applySelection(contour, originalPhoto, 1f)
+        } else null
+        val photo = originalPhoto.copy(mask = ownedMask)
         val selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
             ProSelectionShape.Rectangle(.1875, 0.0, .6875, 1.0))))
         val mask = ProGroupMask(id(103), id(104), artboard, selection = selection)
@@ -542,6 +554,15 @@ class AndroidProAdvancedTransformTest {
         assertEquals(RED, at(projected, 30, 76))
         assertEquals(BLUE, at(projected, 80, 64))
         assertEquals(0, Color.alpha(at(projected, 89, 64)))
+        // The parent admits this red source sample, which lies above the authored child rectangle.
+        assertEquals(if (ownedHardMask) Color.TRANSPARENT else RED, at(projected, 50, 40))
+        if (ownedHardMask) {
+            val warped = expected.layers.single()
+            assertTrue(ProLayerPrecision.canEditGroupMask(expected, group))
+            assertFalse(ProLayerPrecision.canFeatherMask(expected, warped))
+            val soft = warped.copy(mask = requireNotNull(warped.mask).copy(feather = .04f))
+            assertFalse(ProMath.valid(expected.copy(layers = listOf(soft))))
+        }
 
         rule.openProTool("Layers")
         tag("pro-group-${group.id}")
@@ -564,9 +585,9 @@ class AndroidProAdvancedTransformTest {
         val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
         assertEquals(expected, saved.content.document)
         val native = ProStore.encode(saved.content.document)
-        assertEquals(111, JSONObject(native).getInt("version"))
+        assertEquals(if (ownedHardMask) 114 else 111, JSONObject(native).getInt("version"))
         assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
-        assertNull(ProStore.decode(JSONObject(native).put("version", 110).toString()))
+        assertNull(ProStore.decode(JSONObject(native).put("version", if (ownedHardMask) 111 else 110).toString()))
 
         val separate = ProLayer("", name = "Separate group child", kind = ProLayerKind.SHAPE, layerId = id(105),
             edits = EditDocument(creative = CreativeDocument(shapes =
@@ -575,7 +596,7 @@ class AndroidProAdvancedTransformTest {
         val unrelated = expected.copy(layers = listOf(separate, expected.layers.single()),
             layerTree = ProLayerTree(listOf(otherGroup, ProLayerNode.Layer(id(101)))))
         val unchangedWire = ProStore.encode(unrelated)
-        assertEquals(93, JSONObject(unchangedWire).getInt("version"))
+        assertEquals(if (ownedHardMask) 94 else 93, JSONObject(unchangedWire).getInt("version"))
         assertNull(ProStore.decode(JSONObject(unchangedWire).put("version", 111).toString()))
         openNamed(expected)
         assertArrayEquals(projected, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
