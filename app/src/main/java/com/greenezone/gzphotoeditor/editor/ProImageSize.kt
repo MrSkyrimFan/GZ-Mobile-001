@@ -21,7 +21,7 @@ internal object ProImageSize {
 
     private fun supportsNativePhotos(document: ProDocument): Boolean {
         val neutral = EditDocument()
-        return ProCanvasExtent.supportsPhotos(document, allowPhotoPerspective = true) &&
+        return ProCanvasExtent.supportsPhotos(document) &&
             document.layerTree?.roots?.let(::supportsSamplingGroups) != false &&
             document.savedColorRanges.ranges.isEmpty() &&
             document.layers.all { layer ->
