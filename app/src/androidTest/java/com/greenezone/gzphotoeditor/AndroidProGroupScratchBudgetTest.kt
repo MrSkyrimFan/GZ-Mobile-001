@@ -158,9 +158,9 @@ class AndroidProGroupScratchBudgetTest {
             lower.copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25)),
             upper
         ))
-        assertTrue(ProRaster.supportsProjectedGroupMaskComposition(normal, size))
-        assertFalse(ProRaster.supportsProjectedGroupMaskComposition(projected, size))
-        assertTrue(ProRaster.supportsProjectedGroupMaskComposition(projected, ProPixelSize(1200, 900)))
+        assertTrue(ProRaster.supportsProjectedGroupComposition(normal, size))
+        assertFalse(ProRaster.supportsProjectedGroupComposition(projected, size))
+        assertTrue(ProRaster.supportsProjectedGroupComposition(projected, ProPixelSize(1200, 900)))
         val reversed = document(group.copy(effectStack = ProEffectStack(owner, listOf(threshold, invert))))
         val baseColor = Color.rgb(128, 128, 128)
         val upperPixels = IntArray(SOURCE.pixelCount.toInt()) { index ->

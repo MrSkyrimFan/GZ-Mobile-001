@@ -96,10 +96,9 @@ internal object ProLayerPrecision {
 
     fun canEditGroupMask(document: ProDocument, group: ProLayerNode.Group): Boolean {
         if (!groupContainsPhotoPerspective(document, group)) return true
-        if (group.compositing != ProGroupCompositing.ISOLATED) return false
         val roots = document.layerTree?.roots ?: return false
         val index = roots.indexOfFirst { it.id == group.id }
-        if (index < 0 || (roots.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase == group.id) return false
+        if (index < 0 || !independentIsolatedGroup(roots, index, group)) return false
         return group.children.all { child ->
             when (child) {
                 is ProLayerNode.Layer -> document.layers.getOrNull(document.indexOfLayerId(child.id))
@@ -110,15 +109,29 @@ internal object ProLayerPrecision {
     }
 
     fun hasPhotoPerspectiveUnderGroupMask(document: ProDocument, requirePhotoMask: Boolean = false): Boolean =
-        document.layerTree?.roots?.any { node ->
-            node is ProLayerNode.Group && node.mask != null && node.children.any { child ->
-                child is ProLayerNode.Layer && document.layers.getOrNull(document.indexOfLayerId(child.id))
-                    ?.let { it.hasPhotoPerspective && (!requirePhotoMask || it.mask != null) } == true
-            }
-        } == true
+        hasDirectProjectedGroupPhoto(document) { group, layer ->
+            group.mask != null && (!requirePhotoMask || layer.mask != null)
+        }
+
+    fun hasFeatheredPhotoPerspectiveInGroup(document: ProDocument): Boolean =
+        hasDirectProjectedGroupPhoto(document) { _, layer -> (layer.mask?.feather ?: 0f) > 0f }
+
+    private fun hasDirectProjectedGroupPhoto(
+        document: ProDocument, matches: (ProLayerNode.Group, ProLayer) -> Boolean
+    ): Boolean = document.layerTree?.roots?.any { group ->
+        group is ProLayerNode.Group && group.children.any { child ->
+            child is ProLayerNode.Layer && document.layers.getOrNull(document.indexOfLayerId(child.id))
+                ?.let { it.hasPhotoPerspective && matches(group, it) } == true
+        }
+    } == true
+
+    private fun independentIsolatedGroup(
+        nodes: List<ProLayerNode>, index: Int, group: ProLayerNode.Group
+    ): Boolean = group.compositing == ProGroupCompositing.ISOLATED &&
+        (nodes.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != group.id
 
     private fun supportsOwnedMaskUnderGroup(layer: ProLayer): Boolean =
-        layer.mask?.let { it.kind == ProSelectionKind.RECTANGLE && it.anchor != null && it.feather == 0f } != false
+        layer.mask?.let { it.kind == ProSelectionKind.RECTANGLE && it.anchor != null } != false
 
     fun canFeatherMask(document: ProDocument, layer: ProLayer): Boolean =
         layer.mask != null && (!layer.hasPhotoPerspective ||
@@ -131,16 +144,14 @@ internal object ProLayerPrecision {
         val id = layer.layerId ?: return false
         fun find(
             nodes: List<ProLayerNode>, ancestorMasked: Boolean, topLevel: Boolean,
-            directMaskedGroup: Boolean = false
+            directIsolatedGroup: Boolean = false
         ): Boolean? {
             for ((index, node) in nodes.withIndex()) {
                 when (node) {
                     is ProLayerNode.Group -> {
-                        val compatibleMask = topLevel && node.mask != null &&
-                            node.compositing == ProGroupCompositing.ISOLATED &&
-                            (nodes.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != node.id
+                        val compatibleGroup = topLevel && independentIsolatedGroup(nodes, index, node)
                         find(node.children, ancestorMasked || node.mask != null, topLevel = false,
-                            directMaskedGroup = compatibleMask)?.let { return it }
+                            directIsolatedGroup = compatibleGroup)?.let { return it }
                     }
                     is ProLayerNode.Layer -> if (node.id == id) {
                         val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
@@ -151,9 +162,9 @@ internal object ProLayerPrecision {
                         } else {
                             !providesClip || topLevel
                         }
-                        val supportedParentMask = !ancestorMasked ||
-                            directMaskedGroup && supportsOwnedMaskUnderGroup(layer)
-                        return supportedParentMask && supportedClip && (topLevel || !feathered)
+                        val supportsGroupedMask = directIsolatedGroup && supportsOwnedMaskUnderGroup(layer)
+                        val supportedParentMask = !ancestorMasked || supportsGroupedMask
+                        return supportedParentMask && supportedClip && (topLevel || !feathered || supportsGroupedMask)
                     }
                 }
             }

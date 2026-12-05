@@ -11,6 +11,7 @@ import android.graphics.Rect
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.net.Uri
@@ -81,9 +82,13 @@ object ProRaster {
         } catch (e: Throwable) { alpha.recycle(); throw e }
     }
 
-    private fun applyProjectedFeather(canvas: Canvas, layer: ProLayer, mask: ProSelection) {
-        val width = canvas.width
-        val height = canvas.height
+    private data class ProjectedFeatherTile(
+        val path: Path, val radius: Float, val referenceWidth: Float, val scale: Float, val bounds: Rect
+    ) {
+        val byteCount: Long get() = bounds.width().toLong() * bounds.height() * 4
+    }
+
+    private fun projectedFeatherTile(mask: ProSelection, width: Int, height: Int): ProjectedFeatherTile {
         val anchor = requireNotNull(mask.anchor)
         val referenceWidth = height * anchor.canvasAspect
         val radius = (mask.feather * minOf(referenceWidth, height.toFloat())).coerceAtLeast(.001f)
@@ -101,20 +106,28 @@ object ProRaster {
         val top = floor((bounds.top - margin) * rasterScale).toInt() - 2
         val right = ceil((bounds.right + margin) * rasterScale).toInt() + 2
         val bottom = ceil((bounds.bottom + margin) * rasterScale).toInt() + 2
-        val tile = Bitmap.createBitmap(right - left, bottom - top, Bitmap.Config.ARGB_8888)
+        return ProjectedFeatherTile(path, radius, referenceWidth, rasterScale, Rect(left, top, right, bottom))
+    }
+
+    private fun applyProjectedFeather(canvas: Canvas, layer: ProLayer, mask: ProSelection) {
+        val width = canvas.width
+        val height = canvas.height
+        val geometry = projectedFeatherTile(mask, width, height)
+        val bounds = geometry.bounds
+        val tile = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ARGB_8888)
         try {
             Canvas(tile).apply {
-                translate(-left.toFloat(), -top.toFloat())
-                scale(rasterScale, rasterScale)
-                drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+                scale(geometry.scale, geometry.scale)
+                drawPath(geometry.path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.WHITE
-                    maskFilter = BlurMaskFilter(radius, BlurMaskFilter.Blur.NORMAL)
+                    maskFilter = BlurMaskFilter(geometry.radius, BlurMaskFilter.Blur.NORMAL)
                 })
             }
-            val projection = ProToolMath.maskTransform(anchor, layer, width, height).apply {
-                preScale(width / referenceWidth, 1f)
-                preTranslate(left / rasterScale, top / rasterScale)
-                preScale(1f / rasterScale, 1f / rasterScale)
+            val projection = ProToolMath.maskTransform(requireNotNull(mask.anchor), layer, width, height).apply {
+                preScale(width / geometry.referenceWidth, 1f)
+                preTranslate(bounds.left / geometry.scale, bounds.top / geometry.scale)
+                preScale(1f / geometry.scale, 1f / geometry.scale)
             }
             val coverage = BitmapShader(tile, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(projection)
@@ -969,8 +982,9 @@ object ProRaster {
         is ProLayerNode.Layer -> layer?.let { it.visible && it.opacity > 0f } == true
     }
 
-    internal fun supportsProjectedGroupMaskComposition(document: ProDocument, size: ProPixelSize): Boolean =
-        !ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(document) || supportsGroupComposition(document, size)
+    internal fun supportsProjectedGroupComposition(document: ProDocument, size: ProPixelSize): Boolean =
+        !(ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(document) ||
+            ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(document)) || supportsGroupComposition(document, size)
 
     private fun groupScratchBytes(
         document: ProDocument,
@@ -979,7 +993,8 @@ object ProRaster {
         height: Int,
         inspect: Boolean,
         regionalGroupBounds: MutableMap<String, Rect>? = null,
-        nativeSize: ProPixelSize = ProMath.intendedCanvasSize(document)
+        nativeSize: ProPixelSize = ProMath.intendedCanvasSize(document),
+        insideGroup: Boolean = false
     ): Long {
         val fullScratch = width.toLong() * height * 4
         var peak = 0L
@@ -998,11 +1013,19 @@ object ProRaster {
                 }
             }
             if (node is ProLayerNode.Group && !node.visible) continue
-            if (node is ProLayerNode.Layer && position == firstClip) continue
             val layer = if (node is ProLayerNode.Layer) {
                 document.layers.getOrNull(document.indexOfLayerId(node.id))
             } else null
             if (!contributesToGroup(node, layer) && !inspect) continue
+            if (node is ProLayerNode.Layer && position == firstClip) {
+                val feather = layer?.takeIf { insideGroup && it.hasPhotoPerspective }
+                    ?.mask?.takeIf { it.feather > 0f }
+                if (feather != null) {
+                    // The projected layer and its feather tile coexist inside the group's surface.
+                    peak = maxOf(peak, fullScratch + projectedFeatherTile(feather, width, height).byteCount)
+                }
+                continue
+            }
             val region = if (regionalGroupBounds != null && position == firstClip &&
                 node is ProLayerNode.Group) {
                 isolatedPhotoGroupBounds(node, document, width, height)
@@ -1025,7 +1048,7 @@ object ProRaster {
                         }
                     } ?: 0L
                     val childScratch = groupScratchBytes(document, node.children, width, height, inspect,
-                        nativeSize = nativeSize)
+                        nativeSize = nativeSize, insideGroup = true)
                     maxOf(childScratch, effectScratch) + if (direct) 0L else fullScratch
                 }
                 else -> fullScratch

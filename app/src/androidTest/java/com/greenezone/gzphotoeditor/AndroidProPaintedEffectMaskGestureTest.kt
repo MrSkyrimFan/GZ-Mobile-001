@@ -1003,6 +1003,8 @@ class AndroidProPaintedEffectMaskGestureTest {
                 val button = rule.onNodeWithTag("$position-open").performScrollTo()
                     .assertIsDisplayed().assertIsEnabled()
                 if (verifyReach) {
+                    val host = (checkNotNull(button.fetchSemanticsNode().root) as ViewRootForTest).view
+                    rule.waitUntil(15_000) { rule.runOnUiThread { host.isAttachedToWindow && host.hasWindowFocus() } }
                     val node = button.fetchSemanticsNode()
                     val bounds = node.boundsInRoot
                     val origin = node.positionInRoot
