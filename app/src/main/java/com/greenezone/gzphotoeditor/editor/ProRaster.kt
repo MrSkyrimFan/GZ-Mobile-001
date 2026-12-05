@@ -62,6 +62,24 @@ object ProRaster {
         if (mask.inverted) canvas.clipOutPath(path) else canvas.clipPath(path)
     }
 
+    private class FeatherMaskDrawing(layer: ProLayer, width: Int, height: Int) {
+        private val mask = requireNotNull(layer.mask)
+        private val path = ProToolMath.projectedPath(mask, layer, width, height)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            if (mask.inverted) blendMode = BlendMode.DST_OUT
+            maskFilter = BlurMaskFilter(ProToolMath.featherRadius(mask, layer, width, height), BlurMaskFilter.Blur.NORMAL)
+        }
+
+        fun drawInto(bitmap: Bitmap, top: Int = 0, reuse: Boolean = false) {
+            if (mask.inverted || reuse) bitmap.eraseColor(if (mask.inverted) Color.WHITE else Color.TRANSPARENT)
+            Canvas(bitmap).apply {
+                translate(0f, -top.toFloat())
+                drawPath(path, paint)
+            }
+        }
+    }
+
     private fun featherMask(layer: ProLayer, width: Int, height: Int): Bitmap? {
         val mask = layer.mask ?: return null
         if (mask.feather == 0f) return null
@@ -71,15 +89,26 @@ object ProRaster {
         val format = if (layer.kind == ProLayerKind.IMAGE) Bitmap.Config.ARGB_8888 else Bitmap.Config.ALPHA_8
         val alpha = Bitmap.createBitmap(width, height, format)
         try {
-            if (mask.inverted) alpha.eraseColor(Color.WHITE)
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.WHITE
-                if (mask.inverted) blendMode = BlendMode.DST_OUT
-                maskFilter = BlurMaskFilter(ProToolMath.featherRadius(mask, layer, width, height), BlurMaskFilter.Blur.NORMAL)
-            }
-            Canvas(alpha).drawPath(ProToolMath.projectedPath(mask, layer, width, height), paint)
+            FeatherMaskDrawing(layer, width, height).drawInto(alpha)
             return alpha
         } catch (e: Throwable) { alpha.recycle(); throw e }
+    }
+
+    internal class FeatherCoverage(layer: ProLayer, width: Int, height: Int) : java.io.Closeable {
+        private val drawing = FeatherMaskDrawing(layer, width, height)
+        private val band = Bitmap.createBitmap(width, minOf(height, 128), Bitmap.Config.ALPHA_8)
+        private var start = -1
+
+        fun readRow(y: Int, destination: IntArray) {
+            if (start < 0 || y !in start until start + band.height) {
+                start = (y / band.height) * band.height
+                // Skia includes the mask filter's margin beyond the clip.
+                drawing.drawInto(band, start, reuse = true)
+            }
+            band.getPixels(destination, 0, band.width, 0, y - start, band.width, 1)
+        }
+
+        override fun close() = band.recycle()
     }
 
     private data class ProjectedFeatherTile(
