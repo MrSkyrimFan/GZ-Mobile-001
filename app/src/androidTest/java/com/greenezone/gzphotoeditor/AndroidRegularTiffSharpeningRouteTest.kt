@@ -728,9 +728,47 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(RegularPrecisionFormat.PNG16, delivered.precisionFormat)
                     assertArrayEquals(expected, fixture.read(delivered.uri))
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    compose.openProTool("Mask")
+                    val create = compose.onNodeWithTag("pro-mask-create")
+                    if (!create.isDisplayed()) create.performScrollTo()
+                    create.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.awaitPro { it.document.layers.single().paintedMask?.source == typed.source }
+
+                    fun maskChoice(tag: String) {
+                        val choice = compose.onNodeWithTag(tag)
+                        choice.onParent().performScrollTo()
+                        choice.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    }
+                    fun maskValue(tag: String, value: Float) {
+                        compose.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+                    }
+                    maskValue("pro-mask-brush-radius", .075f)
+                    maskChoice("pro-mask-adjust-softness")
+                    maskValue("pro-mask-brush-softness", 0f)
+                    maskChoice("pro-mask-brush-mode-conceal")
+                    val canvas = compose.onNodeWithTag("pro-canvas").assertIsDisplayed()
+                    val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                    canvas.performTouchInput {
+                        val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / HEIGHT) * view.zoom
+                        click(center + Offset((.5f - view.x) * WIDTH * scale, (.5f - view.y) * HEIGHT * scale))
+                    }
+                    val painted = editor.awaitPro {
+                        it.document.layers.single().paintedMask?.coverage?.strokes?.singleOrNull()?.target == 0
+                    }
+                    assertEquals(typed.source, painted.document.layers.single().paintedMask?.source)
+                    bring("Photo editing", "Photo ▾", editor)
+                    val masked = editor.awaitRegular { it.uri != delivered.uri && it.precision != null }
+                    val maskedSamples = DeliveryPng(fixture.read(masked.uri), profile)
+                    assertEquals(65_535, expectedSamples.channel(128, 17, 3))
+                    assertEquals(0, maskedSamples.channel(128, 17, 3))
+                    assertEquals(expectedSamples.channel(128, 17, 0), maskedSamples.channel(128, 17, 0))
+                    assertEquals(expectedSamples.channel(12, 17, 3), maskedSamples.channel(12, 17, 3))
+
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
                     compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
                     tap("Reset all edits")
-                    val reset = editor.awaitPro { it.document.layers.single().edits == EditDocument() }
+                    val reset = editor.awaitPro { it.document.layers.single().edits == EditDocument() && it.document.layers.single().paintedMask == null }
                     assertEquals(typed, reset.document.layers.single().precisionPng16)
                     bring("Photo editing", "Photo ▾", editor)
                     val returned = editor.awaitRegular { it.uri != delivered.uri && it.uri != source && it.precision != null }

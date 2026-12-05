@@ -28,10 +28,12 @@ internal object ProMaskSource {
         private val stage: File,
         private val sha: String,
         private val bytes: Long,
-        private val expected: ProMaskSourceRef?
+        private val expected: ProMaskSourceRef?,
+        private val typedTiff: ProPrecisionPngRef?
     ) : Closeable {
         fun decode(maxEdge: Int, maxPixels: Long, checkActive: () -> Unit): Opened {
             require(maxEdge > 0 && maxPixels > 0)
+            typedTiff?.let { return decodeTiff(it, maxEdge, maxPixels, checkActive) }
             lateinit var size: ProPixelSize
             checkActive()
             val bitmap = ImagePipeline.decodeSource(ImageDecoder.createSource(stage), maxEdge, maxPixels) { w, h ->
@@ -47,9 +49,36 @@ internal object ProMaskSource {
             }
         }
 
+        private fun decodeTiff(
+            reference: ProPrecisionPngRef, maxEdge: Int, maxPixels: Long, checkActive: () -> Unit
+        ): Opened {
+            val source = try {
+                stage.inputStream().use {
+                    RegularTiffSource.open(it, ProPrecisionBridge.typedIdentity(reference), checkActive)
+                }
+            } catch (_: RegularTiffSource.SourceChanged) {
+                throw Changed()
+            }
+            if (source.inputWorkingProfile() != reference.inputProfile) throw Changed()
+            val size = reference.source.size
+            val (width, height) = ImagePipeline.decodeSize(size.width, size.height, maxEdge, maxPixels)
+            val shorter = minOf(size.width, size.height)
+            var edge = minOf(maxOf(width, height).toLong(), maxPixels).toInt()
+            // Keep the decoder's rounded short side inside the caller's pixel limit.
+            while (edge.toLong() * ((shorter * edge + size.edge / 2) / size.edge).coerceAtLeast(1) > maxPixels) {
+                edge--
+            }
+            val proxy = source.displayProxy(edge, exposureEv = 0f, cancelCheck = checkActive)
+            return Opened(Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888),
+                reference.source)
+        }
+
         /** Inspect the same bytes that will supply the ordinary Regular preview. */
         fun requireOrdinarySdrColor(checkActive: () -> Unit) {
-            stage.inputStream().use { PrecisionPng16.requireOrdinarySdrColor(it, checkActive) }
+            if (typedTiff != null) {
+                // The staged hash matches an admitted SDR TIFF original. Decode verifies its identity and profile.
+                checkActive()
+            } else stage.inputStream().use { PrecisionPng16.requireOrdinarySdrColor(it, checkActive) }
         }
 
         /** Reads the same verified encoded snapshot without premultiplying its pixels. */
@@ -82,7 +111,40 @@ internal object ProMaskSource {
         it.decode(maxEdge, maxPixels, checkActive)
     }
 
-    fun snapshot(context: Context, uri: Uri, expected: ProMaskSourceRef?, checkActive: () -> Unit): Snapshot {
+    fun open(
+        context: Context, layer: ProLayer, maxEdge: Int, maxPixels: Long,
+        expected: ProMaskSourceRef? = layer.boundPhotoSource(), checkActive: () -> Unit = {}
+    ): Opened = snapshot(context, layer, expected, checkActive).use {
+        it.decode(maxEdge, maxPixels, checkActive)
+    }
+
+    fun verify(
+        context: Context, layer: ProLayer, expected: ProMaskSourceRef? = layer.boundPhotoSource(),
+        checkActive: () -> Unit = {}
+    ): ProMaskSourceRef = snapshot(context, layer, expected, checkActive).use {
+        val reference = layer.precisionPng16?.takeIf { typed -> typed.isTiffSource }
+        if (reference != null) reference.source else {
+            val image = it.decode(1, 1, checkActive)
+            image.bitmap.recycle()
+            image.source
+        }
+    }
+
+    fun snapshot(
+        context: Context, layer: ProLayer, expected: ProMaskSourceRef?, checkActive: () -> Unit
+    ): Snapshot {
+        val typed = layer.precisionPng16?.takeIf { it.isTiffSource }
+        if (typed != null && expected != null && typed.source != expected) throw Changed()
+        return snapshot(context, Uri.parse(layer.uri), typed?.source ?: expected, typed, checkActive)
+    }
+
+    fun snapshot(context: Context, uri: Uri, expected: ProMaskSourceRef?, checkActive: () -> Unit): Snapshot =
+        snapshot(context, uri, expected, null, checkActive)
+
+    private fun snapshot(
+        context: Context, uri: Uri, expected: ProMaskSourceRef?,
+        typedTiff: ProPrecisionPngRef?, checkActive: () -> Unit
+    ): Snapshot {
         require(uri.scheme == "content")
         checkActive()
         val stage = File.createTempFile("pro-mask-source-", ".img", context.cacheDir)
@@ -114,7 +176,7 @@ internal object ProMaskSource {
             }
             if (expected != null && (count != expected.bytes || sha != expected.sha256)) throw Changed()
             checkActive()
-            return Snapshot(stage, sha, count, expected)
+            return Snapshot(stage, sha, count, expected, typedTiff)
         } catch (problem: Throwable) {
             stage.delete()
             throw problem

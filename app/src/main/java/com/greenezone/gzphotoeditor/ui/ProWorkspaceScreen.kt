@@ -127,10 +127,9 @@ private fun ProLiquifySourceEffects(
         try {
             val source = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, layer.boundPhotoSource()) {
+                ProMaskSource.verify(context, layer, layer.boundPhotoSource()) {
                     job.ensureActive()
                 }
-                try { opened.source } finally { opened.bitmap.recycle() }
             }
             if (liquifyState.liquifyOpening === owner) publishOpened(owner, source)
         } catch (cancelled: CancellationException) {
@@ -148,10 +147,9 @@ private fun ProLiquifySourceEffects(
         try {
             val changes = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val checked = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, apply.binding.source) {
+                ProMaskSource.verify(context, layer, apply.binding.source) {
                     job.ensureActive()
                 }
-                checked.bitmap.recycle()
                 when (apply) {
                     is ProLiquifyApplication.Add ->
                         (apply.draft.brush.mode == ProLiquifyMode.PUSH && apply.draft.region == null) ||
@@ -1670,9 +1668,7 @@ internal fun ProWorkspaceScreenContent(
                 val job = currentCoroutineContext()
                 val stack = request.stack?.verify(context) { job.ensureActive() }
                 val source = if (stack != null) stack.targetSource else {
-                    val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1,
-                        layer.boundPhotoSource()) { job.ensureActive() }
-                    try { opened.source } finally { opened.bitmap.recycle() }
+                    ProMaskSource.verify(context, layer, layer.boundPhotoSource()) { job.ensureActive() }
                 }
                 ProCloneDonor(request.position, source, stack)
             }
@@ -1817,7 +1813,7 @@ internal fun ProWorkspaceScreenContent(
                 }
                 val donorBitmap = stack?.render(context) { job.ensureActive() }
                 try {
-                    val opened = ProMaskSource.open(context, Uri.parse(layer.uri), target.size.edge,
+                    val opened = ProMaskSource.open(context, layer, target.size.edge,
                         target.size.pixelCount, draft.donor?.source ?: prior?.source ?: layer.boundPhotoSource()) {
                         job.ensureActive()
                     }
@@ -2163,7 +2159,7 @@ internal fun ProWorkspaceScreenContent(
                             } finally { bitmap.recycle() }
                         } else {
                             val size = review.original.source.size
-                            val opened = ProMaskSource.open(context, Uri.parse(owner.layer.uri), size.edge, size.pixelCount,
+                            val opened = ProMaskSource.open(context, owner.layer, size.edge, size.pixelCount,
                                 review.original.source) { job.ensureActive() }
                             try {
                                 check(opened.bitmap.width == size.width && opened.bitmap.height == size.height)
@@ -2186,9 +2182,7 @@ internal fun ProWorkspaceScreenContent(
                         val stack = review.stack
                         if (stack != null) stack.verify(context) { job.ensureActive() }
                         else {
-                            val checked = ProMaskSource.open(context, Uri.parse(owner.layer.uri), 1, 1,
-                                review.original.source) { job.ensureActive() }
-                            checked.bitmap.recycle()
+                            ProMaskSource.verify(context, owner.layer, review.original.source) { job.ensureActive() }
                         }
                     }
                     val draft = review.replacement
@@ -2362,7 +2356,7 @@ internal fun ProWorkspaceScreenContent(
         try {
             val frame = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), size.edge, size.pixelCount,
+                val opened = ProMaskSource.open(context, layer, size.edge, size.pixelCount,
                     layer.boundPhotoSource()) { job.ensureActive() }
                 try {
                     require(opened.source.size == size && opened.bitmap.width == size.width &&
@@ -2432,10 +2426,9 @@ internal fun ProWorkspaceScreenContent(
 
     suspend fun verifyColorRangePhoto(frame: ProColorRangeFrame) = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
-        val opened = ProMaskSource.open(context, Uri.parse(frame.owner.layer.uri), 1, 1, frame.source) {
+        ProMaskSource.verify(context, frame.owner.layer, frame.source) {
             job.ensureActive()
         }
-        opened.bitmap.recycle()
     }
 
     LaunchedEffect(colorRangeApplying) {
@@ -3306,10 +3299,9 @@ internal fun ProWorkspaceScreenContent(
             try {
                 val reference = withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
-                    val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, layer.boundPhotoSource()) {
+                    ProMaskSource.verify(context, layer, layer.boundPhotoSource()) {
                         job.ensureActive()
                     }
-                    try { opened.source } finally { opened.bitmap.recycle() }
                 }
                 if (maskPreparation !== owner || section != ProSection.MASK || !expanded || !chrome ||
                     !ownsLayerEdit(owner)) return@launch
@@ -3493,10 +3485,9 @@ internal fun ProWorkspaceScreenContent(
         try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val checked = ProMaskSource.open(context, Uri.parse(review.owner.layer.uri), 1, 1, review.target.source) {
+                ProMaskSource.verify(context, review.owner.layer, review.target.source) {
                     job.ensureActive()
                 }
-                checked.bitmap.recycle()
             }
             val frame = layerEditFrame
             if (colorRangeRefinementApply === review && canActOnColorRangeRefinement(review) && review.after &&
@@ -3579,10 +3570,9 @@ internal fun ProWorkspaceScreenContent(
         try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val checked = ProMaskSource.open(context, Uri.parse(review.owner.layer.uri), 1, 1, review.mask.source) {
+                ProMaskSource.verify(context, review.owner.layer, review.mask.source) {
                     job.ensureActive()
                 }
-                checked.bitmap.recycle()
             }
             val frame = layerEditFrame
             if (maskCorrectionApply === request && ownsMaskCorrectionReview(review) && review.after &&
@@ -3704,10 +3694,9 @@ internal fun ProWorkspaceScreenContent(
         try {
             val source = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, layer.boundPhotoSource()) {
+                ProMaskSource.verify(context, layer, layer.boundPhotoSource()) {
                     job.ensureActive()
                 }
-                try { opened.source } finally { opened.bitmap.recycle() }
             }
             if (effectMaskRequest !== pending || !ownsLayerEdit(owner) || section != ProSection.PIXEL ||
                 !showOrderedEffects || source.size != layer.sourceSize) return@LaunchedEffect
@@ -3764,10 +3753,9 @@ internal fun ProWorkspaceScreenContent(
         try {
             withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val opened = ProMaskSource.open(context, Uri.parse(layer.uri), 1, 1, request.mask.source) {
+                ProMaskSource.verify(context, layer, request.mask.source) {
                     job.ensureActive()
                 }
-                opened.bitmap.recycle()
             }
             if (!ownsEffectMaskRangeCopy(request)) return@LaunchedEffect
             val stack = requireNotNull(layer.effectStack)
@@ -5734,7 +5722,7 @@ internal fun ProWorkspaceScreenContent(
         try {
             val prepared = withContext(Dispatchers.IO) {
                 val job = currentCoroutineContext()
-                val open = ProMaskSource.open(context, Uri.parse(layer.uri), ProSubjectExtraction.MAX_EDGE,
+                val open = ProMaskSource.open(context, layer, ProSubjectExtraction.MAX_EDGE,
                     ProSubjectExtraction.MAX_PIXELS.toLong(), layer.boundPhotoSource()) { job.ensureActive() }
                 val image = open.bitmap
                 try {
@@ -6580,7 +6568,7 @@ internal fun ProWorkspaceScreenContent(
                     frame.size != nativeSize && ProSubjectNativeWire.supports(nativeSize)) {
                     val nativeMask = withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
-                        ProMaskSource.snapshot(context, Uri.parse(frame.owner.layer.uri), frame.basis.source) {
+                        ProMaskSource.snapshot(context, frame.owner.layer, frame.basis.source) {
                             job.ensureActive()
                         }.use { snapshot ->
                             snapshot.requireOrdinarySdrColor { job.ensureActive() }
@@ -6643,9 +6631,7 @@ internal fun ProWorkspaceScreenContent(
             try {
                 withContext(Dispatchers.IO) {
                     val job = currentCoroutineContext()
-                    val verified = ProMaskSource.open(context, Uri.parse(frame.owner.layer.uri), 1, 1,
-                        frame.basis.source) { job.ensureActive() }
-                    verified.bitmap.recycle()
+                    ProMaskSource.verify(context, frame.owner.layer, frame.basis.source) { job.ensureActive() }
                 }
                 if (!ownsSubjectTask(frame, token) || subjectResult !== matte || subjectGuidance != matte.guidance) {
                     return@launch
