@@ -4574,7 +4574,7 @@ fun PhotoEditorScreen(
                         proofReady = original?.let {
                             previewState.processedStamp == PreviewStamp(it, document, outputProof, widePreviewActive)
                         } == true,
-                        lookAccess = (developSource as? RegularPrecisionSource)?.inputWorkingProfile()?.let { profile ->
+                        lookAccess = developSource?.inputWorkingProfile()?.let { profile ->
                             val ownsLookInput = {
                                 ownsDevelopInput() && gestureStart == null && switchRequest == null
                             }
