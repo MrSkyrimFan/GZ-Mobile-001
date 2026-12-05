@@ -1034,8 +1034,8 @@ fun PhotoEditorScreen(
         tileApplyCheck = check
         notice = checkingNotice
         busy = true
-        // Enter the cleanup block before Back can cancel the verification in this UI turn.
-        check.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        // Queue verification so Back in this UI turn can retire the request before it applies.
+        check.job = scope.launch(Dispatchers.Main) {
             try {
                 val job = currentCoroutineContext()
                 val failure = try {
@@ -1148,6 +1148,8 @@ fun PhotoEditorScreen(
 
     fun requestTileBack() {
         tileApplyCheck?.let {
+            tileApplyCheck = null
+            busy = false
             it.job?.cancel()
             notice = "Tile apply canceled. Your edits are still open."
             return

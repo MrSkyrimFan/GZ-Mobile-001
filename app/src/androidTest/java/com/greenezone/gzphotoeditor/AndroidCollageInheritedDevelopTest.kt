@@ -374,8 +374,20 @@ class AndroidCollageInheritedDevelopTest {
                 rule.mainClock.autoAdvance = true
             }
             val canceled = "Tile apply canceled. Your edits are still open."
-            rule.waitUntil(timeoutMillis = 1_500L) {
-                rule.onAllNodesWithText(canceled, substring = false).fetchSemanticsNodes().size == 1
+            try {
+                rule.waitUntil(timeoutMillis = 1_500L) {
+                    rule.onAllNodesWithText(canceled, substring = false).fetchSemanticsNodes().size == 1
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                val parentChanged = rule.runOnIdle { document.value != initial }
+                val childMounted = rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                val checking = rule.onAllNodesWithText("Checking the tile source…", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+                val dialogOpen = rule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty()
+                throw AssertionError(
+                    "Tile cancellation was missing. Parent changed=$parentChanged, child mounted=$childMounted, " +
+                        "verification visible=$checking, dialog open=$dialogOpen.", timeout
+                )
             }
             rule.onNodeWithText(canceled, substring = false).assertExists()
             rule.waitUntil(20_000) {
