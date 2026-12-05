@@ -1475,7 +1475,7 @@ internal fun ProWorkspaceScreenContent(
                     it.paintedMask?.attachment != null }) &&
             !ProMath.valid(next)) return false
         val nextExportSize = ProMath.intendedCanvasSize(next).within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget)
-        if (!ProRaster.supportsProjectedGroupMaskComposition(next, nextExportSize) ||
+        if (!ProRaster.supportsProjectedGroupComposition(next, nextExportSize) ||
             !ProRaster.supportsGroupExpandingEffectComposition(next)) {
             notice = "This group composition exceeds the current rendering budget."
             return false

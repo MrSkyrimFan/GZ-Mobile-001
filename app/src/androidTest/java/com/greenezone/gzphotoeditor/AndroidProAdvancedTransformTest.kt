@@ -12,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
@@ -500,7 +501,12 @@ class AndroidProAdvancedTransformTest {
     @Test fun photoPerspectiveKeepsItsHardMaskAndIndependentIsolatedParentMask() =
         verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true)
 
-    private fun verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask: Boolean) = withWork { work, owned ->
+    @Test fun photoPerspectiveFeatherRetainsIndependentGroupCoverageAndRejectsExcessScratch() =
+        verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, editFeather = true)
+
+    private fun verifyPhotoPerspectiveWithIndependentGroupMask(
+        ownedHardMask: Boolean, editFeather: Boolean = false
+    ) = withWork { work, owned ->
         fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
         val original = bytes(work.photo)
         val artboard = ProPixelSize(128, 128)
@@ -559,9 +565,63 @@ class AndroidProAdvancedTransformTest {
         if (ownedHardMask) {
             val warped = expected.layers.single()
             assertTrue(ProLayerPrecision.canEditGroupMask(expected, group))
-            assertFalse(ProLayerPrecision.canFeatherMask(expected, warped))
-            val soft = warped.copy(mask = requireNotNull(warped.mask).copy(feather = .04f))
-            assertFalse(ProMath.valid(expected.copy(layers = listOf(soft))))
+            assertTrue(ProLayerPrecision.canFeatherMask(expected, warped))
+        }
+
+        if (editFeather) {
+            val warped = expected.layers.single()
+            val softened = expected.copy(layers = listOf(warped.copy(mask = requireNotNull(warped.mask).copy(feather = .05f))))
+            assertTrue(ProRaster.supportsProjectedGroupComposition(softened, artboard))
+            assertTrue(ProRaster.supportsProjectedGroupComposition(expected, ProPixelSize(2048, 2048)))
+            assertFalse(ProRaster.supportsProjectedGroupComposition(softened, ProPixelSize(2048, 2048)))
+
+            rule.openProTool("Mask")
+            val beforeFeather = snapshot(work)
+            rule.onNodeWithContentDescription("Adjust Feather").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.05f)) }
+            rule.waitUntil(15_000) { work.document.value == softened }
+            assertEquals(beforeFeather.session.history.undo.size + 1, snapshot(work).session.history.undo.size)
+            val softPixels = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+            val coordinates = listOf(50 to 43, 80 to 43, 89 to 64)
+            val alphas = perspectiveFeatherReference(coordinates, RectF(33f, 48f, 95f, 80f))
+            assertEquals(alphas[0], Color.alpha(at(softPixels, 50, 43)).toDouble(), 7.0)
+            assertEquals(alphas[1], Color.alpha(at(softPixels, 80, 43)).toDouble(), 7.0)
+            assertTrue(Color.alpha(at(softPixels, 50, 43)) in 12..178)
+            assertTrue(Color.alpha(at(softPixels, 80, 43)) in 12..178)
+            assertTrue(Color.red(at(softPixels, 62, 64)) >= 247)
+            assertEquals(0, Color.alpha(at(softPixels, 89, 64)))
+
+            rule.openProTool("Layers")
+            tag("pro-group-${group.id}")
+            rule.openProTool("Mask")
+            tag("pro-group-mask-remove")
+            val removed = softened.withLayerTree(ProLayerTree(listOf(group.copy(mask = null))))
+            rule.waitUntil(15_000) { work.document.value == removed }
+            val independent = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+            assertEquals(at(softPixels, 50, 43), at(independent, 50, 43))
+            assertEquals(alphas[2], Color.alpha(at(independent, 89, 64)).toDouble(), 7.0)
+            assertTrue(Color.blue(at(independent, 89, 64)) >= 247)
+            assertEquals(115, JSONObject(ProStore.encode(removed)).getInt("version"))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == softened }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == expected }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == softened }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(softened, saved.content.document)
+            val native = ProStore.encode(saved.content.document)
+            assertEquals(115, JSONObject(native).getInt("version"))
+            assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 114).toString()))
+            assertNull(ProStore.decode(JSONObject(ProStore.encode(expected)).put("version", 115).toString()))
+            openNamed(softened)
+            assertArrayEquals(softPixels, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+            assertArrayEquals(original, bytes(work.photo))
+            return@withWork
         }
 
         rule.openProTool("Layers")
@@ -989,7 +1049,9 @@ class AndroidProAdvancedTransformTest {
             ProLayerTree(listOf(ProLayerNode.Group(id(94), "Nested clipping",
                 listOf(ProLayerNode.Layer(id(91)), ProLayerNode.Layer(id(93), clippingBase = id(91)))))),
             ProLayerTree(listOf(ProLayerNode.Layer(id(93)),
-                ProLayerNode.Group(id(94), "Nested", listOf(ProLayerNode.Layer(id(91))))))
+                ProLayerNode.Group(id(94), "Outer", listOf(
+                    ProLayerNode.Group(id(95), "Nested", listOf(ProLayerNode.Layer(id(91))))
+                ))))
         )
         for (tree in unsupportedTrees) assertFalse(ProMath.valid(expected.withLayerTree(tree)))
 
@@ -1097,10 +1159,12 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
     }
 
-    private fun perspectiveFeatherReference(coordinates: List<Pair<Int, Int>>): List<Double> {
+    private fun perspectiveFeatherReference(
+        coordinates: List<Pair<Int, Int>>, bounds: RectF = RectF(40f, 40f, 88f, 88f)
+    ): List<Double> {
         val flat = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         return try {
-            val rectangle = Path().apply { addRect(40f, 40f, 88f, 88f, Path.Direction.CW) }
+            val rectangle = Path().apply { addRect(bounds, Path.Direction.CW) }
             Canvas(flat).drawPath(rectangle, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 maskFilter = BlurMaskFilter(6.4f, BlurMaskFilter.Blur.NORMAL)
