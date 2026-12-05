@@ -86,7 +86,8 @@ data class ProPrecisionPngRef(
     val profile: RegularWorkingProfile,
     val inputProfile: RegularWorkingProfile = profile,
     val openingAssignment: RegularWorkingProfile? = null,
-    val profileEdits: RegularProfileEdits = RegularProfileEdits()
+    val profileEdits: RegularProfileEdits = RegularProfileEdits(),
+    val isTiffSource: Boolean = false
 ) {
     init {
         require(openingAssignment == null || openingAssignment == inputProfile)
@@ -94,6 +95,8 @@ data class ProPrecisionPngRef(
     }
 
     internal val hasManagedProfile: Boolean get() = openingAssignment != null || !profileEdits.isNeutral
+    internal val sourceFormat: RegularPrecisionFormat
+        get() = if (isTiffSource) RegularPrecisionFormat.TIFF16 else RegularPrecisionFormat.PNG16
 }
 
 data class ProLayer(

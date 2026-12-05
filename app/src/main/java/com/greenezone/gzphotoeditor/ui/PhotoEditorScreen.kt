@@ -2556,7 +2556,7 @@ fun PhotoEditorScreen(
         if (bring && request.source.mode == NativeWorkMode.REGULAR &&
             !request.source.supportsPrecisionBring()) {
             switchError = "Bring supports exposure, color profiles, white balance, tone, curves and color adjustments " +
-                "on 16-bit RGB or RGBA PNGs."
+                "on supported 16-bit PNG and TIFF photos."
             return
         }
         switchBusy = true

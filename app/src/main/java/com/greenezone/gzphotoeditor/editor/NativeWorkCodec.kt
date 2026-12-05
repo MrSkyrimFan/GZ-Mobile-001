@@ -20,8 +20,9 @@ internal class NativeWorkCodec(
 
     fun encode(state: NativeWorkState): NativeWorkPrepared {
         require(state.id.length in 1..MAX_KEY && state.activeExists())
-        val profiled = usesLinkedProfileEdit(state)
-        val version = if (profiled) PROFILED_PNG_LINK_VERSION else when (state.regular?.takeIf { it.precision != null }?.precisionFormat) {
+        val tiff = usesTiffSource(state)
+        val profiled = tiff || usesLinkedProfileEdit(state)
+        val version = if (tiff) TIFF_LINK_VERSION else if (profiled) PROFILED_PNG_LINK_VERSION else when (state.regular?.takeIf { it.precision != null }?.precisionFormat) {
             null -> VERSION
             RegularPrecisionFormat.PNG16 -> when {
                 linkedPrecisionOriginals(state).any { it.hasManagedProfile } ->
@@ -54,7 +55,8 @@ internal class NativeWorkCodec(
         if (profiled && precisionProfile == null) {
             require(state.mode == NativeWorkMode.PRO && state.regular == null && state.link == null)
         } else if (version != VERSION) {
-            if (precisionProfile != null) verifyPrecisionLink(state, precisionProfile, if (profiled) null else managedPngLink(version))
+            if (precisionProfile != null) verifyPrecisionLink(state, precisionProfile,
+                if (profiled) null else managedPngLink(version), originalFormat(tiff))
             else require(state.link == null)
             if (version in HDR_FLOAT_VERSION..PANORAMA_FLOAT_VERSION || version == REC2020_PQ_PNG16_VERSION) {
                 require(state.mode == NativeWorkMode.REGULAR && state.pro == null)
@@ -93,10 +95,10 @@ internal class NativeWorkCodec(
                 val regular = state.optJSONObject("regular")
                 val precision = regular?.optJSONObject(PRECISION_SOURCE)
                 val version = state.get("version")
-                require(version == PROFILED_PNG_LINK_VERSION ||
-                    state.optJSONObject("link")?.has(LINK_SOURCE_PROFILE) != true)
+                val profiled = separatesSourceProfile(version)
+                require(profiled || state.optJSONObject("link")?.has(LINK_SOURCE_PROFILE) != true)
                 require(version == ASSIGNED_PNG_PRECISION_VERSION || version == ASSIGNED_TIFF_PRECISION_VERSION ||
-                    managedPngLink(version) || version == PROFILED_PNG_LINK_VERSION || precision?.has(ASSIGNED_SOURCE_PROFILE) != true)
+                    managedPngLink(version) || profiled || precision?.has(ASSIGNED_SOURCE_PROFILE) != true)
                 when (version) {
                     VERSION -> require(regular?.has(PRECISION_SOURCE) != true)
                     PNG_PRECISION_VERSION -> require(precision != null &&
@@ -105,22 +107,27 @@ internal class NativeWorkCodec(
                         require(precision != null && state.has("pro") && state.has("link"))
                         ProPrecisionBridge.decodeIdentity(precision, requireNotNull(linkedPngProfile(version)))
                     }
-                    MANAGED_P3_PRECISION_LINK_VERSION, MANAGED_SRGB_PRECISION_LINK_VERSION, PROFILED_PNG_LINK_VERSION -> {
+                    MANAGED_P3_PRECISION_LINK_VERSION, MANAGED_SRGB_PRECISION_LINK_VERSION,
+                    PROFILED_PNG_LINK_VERSION, TIFF_LINK_VERSION -> {
                         require(state.has("pro"))
-                        if (version == PROFILED_PNG_LINK_VERSION && regular == null) {
+                        if (profiled && regular == null) {
                             require(state.getString("mode") == NativeWorkMode.PRO.name && !state.has("link"))
                         } else {
                             require(precision != null && state.has("link"))
-                            if (version == PROFILED_PNG_LINK_VERSION) {
-                                val link = state.getJSONObject("link")
+                            val link = state.getJSONObject("link")
+                            val tiffOriginal = version == TIFF_LINK_VERSION && !link.has("derivative")
+                            if (profiled) {
                                 val original = originalProfile(link)
                                 link.optJSONObject("derivative")?.let {
                                     decodePrecisionDerivative(it, original, independentProfile = true)
                                 }
                             }
                             val fields = setOf("sha256", "bytes", "width", "height")
-                            val expected = if (precision.has(ASSIGNED_SOURCE_PROFILE))
-                                fields + ASSIGNED_SOURCE_PROFILE else fields
+                            val assigned = if (precision.has(ASSIGNED_SOURCE_PROFILE)) fields + ASSIGNED_SOURCE_PROFILE else fields
+                            val expected = if (tiffOriginal) {
+                                require(precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name)
+                                assigned + PRECISION_FORMAT
+                            } else assigned
                             require(precision.keys().asSequence().toSet() == expected)
                             decodeRegularPrecisionSource(precision)
                         }
@@ -191,8 +198,12 @@ internal class NativeWorkCodec(
 
     private fun decode(json: JSONObject): NativeWorkState {
         val version = json.get("version")
-        val profiled = version == PROFILED_PNG_LINK_VERSION
+        val tiff = version == TIFF_LINK_VERSION
+        val profiled = separatesSourceProfile(version)
         val format = when (version) {
+            TIFF_LINK_VERSION -> if (json.optJSONObject("regular")?.optJSONObject(PRECISION_SOURCE)
+                    ?.opt(PRECISION_FORMAT) == RegularPrecisionFormat.TIFF16.name) RegularPrecisionFormat.TIFF16
+                else RegularPrecisionFormat.PNG16
             DNG_PRECISION_VERSION -> RegularPrecisionFormat.DNG
             TIFF_PRECISION_VERSION, ASSIGNED_TIFF_PRECISION_VERSION -> RegularPrecisionFormat.TIFF16
             HDR_FLOAT_VERSION -> RegularPrecisionFormat.HDR_FLOAT
@@ -219,44 +230,64 @@ internal class NativeWorkCodec(
             link?.let { decodeLink(it, precisionProfile, profiled) }
         )
         require(state.activeExists())
-        if (precisionProfile != null) verifyPrecisionLink(state, precisionProfile, if (profiled) null else managedPngLink(version))
+        if (tiff) require(usesTiffSource(state))
+        if (precisionProfile != null) verifyPrecisionLink(state, precisionProfile,
+            if (profiled) null else managedPngLink(version), originalFormat(tiff))
         return state
     }
 
-    private fun linkedPrecisionOriginals(state: NativeWorkState): Sequence<ProPrecisionPngRef> {
+    private fun linkedPrecisionLayers(state: NativeWorkState): Sequence<ProLayer> {
         val placement = state.link?.ownedPlacementId ?: return emptySequence()
         val pro = state.pro ?: return emptySequence()
         return sequenceOf(pro.document, pro.reset, pro.entry).filterNotNull().flatMap { it.layers.asSequence() }
-            .filter { it.nativePlacementId == placement }.mapNotNull { it.precisionPng16 }
+            .filter { it.nativePlacementId == placement && it.precisionPng16 != null }
     }
+
+    private fun linkedPrecisionOriginals(state: NativeWorkState): Sequence<ProPrecisionPngRef> =
+        linkedPrecisionLayers(state).mapNotNull { it.precisionPng16 }
 
     private fun usesLinkedProfileEdit(state: NativeWorkState): Boolean {
         val link = state.link
         val derived = link?.derivative?.precisionPng16
         if (derived != null && derived.profile != link?.precisionProfile) return true
-        val work = state.pro ?: return false
-        val entries = work.history.undo.asSequence() + work.history.redo.asSequence()
-        val baselines = work.baselines.values.asSequence().flatMap { sequenceOf(it.entryDocument, it.savedDocument) }
-        val documents = sequenceOf(work.document, work.reset, work.entry) +
-            entries.flatMap { sequenceOf(it.document, it.resetDocument) } + baselines
-        return documents.filterNotNull().flatMap { it.linkedFinishes.asSequence() }
+        return retainedProDocuments(state.pro).flatMap { it.linkedFinishes.asSequence() }
             .distinctBy { it.sha }.any { !finishRecipe(it).precisionProfile.isNeutral }
     }
 
+    private fun retainedProDocuments(work: NativeProState?): Sequence<ProDocument> {
+        work ?: return emptySequence()
+        val entries = work.history.undo.asSequence() + work.history.redo.asSequence()
+        val baselines = work.baselines.values.asSequence().flatMap { sequenceOf(it.entryDocument, it.savedDocument) }
+        return (sequenceOf(work.document, work.reset, work.entry) +
+            entries.flatMap { sequenceOf(it.document, it.resetDocument) } + baselines).filterNotNull()
+    }
+
+    private fun usesTiffSource(state: NativeWorkState): Boolean =
+        retainedProDocuments(state.pro).any { doc -> doc.layers.any { it.precisionPng16?.isTiffSource == true } }
+
+    private fun originalFormat(tiff: Boolean): RegularPrecisionFormat =
+        if (tiff) RegularPrecisionFormat.TIFF16 else RegularPrecisionFormat.PNG16
+
     // Legacy versions state whether the original is managed in the version itself.
-    private fun verifyPrecisionLink(state: NativeWorkState, profile: RegularWorkingProfile, legacyManaged: Boolean?) {
+    private fun verifyPrecisionLink(
+        state: NativeWorkState, profile: RegularWorkingProfile, legacyManaged: Boolean?, sourceFormat: RegularPrecisionFormat
+    ) {
         val regular = requireNotNull(state.regular)
         val source = requireNotNull(regular.precision)
         requireNotNull(state.pro)
         val link = requireNotNull(state.link)
-        require(regular.precisionFormat == RegularPrecisionFormat.PNG16 &&
+        val derivative = link.derivative
+        val regularFormat = if (derivative == null) sourceFormat else RegularPrecisionFormat.PNG16
+        require(regular.precisionFormat == regularFormat &&
             link.ownedPlacementId != null && link.precisionProfile == profile)
         val originals = linkedPrecisionOriginals(state).toList()
         val managed = legacyManaged ?: requireNotNull(originals.firstOrNull()).hasManagedProfile
         require(!managed || originals.isNotEmpty())
-        require(originals.all { it.profile == profile && it.hasManagedProfile == managed })
-        val derivative = link.derivative
+        require(originals.all { it.profile == profile && it.hasManagedProfile == managed && it.sourceFormat == sourceFormat })
         if (derivative == null) {
+            if (sourceFormat == RegularPrecisionFormat.TIFF16) {
+                require(linkedPrecisionLayers(state).all { it.uri == regular.uri.toString() })
+            }
             require(managed || source.assignedSourceProfile == null)
             require(originals.all {
                 ProPrecisionBridge.typedIdentity(it) == source &&
@@ -411,7 +442,7 @@ internal class NativeWorkCodec(
     fun linkedRegular(name: String, ref: NativeManifestRef): SavedProject? {
         val root = open(ref)
         if (root.getString("mode") != NativeWorkMode.REGULAR.name) return null
-        if (root.get("version") == PROFILED_PNG_LINK_VERSION) {
+        if (separatesSourceProfile(root.get("version"))) {
             val current = requireNotNull(decode(root).regular)
             return SavedProject(name, current.uri, current.document, ref)
         }
@@ -423,7 +454,7 @@ internal class NativeWorkCodec(
     fun linkedPro(ref: NativeManifestRef): ProStore.SavedProject? {
         val root = open(ref)
         if (root.getString("mode") != NativeWorkMode.PRO.name) return null
-        if (root.get("version") == PROFILED_PNG_LINK_VERSION) {
+        if (separatesSourceProfile(root.get("version"))) {
             val current = requireNotNull(decode(root).pro)
             if (!ProMath.valid(current.document)) return null
             return ProStore.SavedProject(current.document, current.reset ?: current.document, ref)
@@ -579,6 +610,9 @@ internal class NativeWorkCodec(
         SRGB_PRECISION_LINK_VERSION, MANAGED_SRGB_PRECISION_LINK_VERSION -> RegularWorkingProfile.SRGB
         else -> null
     }
+
+    private fun separatesSourceProfile(version: Any): Boolean =
+        version == PROFILED_PNG_LINK_VERSION || version == TIFF_LINK_VERSION
 
     private fun managedPngLink(version: Any): Boolean =
         version == MANAGED_P3_PRECISION_LINK_VERSION || version == MANAGED_SRGB_PRECISION_LINK_VERSION
@@ -743,6 +777,7 @@ internal class NativeWorkCodec(
         private const val MANAGED_P3_PRECISION_LINK_VERSION = 22
         private const val MANAGED_SRGB_PRECISION_LINK_VERSION = 23
         private const val PROFILED_PNG_LINK_VERSION = 24
+        private const val TIFF_LINK_VERSION = 25
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"

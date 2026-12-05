@@ -188,7 +188,7 @@ private fun PrecisionPng16.DisplayProxy.previewBitmap(): Bitmap =
 internal fun NativeWorkState.supportsPrecisionBring(): Boolean {
     val active = regular ?: return true
     if (active.precision == null) return true
-    if (active.precisionFormat != RegularPrecisionFormat.PNG16) return false
+    if (!active.precisionFormat.supportsWorkingProfile()) return false
     return if (pro != null && link?.derivative?.uri == active.uri) {
         ProPrecisionBridge.supportsLinkedFinish(active.document)
     } else {
@@ -263,11 +263,11 @@ internal suspend fun prepareBring(
     val initial = withContext(Dispatchers.IO) {
         val job = currentCoroutineContext()
         val verified = precision?.let {
-            ProPrecisionBridge.open(resolver, regular.uri, it) { job.ensureActive() }
+            ProPrecisionBridge.open(resolver, regular.uri, it, format = regular.precisionFormat) { job.ensureActive() }
         }
         val precisionRef = verified?.let {
             ProPrecisionBridge.photoRef(
-                it.identity, requireNotNull(it.inputWorkingProfile()), regular.document.precisionProfile
+                it.identity, requireNotNull(it.inputWorkingProfile()), regular.document.precisionProfile, it.format
             )
         }
         val source = precisionRef?.source?.size ?: ProImageGeometry.sourceSize(resolver, regular.uri)

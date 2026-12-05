@@ -16,11 +16,16 @@ internal object ProPrecisionBridge {
 
     fun photoRef(
         identity: RegularPrecisionSource.Identity, inputProfile: RegularWorkingProfile,
-        profileEdits: RegularProfileEdits = RegularProfileEdits()
-    ): ProPrecisionPngRef = ProPrecisionPngRef(
-        ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height)),
-        profileEdits.working(inputProfile), inputProfile, identity.assignedSourceProfile, profileEdits
-    )
+        profileEdits: RegularProfileEdits = RegularProfileEdits(),
+        sourceFormat: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
+    ): ProPrecisionPngRef {
+        require(sourceFormat.supportsWorkingProfile())
+        return ProPrecisionPngRef(
+            ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height)),
+            profileEdits.working(inputProfile), inputProfile, identity.assignedSourceProfile, profileEdits,
+            isTiffSource = sourceFormat == RegularPrecisionFormat.TIFF16
+        )
+    }
 
     fun typedIdentity(reference: ProPrecisionPngRef): RegularPrecisionSource.Identity = reference.source.let { source ->
         RegularPrecisionSource.Identity(
@@ -34,19 +39,33 @@ internal object ProPrecisionBridge {
     }
 
     fun encodeManagedIdentity(reference: ProPrecisionPngRef): JSONObject {
-        require(reference.hasManagedProfile)
-        return encodeIdentity(reference).put("inputProfile", reference.inputProfile.token).apply {
+        require(reference.sourceFormat == RegularPrecisionFormat.PNG16 && reference.hasManagedProfile)
+        return encodeProfiledIdentity(reference)
+    }
+
+    fun encodeTiffIdentity(reference: ProPrecisionPngRef): JSONObject {
+        require(reference.sourceFormat == RegularPrecisionFormat.TIFF16)
+        return encodeProfiledIdentity(reference)
+    }
+
+    private fun encodeProfiledIdentity(reference: ProPrecisionPngRef): JSONObject =
+        encodeIdentity(reference).put("inputProfile", reference.inputProfile.token).apply {
             reference.openingAssignment?.let { put("openingAssignment", it.token) }
             if (!reference.profileEdits.isNeutral) put("profileEdits", reference.profileEdits.wire())
         }
-    }
 
     fun decodeIdentity(json: JSONObject, profile: RegularWorkingProfile): ProPrecisionPngRef {
         require(json.keys().asSequence().toSet() == identityFields)
         return photoRef(decodeSourceIdentity(json), profile)
     }
 
-    fun decodeManagedIdentity(json: JSONObject): ProPrecisionPngRef {
+    fun decodeManagedIdentity(json: JSONObject): ProPrecisionPngRef =
+        decodeProfiledIdentity(json, RegularPrecisionFormat.PNG16).also { require(it.hasManagedProfile) }
+
+    fun decodeTiffIdentity(json: JSONObject): ProPrecisionPngRef =
+        decodeProfiledIdentity(json, RegularPrecisionFormat.TIFF16)
+
+    private fun decodeProfiledIdentity(json: JSONObject, format: RegularPrecisionFormat): ProPrecisionPngRef {
         val fields = json.keys().asSequence().toSet()
         require(fields.containsAll(identityFields + "inputProfile") &&
             fields.all { it in identityFields || it == "inputProfile" || it == "openingAssignment" || it == "profileEdits" })
@@ -55,9 +74,7 @@ internal object ProPrecisionBridge {
         val edits = if (json.has("profileEdits")) {
             requireNotNull(RegularProfileEdits.read(json.get("profileEdits") as String))
         } else RegularProfileEdits()
-        return photoRef(decodeSourceIdentity(json, assignment), profile("inputProfile"), edits).also {
-            require(it.hasManagedProfile)
-        }
+        return photoRef(decodeSourceIdentity(json, assignment), profile("inputProfile"), edits, format)
     }
 
     private fun decodeSourceIdentity(
@@ -114,12 +131,14 @@ internal object ProPrecisionBridge {
 
     fun open(
         resolver: ContentResolver, uri: Uri, identity: RegularPrecisionSource.Identity,
-        expectedProfile: RegularWorkingProfile? = null, checkActive: () -> Unit
-    ): RegularPrecisionSource {
+        expectedProfile: RegularWorkingProfile? = null,
+        format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16, checkActive: () -> Unit
+    ): RegularDevelopSource {
+        require(format.supportsWorkingProfile())
         return requireNotNull(resolver.openInputStream(uri)).use {
-            RegularPrecisionSource.openManaged(it, identity, checkActive)
+            RegularDevelopSource.open(it, format, identity, checkActive)
         }.also { source ->
-            require(expectedProfile == null || source.frame.info.colorSpace == expectedProfile.space)
+            require(expectedProfile == null || source.inputWorkingProfile() == expectedProfile)
         }
     }
 
@@ -151,7 +170,7 @@ internal object ProPrecisionBridge {
     }
 
     fun layerPreview(
-        source: RegularPrecisionSource, reference: ProPrecisionPngRef, recipe: EditDocument,
+        source: RegularDevelopSource, reference: ProPrecisionPngRef, recipe: EditDocument,
         maxEdge: Int, checkActive: () -> Unit
     ): PrecisionPng16.DisplayProxy {
         val size = reference.source.size
@@ -233,7 +252,8 @@ internal object ProPrecisionBridge {
         val finishGains = if (usesColorFinishes) emptyList() else finishes.map { 2.0.pow(it.grade.exposure.toDouble()) }
         val quantizeBase = baseGain != 1.0 || usesColorFinishes ||
             (finishGains.isNotEmpty() && (reference.hasManagedProfile || !supportsExposure(layer.edits)))
-        val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile, checkActive)
+        val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile,
+            reference.sourceFormat, checkActive)
         val rows = source.profiledRows(reference.profileEdits, checkActive)
             .developPointwise(size, layer.edits, profile, checkActive)
             .withOpaqueAlpha(size.width)
