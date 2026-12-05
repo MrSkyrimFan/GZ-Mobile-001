@@ -501,10 +501,10 @@ internal object DngSensor {
             "LinearRaw DNG requires uncompressed or registered lossless JPEG storage.")
         val planes = raw.integers(258, 3, shortType)
         val depth = planes[0]
-        supported((depth == 16L || compression == UNCOMPRESSED && depth == 12L) &&
+        supported((depth == 16L || compression == UNCOMPRESSED && (depth == 12L || depth == 14L)) &&
             planes.all { it == depth } &&
             (!raw.has(339) || raw.integers(339, 3, shortType).all { it == 1L }),
-            "LinearRaw DNG requires equal unsigned 12- or 16-bit uncompressed planes, or 16-bit lossless JPEG planes.")
+            "LinearRaw DNG requires equal unsigned 12-, 14-, or 16-bit uncompressed planes, or 16-bit lossless JPEG planes.")
         supported(intArrayOf(33_421, 33_422, 50_710, 50_711, LINEARIZATION_TABLE,
             BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_1, OPCODE_LIST_2).none(raw::has),
             "LinearRaw DNG CFA records, linearization, black-level deltas or opcodes are unsupported.")
