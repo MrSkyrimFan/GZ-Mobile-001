@@ -674,6 +674,8 @@ class AndroidRegularTiffSharpeningRouteTest {
                         it.ownerId == tiff.ownerId && it.document.precisionProfile == sourceProfileEdits
                     }
                     val neutral = export(editor, "typed-tiff-profile-only")
+                    deck.performScrollToNode(hasText("Exposure", substring = false))
+                    tap("Exposure")
                     editor.setExposure(.25f, "+0.25")
                     tap("Saturation")
                     compose.onNodeWithContentDescription("Adjust Saturation")
