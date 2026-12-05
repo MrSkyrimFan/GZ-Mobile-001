@@ -156,7 +156,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     }
                     assertEquals(owned.name, accepted.uri.lastPathSegment)
                     assertArrayEquals(exactProof, fixture.read(accepted.uri))
-                    assertNative(exactProof, accepted, firstBytes, secondBytes)
+                    assertTwoRegionNative(exactProof, accepted, firstBytes, secondBytes)
                     command("save")
                     waitText("Save editable project")
                     compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(PROJECT)
@@ -169,7 +169,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     openNamed(PROJECT)
                     val reopened = awaitRegular(fixture.store) { it.ownerId != cold.ownerId && it.uri == cold.uri &&
                         it.savedRef == cold.savedRef && it.precision == cold.precision }
-                    assertNative(fixture.read(reopened.uri), reopened, firstBytes, secondBytes)
+                    assertTwoRegionNative(fixture.read(reopened.uri), reopened, firstBytes, secondBytes)
                     command("export")
                     assertArrayEquals(sentinel, fixture.read(output))
                     deliver(pickers, Pick.PNG, output)
@@ -320,7 +320,7 @@ class AndroidRegularFocusPreviewRouteTest {
                         touchTag("regular-focus-stack-submit")
                         val accepted = awaitRegular(fixture.store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
                         assertEquals(originalStage.name, accepted.uri.lastPathSegment)
-                        assertNative(fixture.read(accepted.uri), accepted, firstBytes, secondBytes)
+                        assertSingleRegionNative(fixture.read(accepted.uri), accepted, firstBytes, secondBytes)
                         saveProject(originalName)
                         saved = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef != null }
                     }
@@ -477,7 +477,7 @@ class AndroidRegularFocusPreviewRouteTest {
                         assertEquals(null, originalSource.recipe.manualRegion)
                         assertEquals(RegularFocusStack.Decision.SHARPEST, originalSource.contribution(16, 21).decision)
                         assertEquals(sha(firstBytes), originalSource.contribution(16, 21).source.identity.sha256)
-                    } else assertNative(originalBytes, original, firstBytes, secondBytes)
+                    } else assertSingleRegionNative(originalBytes, original, firstBytes, secondBytes)
                     val priorFiles = stages()
 
                     fun previewRevision() {
@@ -1063,7 +1063,7 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
-    private fun assertNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
+    private fun assertTwoRegionNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
         assertEquals(4, bytes[5].toInt())
         val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
         assertEquals(62, focus.identity.width)
@@ -1081,6 +1081,21 @@ class AndroidRegularFocusPreviewRouteTest {
         focus.copyRow(21, row)
         assertEquals(scene(4, 22), row[4 * 3], .0002f)
         assertEquals(scene(16, 22) + .07f, row[16 * 3], .0002f)
+        assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
+    }
+
+    private fun assertSingleRegionNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
+        assertEquals(2, bytes[5].toInt())
+        val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
+        assertEquals(62, focus.identity.width)
+        assertEquals(63, focus.identity.height)
+        assertEquals(RegularFocusStack.Region(0, 0, 25, 63), focus.recipe.manualRegion?.region)
+        assertEquals(sha(second), focus.recipe.manualRegion?.sourceSha256)
+        assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(16, 21).decision)
+        assertEquals(sha(first), focus.contribution(26, 21).source.identity.sha256)
+        val row = FloatArray(62 * 3)
+        focus.copyRow(21, row)
+        assertEquals(scene(16, 22), row[16 * 3], .0002f)
         assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
     }
 

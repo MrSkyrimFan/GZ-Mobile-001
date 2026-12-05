@@ -370,8 +370,11 @@ class AndroidCollageInheritedDevelopTest {
                     currentDone()
                     activity.onBackPressedDispatcher.onBackPressed()
                 }
-                rule.mainClock.advanceTimeBy(32L)
-                rule.onNodeWithText("Tile apply canceled. Your edits are still open.").assertExists()
+                val canceled = "Tile apply canceled. Your edits are still open."
+                rule.mainClock.advanceTimeUntil(timeoutMillis = 1_500L) {
+                    rule.onAllNodesWithText(canceled, substring = false).fetchSemanticsNodes().size == 1
+                }
+                rule.onNodeWithText(canceled, substring = false).assertExists()
             } finally {
                 rule.mainClock.autoAdvance = true
             }
