@@ -327,6 +327,30 @@ internal class NativeWorkStore(context: Context) {
             }
         }
 
+    /** Rebind only an equivalent rendering of the exact current derivative parent. */
+    suspend fun stageRelinkedDerivative(
+        derivative: NativeDerivativeRef, current: ProDocument, relinked: ProDocument,
+        baseProfile: RegularWorkingProfile
+    ): NativeWorkResult<NativeDerivativeRef> {
+        when (val checked = locked {
+            val codec = NativeWorkCodec(files)
+            if (codec.pro(current) != derivative.parent) throw StaleWork()
+            codec.verifyDerivative(derivative)
+        }) {
+            is NativeWorkResult.Failed -> return checked
+            is NativeWorkResult.Ok -> Unit
+        }
+        val rebuilt = when (val result = stageDerivative(relinked, baseProfile)) {
+            is NativeWorkResult.Ok -> result.value
+            is NativeWorkResult.Failed -> return result
+        }
+        if (rebuilt.copy(parent = derivative.parent) != derivative) {
+            release(rebuilt)
+            return NativeWorkResult.Failed(NativeWorkFailure.INVALID)
+        }
+        return NativeWorkResult.Ok(rebuilt)
+    }
+
     suspend fun stageFinish(
         parent: ProDocument, derivative: NativeDerivativeRef, recipe: EditDocument
     ): NativeWorkResult<ProLinkedFinishRef> = locked {

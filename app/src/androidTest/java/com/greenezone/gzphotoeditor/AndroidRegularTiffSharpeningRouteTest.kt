@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -802,6 +803,39 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(expectedSamples.channel(128, 17, 0), maskedSamples.channel(128, 17, 0))
                     assertEquals(expectedSamples.channel(12, 17, 3), maskedSamples.channel(12, 17, 3))
 
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    val beforeRebind = editor.awaitPro { it.document.layers.single().uri == alias.toString() }
+                    val maskBytes = fixture.read(masked.uri)
+                    compose.openProTool("Layers")
+                    tap("Relink original…")
+                    editor.deliverTiffRelink(source)
+                    val rebound = editor.awaitPro { it.document.layers.single().uri == source.toString() }
+                    assertEquals(beforeRebind.ownerId, rebound.ownerId)
+                    assertEquals(beforeRebind.sourceRevision + 1, rebound.sourceRevision)
+                    assertEquals(beforeRebind.document.layers.single().copy(uri = source.toString()),
+                        rebound.document.layers.single())
+                    assertEquals(source.toString(), rebound.reset?.layers?.single()?.uri)
+                    val retainedRegular = editor.awaitRegular { it.ownerId == masked.ownerId }
+                    assertEquals(masked, retainedRegular)
+                    assertArrayEquals(maskBytes, fixture.read(retainedRegular.uri))
+
+                    bring("Photo editing", "Photo ▾", editor)
+                    val returnedToOwner = editor.awaitRegular { it.ownerId == masked.ownerId }
+                    assertEquals(masked, returnedToOwner)
+                    val exposureSlider = compose.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                    val exposureTool = compose.onNode(hasText("Exposure", substring = false) and hasClickAction() and
+                        hasAnyAncestor(hasTestTag("regular-develop-tools")))
+                    compose.waitUntil(15_000) { exposureSlider.isDisplayed() || exposureTool.isDisplayed() }
+                    if (!exposureSlider.isDisplayed()) {
+                        exposureTool.performScrollTo().assertIsEnabled().performTouchInput { click(center) }
+                    }
+                    editor.setExposure(.25f, "+0.25")
+                    val gradeFinish = export(editor, "typed-tiff-after-derivative-relink")
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                    bring("Photo editing", "Photo ▾", editor)
+                    val graded = editor.awaitRegular { it.uri != masked.uri && it.precision != null }
+                    assertArrayEquals(gradeFinish, fixture.read(graded.uri))
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
                     compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
                     tap("Reset all edits")
