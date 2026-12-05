@@ -113,8 +113,7 @@ internal object ProPrecisionBridge {
         return requireNotNull(resolver.openInputStream(uri)).use {
             RegularPrecisionSource.openManaged(it, identity, checkActive)
         }.also { source ->
-            require(source.frame.info.hasAlpha &&
-                (expectedProfile == null || source.frame.info.colorSpace == expectedProfile.space))
+            require(expectedProfile == null || source.frame.info.colorSpace == expectedProfile.space)
         }
     }
 

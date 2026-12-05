@@ -2555,8 +2555,8 @@ fun PhotoEditorScreen(
         if (switchBusy || switchBecameStale(request)) return
         if (bring && request.source.mode == NativeWorkMode.REGULAR &&
             !request.source.supportsPrecisionBring()) {
-            switchError = "Use a 16-bit RGBA PNG. Bring supports exposure and profile edits on the original, " +
-                "and linked exposure, tone and color edits on a photo returned from Pro."
+            switchError = "Bring supports exposure, white balance, tone, curves and color adjustments " +
+                "on 16-bit RGB or RGBA PNGs. Assign or convert the source profile before the first Bring."
             return
         }
         switchBusy = true
