@@ -10,6 +10,7 @@ import android.system.OsConstants
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -593,6 +595,137 @@ class AndroidRegularTiffSharpeningRouteTest {
                     expectPatch(neutral, patch, 32_768)
                     assertEquals(30_000, neutral.channel(10, 0, 0))
                     assertEquals(30_001, neutral.channel(11, 0, 0))
+                    assertArrayEquals(original, fixture.read(source))
+                }
+            }
+        }
+    }
+
+    @Test fun compoundAndPaintedMasksKeepManagedPrecisionThroughBring() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val photoHeight = 260
+        val profile = PrecisionWorkingProfiles.bytes(RegularWorkingProfile.DISPLAY_P3.space)
+        val original = fixturePng(23_000, profile, height = photoHeight)
+        val project = "Managed masks ${java.util.UUID.randomUUID().toString().take(8)}"
+
+        fun clickNode(node: SemanticsNodeInteraction) {
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun tap(label: String) = clickNode(compose.onNodeWithText(label, substring = false))
+
+        fun tapMaskChoice(tag: String) {
+            val choice = compose.onNodeWithTag(tag)
+            choice.onParent().performScrollTo()
+            clickNode(choice)
+        }
+
+        fun bring(mode: String, header: String, editor: RegularDngEditor) {
+            clickNode(compose.onNodeWithContentDescription("Choose editing workspace", substring = false))
+            tap(mode)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        fun canvasGesture(start: Offset, end: Offset? = null) {
+            val canvas = compose.onNodeWithTag("pro-canvas")
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+            canvas.performTouchInput {
+                val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / photoHeight) * view.zoom
+                fun position(point: Offset) = center + Offset(
+                    (point.x - view.x) * WIDTH * scale, (point.y - view.y) * photoHeight * scale
+                )
+                if (end == null) click(position(start))
+                else swipe(position(start), position(end), durationMillis = 350)
+            }
+        }
+
+        fun slider(tag: String, value: Float) {
+            val node = compose.onNodeWithTag(tag)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.png("native-precision-masks", original)
+            fun bringToRegular(editor: RegularDngEditor): DeliveryPng {
+                bring("Photo editing", "Photo ▾", editor)
+                val output = editor.awaitRegular { it.uri != source && it.precision != null }
+                return DeliveryPng(fixture.read(output.uri), profile, photoHeight)
+            }
+
+            Closeable {
+                ProStore.deletionTarget(fixture.storage, project)?.let { target ->
+                    assertTrue(ProStore.deleteNamed(fixture.storage, target))
+                }
+            }.use {
+                fixture.withProviderEditor(compose, source) { editor ->
+                    editor.openPrecisionPng(source)
+                    editor.awaitRegular { it.uri == source && it.precision != null }
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    compose.openProTool("Select")
+                    tap("Combine shapes")
+                    canvasGesture(Offset(.20f, .15f), Offset(.80f, .85f))
+                    tap("Subtract")
+                    canvasGesture(Offset(.42f, .40f), Offset(.58f, .56f))
+                    tap("Apply linked mask")
+                    val authored = editor.awaitPro { it.document.layers.single().compoundMask != null }
+                    val linked = requireNotNull(authored.document.layers.single().compoundMask)
+                    val compound = bringToRegular(editor)
+                    compound.expect(72, 128, 23_000, 65_535)
+                    compound.expect(128, 128, 23_000, 0)
+                    compound.expect(24, 128, 23_000, 0)
+
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    editor.awaitPro { it.document.layers.single().compoundMask == linked }
+                    compose.openProTool("Mask")
+                    tap("Paint mask")
+                    editor.awaitPro { it.document.layers.single().paintedMask?.linkedSelection == linked }
+                    slider("pro-mask-brush-radius", .075f)
+                    tapMaskChoice("pro-mask-adjust-softness")
+                    slider("pro-mask-brush-softness", 0f)
+                    tapMaskChoice("pro-mask-brush-mode-conceal")
+                    canvasGesture(Offset(72f / WIDTH, 128f / photoHeight))
+                    editor.awaitPro { it.document.layers.single().paintedMask?.coverage?.strokes?.size == 1 }
+                    tapMaskChoice("pro-mask-brush-mode-reveal")
+                    canvasGesture(Offset(128f / WIDTH, 128f / photoHeight))
+                    editor.awaitPro { it.document.layers.single().paintedMask?.coverage?.strokes?.size == 2 }
+                    tapMaskChoice("pro-mask-density-open")
+                    slider("pro-mask-density", 128f)
+                    val painted = editor.awaitPro {
+                        it.document.layers.single().paintedMask?.let { mask ->
+                            mask.density == 128 && mask.coverage.strokes.map { stroke -> stroke.target } == listOf(0, 255)
+                        } == true
+                    }
+                    val paintedLayer = painted.document.layers.single()
+                    assertEquals(linked, paintedLayer.paintedMask?.linkedSelection)
+                    assertNull(paintedLayer.compoundMask)
+                    assertEquals(authored.document.layers.single().precisionPng16, paintedLayer.precisionPng16)
+
+                    clickNode(compose.onNodeWithTag("workspace-options"))
+                    tap("Save project as…")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                    clickNode(compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog())))
+                    editor.waitText("Editable Pro project saved")
+                    val saved = requireNotNull(ProStore.loadNamed(fixture.storage, project))
+                    assertEquals(painted.document, saved.content.document)
+                    clickNode(compose.onNodeWithTag("workspace-options"))
+                    tap("Open project…")
+                    editor.waitText(project)
+                    tap(project)
+                    editor.awaitPro { it.ownerId != painted.ownerId && it.saveTarget.savedRef == saved.project }
+
+                    val output = bringToRegular(editor)
+                    output.expect(72, 128, 23_000, 127 * 257)
+                    output.expect(128, 128, 23_000, 65_535)
+                    output.expect(24, 128, 23_000, 127 * 257)
+                    output.expect(129, 32, 65_000, 0)
                     assertArrayEquals(original, fixture.read(source))
                 }
             }

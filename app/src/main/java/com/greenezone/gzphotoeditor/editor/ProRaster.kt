@@ -106,6 +106,7 @@ object ProRaster {
                 drawing.drawInto(band, start, reuse = true)
             }
             band.getPixels(destination, 0, band.width, 0, y - start, band.width, 1)
+            for (x in 0 until band.width) destination[x] = destination[x] ushr 24
         }
 
         override fun close() = band.recycle()

@@ -86,8 +86,17 @@ internal object ProPaintedMaskRaster {
             }
             return
         }
-        val sampler = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
         val scratchSize = minOf(TILE_EDGE, bounds.width()) * minOf(TILE_EDGE, bounds.height())
+        val write = coverageWriter(projection, mask, scratchSize, checkActive, refinedColorRange)
+        drawCoverage(canvas, bounds, projection, inspection, checkActive, write)
+    }
+
+    fun coverageWriter(
+        projection: ProPaintedMaskProjection, mask: ProPaintedMask, scratchSize: Int,
+        checkActive: () -> Unit, refinedColorRange: ProColorRangeRefinedCoverage?
+    ): (ProMaskRegion, IntArray) -> Unit {
+        require(mask.density > 0 && scratchSize in 1..TILE_EDGE * TILE_EDGE)
+        val sampler = mask.coverage.sampler(mask.source.size.width, mask.source.size.height, checkActive)
         val matte = mask.subject
         val subject = matte?.let { it.refinement?.apply(it.mask, checkActive) ?: it.mask }
         val subjectOpacity = matte?.opacity?.lookup()
@@ -98,7 +107,7 @@ internal object ProPaintedMaskRaster {
         val subjectScratch = subject?.let { IntArray(scratchSize) }
         // An analytic selection can have authored coverage beyond the photo frame.
         val outsideAlpha = mask.takeIf { it.attachment != null && linked == null }?.detachedOutsideAlpha()
-        drawCoverage(canvas, bounds, projection, inspection, checkActive) { region, values ->
+        return { region, values ->
             when {
                 linked != null -> {
                     val samples = requireNotNull(linkedSamples)
