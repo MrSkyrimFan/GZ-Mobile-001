@@ -17,6 +17,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
@@ -633,8 +634,9 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
 
         fun bring(mode: String, header: String, editor: RegularDngEditor) {
-            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
-                .assertIsEnabled().performTouchInput { click(center) }
+            val workspace = compose.onNode(hasContentDescription("Choose editing workspace", substring = false) and isEnabled())
+            compose.waitUntil(15_000) { workspace.isDisplayed() }
+            workspace.assertIsEnabled().performTouchInput { click(center) }
             tap(mode)
             editor.waitText("Bring current work")
             tap("Bring current work")
