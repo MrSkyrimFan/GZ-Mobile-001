@@ -109,7 +109,9 @@ internal object ProPrecisionBridge {
             document.background == ProBackground.TRANSPARENT && document.layerTree == null)
         val recipes = listOf(layer.edits) + finishes
         require(recipes.all(::supportsExposure))
-        val gains = recipes.map { 2.0.pow(it.grade.exposure.toDouble()) }
+        val baseGain = 2.0.pow(layer.edits.grade.exposure.toDouble())
+        val finishGains = finishes.map { 2.0.pow(it.grade.exposure.toDouble()) }
+        val quantizeBase = baseGain != 1.0 || (reference.hasManagedProfile && finishGains.isNotEmpty())
         val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile, checkActive)
         val rows = source.profiledRows(reference.profileEdits, checkActive)
         PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
@@ -119,7 +121,9 @@ internal object ProPrecisionBridge {
                 val start = x * 4
                 for (channel in 0..2) {
                     var intensity = row[start + channel].toDouble()
-                    for (gain in gains) {
+                    // A linked Regular finish starts from the delivered sixteen-bit derivative.
+                    if (quantizeBase) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * baseGain)
+                    for (gain in finishGains) {
                         if (gain != 1.0) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * gain)
                     }
                     row[start + channel] = intensity.toFloat()

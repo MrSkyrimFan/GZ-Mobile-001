@@ -333,9 +333,11 @@ class AndroidRegularTiffSharpeningRouteTest {
             convertedTo = workingProfile.takeIf { managed }
         )
         val profile = if (displayP3) PrecisionWorkingProfiles.bytes(workingProfile.space) else null
-        val original = fixturePng(23_000, profile, coloredPatch = true, includeProfile = openingAssignment == null)
+        val red = if (managed) 41_002 else 41_000
+        val original = fixturePng(23_000, profile, coloredPatch = true,
+            includeProfile = openingAssignment == null, patchRed = red)
         // Display P3 → linear XYZ D65 → sRGB from the CSS Color 4 reference matrices.
-        val patch = if (managed) intArrayOf(41_833, 36_819, 29_082) else intArrayOf(41_000, 37_000, 30_000)
+        val patch = if (managed) intArrayOf(41_835, 36_819, 29_082) else intArrayOf(41_000, 37_000, 30_000)
         fun expectPatch(image: DeliveryPng, rgb: IntArray, alpha: Int) {
             val tolerance = if (managed) 1.0 else 0.0
             for (channel in rgb.indices) {
@@ -494,6 +496,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                         return Math.round(signal * 65_535).toInt()
                     }
                     expectPatch(singleFinish, patch.map(::exposed).toIntArray(), 16_384)
+                    for (channel in patch.indices) {
+                        assertEquals(exposed(half.channel(128, 32, channel)), singleFinish.channel(128, 32, channel))
+                    }
                     assertEquals(proNamed.content, requireNotNull(ProStore.loadNamed(fixture.storage, proName)).content)
                     editor.openProject(regularName, restoredPhoto = true, discardCurrentWork = true)
                     assertEquals(regular, ProjectStore.loadNamed(fixture.storage, regularName))
@@ -1105,7 +1110,7 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     private fun fixturePng(
         firstGray: Int, p3Profile: ByteArray? = null, coloredPatch: Boolean = p3Profile != null,
-        includeProfile: Boolean = true
+        includeProfile: Boolean = true, patchRed: Int = 41_000
     ): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
@@ -1123,7 +1128,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                         val gray = when {
                             x == 0 && y == 0 -> firstGray
                             y == 0 && x in 10..12 -> 30_000 + x - 10
-                            y == 32 && x == 128 -> 41_000
+                            y == 32 && x == 128 -> patchRed
                             y == 32 && x == 129 -> 65_000
                             else -> 23_000
                         }
