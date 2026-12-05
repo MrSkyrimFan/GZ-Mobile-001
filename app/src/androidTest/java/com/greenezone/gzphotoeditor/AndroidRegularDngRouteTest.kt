@@ -133,6 +133,18 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualPackedFourteenBitLinearRawReopensAndPreservesDistinctPaddedRows() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.packedFourteenLinearRaw(),
+            RegularDngTestBytes.packedFourteenLinearRawIdentity,
+            // D65 adaptation maps the alternating active rows to linear gray .25 and .5.
+            // At -1 EV, .125 and .25 encode to 25465 and 35199 respectively.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            oddRowMinusOneEv = intArrayOf(35_199, 35_199, 35_199),
+            malformedReplacement = RegularDngTestBytes.invalidPackedFourteenLinearRawStrip(),
+            reexportNamed = true
+        )
+
     @Test fun actualLosslessLinearRawDngReopensAndReexportsWithoutReshapingItsPlanes() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.losslessLinearRaw(),
@@ -356,7 +368,8 @@ class AndroidRegularDngRouteTest {
         minusOneEv: IntArray = RegularDngTestBytes.standardMinusOneEv,
         malformedReplacement: ByteArray? = null,
         channelTolerance: Int = 0,
-        reexportNamed: Boolean = false
+        reexportNamed: Boolean = false,
+        oddRowMinusOneEv: IntArray? = null
     ) {
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
@@ -393,7 +406,7 @@ class AndroidRegularDngRouteTest {
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
                 editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
                 val nativePng = fixture.read(output)
-                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv, channelTolerance)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv, channelTolerance, oddRowMinusOneEv)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                 assertArrayEquals(sourceBytes, fixture.read(source))
 

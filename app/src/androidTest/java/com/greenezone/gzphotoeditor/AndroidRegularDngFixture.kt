@@ -91,6 +91,9 @@ internal object RegularDngTestBytes {
     val packedTwelveLinearRawIdentity = RegularPrecisionSource.Identity(
         "5294c640413690939f7622698a038ddb7ff6a3712e4c8214b519da92f4bc75df", 620L, 3, 4
     )
+    val packedFourteenLinearRawIdentity = RegularPrecisionSource.Identity(
+        "36c5687d031f5831db17e28d88c4a4e919ae940fd9d725f7ba2b7fed00f2edfb", 644L, 3, 4
+    )
     val losslessLinearRawIdentity = RegularPrecisionSource.Identity(
         "675f3d62ec6c76336187bbe11edfd038698df2e8da2c4d25db89e648f09cea6c", 856L, 3, 4
     )
@@ -136,6 +139,28 @@ internal object RegularDngTestBytes {
     fun invalidPackedTwelveLinearRawStrip(): ByteArray = packedTwelveLinearRaw().apply {
         // Each strip has two 23-byte rows. Shorten the first declared strip by one byte.
         ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(308, 45)
+    }
+
+    // Interleaved RGB14 in a little-endian TIFF. Its five-pixel rows are MSB-first with six set pad bits.
+    // The active stored plane codes alternate [4256, 3012, 2524] and [8256, 5512, 4024] by row.
+    private val packedFourteenLinearRawFixture = """
+        SUkqAAgAAAAXAP4ABAABAAAAAAAAAAABBAABAAAABQAAAAEBBAABAAAABgAAAAIBAwADAAAAIgEAAAMBAwABAAAAAQAA
+        AAYBAwABAAAATIgAABEBBAADAAAAKAEAABIBAwABAAAAAQAAABUBAwABAAAAAwAAABYBBAABAAAAAgAAABcBBAADAAAA
+        NAEAABwBAwABAAAAAQAAAFMBAwADAAAAQAEAABLGAQAEAAAAAQcBABPGAQAEAAAAAQAAABTGAgAZAAAARgEAABnGAwAC
+        AAAAAQABABrGAwADAAAAYAEAAB3GBAADAAAAZgEAACHGCgAJAAAAcgEAACjGBQADAAAAugEAAFrGAwABAAAAFQAAAI3G
+        BAAEAAAA0gEAAAAAAAAOAA4ADgDiAQAAGAIAAE4CAAA2AAAANgAAADYAAAABAAEAAQBQYWNrZWQgTGluZWFyUmF3IGZp
+        eHR1cmUAAAABAAIABEAgAAAQKQAA4DIAAAEAAAABAAAAAAAAAAEAAAAAAAAAAQAAAAAAAAABAAAAAQAAAAEAAAAAAAAA
+        AQAAAAAAAAABAAAAAAAAAAEAAAABAAAAAQAAAAEAAAABAAAAAQAAAAIAAAABAAAABAAAAAEAAAABAAAABQAAAAQAAAC7
+        g0FPky7g0FPky7g0FPky7g0FPky7g0FPkz+7g0FPkxCgLxCdxCgLxCdxCgLxCdy7g0FPkz+7g0FPkyBAViD7iBAViD7i
+        BAViD7i7g0FPkz+7g0FPkxCgLxCdxCgLxCdxCgLxCdy7g0FPkz+7g0FPkyBAViD7iBAViD7iBAViD7i7g0FPkz+7g0FP
+        ky7g0FPky7g0FPky7g0FPky7g0FPkz8=
+    """.trimIndent()
+
+    fun packedFourteenLinearRaw(): ByteArray = Base64.decode(packedFourteenLinearRawFixture, Base64.DEFAULT)
+
+    fun invalidPackedFourteenLinearRawStrip(): ByteArray = packedFourteenLinearRaw().apply {
+        // A complete strip has two 27-byte rows.
+        ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(308, 53)
     }
 
     // The same independently specified calibrated planes, encoded as three complete 5 × 2 SOF3 scans.
@@ -248,7 +273,10 @@ internal object RegularDngTestBytes {
         }
     }
 
-    fun assertNativePngAtMinusOneEv(bytes: ByteArray, expected: IntArray = standardMinusOneEv, tolerance: Int = 0) {
+    fun assertNativePngAtMinusOneEv(
+        bytes: ByteArray, expected: IntArray = standardMinusOneEv, tolerance: Int = 0,
+        oddRowExpected: IntArray? = null
+    ) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
         DataInputStream(bytes.inputStream()).use { png ->
@@ -285,14 +313,15 @@ internal object RegularDngTestBytes {
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunkNames)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
-            repeat(4) {
+            repeat(4) { row ->
+                val expectedChannels = if (row % 2 != 0) oddRowExpected ?: expected else expected
                 assertEquals(0, rows.readUnsignedByte())
                 repeat(3) {
                     val actual = IntArray(3) { rows.readUnsignedShort() }
-                    if (tolerance == 0) assertArrayEquals(expected, actual)
+                    if (tolerance == 0) assertArrayEquals(expectedChannels, actual)
                     else for (channel in actual.indices) {
-                        assertTrue("PNG16 channel $channel expected ${expected[channel]}, got ${actual[channel]}",
-                            kotlin.math.abs(expected[channel] - actual[channel]) <= tolerance)
+                        assertTrue("PNG16 channel $channel expected ${expectedChannels[channel]}, got ${actual[channel]}",
+                            kotlin.math.abs(expectedChannels[channel] - actual[channel]) <= tolerance)
                     }
                 }
             }
