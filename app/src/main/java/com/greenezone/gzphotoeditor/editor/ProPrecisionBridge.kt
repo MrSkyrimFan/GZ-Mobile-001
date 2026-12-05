@@ -144,12 +144,17 @@ internal object ProPrecisionBridge {
         val size = reference.source.size
         val mask = layer.mask
         require(mask == null || ProToolMath.valid(mask))
+        require(listOfNotNull(mask, layer.compoundMask, layer.paintedMask).size <= 1)
+        layer.paintedMask?.let {
+            require(it.layerId == layer.layerId && it.placementId == layer.nativePlacementId &&
+                it.source == reference.source) { "The editable mask no longer matches its source photo." }
+        }
         val neutralLayer = ProImageGeometry.recordImport(
             ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
                 edits = layer.edits, precisionPng16 = reference),
             size, placementId = requireNotNull(layer.nativePlacementId)
         )
-        require(layer.copy(mask = null) == neutralLayer && document.canvasSize == size &&
+        require(layer.copy(mask = null, compoundMask = null, paintedMask = null) == neutralLayer && document.canvasSize == size &&
             document.background == ProBackground.TRANSPARENT && document.layerTree == null) { unsupported }
         require(supportsExposure(layer.edits) && finishes.all(::supportsLinkedFinish))
         val usesColorFinishes = finishes.any { !supportsExposure(it) }
@@ -167,14 +172,18 @@ internal object ProPrecisionBridge {
             }
             if (it.inverted) artboard.apply { op(selected, Region.Op.DIFFERENCE) } else selected
         }
+        val owned = editableMaskRows(layer, size, checkActive)
         val feather = mask?.takeIf { it.feather > 0f }?.let {
             ProRaster.FeatherCoverage(layer, size.width, size.height)
         }
-        return feather.use { coverage ->
-            val maskRow = coverage?.let { IntArray(size.width) }
+        return feather.use { featherRows ->
+            val maskRow = if (owned != null || featherRows != null) IntArray(size.width) else null
             val base = RegularLinearRows(hasAlpha = true) { y, row ->
                 rows.read(y, row)
-                if (maskRow != null) requireNotNull(coverage).readRow(y, maskRow)
+                if (maskRow != null) {
+                    if (owned != null) owned.readRow(y, maskRow)
+                    else requireNotNull(featherRows).readRow(y, maskRow)
+                }
                 for (x in 0 until size.width) {
                     val start = x * 4
                     for (channel in 0..2) {
@@ -187,7 +196,7 @@ internal object ProPrecisionBridge {
                         row[start + channel] = intensity.toFloat()
                     }
                     val opacity = when {
-                        maskRow != null -> layer.opacity * (maskRow[x] ushr 24) / 255f
+                        maskRow != null -> layer.opacity * maskRow[x] / 255f
                         visibleRegion?.contains(x, y) == false -> 0f
                         else -> layer.opacity
                     }
@@ -211,6 +220,64 @@ internal object ProPrecisionBridge {
                 }
             }
             render(size, completed)
+        }
+    }
+
+    private const val MASK_TILE_WIDTH = 128
+    private const val MASK_BAND_ROWS = 32
+
+    private fun editableMaskRows(
+        layer: ProLayer, size: ProPixelSize, checkActive: () -> Unit
+    ): EditableMaskRows? {
+        val compound = layer.compoundMask
+        if (compound != null) {
+            val projection = requireNotNull(compound.projectionFor(layer, size.width, size.height)) {
+                "The linked selection no longer matches its photo."
+            }
+            val fill = compound.selection.coverageSampler(projection)
+            val coverage = ByteArray(MASK_TILE_WIDTH * MASK_BAND_ROWS)
+            return EditableMaskRows(size, checkActive) { left, top, width, height, values ->
+                fill(ProSelectionTile(width, height, left, top), coverage, checkActive)
+                for (index in 0 until width * height) values[index] = coverage[index].toInt() and 255
+            }
+        }
+
+        val painted = layer.paintedMask?.takeIf { it.enabled && it.density != 0 && it.hasRasterCoverage }
+            ?: return null
+        val projection = ProPaintedMaskProjection(layer, size.width, size.height,
+            attachedPose = painted.attachment?.resolve(layer))
+        val refined = ProPaintedMaskRaster.resolveColorRange(painted, checkActive)
+        val write = ProPaintedMaskRaster.coverageWriter(
+            projection, painted, MASK_TILE_WIDTH * MASK_BAND_ROWS, checkActive, refined
+        )
+        return EditableMaskRows(size, checkActive) { left, top, width, height, values ->
+            write(projection.region(left, top, width, height), values)
+        }
+    }
+
+    private class EditableMaskRows(
+        private val size: ProPixelSize, private val checkActive: () -> Unit,
+        private val fill: (left: Int, top: Int, width: Int, height: Int, values: IntArray) -> Unit
+    ) {
+        private val band = IntArray(size.width * minOf(size.height, MASK_BAND_ROWS))
+        private val tile = IntArray(MASK_TILE_WIDTH * MASK_BAND_ROWS)
+        private var top = -MASK_BAND_ROWS
+
+        fun readRow(y: Int, destination: IntArray) {
+            if (y !in top until top + MASK_BAND_ROWS) {
+                top = (y / MASK_BAND_ROWS) * MASK_BAND_ROWS
+                val height = minOf(MASK_BAND_ROWS, size.height - top)
+                for (left in 0 until size.width step MASK_TILE_WIDTH) {
+                    checkActive()
+                    val width = minOf(MASK_TILE_WIDTH, size.width - left)
+                    fill(left, top, width, height, tile)
+                    for (row in 0 until height) {
+                        tile.copyInto(band, row * size.width + left, row * width, (row + 1) * width)
+                    }
+                }
+            }
+            val offset = (y - top) * size.width
+            band.copyInto(destination, 0, offset, offset + size.width)
         }
     }
 }
