@@ -53,7 +53,8 @@ internal object RegularDevelopLooks {
     private const val VERSION = 1
     private const val DIGEST_BYTES = 32
     private const val MAX_RECORDS = 20
-    private const val MAX_RECIPE_BYTES = 2048
+    // A combined tone, curves and mixer recipe exceeds 2 KiB. Twenty maximum records still fit below 48 KiB.
+    private const val MAX_RECIPE_BYTES = 2304
     private const val MAX_FILE_BYTES = 48 * 1024
     private val lock = Mutex()
 

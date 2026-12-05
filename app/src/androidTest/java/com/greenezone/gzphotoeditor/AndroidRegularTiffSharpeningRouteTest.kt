@@ -22,6 +22,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -603,7 +604,6 @@ class AndroidRegularTiffSharpeningRouteTest {
         val working = RegularWorkingProfile.DISPLAY_P3
         val profile = PrecisionWorkingProfiles.bytes(working.space)
         val original = fixturePng(23_000, profile, coloredPatch = true)
-        val lookName = "Linked color finish"
         val projectName = "Linked Pro color"
         val look = EditDocument(
             grade = Grade(exposure = .25f),
@@ -639,93 +639,108 @@ class AndroidRegularTiffSharpeningRouteTest {
         RegularDngWorkspace.providerBacked(context).use { fixture ->
             val source = fixture.png("linked-color-source", original)
             val delivery = fixture.png("linked-color-expected", SENTINEL)
-            assertTrue(runBlocking {
+            val lookName = "Linked color ${requireNotNull(source.lastPathSegment).takeLast(10)}"
+            val savedLook = when (val result = runBlocking {
                 RegularDevelopLooks.save(fixture.storage, lookName, working, look) { true }
-            } is RegularDevelopLooks.Result.Ready)
+            }) {
+                is RegularDevelopLooks.Result.Ready -> result.looks.single { it.name == lookName }
+                is RegularDevelopLooks.Result.Refused -> error("Could not seed the combined Develop look: ${result.reason}")
+            }
             Closeable {
-                ProStore.deletionTarget(fixture.storage, projectName)?.let {
-                    assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                runBlocking { RegularDevelopLooks.remove(fixture.storage, savedLook) }.let {
+                    assertTrue("Could not clean up the combined Develop look: $it",
+                        it is RegularDevelopLooks.Result.Ready)
                 }
             }.use {
-                fixture.withProviderEditor(compose, source) { editor ->
-                    editor.openPrecisionPng(source)
-                    editor.awaitRegular { it.uri == source && it.precision != null }
-                    bring("Photo editing Pro", "Photo Pro ▾", editor)
-                    compose.openProTool("Blend")
-                    compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
-                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
-                    editor.awaitPro { it.document.layers.singleOrNull()?.opacity == .5f }
-                    bring("Photo editing", "Photo ▾", editor)
-                    val derivative = editor.awaitRegular { it.uri != source && it.precision != null }
-
-                    tap("Looks")
-                    compose.onNodeWithTag(RegularDevelopLookTags.look(lookName)).assertIsEnabled()
-                        .performTouchInput { click(center) }
-                    compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled()
-                        .performTouchInput { click(center) }
-                    editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == look }
-                    tap("Warmth")
-                    compose.onNodeWithContentDescription("Adjust Warmth")
-                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
-                    editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == finish }
-
-                    editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
-                    editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
-                    editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
-                    val expected = fixture.read(delivery)
-                    val samples = DeliveryPng(expected, profile)
-                    assertEquals(16_384, samples.channel(128, 32, 3))
-                    assertEquals(0, samples.channel(129, 32, 3))
-
-                    bring("Photo editing Pro", "Photo Pro ▾", editor)
-                    val editedPro = editor.awaitPro { it.document.linkedFinishes.size == 1 }
-                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
-                    tap("Save project as…")
-                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
-                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
-                        .assertIsEnabled().performTouchInput { click(center) }
-                    editor.waitText("Editable Pro project saved")
-                    val saved = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
-                    assertEquals(editedPro.document.linkedFinishes, saved.content.document.linkedFinishes)
-                    assertEquals(finish, NativeWorkCodec(NativeWorkFiles(fixture.storage))
-                        .finishRecipe(saved.content.document.linkedFinishes.single()))
-
-                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
-                    tap("Open project…")
-                    editor.waitText(projectName)
-                    tap(projectName)
-                    val reopened = editor.awaitPro {
-                        it.ownerId != editedPro.ownerId && it.saveTarget.savedRef == saved.project
+                Closeable {
+                    ProStore.deletionTarget(fixture.storage, projectName)?.let {
+                        assertTrue(ProStore.deleteNamed(fixture.storage, it))
                     }
-                    val expectedView = RegularPrecisionSource.openManaged(expected.inputStream(), null) {}
-                        .displayProxy(WIDTH, 0f)
-                    val expectedBitmap = Bitmap.createBitmap(expectedView.straightArgb, expectedView.width,
-                        expectedView.height, Bitmap.Config.ARGB_8888)
-                    val previewSize = ProPixelSize(WIDTH, HEIGHT)
-                    val actual = ProRaster.renderOutput(fixture.storage, reopened.document, previewSize, preview = true)
-                    try {
-                        assertArrayEquals(pixels(expectedBitmap), pixels(actual))
-                    } finally {
-                        actual.recycle()
-                        expectedBitmap.recycle()
-                    }
-                    val unsupported = reopened.document.copy(
-                        layers = listOf(reopened.document.layers.single().copy(rotationDegrees = 5f)))
-                    val failedPreview = runCatching {
-                        ProRaster.renderOutput(fixture.storage, unsupported, previewSize, preview = true).recycle()
-                    }.exceptionOrNull()
-                    assertEquals("Restore the full-frame 16-bit photo to use its linked color finish.",
-                        failedPreview?.message)
+                }.use {
+                    fixture.withProviderEditor(compose, source) { editor ->
+                        editor.openPrecisionPng(source)
+                        editor.awaitRegular { it.uri == source && it.precision != null }
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        compose.openProTool("Blend")
+                        compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+                        editor.awaitPro { it.document.layers.singleOrNull()?.opacity == .5f }
+                        bring("Photo editing", "Photo ▾", editor)
+                        val derivative = editor.awaitRegular { it.uri != source && it.precision != null }
 
-                    bring("Photo editing", "Photo ▾", editor)
-                    val delivered = editor.awaitRegular { it.uri != derivative.uri &&
-                        it.precision != null && it.document == EditDocument() }
-                    assertArrayEquals(expected, fixture.read(delivered.uri))
-                    bring("Photo editing Pro", "Photo Pro ▾", editor)
-                    bring("Photo editing", "Photo ▾", editor)
-                    assertEquals(delivered, editor.awaitRegular { it.ownerId == delivered.ownerId })
-                    assertArrayEquals(expected, fixture.read(delivered.uri))
-                    assertArrayEquals(original, fixture.read(source))
+                        tap("Looks")
+                        val lookTag = RegularDevelopLookTags.look(lookName)
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithTag(lookTag).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        compose.onNodeWithTag(lookTag).assertIsDisplayed().assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == look }
+                        tap("Warmth")
+                        compose.onNodeWithContentDescription("Adjust Warmth")
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == finish }
+
+                        editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                        editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
+                        editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                        val expected = fixture.read(delivery)
+                        val samples = DeliveryPng(expected, profile)
+                        assertEquals(16_384, samples.channel(128, 32, 3))
+                        assertEquals(0, samples.channel(129, 32, 3))
+
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        val editedPro = editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                        compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                        tap("Save project as…")
+                        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+                        compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                            .assertIsEnabled().performTouchInput { click(center) }
+                        editor.waitText("Editable Pro project saved")
+                        val saved = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
+                        assertEquals(editedPro.document.linkedFinishes, saved.content.document.linkedFinishes)
+                        assertEquals(finish, NativeWorkCodec(NativeWorkFiles(fixture.storage))
+                            .finishRecipe(saved.content.document.linkedFinishes.single()))
+
+                        compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                        tap("Open project…")
+                        editor.waitText(projectName)
+                        tap(projectName)
+                        val reopened = editor.awaitPro {
+                            it.ownerId != editedPro.ownerId && it.saveTarget.savedRef == saved.project
+                        }
+                        val expectedView = RegularPrecisionSource.openManaged(expected.inputStream(), null) {}
+                            .displayProxy(WIDTH, 0f)
+                        val expectedBitmap = Bitmap.createBitmap(expectedView.straightArgb, expectedView.width,
+                            expectedView.height, Bitmap.Config.ARGB_8888)
+                        val previewSize = ProPixelSize(WIDTH, HEIGHT)
+                        val actual = ProRaster.renderOutput(fixture.storage, reopened.document, previewSize, preview = true)
+                        try {
+                            assertArrayEquals(pixels(expectedBitmap), pixels(actual))
+                        } finally {
+                            actual.recycle()
+                            expectedBitmap.recycle()
+                        }
+                        val unsupported = reopened.document.copy(
+                            layers = listOf(reopened.document.layers.single().copy(rotationDegrees = 5f)))
+                        val failedPreview = runCatching {
+                            ProRaster.renderOutput(fixture.storage, unsupported, previewSize, preview = true).recycle()
+                        }.exceptionOrNull()
+                        assertEquals("Restore the full-frame 16-bit photo to use its linked color finish.",
+                            failedPreview?.message)
+
+                        bring("Photo editing", "Photo ▾", editor)
+                        val delivered = editor.awaitRegular { it.uri != derivative.uri &&
+                            it.precision != null && it.document == EditDocument() }
+                        assertArrayEquals(expected, fixture.read(delivered.uri))
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        bring("Photo editing", "Photo ▾", editor)
+                        assertEquals(delivered, editor.awaitRegular { it.ownerId == delivered.ownerId })
+                        assertArrayEquals(expected, fixture.read(delivered.uri))
+                        assertArrayEquals(original, fixture.read(source))
+                    }
                 }
             }
         }
