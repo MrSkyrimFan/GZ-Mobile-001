@@ -48,6 +48,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
+import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
@@ -311,11 +312,44 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun taggedSrgbPng16BringsEditableOpacityAndExposureAcrossBothWorkspaces() =
         exercisePrecisionBring(RegularWorkingProfile.SRGB)
 
-    private fun exercisePrecisionBring(workingProfile: RegularWorkingProfile) {
+    @Test fun assignedUntaggedPng16BringsConvertedWorkingProfileAcrossBothWorkspaces() =
+        exercisePrecisionBring(RegularWorkingProfile.SRGB, ProfileChoice.OPENING_ASSIGNMENT)
+
+    @Test fun taggedPng16BringsAnEditedSourceAssignmentAndWorkingConversion() =
+        exercisePrecisionBring(RegularWorkingProfile.DISPLAY_P3, ProfileChoice.EDITED_ASSIGNMENT)
+
+    private enum class ProfileChoice { SOURCE_DEFAULT, OPENING_ASSIGNMENT, EDITED_ASSIGNMENT }
+
+    private fun exercisePrecisionBring(
+        workingProfile: RegularWorkingProfile, choice: ProfileChoice = ProfileChoice.SOURCE_DEFAULT
+    ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val displayP3 = workingProfile == RegularWorkingProfile.DISPLAY_P3
+        val managed = choice != ProfileChoice.SOURCE_DEFAULT
+        val alternate = if (displayP3) RegularWorkingProfile.SRGB else RegularWorkingProfile.DISPLAY_P3
+        val openingAssignment = alternate.takeIf { choice == ProfileChoice.OPENING_ASSIGNMENT }
+        val inputProfile = openingAssignment ?: workingProfile
+        val profileEdits = RegularProfileEdits(
+            assignedSource = alternate.takeIf { choice == ProfileChoice.EDITED_ASSIGNMENT },
+            convertedTo = workingProfile.takeIf { managed }
+        )
         val profile = if (displayP3) PrecisionWorkingProfiles.bytes(workingProfile.space) else null
-        val original = fixturePng(23_000, profile, coloredPatch = true)
+        val red = if (managed) 41_002 else 41_000
+        val original = fixturePng(23_000, profile, coloredPatch = true,
+            includeProfile = openingAssignment == null, patchRed = red)
+        // CSS Color 4 reference transforms through linear XYZ D65.
+        val patch = when {
+            !managed -> intArrayOf(41_000, 37_000, 30_000)
+            displayP3 -> intArrayOf(40_328, 37_142, 30_802)
+            else -> intArrayOf(41_835, 36_819, 29_082)
+        }
+        fun expectPatch(image: DeliveryPng, rgb: IntArray, alpha: Int) {
+            val tolerance = if (managed) 1.0 else 0.0
+            for (channel in rgb.indices) {
+                assertEquals(rgb[channel].toDouble(), image.channel(128, 32, channel).toDouble(), tolerance)
+            }
+            assertEquals(alpha, image.channel(128, 32, 3))
+        }
         val suffix = java.util.UUID.randomUUID().toString().take(8)
         val proName = "${workingProfile.label} Pro $suffix"
         val regularName = "${workingProfile.label} Regular $suffix"
@@ -352,8 +386,32 @@ class AndroidRegularTiffSharpeningRouteTest {
             }.use {
                 fixture.withProviderEditor(compose, source) { editor ->
                     editor.openPrecisionPng(source)
+                    if (openingAssignment != null) {
+                        editor.waitText("This 16-bit PNG has no color profile. Choose the profile that describes its original colors.")
+                        compose.onNode(hasText(openingAssignment.label, substring = false) and hasAnyAncestor(isDialog()))
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    }
                     editor.exposureValue("+0.00")
-                    val master = editor.awaitRegular { it.uri == source && it.precision != null }
+                    val opened = editor.awaitRegular { it.uri == source && it.precision != null }
+                    assertEquals(openingAssignment, opened.precision?.assignedSourceProfile)
+                    if (managed) {
+                        val tools = compose.onNodeWithTag("regular-develop-tools")
+                        compose.waitUntil(15_000) { tools.isDisplayed() }
+                        tools.performScrollToNode(hasText("Color profile", substring = false))
+                        touch("Color profile")
+                        fun chooseProfile(label: String) {
+                            compose.onNodeWithTag("regular-working-profile-targets").performScrollToNode(hasText(label))
+                            touch(label)
+                        }
+                        if (choice == ProfileChoice.EDITED_ASSIGNMENT) {
+                            chooseProfile("Assign ${alternate.label}")
+                            editor.awaitRegular { it.document.precisionProfile.assignedSource == alternate }
+                        }
+                        touch("Convert working")
+                        chooseProfile("Convert to ${workingProfile.label}")
+                    }
+                    val master = editor.awaitRegular { it.ownerId == opened.ownerId &&
+                        it.document.precisionProfile == profileEdits }
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
                     compose.openProTool("Blend")
                     compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
@@ -371,6 +429,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val sourceIdentity = requireNotNull(master.precision)
                     val proIdentity = requireNotNull(proPhoto.precisionPng16)
                     assertEquals(workingProfile, proIdentity.profile)
+                    assertEquals(inputProfile, proIdentity.inputProfile)
+                    assertEquals(openingAssignment, proIdentity.openingAssignment)
+                    assertEquals(profileEdits, proIdentity.profileEdits)
                     assertEquals(sourceIdentity.sha256, proIdentity.source.sha256)
                     assertEquals(sourceIdentity.byteLength, proIdentity.source.bytes)
                     assertEquals(sourceIdentity.width, proIdentity.source.size.width)
@@ -378,14 +439,23 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(source.toString(), proPhoto.uri)
                     val link = requireNotNull(proNamed.content.linkedWork)
                     val manifest = NativeWorkCodec(NativeWorkFiles(fixture.storage)).open(link)
-                    assertEquals(if (displayP3) 20 else 21, manifest.getInt("version"))
+                    val manifestVersion = if (managed) { if (displayP3) 22 else 23 }
+                        else if (displayP3) 20 else 21
+                    assertEquals(manifestVersion, manifest.getInt("version"))
+                    val retainedSource = manifest.getJSONObject("regular").getJSONObject("precisionSource")
+                    assertEquals(openingAssignment?.token, retainedSource.optString("assignedSourceProfile").ifEmpty { null })
                     val document = JSONObject(ProStore.encode(proNamed.content.document))
-                    assertEquals(if (displayP3) 112 else 113, document.getInt("version"))
+                    assertEquals(if (managed) 116 else if (displayP3) 112 else 113, document.getInt("version"))
                     val fields = document.getJSONArray("layers").getJSONObject(0)
-                    val marker = if (displayP3) "verifiedDisplayP3Png16" else "verifiedSrgbPng16"
+                    val marker = if (managed) "verifiedManagedPng16"
+                        else if (displayP3) "verifiedDisplayP3Png16" else "verifiedSrgbPng16"
                     val conflicting = if (displayP3) "verifiedSrgbPng16" else "verifiedDisplayP3Png16"
                     assertFalse(fields.has(conflicting))
                     assertEquals(sourceIdentity.sha256, fields.getJSONObject(marker).getString("sha256"))
+                    if (managed) {
+                        val downgraded = JSONObject(document.toString()).put("version", 113)
+                        assertNull(ProStore.decode(downgraded.toString()))
+                    }
                     fields.put(conflicting, fields.getJSONObject(marker))
                     assertNull(ProStore.decode(document.toString()))
                     val beforeProOpen = editor.awaitPro { it.document == proNamed.content.document }
@@ -403,12 +473,13 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(.5f, reopenedOpacity, .001f)
 
                     bring("Photo editing", "Photo ▾", editor)
-                    editor.awaitRegular { it.uri != source && it.precision != null }
+                    val derivative = editor.awaitRegular { it.uri != source && it.precision != null }
+                    assertNull(derivative.precision?.assignedSourceProfile)
                     val half = export(editor, firstDelivery)
                     assertEquals(30_000, half.channel(10, 0, 0))
                     assertEquals(30_001, half.channel(11, 0, 0))
                     assertEquals(30_002, half.channel(12, 0, 0))
-                    half.expect(128, 32, 41_000, 37_000, 30_000, 16_384)
+                    expectPatch(half, patch, 16_384)
                     editor.setExposure(.25f, "+0.25")
                     editor.saveProject(regularName, scrollToCommand = true)
                     val regular = requireNotNull(ProjectStore.loadNamed(fixture.storage, regularName))
@@ -431,7 +502,10 @@ class AndroidRegularTiffSharpeningRouteTest {
                             else 1.055 * Math.pow(adjusted, 1.0 / 2.4) - .055
                         return Math.round(signal * 65_535).toInt()
                     }
-                    singleFinish.expect(128, 32, exposed(41_000), exposed(37_000), exposed(30_000), 16_384)
+                    expectPatch(singleFinish, patch.map(::exposed).toIntArray(), 16_384)
+                    for (channel in patch.indices) {
+                        assertEquals(exposed(half.channel(128, 32, channel)), singleFinish.channel(128, 32, channel))
+                    }
                     assertEquals(proNamed.content, requireNotNull(ProStore.loadNamed(fixture.storage, proName)).content)
                     editor.openProject(regularName, restoredPhoto = true, discardCurrentWork = true)
                     assertEquals(regular, ProjectStore.loadNamed(fixture.storage, regularName))
@@ -449,7 +523,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val reset = editor.awaitRegular { it.ownerId != reopened.ownerId && it.precision != null &&
                         it.document.grade.exposure == 0f }
                     val neutral = DeliveryPng(fixture.read(reset.uri), profile)
-                    neutral.expect(128, 32, 41_000, 37_000, 30_000, 32_768)
+                    expectPatch(neutral, patch, 32_768)
                     assertEquals(30_000, neutral.channel(10, 0, 0))
                     assertEquals(30_001, neutral.channel(11, 0, 0))
                     assertArrayEquals(original, fixture.read(source))
@@ -1042,7 +1116,8 @@ class AndroidRegularTiffSharpeningRouteTest {
     }
 
     private fun fixturePng(
-        firstGray: Int, p3Profile: ByteArray? = null, coloredPatch: Boolean = p3Profile != null
+        firstGray: Int, p3Profile: ByteArray? = null, coloredPatch: Boolean = p3Profile != null,
+        includeProfile: Boolean = true, patchRed: Int = 41_000
     ): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
@@ -1060,7 +1135,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                         val gray = when {
                             x == 0 && y == 0 -> firstGray
                             y == 0 && x in 10..12 -> 30_000 + x - 10
-                            y == 32 && x == 128 -> 41_000
+                            y == 32 && x == 128 -> patchRed
                             y == 32 && x == 129 -> 65_000
                             else -> 23_000
                         }
@@ -1082,12 +1157,14 @@ class AndroidRegularTiffSharpeningRouteTest {
             DataOutputStream(it).use { png ->
                 png.write(byteArrayOf(0x89.toByte(), 80, 78, 71, 13, 10, 26, 10))
                 chunk(png, "IHDR", header.toByteArray())
-                if (p3Profile == null) {
-                    chunk(png, "sRGB", byteArrayOf(0))
-                } else {
-                    val profile = ByteArrayOutputStream()
-                    DeflaterOutputStream(profile).use { it.write(p3Profile) }
-                    chunk(png, "iCCP", "Display P3".encodeToByteArray() + byteArrayOf(0, 0) + profile.toByteArray())
+                if (includeProfile) {
+                    if (p3Profile == null) {
+                        chunk(png, "sRGB", byteArrayOf(0))
+                    } else {
+                        val profile = ByteArrayOutputStream()
+                        DeflaterOutputStream(profile).use { it.write(p3Profile) }
+                        chunk(png, "iCCP", "Display P3".encodeToByteArray() + byteArrayOf(0, 0) + profile.toByteArray())
+                    }
                 }
                 chunk(png, "IDAT", compressed.toByteArray())
                 chunk(png, "IEND", byteArrayOf())

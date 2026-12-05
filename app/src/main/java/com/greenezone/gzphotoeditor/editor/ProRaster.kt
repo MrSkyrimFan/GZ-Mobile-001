@@ -534,9 +534,15 @@ object ProRaster {
         layer.precisionPng16?.let { reference ->
             if (expected != null && expected != reference.source) throw ProMaskSource.Changed()
             val identity = ProPrecisionBridge.typedIdentity(reference)
-            val source = ProPrecisionBridge.open(resolver, uri, identity, reference.profile, cancel ?: {})
+            val checkActive = cancel ?: {}
+            val source = ProPrecisionBridge.open(resolver, uri, identity, reference.inputProfile, checkActive)
             val (width, height) = ImagePipeline.decodeSize(identity.width, identity.height, edge, pixels)
-            val proxy = source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = cancel ?: {})
+            val proxy = if (reference.profileEdits.isNeutral) {
+                source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = checkActive)
+            } else {
+                source.developedProxy(maxOf(width, height),
+                    EditDocument(precisionProfile = reference.profileEdits), checkActive, scratchDirectory = null)
+            }
             return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
         }
         return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
