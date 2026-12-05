@@ -48,6 +48,7 @@ import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorMixerEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
@@ -595,6 +596,145 @@ class AndroidRegularTiffSharpeningRouteTest {
                     expectPatch(neutral, patch, 32_768)
                     assertEquals(30_000, neutral.channel(10, 0, 0))
                     assertEquals(30_001, neutral.channel(11, 0, 0))
+                    assertArrayEquals(original, fixture.read(source))
+                }
+            }
+        }
+    }
+
+    @Test fun tiff16BringKeepsTypedOriginalAndEditableProfileThroughNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val space = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        val profile = PrecisionWorkingProfiles.bytes(space)
+        val project = "TIFF Bring ${java.util.UUID.randomUUID().toString().take(8)}"
+        val sourceProfileEdits = RegularProfileEdits(
+            assignedSource = RegularWorkingProfile.SRGB, convertedTo = RegularWorkingProfile.DISPLAY_P3
+        )
+        val original = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, space, profile, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) {
+                    val start = x * 4
+                    row[start] = .31f + x * .0001f
+                    row[start + 1] = .23f
+                    row[start + 2] = .17f
+                    row[start + 3] = when {
+                        y == 32 && x == 128 -> .5f
+                        y == 32 && x == 129 -> 0f
+                        else -> 1f
+                    }
+                }
+            }
+        }.toByteArray()
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun bring(mode: String, header: String, editor: RegularDngEditor) {
+            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            tap(mode)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.tiff("typed-tiff-bring-source", original)
+            fun export(editor: RegularDngEditor, role: String): ByteArray {
+                val destination = fixture.png(role, SENTINEL)
+                editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                editor.deliverPngExport(destination) { assertArrayEquals(SENTINEL, fixture.read(destination)) }
+                editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                return fixture.read(destination)
+            }
+
+            Closeable {
+                ProStore.deletionTarget(fixture.storage, project)?.let {
+                    assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                }
+            }.use {
+                fixture.withProviderEditor(compose, source) { editor ->
+                    editor.openTiff(source)
+                    val tiff = editor.awaitRegular { it.uri == source && it.precisionFormat == RegularPrecisionFormat.TIFF16 }
+                    val deck = compose.onNodeWithTag("regular-develop-tools")
+                    compose.waitUntil(15_000) { deck.isDisplayed() }
+                    deck.performScrollToNode(hasText("Color profile", substring = false))
+                    tap("Color profile")
+                    fun selectProfile(label: String) {
+                        compose.onNodeWithTag("regular-working-profile-targets").performScrollToNode(hasText(label))
+                        tap(label)
+                    }
+                    selectProfile("Assign sRGB")
+                    tap("Convert working")
+                    selectProfile("Convert to Display P3")
+                    val profiled = editor.awaitRegular {
+                        it.ownerId == tiff.ownerId && it.document.precisionProfile == sourceProfileEdits
+                    }
+                    val neutral = export(editor, "typed-tiff-profile-only")
+                    deck.performScrollToNode(hasText("Exposure", substring = false))
+                    tap("Exposure")
+                    editor.setExposure(.25f, "+0.25")
+                    tap("Saturation")
+                    compose.onNodeWithContentDescription("Adjust Saturation")
+                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.30f)) }
+                    val edited = editor.awaitRegular {
+                        it.ownerId == profiled.ownerId && it.document.grade.exposure == .25f &&
+                            it.document.precisionSaturation == RegularPrecisionSaturationEdits(.30f)
+                    }
+                    val expected = export(editor, "typed-tiff-developed")
+                    val expectedSamples = DeliveryPng(expected, profile)
+                    assertEquals(32_768, expectedSamples.channel(128, 32, 3))
+                    assertEquals(0, expectedSamples.channel(129, 32, 3))
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    val beforeSave = editor.awaitPro { it.document.layers.singleOrNull()?.precisionPng16?.isTiffSource == true }
+                    val layer = beforeSave.document.layers.single()
+                    val typed = requireNotNull(layer.precisionPng16)
+                    assertEquals(source.toString(), layer.uri)
+                    assertEquals(sourceProfileEdits, typed.profileEdits)
+                    val identity = requireNotNull(edited.precision)
+                    assertEquals(identity.sha256, typed.source.sha256)
+                    assertEquals(identity.byteLength, typed.source.bytes)
+                    assertEquals(ProPixelSize(identity.width, identity.height), typed.source.size)
+                    assertEquals(identity.assignedSourceProfile, typed.openingAssignment)
+                    assertEquals(edited.document.copy(precisionProfile = RegularProfileEdits()), layer.edits)
+
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Save project as…")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved")
+                    val saved = requireNotNull(ProStore.loadNamed(fixture.storage, project))
+                    val native = NativeWorkCodec(NativeWorkFiles(fixture.storage))
+                    val manifest = native.open(requireNotNull(saved.content.linkedWork))
+                    assertEquals(25, manifest.getInt("version"))
+                    assertEquals("TIFF16", manifest.getJSONObject("regular").getJSONObject("precisionSource").getString("format"))
+                    val wire = JSONObject(ProStore.encode(saved.content.document))
+                    assertEquals(117, wire.getInt("version"))
+                    assertTrue(wire.getJSONArray("layers").getJSONObject(0).has("verifiedTiff16Source"))
+                    assertNull(ProStore.decode(JSONObject(wire.toString()).put("version", 116).toString()))
+
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Open project…")
+                    editor.waitText(project)
+                    tap(project)
+                    val reopened = editor.awaitPro { it.ownerId != beforeSave.ownerId && it.saveTarget.savedRef == saved.project }
+                    assertEquals(layer, reopened.document.layers.single())
+                    bring("Photo editing", "Photo ▾", editor)
+                    val delivered = editor.awaitRegular { it.uri != source && it.precision != null }
+                    assertEquals(RegularPrecisionFormat.PNG16, delivered.precisionFormat)
+                    assertArrayEquals(expected, fixture.read(delivered.uri))
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Reset all edits")
+                    val reset = editor.awaitPro { it.document.layers.single().edits == EditDocument() }
+                    assertEquals(typed, reset.document.layers.single().precisionPng16)
+                    bring("Photo editing", "Photo ▾", editor)
+                    val returned = editor.awaitRegular { it.uri != delivered.uri && it.uri != source && it.precision != null }
+                    assertArrayEquals(neutral, fixture.read(returned.uri))
                     assertArrayEquals(original, fixture.read(source))
                 }
             }

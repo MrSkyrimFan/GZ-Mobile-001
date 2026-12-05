@@ -136,6 +136,8 @@ object ProStore {
     private const val GROUP_FEATHERED_PHOTO_PERSPECTIVE_VERSION = 115
     private const val MANAGED_PNG_LAYER_VERSION = 116
     private const val MANAGED_PNG_LAYER = "verifiedManagedPng16"
+    private const val TIFF_LAYER_VERSION = 117
+    private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
     private const val COLOR_RANGE_REFINEMENT = "colorRangeRefinement"
@@ -1195,7 +1197,9 @@ object ProStore {
                         .put("sha256", original.sha256).put("bytes", original.bytes))
                 }
                 layer.precisionPng16?.let {
-                    if (it.hasManagedProfile) {
+                    if (it.isTiffSource) {
+                        put(TIFF_LAYER, ProPrecisionBridge.encodeTiffIdentity(it))
+                    } else if (it.hasManagedProfile) {
                         put(MANAGED_PNG_LAYER, ProPrecisionBridge.encodeManagedIdentity(it))
                     } else {
                         val field = when (it.profile) {
@@ -1292,6 +1296,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.precisionPng16?.isTiffSource == true } -> TIFF_LAYER_VERSION
                 document.layers.any { it.precisionPng16?.hasManagedProfile == true } -> MANAGED_PNG_LAYER_VERSION
                 ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(document) -> GROUP_FEATHERED_PHOTO_PERSPECTIVE_VERSION
                 document.hasPhotoPerspectiveUnderGroupMask(requirePhotoMask = true) ->
@@ -1615,7 +1620,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..MANAGED_PNG_LAYER_VERSION) return null
+            if (version !in 1..TIFF_LAYER_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1807,6 +1812,12 @@ object ProStore {
                     localTone = parsedTone[idx],
                     originalIdentity = originalReferences[idx],
                     precisionPng16 = when {
+                        o.has(TIFF_LAYER) -> {
+                            require(version == TIFF_LAYER_VERSION && !o.has(MANAGED_PNG_LAYER) &&
+                                !o.has(VERIFIED_P3_PNG_LAYER) && !o.has(VERIFIED_SRGB_PNG_LAYER) &&
+                                o.get("kind") == ProLayerKind.IMAGE.name)
+                            ProPrecisionBridge.decodeTiffIdentity(o.getJSONObject(TIFF_LAYER))
+                        }
                         o.has(MANAGED_PNG_LAYER) -> {
                             require(version >= MANAGED_PNG_LAYER_VERSION &&
                                 !o.has(VERIFIED_SRGB_PNG_LAYER) && !o.has(VERIFIED_P3_PNG_LAYER) &&
@@ -1908,6 +1919,8 @@ object ProStore {
                         !ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(it)) &&
                     (version != GROUP_FEATHERED_PHOTO_PERSPECTIVE_VERSION ||
                         ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(it)) &&
+                    (version != TIFF_LAYER_VERSION ||
+                        it.layers.any { layer -> layer.precisionPng16?.isTiffSource == true }) &&
                     (version != MANAGED_PNG_LAYER_VERSION ||
                         it.layers.any { layer -> layer.precisionPng16?.hasManagedProfile == true }) &&
                     (version != VERIFIED_P3_PNG_LAYER_VERSION ||
@@ -2330,12 +2343,12 @@ object ProStore {
                 FEATHERED_PHOTO_PERSPECTIVE_VERSION, MASKED_CLIPPED_PHOTO_PERSPECTIVE_VERSION,
                 GROUP_MASK_PHOTO_PERSPECTIVE_VERSION, VERIFIED_P3_PNG_LAYER_VERSION,
                 VERIFIED_SRGB_PNG_LAYER_VERSION, OWNED_AND_GROUP_MASK_PHOTO_PERSPECTIVE_VERSION,
-                GROUP_FEATHERED_PHOTO_PERSPECTIVE_VERSION, MANAGED_PNG_LAYER_VERSION)) return true
+                GROUP_FEATHERED_PHOTO_PERSPECTIVE_VERSION, MANAGED_PNG_LAYER_VERSION, TIFF_LAYER_VERSION)) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             val layer = layers.optJSONObject(index)
             layer?.has(VERIFIED_P3_PNG_LAYER) == true || layer?.has(VERIFIED_SRGB_PNG_LAYER) == true ||
-                layer?.has(MANAGED_PNG_LAYER) == true ||
+                layer?.has(MANAGED_PNG_LAYER) == true || layer?.has(TIFF_LAYER) == true ||
                 layer?.has(ProLayerPrecisionCodec.FIELD) == true ||
                 layer?.optJSONObject("mask")?.optJSONObject("imageAnchor")
                     ?.has(ProLayerPrecisionCodec.FIELD) == true

@@ -567,13 +567,14 @@ object ProRaster {
             if (expected != null && expected != reference.source) throw ProMaskSource.Changed()
             val identity = ProPrecisionBridge.typedIdentity(reference)
             val checkActive = cancel ?: {}
-            val source = ProPrecisionBridge.open(resolver, uri, identity, reference.inputProfile, checkActive)
+            val source = ProPrecisionBridge.open(resolver, uri, identity, reference.inputProfile,
+                reference.sourceFormat, checkActive)
             val (width, height) = ImagePipeline.decodeSize(identity.width, identity.height, edge, pixels)
             val color = ProPrecisionBridge.layerColorRecipe(layer.edits)
             val proxy = when {
                 color != null -> ProPrecisionBridge.layerPreview(source, reference, color, maxOf(width, height), checkActive)
                 reference.profileEdits.isNeutral ->
-                    source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = checkActive)
+                    source.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = checkActive)
                 else -> source.developedProxy(maxOf(width, height),
                     EditDocument(precisionProfile = reference.profileEdits), checkActive, scratchDirectory = null)
             }
