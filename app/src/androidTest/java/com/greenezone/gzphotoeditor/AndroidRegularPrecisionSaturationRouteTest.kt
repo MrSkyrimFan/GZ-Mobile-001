@@ -35,6 +35,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -156,9 +157,29 @@ class AndroidRegularPrecisionSaturationRouteTest {
         }
     }
 
-    @Test fun savedNativePng16LookAppliesAcrossColdMountWithoutChangingEitherOriginal() {
+    @Test fun savedNativePng16LookAppliesAcrossColdMountWithoutChangingEitherOriginal() =
+        verifyNativeLookAcrossColdMount(tiffDonor = false)
+
+    @Test fun savedNativeTiff16LookAppliesToPng16WithoutChangingEitherOriginal() =
+        verifyNativeLookAcrossColdMount(tiffDonor = true)
+
+    private fun verifyNativeLookAcrossColdMount(tiffDonor: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val sourceBytes = photoRgba16(STOCK_ROW.copyOf().apply { this[16] = 63_999 })
+        val sourceBytes = if (tiffDonor) {
+            val space = PrecisionTiff16.ColorSpace.SRGB
+            ByteArrayOutputStream().also { output ->
+                PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, space, PrecisionWorkingProfiles.bytes(space),
+                    hasAlpha = true) { _, row ->
+                    for (x in 0 until WIDTH) {
+                        val start = x * 4
+                        row[start] = .25f + x * .01f
+                        row[start + 1] = .5f
+                        row[start + 2] = .125f
+                        row[start + 3] = .75f
+                    }
+                }
+            }.toByteArray()
+        } else photoRgba16(STOCK_ROW.copyOf().apply { this[16] = 63_999 })
         val targetBytes = photoRgba16()
         val incompatibleBytes = photoRgba16(displayP3 = true)
         val look = "Precision color study"
@@ -179,7 +200,8 @@ class AndroidRegularPrecisionSaturationRouteTest {
         }
 
         RegularDngWorkspace(context).use { fixture ->
-            val source = fixture.png("develop-look-source", sourceBytes)
+            val source = if (tiffDonor) fixture.tiff("develop-look-source", sourceBytes)
+            else fixture.png("develop-look-source", sourceBytes)
             val target = fixture.png("develop-look-target", targetBytes)
             val incompatible = fixture.png("develop-look-p3", incompatibleBytes)
             val output = fixture.png("develop-look-output", journalOutput)
@@ -188,8 +210,9 @@ class AndroidRegularPrecisionSaturationRouteTest {
             lateinit var savedDonor: NativeRegularState
 
             fixture.withEditor(compose) { editor ->
-                editor.openPrecisionPng(source)
-                val original = editor.awaitRegular { it.uri == source && it.precision != null }
+                if (tiffDonor) editor.openTiff(source) else editor.openPrecisionPng(source)
+                val expectedFormat = if (tiffDonor) RegularPrecisionFormat.TIFF16 else RegularPrecisionFormat.PNG16
+                val original = editor.awaitRegular { it.uri == source && it.precisionFormat == expectedFormat }
                 // Durable owner acknowledgement can precede the actionable Develop dock.
                 val saturationAction = hasText("Saturation", substring = false) and
                     hasAnyAncestor(hasTestTag("regular-develop-tools")) and hasClickAction() and isEnabled()

@@ -46,7 +46,7 @@ internal data class RegularDevelopLook(
     }
 }
 
-/** One bounded app-private PNG16 library. The legacy Grade library and portable looks use separate formats. */
+/** One bounded app-private library for managed SDR Develop looks. Legacy Grade and portable looks use separate formats. */
 internal object RegularDevelopLooks {
     private const val FILE = "regular-develop-looks.v1"
     private const val MAGIC = 0x475a444c
