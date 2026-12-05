@@ -142,6 +142,19 @@ internal object ProPrecisionBridge {
         }
     }
 
+    fun verifyReselectedSource(
+        resolver: ContentResolver, layer: ProLayer, picked: Uri, checkActive: () -> Unit
+    ) {
+        val reference = requireNotNull(layer.precisionPng16)
+        require(layer.boundPhotoSource()?.let { it == reference.source } != false) {
+            "The existing edits do not match this 16-bit original."
+        }
+        require(picked.toString() == layer.uri) {
+            "This 16-bit layer belongs to its original photo. Add a new layer for a different photo."
+        }
+        open(resolver, picked, typedIdentity(reference), reference.inputProfile, reference.sourceFormat, checkActive)
+    }
+
     fun write(
         context: Context,
         document: ProDocument,

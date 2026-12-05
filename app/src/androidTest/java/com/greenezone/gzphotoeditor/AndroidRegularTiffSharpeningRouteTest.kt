@@ -44,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.ColorMix
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProPrecisionBridge
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
@@ -725,6 +726,18 @@ class AndroidRegularTiffSharpeningRouteTest {
                     tap(project)
                     val reopened = editor.awaitPro { it.ownerId != beforeSave.ownerId && it.saveTarget.savedRef == saved.project }
                     assertEquals(layer, reopened.document.layers.single())
+                    ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver, layer, source) {}
+                    val alternate = fixture.tiff("other-typed-tiff-source", original.copyOf().apply {
+                        this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+                    })
+                    assertEquals("This 16-bit layer belongs to its original photo. Add a new layer for a different photo.",
+                        runCatching {
+                            ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver, layer, alternate) {}
+                        }.exceptionOrNull()?.message)
+                    assertTrue(runCatching {
+                        ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver,
+                            layer.copy(uri = alternate.toString()), alternate) {}
+                    }.isFailure)
                     bring("Photo editing", "Photo ▾", editor)
                     val delivered = editor.awaitRegular { it.uri != source && it.precision != null }
                     assertEquals(RegularPrecisionFormat.PNG16, delivered.precisionFormat)
