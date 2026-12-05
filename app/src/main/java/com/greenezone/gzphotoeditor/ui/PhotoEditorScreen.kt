@@ -3724,6 +3724,7 @@ fun PhotoEditorScreen(
                     busy = true
                     var prepared: NativeWorkPrepared? = null
                     var photo: PreparedRegularPhoto? = null
+                    var rebound: NativeDerivativeRef? = null
                     try {
                         withContext(Dispatchers.IO) {
                             val job = currentCoroutineContext()
@@ -3734,8 +3735,22 @@ fun PhotoEditorScreen(
                                 reference.inputProfile, reference.sourceFormat) { job.ensureActive() }
                         }
                         if (!stillOwned()) return@relink NativeWorkFailure.STALE
-                        val relinked = captured.relinkTypedOriginal(layer, alias)
+                        var relinked = captured.relinkTypedOriginal(layer, alias)
                         if (relinked == captured) return@relink null
+                        val link = captured.link
+                        val derivative = link?.derivative?.takeIf { link?.ownedPlacementId == layer.nativePlacementId }
+                        if (derivative != null) {
+                            val result = nativeStore.stageRelinkedDerivative(derivative,
+                                requireNotNull(captured.pro).document, requireNotNull(relinked.pro).document,
+                                requireNotNull(link?.precisionProfile))
+                            val replacement = when (result) {
+                                is NativeWorkResult.Ok -> result.value
+                                is NativeWorkResult.Failed -> return@relink result.reason
+                            }
+                            rebound = replacement
+                            relinked = relinked.copy(link = requireNotNull(link).copy(derivative = replacement))
+                        }
+                        if (!stillOwned()) return@relink NativeWorkFailure.STALE
                         if (relinked.regular?.uri != captured.regular?.uri) photo = prepareNativePhoto(relinked)
                         val work = when (val result = nativeStore.prepare(relinked)) {
                             is NativeWorkResult.Ok -> result.value
@@ -3763,14 +3778,15 @@ fun PhotoEditorScreen(
                         NativeWorkFailure.UNAVAILABLE
                     } finally {
                         photo?.discard()
-                        prepared?.let { work ->
-                            withContext(NonCancellable) { nativeStore.release(work) }
+                        withContext(NonCancellable) {
+                            prepared?.let { nativeStore.release(it) }
+                            rebound?.let { nativeStore.release(it) }
                         }
                         busy = false
                     }
                 },
                 typedRelinkAvailable = nativeActive?.state?.let { active ->
-                    active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey() && active.link?.derivative == null
+                    active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey()
                 } == true,
                 openStandaloneNamedProject = open@{ named, source, ownsRequest ->
                     val outgoing = nativeActive

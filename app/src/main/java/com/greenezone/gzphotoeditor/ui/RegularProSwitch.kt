@@ -199,9 +199,6 @@ internal fun NativeWorkState.supportsPrecisionBring(): Boolean {
 /** Rebind only the verified placement. Companion drafts and history keep their logical owners. */
 internal fun NativeWorkState.relinkTypedOriginal(layer: ProLayer, alias: Uri): NativeWorkState {
     require(mode == NativeWorkMode.PRO && alias.scheme == "content")
-    require(link?.derivative == null) {
-        "This original has a retained Regular derivative. Current work was kept."
-    }
     val work = requireNotNull(pro)
     val reference = requireNotNull(layer.precisionPng16)
     require(work.document.layers.any { it == layer })
@@ -220,7 +217,7 @@ internal fun NativeWorkState.relinkTypedOriginal(layer: ProLayer, alias: Uri): N
         document = relocate(entry.document), resetDocument = entry.resetDocument?.let(::relocate)
     )
 
-    val companion = if (link?.ownedPlacementId == placement) {
+    val companion = if (link?.ownedPlacementId == placement && link?.derivative == null) {
         val photo = requireNotNull(regular)
         require(photo.uri.toString() == oldUri && photo.precision == ProPrecisionBridge.typedIdentity(reference) &&
             photo.precisionFormat == reference.sourceFormat)
