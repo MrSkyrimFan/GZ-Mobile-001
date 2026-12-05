@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Safe halt.** Lance requested a halt on December 4. The current merged application is [PR #151](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/151). The first developed RGB16 Bring candidate is staged and its Android result was pending at the halt. [Exact checkpoint](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
+> **Engineering active.** Lance resumed on December 5. The latest scoped Android qualification covers the first developed RGB16 Bring. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -2075,16 +2075,16 @@ Resume from the active batch below. Apply the newest direct owner instruction fi
 
 | Item | Current record |
 | --- | --- |
-| State | Safe halt at Lance's December 4 request. Resume requires a direct instruction from Lance. |
-| Merged application | [PR #151](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/151), `7eae4f3b8d4c1468bc70adaa3015753f9b868807`, exact app/test tree `19f92c4cecd8ee6d369517a45e59ed3e529643cf`. Its [candidate check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47479538983) passed and the merge tree matched. [Editable compound and painted-mask receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47478593111). |
-| Confirmed issues | The initial PNG16 Bring admitted only exposure. An opaque RGB16 original was also refused at open and read with an RGBA stride before this batch. The candidate keeps authored color in the typed layer and expands actual RGB16 rows to opaque RGBA only for compositing. |
-| First attempt | [Run 47480331540](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47480331540) built and signed. Both existing RGBA color and compound/painted cases passed on API29 and API35. The new RGB16 case stopped at initial Bring on both tiers. The original-source alpha requirement blocked it before conversion. |
-| Corrected exact candidate | App `fd5be8f3e785a9999a2fbe176e2f9cf6966d5575`, app source tree `df177e0026ea216ce70396b2f21234eb75d74aff`, runner `e9d997283be1b9a216fcfc524427f8e3aa6c60b1`, branch `diag/s06-opaque-first-bring-guard`. The two-path correction accepts authenticated opaque original input and updates the Bring message. Generated derivative RGBA verification stays required. |
-| Last observed CI | [Run 47481734110](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110). JVM, assembly and signing passed. The API29 and API35 jobs were running the one affected mounted case when monitoring stopped. The run remains in GitHub and was left to finish. |
-| First action on resume | Check 47481734110 once. If both lanes passed, bind the Android artifacts to the exact candidate, then apply the normal candidate and exact merge checks. If a lane failed, inspect the existing receipt, identify the cause, and batch only the affected corrections. Reuse the two API29/API35 RGBA case passes from the earlier attempt. |
-| Broad baseline | [PR #143 integrated receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737/artifacts/15907353877). Carry all 990 ordinary identities and twelve external recovery phases per Android tier into the next coherent checkpoint. |
+| State | Engineering resumed on December 5 on Lance's explicit instruction. |
+| Merged base | [PR #151](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/151) at `7eae4f3b8d4c1468bc70adaa3015753f9b868807`. [PR #152](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/152) recorded the documentation-only halt. |
+| Confirmed issues | First PNG16 Bring admitted exposure alone. Opaque RGB16 was also rejected on open and the bridge assumed a four-channel source stride. |
+| Exact tested candidate | App `fd5be8f3e785a9999a2fbe176e2f9cf6966d5575`, source tree `df177e0026ea216ce70396b2f21234eb75d74aff`, app/test subtree `3d9a3c8e0309d8c6ab189f040a05530a69055d16`. The typed layer carries the editable pointwise recipe. Opaque RGB16 is expanded to RGBA only for compositing. |
+| Retained first attempt | [Run 47480331540](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47480331540) passed linked RGBA color and compound/painted transfer on both APIs and identified the legacy source alpha guard in the new RGB16 route. |
+| Scoped Android pass | [Run 47481734110](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110) passed JVM, assembly, signing, and the corrected mounted case on API 29 and API 35. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110/artifacts/15916023466) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110/artifacts/15916084832). The mounted route covers Regular exposure, white balance and saturation, Pro display, named reopen, sample equality, subsequent exposure and Reset. |
+| Next decision | Verify the standing PR check and exact merge for the tested application inputs. Continue the next unblocked requirement in the child evidence ledger. |
+| Broad baseline | [PR #143 integrated receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737/artifacts/15907353877). Carry 990 ordinary identities and twelve external recovery phases per Android tier into the next coherent checkpoint. |
 
-After Lance resumes and this batch has a disposition, continue the remaining Pro, Regular, Collage, GIF and shared workflows. The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
+Continue the remaining Pro, Regular, Collage, GIF and shared workflows after the active batch has a disposition. The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
 
 ### Historical continuation receipts
 

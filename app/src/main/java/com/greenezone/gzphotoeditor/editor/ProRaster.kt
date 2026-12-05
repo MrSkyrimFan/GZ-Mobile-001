@@ -550,10 +550,12 @@ object ProRaster {
     private const val MAX_BRUSH_SOURCE_BYTES = 8L * 1024 * 1024
     private data class PreparedImage(val bitmap: Bitmap, val decodedSize: ProPixelSize)
 
+    private data class LoadedLayer(val bitmap: Bitmap, val bitmapEdits: EditDocument)
+
     private fun decodeSource(
         resolver: ContentResolver, layer: ProLayer, edge: Int, pixels: Long,
         context: Context? = null, cancel: (() -> Unit)? = null, comparisonSource: ProMaskSourceRef? = null
-    ): Bitmap {
+    ): LoadedLayer {
         val uri = Uri.parse(layer.uri)
         require(uri.scheme == "content")
         val bound = layer.boundPhotoSource()
@@ -567,16 +569,21 @@ object ProRaster {
             val checkActive = cancel ?: {}
             val source = ProPrecisionBridge.open(resolver, uri, identity, reference.inputProfile, checkActive)
             val (width, height) = ImagePipeline.decodeSize(identity.width, identity.height, edge, pixels)
-            val proxy = if (reference.profileEdits.isNeutral) {
-                source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = checkActive)
-            } else {
-                source.developedProxy(maxOf(width, height),
+            val color = ProPrecisionBridge.layerColorRecipe(layer.edits)
+            val proxy = when {
+                color != null -> ProPrecisionBridge.layerPreview(source, reference, color, maxOf(width, height), checkActive)
+                reference.profileEdits.isNeutral ->
+                    source.frame.displayProxy(maxOf(width, height), exposureEv = 0f, cancelCheck = checkActive)
+                else -> source.developedProxy(maxOf(width, height),
                     EditDocument(precisionProfile = reference.profileEdits), checkActive, scratchDirectory = null)
             }
-            return Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(proxy.straightArgb, proxy.width, proxy.height, Bitmap.Config.ARGB_8888)
+            val bitmapEdits = if (color == null) layer.edits else ProPrecisionBridge.bitmapEditsAfterDevelop(layer.edits)
+            return LoadedLayer(bitmap, bitmapEdits)
         }
-        return if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
-        else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
+        val bitmap = if (expected == null) ImagePipeline.decode(resolver, uri, edge, pixels)
+            else ProMaskSource.open(requireNotNull(context), uri, edge, pixels, expected, cancel ?: {}).bitmap
+        return LoadedLayer(bitmap, layer.edits)
     }
 
     internal data class MaskInspection(val layerId: String, val overlay: Boolean)
@@ -610,7 +617,7 @@ object ProRaster {
         document: ProDocument,
         width: Int, height: Int, preview: Boolean,
         cancel: (() -> Unit)? = null
-    ): Bitmap = renderWithLoader(document, width, height, preview, cancel) { layer, edge, pixels ->
+    ): Bitmap = renderComposition(document, width, height, preview, cancel) { layer, edge, pixels ->
         decodeSource(resolver, layer, edge, pixels)
     }
 
@@ -693,13 +700,17 @@ object ProRaster {
         width: Int, height: Int, preview: Boolean,
         cancel: (() -> Unit)? = null,
         loader: (ProLayer, Int, Long) -> Bitmap
-    ): Bitmap = renderComposition(document, width, height, preview, cancel, loader = loader)
+    ): Bitmap = renderComposition(document, width, height, preview, cancel) { layer, edge, pixels ->
+        LoadedLayer(loader(layer, edge, pixels), layer.edits)
+    }
 
     internal fun renderWithLoader(
         document: ProDocument, width: Int, height: Int, preview: Boolean,
         sharpenComparison: ProLocalSharpenComparison, loader: (ProLayer, Int, Long) -> Bitmap
     ): Bitmap = renderComposition(document, width, height, preview, cancel = null,
-        sharpenComparison = sharpenComparison, loader = loader)
+        sharpenComparison = sharpenComparison) { layer, edge, pixels ->
+        LoadedLayer(loader(layer, edge, pixels), layer.edits)
+    }
 
     private fun renderComposition(
         document: ProDocument,
@@ -713,7 +724,7 @@ object ProRaster {
         draftImage: ProLayer? = null,
         inspection: MaskInspection? = null,
         sharpenComparison: ProLocalSharpenComparison? = null,
-        loader: (ProLayer, Int, Long) -> Bitmap
+        loader: (ProLayer, Int, Long) -> LoadedLayer
     ): Bitmap {
         require(ProMath.valid(document))
         require(width > 0 && height > 0 && width.toLong() * height <= 24_000_000L)
@@ -1299,12 +1310,12 @@ object ProRaster {
     private fun prepareImage(
         index: Int, layer: ProLayer, width: Int, height: Int, preview: Boolean,
         previewSourceLimit: Long?, regularStickers: RegularStickerBitmaps?, cancel: (() -> Unit)?,
-        loader: (ProLayer, Int, Long) -> Bitmap, comparisonSize: ProPixelSize?
+        loader: (ProLayer, Int, Long) -> LoadedLayer, comparisonSize: ProPixelSize?
     ): PreparedImage {
         val painted = layer.paintedMask?.takeIf { it.enabled }
         val subject = painted?.subject?.takeIf { it.defringe != null }
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview)
-        val source = try {
+        val loaded = try {
             val nativeSize = subject?.mask?.sampleSize
                 ?: layer.localTone?.takeIf { it.hasSpatialStroke }?.source?.size
                 ?: comparisonSize
@@ -1315,6 +1326,7 @@ object ProRaster {
         } catch (error: Exception) {
             throw MissingLayer(index, error)
         }
+        val source = loaded.bitmap
         var sourceEdit: Bitmap? = null
         var edgeCleaned: Bitmap? = null
         var edited: Bitmap? = null
@@ -1336,7 +1348,7 @@ object ProRaster {
                 ProSubjectDefringeRaster.render(sourceWithEdits, requireNotNull(painted), subject, cancel ?: {})
             } else sourceWithEdits
             edgeCleaned = cleaned
-            val corrected = ImagePipeline.renderWithStickers(cleaned, layer.edits, regularStickers, cancel)
+            val corrected = ImagePipeline.renderWithStickers(cleaned, loaded.bitmapEdits, regularStickers, cancel)
             edited = corrected
             val cooked = if (layer.retouches.isEmpty()) corrected
                 else ProRetouchRaster.apply(corrected, layer.retouches, cancel)
