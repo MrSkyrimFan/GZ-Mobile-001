@@ -8,7 +8,7 @@ internal sealed interface ProCanvasExtentChange {
 
 /** Grow or trim the document at its right and bottom edges without moving the photo pixels. */
 internal object ProCanvasExtent {
-    fun supportsPhotos(document: ProDocument, allowPhotoPerspective: Boolean = false): Boolean =
+    fun supportsPhotos(document: ProDocument): Boolean =
         document.canvasSize != null && document.sourceCanvasSetup != null && document.layers.isNotEmpty() &&
             document.layerTree?.groupMasks.isNullOrEmpty() && document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
@@ -16,14 +16,10 @@ internal object ProCanvasExtent {
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
                     layer.layerId != null &&
                     layer.mask?.let { it.anchor != null && it.kind != ProSelectionKind.ELLIPSE } != false &&
-                    supportsPrecision(layer, allowPhotoPerspective) && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
+                    (layer.advancedPrecision == null ||
+                        (layer.mask == null && layer.compoundMask == null && layer.paintedMask == null)) &&
+                    layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
             }
-
-    private fun supportsPrecision(layer: ProLayer, allowPhotoPerspective: Boolean): Boolean {
-        val pose = layer.advancedPrecision ?: return true
-        return (allowPhotoPerspective || !pose.hasPerspective) && layer.mask == null &&
-            layer.compoundMask == null && layer.paintedMask == null
-    }
 
     fun resizePhotos(
         document: ProDocument, next: ProPixelSize, exportPixelBudget: Long

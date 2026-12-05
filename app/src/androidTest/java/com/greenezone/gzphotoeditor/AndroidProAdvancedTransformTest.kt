@@ -1873,7 +1873,11 @@ class AndroidProAdvancedTransformTest {
             ProLayer(work.photo.toString(), name = "Precise photo", x = .75f, y = .125f, scale = .125f).withNewLayerId(),
             originalSize
         ).copy(advancedPrecision = ProPrecisionTransform(scaleX = 1.25, scaleY = .75, skewX = .25))
-        val photos = listOf(main, neighbor, affinePhoto)
+        val projectedPhoto = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Perspective photo", x = .375f, y = .125f, scale = .125f)
+                .withNewLayerId(), originalSize
+        ).copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125))
+        val photos = listOf(main, neighbor, affinePhoto, projectedPhoto)
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Layered photos",
             photos.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
         val initial = base.copy(layers = photos, sourceCanvasSetup = ProCanvasSetup.from(base),
@@ -1897,6 +1901,8 @@ class AndroidProAdvancedTransformTest {
         // On the same y row the tilted photo covers both samples on opposite sides of its split.
         assertEquals(throughGroup(RED), initialPixels[8 * 64 + 45])
         assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 50])
+        assertEquals(throughGroup(RED), initialPixels[8 * 64 + 22])
+        assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 26])
         assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 2])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 18])
@@ -1929,6 +1935,17 @@ class AndroidProAdvancedTransformTest {
             val previous = initial.layers[index]
             layer.copy(x = previous.x, y = previous.y, scale = previous.scale)
         })
+
+        val resizedProjectedPhoto = resized.document.layers.last()
+        fun projection(layer: ProLayer, canvas: ProPixelSize) =
+            requireNotNull(ProLayerPrecision.projection(layer, canvas.width, canvas.height))
+                .localToArtboard.matrixValues()
+        fun sampledSize(layer: ProLayer, canvas: ProPixelSize): Pair<Int, Int> {
+            val (edge, pixels) = ProRaster.imageDecodeBudget(layer, canvas.width, canvas.height, preview = false)
+            return ImagePipeline.decodeSize(originalSize.width, originalSize.height, edge, pixels)
+        }
+        assertTrue(projection(projectedPhoto, originalSize).contentEquals(projection(resizedProjectedPhoto, largeSize)))
+        assertEquals(sampledSize(projectedPhoto, originalSize), sampledSize(resizedProjectedPhoto, largeSize))
 
         val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = largeSize)
         for (y in 0 until largeSize.height) for (x in 0 until largeSize.width) {
