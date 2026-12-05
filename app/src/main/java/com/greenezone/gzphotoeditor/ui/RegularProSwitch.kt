@@ -189,9 +189,11 @@ internal fun NativeWorkState.supportsPrecisionBring(): Boolean {
     val active = regular ?: return true
     if (active.precision == null) return true
     if (active.precisionFormat != RegularPrecisionFormat.PNG16) return false
-    val recipe = if (link?.derivative?.uri == active.uri) active.document
-        else active.document.copy(precisionProfile = RegularProfileEdits())
-    return ProPrecisionBridge.supportsExposure(recipe)
+    return if (pro != null && link?.derivative?.uri == active.uri) {
+        ProPrecisionBridge.supportsLinkedFinish(active.document)
+    } else {
+        ProPrecisionBridge.supportsExposure(active.document.copy(precisionProfile = RegularProfileEdits()))
+    }
 }
 
 /** Only stages immutable inputs. The host acknowledges the route after rechecking both owners. */

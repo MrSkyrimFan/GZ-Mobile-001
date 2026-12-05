@@ -593,12 +593,20 @@ object ProRaster {
         cancel: (() -> Unit)? = null
     ): Bitmap {
         val codec = NativeWorkCodec(NativeWorkFiles(context))
+        val finishes = document.linkedFinishes.map(codec::finishRecipe)
+        if (finishes.any(ProPrecisionBridge::needsPrecisionFinishPreview)) {
+            val precision = requireNotNull(document.layers.singleOrNull()?.precisionPng16) {
+                "Restore the full-frame 16-bit photo to preview its linked color finish."
+            }
+            return ProPrecisionBridge.preview(
+                context, document, precision.profile, finishes, maxOf(baseSize.width, baseSize.height), cancel ?: {}
+            )
+        }
         var bitmap = renderBoundSources(context, document, baseSize.width, baseSize.height, preview, cancel = cancel)
         try {
-            for (reference in document.linkedFinishes) {
+            for ((reference, recipe) in document.linkedFinishes.zip(finishes)) {
                 cancel?.invoke()
                 val prior = ProPixelSize(bitmap.width, bitmap.height)
-                val recipe = codec.finishRecipe(reference)
                 val size = finishGeometry(prior, reference, recipe)
                 val revised = ImagePipeline.renderWithStickers(bitmap, recipe, regularStickerBitmaps(context), cancel)
                 if (revised !== bitmap) bitmap.recycle()
