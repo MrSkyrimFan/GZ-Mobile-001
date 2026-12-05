@@ -2,11 +2,13 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Region
 import android.net.Uri
 import java.io.OutputStream
 import org.json.JSONObject
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /** Keep the tagged PNG and its verified profile as the editable photo source. */
 internal object ProPrecisionBridge {
@@ -76,6 +78,21 @@ internal object ProPrecisionBridge {
         recipe.grade.exposure in -2f..2f &&
             recipe.copy(grade = recipe.grade.copy(exposure = 0f)) == EditDocument()
 
+    fun supportsLinkedFinish(recipe: EditDocument): Boolean {
+        val neutral = EditDocument()
+        return supportsExposure(recipe.copy(
+            precisionWhiteBalance = neutral.precisionWhiteBalance,
+            precisionTone = neutral.precisionTone,
+            precisionCurve = neutral.precisionCurve,
+            precisionComponentCurves = neutral.precisionComponentCurves,
+            precisionSaturation = neutral.precisionSaturation,
+            precisionColorMixer = neutral.precisionColorMixer
+        ))
+    }
+
+    fun needsPrecisionFinishPreview(recipe: EditDocument): Boolean =
+        supportsLinkedFinish(recipe) && !supportsExposure(recipe)
+
     fun open(
         resolver: ContentResolver, uri: Uri, identity: RegularPrecisionSource.Identity,
         expectedProfile: RegularWorkingProfile? = null, checkActive: () -> Unit
@@ -96,8 +113,30 @@ internal object ProPrecisionBridge {
         output: OutputStream,
         checkActive: () -> Unit
     ): ProPixelSize {
-        val layer = document.layers.single()
-        val reference = requireNotNull(layer.precisionPng16)
+        val image = prepare(context, document, profile, finishes, checkActive)
+        val size = image.first
+        PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
+            exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16, fillRow = image.second.read)
+        return size
+    }
+
+    fun preview(
+        context: Context, document: ProDocument, profile: RegularWorkingProfile,
+        finishes: List<EditDocument>, maxEdge: Int, checkActive: () -> Unit
+    ): Bitmap {
+        val (size, rows) = prepare(context, document, profile, finishes, checkActive)
+        val display = rows.retarget(profile.space, PrecisionTiff16.ColorSpace.SRGB, checkActive)
+            .toPrecisionSdrProxy(size.width, size.height, maxEdge, 0f, checkActive)
+        return Bitmap.createBitmap(display.straightArgb, display.width, display.height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun prepare(
+        context: Context, document: ProDocument, profile: RegularWorkingProfile,
+        finishes: List<EditDocument>, checkActive: () -> Unit
+    ): Pair<ProPixelSize, RegularLinearRows> {
+        val unsupported = "Restore the full-frame 16-bit photo to use its linked color finish."
+        val layer = requireNotNull(document.layers.singleOrNull()) { unsupported }
+        val reference = requireNotNull(layer.precisionPng16) { unsupported }
         val identity = typedIdentity(reference)
         require(profile == reference.profile)
         val size = reference.source.size
@@ -109,12 +148,13 @@ internal object ProPrecisionBridge {
             size, placementId = requireNotNull(layer.nativePlacementId)
         )
         require(layer.copy(mask = null) == neutralLayer && document.canvasSize == size &&
-            document.background == ProBackground.TRANSPARENT && document.layerTree == null)
-        val recipes = listOf(layer.edits) + finishes
-        require(recipes.all(::supportsExposure))
+            document.background == ProBackground.TRANSPARENT && document.layerTree == null) { unsupported }
+        require(supportsExposure(layer.edits) && finishes.all(::supportsLinkedFinish))
+        val usesColorFinishes = finishes.any { !supportsExposure(it) }
         val baseGain = 2.0.pow(layer.edits.grade.exposure.toDouble())
-        val finishGains = finishes.map { 2.0.pow(it.grade.exposure.toDouble()) }
-        val quantizeBase = baseGain != 1.0 || (reference.hasManagedProfile && finishGains.isNotEmpty())
+        val finishGains = if (usesColorFinishes) emptyList() else finishes.map { 2.0.pow(it.grade.exposure.toDouble()) }
+        val quantizeBase = baseGain != 1.0 || usesColorFinishes ||
+            (reference.hasManagedProfile && finishGains.isNotEmpty())
         val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile, checkActive)
         val rows = source.profiledRows(reference.profileEdits, checkActive)
         // Match the hard mask clipped by the Pro preview while retaining straight RGB16 samples.
@@ -125,8 +165,7 @@ internal object ProPrecisionBridge {
             }
             if (it.inverted) artboard.apply { op(selected, Region.Op.DIFFERENCE) } else selected
         }
-        PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
-            exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16) { y, row ->
+        val base = RegularLinearRows(hasAlpha = true) { y, row ->
             rows.read(y, row)
             for (x in 0 until size.width) {
                 val start = x * 4
@@ -139,9 +178,25 @@ internal object ProPrecisionBridge {
                     }
                     row[start + channel] = intensity.toFloat()
                 }
-                row[start + 3] *= if (visibleRegion?.contains(x, y) != false) layer.opacity else 0f
+                val alpha = row[start + 3] * if (visibleRegion?.contains(x, y) != false) layer.opacity else 0f
+                row[start + 3] = if (usesColorFinishes) (alpha.toDouble() * 65_535).roundToInt() / 65_535f else alpha
             }
         }
-        return size
+        val completed = if (!usesColorFinishes) base else finishes.fold(base) { input, recipe ->
+            val developed = input.withPrecisionWhiteBalance(size.width, size.height, recipe, profile.space, checkActive)
+                .withPrecisionColorEdits(size.width, size.height, recipe, profile.space, checkActive)
+            val gain = 2.0.pow(recipe.grade.exposure.toDouble())
+            RegularLinearRows(hasAlpha = true) { y, row ->
+                developed.read(y, row)
+                for (x in 0 until size.width) {
+                    if (x % 64 == 0) checkActive()
+                    for (channel in 0..2) {
+                        val index = x * 4 + channel
+                        row[index] = PrecisionPng16.quantizedSdr16Linear(row[index].toDouble() * gain).toFloat()
+                    }
+                }
+            }
+        }
+        return size to completed
     }
 }

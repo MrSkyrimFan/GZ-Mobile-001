@@ -22,6 +22,7 @@ import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -35,6 +36,20 @@ import androidx.compose.ui.test.swipe
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.greenezone.gzphotoeditor.editor.ColorBand
+import com.greenezone.gzphotoeditor.editor.ColorMix
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorMixerEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
+import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -55,6 +70,7 @@ import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataInputStream
@@ -67,6 +83,7 @@ import java.util.zip.CRC32
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -577,6 +594,153 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(30_000, neutral.channel(10, 0, 0))
                     assertEquals(30_001, neutral.channel(11, 0, 0))
                     assertArrayEquals(original, fixture.read(source))
+                }
+            }
+        }
+    }
+
+    @Test fun linkedPrecisionColorFinishMatchesBeforeAndAfterBring() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val working = RegularWorkingProfile.DISPLAY_P3
+        val profile = PrecisionWorkingProfiles.bytes(working.space)
+        val original = fixturePng(23_000, profile, coloredPatch = true)
+        val projectName = "Linked Pro color"
+        val look = EditDocument(
+            grade = Grade(exposure = .25f),
+            precisionTone = RegularPrecisionToneEdits(highlightsEv = .4f, shadowsEv = -.3f),
+            precisionCurve = RegularPrecisionCurveEdits(midpoint = .56f),
+            precisionComponentCurves = RegularPrecisionChannelCurvesEdits(
+                green = RegularPrecisionCurveEdits(midpoint = .45f)),
+            precisionSaturation = RegularPrecisionSaturationEdits(.30f),
+            precisionColorMixer = RegularPrecisionColorMixerEdits()
+                .withBand(ColorBand.RED, ColorMix(hue = .15f, saturation = .25f, luminance = .10f))
+        )
+        val finish = look.copy(precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .25f))
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun bring(mode: String, header: String, editor: RegularDngEditor) {
+            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            tap(mode)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        fun pixels(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
+            bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.png("linked-color-source", original)
+            val delivery = fixture.png("linked-color-expected", SENTINEL)
+            val lookName = "Linked color ${requireNotNull(source.lastPathSegment).takeLast(10)}"
+            val savedLook = when (val result = runBlocking {
+                RegularDevelopLooks.save(fixture.storage, lookName, working, look) { true }
+            }) {
+                is RegularDevelopLooks.Result.Ready -> result.looks.single { it.name == lookName }
+                is RegularDevelopLooks.Result.Refused -> error("Could not seed the combined Develop look: ${result.reason}")
+            }
+            Closeable {
+                runBlocking { RegularDevelopLooks.remove(fixture.storage, savedLook) }.let {
+                    assertTrue("Could not clean up the combined Develop look: $it",
+                        it is RegularDevelopLooks.Result.Ready)
+                }
+            }.use {
+                Closeable {
+                    ProStore.deletionTarget(fixture.storage, projectName)?.let {
+                        assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                    }
+                }.use {
+                    fixture.withProviderEditor(compose, source) { editor ->
+                        editor.openPrecisionPng(source)
+                        editor.awaitRegular { it.uri == source && it.precision != null }
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        compose.openProTool("Blend")
+                        compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+                        editor.awaitPro { it.document.layers.singleOrNull()?.opacity == .5f }
+                        bring("Photo editing", "Photo ▾", editor)
+                        val derivative = editor.awaitRegular { it.uri != source && it.precision != null }
+
+                        tap("Looks")
+                        val lookTag = RegularDevelopLookTags.look(lookName)
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithTag(lookTag).fetchSemanticsNodes().isNotEmpty()
+                        }
+                        compose.onNodeWithTag(lookTag).assertIsDisplayed().assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        compose.onNodeWithTag(RegularDevelopLookTags.APPLY).assertIsEnabled()
+                            .performTouchInput { click(center) }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == look }
+                        tap("Warmth")
+                        compose.onNodeWithContentDescription("Adjust Warmth")
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == finish }
+
+                        editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                        editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
+                        editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                        val expected = fixture.read(delivery)
+                        val samples = DeliveryPng(expected, profile)
+                        assertEquals(16_384, samples.channel(128, 32, 3))
+                        assertEquals(0, samples.channel(129, 32, 3))
+
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        val editedPro = editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                        compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                        tap("Save project as…")
+                        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+                        compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                            .assertIsEnabled().performTouchInput { click(center) }
+                        editor.waitText("Editable Pro project saved")
+                        val saved = requireNotNull(ProStore.loadNamed(fixture.storage, projectName))
+                        assertEquals(editedPro.document.linkedFinishes, saved.content.document.linkedFinishes)
+                        assertEquals(finish, NativeWorkCodec(NativeWorkFiles(fixture.storage))
+                            .finishRecipe(saved.content.document.linkedFinishes.single()))
+
+                        compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                        tap("Open project…")
+                        editor.waitText(projectName)
+                        tap(projectName)
+                        val reopened = editor.awaitPro {
+                            it.ownerId != editedPro.ownerId && it.saveTarget.savedRef == saved.project
+                        }
+                        val expectedView = RegularPrecisionSource.openManaged(expected.inputStream(), null) {}
+                            .displayProxy(WIDTH, 0f)
+                        val expectedBitmap = Bitmap.createBitmap(expectedView.straightArgb, expectedView.width,
+                            expectedView.height, Bitmap.Config.ARGB_8888)
+                        val previewSize = ProPixelSize(WIDTH, HEIGHT)
+                        val actual = ProRaster.renderOutput(fixture.storage, reopened.document, previewSize, preview = true)
+                        try {
+                            assertArrayEquals(pixels(expectedBitmap), pixels(actual))
+                        } finally {
+                            actual.recycle()
+                            expectedBitmap.recycle()
+                        }
+                        val unsupported = reopened.document.copy(
+                            layers = listOf(reopened.document.layers.single().copy(rotationDegrees = 5f)))
+                        val failedPreview = runCatching {
+                            ProRaster.renderOutput(fixture.storage, unsupported, previewSize, preview = true).recycle()
+                        }.exceptionOrNull()
+                        assertEquals("Restore the full-frame 16-bit photo to use its linked color finish.",
+                            failedPreview?.message)
+
+                        bring("Photo editing", "Photo ▾", editor)
+                        val delivered = editor.awaitRegular { it.uri != derivative.uri &&
+                            it.precision != null && it.document == EditDocument() }
+                        assertArrayEquals(expected, fixture.read(delivered.uri))
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        bring("Photo editing", "Photo ▾", editor)
+                        assertEquals(delivered, editor.awaitRegular { it.ownerId == delivered.ownerId })
+                        assertArrayEquals(expected, fixture.read(delivered.uri))
+                        assertArrayEquals(original, fixture.read(source))
+                    }
                 }
             }
         }

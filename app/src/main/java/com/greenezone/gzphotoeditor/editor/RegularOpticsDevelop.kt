@@ -105,39 +105,7 @@ internal fun RegularDevelopSource.developedProxy(
     val sampled = proof?.sampleSpace(document.precisionProfile, inputWorkingProfile(), display) ?: display
     return withDevelopedRows(sampled, document, checkActive, scratchDirectory, maxEdge) {
             source, sourceWidth, sourceHeight ->
-        val longer = maxOf(sourceWidth, sourceHeight)
-        val channels = if (source.hasAlpha) 4 else 3
-        val width = precisionPreviewSide(sourceWidth, longer, maxEdge)
-        val height = precisionPreviewSide(sourceHeight, longer, maxEdge)
-        val pixels = IntArray(width * height)
-        val row = FloatArray(sourceWidth * channels)
-        val factor = 2.0.pow(exposure.toDouble())
-        val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha, display, sampled) }
-        val displayGain = if (proof == null || proof.workingRange) factor else 1.0
-
-        fun color(linear: Float): Int {
-            val adjusted = (linear * displayGain).coerceIn(0.0, 1.0)
-            val mapped = if (adjusted <= .0031308) 12.92 * adjusted
-                else 1.055 * adjusted.pow(1.0 / 2.4) - .055
-            return (255 * mapped).roundToInt()
-        }
-
-        for (y in 0 until height) {
-            checkActive()
-            source.read((2 * y + 1) * sourceHeight / (2 * height), row)
-            proofRow?.prepare(row, checkActive)
-            for (x in 0 until width) {
-                if (x % 64 == 0) checkActive()
-                val sourceX = (2 * x + 1) * sourceWidth / (2 * width)
-                val offset = sourceX * channels
-                val alpha = if (source.hasAlpha) (row[offset + 3] * 255).roundToInt() else 255
-                val rgb = if (proofRow?.isMarked(sourceX) == true) RegularProofRow.WARNING_RGB
-                    else (color(row[offset]) shl 16) or (color(row[offset + 1]) shl 8) or color(row[offset + 2])
-                pixels[y * width + x] = (alpha shl 24) or rgb
-            }
-        }
-        checkActive()
-        PrecisionPng16.DisplayProxy(width, height, pixels)
+        source.toPrecisionSdrProxy(sourceWidth, sourceHeight, maxEdge, exposure, checkActive, proof, sampled)
     }
 }
 
@@ -157,11 +125,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
     val working = if (profile.isNeutral) colorSpace else
         profile.working(requireNotNull(inputWorkingProfile()) { "This source cannot use a working-profile edit." }).space
     val unbalanced = if (profile.isNeutral) linearRows(colorSpace, checkActive) else profiledRows(profile, checkActive)
-    val whiteBalance = document.precisionWhiteBalance
-    val source = if (whiteBalance.isNeutral) unbalanced else {
-        val rows = RegularPrecisionWhiteBalanceRows(identity.width, identity.height, whiteBalance, working, unbalanced)
-        RegularLinearRows(unbalanced.hasAlpha) { y, row -> rows.writeRow(y, row, checkActive) }
-    }
+    val source = unbalanced.withPrecisionWhiteBalance(identity.width, identity.height, document, working, checkActive)
     val optical = if (document.precisionLens.isNeutral) source else {
         val lens = RegularOptics(identity.width, identity.height, source.hasAlpha,
             document.precisionLens.calibration(identity.width, identity.height), source.read)
@@ -179,31 +143,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
                     document.precisionDetail, working, format, rows.read)
                 RegularLinearRows(rows.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
             }
-            val tone = document.precisionTone
-            val adjusted = if (tone.isNeutral) developed else {
-                val toning = RegularPrecisionToneRows(width, height, tone, working, developed)
-                RegularLinearRows(developed.hasAlpha) { y, row -> toning.writeRow(y, row, checkActive) }
-            }
-            val curve = document.precisionCurve
-            val curved = if (curve.isNeutral) adjusted else {
-                val effect = RegularPrecisionCurveRows(width, height, curve, working, adjusted)
-                RegularLinearRows(adjusted.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
-            }
-            val componentCurves = document.precisionComponentCurves
-            val components = if (componentCurves.isNeutral) curved else {
-                val effect = RegularPrecisionChannelCurveRows(width, height, componentCurves, curved)
-                RegularLinearRows(curved.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
-            }
-            val saturation = document.precisionSaturation
-            val saturated = if (saturation.isNeutral) components else {
-                val effect = RegularPrecisionSaturationRows(width, height, saturation.amount, working, components)
-                RegularLinearRows(components.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
-            }
-            val mixer = document.precisionColorMixer
-            val mixed = if (mixer.isNeutral) saturated else {
-                val effect = RegularPrecisionColorMixerRows(width, height, mixer, working, saturated)
-                RegularLinearRows(saturated.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
-            }
+            val mixed = developed.withPrecisionColorEdits(width, height, document, working, checkActive)
             return output(mixed.retarget(working, colorSpace, checkActive), width, height)
         }
         if (perspective.straighten == 0f) return deliver(upright)
@@ -243,6 +183,91 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
             val rows = RegularLinearRows(hasAlpha = true) { y, row -> horizontal.writeRow(y, row, checkActive) }
             return finish(rows, width, height)
         }
+}
+
+internal fun RegularLinearRows.withPrecisionWhiteBalance(
+    width: Int, height: Int, document: EditDocument,
+    working: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
+): RegularLinearRows {
+    val whiteBalance = document.precisionWhiteBalance
+    return if (whiteBalance.isNeutral) this else {
+        val rows = RegularPrecisionWhiteBalanceRows(width, height, whiteBalance, working, this)
+        RegularLinearRows(this.hasAlpha) { y, row -> rows.writeRow(y, row, checkActive) }
+    }
+}
+
+internal fun RegularLinearRows.withPrecisionColorEdits(
+    width: Int, height: Int, document: EditDocument,
+    working: PrecisionTiff16.ColorSpace, checkActive: () -> Unit
+): RegularLinearRows {
+    val tone = document.precisionTone
+    val adjusted = if (tone.isNeutral) this else {
+        val toning = RegularPrecisionToneRows(width, height, tone, working, this)
+        RegularLinearRows(hasAlpha) { y, row -> toning.writeRow(y, row, checkActive) }
+    }
+    val curve = document.precisionCurve
+    val curved = if (curve.isNeutral) adjusted else {
+        val effect = RegularPrecisionCurveRows(width, height, curve, working, adjusted)
+        RegularLinearRows(adjusted.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+    }
+    val componentCurves = document.precisionComponentCurves
+    val components = if (componentCurves.isNeutral) curved else {
+        val effect = RegularPrecisionChannelCurveRows(width, height, componentCurves, curved)
+        RegularLinearRows(curved.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+    }
+    val saturation = document.precisionSaturation
+    val saturated = if (saturation.isNeutral) components else {
+        val effect = RegularPrecisionSaturationRows(width, height, saturation.amount, working, components)
+        RegularLinearRows(components.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+    }
+    val mixer = document.precisionColorMixer
+    return if (mixer.isNeutral) saturated else {
+        val effect = RegularPrecisionColorMixerRows(width, height, mixer, working, saturated)
+        RegularLinearRows(saturated.hasAlpha) { y, row -> effect.writeRow(y, row, checkActive) }
+    }
+}
+
+internal fun RegularLinearRows.toPrecisionSdrProxy(
+    sourceWidth: Int, sourceHeight: Int, maxEdge: Int, exposureEv: Float, checkActive: () -> Unit,
+    proof: RegularOutputProof? = null,
+    sampled: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+): PrecisionPng16.DisplayProxy {
+    require(maxEdge in 1..PrecisionPng16.MAX_EDGE)
+    val display = PrecisionTiff16.ColorSpace.SRGB
+    val source = this
+    val longer = maxOf(sourceWidth, sourceHeight)
+    val channels = if (source.hasAlpha) 4 else 3
+    val width = precisionPreviewSide(sourceWidth, longer, maxEdge)
+    val height = precisionPreviewSide(sourceHeight, longer, maxEdge)
+    val pixels = IntArray(width * height)
+    val row = FloatArray(sourceWidth * channels)
+    val factor = 2.0.pow(exposureEv.toDouble())
+    val proofRow = proof?.let { RegularProofRow(it, factor, sourceWidth, source.hasAlpha, display, sampled) }
+    val displayGain = if (proof == null || proof.workingRange) factor else 1.0
+
+    fun color(linear: Float): Int {
+        val adjusted = (linear * displayGain).coerceIn(0.0, 1.0)
+        val mapped = if (adjusted <= .0031308) 12.92 * adjusted
+            else 1.055 * adjusted.pow(1.0 / 2.4) - .055
+        return (255 * mapped).roundToInt()
+    }
+
+    for (y in 0 until height) {
+        checkActive()
+        source.read((2 * y + 1) * sourceHeight / (2 * height), row)
+        proofRow?.prepare(row, checkActive)
+        for (x in 0 until width) {
+            if (x % 64 == 0) checkActive()
+            val sourceX = (2 * x + 1) * sourceWidth / (2 * width)
+            val offset = sourceX * channels
+            val alpha = if (source.hasAlpha) (row[offset + 3] * 255).roundToInt() else 255
+            val rgb = if (proofRow?.isMarked(sourceX) == true) RegularProofRow.WARNING_RGB
+                else (color(row[offset]) shl 16) or (color(row[offset + 1]) shl 8) or color(row[offset + 2])
+            pixels[y * width + x] = (alpha shl 24) or rgb
+        }
+    }
+    checkActive()
+    return PrecisionPng16.DisplayProxy(width, height, pixels)
 }
 
 internal fun precisionPreviewSide(side: Int, longer: Int, limit: Int): Int = if (longer <= limit) side
