@@ -573,6 +573,7 @@ fun PhotoEditorScreen(
         coldExport?.takeIf { it.workspace == ExportWorkspace.PRO && it.restoreNativeDraft }
             ?.let(PendingProExportRecipe::recoverProject)
     }
+    var proRelinkGeneration by remember { mutableIntStateOf(0) }
     var proDocument by remember { mutableStateOf(recoveredPro?.document ?: ProDocument()) }
     var proSession by remember {
         val restored = recoveredPro?.let {
@@ -3677,7 +3678,7 @@ fun PhotoEditorScreen(
     }
 
     if (workspaceNavigation.current == WorkspaceMode.PRO) {
-        key(proSession.ownerId) {
+        key(proSession.ownerId, proRelinkGeneration) {
             ProWorkspaceScreenContent(
                 document = proDocument,
                 onDocument = { proDocument = it },
@@ -3710,6 +3711,66 @@ fun PhotoEditorScreen(
                     proSession = session
                     openWorkingDraft(id, NativeWorkMode.PRO)
                 },
+                relinkTypedOriginal = relink@{ layer, alias, ownsRequest ->
+                    val outgoing = nativeActive ?: return@relink NativeWorkFailure.UNAVAILABLE
+                    val captured = captureNativeWork(NativeWorkMode.PRO)
+                    fun stillOwned() = ownsRequest() && workspaceNavigation.current == WorkspaceMode.PRO &&
+                        nativeActive?.ref == outgoing.ref && captureNativeWork(NativeWorkMode.PRO) == captured
+
+                    if (busy || switchBusy || switchRequest != null || !stillOwned())
+                        return@relink NativeWorkFailure.STALE
+                    val reference = layer.precisionPng16 ?: return@relink NativeWorkFailure.INVALID
+                    busy = true
+                    var prepared: NativeWorkPrepared? = null
+                    var photo: PreparedRegularPhoto? = null
+                    try {
+                        withContext(Dispatchers.IO) {
+                            val job = currentCoroutineContext()
+                            try {
+                                resolver.takePersistableUriPermission(alias, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            } catch (_: SecurityException) {}
+                            ProPrecisionBridge.open(resolver, alias, ProPrecisionBridge.typedIdentity(reference),
+                                reference.inputProfile, reference.sourceFormat) { job.ensureActive() }
+                        }
+                        if (!stillOwned()) return@relink NativeWorkFailure.STALE
+                        val relinked = captured.relinkTypedOriginal(layer, alias)
+                        if (relinked == captured) return@relink null
+                        if (relinked.regular?.uri != captured.regular?.uri) photo = prepareNativePhoto(relinked)
+                        val work = when (val result = nativeStore.prepare(relinked)) {
+                            is NativeWorkResult.Ok -> result.value
+                            is NativeWorkResult.Failed -> return@relink result.reason
+                        }
+                        prepared = work
+                        beforeNativeOpenPublication()
+                        commitStandaloneRoot(outgoing.ref.id, ::stillOwned,
+                            write = { catalog ->
+                                if (catalog.active?.ref != outgoing.ref) {
+                                    NativeWorkResult.Failed(NativeWorkFailure.STALE)
+                                } else nativeStore.acknowledge(catalog.revision, work, route = NativeWorkMode.PRO)
+                            },
+                            onCommitted = { catalog ->
+                                nativeActive = NativeWorkLoaded(requireNotNull(catalog.active).ref, work.state)
+                                applyNativeWork(work.state, photo, initialProNotice = "Original relinked. Layer edits preserved.")
+                                photo = null
+                                proRelinkGeneration++
+                            })
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: OutOfMemoryError) {
+                        NativeWorkFailure.LIMIT
+                    } catch (_: Exception) {
+                        NativeWorkFailure.UNAVAILABLE
+                    } finally {
+                        photo?.discard()
+                        prepared?.let { work ->
+                            withContext(NonCancellable) { nativeStore.release(work) }
+                        }
+                        busy = false
+                    }
+                },
+                typedRelinkAvailable = nativeActive?.state?.let { active ->
+                    active.pro?.nativeOwnerKey() == proSession.nativeOwnerKey() && active.link?.derivative == null
+                } == true,
                 openStandaloneNamedProject = open@{ named, source, ownsRequest ->
                     val outgoing = nativeActive
                     val previousPro = source.session

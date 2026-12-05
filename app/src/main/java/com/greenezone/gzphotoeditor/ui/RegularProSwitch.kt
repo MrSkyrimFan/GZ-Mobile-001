@@ -196,6 +196,50 @@ internal fun NativeWorkState.supportsPrecisionBring(): Boolean {
     }
 }
 
+/** Rebind only the verified placement. Companion drafts and history keep their logical owners. */
+internal fun NativeWorkState.relinkTypedOriginal(layer: ProLayer, alias: Uri): NativeWorkState {
+    require(mode == NativeWorkMode.PRO && alias.scheme == "content")
+    require(link?.derivative == null) {
+        "This original has a retained Regular derivative. Current work was kept."
+    }
+    val work = requireNotNull(pro)
+    val reference = requireNotNull(layer.precisionPng16)
+    require(work.document.layers.any { it == layer })
+    val placement = requireNotNull(layer.nativePlacementId)
+    val oldUri = layer.uri
+    val newUri = alias.toString()
+    if (oldUri == newUri) return this
+
+    fun relocate(document: ProDocument): ProDocument = document.copy(layers = document.layers.map { candidate ->
+        if (candidate.nativePlacementId == placement && candidate.uri == oldUri && candidate.precisionPng16 == reference) {
+            candidate.copy(uri = newUri)
+        } else candidate
+    })
+
+    fun relocateHistory(entry: ProHistoryEntry): ProHistoryEntry = entry.copy(
+        document = relocate(entry.document), resetDocument = entry.resetDocument?.let(::relocate)
+    )
+
+    val companion = if (link?.ownedPlacementId == placement) {
+        val photo = requireNotNull(regular)
+        require(photo.uri.toString() == oldUri && photo.precision == ProPrecisionBridge.typedIdentity(reference) &&
+            photo.precisionFormat == reference.sourceFormat)
+        photo.copy(uri = alias, sourceRevision = photo.sourceRevision + 1)
+    } else regular
+
+    val relocatedPro = work.copy(
+        document = relocate(work.document), sourceRevision = work.sourceRevision + 1,
+        entry = work.entry?.let(::relocate), reset = work.reset?.let(::relocate),
+        baselines = work.baselines.mapValues { (_, b) ->
+            b.copy(entryDocument = relocate(b.entryDocument), savedDocument = b.savedDocument?.let(::relocate))
+        },
+        history = work.history.copy(
+            undo = work.history.undo.map(::relocateHistory), redo = work.history.redo.map(::relocateHistory)
+        )
+    )
+    return copy(regular = companion, pro = relocatedPro)
+}
+
 /** Only stages immutable inputs. The host acknowledges the route after rechecking both owners. */
 internal suspend fun prepareBring(
     store: NativeWorkStore,

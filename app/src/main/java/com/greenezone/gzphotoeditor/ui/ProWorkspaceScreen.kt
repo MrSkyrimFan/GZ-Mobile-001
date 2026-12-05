@@ -688,6 +688,7 @@ private sealed interface ProDestination {
     data class OpenProject(val name: String) : ProDestination
     data class ReplaceImage(val index: Int, val layer: ProLayer) : ProDestination
     data class RelinkOriginal(val id: String, val source: ProMaskSourceRef) : ProDestination
+    data class RelinkTypedOriginal(val layer: ProLayer) : ProDestination
 }
 private data class ProLayeredImportReview(val format: ProLayeredFormat, val notes: List<ProOraRecordNote>)
 private data class ProLinkedOriginalsRequest(
@@ -868,6 +869,8 @@ internal fun ProWorkspaceScreenContent(
     inlineSaveAcknowledgement: ProInlineSaveAcknowledgement? = null,
     onInlineSaveAcknowledged: (ProInlineSaveAcknowledgement) -> Unit = {},
     linkedPortableLineage: Boolean = false,
+    typedRelinkAvailable: Boolean = false,
+    relinkTypedOriginal: (suspend (ProLayer, Uri, () -> Boolean) -> NativeWorkFailure?)? = null,
     openStandaloneNamedProject: (suspend (
         NamedProject<ProStore.SavedProject>, ProStandaloneOpenSource, () -> Boolean
     ) -> NativeWorkFailure?)? = null
@@ -4006,7 +4009,8 @@ internal fun ProWorkspaceScreenContent(
         val snapshot = workspaceSnapshot()
         pendingDeparture = ProDepartureRequest(operationToken(), document, snapshot, destination)
         val opensPackage = destination is ProDestination.ImportLayered && destination.format.isNativePortable
-        departureStage = if (snapshot.isDirty(document) || (opensPackage && linkedDraftDirty)) {
+        departureStage = if (destination !is ProDestination.RelinkTypedOriginal &&
+            (snapshot.isDirty(document) || (opensPackage && linkedDraftDirty))) {
             ProDepartureStage.PROMPT
         } else ProDepartureStage.READY
     }
@@ -5132,6 +5136,37 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    val typedOriginalPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) typedOriginal@{ uri ->
+        val request = pendingDeparture ?: return@typedOriginal
+        val action = request.destination as? ProDestination.RelinkTypedOriginal ?: return@typedOriginal
+        if (departureStage != ProDepartureStage.PICKER) return@typedOriginal
+        if (uri == null) {
+            cancelDeparture()
+            notice = "Original relink canceled. Current work kept."
+            return@typedOriginal
+        }
+        departureStage = ProDepartureStage.LOADING
+        busy = true
+        scope.launch {
+            fun ownsRelink(): Boolean =
+                pendingDeparture?.token?.operationId == request.token.operationId &&
+                    owns(request.token) && latestDocument == request.document
+
+            try {
+                val relink = relinkTypedOriginal
+                val failure = if (relink == null || !ownsRelink()) NativeWorkFailure.STALE
+                    else relink(action.layer, uri, ::ownsRelink)
+                if (ownsRelink()) {
+                    cancelDeparture()
+                    notice = if (failure == null) "Original relinked. Layer edits preserved."
+                        else "Could not verify and relink the original. Current work kept."
+                }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     LaunchedEffect(pendingDeparture?.token?.operationId, departureStage) {
         val request = pendingDeparture ?: return@LaunchedEffect
         if (departureStage != ProDepartureStage.READY) return@LaunchedEffect
@@ -5155,6 +5190,17 @@ internal fun ProWorkspaceScreenContent(
                 } catch (error: Exception) {
                     cancelDeparture()
                     notice = "Could not open the photo picker. Current work kept."
+                }
+            }
+            is ProDestination.RelinkTypedOriginal -> {
+                departureStage = ProDepartureStage.PICKER
+                try {
+                    val types = if (action.layer.precisionPng16?.isTiffSource == true)
+                        arrayOf("image/tiff", "image/x-tiff") else arrayOf("image/png")
+                    typedOriginalPicker.launch(types)
+                } catch (_: Exception) {
+                    cancelDeparture()
+                    notice = "Could not open the original photo picker. Current work kept."
                 }
             }
             is ProDestination.RelinkOriginal -> {
@@ -7911,20 +7957,23 @@ internal fun ProWorkspaceScreenContent(
                                                     withListTarget { rename = it to it.layer.name }
                                                 }) { Text("Rename") }
                                                 if (active.kind == ProLayerKind.IMAGE) {
+                                                    val relinkTyped = active.precisionPng16 != null && typedRelinkAvailable
                                                     val linked = active.originalIdentity != null
-                                                    val canBind = if (linked) !linkedPortableLineage else
+                                                    val canBind = relinkTyped || if (linked) !linkedPortableLineage else
                                                         active.compoundMask == null && active.paintedMask?.linkedSelection == null
                                                     TextButton(enabled = available && canBind, onClick = {
                                                         withListTarget {
                                                             val original = it.layer.originalIdentity
-                                                            if (original == null) {
+                                                            if (relinkTyped) {
+                                                                requestDeparture(ProDestination.RelinkTypedOriginal(it.layer))
+                                                            } else if (original == null) {
                                                                 requestDeparture(ProDestination.ReplaceImage(it.index, it.layer))
                                                             } else {
                                                                 requestDeparture(ProDestination.RelinkOriginal(
                                                                     requireNotNull(it.layer.layerId), original))
                                                             }
                                                         }
-                                                    }) { Text(if (linked) "Relink original…" else "Replace image", color = EditorWhite) }
+                                                    }) { Text(if (linked || relinkTyped) "Relink original…" else "Replace image", color = EditorWhite) }
                                                 }
                                                 TextButton(enabled = available && selected > 0,
                                                     onClick = { withListTarget { moveSelectedLayer(-1) } }) {

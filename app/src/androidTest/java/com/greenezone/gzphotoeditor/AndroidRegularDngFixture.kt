@@ -507,8 +507,12 @@ internal class RegularDngWorkspace private constructor(
     }
 
     /** Park the prior route while this fixture uses the real provider roots. */
-    fun withProviderEditor(compose: ComposeTestRule, source: Uri, test: (RegularDngEditor) -> Unit) {
+    fun withProviderEditor(
+        compose: ComposeTestRule, source: Uri, aliases: Set<Uri> = emptySet(),
+        test: (RegularDngEditor) -> Unit
+    ) {
         check(providerBacked)
+        val ownedSourceUris = (aliases + source).map(Uri::toString).toSet()
         fun <T> checked(result: NativeWorkResult<T>): T = when (result) {
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> error("Native provider fixture could not change work: ${result.reason}")
@@ -535,8 +539,8 @@ internal class RegularDngWorkspace private constructor(
                 for (root in fixtureRoots) {
                     val loaded = checked(store.load(root.ref))
                     val state = loaded.state
-                    check(state.regular?.uri == source ||
-                        state.pro?.document?.layers?.any { it.uri == source.toString() } == true) {
+                    check(state.regular?.uri?.toString()?.let { it in ownedSourceUris } == true ||
+                        state.pro?.document?.layers?.any { it.uri in ownedSourceUris } == true) {
                         "The native provider fixture cannot retire an unrelated work root"
                     }
                     if (catalog.active?.ref != root.ref) {
@@ -750,6 +754,11 @@ internal class RegularDngEditor(
     }
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
+
+    fun deliverTiffRelink(uri: Uri?) {
+        compose.waitUntil(15_000) { pickers.inputReady }
+        compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.TIFF) }
+    }
 
     fun openOrdinary(uri: Uri, scrollToCommand: Boolean = false) =
         openInput("New Photo", uri, RegularFixtureInput.ORDINARY, scrollToCommand)
