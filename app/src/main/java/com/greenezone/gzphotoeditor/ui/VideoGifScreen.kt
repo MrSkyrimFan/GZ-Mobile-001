@@ -630,6 +630,8 @@ internal fun VideoGifScreenContent(
         val held = activeHolds?.items?.any { it.sourceTimeMs == moment } == true
         var selected = expectedSegment
         var frameOwner = expectedSegment
+        val duplicateId = if (action == GifSegmentAction.DUPLICATE)
+            java.util.UUID.randomUUID().toString() else null
         val updated = if (holdAction && original.segments == null) {
             if (!held && span < GifVideoSegments.MIN_SPAN_MS) return
             val holds = GifVideoFrameHolds.edit(activeHolds, moment, GifVideoFrameHolds.DEFAULT_TICKS.takeUnless { held })
@@ -650,7 +652,7 @@ internal fun VideoGifScreenContent(
                     if (held) frameOwner = rightId
                     track.split(active, moment, rightId)
                 }
-                GifSegmentAction.DUPLICATE -> track.duplicate(active, java.util.UUID.randomUUID().toString())
+                GifSegmentAction.DUPLICATE -> track.duplicate(active, requireNotNull(duplicateId))
                 GifSegmentAction.EARLIER -> track.move(active, -1)
                 GifSegmentAction.LATER -> track.move(active, 1)
                 GifSegmentAction.REMOVE -> track.remove(active)
@@ -667,6 +669,16 @@ internal fun VideoGifScreenContent(
         val edited = captured.copy(video = updated)
         if (!GifMath.valid(edited)) {
             notice = "This edit would exceed the GIF timeline budget or move beyond a caption's range."
+            return
+        }
+        if (captured.timedCaptions != null && action.changesSegmentVisits &&
+            !preservesSegmentOverlays(captured, edited, duplicateId?.let { it to requireNotNull(selected) })
+        ) {
+            notice = when (action) {
+                GifSegmentAction.DUPLICATE -> "Duplicating this segment would change a timed overlay's frame appearance."
+                GifSegmentAction.REMOVE -> "Removing this segment would change a timed overlay on a remaining frame."
+                else -> "Moving this segment would change a timed overlay's frame appearance."
+            }
             return
         }
         val schedule = updated.schedule
@@ -1398,6 +1410,41 @@ private enum class GifSegmentAction {
     SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD, TRIM_START, TRIM_END;
 
     val trimsSegment: Boolean get() = this == TRIM_START || this == TRIM_END
+    val changesSegmentVisits: Boolean get() =
+        this == DUPLICATE || this == EARLIER || this == LATER || this == REMOVE
+}
+
+private fun preservesSegmentOverlays(
+    previous: GifDocument,
+    replacement: GifDocument,
+    copiedSegment: Pair<String, String>?
+): Boolean {
+    val before = requireNotNull(previous.video).schedule
+    val after = requireNotNull(replacement.video).schedule
+    val beforeIds = before.segments ?: return false
+    val afterIds = after.segments ?: return false
+    val beforeOverlays = requireNotNull(previous.captionSchedule())
+    val afterOverlays = requireNotNull(replacement.captionSchedule())
+    val beforeFrames = beforeIds.indices.groupBy(beforeIds::get)
+    val afterFrames = afterIds.indices.groupBy(afterIds::get)
+
+    // Segment IDs retain the source visit order, including a returning ping-pong visit.
+    for ((id, frames) in afterFrames) {
+        val oldId = copiedSegment?.takeIf { it.first == id }?.second ?: id
+        val originals = beforeFrames[oldId] ?: return false
+        if (originals.size != frames.size) return false
+        for ((visit, frame) in frames.withIndex()) {
+            val originalFrame = originals[visit]
+            if (before.times[originalFrame] != after.times[frame]) return false
+            val beforeParts = beforeOverlays.periodParts(originalFrame)
+            val afterParts = afterOverlays.periodParts(frame)
+            if (beforeParts.size != afterParts.size || beforeParts.indices.any { part ->
+                    beforeParts[part].delay != afterParts[part].delay ||
+                        beforeParts[part].appearance != afterParts[part].appearance
+                }) return false
+        }
+    }
+    return true
 }
 
 private fun GifVideoClip.isReturnVisit(frame: Int): Boolean {

@@ -117,6 +117,76 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun segmentEditsProtectTimedOverlaysOnTheirOriginalVisits() {
+        val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
+        val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-segment-cue.gif", "image/gif") { out ->
+            val photos = GifDocument(frames = colors.indices.map { "content://photo/$it" },
+                delayMs = 350, size = GifSize.SMALL, forever = false)
+            GifEncoder.write(out, photos) { index ->
+                Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(colors[index]) }
+            }
+        }
+        try {
+            val sourceBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
+            val imported = VideoGifSource.document(context, source)
+            val clip = requireNotNull(imported.video)
+            assertEquals(listOf(0L, 350L, 700L), clip.schedule.times)
+            val segments = clip.schedule.times.map { start ->
+                GifVideoSegment(UUID.randomUUID().toString(), start, start + 350)
+            }
+            val ids = segments.map { it.id }
+            val caption = GifTimedCaption(UUID.randomUUID().toString(), "Green segment", 35L, 68L)
+            val initial = imported.copy(video = clip.copy(segments = GifVideoSegments(segments)),
+                timedCaptions = GifTimedCaptions(listOf(caption)))
+            var edited = initial
+            show(initial) { edited = it }
+            waitFrame(1)
+
+            fun tap(label: String) {
+                rule.onNode(hasText(label, substring = false) and hasClickAction())
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            fun refuse(label: String, message: String) {
+                tap(label)
+                rule.waitUntil(15_000) { rule.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty() }
+                assertEquals(initial, rule.runOnIdle { edited })
+            }
+
+            tap("Timeline")
+            refuse("Duplicate segment", "Duplicating this segment would change a timed overlay's frame appearance.")
+            refuse("Later", "Moving this segment would change a timed overlay's frame appearance.")
+            refuse("Remove segment", "Removing this segment would change a timed overlay on a remaining frame.")
+
+            tap("Segment 3")
+            waitFrame(3)
+            tap("Duplicate segment")
+            val duplicated = rule.runOnIdle { edited }
+            val copiedIds = requireNotNull(duplicated.video?.segments).items.map { it.id }
+            assertEquals(ids, copiedIds.take(3))
+            assertEquals(4, copiedIds.toSet().size)
+            assertEquals(listOf(0L, 350L, 700L, 700L), duplicated.video?.schedule?.times)
+            assertEquals(List(4) { 350 }, duplicated.video?.schedule?.delays)
+            assertEquals(caption, duplicated.captionSchedule()?.periodParts(1)?.first()?.caption)
+            assertTrue(duplicated.captionSchedule()?.periodParts(3)?.all { it.caption == null } == true)
+            assertEquals(duplicated, GifStore.decode(GifStore.encode(duplicated)))
+
+            tap("Segment 4")
+            waitFrame(4)
+            tap("Earlier")
+            val reordered = rule.runOnIdle { edited }
+            assertEquals(listOf(ids[0], ids[1], copiedIds[3], ids[2]),
+                reordered.video?.segments?.items?.map { it.id })
+            assertEquals(duplicated.timedCaptions, reordered.timedCaptions)
+            waitFrame(3)
+            tap("Remove segment")
+            assertEquals(initial, rule.runOnIdle { edited })
+            assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(source)).use { it.readBytes() })
+        } finally {
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun forwardGifDuplicationProtectsTheTimedOverlayOnTheOriginalVisit() {
         val colors = listOf(Color.RED, Color.GREEN, Color.BLUE)
         val source = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-forward-cue.gif", "image/gif") { output ->
