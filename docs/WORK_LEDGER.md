@@ -2057,9 +2057,20 @@ The exact candidate `b2bd341be419ba3e9cbcf5897afec1b65cf1a5e8` and application m
 
 ## Next engineering action — pre-Video completion
 
-Continue the remaining Pro, Regular, Collage, GIF and shared workflows from the qualified 990-method PR #143 baseline. Preserve its exact signed pair and all twelve recovery phases per Android tier. Qualify affected changes and carry all 990 ordinary identities into the next coherent full checkpoint. [Current integrated result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737/artifacts/15907353877)
+Resume from the active batch below. Apply the newest direct owner instruction first, then read the listed revision and relevant evidence. Continue the first unfinished decision or action. Keep the confirmed issues, changes and checks together until the batch has a disposition. Update this checkpoint when the result changes. [Repository batching rules](../AGENTS.md#batching-and-codex-usage).
 
-The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
+### Active batch
+
+| Item | Current record |
+| --- | --- |
+| Merged base | [PR #145](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/145), `160b558261edb9d5d0f0920915b18bd928aca482`. Its forward GIF fix and [scoped Android evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47464193598) remain credited. |
+| Confirmed issue group | Duplicating, reordering or removing a whole GIF segment can shift a timed overlay onto a different source visit. All three actions use the same `editSegment` commit path in `VideoGifScreen.kt`. [Exact base source](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/160b558261edb9d5d0f0920915b18bd928aca482/app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt#L617). |
+| Combined candidate | `be70d2a7ae422fb129e4dfe4735d50112e493757`. The candidate checks surviving visits and the duplicate against the original source times and overlay parts. Its mounted fixture covers refusals and safe edits across the three actions. |
+| One targeted run | [GIF segment overlay preservation](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47466214905) passed its mounted test on API29 and API35 for the exact candidate above. The verified receipts share one signed pair. [API29 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47466214905/artifacts/15909227534) · [API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47466214905/artifacts/15909768904). |
+| Next decision | Integrate the exact evidenced GIF delta through the standard merge gate. Carry forward the existing Android receipts while the tested files and their relevant inputs match. |
+| Broad baseline | [PR #143 integrated receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737/artifacts/15907353877). Preserve all 990 ordinary identities and twelve external recovery phases per Android tier at the next coherent checkpoint. |
+
+Continue the remaining Pro, Regular, Collage, GIF and shared workflows after the active batch has a disposition. The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
 
 ### Historical continuation receipts
 
