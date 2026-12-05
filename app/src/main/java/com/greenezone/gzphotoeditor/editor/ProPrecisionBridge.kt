@@ -9,16 +9,20 @@ import kotlin.math.pow
 
 /** Keep the tagged PNG and its verified profile as the editable photo source. */
 internal object ProPrecisionBridge {
-    fun photoRef(identity: RegularPrecisionSource.Identity, profile: RegularWorkingProfile): ProPrecisionPngRef {
-        require(identity.assignedSourceProfile == null)
-        return ProPrecisionPngRef(
-            ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height)),
-            profile
-        )
-    }
+    private val identityFields = setOf("sha256", "bytes", "width", "height")
+
+    fun photoRef(
+        identity: RegularPrecisionSource.Identity, inputProfile: RegularWorkingProfile,
+        profileEdits: RegularProfileEdits = RegularProfileEdits()
+    ): ProPrecisionPngRef = ProPrecisionPngRef(
+        ProMaskSourceRef(identity.sha256, identity.byteLength, ProPixelSize(identity.width, identity.height)),
+        profileEdits.working(inputProfile), inputProfile, identity.assignedSourceProfile, profileEdits
+    )
 
     fun typedIdentity(reference: ProPrecisionPngRef): RegularPrecisionSource.Identity = reference.source.let { source ->
-        RegularPrecisionSource.Identity(source.sha256, source.bytes, source.size.width, source.size.height)
+        RegularPrecisionSource.Identity(
+            source.sha256, source.bytes, source.size.width, source.size.height, reference.openingAssignment
+        )
     }
 
     fun encodeIdentity(reference: ProPrecisionPngRef): JSONObject = reference.source.let { source ->
@@ -26,8 +30,36 @@ internal object ProPrecisionBridge {
             .put("width", source.size.width).put("height", source.size.height)
     }
 
+    fun encodeManagedIdentity(reference: ProPrecisionPngRef): JSONObject {
+        require(reference.hasManagedProfile)
+        return encodeIdentity(reference).put("inputProfile", reference.inputProfile.token).apply {
+            reference.openingAssignment?.let { put("openingAssignment", it.token) }
+            if (!reference.profileEdits.isNeutral) put("profileEdits", reference.profileEdits.wire())
+        }
+    }
+
     fun decodeIdentity(json: JSONObject, profile: RegularWorkingProfile): ProPrecisionPngRef {
-        require(json.keys().asSequence().toSet() == setOf("sha256", "bytes", "width", "height"))
+        require(json.keys().asSequence().toSet() == identityFields)
+        return photoRef(decodeSourceIdentity(json), profile)
+    }
+
+    fun decodeManagedIdentity(json: JSONObject): ProPrecisionPngRef {
+        val fields = json.keys().asSequence().toSet()
+        require(fields.containsAll(identityFields + "inputProfile") &&
+            fields.all { it in identityFields || it == "inputProfile" || it == "openingAssignment" || it == "profileEdits" })
+        fun profile(key: String) = requireNotNull(RegularWorkingProfile.fromToken(json.get(key) as String))
+        val assignment = if (json.has("openingAssignment")) profile("openingAssignment") else null
+        val edits = if (json.has("profileEdits")) {
+            requireNotNull(RegularProfileEdits.read(json.get("profileEdits") as String))
+        } else RegularProfileEdits()
+        return photoRef(decodeSourceIdentity(json, assignment), profile("inputProfile"), edits).also {
+            require(it.hasManagedProfile)
+        }
+    }
+
+    private fun decodeSourceIdentity(
+        json: JSONObject, assignment: RegularWorkingProfile? = null
+    ): RegularPrecisionSource.Identity {
         fun integer(key: String): Long {
             val value = json.get(key)
             require(value is Number)
@@ -35,8 +67,8 @@ internal object ProPrecisionBridge {
             require(integer.toDouble() == value.toDouble())
             return integer
         }
-        return photoRef(RegularPrecisionSource.Identity(json.getString("sha256"), integer("bytes"),
-            Math.toIntExact(integer("width")), Math.toIntExact(integer("height"))), profile)
+        return RegularPrecisionSource.Identity(json.get("sha256") as String, integer("bytes"),
+            Math.toIntExact(integer("width")), Math.toIntExact(integer("height")), assignment)
     }
 
     fun supportsExposure(recipe: EditDocument): Boolean =
@@ -47,7 +79,6 @@ internal object ProPrecisionBridge {
         resolver: ContentResolver, uri: Uri, identity: RegularPrecisionSource.Identity,
         expectedProfile: RegularWorkingProfile? = null, checkActive: () -> Unit
     ): RegularPrecisionSource {
-        require(identity.assignedSourceProfile == null)
         return requireNotNull(resolver.openInputStream(uri)).use {
             RegularPrecisionSource.openManaged(it, identity, checkActive)
         }.also { source ->
@@ -79,22 +110,21 @@ internal object ProPrecisionBridge {
         val recipes = listOf(layer.edits) + finishes
         require(recipes.all(::supportsExposure))
         val gains = recipes.map { 2.0.pow(it.grade.exposure.toDouble()) }
-        val source = open(context.contentResolver, Uri.parse(layer.uri), identity, profile, checkActive)
-        source.withDevelopedRows(profile.space, EditDocument(), checkActive, scratchDirectory = null) { rows, width, height ->
-            PrecisionPng16.writeLinearRgb(width, height, output, hasAlpha = true, colorSpace = profile.space,
-                exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16) { y, row ->
-                rows.read(y, row)
-                for (x in 0 until width) {
-                    val start = x * 4
-                    for (channel in 0..2) {
-                        var intensity = row[start + channel].toDouble()
-                        for (gain in gains) {
-                            if (gain != 1.0) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * gain)
-                        }
-                        row[start + channel] = intensity.toFloat()
+        val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile, checkActive)
+        val rows = source.profiledRows(reference.profileEdits, checkActive)
+        PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
+            exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16) { y, row ->
+            rows.read(y, row)
+            for (x in 0 until size.width) {
+                val start = x * 4
+                for (channel in 0..2) {
+                    var intensity = row[start + channel].toDouble()
+                    for (gain in gains) {
+                        if (gain != 1.0) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * gain)
                     }
-                    row[start + 3] *= layer.opacity
+                    row[start + channel] = intensity.toFloat()
                 }
+                row[start + 3] *= layer.opacity
             }
         }
         return size
