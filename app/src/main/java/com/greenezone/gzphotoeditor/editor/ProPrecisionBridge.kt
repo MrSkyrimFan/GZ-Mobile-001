@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Region
 import android.net.Uri
 import java.io.OutputStream
 import org.json.JSONObject
@@ -100,12 +101,14 @@ internal object ProPrecisionBridge {
         val identity = typedIdentity(reference)
         require(profile == reference.profile)
         val size = reference.source.size
+        val mask = layer.mask
+        require(mask == null || (mask.feather == 0f && ProToolMath.valid(mask)))
         val neutralLayer = ProImageGeometry.recordImport(
             ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
                 edits = layer.edits, precisionPng16 = reference),
             size, placementId = requireNotNull(layer.nativePlacementId)
         )
-        require(layer == neutralLayer && document.canvasSize == size &&
+        require(layer.copy(mask = null) == neutralLayer && document.canvasSize == size &&
             document.background == ProBackground.TRANSPARENT && document.layerTree == null)
         val recipes = listOf(layer.edits) + finishes
         require(recipes.all(::supportsExposure))
@@ -114,6 +117,14 @@ internal object ProPrecisionBridge {
         val quantizeBase = baseGain != 1.0 || (reference.hasManagedProfile && finishGains.isNotEmpty())
         val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile, checkActive)
         val rows = source.profiledRows(reference.profileEdits, checkActive)
+        // Match the hard mask clipped by the Pro preview while retaining straight RGB16 samples.
+        val visibleRegion = mask?.let {
+            val artboard = Region(0, 0, size.width, size.height)
+            val selected = Region().apply {
+                setPath(ProToolMath.projectedPath(it, layer, size.width, size.height), artboard)
+            }
+            if (it.inverted) artboard.apply { op(selected, Region.Op.DIFFERENCE) } else selected
+        }
         PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
             exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16) { y, row ->
             rows.read(y, row)
@@ -128,7 +139,7 @@ internal object ProPrecisionBridge {
                     }
                     row[start + channel] = intensity.toFloat()
                 }
-                row[start + 3] *= layer.opacity
+                row[start + 3] *= if (visibleRegion?.contains(x, y) != false) layer.opacity else 0f
             }
         }
         return size

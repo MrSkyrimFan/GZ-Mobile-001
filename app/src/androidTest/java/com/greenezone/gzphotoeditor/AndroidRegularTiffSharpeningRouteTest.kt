@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.system.Os
 import android.system.OsConstants
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -50,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -318,10 +322,14 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun taggedPng16BringsAnEditedSourceAssignmentAndWorkingConversion() =
         exercisePrecisionBring(RegularWorkingProfile.DISPLAY_P3, ProfileChoice.EDITED_ASSIGNMENT)
 
+    @Test fun editableHardMaskRetainsManagedPrecisionAndAlphaAcrossBring() =
+        exercisePrecisionBring(RegularWorkingProfile.DISPLAY_P3, ProfileChoice.EDITED_ASSIGNMENT, hardMask = true)
+
     private enum class ProfileChoice { SOURCE_DEFAULT, OPENING_ASSIGNMENT, EDITED_ASSIGNMENT }
 
     private fun exercisePrecisionBring(
-        workingProfile: RegularWorkingProfile, choice: ProfileChoice = ProfileChoice.SOURCE_DEFAULT
+        workingProfile: RegularWorkingProfile, choice: ProfileChoice = ProfileChoice.SOURCE_DEFAULT,
+        hardMask: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val displayP3 = workingProfile == RegularWorkingProfile.DISPLAY_P3
@@ -413,6 +421,28 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val master = editor.awaitRegular { it.ownerId == opened.ownerId &&
                         it.document.precisionProfile == profileEdits }
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    if (hardMask) {
+                        compose.openProTool("Select")
+                        compose.onNodeWithText("Ellipse", substring = false).performScrollTo()
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        val canvas = compose.onNodeWithTag("pro-canvas")
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                                .fetchSemanticsNodes().isNotEmpty()
+                        }
+                        val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                        canvas.performTouchInput {
+                            val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / HEIGHT) * view.zoom
+                            val canvasWidth = WIDTH * scale
+                            val canvasHeight = HEIGHT * scale
+                            fun point(x: Float, y: Float) =
+                                center + Offset((x - view.x) * canvasWidth, (y - view.y) * canvasHeight)
+                            swipe(point(.20f, .22f), point(.80f, .99f), durationMillis = 350)
+                        }
+                        compose.onNodeWithText("Apply layer mask", substring = false).performScrollTo()
+                            .assertIsEnabled().performTouchInput { click(center) }
+                        editor.awaitPro { it.document.layers.single().mask != null }
+                    }
                     compose.openProTool("Blend")
                     compose.onNodeWithTag("pro-layer-opacity").performScrollTo()
                         .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
@@ -426,6 +456,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val proNamed = requireNotNull(ProStore.loadNamed(fixture.storage, proName))
                     val proPhoto = proNamed.content.document.layers.single()
                     assertEquals(.5f, proPhoto.opacity, 0f)
+                    if (hardMask) {
+                        assertEquals("Ellipse", proPhoto.mask?.kind?.label)
+                        assertEquals(false, proPhoto.mask?.inverted)
+                        assertEquals(0f, requireNotNull(proPhoto.mask).feather, 0f)
+                    }
                     val sourceIdentity = requireNotNull(master.precision)
                     val proIdentity = requireNotNull(proPhoto.precisionPng16)
                     assertEquals(workingProfile, proIdentity.profile)
@@ -479,6 +514,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(30_000, half.channel(10, 0, 0))
                     assertEquals(30_001, half.channel(11, 0, 0))
                     assertEquals(30_002, half.channel(12, 0, 0))
+                    if (hardMask) assertEquals(0, half.channel(10, 0, 3))
                     expectPatch(half, patch, 16_384)
                     editor.setExposure(.25f, "+0.25")
                     editor.saveProject(regularName, scrollToCommand = true)
@@ -512,11 +548,25 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val reopened = editor.awaitRegular { it.savedRef == regular.project }
                     assertEquals(.25f, reopened.document.grade.exposure, 0f)
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    if (hardMask) {
+                        compose.openProTool("Mask")
+                        compose.onNodeWithText("Invert mask", substring = false).performScrollTo()
+                            .assertIsEnabled().performTouchInput { click(center) }
+                        editor.awaitPro { it.document.layers.single().mask?.inverted == true }
+                        bring("Photo editing", "Photo ▾", editor)
+                        editor.awaitRegular { it.uri != reopened.uri && it.precision != null }
+                        val inverse = export(editor, fixture.png("typed-bridge-inverse-mask", SENTINEL))
+                        assertEquals(0, inverse.channel(128, 32, 3))
+                        assertEquals(32_768, inverse.channel(10, 0, 3))
+                        assertEquals(0, inverse.channel(129, 32, 3))
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    }
                     compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
                     touch("Reset all edits")
                     val resetPro = editor.awaitPro { pro ->
                         pro.document.linkedFinishes.isEmpty() &&
-                            pro.document.layers.singleOrNull()?.opacity == 1f
+                            pro.document.layers.singleOrNull()?.opacity == 1f &&
+                            (!hardMask || pro.document.layers.single().mask == null)
                     }
                     assertEquals(proIdentity, resetPro.document.layers.single().precisionPng16)
                     bring("Photo editing", "Photo ▾", editor)
