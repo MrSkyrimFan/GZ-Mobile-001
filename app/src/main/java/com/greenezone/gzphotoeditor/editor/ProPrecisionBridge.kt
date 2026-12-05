@@ -78,8 +78,14 @@ internal object ProPrecisionBridge {
         recipe.grade.exposure in -2f..2f &&
             recipe.copy(grade = recipe.grade.copy(exposure = 0f)) == EditDocument()
 
-    fun supportsLinkedFinish(recipe: EditDocument): Boolean =
+    private fun supportsLayerDevelop(recipe: EditDocument): Boolean =
         recipe.grade.exposure in -2f..2f && bitmapEditsAfterDevelop(recipe) == EditDocument()
+
+    fun supportsLinkedFinish(recipe: EditDocument): Boolean =
+        supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits()))
+
+    fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
+        finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
 
     fun needsPrecisionFinishPreview(recipe: EditDocument): Boolean =
         supportsLinkedFinish(recipe) && !supportsExposure(recipe)
@@ -126,7 +132,8 @@ internal object ProPrecisionBridge {
         checkActive: () -> Unit
     ): ProPixelSize {
         return renderRows(context, document, profile, finishes, checkActive) { size, rows ->
-            PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
+            PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true,
+                colorSpace = outputProfile(profile, finishes).space,
                 exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16, fillRow = rows.read)
             size
         }
@@ -137,7 +144,7 @@ internal object ProPrecisionBridge {
         finishes: List<EditDocument>, maxEdge: Int, checkActive: () -> Unit
     ): Bitmap {
         return renderRows(context, document, profile, finishes, checkActive) { size, rows ->
-            val display = rows.retarget(profile.space, PrecisionTiff16.ColorSpace.SRGB, checkActive)
+            val display = rows.retarget(outputProfile(profile, finishes).space, PrecisionTiff16.ColorSpace.SRGB, checkActive)
                 .toPrecisionSdrProxy(size.width, size.height, maxEdge, 0f, checkActive)
             Bitmap.createBitmap(display.straightArgb, display.width, display.height, Bitmap.Config.ARGB_8888)
         }
@@ -220,7 +227,7 @@ internal object ProPrecisionBridge {
         )
         require(layer.copy(mask = null, compoundMask = null, paintedMask = null) == neutralLayer && document.canvasSize == size &&
             document.background == ProBackground.TRANSPARENT && document.layerTree == null) { unsupported }
-        require(supportsLinkedFinish(layer.edits) && finishes.all(::supportsLinkedFinish))
+        require(supportsLayerDevelop(layer.edits) && finishes.all(::supportsLinkedFinish))
         val usesColorFinishes = finishes.any { !supportsExposure(it) }
         val baseGain = 2.0.pow(layer.edits.grade.exposure.toDouble())
         val finishGains = if (usesColorFinishes) emptyList() else finishes.map { 2.0.pow(it.grade.exposure.toDouble()) }
@@ -270,9 +277,17 @@ internal object ProPrecisionBridge {
                     row[start + 3] = if (usesColorFinishes) (alpha.toDouble() * 65_535).roundToInt() / 65_535f else alpha
                 }
             }
-            val completed = if (!usesColorFinishes) base else finishes.fold(base) { input, recipe ->
-                input.developPointwise(size, recipe, profile, checkActive)
-                    .quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
+            var completed = base
+            if (usesColorFinishes) {
+                var inputProfile = profile
+                for (recipe in finishes) {
+                    val profileEdits = recipe.precisionProfile
+                    val working = profileEdits.working(inputProfile)
+                    completed = completed.retarget(profileEdits.interpretation(inputProfile).space, working.space, checkActive)
+                        .developPointwise(size, recipe, working, checkActive)
+                        .quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
+                    inputProfile = working
+                }
             }
             render(size, completed)
         }

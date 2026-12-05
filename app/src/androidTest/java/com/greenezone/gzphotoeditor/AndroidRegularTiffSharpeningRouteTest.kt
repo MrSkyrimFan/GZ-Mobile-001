@@ -601,6 +601,129 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
+    @Test fun linkedPng16ConvertsAndAssignsProfilesAcrossNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val p3 = PrecisionWorkingProfiles.bytes(RegularWorkingProfile.DISPLAY_P3.space)
+        val original = fixturePng(23_000, p3, coloredPatch = true)
+        val project = "Profile Bring ${java.util.UUID.randomUUID().toString().take(8)}"
+        val convert = RegularProfileEdits(convertedTo = RegularWorkingProfile.SRGB)
+        val assign = RegularProfileEdits(assignedSource = RegularWorkingProfile.DISPLAY_P3)
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun bring(mode: String, header: String, editor: RegularDngEditor) {
+            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            tap(mode)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        fun changeProfile(label: String, convertWorking: Boolean) {
+            val deck = compose.onNodeWithTag("regular-develop-tools")
+            compose.waitUntil(15_000) { deck.isDisplayed() }
+            deck.performScrollToNode(hasText("Color profile", substring = false))
+            tap("Color profile")
+            if (convertWorking) tap("Convert working")
+            compose.onNodeWithTag("regular-working-profile-targets")
+                .performScrollToNode(hasText(label, substring = false))
+            tap(label)
+        }
+
+        fun pixels(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
+            bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.png("profile-finish-source", original)
+            fun export(editor: RegularDngEditor, role: String, displayP3: Boolean): ByteArray {
+                val output = fixture.png(role, SENTINEL)
+                if (displayP3) {
+                    editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                    editor.deliverPngExport(output) { assertArrayEquals(SENTINEL, fixture.read(output)) }
+                } else editor.sendExport(output) { assertArrayEquals(SENTINEL, fixture.read(output)) }
+                val notice = "Saved 256 × 35 · 16-bit PNG" + if (displayP3) " · Display P3" else ""
+                editor.waitText(notice, substring = true)
+                return fixture.read(output)
+            }
+
+            Closeable {
+                ProStore.deletionTarget(fixture.storage, project)?.let {
+                    assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                }
+            }.use {
+                fixture.withProviderEditor(compose, source) { editor ->
+                    editor.openPrecisionPng(source)
+                    editor.awaitRegular { it.uri == source && it.precision != null }
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    bring("Photo editing", "Photo ▾", editor)
+                    val initial = editor.awaitRegular { it.uri != source && it.precision != null }
+                    val initialSamples = DeliveryPng(fixture.read(initial.uri), p3)
+                    changeProfile("Convert to sRGB", convertWorking = true)
+                    editor.awaitRegular { it.ownerId == initial.ownerId && it.document.precisionProfile == convert }
+                    val converted = export(editor, "linked-profile-converted", displayP3 = false)
+                    val convertedSamples = DeliveryPng(converted)
+                    assertNotEquals(initialSamples.channel(128, 32, 0), convertedSamples.channel(128, 32, 0))
+                    assertEquals(32_768, convertedSamples.channel(128, 32, 3))
+                    assertEquals(0, convertedSamples.channel(129, 32, 3))
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                    bring("Photo editing", "Photo ▾", editor)
+                    val srgb = editor.awaitRegular { it.uri != initial.uri && it.precision != null }
+                    assertArrayEquals(converted, fixture.read(srgb.uri))
+
+                    changeProfile("Assign Display P3", convertWorking = false)
+                    editor.awaitRegular { it.ownerId == srgb.ownerId && it.document.precisionProfile == assign }
+                    val assigned = export(editor, "linked-profile-assigned", displayP3 = true)
+                    convertedSamples.assertSameSamples(DeliveryPng(assigned, p3))
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    val edited = editor.awaitPro { it.document.linkedFinishes.size == 2 }
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Save project as…")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved")
+                    val saved = requireNotNull(ProStore.loadNamed(fixture.storage, project))
+                    val codec = NativeWorkCodec(NativeWorkFiles(fixture.storage))
+                    val manifest = codec.open(requireNotNull(saved.content.linkedWork))
+                    assertEquals(24, manifest.getInt("version"))
+                    val profileLink = manifest.getJSONObject("link")
+                    assertEquals("displayP3", profileLink.getString("sourceProfile"))
+                    assertTrue(profileLink.getJSONObject("derivative").has("verifiedSrgbPng16"))
+                    assertEquals(listOf(convert, assign), saved.content.document.linkedFinishes.map {
+                        codec.finishRecipe(it).precisionProfile
+                    })
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Open project…")
+                    editor.waitText(project)
+                    tap(project)
+                    val reopened = editor.awaitPro { it.ownerId != edited.ownerId && it.saveTarget.savedRef == saved.project }
+                    val expected = RegularPrecisionSource.openManaged(assigned.inputStream(), null) {}
+                        .displayProxy(WIDTH, 0f)
+                    val bitmap = Bitmap.createBitmap(expected.straightArgb, expected.width, expected.height, Bitmap.Config.ARGB_8888)
+                    val actual = ProRaster.renderOutput(fixture.storage, reopened.document,
+                        ProPixelSize(WIDTH, HEIGHT), preview = true)
+                    try {
+                        assertArrayEquals(pixels(bitmap), pixels(actual))
+                    } finally {
+                        bitmap.recycle()
+                        actual.recycle()
+                    }
+                    bring("Photo editing", "Photo ▾", editor)
+                    val returned = editor.awaitRegular { it.uri != srgb.uri && it.precision != null }
+                    assertArrayEquals(assigned, fixture.read(returned.uri))
+                    assertArrayEquals(original, fixture.read(source))
+                }
+            }
+        }
+    }
+
     @Test fun firstBringKeepsDevelopedOpaquePng16AndLinkedExposure() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = PrecisionWorkingProfiles.bytes(RegularWorkingProfile.DISPLAY_P3.space)

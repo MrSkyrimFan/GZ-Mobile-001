@@ -232,7 +232,7 @@ internal suspend fun prepareBring(
         )
         val link = (from.link ?: NativeWorkLink()).copy(
             derivative = derivative, regularInput = derivative.size,
-            precisionProfile = derivative.precisionPng16?.profile
+            precisionProfile = precisionProfile ?: pro.document.layers.singleOrNull()?.precisionPng16?.profile
         )
         return NativeWorkResult.Ok(from.copy(mode = NativeWorkMode.REGULAR, regular = regular, link = link))
     }
