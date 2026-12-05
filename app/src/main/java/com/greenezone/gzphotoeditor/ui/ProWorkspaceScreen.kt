@@ -4968,6 +4968,11 @@ internal fun ProWorkspaceScreenContent(
                                         "The selected layer changed. Current work is kept; choose the layer again."
                                     }
                                     val previous = retained.layers[index]
+                                    if (previous.precisionPng16 != null) {
+                                        val job = currentCoroutineContext()
+                                        ProPrecisionBridge.verifyReselectedSource(resolver, previous, uri) { job.ensureActive() }
+                                        return@withContext retained to index
+                                    }
                                     val mask = previous.paintedMask
                                     val clone = previous.authoredClone
                                     val heal = previous.authoredHeal
