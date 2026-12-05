@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Engineering active.** Lance resumed on December 5. The latest scoped Android qualification covers the first developed RGB16 Bring. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
+> **Engineering active.** Lance resumed on December 5. The latest scoped Android qualification covers linked PNG16 profile assignment and working conversion. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -111,6 +111,8 @@ Latest exact source `bb0d6bef1160f6388dbda2787628e50199af6b79`, tree `eecfbe1061
 **PR #148 verification clarification.** Its [Android CI run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47470204798) is a pull-request check. The exact merge matches the checked candidate's application and test inputs.
 
 **S06 managed RGBA16 compound and painted masks.** An eligible full-frame Display P3 photo retains its linked compound selection and editable painted mask through Bring. The mounted path checked a rectangle-minus-hole mask, converted it to paint, concealed and revealed separate areas, changed density, reopened the named Pro project, and verified exact sampled straight alpha16, preserved RGB16 and unchanged original bytes. The ordinary linked painted mask still reopens with identical pixels. Exact source `166afa825c05937b58a7a5afef29f07e80665e9a`, tree `3b17700947d68db5713ca979b880419070e9d9bd`, runner `d3de39e8dad0e086adc06f6481eda1719514baaf`. [API29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47478593111/artifacts/15915079637) · [API35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47478593111/artifacts/15914673187).
+
+**S06 linked PNG16 color profiles.** Mounted Regular changes converted a verified Display P3 derivative to sRGB, then assigned Display P3 to the returned sRGB samples. The conversion changed RGB, the assignment retained every decoded RGB16 and alpha sample, the linked Pro project reopened with the authenticated original and derived profiles separately preserved, and the actual return matched the reference PNG byte for byte. Existing managed input and linked-color workflows passed in the same batch. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47568461087/artifacts/15953785038) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47568461087/artifacts/15952739253).
 
 ## Retained engineering checkpoints
 
@@ -2075,13 +2077,11 @@ Resume from the active batch below. Apply the newest direct owner instruction fi
 
 | Item | Current record |
 | --- | --- |
-| State | Engineering resumed on December 5 on Lance's explicit instruction. |
-| Merged base | [PR #151](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/151) at `7eae4f3b8d4c1468bc70adaa3015753f9b868807`. [PR #152](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/152) recorded the documentation-only halt. |
-| Confirmed issues | First PNG16 Bring admitted exposure alone. Opaque RGB16 was also rejected on open and the bridge assumed a four-channel source stride. |
-| Exact tested candidate | App `fd5be8f3e785a9999a2fbe176e2f9cf6966d5575`, source tree `df177e0026ea216ce70396b2f21234eb75d74aff`, app/test subtree `3d9a3c8e0309d8c6ab189f040a05530a69055d16`. The typed layer carries the editable pointwise recipe. Opaque RGB16 is expanded to RGBA only for compositing. |
-| Retained first attempt | [Run 47480331540](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47480331540) passed linked RGBA color and compound/painted transfer on both APIs and identified the legacy source alpha guard in the new RGB16 route. |
-| Scoped Android pass | [Run 47481734110](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110) passed JVM, assembly, signing, and the corrected mounted case on API 29 and API 35. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110/artifacts/15916023466) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110/artifacts/15916084832). The mounted route covers Regular exposure, white balance and saturation, Pro display, named reopen, sample equality, subsequent exposure and Reset. |
-| Next decision | Verify the standing PR check and exact merge for the tested application inputs. Continue the next unblocked requirement in the child evidence ledger. |
+| Merged application | [PR #153](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/153), `6f9c8fa97f385dd4ef0c28cbafbeb890831d4966`. The [candidate check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47567652283) passed and the merge matched its exact app/test and build inputs. [First developed RGB16 Bring receipts](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47481734110). |
+| Confirmed issues | Linked PNG16 Bring rejected a Regular profile assignment or conversion. One shared profile assumption also prevented keeping an original Pro profile distinct from the current derivative encoding. |
+| Exact tested candidate | App `a204844ce0cd62078761481fc482b34fd5d97e00`, tree `5a9df01b6d51ffed3668163680df770f682ed977`, runner `aed2fa108d85e2a9bfe51039c8f39fcf1e4d55cf`. Preserve the original Pro placement profile, apply each linked interpretation and conversion in order, and prove the derivative profile from its authenticated parent. Existing v20–23 keep their original same-profile behavior. |
+| One scoped Android pass | [Run 47568461087](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47568461087) passed JVM, assembly, signing and all three mounted workflows on API 29 and API 35. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47568461087/artifacts/15953785038) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47568461087/artifacts/15952739253). |
+| Next decision | Verify the standard PR check and exact merge inputs. Continue the remaining pre-Video requirements in the child evidence ledger. |
 | Broad baseline | [PR #143 integrated receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737/artifacts/15907353877). Carry 990 ordinary identities and twelve external recovery phases per Android tier into the next coherent checkpoint. |
 
 Continue the remaining Pro, Regular, Collage, GIF and shared workflows after the active batch has a disposition. The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
