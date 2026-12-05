@@ -113,27 +113,29 @@ internal object ProPrecisionBridge {
         output: OutputStream,
         checkActive: () -> Unit
     ): ProPixelSize {
-        val image = prepare(context, document, profile, finishes, checkActive)
-        val size = image.first
-        PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
-            exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16, fillRow = image.second.read)
-        return size
+        return renderRows(context, document, profile, finishes, checkActive) { size, rows ->
+            PrecisionPng16.writeLinearRgb(size.width, size.height, output, hasAlpha = true, colorSpace = profile.space,
+                exposureEv = 0f, cancelCheck = checkActive, sourceFormat = RegularPrecisionFormat.PNG16, fillRow = rows.read)
+            size
+        }
     }
 
     fun preview(
         context: Context, document: ProDocument, profile: RegularWorkingProfile,
         finishes: List<EditDocument>, maxEdge: Int, checkActive: () -> Unit
     ): Bitmap {
-        val (size, rows) = prepare(context, document, profile, finishes, checkActive)
-        val display = rows.retarget(profile.space, PrecisionTiff16.ColorSpace.SRGB, checkActive)
-            .toPrecisionSdrProxy(size.width, size.height, maxEdge, 0f, checkActive)
-        return Bitmap.createBitmap(display.straightArgb, display.width, display.height, Bitmap.Config.ARGB_8888)
+        return renderRows(context, document, profile, finishes, checkActive) { size, rows ->
+            val display = rows.retarget(profile.space, PrecisionTiff16.ColorSpace.SRGB, checkActive)
+                .toPrecisionSdrProxy(size.width, size.height, maxEdge, 0f, checkActive)
+            Bitmap.createBitmap(display.straightArgb, display.width, display.height, Bitmap.Config.ARGB_8888)
+        }
     }
 
-    private fun prepare(
+    private fun <T> renderRows(
         context: Context, document: ProDocument, profile: RegularWorkingProfile,
-        finishes: List<EditDocument>, checkActive: () -> Unit
-    ): Pair<ProPixelSize, RegularLinearRows> {
+        finishes: List<EditDocument>, checkActive: () -> Unit,
+        render: (ProPixelSize, RegularLinearRows) -> T
+    ): T {
         val unsupported = "Restore the full-frame 16-bit photo to use its linked color finish."
         val layer = requireNotNull(document.layers.singleOrNull()) { unsupported }
         val reference = requireNotNull(layer.precisionPng16) { unsupported }
@@ -141,7 +143,7 @@ internal object ProPrecisionBridge {
         require(profile == reference.profile)
         val size = reference.source.size
         val mask = layer.mask
-        require(mask == null || (mask.feather == 0f && ProToolMath.valid(mask)))
+        require(mask == null || ProToolMath.valid(mask))
         val neutralLayer = ProImageGeometry.recordImport(
             ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
                 edits = layer.edits, precisionPng16 = reference),
@@ -158,45 +160,57 @@ internal object ProPrecisionBridge {
         val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile, checkActive)
         val rows = source.profiledRows(reference.profileEdits, checkActive)
         // Match the hard mask clipped by the Pro preview while retaining straight RGB16 samples.
-        val visibleRegion = mask?.let {
+        val visibleRegion = mask?.takeIf { it.feather == 0f }?.let {
             val artboard = Region(0, 0, size.width, size.height)
             val selected = Region().apply {
                 setPath(ProToolMath.projectedPath(it, layer, size.width, size.height), artboard)
             }
             if (it.inverted) artboard.apply { op(selected, Region.Op.DIFFERENCE) } else selected
         }
-        val base = RegularLinearRows(hasAlpha = true) { y, row ->
-            rows.read(y, row)
-            for (x in 0 until size.width) {
-                val start = x * 4
-                for (channel in 0..2) {
-                    var intensity = row[start + channel].toDouble()
-                    // A linked Regular finish starts from the delivered sixteen-bit derivative.
-                    if (quantizeBase) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * baseGain)
-                    for (gain in finishGains) {
-                        if (gain != 1.0) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * gain)
-                    }
-                    row[start + channel] = intensity.toFloat()
-                }
-                val alpha = row[start + 3] * if (visibleRegion?.contains(x, y) != false) layer.opacity else 0f
-                row[start + 3] = if (usesColorFinishes) (alpha.toDouble() * 65_535).roundToInt() / 65_535f else alpha
-            }
+        val feather = mask?.takeIf { it.feather > 0f }?.let {
+            ProRaster.FeatherCoverage(layer, size.width, size.height)
         }
-        val completed = if (!usesColorFinishes) base else finishes.fold(base) { input, recipe ->
-            val developed = input.withPrecisionWhiteBalance(size.width, size.height, recipe, profile.space, checkActive)
-                .withPrecisionColorEdits(size.width, size.height, recipe, profile.space, checkActive)
-            val gain = 2.0.pow(recipe.grade.exposure.toDouble())
-            RegularLinearRows(hasAlpha = true) { y, row ->
-                developed.read(y, row)
+        return feather.use { coverage ->
+            val maskRow = coverage?.let { IntArray(size.width) }
+            val base = RegularLinearRows(hasAlpha = true) { y, row ->
+                rows.read(y, row)
+                if (maskRow != null) requireNotNull(coverage).readRow(y, maskRow)
                 for (x in 0 until size.width) {
-                    if (x % 64 == 0) checkActive()
+                    val start = x * 4
                     for (channel in 0..2) {
-                        val index = x * 4 + channel
-                        row[index] = PrecisionPng16.quantizedSdr16Linear(row[index].toDouble() * gain).toFloat()
+                        var intensity = row[start + channel].toDouble()
+                        // A linked Regular finish starts from the delivered sixteen-bit derivative.
+                        if (quantizeBase) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * baseGain)
+                        for (gain in finishGains) {
+                            if (gain != 1.0) intensity = PrecisionPng16.quantizedSdr16Linear(intensity * gain)
+                        }
+                        row[start + channel] = intensity.toFloat()
+                    }
+                    val opacity = when {
+                        maskRow != null -> layer.opacity * (maskRow[x] ushr 24) / 255f
+                        visibleRegion?.contains(x, y) == false -> 0f
+                        else -> layer.opacity
+                    }
+                    val alpha = row[start + 3] * opacity
+                    row[start + 3] = if (usesColorFinishes) (alpha.toDouble() * 65_535).roundToInt() / 65_535f else alpha
+                }
+            }
+            val completed = if (!usesColorFinishes) base else finishes.fold(base) { input, recipe ->
+                val developed = input.withPrecisionWhiteBalance(size.width, size.height, recipe, profile.space, checkActive)
+                    .withPrecisionColorEdits(size.width, size.height, recipe, profile.space, checkActive)
+                val gain = 2.0.pow(recipe.grade.exposure.toDouble())
+                RegularLinearRows(hasAlpha = true) { y, row ->
+                    developed.read(y, row)
+                    for (x in 0 until size.width) {
+                        if (x % 64 == 0) checkActive()
+                        for (channel in 0..2) {
+                            val index = x * 4 + channel
+                            row[index] = PrecisionPng16.quantizedSdr16Linear(row[index].toDouble() * gain).toFloat()
+                        }
                     }
                 }
             }
+            render(size, completed)
         }
-        return size to completed
     }
 }

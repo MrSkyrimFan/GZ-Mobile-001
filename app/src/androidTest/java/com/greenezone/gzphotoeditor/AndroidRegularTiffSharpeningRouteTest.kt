@@ -599,6 +599,100 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
+    @Test fun featheredMaskMatchesProCoverageInManagedPrecisionBring() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val photoHeight = 260
+        val feather = .08f
+        val profile = PrecisionWorkingProfiles.bytes(RegularWorkingProfile.DISPLAY_P3.space)
+        val original = fixturePng(23_000, profile, height = photoHeight)
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun bring(mode: String, header: String, editor: RegularDngEditor) {
+            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            tap(mode)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.png("feathered-precision-source", original)
+            fixture.withProviderEditor(compose, source) { editor ->
+                editor.openPrecisionPng(source)
+                editor.awaitRegular { it.uri == source && it.precision != null }
+                bring("Photo editing Pro", "Photo Pro ▾", editor)
+                compose.openProTool("Select")
+                tap("Ellipse")
+                val canvas = compose.onNodeWithTag("pro-canvas")
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                        .fetchSemanticsNodes().isNotEmpty()
+                }
+                val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                canvas.performTouchInput {
+                    val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / photoHeight) * view.zoom
+                    val artboardWidth = WIDTH * scale
+                    val artboardHeight = photoHeight * scale
+                    fun point(x: Float, y: Float) =
+                        center + Offset((x - view.x) * artboardWidth, (y - view.y) * artboardHeight)
+                    swipe(point(.22f, .25f), point(.78f, .75f), durationMillis = 350)
+                }
+                tap("Apply layer mask")
+                editor.awaitPro { it.document.layers.single().mask != null }
+                val featherSlider = compose.onNodeWithContentDescription("Adjust Feather", substring = false)
+                if (!featherSlider.isDisplayed()) featherSlider.performScrollTo()
+                featherSlider.assertIsDisplayed().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(feather)) }
+
+                for (inverted in listOf(false, true)) {
+                    val pro = editor.awaitPro {
+                        it.document.layers.single().mask?.let { mask ->
+                            mask.feather == feather && mask.inverted == inverted
+                        } == true
+                    }
+                    val visual = ProRaster.renderBoundSources(
+                        fixture.storage, pro.document, WIDTH, photoHeight, preview = false
+                    )
+                    try {
+                        bring("Photo editing", "Photo ▾", editor)
+                        val derived = editor.awaitRegular { it.uri != source && it.precision != null }
+                        val output = DeliveryPng(fixture.read(derived.uri), profile, photoHeight)
+                        val outside = if (inverted) 65_535 else 0
+                        val inside = 65_535 - outside
+                        assertEquals(outside, output.channel(0, 128, 3))
+                        assertEquals(inside, output.channel(128, 128, 3))
+                        var softSamples = 0
+                        // Check both sides of the coverage band seam against the existing Pro compositor.
+                        for (y in 125..131) {
+                            for (px in 0 until WIDTH) {
+                                val alpha = output.channel(px, y, 3)
+                                if (alpha in 1..65_534) softSamples++
+                                assertEquals("Coverage at ($px, $y), inverted=$inverted",
+                                    ((visual.getPixel(px, y) ushr 24) * 257).toDouble(), alpha.toDouble(), 257.0)
+                                assertEquals(23_000, output.channel(px, y, 0))
+                            }
+                        }
+                        assertTrue("Expected a real feathered transition", softSamples > 0)
+                        assertEquals(0, output.channel(129, 32, 3))
+                        assertEquals(65_000, output.channel(129, 32, 0))
+                    } finally { visual.recycle() }
+                    if (!inverted) {
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        compose.openProTool("Mask")
+                        tap("Invert mask")
+                    }
+                }
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
     @Test fun linkedPrecisionColorFinishMatchesBeforeAndAfterBring() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val working = RegularWorkingProfile.DISPLAY_P3
@@ -1205,8 +1299,8 @@ class AndroidRegularTiffSharpeningRouteTest {
         return alias
     }
 
-    private class DeliveryPng(bytes: ByteArray, p3Profile: ByteArray? = null) {
-        private val samples = IntArray(WIDTH * HEIGHT * 4)
+    private class DeliveryPng(bytes: ByteArray, p3Profile: ByteArray? = null, height: Int = HEIGHT) {
+        private val samples = IntArray(WIDTH * height * 4)
 
         init {
             val compressed = ByteArrayOutputStream()
@@ -1225,7 +1319,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     when (name) {
                         "IHDR" -> DataInputStream(payload.inputStream()).use {
                             assertEquals(WIDTH, it.readInt())
-                            assertEquals(HEIGHT, it.readInt())
+                            assertEquals(height, it.readInt())
                             assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), it.readBytes())
                         }
                         "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
@@ -1255,7 +1349,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 else listOf("IHDR", "iCCP", "IDAT", "IEND")
             assertEquals(expectedChunks, chunks.distinct())
             DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
-                repeat(HEIGHT) { y ->
+                repeat(height) { y ->
                     assertEquals(0, rows.readUnsignedByte())
                     repeat(WIDTH * 4) { index -> samples[y * WIDTH * 4 + index] = rows.readUnsignedShort() }
                 }
@@ -1331,19 +1425,19 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     private fun fixturePng(
         firstGray: Int, p3Profile: ByteArray? = null, coloredPatch: Boolean = p3Profile != null,
-        includeProfile: Boolean = true, patchRed: Int = 41_000
+        includeProfile: Boolean = true, patchRed: Int = 41_000, height: Int = HEIGHT
     ): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(WIDTH)
-            it.writeInt(HEIGHT)
+            it.writeInt(height)
             it.write(byteArrayOf(16, 6, 0, 0, 0))
         }
         val compressed = ByteArrayOutputStream()
         val deflater = Deflater(Deflater.NO_COMPRESSION)
         try {
             DataOutputStream(DeflaterOutputStream(compressed, deflater)).use { writer ->
-                for (y in 0 until HEIGHT) {
+                for (y in 0 until height) {
                     writer.writeByte(0)
                     for (x in 0 until WIDTH) {
                         val gray = when {
