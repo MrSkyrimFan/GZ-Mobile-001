@@ -601,6 +601,130 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
+    @Test fun firstBringKeepsDevelopedOpaquePng16AndLinkedExposure() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = PrecisionWorkingProfiles.bytes(RegularWorkingProfile.DISPLAY_P3.space)
+        val original = fixturePng(23_000, profile, hasAlpha = false)
+        val project = "Developed RGB ${java.util.UUID.randomUUID().toString().take(8)}"
+        val baseRecipe = EditDocument(
+            grade = Grade(exposure = .5f),
+            precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .25f),
+            precisionSaturation = RegularPrecisionSaturationEdits(.30f)
+        )
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun adjust(label: String, value: Float) {
+            tap(label)
+            compose.onNodeWithContentDescription("Adjust $label")
+                .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+
+        fun bring(mode: String, header: String, editor: RegularDngEditor) {
+            compose.onNodeWithContentDescription("Choose editing workspace", substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            tap(mode)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        fun pixels(bitmap: Bitmap): IntArray = IntArray(bitmap.width * bitmap.height).also {
+            bitmap.getPixels(it, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val source = fixture.png("first-developed-opaque", original)
+            fun export(editor: RegularDngEditor, role: String): ByteArray {
+                val path = fixture.png(role, SENTINEL)
+                editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                editor.deliverPngExport(path) { assertArrayEquals(SENTINEL, fixture.read(path)) }
+                editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                return fixture.read(path)
+            }
+            Closeable {
+                ProStore.deletionTarget(fixture.storage, project)?.let { target ->
+                    assertTrue(ProStore.deleteNamed(fixture.storage, target))
+                }
+            }.use {
+                fixture.withProviderEditor(compose, source) { editor ->
+                    editor.openPrecisionPng(source)
+                    val opened = editor.awaitRegular { it.uri == source && it.precision != null }
+                    editor.setExposure(.5f, "+0.50")
+                    adjust("Warmth", .25f)
+                    adjust("Saturation", .30f)
+                    editor.awaitRegular { it.ownerId == opened.ownerId && it.document == baseRecipe }
+                    val originalEdit = export(editor, "developed-opaque-original")
+
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    val entered = editor.awaitPro { it.document.layers.singleOrNull()?.edits == baseRecipe }
+                    val reference = requireNotNull(entered.document.layers.single().precisionPng16)
+                    assertEquals(opened.precision?.sha256, reference.source.sha256)
+                    assertTrue(entered.document.linkedFinishes.isEmpty())
+
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Save project as…")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved")
+                    val named = requireNotNull(ProStore.loadNamed(fixture.storage, project))
+                    assertEquals(baseRecipe, named.content.document.layers.single().edits)
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Open project…")
+                    editor.waitText(project)
+                    tap(project)
+                    val reopened = editor.awaitPro { it.ownerId != entered.ownerId && it.saveTarget.savedRef == named.project }
+                    val expected = RegularPrecisionSource.openManaged(originalEdit.inputStream(), null) {}
+                        .displayProxy(WIDTH, 0f)
+                    val wanted = Bitmap.createBitmap(expected.straightArgb, expected.width, expected.height,
+                        Bitmap.Config.ARGB_8888)
+                    val rendered = ProRaster.renderOutput(
+                        fixture.storage, reopened.document, ProPixelSize(WIDTH, HEIGHT), preview = true
+                    )
+                    try {
+                        assertArrayEquals(pixels(wanted), pixels(rendered))
+                    } finally {
+                        rendered.recycle()
+                        wanted.recycle()
+                    }
+
+                    bring("Photo editing", "Photo ▾", editor)
+                    val derivative = editor.awaitRegular { it.uri != source && it.precision != null }
+                    DeliveryPng(originalEdit, profile, hasAlpha = false)
+                        .assertSameSamples(DeliveryPng(fixture.read(derivative.uri), profile))
+                    editor.setExposure(.5f, "+0.50")
+                    editor.awaitRegular { it.ownerId == derivative.ownerId && it.document.grade.exposure == .5f }
+                    val expectedFinish = export(editor, "developed-opaque-linked")
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    editor.awaitPro { it.document.linkedFinishes.size == 1 }
+                    bring("Photo editing", "Photo ▾", editor)
+                    val finished = editor.awaitRegular { it.uri != derivative.uri && it.precision != null }
+                    assertArrayEquals(expectedFinish, fixture.read(finished.uri))
+
+                    bring("Photo editing Pro", "Photo Pro ▾", editor)
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Reset all edits")
+                    val reset = editor.awaitPro {
+                        it.document.linkedFinishes.isEmpty() && it.document.layers.single().edits == EditDocument()
+                    }
+                    assertEquals(reference, reset.document.layers.single().precisionPng16)
+                    bring("Photo editing", "Photo ▾", editor)
+                    val neutral = editor.awaitRegular { it.uri != finished.uri && it.precision != null }
+                    val neutralBytes = DeliveryPng(fixture.read(neutral.uri), profile)
+                    neutralBytes.expect(10, 0, 30_000, 65_535)
+                    neutralBytes.expect(11, 0, 30_001, 65_535)
+                    neutralBytes.expect(128, 32, 41_000, 37_000, 30_000, 65_535)
+                    assertArrayEquals(original, fixture.read(source))
+                }
+            }
+        }
+    }
+
     @Test fun compoundAndPaintedMasksKeepManagedPrecisionThroughBring() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val photoHeight = 260
@@ -1432,7 +1556,9 @@ class AndroidRegularTiffSharpeningRouteTest {
         return alias
     }
 
-    private class DeliveryPng(bytes: ByteArray, p3Profile: ByteArray? = null, height: Int = HEIGHT) {
+    private class DeliveryPng(
+        bytes: ByteArray, p3Profile: ByteArray? = null, height: Int = HEIGHT, hasAlpha: Boolean = true
+    ) {
         private val samples = IntArray(WIDTH * height * 4)
 
         init {
@@ -1453,7 +1579,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                         "IHDR" -> DataInputStream(payload.inputStream()).use {
                             assertEquals(WIDTH, it.readInt())
                             assertEquals(height, it.readInt())
-                            assertArrayEquals(byteArrayOf(16, 6, 0, 0, 0), it.readBytes())
+                            assertArrayEquals(byteArrayOf(16, (if (hasAlpha) 6 else 2).toByte(), 0, 0, 0), it.readBytes())
                         }
                         "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
                         "gAMA" -> assertEquals(45_455, DataInputStream(payload.inputStream()).readInt())
@@ -1484,11 +1610,17 @@ class AndroidRegularTiffSharpeningRouteTest {
             DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
                 repeat(height) { y ->
                     assertEquals(0, rows.readUnsignedByte())
-                    repeat(WIDTH * 4) { index -> samples[y * WIDTH * 4 + index] = rows.readUnsignedShort() }
+                    repeat(WIDTH) { x ->
+                        val index = (y * WIDTH + x) * 4
+                        repeat(3) { channel -> samples[index + channel] = rows.readUnsignedShort() }
+                        samples[index + 3] = if (hasAlpha) rows.readUnsignedShort() else 65_535
+                    }
                 }
                 assertEquals(-1, rows.read())
             }
         }
+
+        fun assertSameSamples(other: DeliveryPng) = assertArrayEquals(samples, other.samples)
 
         fun channel(x: Int, y: Int, channel: Int): Int = samples[(y * WIDTH + x) * 4 + channel]
 
@@ -1558,13 +1690,13 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     private fun fixturePng(
         firstGray: Int, p3Profile: ByteArray? = null, coloredPatch: Boolean = p3Profile != null,
-        includeProfile: Boolean = true, patchRed: Int = 41_000, height: Int = HEIGHT
+        includeProfile: Boolean = true, patchRed: Int = 41_000, height: Int = HEIGHT, hasAlpha: Boolean = true
     ): ByteArray {
         val header = ByteArrayOutputStream()
         DataOutputStream(header).use {
             it.writeInt(WIDTH)
             it.writeInt(height)
-            it.write(byteArrayOf(16, 6, 0, 0, 0))
+            it.write(byteArrayOf(16, (if (hasAlpha) 6 else 2).toByte(), 0, 0, 0))
         }
         val compressed = ByteArrayOutputStream()
         val deflater = Deflater(Deflater.NO_COMPRESSION)
@@ -1585,7 +1717,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                             writer.writeShort(37_000)
                             writer.writeShort(30_000)
                         } else repeat(2) { writer.writeShort(gray) }
-                        writer.writeShort(when {
+                        if (hasAlpha) writer.writeShort(when {
                             y == 32 && x == 128 -> 32_768
                             y == 32 && x == 129 -> 0
                             else -> 65_535
