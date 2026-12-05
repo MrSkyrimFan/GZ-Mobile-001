@@ -141,13 +141,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertArrayEquals(sentinel, fixture.read(output))
 
                     requireNotNull(provider.openOutputStream(second, "wt")).use { it.write(secondBytes) }
-                    touchTag("regular-focus-region-2", scroll = true)
-                    touchTag("regular-focus-region-source-0", scroll = true)
-                    listOf("20", "0", "67", "100").forEachIndexed { index, value ->
-                        compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo().performTextReplacement(value)
-                    }
-                    touchTag("regular-focus-region-apply")
-                    waitText("Edit second focus region…")
+                    configureSecondManualRegion()
                     touchTag("regular-focus-preview-build")
                     waitText("Aligned focus preview · 62 × 63")
                     for (id in 1..2) {
@@ -190,6 +184,78 @@ class AndroidRegularFocusPreviewRouteTest {
             }
         } finally {
             ownedStages.forEach { it.delete() }
+        }
+    }
+
+    @Test fun focusCreationCanChangeRegionPriorityWhileKeepingTheCurrentPhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
+        fun stages() = folder.listFiles().orEmpty().filter { it.name.endsWith(".gzfocus") }.toSet()
+        val inherited = stages()
+        val owned = linkedSetOf<File>()
+        val referenceBytes = source(true, 0, 0)
+        val otherBytes = source(false, 2, -1)
+        val currentEdit = EditDocument(grade = Grade(exposure = .25f))
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val reference = fixture.png("priority-reference", referenceBytes)
+                val other = fixture.png("priority-donor", otherBytes)
+                assertTrue(ProjectStore.save(fixture.storage, PREVIOUS, reference, currentEdit))
+                mount(fixture) { pickers ->
+                    openNamed(PREVIOUS)
+                    val current = awaitRegular(fixture.store) { it.uri == reference && it.document == currentEdit }
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, listOf(reference, other))
+                    configureManualRegion()
+                    configureSecondManualRegion()
+
+                    fun assertOverlapSample(value: Float) {
+                        val argb = pixel("regular-focus-preview-composite", 16, 21)
+                        val expected = srgb(value, 255)
+                        for (shift in listOf(0, 8, 16)) {
+                            assertTrue(abs(((argb ushr shift) and 255) - expected) <= 2)
+                        }
+                    }
+
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 62 × 63")
+                    val originalPreview = (stages() - inherited).single()
+                    owned += originalPreview
+                    assertOverlapSample(scene(16, 22) + .07f)
+
+                    val actionTag = "regular-focus-creation-priority"
+                    val action = compose.onNodeWithTag(actionTag).performScrollTo().assertIsEnabled()
+                    val stale = requireNotNull(action.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    touchTag(actionTag)
+                    compose.runOnIdle { stale() }
+                    compose.waitUntil(15_000) { stages() == inherited }
+                    assertEquals(current, awaitRegular(fixture.store) { it.ownerId == current.ownerId })
+
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 62 × 63")
+                    val finalPreview = (stages() - inherited).single()
+                    owned += finalPreview
+                    assertOverlapSample(scene(16, 22))
+                    val exactPreview = finalPreview.readBytes()
+                    touchTag("regular-focus-stack-submit")
+                    val adopted = awaitRegular(fixture.store) {
+                        it.ownerId != current.ownerId && it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT
+                    }
+                    assertArrayEquals(exactPreview, fixture.read(adopted.uri))
+                    val focus = RegularFocusSource.open(exactPreview.inputStream(), adopted.precision)
+                    assertEquals(listOf(sha(referenceBytes), sha(otherBytes)), focus.recipe.manualRegions.map { it.sourceSha256 })
+                    assertEquals(sha(otherBytes), focus.contribution(16, 21).source.identity.sha256)
+                    val row = FloatArray(focus.identity.width * 3)
+                    focus.copyRow(21, row)
+                    assertEquals(scene(16, 22), row[16 * 3], .0002f)
+                    assertArrayEquals(referenceBytes, fixture.read(reference))
+                    assertArrayEquals(otherBytes, fixture.read(other))
+                    assertEquals(currentEdit, ProjectStore.loadNamed(fixture.storage, PREVIOUS)?.content?.document)
+                }
+            }
+        } finally {
+            owned.forEach { it.delete() }
         }
     }
 
@@ -1036,6 +1102,16 @@ class AndroidRegularFocusPreviewRouteTest {
         }
         touchTag("regular-focus-region-apply")
         waitText("Edit focus region…")
+    }
+
+    private fun configureSecondManualRegion() {
+        touchTag("regular-focus-region-2", scroll = true)
+        touchTag("regular-focus-region-source-0", scroll = true)
+        listOf("20", "0", "67", "100").forEachIndexed { index, value ->
+            compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo().performTextReplacement(value)
+        }
+        touchTag("regular-focus-region-apply")
+        waitText("Edit second focus region…")
     }
 
     private fun pixel(tag: String, x: Int, y: Int): Int {
