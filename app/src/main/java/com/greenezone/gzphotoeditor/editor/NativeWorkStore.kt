@@ -247,14 +247,17 @@ internal class NativeWorkStore(context: Context) {
                     val frame: ProPixelSize
                     val alpha: Boolean
                     val precision: ProPrecisionPngRef?
-                    val profile = requiredPrecisionProfile ?: document.layers.firstNotNullOfOrNull { it.precisionPng16?.profile }
-                    if (profile != null) {
+                    val profile = document.layers.firstNotNullOfOrNull { it.precisionPng16?.profile }
+                    if (profile != null || requiredPrecisionProfile != null) {
+                        requireNotNull(profile)
+                        require(requiredPrecisionProfile == null || requiredPrecisionProfile == profile)
                         fun checkActive() {
                             job.ensureActive()
                             budget.check()
                         }
                         val codec = NativeWorkCodec(files)
                         val finishes = document.linkedFinishes.map(codec::finishRecipe)
+                        val outputProfile = ProPrecisionBridge.outputProfile(profile, finishes)
                         frame = FileOutputStream(stage).use { output ->
                             ProPrecisionBridge.write(context, document, profile, finishes, BoundedPngStream(output), ::checkActive)
                                 .also { output.fd.sync() }
@@ -264,9 +267,9 @@ internal class NativeWorkStore(context: Context) {
                         }
                         require(checked.identity.width == frame.width && checked.identity.height == frame.height &&
                             checked.frame.info.hasAlpha &&
-                            checked.frame.info.colorSpace == profile.space)
+                            checked.frame.info.colorSpace == outputProfile.space)
                         alpha = true
-                        precision = ProPrecisionBridge.photoRef(checked.identity, profile)
+                        precision = ProPrecisionBridge.photoRef(checked.identity, outputProfile)
                     } else {
                         val bitmap = ProRaster.renderOutput(context, document, size, preview = false) {
                             job.ensureActive()
