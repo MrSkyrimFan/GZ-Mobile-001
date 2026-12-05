@@ -546,6 +546,24 @@ internal fun RegularFocusStackPanel(
                     }
                     if (manualSelections.size == RegularFocusStack.MAX_MANUAL_REGIONS) {
                         Text("The second focus region takes precedence where the regions overlap.")
+                        val shownRequest = currentRequest()
+                        val shownPreview = preview
+                        key(shownRequest, shownPreview?.staged) {
+                            val priorityScope = rememberCoroutineScope()
+                            TextButton(
+                                enabled = !working && !pickPending && editingRegion == null && exposurePhoto == null,
+                                onClick = {
+                                    if (!priorityScope.isActive || working || pickPending ||
+                                        editingRegion != null || exposurePhoto != null || shownRequest == null ||
+                                        currentRequest() != shownRequest || preview !== shownPreview) return@TextButton
+                                    clearPreview()
+                                    manualSelections = shownRequest.manualSelections.drop(1) +
+                                        shownRequest.manualSelections.first()
+                                    status = null
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-creation-priority")
+                            ) { Text("Give first focus region priority") }
+                        }
                     }
                 }
                 preview?.let { current ->

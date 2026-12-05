@@ -141,13 +141,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     assertArrayEquals(sentinel, fixture.read(output))
 
                     requireNotNull(provider.openOutputStream(second, "wt")).use { it.write(secondBytes) }
-                    touchTag("regular-focus-region-2", scroll = true)
-                    touchTag("regular-focus-region-source-0", scroll = true)
-                    listOf("20", "0", "67", "100").forEachIndexed { index, value ->
-                        compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo().performTextReplacement(value)
-                    }
-                    touchTag("regular-focus-region-apply")
-                    waitText("Edit second focus region…")
+                    configureSecondManualRegion()
                     touchTag("regular-focus-preview-build")
                     waitText("Aligned focus preview · 62 × 63")
                     for (id in 1..2) {
@@ -162,7 +156,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     }
                     assertEquals(owned.name, accepted.uri.lastPathSegment)
                     assertArrayEquals(exactProof, fixture.read(accepted.uri))
-                    assertNative(exactProof, accepted, firstBytes, secondBytes)
+                    assertTwoRegionNative(exactProof, accepted, firstBytes, secondBytes)
                     command("save")
                     waitText("Save editable project")
                     compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(PROJECT)
@@ -175,7 +169,7 @@ class AndroidRegularFocusPreviewRouteTest {
                     openNamed(PROJECT)
                     val reopened = awaitRegular(fixture.store) { it.ownerId != cold.ownerId && it.uri == cold.uri &&
                         it.savedRef == cold.savedRef && it.precision == cold.precision }
-                    assertNative(fixture.read(reopened.uri), reopened, firstBytes, secondBytes)
+                    assertTwoRegionNative(fixture.read(reopened.uri), reopened, firstBytes, secondBytes)
                     command("export")
                     assertArrayEquals(sentinel, fixture.read(output))
                     deliver(pickers, Pick.PNG, output)
@@ -190,6 +184,78 @@ class AndroidRegularFocusPreviewRouteTest {
             }
         } finally {
             ownedStages.forEach { it.delete() }
+        }
+    }
+
+    @Test fun focusCreationCanChangeRegionPriorityWhileKeepingTheCurrentPhoto() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = File(context.applicationContext.filesDir, "regular-focus-v1")
+        fun stages() = folder.listFiles().orEmpty().filter { it.name.endsWith(".gzfocus") }.toSet()
+        val inherited = stages()
+        val owned = linkedSetOf<File>()
+        val referenceBytes = source(true, 0, 0)
+        val otherBytes = source(false, 2, -1)
+        val currentEdit = EditDocument(grade = Grade(exposure = .25f))
+        try {
+            RegularDngWorkspace(context).use { fixture ->
+                val reference = fixture.png("priority-reference", referenceBytes)
+                val other = fixture.png("priority-donor", otherBytes)
+                assertTrue(ProjectStore.save(fixture.storage, PREVIOUS, reference, currentEdit))
+                mount(fixture) { pickers ->
+                    openNamed(PREVIOUS)
+                    val current = awaitRegular(fixture.store) { it.uri == reference && it.document == currentEdit }
+                    command("open_focus")
+                    touchText("Choose focus photos…", scroll = true)
+                    deliver(pickers, Pick.BRACKET, listOf(reference, other))
+                    configureManualRegion()
+                    configureSecondManualRegion()
+
+                    fun assertOverlapSample(value: Float) {
+                        val argb = pixel("regular-focus-preview-composite", 16, 21)
+                        val expected = srgb(value, 255)
+                        for (shift in listOf(0, 8, 16)) {
+                            assertTrue(abs(((argb ushr shift) and 255) - expected) <= 2)
+                        }
+                    }
+
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 62 × 63")
+                    val originalPreview = (stages() - inherited).single()
+                    owned += originalPreview
+                    assertOverlapSample(scene(16, 22) + .07f)
+
+                    val actionTag = "regular-focus-creation-priority"
+                    val action = compose.onNodeWithTag(actionTag).performScrollTo().assertIsEnabled()
+                    val stale = requireNotNull(action.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                    touchTag(actionTag)
+                    compose.runOnIdle { stale() }
+                    compose.waitUntil(15_000) { stages() == inherited }
+                    assertEquals(current, awaitRegular(fixture.store) { it.ownerId == current.ownerId })
+
+                    touchTag("regular-focus-preview-build")
+                    waitText("Aligned focus preview · 62 × 63")
+                    val finalPreview = (stages() - inherited).single()
+                    owned += finalPreview
+                    assertOverlapSample(scene(16, 22))
+                    val exactPreview = finalPreview.readBytes()
+                    touchTag("regular-focus-stack-submit")
+                    val adopted = awaitRegular(fixture.store) {
+                        it.ownerId != current.ownerId && it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT
+                    }
+                    assertArrayEquals(exactPreview, fixture.read(adopted.uri))
+                    val focus = RegularFocusSource.open(exactPreview.inputStream(), adopted.precision)
+                    assertEquals(listOf(sha(referenceBytes), sha(otherBytes)), focus.recipe.manualRegions.map { it.sourceSha256 })
+                    assertEquals(sha(otherBytes), focus.contribution(16, 21).source.identity.sha256)
+                    val row = FloatArray(focus.identity.width * 3)
+                    focus.copyRow(21, row)
+                    assertEquals(scene(16, 22), row[16 * 3], .0002f)
+                    assertArrayEquals(referenceBytes, fixture.read(reference))
+                    assertArrayEquals(otherBytes, fixture.read(other))
+                    assertEquals(currentEdit, ProjectStore.loadNamed(fixture.storage, PREVIOUS)?.content?.document)
+                }
+            }
+        } finally {
+            owned.forEach { it.delete() }
         }
     }
 
@@ -254,7 +320,7 @@ class AndroidRegularFocusPreviewRouteTest {
                         touchTag("regular-focus-stack-submit")
                         val accepted = awaitRegular(fixture.store) { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
                         assertEquals(originalStage.name, accepted.uri.lastPathSegment)
-                        assertNative(fixture.read(accepted.uri), accepted, firstBytes, secondBytes)
+                        assertSingleRegionNative(fixture.read(accepted.uri), accepted, firstBytes, secondBytes)
                         saveProject(originalName)
                         saved = awaitRegular(fixture.store) { it.ownerId == accepted.ownerId && it.savedRef != null }
                     }
@@ -411,7 +477,7 @@ class AndroidRegularFocusPreviewRouteTest {
                         assertEquals(null, originalSource.recipe.manualRegion)
                         assertEquals(RegularFocusStack.Decision.SHARPEST, originalSource.contribution(16, 21).decision)
                         assertEquals(sha(firstBytes), originalSource.contribution(16, 21).source.identity.sha256)
-                    } else assertNative(originalBytes, original, firstBytes, secondBytes)
+                    } else assertSingleRegionNative(originalBytes, original, firstBytes, secondBytes)
                     val priorFiles = stages()
 
                     fun previewRevision() {
@@ -997,7 +1063,7 @@ class AndroidRegularFocusPreviewRouteTest {
         }
     }
 
-    private fun assertNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
+    private fun assertTwoRegionNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
         assertEquals(4, bytes[5].toInt())
         val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
         assertEquals(62, focus.identity.width)
@@ -1015,6 +1081,21 @@ class AndroidRegularFocusPreviewRouteTest {
         focus.copyRow(21, row)
         assertEquals(scene(4, 22), row[4 * 3], .0002f)
         assertEquals(scene(16, 22) + .07f, row[16 * 3], .0002f)
+        assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
+    }
+
+    private fun assertSingleRegionNative(bytes: ByteArray, state: NativeRegularState, first: ByteArray, second: ByteArray) {
+        assertEquals(2, bytes[5].toInt())
+        val focus = RegularFocusSource.open(bytes.inputStream(), state.precision)
+        assertEquals(62, focus.identity.width)
+        assertEquals(63, focus.identity.height)
+        assertEquals(RegularFocusStack.Region(0, 0, 25, 63), focus.recipe.manualRegion?.region)
+        assertEquals(sha(second), focus.recipe.manualRegion?.sourceSha256)
+        assertEquals(RegularFocusStack.Decision.MANUAL, focus.contribution(16, 21).decision)
+        assertEquals(sha(first), focus.contribution(26, 21).source.identity.sha256)
+        val row = FloatArray(62 * 3)
+        focus.copyRow(21, row)
+        assertEquals(scene(16, 22), row[16 * 3], .0002f)
         assertEquals(scene(26, 22) + .07f, row[26 * 3], .0002f)
     }
 
@@ -1036,6 +1117,16 @@ class AndroidRegularFocusPreviewRouteTest {
         }
         touchTag("regular-focus-region-apply")
         waitText("Edit focus region…")
+    }
+
+    private fun configureSecondManualRegion() {
+        touchTag("regular-focus-region-2", scroll = true)
+        touchTag("regular-focus-region-source-0", scroll = true)
+        listOf("20", "0", "67", "100").forEachIndexed { index, value ->
+            compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo().performTextReplacement(value)
+        }
+        touchTag("regular-focus-region-apply")
+        waitText("Edit second focus region…")
     }
 
     private fun pixel(tag: String, x: Int, y: Int): Int {

@@ -2,13 +2,16 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.Intent
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Movie
 import android.graphics.Rect
+import android.graphics.Region
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.view.InputDevice
@@ -707,7 +710,7 @@ class AndroidGifWorkspacePlaybackTest {
     // The playing platform Drawable can keep the Compose dialog's layout busy.
     // Observe the active window without asking the animated layout to become idle.
     @Suppress("DEPRECATION")
-    private fun visibleDialogBounds(label: String, action: Boolean = false): Rect? {
+    private fun visibleDialogBounds(label: String, action: Boolean = false, requireTouchWindow: Boolean = false): Rect? {
         val automation = checkNotNull(instrument.uiAutomation)
         val root = automation.rootInActiveWindow ?: return null
 
@@ -734,7 +737,22 @@ class AndroidGifWorkspacePlaybackTest {
         }
 
         return try {
-            if (root.packageName?.toString() == context.packageName) search(root, null) else null
+            if (root.packageName?.toString() != context.packageName) return null
+            val bounds = search(root, null) ?: return null
+            if (!requireTouchWindow) return bounds
+            val windows = automation.windows
+            try {
+                val window = windows.firstOrNull { it.id == root.windowId && it.isFocused } ?: return null
+                if (Build.VERSION.SDK_INT >= 33) {
+                    val region = Region().also(window::getRegionInScreen)
+                    bounds.takeIf { region.contains(it.centerX(), it.centerY()) }
+                } else {
+                    val windowBounds = Rect().also(window::getBoundsInScreen)
+                    bounds.takeIf { windowBounds.contains(it.centerX(), it.centerY()) }
+                }
+            } finally {
+                windows.forEach { it.recycle() }
+            }
         } finally {
             root.recycle()
         }
@@ -748,38 +766,53 @@ class AndroidGifWorkspacePlaybackTest {
         } finally { root?.recycle() }
         return "No visible, enabled dialog action: $label. Active window=$window, " +
             "animation bounds=${visibleDialogBounds("Encoded GIF animation")}, " +
-            "label bounds=${visibleDialogBounds(label)}, action bounds=${visibleDialogBounds(label, action = true)}"
+            "label bounds=${visibleDialogBounds(label)}, action bounds=${visibleDialogBounds(label, action = true)}, " +
+            "touch-ready bounds=${visibleDialogBounds(label, action = true, requireTouchWindow = true)}"
     }
 
     private fun tapDialogAction(label: String, previewDeadline: Long? = null) {
         val automation = checkNotNull(instrument.uiAutomation)
-        val deadline = previewDeadline ?: (SystemClock.uptimeMillis() + 15_000L)
-        var target = visibleDialogBounds(label, action = true)
-        if (target == null) {
+        val service = checkNotNull(automation.serviceInfo)
+        val originalFlags = service.flags
+        val windowFlag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        val needsWindows = originalFlags and windowFlag == 0
+        if (needsWindows) {
+            service.flags = originalFlags or windowFlag
+            automation.serviceInfo = service
+        }
+        try {
+            val deadline = previewDeadline ?: (SystemClock.uptimeMillis() + 15_000L)
+            fun targetBounds() = visibleDialogBounds(label, action = true, requireTouchWindow = true)
+            var target = targetBounds()
             val remaining = deadline - SystemClock.uptimeMillis()
-            if (remaining > 0) {
+            if (target == null && remaining > 0) {
                 try {
                     rule.waitUntil(remaining) {
-                        target = visibleDialogBounds(label, action = true)
+                        target = targetBounds()
                         target != null
                     }
                 } catch (timeout: ComposeTimeoutException) {
                     throw AssertionError(dialogActionFailure(label), timeout)
                 }
             }
-        }
-        val bounds = requireNotNull(target?.takeIf {
-            SystemClock.uptimeMillis() <= deadline
-        }) { dialogActionFailure(label) }
-        val downTime = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action,
-                bounds.exactCenterX(), bounds.exactCenterY(), 0)
-            try {
-                event.source = InputDevice.SOURCE_TOUCHSCREEN
-                assertTrue("Could not touch $label", automation.injectInputEvent(event, true))
-            } finally {
-                event.recycle()
+            val bounds = requireNotNull(target?.takeIf {
+                SystemClock.uptimeMillis() <= deadline
+            }) { dialogActionFailure(label) }
+            val downTime = SystemClock.uptimeMillis()
+            for (eventAction in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), eventAction,
+                    bounds.exactCenterX(), bounds.exactCenterY(), 0)
+                try {
+                    event.source = InputDevice.SOURCE_TOUCHSCREEN
+                    assertTrue("Could not touch $label", automation.injectInputEvent(event, true))
+                } finally {
+                    event.recycle()
+                }
+            }
+        } finally {
+            if (needsWindows) {
+                service.flags = originalFlags
+                automation.serviceInfo = service
             }
         }
     }
