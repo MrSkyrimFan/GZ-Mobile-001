@@ -38,10 +38,12 @@ Escalate only a genuine owner-only product/scope decision, missing essential acc
 
 ## Batching and Codex usage
 
-- Keep one list of confirmed issues and evidence. Group related application and fixture changes before a targeted run. Use broader regression checks at coherent integration checkpoints and the final delivery candidate. Review affected callers, inherited assertions, fixture cleanup, readiness and app/test compilation before a full run.
-- Work directly by default. Use at most one active subagent for a bounded independent task that replaces work or addresses a specific material risk. Close it when it finishes. Reuse the evidence and verify the decisive claim before repeating any part of the work.
-- Read only the relevant paths and receipts. Reuse evidence already verified for the same revision. While CI runs, check at meaningful milestones. When no completion notification is available, check every three to five minutes by default. Start another run for a material change, a diagnosed infrastructure failure, or a required verification gate.
-- Report meaningful changes with evidence. Flag a repeated search, review, or test before spending more usage and give the concrete reason it is needed.
+- Resume from the [active batch in the work ledger](docs/WORK_LEDGER.md#active-batch). Use its exact base, candidate, confirmed issues, current run and next decision. Check listed live state once at intake. Resume the unfinished step. Earlier handoffs, logs and receipts are history unless a new owner instruction activates them.
+- Maintain one list of confirmed issues with evidence. Before dispatch, group all known related application and fixture corrections, review the affected paths together, and enumerate the checks that cover the group. Prepare one combined candidate and one targeted run for that batch. Keep the existing candidate, exact-merge and final delivery gates.
+- Reuse a verified result when its relevant inputs match. Any repeated read, review or test needs a named new question or invalidated input. Start another run only for a material change, a diagnosed infrastructure failure or an existing required gate. Before retrying an application failure, collect the applicable failed outcomes from the current run, retain its passing evidence, and apply one grouped correction.
+- Work directly by default. Use at most one active subagent for a bounded independent task that replaces work or checks a specific material risk. Give it explicit scope and an exit. Close it when done and use its decisive evidence. While CI runs, use completion events or meaningful milestones. Poll every three to five minutes by default when there is no notification.
+- Report changes with exact commits, run results or other receipts. Distinguish queued, running, failed, checked and merged. State any verification gap and its reason. A claim of progress requires a concrete outcome the owner can inspect.
+- An owner stop or hold ends new work and monitoring until resumed. For an explicit safe halt, finish only the current integrity-sensitive step allowed by the owner, record the exact checkpoint, and stop. Standing engineering authority applies while work is active.
 
 ## Engineering behavior
 
