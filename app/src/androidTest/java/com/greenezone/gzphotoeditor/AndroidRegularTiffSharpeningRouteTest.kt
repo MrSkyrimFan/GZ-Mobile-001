@@ -646,6 +646,10 @@ class AndroidRegularTiffSharpeningRouteTest {
 
         RegularDngWorkspace.providerBacked(context).use { fixture ->
             val source = fixture.tiff("typed-tiff-bring-source", original)
+            val alias = fixture.tiff("typed-tiff-relink-alias", original)
+            val changed = fixture.tiff("typed-tiff-relink-changed", original.copyOf().apply {
+                this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+            })
             fun export(editor: RegularDngEditor, role: String): ByteArray {
                 val destination = fixture.png(role, SENTINEL)
                 editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
@@ -659,7 +663,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertTrue(ProStore.deleteNamed(fixture.storage, it))
                 }
             }.use {
-                fixture.withProviderEditor(compose, source) { editor ->
+                fixture.withProviderEditor(compose, source, aliases = setOf(alias)) { editor ->
                     editor.openTiff(source)
                     val tiff = editor.awaitRegular { it.uri == source && it.precisionFormat == RegularPrecisionFormat.TIFF16 }
                     val deck = compose.onNodeWithTag("regular-develop-tools")
@@ -692,10 +696,31 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(32_768, expectedSamples.channel(128, 32, 3))
                     assertEquals(0, expectedSamples.channel(129, 32, 3))
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
-                    val beforeSave = editor.awaitPro { it.document.layers.singleOrNull()?.precisionPng16?.isTiffSource == true }
+                    val beforeRelink = editor.awaitPro { it.document.layers.singleOrNull()?.precisionPng16?.isTiffSource == true }
+                    val regularBeforeRelink = editor.awaitRegular { it.ownerId == edited.ownerId && it.uri == source }
+                    val originalLayer = beforeRelink.document.layers.single()
+                    val typed = requireNotNull(originalLayer.precisionPng16)
+                    compose.openProTool("Layers")
+                    tap("Relink original…")
+                    editor.deliverTiffRelink(changed)
+                    editor.waitText("Could not verify and relink the original. Current work kept.")
+                    assertEquals(beforeRelink, editor.awaitPro { it.ownerId == beforeRelink.ownerId })
+                    assertEquals(regularBeforeRelink, editor.awaitRegular { it.ownerId == edited.ownerId })
+
+                    tap("Relink original…")
+                    editor.deliverTiffRelink(alias)
+                    val beforeSave = editor.awaitPro { it.document.layers.singleOrNull()?.uri == alias.toString() }
                     val layer = beforeSave.document.layers.single()
-                    val typed = requireNotNull(layer.precisionPng16)
-                    assertEquals(source.toString(), layer.uri)
+                    val companion = editor.awaitRegular { it.uri == alias }
+                    assertEquals(edited.ownerId, companion.ownerId)
+                    assertEquals(edited.document, companion.document)
+                    assertEquals(edited.precision, companion.precision)
+                    assertEquals(regularBeforeRelink.sourceRevision + 1, companion.sourceRevision)
+                    assertEquals(beforeRelink.ownerId, beforeSave.ownerId)
+                    assertEquals(beforeRelink.sourceRevision + 1, beforeSave.sourceRevision)
+                    assertEquals(originalLayer.copy(uri = alias.toString()), layer)
+                    assertEquals(alias.toString(), beforeSave.entry?.layers?.single()?.uri)
+                    assertEquals(alias.toString(), beforeSave.reset?.layers?.single()?.uri)
                     assertEquals(sourceProfileEdits, typed.profileEdits)
                     val identity = requireNotNull(edited.precision)
                     assertEquals(identity.sha256, typed.source.sha256)
@@ -726,20 +751,17 @@ class AndroidRegularTiffSharpeningRouteTest {
                     tap(project)
                     val reopened = editor.awaitPro { it.ownerId != beforeSave.ownerId && it.saveTarget.savedRef == saved.project }
                     assertEquals(layer, reopened.document.layers.single())
-                    ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver, layer, source) {}
-                    val alternate = fixture.tiff("other-typed-tiff-source", original.copyOf().apply {
-                        this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
-                    })
+                    ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver, layer, alias) {}
                     assertEquals("This 16-bit layer belongs to its original photo. Add a new layer for a different photo.",
                         runCatching {
-                            ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver, layer, alternate) {}
+                            ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver, layer, changed) {}
                         }.exceptionOrNull()?.message)
                     assertTrue(runCatching {
                         ProPrecisionBridge.verifyReselectedSource(fixture.storage.contentResolver,
-                            layer.copy(uri = alternate.toString()), alternate) {}
+                            layer.copy(uri = changed.toString()), changed) {}
                     }.isFailure)
                     bring("Photo editing", "Photo ▾", editor)
-                    val delivered = editor.awaitRegular { it.uri != source && it.precision != null }
+                    val delivered = editor.awaitRegular { it.uri != alias && it.precision != null }
                     assertEquals(RegularPrecisionFormat.PNG16, delivered.precisionFormat)
                     assertArrayEquals(expected, fixture.read(delivered.uri))
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
@@ -786,9 +808,10 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val reset = editor.awaitPro { it.document.layers.single().edits == EditDocument() && it.document.layers.single().paintedMask == null }
                     assertEquals(typed, reset.document.layers.single().precisionPng16)
                     bring("Photo editing", "Photo ▾", editor)
-                    val returned = editor.awaitRegular { it.uri != delivered.uri && it.uri != source && it.precision != null }
+                    val returned = editor.awaitRegular { it.uri != delivered.uri && it.uri != alias && it.precision != null }
                     assertArrayEquals(neutral, fixture.read(returned.uri))
                     assertArrayEquals(original, fixture.read(source))
+                    assertArrayEquals(original, fixture.read(alias))
                 }
             }
         }
