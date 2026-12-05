@@ -81,7 +81,20 @@ data class ProPaintedMask(
             linkedSelection != null || coverage.strokes.isNotEmpty()
 }
 
-data class ProPrecisionPngRef(val source: ProMaskSourceRef, val profile: RegularWorkingProfile)
+data class ProPrecisionPngRef(
+    val source: ProMaskSourceRef,
+    val profile: RegularWorkingProfile,
+    val inputProfile: RegularWorkingProfile = profile,
+    val openingAssignment: RegularWorkingProfile? = null,
+    val profileEdits: RegularProfileEdits = RegularProfileEdits()
+) {
+    init {
+        require(openingAssignment == null || openingAssignment == inputProfile)
+        require(profileEdits.working(inputProfile) == profile)
+    }
+
+    internal val hasManagedProfile: Boolean get() = openingAssignment != null || !profileEdits.isNeutral
+}
 
 data class ProLayer(
     val uri: String,

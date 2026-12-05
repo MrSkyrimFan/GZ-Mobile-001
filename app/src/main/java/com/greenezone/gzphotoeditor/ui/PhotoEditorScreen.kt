@@ -85,7 +85,6 @@ import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
-import com.greenezone.gzphotoeditor.editor.ProPrecisionBridge
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.CropMath
 import com.greenezone.gzphotoeditor.editor.CropRatio
@@ -2554,12 +2553,10 @@ fun PhotoEditorScreen(
 
     fun launchNativeSwitch(request: RegularProSwitchRequest, bring: Boolean, save: ProjectSaveIntent? = null) {
         if (switchBusy || switchBecameStale(request)) return
-        val precision = request.source.regular?.takeIf { it.precision != null }
-        if (bring && request.source.mode == NativeWorkMode.REGULAR && precision != null &&
-            (precision.precisionFormat != RegularPrecisionFormat.PNG16 ||
-                precision.precision?.assignedSourceProfile != null ||
-                !ProPrecisionBridge.supportsExposure(precision.document))) {
-            switchError = "For precision Bring, use a tagged sRGB or Display P3 PNG16 with exposure adjustments only."
+        if (bring && request.source.mode == NativeWorkMode.REGULAR &&
+            !request.source.supportsPrecisionBring()) {
+            switchError = "Use a 16-bit RGBA PNG. Bring supports exposure and profile edits on the original, " +
+                "and exposure on a photo returned from Pro."
             return
         }
         switchBusy = true
