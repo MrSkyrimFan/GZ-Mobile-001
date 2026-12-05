@@ -316,7 +316,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         exercisePrecisionBring(RegularWorkingProfile.SRGB, ProfileChoice.OPENING_ASSIGNMENT)
 
     @Test fun taggedPng16BringsAnEditedSourceAssignmentAndWorkingConversion() =
-        exercisePrecisionBring(RegularWorkingProfile.SRGB, ProfileChoice.EDITED_ASSIGNMENT)
+        exercisePrecisionBring(RegularWorkingProfile.DISPLAY_P3, ProfileChoice.EDITED_ASSIGNMENT)
 
     private enum class ProfileChoice { SOURCE_DEFAULT, OPENING_ASSIGNMENT, EDITED_ASSIGNMENT }
 
@@ -326,18 +326,23 @@ class AndroidRegularTiffSharpeningRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val displayP3 = workingProfile == RegularWorkingProfile.DISPLAY_P3
         val managed = choice != ProfileChoice.SOURCE_DEFAULT
-        val openingAssignment = RegularWorkingProfile.DISPLAY_P3.takeIf { choice == ProfileChoice.OPENING_ASSIGNMENT }
+        val alternate = if (displayP3) RegularWorkingProfile.SRGB else RegularWorkingProfile.DISPLAY_P3
+        val openingAssignment = alternate.takeIf { choice == ProfileChoice.OPENING_ASSIGNMENT }
         val inputProfile = openingAssignment ?: workingProfile
         val profileEdits = RegularProfileEdits(
-            assignedSource = RegularWorkingProfile.DISPLAY_P3.takeIf { choice == ProfileChoice.EDITED_ASSIGNMENT },
+            assignedSource = alternate.takeIf { choice == ProfileChoice.EDITED_ASSIGNMENT },
             convertedTo = workingProfile.takeIf { managed }
         )
         val profile = if (displayP3) PrecisionWorkingProfiles.bytes(workingProfile.space) else null
         val red = if (managed) 41_002 else 41_000
         val original = fixturePng(23_000, profile, coloredPatch = true,
             includeProfile = openingAssignment == null, patchRed = red)
-        // Display P3 → linear XYZ D65 → sRGB from the CSS Color 4 reference matrices.
-        val patch = if (managed) intArrayOf(41_835, 36_819, 29_082) else intArrayOf(41_000, 37_000, 30_000)
+        // CSS Color 4 reference transforms through linear XYZ D65.
+        val patch = when {
+            !managed -> intArrayOf(41_000, 37_000, 30_000)
+            displayP3 -> intArrayOf(40_328, 37_142, 30_802)
+            else -> intArrayOf(41_835, 36_819, 29_082)
+        }
         fun expectPatch(image: DeliveryPng, rgb: IntArray, alpha: Int) {
             val tolerance = if (managed) 1.0 else 0.0
             for (channel in rgb.indices) {
@@ -399,11 +404,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                             touch(label)
                         }
                         if (choice == ProfileChoice.EDITED_ASSIGNMENT) {
-                            chooseProfile("Assign Display P3")
-                            editor.awaitRegular { it.document.precisionProfile.assignedSource == RegularWorkingProfile.DISPLAY_P3 }
+                            chooseProfile("Assign ${alternate.label}")
+                            editor.awaitRegular { it.document.precisionProfile.assignedSource == alternate }
                         }
                         touch("Convert working")
-                        chooseProfile("Convert to sRGB")
+                        chooseProfile("Convert to ${workingProfile.label}")
                     }
                     val master = editor.awaitRegular { it.ownerId == opened.ownerId &&
                         it.document.precisionProfile == profileEdits }
@@ -434,7 +439,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(source.toString(), proPhoto.uri)
                     val link = requireNotNull(proNamed.content.linkedWork)
                     val manifest = NativeWorkCodec(NativeWorkFiles(fixture.storage)).open(link)
-                    assertEquals(if (managed) 23 else if (displayP3) 20 else 21, manifest.getInt("version"))
+                    val manifestVersion = if (managed) { if (displayP3) 22 else 23 }
+                        else if (displayP3) 20 else 21
+                    assertEquals(manifestVersion, manifest.getInt("version"))
                     val retainedSource = manifest.getJSONObject("regular").getJSONObject("precisionSource")
                     assertEquals(openingAssignment?.token, retainedSource.optString("assignedSourceProfile").ifEmpty { null })
                     val document = JSONObject(ProStore.encode(proNamed.content.document))
