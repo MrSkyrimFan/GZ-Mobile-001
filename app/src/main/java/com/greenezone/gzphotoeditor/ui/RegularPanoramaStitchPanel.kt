@@ -138,7 +138,8 @@ private suspend fun preparePanorama(
     showPreview: Boolean,
     retained: RegularPanoramaSource? = null,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
-    secondPosition: RegularPanoramaSource.Position? = null
+    secondPosition: RegularPanoramaSource.Position? = null,
+    seamPercent: Int? = retained?.recipe?.seamPercent
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -187,7 +188,7 @@ private suspend fun preparePanorama(
                 }
                 val prepared = if (retained == null) {
                     RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, secondPosition, ::ensureActive)
-                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, ::ensureActive)
+                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, seamPercent, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -231,11 +232,12 @@ private suspend fun preparePanorama(
 
 internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
-    placements: List<RegularPanoramaDevelop.Placement> = emptyList()
+    placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
+    seamPercent: Int? = retained.recipe.seamPercent
 ): PanoramaPreparation = preparePanorama(
     context, retained.recipe.inputs.map { Uri.parse(it.uri) },
     retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
-    placements = placements
+    placements = placements, seamPercent = seamPercent
 )
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
