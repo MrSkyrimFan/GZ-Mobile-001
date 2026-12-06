@@ -19,7 +19,7 @@ internal object RegularCatalogAdjustments {
     data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
 
     fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> = when {
-        source.bayerDng != null -> listOf(Scope.LIGHT)
+        source.precisionFormat == RegularPrecisionFormat.DNG -> listOf(Scope.LIGHT)
         source.managedProfile != null -> Scope.entries
         else -> lookScopes
     }
@@ -44,7 +44,7 @@ internal object RegularCatalogAdjustments {
         targetWorking: () -> RegularProfileEdits
     ): Boolean = when {
         source.precisionFormat == null -> target.precisionFormat == null
-        source.bayerDng != null -> target.bayerDng != null
+        source.precisionFormat == RegularPrecisionFormat.DNG -> target.precisionFormat == RegularPrecisionFormat.DNG
         else -> source.managedProfile != null && source.managedProfile == target.managedProfile && working == targetWorking()
     }
 
@@ -90,7 +90,8 @@ internal object RegularCatalogAdjustments {
             }
             val next = when {
                 sourceAsset.managedProfile != null -> projectDevelop(sourceDocument, target, scopes)
-                sourceAsset.bayerDng != null -> target.copy(grade = target.grade.copy(exposure = sourceDocument.grade.exposure))
+                sourceAsset.precisionFormat == RegularPrecisionFormat.DNG ->
+                    target.copy(grade = target.grade.copy(exposure = sourceDocument.grade.exposure))
                 else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
             }
             when (val result = updated.edit(item.id, item.version, newRevision, next)) {
