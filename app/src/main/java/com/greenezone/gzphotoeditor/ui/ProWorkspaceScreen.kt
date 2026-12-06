@@ -907,6 +907,7 @@ internal fun ProWorkspaceScreenContent(
     var arrangementRequest by remember { mutableStateOf<ProArrangementRequest?>(null) }
     var activeGroupId by remember { mutableStateOf<String?>(null) }
     var renameGroup by remember { mutableStateOf<Pair<ProGroupEdit, String>?>(null) }
+    var groupOffset by remember { mutableStateOf<ProGroupEdit?>(null) }
     var groupOpacityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Float>?>(null) }
     var groupDensityEdit by remember { mutableStateOf<Pair<ProGroupEdit, Int>?>(null) }
     var groupMaskStroke by remember { mutableStateOf<ProGroupMaskStroke?>(null) }
@@ -1336,6 +1337,7 @@ internal fun ProWorkspaceScreenContent(
         grouping = null
         activeGroupId = null
         renameGroup = null
+        groupOffset = null
         groupOpacityEdit = null
         groupDensityEdit = null
         groupMaskStroke = null
@@ -1398,6 +1400,7 @@ internal fun ProWorkspaceScreenContent(
             val groupTools = setOf(ProSection.LAYERS, ProSection.MASK, ProSection.PIXEL)
             if (section !in groupTools || tool !in groupTools) activeGroupId = null
             renameGroup = null
+            groupOffset = null
             groupOpacityEdit = null
             groupDensityEdit = null
             groupMaskStroke = null
@@ -4230,6 +4233,7 @@ internal fun ProWorkspaceScreenContent(
             showHelp -> showHelp = false
             showAdd -> showAdd = false
             rename != null -> rename = null
+            groupOffset != null -> groupOffset = null
             renameGroup != null -> renameGroup = null
             channelEdit != null -> channelEdit = null
             colorRangeNameEdit != null -> colorRangeNameEdit = null
@@ -7901,6 +7905,15 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onGroupMove = ::moveOwnedGroup,
+                                        onGroupOffset = { group ->
+                                            if (section == ProSection.LAYERS && grouping == null && groupOpacityEdit == null) {
+                                                groupEdit(group.id)?.let { target ->
+                                                    if (ProLayerArrangement.canOffsetGroup(target.original, target.id)) {
+                                                        groupOffset = target
+                                                    }
+                                                }
+                                            }
+                                        },
                                         onLayerParentMove = ::reparentOwnedLayer,
                                         onVisibility = { layer ->
                                             if (ownsDocumentDeck() && grouping == null) {
@@ -9733,6 +9746,24 @@ internal fun ProWorkspaceScreenContent(
             onDismiss = { channelEdit = null },
             error = target.error
         )
+    }
+    groupOffset?.let { target ->
+        ProGroupOffsetDialog(target, onApply = { x, y ->
+            if (groupOffset !== target || !ownsGroupEdit(target) || grouping != null ||
+                section != ProSection.LAYERS || groupOpacityEdit != null) {
+                "The selected group changed. Close this dialog and select it again."
+            } else when (val result = ProLayerArrangement.offsetGroup(target.original, target.id, x, y)) {
+                is ProArrangementResult.Applied -> {
+                    if (commit(result.document)) {
+                        groupOffset = null
+                        finishedOutput = false
+                        null
+                    } else "This project cannot store the group offset."
+                }
+                is ProArrangementResult.Declined -> result.message
+                ProArrangementResult.Unchanged -> null
+            }
+        }, onDismiss = { if (groupOffset === target) groupOffset = null })
     }
     renameGroup?.let { (target, name) ->
         SaveNameDialog("Rename group", "Choose a name for this group.", name,
