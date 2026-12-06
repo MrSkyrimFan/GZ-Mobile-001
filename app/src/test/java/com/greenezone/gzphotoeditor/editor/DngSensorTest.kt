@@ -418,13 +418,47 @@ class DngSensorTest {
         cases.forEach { (name, bytes) -> assertThrows(name, IOException::class.java) { DngSensor.decode(bytes) } }
     }
 
+    @Test fun allTiffOrientationsRetainTheCalibratedNativeCropSamples() {
+        val physical = fixture()
+        fun frame(orientation: Int) = DngColorTransform.fromVerifiedFrame(DngSensor.decode(physical.edit {
+            putShort(physical.payload(274), orientation.toShort())
+        }), DngColorTransform.Space.LINEAR_SRGB)
+        val native = frame(1)
+        val w = native.width
+        val h = native.height
+        val reference = Array(h) { y -> FloatArray(w * 3).also { native.writeLinearRgbRow(y, it) } }
+        for (orientation in 1..8) {
+            val upright = frame(orientation)
+            assertEquals(if (orientation < 5) w else h, upright.width)
+            assertEquals(if (orientation < 5) h else w, upright.height)
+            for (y in 0 until upright.height) {
+                val actual = FloatArray(upright.width * 3)
+                upright.writeLinearRgbRow(y, actual)
+                for (x in 0 until upright.width) {
+                    val (sx, sy) = when (orientation) {
+                        1 -> x to y
+                        2 -> w - 1 - x to y
+                        3 -> w - 1 - x to h - 1 - y
+                        4 -> x to h - 1 - y
+                        5 -> y to x
+                        6 -> y to h - 1 - x
+                        7 -> w - 1 - y to h - 1 - x
+                        else -> w - 1 - y to x
+                    }
+                    assertArrayEquals(reference[sy].copyOfRange(sx * 3, sx * 3 + 3),
+                        actual.copyOfRange(x * 3, x * 3 + 3), 0f)
+                }
+            }
+        }
+    }
+
     @Test fun rejectsUnsupportedSensorModesAndDeclaredBudgetsBeforeDecodingPixels() {
         val source = fixture()
         val cases = mapOf(
             "BigTIFF" to source.edit { putShort(2, 43) },
             "oversize IFD" to source.edit { putShort(8, 129) },
             "oversize dimensions" to source.edit { putInt(source.payload(256), 1_401) },
-            "image orientation" to source.edit { putShort(source.payload(274), 6) },
+            "unknown image orientation" to source.edit { putShort(source.payload(274), 9) },
             "non-Bayer mosaic" to source.edit { put(source.payload(33_422), 1) },
             "unsupported uncompressed 11-bit sensor" to source.edit { putShort(source.payload(258), 11) },
             "unsupported lossless Deflate sensor" to source.edit { putShort(source.payload(259), 8) },
