@@ -119,6 +119,11 @@ internal class RegularRawCameraSource private constructor(
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
                 neutral = sensor.asShotNeutral
                 writeRow = sensor::writeCameraRow
+            } else if (variant == RegularRawCameraCapability.SONY_A7S_III_UNCOMPRESSED_14) {
+                val sensor = SonyTaggedArwSensor.open(source, variant, expected, checkActive)
+                identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)
+                neutral = sensor.asShotNeutral
+                writeRow = sensor::writeCameraRow
             } else {
                 val sensor = NikonPackedNefSensor.open(source, variant, checkActive)
                 identity = RegularPrecisionSource.Identity(sensor.sha256, sensor.byteLength, variant.width, variant.height)

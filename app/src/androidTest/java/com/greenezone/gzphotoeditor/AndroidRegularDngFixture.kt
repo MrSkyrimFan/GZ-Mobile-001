@@ -788,7 +788,9 @@ internal fun escapedFileProviderAlias(resolver: ContentResolver, original: Uri):
     return alias
 }
 
-internal enum class RegularFixtureInput { ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, PHOTO_PACKAGE, PACKAGE_ORIGINAL, LENS_CALIBRATION }
+internal enum class RegularFixtureInput {
+    ORDINARY, HDR_PQ, DNG, TIFF, NEF, CR2, ARW, PHOTO_PACKAGE, PACKAGE_ORIGINAL, LENS_CALIBRATION
+}
 
 internal class RegularDngEditor(
     private val compose: ComposeTestRule,
@@ -838,6 +840,9 @@ internal class RegularDngEditor(
         compose.waitUntil(15_000) { pickers.inputReady }
         compose.runOnIdle { pickers.deliverInput(uri, RegularFixtureInput.CR2) }
     }
+
+    fun openSonyA7sIiiArw(uri: Uri?) =
+        openInput("Open Sony A7S III ARW…", uri, RegularFixtureInput.ARW, scrollToCommand = true)
 
     fun openTiff(uri: Uri?) = openInput("Open 16-bit TIFF…", uri, RegularFixtureInput.TIFF)
 
@@ -1220,6 +1225,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                     } else if ("image/x-canon-cr2" in mimeTypes) {
                         assertEquals(listOf("image/x-canon-cr2", "image/cr2", "application/octet-stream"), mimeTypes.toList())
                         RegularFixtureInput.CR2
+                    } else if ("image/x-sony-arw" in mimeTypes) {
+                        assertEquals(listOf("image/x-sony-arw", "image/arw", "application/octet-stream"), mimeTypes.toList())
+                        RegularFixtureInput.ARW
                     } else if ("image/x-nikon-nef" in mimeTypes) {
                         assertEquals(listOf("image/x-nikon-nef", "image/nef", "application/octet-stream"), mimeTypes.toList())
                         RegularFixtureInput.NEF

@@ -112,6 +112,7 @@ private const val CANON_40D_CR2_SCHEMA = "canon-40d-cr2-to-srgb-png16-v1"
 private const val CANON_30D_CR2_SCHEMA = "canon-30d-cr2-to-srgb-png16-v1"
 private const val CANON_1000D_CR2_SCHEMA = "canon-1000d-cr2-to-srgb-png16-v1"
 private const val CANON_20D_CR2_SCHEMA = "canon-20d-cr2-to-srgb-png16-v1"
+private const val SONY_A7S_III_ARW_SCHEMA = "sony-a7s-iii-arw-to-srgb-png16-v1"
 private const val TIFF_PRECISION_SCHEMA = "managed-tiff16-v1"
 private const val TIFF_SHARPENED_SCHEMA = "managed-tiff16-sharpen-v1"
 private const val OUTPUT_SHARPENING_FIELD = "outputSharpening"
@@ -279,6 +280,7 @@ internal data class PhotoExportRequest(
                 precisionFormat == RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_SCHEMA
                 precisionFormat == RegularPrecisionFormat.CANON_20D_CR2 -> CANON_20D_CR2_SCHEMA
+                precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW -> SONY_A7S_III_ARW_SCHEMA
                 precisionFormat == RegularPrecisionFormat.TIFF16 -> TIFF_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT -> FOCUS_TO_PNG_SCHEMA
                 precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT -> PANORAMA_TO_PNG_SCHEMA
@@ -479,6 +481,7 @@ internal data class PhotoExportRequest(
                 CANON_30D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_30D_CR2
                 CANON_1000D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_1000D_CR2
                 CANON_20D_CR2_SCHEMA -> RegularPrecisionFormat.CANON_20D_CR2
+                SONY_A7S_III_ARW_SCHEMA -> RegularPrecisionFormat.SONY_A7S_III_ARW
                 TIFF_TO_PNG_SCHEMA -> RegularPrecisionFormat.TIFF16
                 FOCUS_TO_PNG_SCHEMA -> RegularPrecisionFormat.FOCUS_FLOAT
                 PANORAMA_TO_PNG_SCHEMA -> RegularPrecisionFormat.PANORAMA_FLOAT
@@ -834,10 +837,12 @@ internal class PhotoExportController(
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
             val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
             val assignedOriginal = identity.assignedSourceProfile != null
-            val protectedCr2Model = when (request.precisionFormat) {
-                RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D"
-                RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D"
-                RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D"
+            val sonyOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW
+            val protectedCameraOriginal = when (request.precisionFormat) {
+                RegularPrecisionFormat.CANON_30D_CR2 -> "Canon EOS 30D CR2"
+                RegularPrecisionFormat.CANON_1000D_CR2 -> "Canon EOS 1000D CR2"
+                RegularPrecisionFormat.CANON_20D_CR2 -> "Canon EOS 20D CR2"
+                RegularPrecisionFormat.SONY_A7S_III_ARW -> "Sony A7S III ARW"
                 else -> null
             }
             var sourceStat: StructStat? = null
@@ -885,8 +890,8 @@ internal class PhotoExportController(
                     ?: throw IOException("The precision photo source is unavailable.")
                 descriptor.use {
                     sourceStat = regularFileStat(it.parcelFileDescriptor)
-                    if (protectedCr2Model != null && sourceStat == null) {
-                        throw IOException("The original $protectedCr2Model CR2 must be a readable regular document for export.")
+                    if (protectedCameraOriginal != null && sourceStat == null) {
+                        throw IOException("The original $protectedCameraOriginal must be a readable regular document for export.")
                     }
                     if (request.protectCatalogOriginal && sourceStat == null) {
                         throw IOException("The native Catalog original must be a readable regular document for protected export.")
@@ -921,21 +926,21 @@ internal class PhotoExportController(
             var outputHeight = identity.height
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    if (assignedOriginal || importedPq || hdrSdrP3 || protectedCr2Model != null ||
+                    if (assignedOriginal || importedPq || hdrSdrP3 || protectedCameraOriginal != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision) {
                         val sourceChanged = when {
                             hdrSdrP3 -> "The HDR original changed while preparing export. Open the photo again."
-                            catalogCameraRaw -> "The camera RAW original changed while preparing export. Open the photo again."
+                            catalogCameraRaw || sonyOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
                             else -> "The assigned original changed while preparing export. Open the photo again."
                         }
                         openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf {
-                                assignedOriginal || hdrSdrP3 || request.sizedPrecision || catalogCameraRaw
+                                assignedOriginal || hdrSdrP3 || request.sizedPrecision || catalogCameraRaw || sonyOriginal
                             },
                             sourceChangedMessage = sourceChanged,
                             exactSource = identity.takeIf {
-                                hdrSdrP3 || request.sizedPrecision || catalogCameraRaw ||
+                                hdrSdrP3 || request.sizedPrecision || catalogCameraRaw || sonyOriginal ||
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
                             checkActive = { ensureActive() }
