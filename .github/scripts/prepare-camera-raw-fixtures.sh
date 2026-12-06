@@ -3,13 +3,13 @@ set -euo pipefail
 
 assets=app/src/androidTest/assets/raw_samples
 mkdir -p "$assets"
-temporary="$(mktemp "$assets/.canon-original.XXXXXX")"
+temporary="$(mktemp "$assets/.camera-original.XXXXXX")"
 trap 'rm -f "$temporary"' EXIT
 
 download_fixture() {
     local url="$1" digest="$2" name="$3" size="${4:-}"
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-        --max-time 90 --max-filesize 25165824 "$url" --output "$temporary"
+        --max-time 90 --max-filesize "${size:-25165824}" "$url" --output "$temporary"
     printf '%s  %s\n' "$digest" "$temporary" | sha256sum --check --strict
     if [[ -n "$size" && "$(wc -c < "$temporary")" -ne "$size" ]]; then
         printf 'Unexpected byte count for %s\n' "$name" >&2
@@ -33,3 +33,5 @@ download_fixture 'https://raw.pixls.us/getfile.php/1616/nice/Canon%20-%20EOS%201
     '08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c' 'canon_1000d_raw_pixls_1616.cr2'
 download_fixture 'https://raw.pixls.us/getfile.php/1018/nice/Canon%20-%20EOS%2020D%20-%20RAW%20%283%3A2%29.CR2' \
     'db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033' 'canon_20d_raw_pixls_1018.cr2' 7489116
+download_fixture 'https://raw.pixls.us/getfile.php/5417/nice/Sony%20-%20ILCE-7SM3%20-%2014bit%2014bit%20uncompressed%20%283%3A2%29.ARW' \
+    '876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1' 'sony_a7s_iii_raw_pixls_5417.arw' 26533888

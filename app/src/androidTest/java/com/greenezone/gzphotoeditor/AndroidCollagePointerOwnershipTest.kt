@@ -1,16 +1,20 @@
 package com.greenezone.gzphotoeditor
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.content.FileProvider
@@ -19,11 +23,16 @@ import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
 import java.io.Closeable
 import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -35,7 +44,7 @@ import org.junit.runner.RunWith
 class AndroidCollagePointerOwnershipTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
-    @Test fun boundaryTapUsesDownTileAndMarginTapKeepsSelection() = withCollage {
+    @Test fun boundaryTapUsesDownTileAndMarginTapKeepsSelection() = withCollage { initial, current ->
         val preview = rule.onNodeWithContentDescription("Photo collage preview")
         val canvas = rule.onNodeWithContentDescription("Collage canvas. Tap to hide or show tools.")
         assertSelected(second = true)
@@ -68,9 +77,10 @@ class AndroidCollagePointerOwnershipTest {
         }
         rule.onNodeWithTag("workspace-header").assertIsDisplayed()
         assertSelected(second = true)
+        assertUnchanged(initial, current)
     }
 
-    @Test fun dragSecondPointerAndCancellationLeaveChromeAndSelectionIntact() = withCollage {
+    @Test fun dragSecondPointerAndCancellationLeaveChromeAndSelectionIntact() = withCollage { initial, current ->
         val preview = rule.onNodeWithContentDescription("Photo collage preview")
         val header = rule.onNodeWithTag("workspace-header")
         preview.performTouchInput {
@@ -98,6 +108,69 @@ class AndroidCollagePointerOwnershipTest {
         }
         header.assertIsDisplayed()
         assertSelected(second = true)
+        assertUnchanged(initial, current)
+    }
+
+    @Test fun selectedDuplicateTileKeepsItsOwnerWhileReorderedPreviewCatchesUp() {
+        val releaseRender = CompletableDeferred<Unit>()
+        val renderCount = AtomicInteger()
+        withCollage(beforePreviewRender = {
+            if (renderCount.getAndIncrement() > 0) releaseRender.await()
+        }) { initial, current ->
+            try {
+                val first = rule.onNodeWithText("Photo 1")
+                val second = rule.onNodeWithText("Photo 2")
+                val preview = rule.onNodeWithContentDescription("Photo collage preview")
+                val canvas = rule.onNodeWithContentDescription("Collage canvas. Tap to hide or show tools.")
+                val header = rule.onNodeWithTag("workspace-header")
+                val undo = rule.onNodeWithContentDescription("Undo")
+                val redo = rule.onNodeWithContentDescription("Redo")
+                val reordered = initial.copy(photos = initial.photos.reversed())
+                second.assertIsSelected()
+                val heldSecond = requireNotNull(second.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+
+                rule.onNodeWithTag("collage-tile-actions").performScrollToNode(hasText("Move left"))
+                rule.onNodeWithText("Move left").performClick()
+                rule.waitUntil(15_000) {
+                    rule.onAllNodesWithText(" Updating…").fetchSemanticsNodes().isNotEmpty()
+                }
+                rule.runOnIdle {
+                    assertEquals(reordered, current())
+                    heldSecond()
+                }
+                first.assertIsSelected()
+
+                fun tapRightPhoto() {
+                    preview.performTouchInput { click(center + Offset(minOf(width, height) * .24f, 0f)) }
+                    header.assertDoesNotExist()
+                    canvas.performClick()
+                }
+
+                tapRightPhoto()
+                first.assertIsSelected()
+                releaseRender.complete(Unit)
+                waitForPreview()
+
+                tapRightPhoto()
+                second.assertIsSelected()
+                undo.performClick()
+                rule.runOnIdle { assertEquals(initial, current()) }
+                first.assertIsSelected()
+                redo.performClick()
+                rule.runOnIdle { assertEquals(reordered, current()) }
+                second.assertIsSelected()
+                first.performClick()
+                first.assertIsSelected()
+            } finally {
+                releaseRender.complete(Unit)
+            }
+        }
+    }
+
+    private fun assertUnchanged(initial: CollageDocument, current: () -> CollageDocument) {
+        rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
+        rule.runOnIdle { assertEquals(initial, current()) }
     }
 
     private fun assertSelected(second: Boolean) {
@@ -106,14 +179,31 @@ class AndroidCollagePointerOwnershipTest {
         if (second) moveLeft.assertIsEnabled() else moveLeft.assertIsNotEnabled()
     }
 
-    private fun withCollage(check: () -> Unit) = withCollageTestImage(rule.activity) { image ->
+    private fun waitForPreview() = rule.waitUntil(15_000) {
+        rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty() &&
+            rule.onAllNodesWithText(" Updating…").fetchSemanticsNodes().isEmpty()
+    }
+
+    private fun withCollage(
+        beforePreviewRender: suspend () -> Unit = {},
+        check: (CollageDocument, () -> CollageDocument) -> Unit
+    ) = withCollageTestImage(rule.activity) { image ->
         val source = image.toString()
         val initial = CollageDocument(
-            photos = listOf(CollagePhoto(source), CollagePhoto(source)),
+            photos = listOf(CollagePhoto(source), CollagePhoto(source, edits = EditDocument(grade = Grade(exposure = .5f)))),
             layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = .08f)
         )
-        val resolver = rule.activity.contentResolver
+        val activity = rule.activity
+        val resolver = activity.contentResolver
         val originalBytes = requireNotNull(resolver.openInputStream(image)).use { it.readBytes() }
+        val directory = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-pointer-").toFile()
+        val files = File(directory, "files").apply { kotlin.check(mkdir()) }
+        val cache = File(directory, "cache").apply { kotlin.check(mkdir()) }
+        val storage = object : ContextWrapper(activity) {
+            override fun getDataDir(): File = directory
+            override fun getFilesDir(): File = files
+            override fun getCacheDir(): File = cache
+        }
         val mounted = mutableStateOf(true)
         var observed = initial
         rule.setContent {
@@ -123,27 +213,23 @@ class AndroidCollagePointerOwnershipTest {
                     CollageWorkspaceSession(selectedPhoto = 1, section = CollageSection.TILES)
                 }
                 MaterialTheme {
-                    CollageWorkspaceScreenContent(
-                        document, { document = it; observed = it }, {}, {},
-                        session, {}
-                    )
+                    CompositionLocalProvider(LocalContext provides storage) {
+                        CollageWorkspaceScreenContent(
+                            document, { document = it; observed = it }, {}, {},
+                            session, {}, beforePreviewRender = beforePreviewRender
+                        )
+                    }
                 }
             }
         }
         try {
-            rule.waitUntil(15_000) {
-                rule.onAllNodesWithContentDescription("Photo collage preview")
-                    .fetchSemanticsNodes().isNotEmpty() &&
-                    rule.onAllNodesWithText(" Updating…").fetchSemanticsNodes().isEmpty()
-            }
-            check()
-            rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
-            rule.onNodeWithContentDescription("Redo").assertIsNotEnabled()
-            rule.runOnIdle { assertEquals(initial, observed) }
+            waitForPreview()
+            check(initial) { observed }
             assertArrayEquals(originalBytes, requireNotNull(resolver.openInputStream(image)).use { it.readBytes() })
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
+            kotlin.check(directory.deleteRecursively())
         }
     }
 }

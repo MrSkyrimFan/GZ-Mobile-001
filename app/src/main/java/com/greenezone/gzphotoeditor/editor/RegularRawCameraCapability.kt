@@ -74,6 +74,11 @@ internal enum class RegularRawCameraCapability(
         CanonCr2Layout.EOS_20D.cropLeft, CanonCr2Layout.EOS_20D.cropTop,
         CanonCr2Layout.EOS_20D.outputWidth, CanonCr2Layout.EOS_20D.outputHeight, 4095, "RGGB",
         "db78660d48589130d99e0bc621424851eb0f84df052634fb5bc89c7a02fe7033"
+    ),
+    SONY_A7S_III_UNCOMPRESSED_14(
+        "Sony A7S III", "SONY", "ILCE-7SM3", RegularPrecisionFormat.SONY_A7S_III_ARW,
+        4288, 2848, 12, 8, 4240, 2832, 16383, "RGGB",
+        "876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1"
     );
 
     val rowBytes: Int = sensorWidth * 3 / 2
@@ -107,13 +112,16 @@ internal enum class RegularRawCameraCapability(
         // Camera variants can share an output crop. Known originals still retain their camera identity.
         if (entries.any { it != this && it.sampleSha256 == source.sha256 }) return false
         val canon = canonLayout
-        val sourceBytes = if (canon != null)
-            CanonCr2Sensor.MIN_BYTES.toLong()..canon.sourceLimit.toLong()
-        else (rowBytes.toLong() * sensorHeight + 8)..NikonPackedNefSensor.MAX_BYTES.toLong()
+        val sourceBytes = when {
+            canon != null -> CanonCr2Sensor.MIN_BYTES.toLong()..canon.sourceLimit.toLong()
+            this == SONY_A7S_III_UNCOMPRESSED_14 ->
+                (2L * sensorWidth * sensorHeight + 8)..SonyTaggedArwSensor.MAX_BYTES.toLong()
+            else -> (rowBytes.toLong() * sensorHeight + 8)..NikonPackedNefSensor.MAX_BYTES.toLong()
+        }
         return source.byteLength in sourceBytes
     }
 
-    // XYZ-to-camera reference records from unrestricted dcraw 9.28.
+    // XYZ-to-camera reference records from dcraw 9.28 and the pinned Sony LibRaw matrix.
     // See docs/REGULAR_RAW_CAMERA_VARIANTS.md for rights and reference custody.
     fun xyzToCameraReference(): List<Double> = when (this) {
         NIKON_D1H_UNCOMPRESSED_12 -> listOf(
@@ -160,6 +168,11 @@ internal enum class RegularRawCameraCapability(
             .6599, -.0537, -.0891,
             -.8071, 1.5783, .2424,
             -.1983, .2234, .7462
+        )
+        SONY_A7S_III_UNCOMPRESSED_14 -> listOf(
+            .6912, -.2127, -.0469,
+            -.4470, 1.2175, .2587,
+            -.0398, .1478, .6492
         )
     }
 
