@@ -15,13 +15,15 @@ internal object ProCanvasExtent {
         document.canvasSize != null && document.sourceCanvasSetup != null && document.layers.isNotEmpty() &&
             document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
-            document.layers.all(::supportsLayer)
+            document.layers.all { supportsLayer(document, it) }
 
-    private fun supportsLayer(layer: ProLayer): Boolean = layer.layerId != null && when (layer.kind) {
+    private fun supportsLayer(document: ProDocument, layer: ProLayer): Boolean = layer.layerId != null && when (layer.kind) {
         ProLayerKind.IMAGE -> layer.sourceSize != null && layer.sourcePlacement != null &&
             layer.mask?.let { it.anchor != null } != false &&
-            (layer.advancedPrecision == null ||
-                (layer.compoundMask == null && layer.paintedMask == null && (layer.mask?.feather ?: 0f) == 0f)) &&
+            (layer.advancedPrecision == null || (layer.compoundMask == null &&
+                (layer.paintedMask == null ||
+                    (layer.hasPhotoPerspective && ProLayerPrecision.supportsPerspectivePaintedMask(document, layer))) &&
+                (layer.mask?.feather ?: 0f) == 0f)) &&
             layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
         ProLayerKind.SHAPE -> layer.cubicPath != null && layer.mask == null && layer.compoundMask == null &&
             layer.paintedMask == null && layer.effectStack == null
