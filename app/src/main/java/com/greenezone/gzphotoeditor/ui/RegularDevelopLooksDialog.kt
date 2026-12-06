@@ -66,7 +66,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     var status by remember(session) { mutableStateOf("Loading looks…") }
     var busy by remember(session) { mutableStateOf(true) }
     val choice = selected
-    val scopeOptions = RegularCatalogAdjustments.Scope.entries
+    val scopeOptions = RegularCatalogAdjustments.lookScopes
     var selectedScopes by remember(session, choice) { mutableStateOf(scopeOptions.toSet()) }
     LaunchedEffect(session, context) {
         when (val result = RegularDevelopLooks.load(context)) {

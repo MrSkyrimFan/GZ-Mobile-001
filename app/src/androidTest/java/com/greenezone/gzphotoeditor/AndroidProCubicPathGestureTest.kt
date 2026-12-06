@@ -1200,6 +1200,58 @@ class AndroidProCubicPathGestureTest {
             work.document.value == intersection.document && work.session.value.saveTarget.savedRef == saved.project
         }
         assertArrayEquals(intersectedPixels, export(work, owned, chooseFormat = true))
+        selectPath()
+        tag("pro-cubic-edit-nodes")
+        val remove = rule.onNodeWithTag("pro-cubic-remove-outline")
+        val beforeRemoval = snapshot(work)
+        lateinit var staleRemove: () -> Boolean
+        remove.performSemanticsAction(SemanticsActions.OnClick) { staleRemove = it }
+        tag("pro-cubic-contour-${contours[1].id}")
+        rule.runOnIdle { staleRemove() }
+        assertEquals(beforeRemoval.session.history, snapshot(work).session.history)
+        assertEquals(beforeRemoval.document, snapshot(work).document)
+
+        tag("pro-cubic-contour-${contours.first().id}")
+        tag("pro-cubic-remove-outline")
+        rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath?.contours?.size == 2 }
+        val removed = snapshot(work)
+        assertCheckpoint(beforeRemoval, removed)
+        val two = requireNotNull(removed.document.layers.last().cubicPath)
+        assertEquals(contours.drop(1), two.contours)
+        assertEquals(ProCubicBoolean(ProCubicBooleanKind.INTERSECT, contours[1].id, contours[2].id), two.booleanOperation)
+        assertEquals(three.style, two.style)
+        assertEquals(bystander, removed.document.layers.first())
+        rule.onNodeWithTag("pro-cubic-contour-${contours[1].id}").assertIsSelected()
+        remove.assertIsNotEnabled()
+        val removedPixels = export(work, owned, chooseFormat = false)
+        assertEquals(0, intersectedPixels[57 * EDGE + 72])
+        assertEquals(Color.RED, removedPixels[57 * EDGE + 72])
+        assertEquals(Color.RED, removedPixels[common.second * EDGE + common.first])
+        assertEquals(Color.BLUE, removedPixels[16 * EDGE + 16])
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == intersection.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == removed.document }
+        val editedName = "Two outlines after removal"
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(editedName)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == editedName }
+        val savedTwo = requireNotNull(ProStore.loadNamed(work.context, editedName))
+        assertEquals(removed.document, savedTwo.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(editedName, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == removed.document && work.session.value.saveTarget.savedRef == savedTwo.project }
+        assertArrayEquals(removedPixels, export(work, owned, chooseFormat = true))
+        assertEquals(intersection.document, ProStore.loadNamed(work.context, resultName)?.content?.document)
         assertEquals(originalThree, ProStore.loadNamed(work.context, threeSource)?.content?.document)
     }
 

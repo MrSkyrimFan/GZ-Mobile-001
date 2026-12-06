@@ -4,7 +4,9 @@ import java.util.UUID
 
 /** Copies compatible adjustment groups between saved Catalog revisions. */
 internal object RegularCatalogAdjustments {
-    enum class Scope(val label: String) { LIGHT("Light"), COLOR("Color"), CURVES("Curves") }
+    enum class Scope(val label: String) { LIGHT("Light"), COLOR("Color"), CURVES("Curves"), DETAIL("Detail") }
+
+    val lookScopes = listOf(Scope.LIGHT, Scope.COLOR, Scope.CURVES)
 
     data class Anchor(val itemId: UUID, val itemVersion: Long, val assetId: UUID, val revisionId: UUID) {
         companion object {
@@ -16,8 +18,11 @@ internal object RegularCatalogAdjustments {
 
     data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
 
-    fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> =
-        if (source.bayerDng != null) listOf(Scope.LIGHT) else Scope.entries
+    fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> = when {
+        source.bayerDng != null -> listOf(Scope.LIGHT)
+        source.managedProfile != null -> Scope.entries
+        else -> lookScopes
+    }
 
     fun candidates(
         catalog: RegularCatalog, source: RegularCatalog.Item, checkActive: () -> Unit = {}
@@ -98,7 +103,7 @@ internal object RegularCatalogAdjustments {
     }
 
     fun projectDevelop(
-        source: EditDocument, target: EditDocument, scopes: Set<Scope> = Scope.entries.toSet()
+        source: EditDocument, target: EditDocument, scopes: Set<Scope> = lookScopes.toSet()
     ): EditDocument {
         var next = target
         if (Scope.LIGHT in scopes) {
@@ -113,6 +118,7 @@ internal object RegularCatalogAdjustments {
             next = next.copy(precisionCurve = source.precisionCurve,
                 precisionComponentCurves = source.precisionComponentCurves)
         }
+        if (Scope.DETAIL in scopes) next = next.copy(precisionDetail = source.precisionDetail)
         return next
     }
 
