@@ -1,6 +1,7 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
@@ -115,6 +116,66 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class AndroidRegularCatalogRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @Test fun catalogMultipleImportPublishesVerifiedPhotosTogetherAndKeepsCurrentWork() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val protectedBytes = png(8, 27)
+            val protected = fixture.createMedia(protectedBytes)
+            val accepted = listOf(png(8, 43), png(8, 89), png(8, 127)).associateBy(fixture::createMedia)
+            val invalidBytes = png(16, 203)
+            val invalid = fixture.createMedia(invalidBytes)
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults()
+                mount(host, fixture, pickers)
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, protected)
+                val initial = awaitNative(fixture) { it.uri == protected }
+                tap("Golden")
+                val dirty = awaitNative(fixture) { it.ownerId == initial.ownerId && it.document != initial.document }
+                openCatalog()
+                awaitText("No photos in the catalog.")
+
+                fun pick(uris: List<Uri>) {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_MULTIPLE)
+                    panelAction(Tags.IMPORT_MULTIPLE)
+                    compose.waitUntil(15_000) {
+                        pickers.pendingContract == ActivityResultContracts.OpenMultipleDocuments::class.java
+                    }
+                    compose.runOnIdle { pickers.deliverMultiple(uris) }
+                }
+                pick(emptyList())
+                awaitText("No photos in the catalog.")
+                pick(listOf(accepted.keys.first(), invalid))
+                awaitText("Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import Bayer DNG for supported Bayer originals.")
+                assertTrue(fixture.catalog().query().isEmpty())
+                assertEquals(dirty, fixture.native())
+
+                pick(accepted.keys.toList() + accepted.keys.first())
+                awaitText("3 photos added to the catalog.")
+                val catalog = fixture.catalog()
+                val items = catalog.query()
+                assertEquals(3, items.size)
+                assertEquals(3, items.map { it.sourceAssetId }.toSet().size)
+                val assets = items.map { item ->
+                    assertEquals(RegularCatalog.ItemOrigin.Original, item.origin)
+                    assertEquals(EditDocument(), item.head.document())
+                    requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                }.associateBy { Uri.parse(it.uri) }
+                assertEquals(accepted.keys, assets.keys)
+                for ((uri, bytes) in accepted) {
+                    val asset = assets.getValue(uri)
+                    assertEquals(sha256(bytes), asset.sha256)
+                    assertEquals(bytes.size.toLong(), asset.byteLength)
+                    assertArrayEquals(bytes, fixture.read(uri))
+                }
+                assertEquals(dirty, fixture.native())
+                assertArrayEquals(protectedBytes, fixture.read(protected))
+                assertArrayEquals(invalidBytes, fixture.read(invalid))
+            }
+        }
+    }
 
     @Test fun catalogPreservesDirtyWorkAndReopensItsCopyAndOriginalThroughTheEditor() {
         routePhase("dirty-copy:fixture-start")
@@ -4575,6 +4636,9 @@ class AndroidRegularCatalogRouteTest {
                             else -> assertEquals(listOf("image/jpeg", "image/png", "image/tiff"), types)
                         }
                     }
+                    is ActivityResultContracts.OpenMultipleDocuments -> {
+                        assertEquals(listOf("image/jpeg", "image/png", "image/tiff"), (input as Array<*>).toList())
+                    }
                     is ActivityResultContracts.CreateDocument -> {
                         val intent = contract.createIntent(InstrumentationRegistry.getInstrumentation().targetContext, input as String)
                         assertEquals(Intent.ACTION_CREATE_DOCUMENT, intent.action)
@@ -4598,6 +4662,20 @@ class AndroidRegularCatalogRouteTest {
                 code = requestCode
                 pendingContract = contract.javaClass
             }
+        }
+
+        fun deliverMultiple(uris: List<Uri>) {
+            val launch = requireNotNull(code)
+            code = null
+            pendingContract = null
+            val data = uris.firstOrNull()?.let { first ->
+                val context = InstrumentationRegistry.getInstrumentation().targetContext
+                val clip = ClipData.newUri(context.contentResolver, "Selected photos", first)
+                uris.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
+                Intent().apply { clipData = clip }
+            }
+            activityResultRegistry.dispatchResult(launch,
+                if (data == null) Activity.RESULT_CANCELED else Activity.RESULT_OK, data)
         }
 
         fun deliver(uri: Uri?) {

@@ -71,6 +71,7 @@ internal fun RegularCatalogOverlay(
     xmpSelection: RegularCatalogXmpSelection?,
     onClose: () -> Unit,
     onImportPhotos: () -> Unit,
+    onImportMultiplePhotos: () -> Unit,
     onSelectItem: (UUID) -> Unit,
     onSelectCollection: (UUID?) -> Unit,
     onOpenItem: (RegularCatalogItemTarget, Boolean) -> Unit,
@@ -170,6 +171,7 @@ internal fun RegularCatalogOverlay(
             actions = RegularCatalogPanelActions(
                 onClose = onClose,
                 onImportPhotos = { if (!operationInProgress) onImportPhotos() },
+                onImportMultiplePhotos = { if (!operationInProgress) onImportMultiplePhotos() },
                 onImportDng = onImportDng?.let { importDng -> { if (!operationInProgress) importDng() } },
                 onSelectItem = onSelectItem,
                 onSelectCollection = onSelectCollection,
