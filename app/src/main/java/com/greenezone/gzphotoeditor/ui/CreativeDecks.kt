@@ -114,6 +114,9 @@ fun TextDeck(
     }
 
     fun commitAndSelect(next: EditDocument, selected: CreativeToolState) {
+        val active = liveCaption
+        if (!captionMounted || !enabled || !active.enabled || active.document !== document ||
+            active.index != index || renderedGeneration != captionGeneration) return
         captionGeneration++
         onCommitAndSelect(next, selected)
     }
