@@ -8,6 +8,37 @@ import kotlin.math.sqrt
 object InkMath {
     data class EraseResult(val strokes: List<InkStroke>, val capacityExceeded: Boolean = false)
 
+    internal class StrokeMove(val index: Int, private val stroke: InkStroke, private val start: BrushPoint) {
+        private val minX = stroke.points.minOf { it.x }
+        private val maxX = stroke.points.maxOf { it.x }
+        private val minY = stroke.points.minOf { it.y }
+        private val maxY = stroke.points.maxOf { it.y }
+
+        fun at(point: BrushPoint): InkStroke {
+            val dx = (point.x - start.x).coerceIn(-minX, 1f - maxX)
+            val dy = (point.y - start.y).coerceIn(-minY, 1f - maxY)
+            if (dx == 0f && dy == 0f) return stroke
+            return stroke.copy(points = stroke.points.map {
+                BrushPoint((it.x + dx).coerceIn(0f, 1f), (it.y + dy).coerceIn(0f, 1f))
+            })
+        }
+    }
+
+    internal fun beginMove(strokes: List<InkStroke>, point: BrushPoint, aspect: Float): StrokeMove? {
+        if (!aspect.isFinite() || aspect <= 0f) return null
+        val target = Capsule(point, point, aspect.toDouble())
+        for (index in strokes.indices.reversed()) {
+            val stroke = strokes[index]
+            if (stroke.erase || stroke.opacity <= 0f || stroke.points.isEmpty()) continue
+            val radius = max(.025, stroke.thickness.toDouble() / 2.0)
+            val points = stroke.points
+            val hit = if (points.size == 1) target.contains(points[0], radius)
+            else (1 until points.size).any { target.interval(points[it - 1], points[it], radius) != null }
+            if (hit) return StrokeMove(index, stroke, point)
+        }
+        return null
+    }
+
     /** Safe compatibility entry point; a result that cannot be saved leaves its input intact. */
     fun erase(
         strokes: List<InkStroke>,

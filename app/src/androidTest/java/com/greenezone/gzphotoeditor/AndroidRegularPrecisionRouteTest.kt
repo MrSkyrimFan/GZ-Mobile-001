@@ -31,6 +31,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
+import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -39,10 +40,15 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkFailure
 import com.greenezone.gzphotoeditor.editor.NativeWorkLoaded
 import com.greenezone.gzphotoeditor.editor.NativeWorkMode
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
+import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
@@ -193,6 +199,130 @@ class AndroidRegularPrecisionRouteTest {
                 compose.runOnIdle {
                     assertEquals(4, pickers.photoLaunches)
                     assertEquals(1, pickers.destinationLaunches)
+                }
+            }
+        }
+    }
+
+    @Test fun managedWorkingDraftRelinksOnlyTheOriginalAndKeepsItsNamedBaseline() {
+        for (format in listOf(RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16)) {
+            WorkspaceFixture(target).use { fixture ->
+                val isTiff = format == RegularPrecisionFormat.TIFF16
+                fun typedBytes(exposure: Float): ByteArray {
+                    if (!isTiff) return sourcePng(16, intent = if (exposure == 0f) 2 else 1)
+                    val source = RegularPrecisionSource.open(sourcePng(16).inputStream())
+                    return ByteArrayOutputStream().also {
+                        source.writeTiff(it, PrecisionTiff16.ColorSpace.DISPLAY_P3, exposure)
+                    }.toByteArray()
+                }
+                val bytes = typedBytes(0f)
+                val changed = typedBytes(-1f)
+                val mime = if (isTiff) "image/tiff" else "image/png"
+                val original = fixture.createMedia("draft-original", bytes, mime)
+                val alias = fixture.createMedia("draft-alias", bytes, mime)
+                val wrong = fixture.createMedia("different-draft-source", changed, mime)
+                val outgoing = fixture.createMedia("outgoing-photo", sourcePng(8))
+                fun sourceIdentity(content: ByteArray) =
+                    RegularDevelopSource.open(content.inputStream(), format, expected = null, cancelCheck = {}).identity
+                val identity = sourceIdentity(bytes)
+                val changedIdentity = sourceIdentity(changed)
+                assertEquals(identity.width, changedIdentity.width)
+                assertEquals(identity.height, changedIdentity.height)
+                assertEquals(identity.byteLength, changedIdentity.byteLength)
+                assertNotEquals(identity.sha256, changedIdentity.sha256)
+
+                val neutral = EditDocument()
+                val draft = NativeRegularState(
+                    ownerId = "managed-draft-owner", sourceId = "managed-draft-original", sourceRevision = 3,
+                    contentRevision = 8, uri = original, document = EXPOSURE, entry = neutral, clean = neutral,
+                    reset = neutral, history = EditHistory(undo = listOf(neutral)), savedRef = null,
+                    precision = identity, precisionFormat = format
+                )
+                val other = draft.copy(ownerId = "outgoing-owner", sourceId = "outgoing-original",
+                    sourceRevision = 0, contentRevision = 0, uri = outgoing, document = neutral,
+                    history = EditHistory(), precision = null, precisionFormat = RegularPrecisionFormat.PNG16)
+                fun state(photo: NativeRegularState) =
+                    NativeWorkState(photo.ownerId, NativeWorkMode.REGULAR, photo, pro = null, link = null)
+                fun <T> required(result: NativeWorkResult<T>): T = when (result) {
+                    is NativeWorkResult.Ok -> result.value
+                    is NativeWorkResult.Failed -> error("Could not prepare working-draft fixture: ${result.reason}")
+                }
+                val projectName = "Managed working draft"
+                val (started, savedDraft) = runBlocking {
+                    val namedLease = required(fixture.store.prepare(state(draft.copy(document = neutral,
+                        history = EditHistory()))))
+                    val saved = try {
+                        fixture.store.saveNamed(ProjectSaveIntent.Create(projectName), namedLease) as ProjectSaveResult.Saved
+                    } finally {
+                        fixture.store.release(namedLease)
+                    }
+                    val retained = draft.copy(savedRef = saved.project)
+                    val activeLease = required(fixture.store.prepare(state(other)))
+                    val draftLease = required(fixture.store.prepare(state(retained)))
+                    try {
+                        required(fixture.store.acknowledge(0, activeLease, draftLease)) to retained
+                    } finally {
+                        fixture.store.release(activeLease)
+                        fixture.store.release(draftLease)
+                    }
+                }
+                val originalProject = requireNotNull(ProjectStore.loadNamed(fixture.storage, projectName))
+                assertEquals(original, originalProject.content.image)
+                assertEquals(neutral, originalProject.content.document)
+                fixture.remove(original)
+
+                val pickers = EditorPickers()
+                ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                    scenario.onActivity { activity ->
+                        val isolatedContext = fixture.contextFor(activity)
+                        activity.setContent {
+                            CompositionLocalProvider(
+                                LocalContext provides isolatedContext,
+                                LocalActivityResultRegistryOwner provides pickers
+                            ) {
+                                MaterialTheme(colorScheme = darkColorScheme()) {
+                                    PhotoEditorScreen(recoverStandaloneRegular = true)
+                                }
+                            }
+                        }
+                    }
+                    assertEquals(other, awaitRegular(fixture.store) { it.ownerId == other.ownerId })
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    tap("Options")
+                    tap("Open project…")
+                    waitText("Photo working draft")
+                    compose.onNodeWithText("Photo working draft", substring = false).performScrollTo().performClick()
+                    waitText("Working draft needs its original")
+
+                    fun choose(uri: Uri?) {
+                        tap("Choose exact original")
+                        compose.waitUntil(15_000) { pickers.originalReady }
+                        compose.runOnIdle { pickers.deliverOriginal(uri) }
+                    }
+                    choose(null)
+                    waitText("Choose exact original")
+                    choose(wrong)
+                    waitText("The file could not be verified as the exact original.", substring = true)
+                    val refused = runBlocking { required(fixture.store.recover()) }
+                    assertEquals(started, refused)
+                    assertEquals(originalProject, ProjectStore.loadNamed(fixture.storage, projectName))
+                    assertArrayEquals(changed, fixture.read(wrong))
+
+                    choose(alias)
+                    waitText("Original relinked. Working draft restored.")
+                    val restored = awaitRegular(fixture.store) { it.uri == alias }
+                    assertEquals(savedDraft.copy(uri = alias), restored)
+                    assertEquals(originalProject, ProjectStore.loadNamed(fixture.storage, projectName))
+                    val reopened = runBlocking { required(fixture.store.recover()) }
+                    assertEquals(savedDraft.ownerId, reopened.active?.ref?.id)
+                    assertEquals(other.ownerId, reopened.drafts.single().ref.id)
+                    exposureValue("+1.00")
+                    compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                    exposureValue("+0.00")
+                    assertArrayEquals(bytes, fixture.read(alias))
+                    assertArrayEquals(sourcePng(8), fixture.read(outgoing))
                 }
             }
         }
@@ -1264,6 +1394,8 @@ class AndroidRegularPrecisionRouteTest {
         @Volatile private var photoCode: Int? = null
         @Volatile private var destinationCode: Int? = null
         @Volatile private var calibrationCode: Int? = null
+        @Volatile private var originalCode: Int? = null
+        val originalReady: Boolean get() = originalCode != null
         val calibrationReady: Boolean get() = calibrationCode != null
         val photoReady: Boolean get() = photoCode != null
         val destinationReady: Boolean get() = destinationCode != null
@@ -1285,9 +1417,14 @@ class AndroidRegularPrecisionRouteTest {
                     }
                     is ActivityResultContracts.OpenDocument -> {
                         val types = input as Array<*>
-                        assertTrue("application/json" in types)
-                        check(calibrationCode == null)
-                        calibrationCode = requestCode
+                        if ("application/json" in types) {
+                            check(calibrationCode == null)
+                            calibrationCode = requestCode
+                        } else {
+                            assertTrue("image/png" in types || "image/tiff" in types)
+                            check(originalCode == null)
+                            originalCode = requestCode
+                        }
                     }
                     is ActivityResultContracts.StartActivityForResult -> {
                         val intent = input as Intent
@@ -1307,6 +1444,13 @@ class AndroidRegularPrecisionRouteTest {
         fun deliverPhoto(uri: Uri?) {
             val code = requireNotNull(photoCode)
             photoCode = null
+            val status = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
+            activityResultRegistry.dispatchResult(code, status, uri?.let { Intent().setData(it) })
+        }
+
+        fun deliverOriginal(uri: Uri?) {
+            val code = requireNotNull(originalCode)
+            originalCode = null
             val status = if (uri == null) Activity.RESULT_CANCELED else Activity.RESULT_OK
             activityResultRegistry.dispatchResult(code, status, uri?.let { Intent().setData(it) })
         }
@@ -1345,16 +1489,24 @@ class AndroidRegularPrecisionRouteTest {
             }
         }
 
-        fun createMedia(role: String, bytes: ByteArray): Uri {
+        fun createMedia(role: String, bytes: ByteArray, mime: String = "image/png"): Uri {
             val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "gz-r04-" + role + "-" + UUID.randomUUID() + ".png")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                val extension = if (mime == "image/tiff") ".tiff" else ".png"
+                put(MediaStore.Images.Media.DISPLAY_NAME, "gz-r04-" + role + "-" + UUID.randomUUID() + extension)
+                put(MediaStore.Images.Media.MIME_TYPE, mime)
                 put(MediaStore.Images.Media.IS_PENDING, 1)
             }
-            val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values))
+            val collection = if (mime == "image/tiff") MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val uri = requireNotNull(resolver.insert(collection, values))
             ownedMedia += uri
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
             return uri
+        }
+
+        fun remove(uri: Uri) {
+            assertEquals(1, resolver.delete(uri, null, null))
+            check(ownedMedia.remove(uri))
         }
 
         fun createCalibration(bytes: ByteArray): Uri {
@@ -1409,7 +1561,7 @@ class AndroidRegularPrecisionRouteTest {
         }.toByteArray()
     }
 
-    private fun sourcePng(depth: Int): ByteArray {
+    private fun sourcePng(depth: Int, intent: Byte = 2): ByteArray {
         val samples = intArrayOf(
             32_768, 0, 65_535, 0,
             32_769, 1, 2_047, 32_769,
@@ -1432,7 +1584,7 @@ class AndroidRegularPrecisionRouteTest {
         DataOutputStream(png).use {
             it.write(SIGNATURE)
             chunk(it, "IHDR", header.toByteArray())
-            chunk(it, "sRGB", byteArrayOf(2))
+            chunk(it, "sRGB", byteArrayOf(intent))
             chunk(it, "IDAT", compressed.toByteArray())
             chunk(it, "IEND", byteArrayOf())
         }

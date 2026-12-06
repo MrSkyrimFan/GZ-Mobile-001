@@ -22,6 +22,7 @@ object GifStore {
     private const val SHARED_GRAYSCALE_VERSION = 22
     private const val KEYED_COLOR_BAR_SIZE_VERSION = 23
     private const val DIFFUSION_DITHER_VERSION = 24
+    private const val INITIAL_OVERLAY_TONE_VERSION = 25
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -45,6 +46,8 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.timedCaptions?.items?.any { it.initialTone != GifCaptionTone.WHITE } == true ->
+                    INITIAL_OVERLAY_TONE_VERSION
                 doc.encodingPalette.diffusionDither -> DIFFUSION_DITHER_VERSION
                 doc.timedCaptions?.items?.any { caption ->
                     caption.appearanceKeys?.items.orEmpty().any { it.colorBarSize != null }
@@ -112,6 +115,7 @@ object GifStore {
                                 if (caption.kind == GifTimedOverlayKind.COLOR_BAR) put("kind", caption.kind.name)
                                 if (caption.aboveCaption) put("aboveCaption", true)
                                 if (caption.frontTextLayer) put("frontTextLayer", true)
+                                if (caption.initialTone != GifCaptionTone.WHITE) put("initialTone", caption.initialTone.name)
                                 caption.colorBarSize?.let { size ->
                                     put("colorBarSize", size.toJson())
                                 }
@@ -169,7 +173,7 @@ object GifStore {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
             val hasOverlayOrder = obj.has("timedOverlayOrder")
-            if (version !in 1..DIFFUSION_DITHER_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..INITIAL_OVERLAY_TONE_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version == TIMED_OVERLAY_ORDER_VERSION && !hasOverlayOrder) ||
                 (version < TIMED_OVERLAY_ORDER_VERSION && hasOverlayOrder) ||
                 (version < 7 && obj.has("timedCaptions")) ||
@@ -291,11 +295,14 @@ object GifStore {
                         require(version >= TIMED_COLOR_BAR_SIZE_VERSION && kind == GifTimedOverlayKind.COLOR_BAR)
                         entry.readColorBarSize()
                     } else null
-                    val baseFields = when {
-                        aboveCaption -> 7
-                        frontTextLayer || kind == GifTimedOverlayKind.COLOR_BAR -> 6
-                        else -> 5
-                    } + if (size == null) 0 else 1
+                    val tone = if (entry.has("initialTone")) {
+                        require(version >= INITIAL_OVERLAY_TONE_VERSION)
+                        GifCaptionTone.valueOf(entry.get("initialTone") as String).also {
+                            require(it != GifCaptionTone.WHITE)
+                        }
+                    } else GifCaptionTone.WHITE
+                    val baseFields = 5 + listOf(kind == GifTimedOverlayKind.COLOR_BAR, aboveCaption,
+                        frontTextLayer, size != null, tone != GifCaptionTone.WHITE).count { it }
                     val keys = if (entry.has("appearanceKeys")) {
                         require(version >= 13 && entry.length() == baseFields + 1)
                         val values = entry.getJSONArray("appearanceKeys")
@@ -318,7 +325,7 @@ object GifStore {
                     GifTimedCaption(entry.get("id") as String, entry.get("text") as String,
                         tick(entry.get("start")), tick(entry.get("end")),
                         GifCaptionPlacement.valueOf(entry.get("placement") as String), keys, kind,
-                        aboveCaption, frontTextLayer, size)
+                        aboveCaption, frontTextLayer, size, tone)
                 }, stackOrder)
             } else null
             if (stackOrder != null && captions == null) return null
@@ -332,7 +339,8 @@ object GifStore {
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
                     values.get("orderedDither") as Boolean, sharedTable = sharedTable, diffusionDither = diffusion)
             } else GifEncodingPalette.DEFAULT
-            if ((version == DIFFUSION_DITHER_VERSION) != encodingPalette.diffusionDither) return null
+            if (version <= DIFFUSION_DITHER_VERSION &&
+                (version == DIFFUSION_DITHER_VERSION) != encodingPalette.diffusionDither) return null
             if (version <= SHARED_GRAYSCALE_VERSION &&
                 (version == SHARED_GRAYSCALE_VERSION) != encodingPalette.sharedGrayscale) return null
             if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null
