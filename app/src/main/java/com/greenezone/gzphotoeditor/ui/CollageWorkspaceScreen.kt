@@ -770,8 +770,7 @@ internal fun CollageWorkspaceScreenContent(
                             val shared = (failure as? CollageRootRecoveryStore.UnavailableOriginal)?.takeIf {
                                 CollageChildRecoveryStore.canRelinkShared(destination.snapshot, it)
                             }
-                            val separate = failure is CollageChildRecoveryStore.UnavailableChildOriginal &&
-                                destination.snapshot.draft?.child?.saved == null
+                            val separate = failure is CollageChildRecoveryStore.UnavailableChildOriginal
                             if (shared != null || separate) {
                                 notice = "Locate the tile editor’s original photo to resume editing."
                                 childRelink = CollageChildRelink(departure.token, destination, shared)
@@ -1319,7 +1318,7 @@ internal fun CollageWorkspaceScreenContent(
                         }, acquire = { retainReadPermission(uri) },
                             release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
                         try {
-                            if (rebound.parentRelink != null) {
+                            if (rebound.parentRelink != null || rebound.child.savedOriginalUri != null) {
                                 check(uri.authority == context.packageName + ".nativework" ||
                                     resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
                             }
