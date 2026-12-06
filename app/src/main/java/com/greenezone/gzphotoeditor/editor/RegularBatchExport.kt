@@ -334,7 +334,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         internal fun adopt(snapshot: Snapshot, checkActive: () -> Unit = {}): RegularBatchExport {
             require(snapshot.revision >= 0 && snapshot.items.size in 1..MAX_ITEMS && validId(snapshot.jobId))
-            val precisionFormat = snapshot.items.first().source.precisionFormat
+            val firstSource = snapshot.items.first().source
+            val precisionFormat = firstSource.precisionFormat
             val nativePrecision = precisionFormat != null
             val firstOutputs = snapshot.items.first().outputs
             val pairedNative = nativePrecision && firstOutputs.size == 2
@@ -360,7 +361,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 itemIndex[item.id] = item
                 val source = item.source
                 require(item.version > 0L && source.byteLength > 0L && isDigest(source.sha256) &&
-                    canonicalUri(source.uri) == source.uri && source.precisionFormat == precisionFormat) {
+                    canonicalUri(source.uri) == source.uri &&
+                    (source.precisionFormat == precisionFormat || firstSource.isRaw && source.isRaw)) {
                     "Invalid or unsupported catalog owner or source in batch."
                 }
                 val prior = sources.putIfAbsent(source.id, source)
@@ -418,7 +420,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                         plan.nativeTiff16Profile == tiffProfile && (!nativePrecision ||
                         (validNativeDelivery(plan.settings, nativeFormat) &&
                             plan.displayP3Png == (tiffProfile == null && nativeDisplayP3) && credit == null &&
-                            (precisionFormat != RegularPrecisionFormat.DNG || !plan.displayP3Png)))) {
+                            (!firstSource.isRaw || !plan.displayP3Png)))) {
                         "Choose compatible PNG16 or TIFF16 output for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }

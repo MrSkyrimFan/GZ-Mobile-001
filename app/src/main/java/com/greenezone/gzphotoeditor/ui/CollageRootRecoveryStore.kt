@@ -8,6 +8,7 @@ import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -44,7 +45,13 @@ internal object CollageRootRecoveryStore {
             }.distinct()
             for ((uri, identity) in sources) {
                 checkActive()
-                ProMaskSource.snapshot(context, Uri.parse(uri), identity, checkActive).close()
+                try {
+                    ProMaskSource.snapshot(context, Uri.parse(uri), identity, checkActive).close()
+                } catch (failure: IOException) {
+                    throw UnavailableOriginal(uri, identity, failure)
+                } catch (failure: SecurityException) {
+                    throw UnavailableOriginal(uri, identity, failure)
+                }
             }
             session.savedProject?.let { reference ->
                 checkActive()
@@ -56,8 +63,42 @@ internal object CollageRootRecoveryStore {
         }
     }
 
-    data class Snapshot(val draft: Draft?, val version: String?)
+    class UnavailableOriginal(val uri: String, val identity: ProMaskSourceRef, cause: Exception) :
+        IOException("An original collage photo could not be verified.", cause)
+
+    data class Snapshot(val draft: Draft?, val version: String?) {
+        fun canRelink(original: UnavailableOriginal): Boolean = draft?.let {
+            it.session.savedProject == null && it.session.recoveredTileVersion == null &&
+                it.document.photos.any { photo -> photo.uri == original.uri && photo.sourceIdentity == original.identity }
+        } == true
+
+        fun rebinding(original: UnavailableOriginal, replacement: Uri): Draft {
+            check(canRelink(original))
+            require(replacement.scheme == "content")
+            val old = checkNotNull(draft)
+            val newUri = replacement.toString()
+            if (newUri == original.uri) return old
+            fun relinkDocument(document: CollageDocument): CollageDocument = document.copy(photos = document.photos.map {
+                if (it.uri == original.uri && it.sourceIdentity == original.identity) it.copy(uri = newUri) else it
+            })
+            fun relinkHistory(history: CollageHistory) =
+                CollageHistory(history.undo.map(::relinkDocument), history.redo.map(::relinkDocument))
+            val next = relinkDocument(old.document)
+            val session = old.session
+            val revision = Math.addExact(session.contentRevision, 1L)
+            val moved = old.document.photos.zip(next.photos).filter { (before, after) -> before != after }
+                .associate { (_, after) -> after.id to revision }
+            return Draft(next, session.copy(
+                entryDocument = relinkDocument(checkNotNull(session.entryDocument)),
+                entryHistory = relinkHistory(session.entryHistory),
+                history = relinkHistory(session.history),
+                contentRevision = revision,
+                tileRevisions = session.tileRevisions + moved
+            ))
+        }
+    }
     class RecoveryCopiesOccupied : IOException()
+    class RelinkHasPendingTile : IOException("A separate tile edit still depends on this original. Both recovery copies were kept.")
 
     enum class Slot(val fileName: String) {
         PRIMARY("gz_collage_last_root"),
