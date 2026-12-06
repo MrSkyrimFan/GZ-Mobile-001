@@ -392,6 +392,7 @@ internal fun CollageWorkspaceScreenContent(
     var menuExpanded by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<CollagePreviewFrame?>(null) }
+    val presentedPreview by rememberUpdatedState(preview)
     var missingTileId by remember { mutableStateOf<String?>(null) }
     var tileSourceChoice by remember { mutableStateOf<TileSourceChoice?>(null) }
     var replaceConfirmation by remember { mutableStateOf<TileSourceChoice?>(null) }
@@ -2179,24 +2180,26 @@ internal fun CollageWorkspaceScreenContent(
                             true
                         }
                     }
-                    .pointerInput(shown) {
+                    .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            if (currentEvent.changes.size != 1 || preview !== shown) return@awaitEachGesture
+                            val frame = presentedPreview ?: return@awaitEachGesture
+                            if (currentEvent.changes.size != 1 || preview !== frame) return@awaitEachGesture
 
                             val startSize = size
                             val startDocument = latestDocument
                             val startOwner = documentId
                             val startRevision = contentRevision
-                            val hit = if (shown.matches(startOwner, startDocument)) {
-                                val factor = min(startSize.width.toFloat() / bitmap.width,
-                                    startSize.height.toFloat() / bitmap.height)
-                                val width = bitmap.width * factor
-                                val height = bitmap.height * factor
+                            val hit = if (frame.matches(startOwner, startDocument)) {
+                                val frameBitmap = frame.bitmap
+                                val factor = min(startSize.width.toFloat() / frameBitmap.width,
+                                    startSize.height.toFloat() / frameBitmap.height)
+                                val width = frameBitmap.width * factor
+                                val height = frameBitmap.height * factor
                                 val left = (startSize.width - width) / 2f
                                 val top = (startSize.height - height) / 2f
                                 CollageMath.select((down.position.x - left) / width,
-                                    (down.position.y - top) / height, shown.document.photos.size, shown.document.layout)
+                                    (down.position.y - top) / height, frame.document.photos.size, frame.document.layout)
                             } else -1
                             down.consume()
 
@@ -2205,7 +2208,7 @@ internal fun CollageWorkspaceScreenContent(
                                     ?: return@awaitEachGesture
                                 if (pointer.id != down.id || pointer.isConsumed ||
                                     size != startSize || documentId != startOwner || contentRevision != startRevision ||
-                                    latestDocument != startDocument || preview !== shown ||
+                                    latestDocument != startDocument || presentedPreview !== frame || preview !== frame ||
                                     pointer.position.x !in 0f..startSize.width.toFloat() ||
                                     pointer.position.y !in 0f..startSize.height.toFloat() ||
                                     (pointer.position - down.position).getDistance() > viewConfiguration.touchSlop

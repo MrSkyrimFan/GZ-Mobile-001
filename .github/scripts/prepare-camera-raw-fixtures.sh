@@ -6,16 +6,25 @@ mkdir -p "$assets"
 temporary="$(mktemp "$assets/.camera-original.XXXXXX")"
 trap 'rm -f "$temporary"' EXIT
 
+verify_fixture() {
+    local file="$1" digest="$2" size="$3"
+    printf '%s  %s\n' "$digest" "$file" | sha256sum --check --strict || return 1
+    [[ -z "$size" || "$(wc -c < "$file")" -eq "$size" ]]
+}
+
 download_fixture() {
     local url="$1" digest="$2" name="$3" size="${4:-}"
+    local destination="$assets/$name"
+    if [[ -f "$destination" ]] && verify_fixture "$destination" "$digest" "$size"; then
+        return
+    fi
     curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
         --max-time 90 --max-filesize "${size:-25165824}" "$url" --output "$temporary"
-    printf '%s  %s\n' "$digest" "$temporary" | sha256sum --check --strict
-    if [[ -n "$size" && "$(wc -c < "$temporary")" -ne "$size" ]]; then
-        printf 'Unexpected byte count for %s\n' "$name" >&2
+    if ! verify_fixture "$temporary" "$digest" "$size"; then
+        printf 'Fixture verification failed for %s\n' "$name" >&2
         return 1
     fi
-    mv -- "$temporary" "$assets/$name"
+    mv -- "$temporary" "$destination"
 }
 
 # Camera-produced CC0 originals. The provisioned bytes are Android-test assets only.

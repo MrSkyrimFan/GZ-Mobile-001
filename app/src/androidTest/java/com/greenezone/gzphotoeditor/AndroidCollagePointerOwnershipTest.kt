@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
@@ -35,6 +37,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -126,6 +129,16 @@ class AndroidCollagePointerOwnershipTest {
                 val undo = rule.onNodeWithContentDescription("Undo")
                 val redo = rule.onNodeWithContentDescription("Redo")
                 val reordered = initial.copy(photos = initial.photos.reversed())
+                val offset = .24f
+                fun previewTileColors(): Pair<Int, Int> {
+                    val pixels = preview.captureToImage().toPixelMap()
+                    val x = pixels.width / 2
+                    val y = pixels.height / 2
+                    val shift = (minOf(pixels.width, pixels.height) * offset).toInt()
+                    return pixels[x - shift, y].toArgb() to pixels[x + shift, y].toArgb()
+                }
+                val originalColors = previewTileColors()
+                assertNotEquals(originalColors.first, originalColors.second)
                 second.assertIsSelected()
                 val heldSecond = requireNotNull(second.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
 
@@ -141,15 +154,17 @@ class AndroidCollagePointerOwnershipTest {
                 first.assertIsSelected()
 
                 fun tapRightPhoto() {
-                    preview.performTouchInput { click(center + Offset(minOf(width, height) * .24f, 0f)) }
+                    preview.performTouchInput { click(center + Offset(minOf(width, height) * offset, 0f)) }
                     header.assertDoesNotExist()
                     canvas.performClick()
                 }
 
                 tapRightPhoto()
                 first.assertIsSelected()
+                assertEquals(originalColors, previewTileColors())
                 releaseRender.complete(Unit)
-                waitForPreview()
+                val reorderedColors = originalColors.second to originalColors.first
+                rule.waitUntil(15_000) { previewTileColors() == reorderedColors }
 
                 tapRightPhoto()
                 second.assertIsSelected()
