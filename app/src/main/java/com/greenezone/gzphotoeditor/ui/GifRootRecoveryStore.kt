@@ -54,39 +54,74 @@ internal object GifRootRecoveryStore {
     class SourceUnavailable(val source: SourceKey, cause: Exception) :
         IOException("An original GIF source could not be verified.", cause)
 
-    class MissingVideo(val version: String, val source: SourceKey, val isGif: Boolean) :
+    class MissingOriginal(val version: String, val source: SourceKey, val picker: GifMediaPickKind) :
         IOException("Locate the original file to recover this GIF project.")
 
-    fun missingVideo(snapshot: Snapshot, unavailable: SourceUnavailable): MissingVideo? {
+    fun missingOriginal(snapshot: Snapshot, unavailable: SourceUnavailable): MissingOriginal? {
         val capture = snapshot.draft?.capture ?: return null
         val owner = capture.session.identity ?: return null
-        val clip = capture.document.video ?: return null
-        val key = SourceKey(owner.ownerId, clip.uri)
-        if (owner.project != null || unavailable.source != key || clip.fingerprint == null) return null
-        return MissingVideo(checkNotNull(snapshot.version), key, clip.isGif)
+        val key = unavailable.source
+        if (owner.project != null || key.ownerId != owner.ownerId) return null
+        val clip = capture.document.video
+        val picker = when {
+            clip != null && clip.uri == key.uri && clip.fingerprint != null ->
+                if (clip.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO
+            capture.document.photoTrack?.frames?.any { it.uri == key.uri && it.sourceIdentity != null } == true ->
+                GifMediaPickKind.RELINK_PHOTO
+            else -> return null
+        }
+        return MissingOriginal(checkNotNull(snapshot.version), key, picker)
     }
 
-    fun replaceMissingVideo(snapshot: Snapshot, missing: MissingVideo, uri: Uri): Draft {
+    fun replaceMissingOriginal(snapshot: Snapshot, missing: MissingOriginal, uri: Uri): Draft {
         check(snapshot.version == missing.version) { "The saved GIF work changed." }
         val previous = checkNotNull(snapshot.draft)
         val capture = previous.capture
         val session = capture.session
         val identity = checkNotNull(session.identity)
-        val video = checkNotNull(capture.document.video)
-        check(identity.project == null && missing.source == SourceKey(identity.ownerId, video.uri))
+        check(identity.project == null && identity.ownerId == missing.source.ownerId)
         require(uri.scheme == "content")
-        if (uri.toString() == video.uri) return previous
-        val next = video.copy(uri = uri.toString())
-        val ownedHistory = (session.history.undo + session.history.redo)
-            .filter { it.identity?.ownerId == identity.ownerId }
-            .map { it.document }
-        val rebound = identity.rebindingVideo(capture.document, next, listOf(identity.entryDocument) + ownedHistory)
+        if (uri.toString() == missing.source.uri) return previous
+        val retained = documents(capture).filter { it.first == identity.ownerId }.map { it.second }
+        val updated = if (missing.picker == GifMediaPickKind.RELINK_PHOTO) {
+            rebuildPhotoLocators(capture, identity, missing.source, checkNotNull(previous.sources[missing.source]),
+                uri.toString(), retained)
+        } else {
+            val video = checkNotNull(capture.document.video)
+            check(missing.source.uri == video.uri)
+            val next = video.copy(uri = uri.toString())
+            val rebound = identity.rebindingVideo(capture.document, next, retained)
+            capture.document.copy(video = next) to rebound
+        }
+        val (document, rebound) = updated
         val revision = Math.addExact(capture.revision, 1L)
-        val updated = Capture(capture.document.copy(video = next), session.copy(
-            identity = rebound, identities = session.identities + (rebound.ownerId to rebound),
-            contentRevision = revision), revision)
-        val mounted = forMount(updated)
+        val mounted = forMount(Capture(document, session.copy(identity = rebound,
+            identities = session.identities + (rebound.ownerId to rebound), contentRevision = revision), revision))
         return Draft(mounted, requirements(mounted))
+    }
+
+    private fun rebuildPhotoLocators(capture: Capture, identity: GifDocumentIdentity, key: SourceKey,
+        expected: Fingerprint, replacement: String, retained: List<GifDocument>
+    ): Pair<GifDocument, GifDocumentIdentity> {
+        val current = identity.keepingCurrentLocators(capture.document)
+        val source = current.readable(capture.document).photoTrack?.frames?.firstOrNull {
+            it.uri == key.uri && it.sourceIdentity?.let { ref ->
+                Fingerprint(ref.bytes, ref.sha256) == expected
+            } == true
+        }?.sourceIdentity ?: error("The remembered GIF photo changed.")
+        val matching = retained.flatMap { it.photoTrack?.frames.orEmpty() }.filter {
+            val resolved = current.photoRelinks[it.id]?.resolve(it) ?: it
+            resolved.uri == key.uri && resolved.sourceIdentity == source
+        }.groupBy { it.id }
+        val bindings = current.photoRelinks.toMutableMap()
+        for ((id, frames) in matching) {
+            val replaced = frames.mapTo(mutableSetOf()) { it.uri } + key.uri - replacement
+            bindings[id] = GifPhotoRelink(replacement, source, replaced)
+        }
+        val rebound = current.copy(photoRelinks = bindings)
+        val document = rebound.readable(capture.document)
+        check(document != capture.document)
+        return document to rebound
     }
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)

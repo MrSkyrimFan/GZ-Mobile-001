@@ -198,6 +198,18 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun orientedLinearRawDngRotatesCalibratedPixelsAndRetainsItsOriginalThroughNamedReopen() {
+        val bytes = RegularDngTestBytes.orientedPackedTenLinearRaw(6)
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        verifyCalibratedDngRoute(bytes, RegularPrecisionSource.Identity(digest, bytes.size.toLong(), 4, 3),
+            // A clockwise rotation turns the original .25/.5 rows into .5/.25 columns.
+            minusOneEv = intArrayOf(35_199, 35_199, 35_199),
+            oddColumnMinusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = RegularDngTestBytes.orientedPackedTenLinearRaw(9),
+            reexportNamed = true)
+    }
+
     @Test fun actualPackedTwelveBitLinearRawDngKeepsItsPlaneValuesAcrossNamedReexport() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.packedTwelveLinearRaw(),
@@ -445,8 +457,10 @@ class AndroidRegularDngRouteTest {
         malformedReplacement: ByteArray? = null,
         channelTolerance: Int = 0,
         reexportNamed: Boolean = false,
-        oddRowMinusOneEv: IntArray? = null
+        oddRowMinusOneEv: IntArray? = null,
+        oddColumnMinusOneEv: IntArray? = null
     ) {
+        val dimensions = "${identity.width} × ${identity.height}"
         assertEquals(identity.byteLength, sourceBytes.size.toLong())
         assertEquals(identity.sha256, MessageDigest.getInstance("SHA-256").digest(sourceBytes)
             .joinToString("") { "%02x".format(it.toInt() and 255) })
@@ -480,9 +494,10 @@ class AndroidRegularDngRouteTest {
                 assertEquals(identity, edited.precision)
 
                 editor.sendExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
-                editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                editor.waitText("Saved $dimensions · 16-bit PNG", substring = true)
                 val nativePng = fixture.read(output)
-                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv, channelTolerance, oddRowMinusOneEv)
+                RegularDngTestBytes.assertNativePngAtMinusOneEv(nativePng, minusOneEv, channelTolerance, oddRowMinusOneEv,
+                    identity.width, identity.height, oddColumnMinusOneEv)
                 assertNull(PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO))
                 assertArrayEquals(sourceBytes, fixture.read(source))
 
@@ -540,7 +555,7 @@ class AndroidRegularDngRouteTest {
                 if (reexportNamed) {
                     val reopenedOutput = fixture.png("reopened-output", sentinel)
                     editor.sendExport(reopenedOutput) { assertArrayEquals(sentinel, fixture.read(reopenedOutput)) }
-                    editor.waitText("Saved 3 × 4 · 16-bit PNG", substring = true)
+                    editor.waitText("Saved $dimensions · 16-bit PNG", substring = true)
                     compose.waitUntil(15_000) {
                         fixture.read(reopenedOutput).contentEquals(nativePng) &&
                             PendingExportJournal(fixture.storage.filesDir).read(ExportWorkspace.PHOTO) == null

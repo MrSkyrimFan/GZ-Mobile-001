@@ -1,5 +1,11 @@
 # Regular camera RAW variants
 
+## Catalog and native Batch
+
+Catalog → **Import camera RAW…** uses the recorded make and model to select a registered NEF or CR2 decoder. Catalog v20 and native sRGB PNG16 Batch v18 retain the camera variant and original identity. The mounted Nikon D1H workflow verifies named edits, protected PNG16 export and retry, backup, authenticated relink, and mixed NEF/LinearRaw journal reopen at original and preset sizes. [PR #189](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/189) · [Android 10](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47646834443/artifacts/15986494378) · [Android 15](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47646834443/artifacts/15986459442).
+
+## Nikon D1H uncompressed 12-bit NEF
+
 Regular exposes **Open Nikon D1H NEF…** in the photo workspace Options. Pick a file created in the Nikon D1H uncompressed 12-bit RAW mode. Regular keeps the original file and develops the verified sensor rows using the existing high-precision photo controls. The admitted variant is `NIKON_D1H_UNCOMPRESSED_12`. [Nikon D1H technical specifications](https://www.nikonusa.com/p/d1h/25203/overview)
 
 | Scope | Admitted variant |
@@ -176,7 +182,7 @@ Raw PIXLS record 1018 supplies the **7,489,116-byte** camera original under **CC
 
 An independent Huffman and predictor decode counted all 8,486,560 raw codes. The row-major unsigned big-endian 16-bit sensor lattice has SHA-256 `fdf70777cc5e703d2b6da417d4926da3fe0bafe08d9efb1bb1c48711c14073a3`. The specimen records gains 1774/1144/1144/2487 and masked-site medians 128/128/128/128. The renderer uses the published fixed reference black 126. The nine matrix coefficients come from the unrestricted dcraw 9.28 record and agree with RawSpeed. [RawSpeed camera record](https://github.com/darktable-org/rawspeed/blob/develop/data/cameras.xml#L249-L270) · [dcraw calibration and notice](https://sources.debian.org/src/dcraw/9.28-2/dcraw.c/) · [ExifTool footer reference](https://raw.githubusercontent.com/exiftool/exiftool/master/lib/Image/ExifTool/Canon.pm#L11413)
 
-Independent bilinear interpolation, Bradford adaptation and SDR transfer at +0.50 EV produced eleven RGB16 witnesses. The mounted test is prepared to check source admission and refusals, Activity recreation and named reopen, same-source destination refusal, exact PNG retry, both export formats, and original byte custody. Android qualification is pending.
+Independent bilinear interpolation, Bradford adaptation and SDR transfer at +0.50 EV produced eleven RGB16 witnesses. Both Android versions verified the camera original through source admission and refusal, Activity recreation, named reopen, a protected destination retry, PNG16 and P3 TIFF16, and exact source custody. The EOS 20D method also passed in the later 990-method integrated candidate. [Android 10](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47067527602/artifacts/15701220658) · [Android 15](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47067527602/artifacts/15700251825) · [Integrated candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737).
 
 | Cropped x, y | sRGB PNG16 | Display P3 TIFF16 |
 | --- | --- | --- |

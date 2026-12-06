@@ -83,7 +83,7 @@ internal class GifRootRecoveryController(private val context: Context) {
                 try {
                     snapshot.draft?.let { GifRootRecoveryStore.verify(context, it) { current.ensureActive() } }
                 } catch (unavailable: GifRootRecoveryStore.SourceUnavailable) {
-                    throw GifRootRecoveryStore.missingVideo(snapshot, unavailable) ?: unavailable
+                    throw GifRootRecoveryStore.missingOriginal(snapshot, unavailable) ?: unavailable
                 }
                 check(GifRootRecoveryStore.read(context).version == snapshot.version) { "The saved GIF work changed." }
                 snapshot
@@ -92,14 +92,14 @@ internal class GifRootRecoveryController(private val context: Context) {
         }
     }
 
-    suspend fun relinkVideo(missing: GifRootRecoveryStore.MissingVideo, uri: Uri,
+    suspend fun relinkOriginal(missing: GifRootRecoveryStore.MissingOriginal, uri: Uri,
         onVerified: (GifRootRecoveryStore.Snapshot) -> Unit
     ) {
         publication.withLock {
             val saved = withContext(Dispatchers.IO) {
                 val current = currentCoroutineContext()
                 val snapshot = GifRootRecoveryStore.read(context)
-                val rebound = GifRootRecoveryStore.replaceMissingVideo(snapshot, missing, uri)
+                val rebound = GifRootRecoveryStore.replaceMissingOriginal(snapshot, missing, uri)
                 val resolver = context.contentResolver
                 val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
                 val grant = relinkGrants.hold(uri.toString(), alreadyHeld = {

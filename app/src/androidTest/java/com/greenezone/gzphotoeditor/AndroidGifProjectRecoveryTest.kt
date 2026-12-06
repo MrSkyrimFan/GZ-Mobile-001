@@ -502,6 +502,127 @@ class AndroidGifProjectRecoveryTest {
         }
     }
 
+    @Test fun coldUnsavedPhotoSequenceRelinksOnlyFramesUsingTheUnavailableOriginal() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-cold-photo-sequence-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.isDirectory || providerRoot.mkdirs())
+        val media = Files.createTempDirectory(providerRoot.toPath(), "gif-cold-photos-").toFile()
+        val original = File(media, "original.png")
+        val unrelated = File(media, "other-original.png")
+        val replacement = File(media, "replacement.png")
+        val changed = File(media, "changed.png")
+        fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+        val mounted = mutableStateOf(false)
+        val generation = mutableIntStateOf(0)
+        val displayed = mutableStateOf(GifDocument())
+        val sessionView = mutableStateOf(GifWorkspaceSession())
+        var picked: Uri? = null
+        var launches = 0
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.OpenDocument)
+                    assertArrayEquals(arrayOf("image/*"), input as Array<*>)
+                    launches++
+                    val chosen = picked
+                    if (chosen == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                    else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(chosen))
+                }
+            }
+        }
+        try {
+            val red = png(Color.RED)
+            val blue = png(Color.BLUE)
+            listOf(original, unrelated, replacement).forEach { it.writeBytes(red) }
+            changed.writeBytes(blue)
+            val source = ProMaskSourceRef(NamedProjectIdentity.version(red), red.size.toLong(), ProPixelSize(48, 48))
+            val first = GifPhotoFrame(UUID.randomUUID().toString(), uri(original).toString(), 270, source)
+            val independent = GifPhotoFrame(UUID.randomUUID().toString(), uri(unrelated).toString(), 510, source)
+            val repeated = first.copy(id = UUID.randomUUID().toString(), holdMs = 180)
+            val retimed = first.copy(holdMs = 320)
+            fun document(frames: List<GifPhotoFrame>) =
+                GifDocument(frames = frames.map { it.uri }, photoTrack = GifPhotoTrack(frames))
+            val entry = document(listOf(first, independent, repeated))
+            val edited = document(listOf(independent, retimed, repeated))
+            val identity = GifDocumentIdentity(entryDocument = entry)
+            val earlier = GifProjectSnapshot(entry, null, GifWorkspaceRoute.PHOTOS, identity, first.id)
+            val state = GifWorkspaceSession(route = GifWorkspaceRoute.PHOTOS, identity = identity,
+                identities = mapOf(identity.ownerId to identity), photoIndex = 1, photoTool = GifTool.TIMING,
+                history = GifUndoStack(undo = listOf(earlier)), contentRevision = 1L)
+            val frozen = recovery.bind(storage, GifRootRecoveryStore.Capture(edited, state, 1L), null) {}
+            val before = recovery.publish(storage, recovery.read(storage), frozen) {}
+            assertTrue(original.delete())
+
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    val work = remember { mutableStateOf(GifDocument()) }
+                    val session = remember { mutableStateOf(GifWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides picker) {
+                        GifMakerScreenContent(work.value, {
+                            work.value = it
+                            displayed.value = it
+                        }, {}, {}, session.value, {
+                            session.value = it
+                            sessionView.value = it
+                        })
+                    }
+                }
+            }
+            rule.runOnIdle { mounted.value = true }
+            option("Recover GIF project…")
+            waitText("Original selection canceled. You can recover this project again.")
+            assertEquals(before, recovery.read(storage))
+            rule.runOnIdle {
+                assertEquals(GifDocument(), displayed.value)
+                picked = uri(changed)
+            }
+            option("Recover GIF project…")
+            waitText("Could not verify the original file. The recovery copy is unchanged.")
+            assertEquals(before, recovery.read(storage))
+            val newUri = uri(replacement)
+            rule.runOnIdle {
+                assertEquals(GifDocument(), displayed.value)
+                picked = newUri
+            }
+            option("Recover GIF project…")
+            val rebound = listOf(independent, retimed.copy(uri = newUri.toString()), repeated.copy(uri = newUri.toString()))
+            val earlierRebound = listOf(first.copy(uri = newUri.toString()), independent, repeated.copy(uri = newUri.toString()))
+            rule.waitUntil(24_000) { displayed.value.photoTrack?.frames == rebound }
+            val receipt = requireNotNull(recovery.read(storage).draft)
+            assertEquals(rebound, receipt.capture.document.photoTrack?.frames)
+            assertEquals(earlierRebound, receipt.capture.session.history.undo.single().document.photoTrack?.frames)
+            assertEquals(setOf(independent.uri, newUri.toString()), receipt.sources.keys.map { it.uri }.toSet())
+            assertEquals(1, receipt.capture.session.photoIndex)
+            assertEquals(2L, receipt.capture.revision)
+
+            rule.runOnIdle {
+                displayed.value = GifDocument()
+                generation.intValue++
+            }
+            option("Recover GIF project…")
+            rule.waitUntil(24_000) { displayed.value.photoTrack?.frames == rebound }
+            rule.runOnIdle {
+                assertEquals(3, launches)
+                assertEquals(1, sessionView.value.photoIndex)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(earlierRebound, displayed.value.photoTrack?.frames) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(rebound, displayed.value.photoTrack?.frames) }
+            assertArrayEquals(red, replacement.readBytes())
+            assertArrayEquals(red, unrelated.readBytes())
+            assertArrayEquals(blue, changed.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+            check(media.deleteRecursively())
+        }
+    }
+
     @Test fun relinkingOnePhotoRestoresTheOrderedSequenceWithoutRedirectingItsIdenticalSibling() {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-photo-relink-").toFile()

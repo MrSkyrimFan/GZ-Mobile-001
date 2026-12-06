@@ -116,6 +116,15 @@ internal object RegularDngTestBytes {
 
     fun packedTenLinearRaw(): ByteArray = Base64.decode(packedTenLinearRawFixture, Base64.DEFAULT)
 
+    fun orientedPackedTenLinearRaw(orientation: Int): ByteArray = packedTenLinearRaw().apply {
+        val tiff = ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN)
+        val ifd = tiff.getInt(4)
+        val entries = tiff.getShort(ifd).toInt()
+        val entry = (0 until entries).map { ifd + 2 + it * 12 }.single { tiff.getShort(it).toInt() == 274 }
+        check(tiff.getShort(entry + 2).toInt() == 3 && tiff.getInt(entry + 4) == 1)
+        tiff.putShort(entry + 8, orientation.toShort())
+    }
+
     fun invalidPackedTenLinearRawStrip(): ByteArray = packedTenLinearRaw().apply {
         ByteBuffer.wrap(this).order(ByteOrder.LITTLE_ENDIAN).putInt(308, 37)
     }
@@ -350,7 +359,8 @@ internal object RegularDngTestBytes {
 
     fun assertNativePngAtMinusOneEv(
         bytes: ByteArray, expected: IntArray = standardMinusOneEv, tolerance: Int = 0,
-        oddRowExpected: IntArray? = null
+        oddRowExpected: IntArray? = null,
+        width: Int = 3, height: Int = 4, oddColumnExpected: IntArray? = null
     ) {
         val compressed = ByteArrayOutputStream()
         val chunkNames = mutableListOf<String>()
@@ -370,8 +380,8 @@ internal object RegularDngTestBytes {
                 chunkNames += name
                 when (name) {
                     "IHDR" -> DataInputStream(payload.inputStream()).use {
-                        assertEquals(3, it.readInt())
-                        assertEquals(4, it.readInt())
+                        assertEquals(width, it.readInt())
+                        assertEquals(height, it.readInt())
                         assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
                     }
                     "sRGB" -> assertArrayEquals(byteArrayOf(0), payload)
@@ -388,10 +398,11 @@ internal object RegularDngTestBytes {
         }
         assertEquals(listOf("IHDR", "sRGB", "gAMA", "IDAT", "IEND"), chunkNames)
         DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use { rows ->
-            repeat(4) { row ->
-                val expectedChannels = if (row % 2 != 0) oddRowExpected ?: expected else expected
+            repeat(height) { row ->
+                val rowExpected = if (row % 2 != 0) oddRowExpected ?: expected else expected
                 assertEquals(0, rows.readUnsignedByte())
-                repeat(3) {
+                repeat(width) { column ->
+                    val expectedChannels = if (column % 2 != 0) oddColumnExpected ?: rowExpected else rowExpected
                     val actual = IntArray(3) { rows.readUnsignedShort() }
                     if (tolerance == 0) assertArrayEquals(expectedChannels, actual)
                     else for (channel in actual.indices) {

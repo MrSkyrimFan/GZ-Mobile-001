@@ -30,8 +30,10 @@ internal class DngColorTransform private constructor(
         private val transform: DngColorTransform
     ) {
         private val crop = source.metadata.defaultCrop
-        val width: Int get() = crop.width
-        val height: Int get() = crop.height
+        private val orientation = source.metadata.orientation
+        private val transposed = orientation in 5..8
+        val width: Int get() = if (transposed) crop.height else crop.width
+        val height: Int get() = if (transposed) crop.width else crop.height
         val space: Space get() = transform.space
         val sourceWhite: Chromaticity get() = transform.sourceWhite
 
@@ -42,7 +44,23 @@ internal class DngColorTransform private constructor(
             require(y in 0 until height && destination.size >= width * 3) { "Invalid DNG frame row." }
             checkActive()
             val cameraRgb = FloatArray(width * 3)
-            source.writeCameraRgbSpan(y + crop.top, crop.left, width, cameraRgb, checkActive)
+            // Demosaic, the active area and the crop use native sensor coordinates.
+            val firstX = when (orientation) {
+                2, 3 -> crop.width - 1
+                5, 6 -> y
+                7, 8 -> crop.width - 1 - y
+                else -> 0
+            }
+            val firstY = when (orientation) {
+                3, 4 -> crop.height - 1 - y
+                5, 8 -> 0
+                6, 7 -> crop.height - 1
+                else -> y
+            }
+            val stepX = if (transposed) 0 else if (orientation in 2..3) -1 else 1
+            val stepY = if (!transposed) 0 else if (orientation in 6..7) -1 else 1
+            source.writeCameraRgbLine(crop.left + firstX, crop.top + firstY, width, stepX, stepY,
+                cameraRgb, checkActive)
             transform.writeLinearRgbRow(cameraRgb, destination, checkActive)
         }
 
