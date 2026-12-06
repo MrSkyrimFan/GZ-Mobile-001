@@ -1078,7 +1078,7 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(120, JSONObject(goldWire).getInt("version"))
         assertEquals("GOLD", encodedShadow(JSONObject(goldWire)).getString("shadowColor"))
         assertEquals(goldWire, ProStore.encode(requireNotNull(ProStore.decode(goldWire))))
-        assertNull(ProStore.decode(JSONObject(goldWire).put("version", 119).toString()))
+        assertNull(ProStore.decode(JSONObject(goldWire).put("version", 98).toString()))
         val missingColor = JSONObject(goldWire)
         encodedShadow(missingColor).remove("shadowColor")
         assertNull(ProStore.decode(missingColor.toString()))
