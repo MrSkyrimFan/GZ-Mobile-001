@@ -358,6 +358,11 @@ class AndroidProArrangementGestureTest {
             tag("pro-group-offset")
         }
 
+        fun applyOffset() {
+            rule.onNodeWithTag("pro-group-offset-apply").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+
         fun offsetInput(axis: String, value: Int) {
             rule.onNodeWithTag("pro-group-offset-$axis").assertIsDisplayed().performTextReplacement(value.toString())
         }
@@ -375,12 +380,12 @@ class AndroidProArrangementGestureTest {
         openOffset()
         val beforeOffset = snapshot(work)
         offsetInput("x", EDGE)
-        tag("pro-group-offset-apply")
+        applyOffset()
         waitText("The selected items cannot reach that arrangement inside the artboard.")
         assertEquals(beforeOffset, snapshot(work))
         offsetInput("x", 0)
         offsetInput("y", -8)
-        tag("pro-group-offset-apply")
+        applyOffset()
         rule.waitUntil(15_000) { work.document.value.layers[3].y == photo.y - 8f / EDGE }
         val offsetLinked = snapshot(work)
         assertCheckpoint(beforeOffset, offsetLinked)
@@ -429,7 +434,7 @@ class AndroidProArrangementGestureTest {
         openOffset()
         val beforeFixedOffset = snapshot(work)
         offsetInput("y", 8)
-        tag("pro-group-offset-apply")
+        applyOffset()
         rule.waitUntil(15_000) { work.document.value.layers[3].y == photo.y + (linkedDy + 8f) / EDGE }
         val offsetFixed = snapshot(work)
         assertCheckpoint(beforeFixedOffset, offsetFixed)
