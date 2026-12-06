@@ -145,6 +145,7 @@ object ProStore {
     private const val NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION = 123
     private const val PAINTED_PHOTO_PERSPECTIVE_VERSION = 124
     private const val FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION = 125
+    private const val GROUP_BEVEL_RANGE_VERSION = 126
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -532,6 +533,8 @@ object ProStore {
 
     private val ProEffectStack.hasPointRange: Boolean get() = effects.any { it.brightnessRange != null }
     private val ProEffectStack.hasGroupInsetBevel: Boolean get() = effects.any { it.groupInsetBevel }
+    private val ProEffectStack.hasGroupBevelRange: Boolean
+        get() = effects.any { it.groupInsetBevel && it.brightnessRange != null }
     private val ProEffectStack.hasGroupShadow: Boolean get() = effects.any { it.groupShadow }
     private val ProEffectStack.hasSoftGroupShadow: Boolean get() = effects.any { it.groupShadowSoftness > 0 }
     private val ProEffectStack.hasColoredGroupShadow: Boolean
@@ -1090,7 +1093,7 @@ object ProStore {
             } else 0
             val kind = when {
                 bevel -> {
-                    require(version >= GROUP_INSET_BEVEL_VERSION && !hasRange)
+                    require(version >= GROUP_INSET_BEVEL_VERSION && (!hasRange || version >= GROUP_BEVEL_RANGE_VERSION))
                     ProPixelEffect.NONE
                 }
                 shadow -> {
@@ -1332,6 +1335,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasGroupBevelRange } == true -> GROUP_BEVEL_RANGE_VERSION
                 document.hasFixedPaintedPhotoPerspective() -> FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION
                 document.hasPaintedPhotoPerspective() -> PAINTED_PHOTO_PERSPECTIVE_VERSION
                 ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document) ->
@@ -1674,7 +1678,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION) return null
+            if (version !in 1..GROUP_BEVEL_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1729,6 +1733,8 @@ object ProStore {
                 tree?.groupEffectStacks?.any { it.hasChannelRange } != true) return null
             if (version == GROUP_INSET_BEVEL_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasGroupInsetBevel } != true) return null
+            if (version == GROUP_BEVEL_RANGE_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasGroupBevelRange } != true) return null
             if (version == GROUP_BEVEL_LIGHT_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasGroupBevelLight } != true) return null
             if (version == GROUP_SHADOW_VERSION && tree?.groupEffectStacks?.any { it.hasGroupShadow } != true) return null
@@ -2360,7 +2366,7 @@ object ProStore {
             GROUP_OUTER_STROKE_VERSION, GROUP_SHADOW_SOFTNESS_VERSION, GROUP_SHADOW_COLOR_VERSION,
             GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION, GROUP_MASK_CANVAS_EXTENT_VERSION,
             NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION, PAINTED_PHOTO_PERSPECTIVE_VERSION,
-            FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION)
+            FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION, GROUP_BEVEL_RANGE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

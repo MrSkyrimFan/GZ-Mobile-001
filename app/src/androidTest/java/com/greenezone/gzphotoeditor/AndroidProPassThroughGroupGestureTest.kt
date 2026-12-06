@@ -679,7 +679,7 @@ class AndroidProPassThroughGroupGestureTest {
         val added = snapshot(work)
         val bevel = effects().last()
         assertEquals(baseline, added.session.history.undo.last().document)
-        rule.onNodeWithTag("pro-effects-brightness-open").assertDoesNotExist()
+        rule.onNodeWithTag("pro-effects-brightness-open").performScrollTo().assertIsEnabled()
         expectEdge(exportPng(work, outputFolder, chooseFormat = true), 213)
 
         openEffects()
@@ -725,6 +725,96 @@ class AndroidProPassThroughGroupGestureTest {
         }
         waitForEditableCanvas()
         assertArrayEquals(pixels, exportPng(work, outputFolder, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
+    @Test fun groupInsetBevelRangeUsesTheIncomingStageAndReopensExactPixels() = withWork(
+        sourcePixel = { index ->
+            if (index % EDGE < EDGE / 2) Color.TRANSPARENT else Color.rgb(64, 64, 64)
+        }
+    ) { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Gray edge").withNewLayerId(), size)
+        val groupId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val bevel = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE, groupInsetBevel = true)
+        val group = ProLayerNode.Group(groupId, "Conditional group", listOf(ProLayerNode.Layer(requireNotNull(child.layerId))),
+            effectStack = ProEffectStack(owner, listOf(invert, bevel)))
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT, canvasSize = size,
+            layerTree = ProLayerTree(listOf(group)))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+
+        fun openNamed(expected: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == expected }
+            waitForEditableCanvas()
+        }
+        fun openEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("Conditional group · Effects")
+            tag("pro-effect-instance-${bevel.id}")
+        }
+        fun effects() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun setMinimum() {
+            rule.onNodeWithTag("pro-effects-brightness-min").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(150f)) }
+        }
+        fun assertEdge(pixels: IntArray, rgb: Int) {
+            val offset = (EDGE / 2) * EDGE + EDGE / 2
+            assertEquals(Color.rgb(rgb, rgb, rgb), pixels[offset])
+            assertEquals(Color.TRANSPARENT, pixels[offset - 1])
+            assertEquals(Color.rgb(191, 191, 191), pixels[offset + 4])
+        }
+
+        openNamed(baseline)
+        openEffects()
+        val before = snapshot(work)
+        tag("pro-effects-brightness-open")
+        setMinimum()
+        tag("pro-effects-brightness-cancel")
+        assertEquals(before, snapshot(work))
+        tag("pro-effects-brightness-open")
+        setMinimum()
+        tag("pro-effects-brightness-apply")
+        val limited = bevel.copy(brightnessRange = ProEffectBrightnessRange(150, 191))
+        rule.waitUntil(15_000) { effects() == listOf(invert, limited) }
+        val afterRange = snapshot(work)
+        assertEquals(before.document, afterRange.session.history.undo.last().document)
+        assertEdge(exportPng(work, outputFolder, chooseFormat = true), 213)
+
+        openEffects()
+        tag("pro-effects-move-up")
+        rule.waitUntil(15_000) { effects() == listOf(limited, invert) }
+        val moved = snapshot(work)
+        assertEquals(afterRange.document, moved.session.history.undo.last().document)
+        assertEquals(before.session.sourceRevision, moved.session.sourceRevision)
+        val finalPng = exportPng(work, outputFolder, chooseFormat = false)
+        assertEdge(finalPng, 191)
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(moved.document, named.content.document)
+        val wire = JSONObject(ProStore.encode(named.content.document))
+        assertEquals(126, wire.getInt("version"))
+        assertEquals(moved.document, ProStore.decode(wire.toString()))
+        wire.put("version", 125)
+        assertNull(ProStore.decode(wire.toString()))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        openNamed(moved.document)
+        assertArrayEquals(finalPng, exportPng(work, outputFolder, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 

@@ -50,7 +50,7 @@ data class ProEffectInstance(
         require(amount in 0f..1f && strength in 0..255)
         require(!groupShadow || amount.toBits() == ProGroupShadow.amount(ProGroupShadow.distance(amount)).toBits())
         require(groupOuterStroke == null || amount.toBits() == ProGroupStroke.amount(ProGroupStroke.width(amount)).toBits())
-        require(brightnessRange == null || !isSpatial)
+        require(brightnessRange == null || acceptsBrightnessRange)
         require(maskId == null || (maskId != id && validEffectId(maskId)))
         require(paintedMask == null || (paintedMask.id == maskId && paintedMask.effectId == id))
         require(!isSpatial || paintedMask?.refinedRange == null)
@@ -62,6 +62,7 @@ data class ProEffectInstance(
     internal val spatialSource: ProMaskSourceRef? get() = insetBevel?.source ?: displacement?.source
     internal val expandsGroupAlpha: Boolean get() = groupShadow || groupOuterStroke != null
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
+    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || groupInsetBevel
 
     val label: String get() = when {
         displacement != null -> displacement.axis.label
