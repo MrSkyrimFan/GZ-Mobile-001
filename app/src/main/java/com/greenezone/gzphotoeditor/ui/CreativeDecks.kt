@@ -157,13 +157,14 @@ fun TextDeck(
                     onCommit(next)
                 }
             }
-            item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT) {
+            item { DockChip("Duplicate", false, enabled && layers.size < CreativeRaster.MAX_TEXT,
+                bindAccessibilityAction = true) {
                 commitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers + current.copy(x = (current.x + .06f).coerceAtMost(1f),
                         y = (current.y + .06f).coerceAtMost(1f))
                 )), tool.copy(textIndex = layers.size))
             } }
-            item { DockChip("Delete", false, enabled) {
+            item { DockChip("Delete", false, enabled, bindAccessibilityAction = true) {
                 commitAndSelect(document.copy(creative = document.creative.copy(
                     text = layers.filterIndexed { i, _ -> i != index }
                 )), tool.copy(textIndex = index.coerceAtMost(layers.lastIndex - 1).coerceAtLeast(0)))
@@ -322,13 +323,13 @@ fun DrawDeck(
         item { DockChip("Brush", !tool.erase, enabled) { onTool(tool.copy(erase = false)) } }
         item { DockChip("Eraser", tool.erase, enabled) { onTool(tool.copy(erase = true)) } }
         item { DockChip("Undo stroke", false,
-            enabled && document.creative.strokes.isNotEmpty()) {
+            enabled && document.creative.strokes.isNotEmpty(), bindAccessibilityAction = true) {
             onCommit(document.copy(creative = document.creative.copy(
                 strokes = document.creative.strokes.dropLast(1)
             )))
         } }
         item { DockChip("Clear drawing", false,
-            enabled && document.creative.strokes.isNotEmpty()) {
+            enabled && document.creative.strokes.isNotEmpty(), bindAccessibilityAction = true) {
             onCommit(document.copy(creative = document.creative.copy(strokes = emptyList())))
         } }
         item { DockChip("Thickness", setting == 0, enabled) { setting = 0 } }
