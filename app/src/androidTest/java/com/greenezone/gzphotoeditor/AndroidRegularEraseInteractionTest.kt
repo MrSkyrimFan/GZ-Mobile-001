@@ -574,4 +574,71 @@ class AndroidRegularEraseInteractionTest {
                 bitmap.getPixel(bitmap.width / 2, bitmap.height * 7 / 8))
         }
     }
+
+    @Test fun selectedTileMoveKeepsTheStrokeShapeHistoryAndNamedPng() {
+        val original = InkStroke(
+            listOf(BrushPoint(.15f, .35f), BrushPoint(.5f, .35f), BrushPoint(.85f, .35f)),
+            color = Color.WHITE, thickness = .04f
+        )
+        val unrelated = InkStroke(listOf(BrushPoint(.15f, .2f), BrushPoint(.85f, .2f)),
+            color = Color.RED, thickness = .04f)
+        val drawing = EditDocument(creative = CreativeDocument(strokes = listOf(original, unrelated)))
+        fixture(initial = drawing, collage = true) {
+            val before = rule.runOnIdle { observedCollage }
+            fun moveStroke(cancelGesture: Boolean) {
+                tab("Draw")
+                val action = hasText("Move stroke", substring = false) and hasClickAction()
+                rule.onNodeWithTag("regular-draw-actions").performScrollToNode(action)
+                rule.onNode(action).assertIsDisplayed().assertIsEnabled().performClick()
+                rule.onNodeWithText("Touch a stroke and drag it to move.", substring = false).assertIsDisplayed()
+                val target = canvas()
+                val image = fitted(target)
+                target.performTouchInput {
+                    down(image.at(.5f, .35f))
+                    moveTo(image.at(.5f, .6f))
+                    if (!cancelGesture) up()
+                }
+                rule.waitForIdle()
+                if (cancelGesture) {
+                    target.performTouchInput { cancel() }
+                    rule.waitForIdle()
+                }
+                finishTile()
+            }
+
+            moveStroke(cancelGesture = true)
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+            editSelectedTile()
+            moveStroke(cancelGesture = false)
+            val after = rule.runOnIdle { observedCollage }
+            assertEquals(before.photos[1], after.photos[1])
+            assertEquals(before.photos[0].id, after.photos[0].id)
+            assertEquals(before.photos[0].uri, after.photos[0].uri)
+            val strokes = after.photos[0].edits.creative.strokes
+            assertEquals(2, strokes.size)
+            val translated = strokes.first()
+            assertEquals(original, translated.copy(points = original.points))
+            assertEquals(unrelated, strokes.last())
+            assertEquals(original.points.size, translated.points.size)
+            for ((from, to) in original.points.zip(translated.points)) {
+                assertEquals(from.x, to.x, .001f)
+                assertEquals(from.y + .25f, to.y, .012f)
+            }
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.runOnIdle { assertEquals(after, observedCollage) }
+
+            saveAndReopenCollage(after)
+            exportPng(collage = true) { bitmap ->
+                assertEquals(1600, bitmap.width)
+                assertEquals(1600, bitmap.height)
+                val x = bitmap.width / 2
+                assertEquals(baseColor, bitmap.getPixel(x, (bitmap.height * .175f).toInt()))
+                assertEquals(Color.WHITE, bitmap.getPixel(x, (bitmap.height * .3f).toInt()))
+                assertEquals(Color.RED, bitmap.getPixel(x, bitmap.height / 10))
+                assertEquals(Color.YELLOW, bitmap.getPixel(x, bitmap.height * 7 / 8))
+            }
+        }
+    }
 }

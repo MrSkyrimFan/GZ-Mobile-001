@@ -160,6 +160,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkRef
 import com.greenezone.gzphotoeditor.editor.NativeManifestRef
 import com.greenezone.gzphotoeditor.editor.NativeDerivativeRef
 import com.greenezone.gzphotoeditor.editor.ProLinkedFinishRef
+import com.greenezone.gzphotoeditor.editor.ProLinkGrantLeases
 import com.greenezone.gzphotoeditor.editor.ProWorkBaseline
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
@@ -219,6 +220,15 @@ private data class PrecisionSourceProfileChoice(
     val uri: Uri,
     val format: RegularPrecisionFormat,
     val untagged: RegularPrecisionSource.OpenResult.AssignmentRequired
+)
+
+private val regularDraftOriginalGrants = ProLinkGrantLeases()
+
+private class RegularDraftOriginalRequest(
+    val ref: NativeWorkRef,
+    val format: RegularPrecisionFormat,
+    val departure: PhotoDeparture,
+    val ownsEditor: () -> Boolean
 )
 
 private data class CatalogPickerRequest(val id: UUID, val bayerDng: Boolean)
@@ -553,6 +563,8 @@ fun PhotoEditorScreen(
     var stagedNamedPro by remember(context) { mutableStateOf<PreparedNamedWorkspace?>(null) }
     var inlineProSaveAcknowledgement by remember(context) { mutableStateOf<ProInlineSaveAcknowledgement?>(null) }
     var nativeOpenError by remember(context) { mutableStateOf<String?>(null) }
+    var draftOriginalRequest by remember(context) { mutableStateOf<RegularDraftOriginalRequest?>(null) }
+    var draftOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
     val latestNamedPreparation by rememberUpdatedState(stagedNamedPro)
     DisposableEffect(context) {
         onDispose { latestNamedPreparation?.photo?.discard() }
@@ -637,6 +649,7 @@ fun PhotoEditorScreen(
     var creativeTools by remember { mutableStateOf(CreativeToolState()) }
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
+    var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
     var showTextDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf("") }
     var editingTextIndex by remember { mutableIntStateOf(-1) }
@@ -737,6 +750,7 @@ fun PhotoEditorScreen(
         painting = false
         currentInk = null
         previousInkErasePoint = null
+        inkMove = null
         liveGesture = false
         return true
     }
@@ -823,6 +837,7 @@ fun PhotoEditorScreen(
         creativeTools = CreativeToolState()
         currentInk = null
         previousInkErasePoint = null
+        inkMove = null
         showTextDialog = false
         activeLook = if (restored == null) "none" else "custom"
         chromeVisible = true
@@ -1128,6 +1143,7 @@ fun PhotoEditorScreen(
         painting = false
         currentInk = null
         previousInkErasePoint = null
+        inkMove = null
         chromeVisible = true
         selectedTab = EditTab.LOOKS
         activeLook = "none"
@@ -1449,6 +1465,7 @@ fun PhotoEditorScreen(
             gestureStart?.let { document = it }
             currentInk = null
             previousInkErasePoint = null
+            inkMove = null
             painting = false
             gestureStart = null
             liveGesture = false
@@ -1464,6 +1481,15 @@ fun PhotoEditorScreen(
 
     fun startInk(point: BrushPoint) {
         if (selectedTab != EditTab.DRAW) return
+        if (creativeTools.moveInk) {
+            val image = previewState.beforeImage ?: original
+            val aspect = image?.let { it.width.toFloat() / it.height } ?: 1f
+            val selected = InkMath.beginMove(document.creative.strokes, point, aspect) ?: return
+            beginGesture()
+            inkMove = selected
+            painting = true
+            return
+        }
         if (!creativeTools.erase &&
             document.creative.strokes.size >= CreativeRaster.MAX_INK) {
             notice = "Drawing layer limit reached. Clear some strokes first."
@@ -1482,7 +1508,16 @@ fun PhotoEditorScreen(
 
     fun continueInk(point: BrushPoint) {
         if (!painting || selectedTab != EditTab.DRAW) return
-        if (creativeTools.erase) {
+        val moving = inkMove
+        if (moving != null) {
+            val strokes = document.creative.strokes
+            val translated = moving.at(point)
+            if (translated != strokes[moving.index]) {
+                val updated = strokes.toMutableList()
+                updated[moving.index] = translated
+                document = document.copy(creative = document.creative.copy(strokes = updated))
+            }
+        } else if (creativeTools.erase) {
             applyInkErase(point)
         } else {
             val ink = currentInk ?: return
@@ -1494,7 +1529,7 @@ fun PhotoEditorScreen(
 
     fun finishInk() {
         if (!painting) return
-        if (selectedTab == EditTab.DRAW && !creativeTools.erase) {
+        if (selectedTab == EditTab.DRAW && !creativeTools.erase && inkMove == null) {
             val ink = currentInk
             if (ink != null && ink.points.isNotEmpty()) {
                 document = document.copy(creative = document.creative.copy(
@@ -1504,6 +1539,7 @@ fun PhotoEditorScreen(
         }
         currentInk = null
         previousInkErasePoint = null
+        inkMove = null
         painting = false
         finishSlide()
     }
@@ -1513,6 +1549,7 @@ fun PhotoEditorScreen(
         gestureStart?.let { document = it }
         currentInk = null
         previousInkErasePoint = null
+        inkMove = null
         painting = false
         gestureStart = null
         liveGesture = false
@@ -1630,7 +1667,15 @@ fun PhotoEditorScreen(
     }
 
 
+    fun dismissDraftOriginal(request: RegularDraftOriginalRequest) {
+        if (draftOriginalRequest !== request) return
+        draftOriginalRequest = null
+        draftOriginalPicker = null
+        nativeOpenError = null
+    }
+
     fun cancelDeparture() {
+        draftOriginalRequest?.let(::dismissDraftOriginal)
         pendingDeparture?.replacement?.packagedPhoto?.close()
         photoPackageTransfer = null
         photoPackageChoice = null
@@ -1667,6 +1712,7 @@ fun PhotoEditorScreen(
         liveGesture = false
         currentInk = null
         previousInkErasePoint = null
+        inkMove = null
         activeLook = "custom"
         contentRevision += 1
         return true
@@ -2767,7 +2813,8 @@ fun PhotoEditorScreen(
 
     suspend fun publishPreparedWork(work: NativeWorkPrepared, photo: PreparedRegularPhoto?,
         mode: NativeWorkMode, stillOwned: () -> Boolean,
-        displaced: NativeWorkPrepared? = null, resume: NativeWorkRef? = null
+        displaced: NativeWorkPrepared? = null, resume: NativeWorkRef? = null,
+        onAcknowledged: (() -> Unit)? = null
     ): Boolean {
         val catalog = when (val recovered = readNativeCatalogForTransition()) {
             is NativeWorkResult.Ok -> recovered.value
@@ -2779,19 +2826,25 @@ fun PhotoEditorScreen(
         if (!stillOwned()) return false
         beforeNativeOpenPublication()
         if (!stillOwned()) return false
-        return when (val saved = nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode)) {
-            is NativeWorkResult.Failed -> {
-                nativeOpenError = nativeWorkMessage(saved.reason)
-                false
+        suspend fun acknowledge(): Boolean =
+            when (val saved = nativeStore.acknowledge(catalog.revision, work, displaced, resume, mode)) {
+                is NativeWorkResult.Failed -> {
+                    nativeOpenError = nativeWorkMessage(saved.reason)
+                    false
+                }
+                is NativeWorkResult.Ok -> {
+                    onAcknowledged?.invoke()
+                    nativeCatalog = saved.value
+                    nativeActive = saved.value.active?.let { NativeWorkLoaded(it.ref, work.state) }
+                    applyNativeWork(work.state, photo)
+                    workspaceNavigation = workspaceNavigation.open(mode.workspace())
+                    true
+                }
             }
-            is NativeWorkResult.Ok -> {
-                nativeCatalog = saved.value
-                nativeActive = saved.value.active?.let { NativeWorkLoaded(it.ref, work.state) }
-                applyNativeWork(work.state, photo)
-                workspaceNavigation = workspaceNavigation.open(mode.workspace())
-                true
-            }
-        }
+        if (onAcknowledged == null) return acknowledge()
+        // Keep grant adoption with the durable acknowledgement if cancellation arrives during the write.
+        currentCoroutineContext().ensureActive()
+        return withContext(NonCancellable) { acknowledge() }
     }
 
     suspend fun prepareNamedWorkspace(manifest: NativeManifestRef, named: NamedProjectRef): PreparedNamedWorkspace? {
@@ -2832,10 +2885,17 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun openWorkingDraft(id: String, mode: NativeWorkMode, pending: PhotoDeparture? = null) {
+    fun ownsDraftOriginal(request: RegularDraftOriginalRequest): Boolean =
+        draftOriginalRequest === request && request.ownsEditor() &&
+            nativeCatalog?.drafts?.any { it.ref == request.ref } == true
+
+    fun openWorkingDraft(id: String, mode: NativeWorkMode, pending: PhotoDeparture? = null, alias: Uri? = null) {
         if (busy || switchBusy || switchRequest != null) return
         val selected = nativeCatalog?.drafts?.firstOrNull { it.ref.id == id && mode in it.recoverableModes }
             ?: return
+        val originalRequest = alias?.let {
+            draftOriginalRequest?.takeIf { it.ref == selected.ref && ownsDraftOriginal(it) } ?: return
+        }
         val current = captureNativeWork(mode)
         val previousOwner = photoOwnerId
         val previousRevision = contentRevision
@@ -2845,12 +2905,14 @@ fun PhotoEditorScreen(
             var photo: PreparedRegularPhoto? = null
             var activeLease: NativeWorkPrepared? = null
             var displacedLease: NativeWorkPrepared? = null
+            var originalGrant: ProLinkGrantLeases.Lease? = null
             try {
                 fun ownsRequest() = workspaceNavigation.current == mode.workspace() &&
                     previousOwner == photoOwnerId && previousRevision == contentRevision &&
                     previousPro.ownerId == proSession.ownerId &&
                     previousPro.contentRevision == proSession.contentRevision &&
-                    (pending == null || pendingDeparture == pending && departureOwned(pending))
+                    (pending == null || pendingDeparture == pending && departureOwned(pending)) &&
+                    (originalRequest == null || ownsDraftOriginal(originalRequest))
                 val loaded = when (val result = nativeStore.load(selected.ref)) {
                     is NativeWorkResult.Ok -> result.value
                     is NativeWorkResult.Failed -> {
@@ -2858,14 +2920,58 @@ fun PhotoEditorScreen(
                         return@launch
                     }
                 }
-                val prepared = when (val result = nativeStore.prepare(loaded.state.copy(mode = mode))) {
+                val state = loaded.state.copy(mode = mode)
+                val recoverable = state.regular?.takeIf {
+                    isStandaloneRegular(state) && it.precision != null &&
+                        it.precisionFormat.supportsWorkingProfile() &&
+                        !it.sourceId.startsWith(CATALOG_SOURCE_PREFIX) &&
+                        it.uri.authority != context.packageName + ".nativework"
+                }
+                val sourceState = if (alias == null) state else {
+                    if (recoverable == null || originalRequest?.format != recoverable.precisionFormat ||
+                        !ownsRequest()) return@launch
+                    val uri = alias.normalizeScheme()
+                    withContext(Dispatchers.IO) {
+                        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        try {
+                            originalGrant = regularDraftOriginalGrants.hold(uri.toString(),
+                                alreadyHeld = { resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission } },
+                                acquire = { resolver.takePersistableUriPermission(uri, read) },
+                                release = {
+                                    try {
+                                        resolver.releasePersistableUriPermission(uri, read)
+                                    } catch (_: SecurityException) {
+                                        // The provider may already have revoked access.
+                                    }
+                                })
+                        } catch (_: SecurityException) {
+                            // An app-owned URI may already be readable without an additional grant.
+                        }
+                    }
+                    if (!ownsRequest()) return@launch
+                    state.copy(regular = recoverable.copy(uri = uri))
+                }
+                val prepared = when (val result = nativeStore.prepare(sourceState)) {
                     is NativeWorkResult.Ok -> result.value.also { activeLease = it }
                     is NativeWorkResult.Failed -> {
                         nativeOpenError = nativeWorkMessage(result.reason)
                         return@launch
                     }
                 }
-                photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
+                try {
+                    photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (!ownsRequest()) return@launch
+                    if (alias == null && pending != null && recoverable != null) {
+                        draftOriginalRequest = RegularDraftOriginalRequest(selected.ref, recoverable.precisionFormat,
+                            pending, ::ownsRequest)
+                    }
+                    nativeOpenError = if (alias == null) "A source for this working draft is unavailable."
+                    else "The file could not be verified as the exact original. The draft is still saved."
+                    return@launch
+                }
                 val displaced = if (pending?.discard == true || current.id == selected.ref.id ||
                     current.regular == null && current.pro == null) null
                 else when (val result = nativeStore.prepare(current)) {
@@ -2875,9 +2981,11 @@ fun PhotoEditorScreen(
                         return@launch
                     }
                 }
-                if (publishPreparedWork(prepared, photo, mode, ::ownsRequest, displaced, selected.ref)) {
+                if (publishPreparedWork(prepared, photo, mode, ::ownsRequest, displaced, selected.ref,
+                        onAcknowledged = originalGrant?.let { it::adopted })) {
                     photo = null
                     cancelDeparture()
+                    if (alias != null) notice = "Original relinked. Working draft restored."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -2889,6 +2997,7 @@ fun PhotoEditorScreen(
                 photo?.discard()
                 try {
                     withContext(NonCancellable) {
+                        withContext(Dispatchers.IO) { originalGrant?.close() }
                         activeLease?.let { nativeStore.release(it) }
                         displacedLease?.let { nativeStore.release(it) }
                     }
@@ -3680,7 +3789,29 @@ fun PhotoEditorScreen(
         }
     }
 
-    nativeOpenError?.let { message ->
+    val draftOriginal = draftOriginalRequest
+    if (draftOriginal != null) {
+        RegularDraftOriginalDialog(
+            request = draftOriginal, pickerAttempt = draftOriginalPicker, busy = busy,
+            message = nativeOpenError ?: "Choose the original file used by this working draft.",
+            ownsRequest = { ownsDraftOriginal(draftOriginal) },
+            onChoose = {
+                if (ownsDraftOriginal(draftOriginal) && !busy && draftOriginalPicker == null) {
+                    draftOriginalPicker = Any()
+                }
+            },
+            onResult = { attempt, uri ->
+                if (draftOriginalPicker === attempt && ownsDraftOriginal(draftOriginal)) {
+                    draftOriginalPicker = null
+                    if (uri != null && !busy) {
+                        nativeOpenError = null
+                        openWorkingDraft(draftOriginal.ref.id, NativeWorkMode.REGULAR, draftOriginal.departure, uri)
+                    }
+                }
+            },
+            onDismiss = { if (!busy) dismissDraftOriginal(draftOriginal) }
+        )
+    } else nativeOpenError?.let { message ->
         AlertDialog(onDismissRequest = { nativeOpenError = null },
             title = { Text("Could not open the work") },
             text = { Text(message) },
@@ -5328,4 +5459,44 @@ fun PhotoEditorScreen(
             }
         }
     )
+}
+
+@Composable
+private fun RegularDraftOriginalDialog(
+    request: RegularDraftOriginalRequest,
+    pickerAttempt: Any?,
+    busy: Boolean,
+    message: String,
+    ownsRequest: () -> Boolean,
+    onChoose: () -> Unit,
+    onResult: (Any, Uri?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ownsDialog = ownsRequest()
+    LaunchedEffect(request, ownsDialog, busy) {
+        if (!ownsDialog && !busy) onDismiss()
+    }
+    key(request) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Working draft needs its original") },
+            text = { Text(if (busy) "Verifying the original…" else message) },
+            confirmButton = {
+                TextButton(onClick = onChoose, enabled = !busy && pickerAttempt == null) {
+                    Text("Choose exact original")
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
+        )
+        if (pickerAttempt != null) key(pickerAttempt) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                onResult(pickerAttempt, uri)
+            }
+            LaunchedEffect(pickerAttempt) {
+                picker.launch(if (request.format == RegularPrecisionFormat.TIFF16) {
+                    arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                } else arrayOf("image/png", "application/octet-stream"))
+            }
+        }
+    }
 }
