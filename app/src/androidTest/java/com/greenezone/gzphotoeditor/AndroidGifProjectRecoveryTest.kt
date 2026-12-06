@@ -508,7 +508,10 @@ class AndroidGifProjectRecoveryTest {
     @Test fun coldGifWithTwoMissingOriginalsPublishesOnlyAfterBothExactReplacements() =
         verifyColdPhotoSequenceRelink(secondMissing = true)
 
-    private fun verifyColdPhotoSequenceRelink(secondMissing: Boolean) {
+    @Test fun coldGifRelinksAnOriginalUsedOnlyByUndo() =
+        verifyColdPhotoSequenceRelink(secondMissing = false, historyOnly = true)
+
+    private fun verifyColdPhotoSequenceRelink(secondMissing: Boolean, historyOnly: Boolean = false) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-cold-photo-sequence-").toFile()
         val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
@@ -565,8 +568,10 @@ class AndroidGifProjectRecoveryTest {
             fun document(frames: List<GifPhotoFrame>) =
                 GifDocument(frames = frames.map { it.uri }, photoTrack = GifPhotoTrack(frames))
             val entry = document(listOf(first, independent, repeated) + extra)
-            val edited = document(listOf(independent, retimed, repeated) + extra)
-            val identity = GifDocumentIdentity(entryDocument = entry)
+            val remaining = independent.copy(id = UUID.randomUUID().toString(), holdMs = 180)
+            val edited = if (historyOnly) document(listOf(independent, remaining))
+                else document(listOf(independent, retimed, repeated) + extra)
+            val identity = GifDocumentIdentity(entryDocument = if (historyOnly) edited else entry)
             val earlier = GifProjectSnapshot(entry, null, GifWorkspaceRoute.PHOTOS, identity, first.id)
             val state = GifWorkspaceSession(route = GifWorkspaceRoute.PHOTOS, identity = identity,
                 identities = mapOf(identity.ownerId to identity), photoIndex = 1, photoTool = GifTool.TIMING,
@@ -623,12 +628,19 @@ class AndroidGifProjectRecoveryTest {
             }
             option("Recover GIF project…")
             val extraRebound = extra.map { it.copy(uri = uri(secondReplacement).toString()) }
-            val rebound = listOf(independent, retimed.copy(uri = newUri.toString()), repeated.copy(uri = newUri.toString())) + extraRebound
+            val rebound = if (historyOnly) listOf(independent, remaining) else {
+                listOf(independent, retimed.copy(uri = newUri.toString()), repeated.copy(uri = newUri.toString())) + extraRebound
+            }
             val earlierRebound = listOf(first.copy(uri = newUri.toString()), independent,
                 repeated.copy(uri = newUri.toString())) + extraRebound
             rule.waitUntil(24_000) { displayed.value.photoTrack?.frames == rebound }
             val receipt = requireNotNull(recovery.read(storage).draft)
             assertEquals(rebound, receipt.capture.document.photoTrack?.frames)
+            if (historyOnly) {
+                assertEquals(edited, receipt.capture.document)
+                assertEquals(edited, receipt.capture.session.identity?.entryDocument)
+                assertEquals(setOf(first.id, repeated.id), receipt.capture.session.identity?.photoRelinks?.keys)
+            }
             assertEquals(earlierRebound, receipt.capture.session.history.undo.single().document.photoTrack?.frames)
             assertEquals(setOf(independent.uri, newUri.toString()) + extraRebound.map { it.uri },
                 receipt.sources.keys.map { it.uri }.toSet())

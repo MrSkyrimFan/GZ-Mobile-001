@@ -45,7 +45,7 @@ private enum class DevelopControl(val label: String) {
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
     WARMTH("Warmth"), TINT("Tint"), CONTRAST("Contrast"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
-    SATURATION("Saturation")
+    SATURATION("Saturation"), COLOR_GRADE("Color grade")
 }
 
 @Composable
@@ -313,7 +313,20 @@ internal fun RegularDevelopDock(
         }
         return
     }
+    if (control == DevelopControl.COLOR_GRADE) {
+        RegularPrecisionColorGradeControls(
+            grade = tone.colorGrade, enabled = enabled,
+            isActive = { control == DevelopControl.COLOR_GRADE && !mixerOpen && !curveOpen &&
+                !componentCurvesOpen && !profileOpen && !proofOpen && !lensCalibrationOpen },
+            onCancel = onCancel,
+            onCommit = { onCommit(document.copy(precisionTone = tone.copy(colorGrade = it))) },
+            onSlide = { onSlide(document.copy(precisionTone = tone.copy(colorGrade = it))) },
+            onFinish = onFinish
+        )
+        return
+    }
     val value = when (control) {
+        DevelopControl.COLOR_GRADE -> error("Color grade has its own controls.")
         DevelopControl.EXPOSURE -> document.grade.exposure
         DevelopControl.DISTORTION -> lens.distortion
         DevelopControl.RED -> lens.redShift
@@ -335,6 +348,7 @@ internal fun RegularDevelopDock(
     fun recipe(value: Float): EditDocument {
         val amount = if (value == 0f) 0f else value
         return when (control) {
+            DevelopControl.COLOR_GRADE -> error("Color grade has its own controls.")
             DevelopControl.EXPOSURE -> document.copy(grade = Grade(exposure = amount))
             DevelopControl.DISTORTION -> document.copy(precisionLens = lens.copy(distortion = amount))
             DevelopControl.RED -> document.copy(precisionLens = lens.copy(redShift = amount))

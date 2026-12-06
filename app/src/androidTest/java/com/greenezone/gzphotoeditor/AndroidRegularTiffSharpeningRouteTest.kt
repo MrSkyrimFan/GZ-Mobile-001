@@ -55,6 +55,8 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorGradeEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionGradeRgb
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.ExportBackground
@@ -1495,7 +1497,8 @@ class AndroidRegularTiffSharpeningRouteTest {
         val projectName = "Linked Pro color"
         val look = EditDocument(
             grade = Grade(exposure = .25f),
-            precisionTone = RegularPrecisionToneEdits(highlightsEv = .4f, shadowsEv = -.3f),
+            precisionTone = RegularPrecisionToneEdits(highlightsEv = .4f, shadowsEv = -.3f,
+                colorGrade = RegularPrecisionColorGradeEdits(midtones = RegularPrecisionGradeRgb(blue = .25f))),
             precisionCurve = RegularPrecisionCurveEdits(midpoint = .56f),
             precisionComponentCurves = RegularPrecisionChannelCurvesEdits(
                 green = RegularPrecisionCurveEdits(midpoint = .45f)),
