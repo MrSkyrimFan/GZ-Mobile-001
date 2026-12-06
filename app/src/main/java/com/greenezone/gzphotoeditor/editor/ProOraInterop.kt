@@ -78,12 +78,13 @@ internal object ProOraInterop {
         originalLeaves: Map<String, ProOraSourceLeaf>, acceptedClippingBases: Map<String, String>,
         checkActive: () -> Unit
     ): ProOraPackage = prepareExport(context, project, name, selectedLayerId, originalLeaves,
-        acceptedClippingBases, emptySet(), checkActive)
+        acceptedClippingBases, emptySet(), checkActive = checkActive)
 
     fun prepareExport(
         context: Context, project: ProDocument, name: String, selectedLayerId: String?,
         originalLeaves: Map<String, ProOraSourceLeaf>, acceptedClippingBases: Map<String, String>,
-        acceptedGroupMasks: Set<String>, checkActive: () -> Unit
+        acceptedGroupMasks: Set<String>, format: ProLayeredFormat = ProLayeredFormat.OPEN_RASTER,
+        checkActive: () -> Unit
     ): ProOraPackage {
         checkActive()
         val size = ProMath.intendedCanvasSize(project)
@@ -144,7 +145,11 @@ internal object ProOraInterop {
             if (layer.uri.isNotEmpty() && !layer.uri.startsWith("content://")) {
                 throw ProOraRejected("An OpenRaster source photo does not have a usable content reference.", layer.layerId)
             }
-            ProOraLimits.blend(layer.blend, layer.layerId)
+            if (format == ProLayeredFormat.PSD) {
+                if (layer.blend !in ProPsdLimits.blendKeys) {
+                    throw ProOraRejected("PSD cannot keep the blend mode ${layer.blend.label} on ${layer.name}.", layer.layerId)
+                }
+            } else ProOraLimits.blend(layer.blend, layer.layerId)
         }
         val frozenSources = linkedMapOf<String, ProMaskSourceRef>()
         for (layer in layers.filter { it.kind == ProLayerKind.IMAGE }) {
