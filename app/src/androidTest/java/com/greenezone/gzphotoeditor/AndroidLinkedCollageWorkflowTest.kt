@@ -41,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.NativeWorkUnavailable
+import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import org.junit.Assert.*
 import org.junit.Rule
@@ -125,6 +126,32 @@ class AndroidLinkedCollageWorkflowTest {
             assertEquals(listOf(2, 1), parsed.links.map { it.tileCount })
             assertEquals(original.layout, parsed.document.layout)
             assertEquals(original.photos.map { it.id to it.edits }, parsed.document.photos.map { it.id to it.edits })
+
+            // Simulate a provider changing the earlier original while a later grant is acquired.
+            // The verification itself reads and authenticates the actual owned media bytes.
+            val selected = LinkedCollageFile.resolved(context, parsed,
+                mapOf(parsed.links[0].key to copy, parsed.links[1].key to blue)) {}
+            val checked = mutableListOf<Uri>()
+            fun writeCopy(data: ByteArray) {
+                requireNotNull(resolver.openOutputStream(copy, "wt")).use { it.write(data) }
+            }
+            try {
+                assertThrows(ProMaskSource.Changed::class.java) {
+                    LinkedCollageFile.verifyDuringRestore(selected, verify = { uri, proof ->
+                        checked += uri
+                        LinkedCollageFile.verifyPhoto(context, uri, proof) {}
+                    }, retainGrants = { uris ->
+                        assertEquals(setOf(copy, blue), uris)
+                        assertEquals(listOf(copy, blue), checked)
+                        writeCopy(bytes(wrong))
+                        true
+                    })
+                }
+                assertEquals(listOf(copy, blue, copy), checked)
+                assertEquals(original, current)
+            } finally {
+                writeCopy(redBytes)
+            }
             val tampered = encoded.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
             assertThrows(IOException::class.java) { LinkedCollageFile.open(context, tampered.inputStream()) {} }
 
