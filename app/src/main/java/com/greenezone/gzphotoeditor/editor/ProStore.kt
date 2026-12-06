@@ -138,6 +138,7 @@ object ProStore {
     private const val MANAGED_PNG_LAYER = "verifiedManagedPng16"
     private const val TIFF_LAYER_VERSION = 117
     private const val MIRRORED_LINKED_FILTER_RANGE_VERSION = 118
+    private const val VERTICAL_DISPLACEMENT_VERSION = 119
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -167,6 +168,7 @@ object ProStore {
     private const val BEVEL_SOURCE = "bevelSource"
     private const val DISPLACEMENT = "DISPLACEMENT"
     private const val DISPLACEMENT_SOURCE = "displacementSource"
+    private const val DISPLACEMENT_AXIS = "axis"
     private const val EFFECT_STACK = "effectStack"
     private const val SAVED_SELECTIONS = "savedSelections"
     private const val COMPOUND_MASK = "compoundMask"
@@ -495,7 +497,11 @@ object ProStore {
                         effect.paintedMask?.let { put(FILTER_MASK, it.toNativeJson()) }
                         effect.brightnessRange?.let { put(BRIGHTNESS_RANGE, it.toNativeJson()) }
                         effect.insetBevel?.let { put(BEVEL_SOURCE, spatialEffectSource(it.placementId, it.source)) }
-                        effect.displacement?.let { put(DISPLACEMENT_SOURCE, spatialEffectSource(it.placementId, it.source)) }
+                        effect.displacement?.let {
+                            val source = spatialEffectSource(it.placementId, it.source)
+                            if (it.axis == ProDisplacementAxis.VERTICAL) source.put(DISPLACEMENT_AXIS, it.axis.name)
+                            put(DISPLACEMENT_SOURCE, source)
+                        }
                     })
             }
         })
@@ -580,6 +586,7 @@ object ProStore {
         var hasBrightness = false
         var hasChannelRange = false
         var hasDisplacement = false
+        var hasVerticalDisplacement = false
         var hasFixedRange = false
         var hasLinkedRange = false
         for (index in 0 until layers.length()) {
@@ -631,7 +638,13 @@ object ProStore {
                         hasDisplacementInStack = true
                     } else hasBevelInStack = true
                     val style = record.getJSONObject(if (isDisplacement) DISPLACEMENT_SOURCE else BEVEL_SOURCE)
-                    require(style.keys().asSequence().toSet() == setOf("placement", "source"))
+                    val keys = setOf("placement", "source")
+                    if (isDisplacement && style.has(DISPLACEMENT_AXIS)) {
+                        require(version >= VERTICAL_DISPLACEMENT_VERSION &&
+                            style.get(DISPLACEMENT_AXIS) == ProDisplacementAxis.VERTICAL.name)
+                        require(style.keys().asSequence().toSet() == keys + DISPLACEMENT_AXIS)
+                        hasVerticalDisplacement = true
+                    } else require(style.keys().asSequence().toSet() == keys)
                     require(style.get("placement") == layer.getJSONObject("sourcePlacement").get("id"))
                     val encoded = style.getJSONObject("source")
                     require(encoded.keys().asSequence().toSet() == setOf("width", "height", "sha256", "bytes"))
@@ -709,6 +722,7 @@ object ProStore {
         if (version == CONDITIONAL_EFFECT_VERSION) require(hasBrightness)
         if (version == CHANNEL_EFFECT_RANGE_VERSION) require(hasChannelRange)
         if (version == DISPLACEMENT_VERSION) require(hasDisplacement)
+        if (version == VERTICAL_DISPLACEMENT_VERSION) require(hasVerticalDisplacement)
         if (version == FIXED_FILTER_RANGE_VERSION) require(hasFixedRange)
         if (version == LINKED_FILTER_RANGE_VERSION) require(hasLinkedRange)
         return ids
@@ -886,7 +900,8 @@ object ProStore {
                 ProInsetBevel(it.get("placement") as String, it.readPaintedSource())
             } else null
             val displacement = if (kind == DISPLACEMENT) item.getJSONObject(DISPLACEMENT_SOURCE).let {
-                ProDisplacement(it.get("placement") as String, it.readPaintedSource())
+                val axis = if (it.has(DISPLACEMENT_AXIS)) ProDisplacementAxis.VERTICAL else ProDisplacementAxis.HORIZONTAL
+                ProDisplacement(it.get("placement") as String, it.readPaintedSource(), axis)
             } else null
             ProEffectInstance(item.get("id") as String,
                 if (bevel != null || displacement != null) ProPixelEffect.NONE else ProPixelEffect.valueOf(kind),
@@ -1297,6 +1312,9 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.effectStack?.effects?.any { it.displacement?.axis == ProDisplacementAxis.VERTICAL } == true
+                } -> VERTICAL_DISPLACEMENT_VERSION
                 document.layers.any { it.hasMirroredLinkedEffectMaskBase } -> MIRRORED_LINKED_FILTER_RANGE_VERSION
                 document.layers.any { it.precisionPng16?.isTiffSource == true } -> TIFF_LAYER_VERSION
                 document.layers.any { it.precisionPng16?.hasManagedProfile == true } -> MANAGED_PNG_LAYER_VERSION
@@ -1622,7 +1640,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..MIRRORED_LINKED_FILTER_RANGE_VERSION) return null
+            if (version !in 1..VERTICAL_DISPLACEMENT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1839,7 +1857,8 @@ object ProStore {
                     }
                 )
             }
-            if ((version == MIRRORED_LINKED_FILTER_RANGE_VERSION) !=
+            if (version <= MIRRORED_LINKED_FILTER_RANGE_VERSION &&
+                (version == MIRRORED_LINKED_FILTER_RANGE_VERSION) !=
                 layers.any { it.hasMirroredLinkedEffectMaskBase }) return null
             if (version < LINKED_FILTER_RANGE_VERSION) {
                 val disabledFilterMask = layers.any { it.hasDisabledFilterMask }
@@ -2314,7 +2333,7 @@ object ProStore {
                 CHANNEL_EFFECT_RANGE_VERSION, FILTER_STROKE_PRESSURE_VERSION, FILTER_STROKE_OPACITY_VERSION,
                 DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION, FIXED_FILTER_RANGE_VERSION,
                 ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION,
-                LINKED_FILTER_RANGE_VERSION
+                LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }

@@ -259,17 +259,22 @@ object ProRaster {
             .filter { (it.insetBevel != null || it.groupInsetBevel) && it.enabled && it.strength != 0 }
             .maxOfOrNull { it.amount }
         private val inset = widestBevel?.let { ProInsetBevelHalo(groupOutput = stack.owner.scope == ProEffectScope.GROUP_OUTPUT) }
-        val gutter: Int = stack.effects.firstOrNull {
+        private val displacement = stack.effects.firstOrNull {
             it.displacement != null && it.enabled && it.strength != 0
-        }?.let {
+        }
+        private val gutter = displacement?.let {
             kotlin.math.ceil(ProDisplacement.sourceDistance(it.amount) * requireNotNull(displacementScale)).toInt()
         } ?: 0
+        private val vertical = displacement?.displacement?.axis == ProDisplacementAxis.VERTICAL
+        val gutterX = if (vertical) 0 else gutter
+        val gutterY = if (vertical) gutter else 0
 
         fun read(source: Bitmap, tile: ProEffectTile): IntArray {
             checkActive()
-            val width = minOf(source.width - tile.left, tile.width + gutter)
-            val region = tile.copy(width = width)
-            source.getPixels(pixels, 0, width, tile.left, tile.top, width, tile.height)
+            val width = minOf(source.width - tile.left, tile.width + gutterX)
+            val height = minOf(source.height - tile.top, tile.height + gutterY)
+            val region = tile.copy(width = width, height = height)
+            source.getPixels(pixels, 0, width, tile.left, tile.top, width, height)
             if (inset != null && widestBevel != null) inset.prepare(source, region, widestBevel, checkActive)
             check(sampler.fillImage(region, pixels, pixels, masks, inset, checkActive, displacementScale))
             if (width != tile.width) {
@@ -325,8 +330,9 @@ object ProRaster {
             require(displacementScale > 0f && displacementScale <= 1f)
             val tiles = OrderedEffectTiles(stack, checkActive, masks, displacementScale)
             val tileWidth = minOf(512, source.width)
-            val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / (tileWidth + tiles.gutter))
-            // Displacement reads uncommitted right-hand taps. Bevel halos read only unchanged alpha.
+            val tileHeight = minOf(128, ProEffectTile.MAX_PIXELS / (tileWidth + tiles.gutterX) - tiles.gutterY)
+            // Displacement reads only taps to the right or below the pixels being written.
+            // Bevel halos read unchanged alpha.
             for (top in 0 until source.height step tileHeight) {
                 val height = minOf(tileHeight, source.height - top)
                 for (left in 0 until source.width step tileWidth) {
@@ -1372,9 +1378,10 @@ object ProRaster {
                 } else null
                 val scale = stack.effects.firstNotNullOfOrNull { it.displacement }?.let { style ->
                     val rotated = layer.edits.quarterTurns % 2 != 0
-                    val decodedWidth = if (rotated) source.height else source.width
-                    val originalWidth = if (rotated) style.source.size.height else style.source.size.width
-                    (decodedWidth.toFloat() / originalWidth).coerceAtMost(1f)
+                    val useSourceHeight = rotated xor (style.axis == ProDisplacementAxis.VERTICAL)
+                    val decoded = if (useSourceHeight) source.height else source.width
+                    val original = if (useSourceHeight) style.source.size.height else style.source.size.width
+                    (decoded.toFloat() / original).coerceAtMost(1f)
                 } ?: 1f
                 renderOrderedImage(toned, stack, canReuse = toned !== source, checkActive = checkActive,
                     masks = masks, displacementScale = scale)

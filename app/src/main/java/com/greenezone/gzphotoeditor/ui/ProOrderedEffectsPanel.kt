@@ -53,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.ProGroupStroke
 import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProInsetBevel
 import com.greenezone.gzphotoeditor.editor.ProDisplacement
+import com.greenezone.gzphotoeditor.editor.ProDisplacementAxis
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProEffectStack
@@ -94,7 +95,7 @@ internal fun ProOrderedEffectsPanel(
     onRemove: (ProOrderedEffectTarget) -> Unit,
     onAddInsetBevel: ((ProOrderedEffectsTarget) -> Unit)? = null,
     onBrightnessRange: ((ProOrderedEffectTarget, ProEffectBrightnessRange?) -> Unit)? = null,
-    onAddDisplacement: ((ProOrderedEffectsTarget) -> Unit)? = null,
+    onAddDisplacement: ((ProOrderedEffectsTarget, ProDisplacementAxis) -> Unit)? = null,
     onApplyGroupSettings: ((ProOrderedEffectTarget, ProEffectInstance) -> Boolean)? = null,
     onAddGroupShadow: ((ProOrderedEffectsTarget) -> Unit)? = null,
     onAddGroupOuterStroke: ((ProOrderedEffectsTarget) -> Unit)? = null
@@ -192,9 +193,14 @@ internal fun ProOrderedEffectsPanel(
                 }
             }
             if (!groupOutput && onAddDisplacement != null) {
-                EffectAction("Displace horizontally", "add-displacement", true) {
-                    choosing = false
-                    onAddDisplacement(target)
+                ProDisplacementAxis.entries.forEach { axis ->
+                    val tag = if (axis == ProDisplacementAxis.HORIZONTAL) "add-displacement" else "add-vertical-displacement"
+                    EffectAction(axis.label, tag, true) {
+                        if (canChangeStack()) {
+                            choosing = false
+                            onAddDisplacement(target, axis)
+                        }
+                    }
                 }
             }
         }
@@ -556,10 +562,11 @@ private fun EffectSlider(
 internal fun ProInsetBevelDraftPanel(
     name: String, draft: ProEffectInstance?, ready: Boolean, working: Boolean, error: String?,
     onWidth: (Float) -> Unit, onStrength: (Int) -> Unit,
-    onApply: () -> Unit, onCancel: () -> Unit, displacement: Boolean = false
+    onApply: () -> Unit, onCancel: () -> Unit, displacementAxis: ProDisplacementAxis? = null
 ) {
+    val displacement = displacementAxis != null
     val tag = if (displacement) "displacement" else "bevel"
-    val label = if (displacement) "Displace horizontally" else "Inset bevel"
+    val label = displacementAxis?.label ?: "Inset bevel"
     val panel = if (displacement) "pro-displacement" else "pro-inset-bevel"
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("$panel-panel")) {
         Text("$label · $name", color = EditorWhite, fontSize = 15.sp)

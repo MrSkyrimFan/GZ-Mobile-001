@@ -274,9 +274,17 @@ class AndroidProInsetBevelTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
-    @Test fun displacementReadsPreviousEffectsAcrossTilesAndScalesPhotoPixels() {
-        val width = 1040
-        val height = 128
+    @Test fun displacementReadsPreviousEffectsAcrossTilesAndScalesPhotoPixels() =
+        verifyDisplacementSampling(ProDisplacementAxis.HORIZONTAL)
+
+    @Test fun verticalDisplacementReadsAcrossRowTilesAndScalesPhotoPixels() =
+        verifyDisplacementSampling(ProDisplacementAxis.VERTICAL)
+
+    private fun verifyDisplacementSampling(axis: ProDisplacementAxis) {
+        val vertical = axis == ProDisplacementAxis.VERTICAL
+        val width = if (vertical) 128 else 1040
+        val height = if (vertical) 1040 else 128
+        val seamEdge = if (vertical) 1015 else 1023
         val size = ProPixelSize(width, height)
         val source = ProMaskSourceRef("a".repeat(64), 42L, size)
         val layer = ProImageGeometry.recordImport(
@@ -284,12 +292,12 @@ class AndroidProInsetBevelTest {
         val owner = requireNotNull(layer.effectOwner())
         val placement = requireNotNull(layer.nativePlacementId)
         val displacement = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE, amount = 1f / 16f,
-            displacement = ProDisplacement(placement, source))
+            displacement = ProDisplacement(placement, source, axis))
         val threshold = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.THRESHOLD, amount = .4f)
 
         fun gray(value: Int) = Color.rgb(value, value, value)
         fun pixel(x: Int, y: Int): Int = if (y < 64) {
-            if (x == 1023) gray(128) else Color.BLACK
+            if (x == seamEdge) gray(128) else Color.BLACK
         } else when (x) {
             1018, 1019 -> if (y == 96) Color.argb(173, 255, 255, 255) else Color.WHITE
             1034, 1035 -> gray(79)
@@ -303,24 +311,29 @@ class AndroidProInsetBevelTest {
             val h = height / scale
             val render = ProRaster.renderWithLoader(doc, w, h, preview = scale != 1) { _, _, _ ->
                 Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { input ->
-                    val pixels = IntArray(w * h) { i -> pixel((i % w) * scale, (i / w) * scale) }
+                    val pixels = IntArray(w * h) { i ->
+                        val column = (i % w) * scale
+                        val row = (i / w) * scale
+                        if (vertical) pixel(row, column) else pixel(column, row)
+                    }
                     input.setPixels(pixels, 0, w, 0, 0, w, h)
                 }
             }
-            return try { render.getPixel(x, y) } finally { render.recycle() }
+            return try { if (vertical) render.getPixel(y, x) else render.getPixel(x, y) }
+            finally { render.recycle() }
         }
         val ordered = document(threshold, displacement)
-        // x1023 maps 128/255 of one pixel across the tile boundary into opaque black.
-        // The prior threshold turns x1023 white. Reordering instead thresholds the interpolated gray 64.
-        assertEquals(gray(127), sample(ordered, 1023, 32))
-        assertEquals(Color.BLACK, sample(document(displacement, threshold), 1023, 32))
-        assertEquals(Color.BLACK, sample(ordered, 1024, 32))
+        // The seam pixel maps 128/255 of a pixel into opaque black in the next tile.
+        // The prior threshold makes it white. Reordering thresholds the interpolated gray 64.
+        assertEquals(gray(127), sample(ordered, seamEdge, 32))
+        assertEquals(Color.BLACK, sample(document(displacement, threshold), seamEdge, 32))
+        assertEquals(Color.BLACK, sample(ordered, seamEdge + 1, 32))
+        val anchor = if (vertical) ProMaskPoint(32.5f / width, (seamEdge + .5f) / height)
+            else ProMaskPoint((seamEdge + .5f) / width, 32.5f / height)
         val mask = ProPaintedEffectMask(UUID.randomUUID().toString(), displacement.id, owner.id, placement,
-            source, ProMaskCoverage(listOf(ProMaskStroke(
-                listOf(ProMaskPoint(1023.5f / width, 32.5f / height)), .06f, 0
-            ))))
+            source, ProMaskCoverage(listOf(ProMaskStroke(listOf(anchor), .06f, 0))))
         assertEquals(Color.WHITE, sample(document(threshold, displacement.copy(maskId = mask.id, paintedMask = mask)),
-            1023, 32))
+            seamEdge, 32))
 
         val long = document(displacement.copy(amount = 1f))
         // The same paired source witness lands 16 px away at native scale and 8 px away in a half-size preview.
@@ -330,7 +343,8 @@ class AndroidProInsetBevelTest {
         // A fully transparent tap contributes the destination RGB even when hidden RGB bits are present.
         val prior = intArrayOf(Color.RED, 0x0000ff00)
         val colors = IntArray(2)
-        fillProDisplacedRgb(ProEffectTile(0, 0, 2, 1), intArrayOf(gray(128), 0), prior, colors, 1f) {}
+        val taps = if (vertical) ProEffectTile(0, 0, 1, 2) else ProEffectTile(0, 0, 2, 1)
+        fillProDisplacedRgb(taps, intArrayOf(gray(128), 0), prior, colors, 1f, axis) {}
         assertEquals(Color.RED and 0xFFFFFF, colors[0] and 0xFFFFFF)
 
         assertTrue(ProEffectActions.capture(ordered, owner.id) is ProActionCapture.Declined)
@@ -338,14 +352,22 @@ class AndroidProInsetBevelTest {
             ProEffectActionPattern(owner.scope, listOf(ProPortableEffect(ProPixelEffect.THRESHOLD, .4f, 255, true))))
         assertTrue(ProEffectActions.preflight(ordered, setOf(owner.id), action) is ProActionPreflight.Declined)
         val wire = ProStore.encode(ordered)
-        assertEquals(62, JSONObject(wire).getInt("version"))
+        val version = if (vertical) 119 else 62
+        assertEquals(version, JSONObject(wire).getInt("version"))
         assertEquals(ordered, ProStore.decode(wire))
-        assertNull(ProStore.decode(JSONObject(wire).put("version", 61).toString()))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", version - 1).toString()))
     }
 
     @Test fun sourceOwnedDisplacementReordersUndoesAndReopensFromARealProject() =
+        verifyOwnedDisplacement(ProDisplacementAxis.HORIZONTAL)
+
+    @Test fun verticalDisplacementReordersUndoesAndReopensFromARealProject() =
+        verifyOwnedDisplacement(ProDisplacementAxis.VERTICAL)
+
+    private fun verifyOwnedDisplacement(axis: ProDisplacementAxis) =
         withWork(sourcePixel = { index ->
-            val value = when (index % EDGE) {
+            val coordinate = if (axis == ProDisplacementAxis.VERTICAL) index / EDGE else index % EDGE
+            val value = when (coordinate) {
                 30 -> 104
                 36 -> 80
                 37 -> 160
@@ -368,7 +390,8 @@ class AndroidProInsetBevelTest {
             }
             val initial = snapshot(work)
             tag("pro-effects-add")
-            tag("pro-effects-add-displacement")
+            val vertical = axis == ProDisplacementAxis.VERTICAL
+            tag(if (vertical) "pro-effects-add-vertical-displacement" else "pro-effects-add-displacement")
             waitText("Displacement preview ready.")
             assertEquals(initial.document, snapshot(work).document)
             rule.onNodeWithTag("pro-effects-displacement-width").performScrollTo().assertIsDisplayed().assertIsEnabled()
@@ -382,6 +405,7 @@ class AndroidProInsetBevelTest {
             val applied = snapshot(work)
             val effect = requireNotNull(applied.layer.effectStack).effects.last()
             val binding = requireNotNull(effect.displacement)
+            assertEquals(axis, binding.axis)
             assertEquals(1f, effect.amount, 0f)
             assertEquals(initial.layer.nativePlacementId, binding.placementId)
             assertEquals(initial.layer.layerId, applied.layer.layerId)
@@ -390,7 +414,8 @@ class AndroidProInsetBevelTest {
                 binding.source.sha256)
             val originalOrder = exportPng(work, owned, chooseFormat = true)
             val mixed = Color.rgb(134, 134, 134)
-            assertEquals(mixed, originalOrder[32 * EDGE + 30])
+            val sample = if (vertical) 30 * EDGE + 32 else 32 * EDGE + 30
+            assertEquals(mixed, originalOrder[sample])
             tag("pro-effects-move-up")
             rule.waitUntil(15_000) {
                 work.document.value.layers.single().effectStack?.effects?.firstOrNull()?.id == effect.id &&
@@ -398,7 +423,7 @@ class AndroidProInsetBevelTest {
             }
             val reordered = snapshot(work)
             val newOrder = exportPng(work, owned, chooseFormat = false)
-            assertEquals(Color.BLACK, newOrder[32 * EDGE + 30])
+            assertEquals(Color.BLACK, newOrder[sample])
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == applied.document }
             history("Redo")

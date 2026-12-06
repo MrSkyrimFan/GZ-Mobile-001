@@ -624,7 +624,7 @@ private data class ProGroupMaskStroke(
 
 private data class ProLayerEditFrame(val draft: ProLayerEditDraft, val bitmap: Bitmap)
 
-private data class ProSpatialEffectOpening(val owner: ProLayerEditOwner, val displacement: Boolean)
+private data class ProSpatialEffectOpening(val owner: ProLayerEditOwner, val displacementAxis: ProDisplacementAxis?)
 private data class ProInsetBevelDraft(val owner: ProLayerEditOwner, val effectId: String)
 private data class ProInsetBevelApply(
     val edit: ProInsetBevelDraft, val draft: ProLayerEditDraft, val source: ProMaskSourceRef
@@ -5653,16 +5653,16 @@ internal fun ProWorkspaceScreenContent(
             (insetBevelOpening?.owner === bevelOwner || insetBevelDraft?.owner === bevelOwner)) closeInsetBevel()
     }
 
-    fun openSpatialEffect(layer: ProLayer, displacement: Boolean) {
+    fun openSpatialEffect(layer: ProLayer, displacementAxis: ProDisplacementAxis? = null) {
         if (!ownsDocumentDeck() || section != ProSection.PIXEL || !showOrderedEffects ||
             !ProInsetBevel.supports(layer) || !layer.visible || layer.opacity == 0f ||
             insetBevelOpening != null || insetBevelDraft != null ||
-            (displacement && layer.displacementSource() != null) ||
+            (displacementAxis != null && layer.displacementSource() != null) ||
             latestDocument.effectInstanceCount() >= ProMath.MAX_EFFECT_INSTANCES ||
             (layer.effectStack?.effects?.size ?: 0) >= ProEffectStack.MAX_EFFECTS) return
         cancelDeckSlider()
         val owner = layerEditOwner(layer) ?: return
-        insetBevelOpening = ProSpatialEffectOpening(owner, displacement)
+        insetBevelOpening = ProSpatialEffectOpening(owner, displacementAxis)
     }
 
     LaunchedEffect(insetBevelOpening) {
@@ -5679,8 +5679,8 @@ internal fun ProWorkspaceScreenContent(
                 val stack = identified.effectStack ?: ProEffectStack(requireNotNull(identified.effectOwner()))
                 val placementId = requireNotNull(identified.nativePlacementId)
                 val effect = ProEffectInstance(java.util.UUID.randomUUID().toString(), ProPixelEffect.NONE,
-                    insetBevel = if (opening.displacement) null else ProInsetBevel(placementId, source),
-                    displacement = if (opening.displacement) ProDisplacement(placementId, source) else null)
+                    insetBevel = if (opening.displacementAxis == null) ProInsetBevel(placementId, source) else null,
+                    displacement = opening.displacementAxis?.let { ProDisplacement(placementId, source, it) })
                 val modeled = stack.append(effect) ?: return@LaunchedEffect
                 insetBevelDraft = ProInsetBevelDraft(owner, effect.id)
                 layerEditDraft = ProLayerEditDraft(owner, identified.copy(effectStack = modeled))
@@ -9490,7 +9490,7 @@ internal fun ProWorkspaceScreenContent(
                                     ProInsetBevelDraftPanel(active.name, effect,
                                         ready = draft != null && layerEditFrame?.draft === draft,
                                         working = insetBevelApply != null, error = insetBevelError,
-                                        displacement = insetBevelOpening?.displacement ?: (effect?.displacement != null),
+                                        displacementAxis = insetBevelOpening?.displacementAxis ?: effect?.displacement?.axis,
                                         onWidth = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(amount = amount) } } },
                                         onStrength = { amount -> edit?.let { tuneInsetBevel(it) { item -> item.copy(strength = amount) } } },
                                         onApply = { edit?.let(::applyInsetBevel) },
@@ -9615,11 +9615,11 @@ internal fun ProWorkspaceScreenContent(
                                                 (active.effectStack?.effects?.size ?: 0) < ProEffectStack.MAX_EFFECTS,
                                             unavailable = if (target == null) "This layer is unavailable for effects." else null,
                                             onAddInsetBevel = if (ProInsetBevel.supports(active) && active.visible && active.opacity > 0f) {
-                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active, displacement = false) }
+                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active) }
                                             } else null,
                                             onAddDisplacement = if (ProInsetBevel.supports(active) && active.visible &&
                                                 active.opacity > 0f && active.displacementSource() == null) {
-                                                { request -> if (ownsEffectLayer(request)) openSpatialEffect(active, displacement = true) }
+                                                { request, axis -> if (ownsEffectLayer(request)) openSpatialEffect(active, axis) }
                                             } else null,
                                             onAdd = { request, kind ->
                                                 if (ownsEffectLayer(request)) {

@@ -2,8 +2,17 @@ package com.greenezone.gzphotoeditor.editor
 
 import kotlin.math.roundToInt
 
-/** Source-owned horizontal displacement from the photo's luminance before the ordered stack. */
-data class ProDisplacement(val placementId: String, val source: ProMaskSourceRef) {
+enum class ProDisplacementAxis(val label: String) {
+    HORIZONTAL("Displace horizontally"),
+    VERTICAL("Displace vertically")
+}
+
+/** Source-owned displacement from the photo's luminance before the ordered stack. */
+data class ProDisplacement(
+    val placementId: String,
+    val source: ProMaskSourceRef,
+    val axis: ProDisplacementAxis = ProDisplacementAxis.HORIZONTAL
+) {
     init { require(placementId.isNotBlank() && placementId.length <= 80 && ProInsetBevel.supportsSize(source.size)) }
 
     internal fun belongsTo(layer: ProLayer): Boolean =
@@ -18,8 +27,11 @@ data class ProDisplacement(val placementId: String, val source: ProMaskSourceRef
 
 internal fun fillProDisplacedRgb(
     tile: ProEffectTile, original: IntArray, previous: IntArray, result: IntArray,
-    distance: Float, checkActive: () -> Unit
+    distance: Float, axis: ProDisplacementAxis = ProDisplacementAxis.HORIZONTAL, checkActive: () -> Unit
 ) {
+    val vertical = axis == ProDisplacementAxis.VERTICAL
+    val limit = if (vertical) tile.height else tile.width
+    val stride = if (vertical) tile.width else 1
     for (row in 0 until tile.height) {
         checkActive()
         val start = row * tile.width
@@ -28,15 +40,18 @@ internal fun fillProDisplacedRgb(
             val destination = previous[i]
             val map = original[i]
             val luma = (2126 * (map ushr 16 and 255) + 7152 * (map ushr 8 and 255) + 722 * (map and 255)) / 10_000f
-            val sample = (column + luma * distance / 255f).coerceAtMost((tile.width - 1).toFloat())
+            val position = if (vertical) row else column
+            val sample = (position + luma * distance / 255f).coerceAtMost((limit - 1).toFloat())
             val low = sample.toInt()
             val fraction = sample - low
-            val first = previous[start + low].takeUnless { it ushr 24 == 0 } ?: destination
+            val base = if (vertical) column else start
+            val firstIndex = base + low * stride
+            val first = previous[firstIndex].takeUnless { it ushr 24 == 0 } ?: destination
             if (fraction == 0f) {
                 result[i] = first
                 continue
             }
-            val second = previous[start + low + 1].takeUnless { it ushr 24 == 0 } ?: destination
+            val second = previous[firstIndex + stride].takeUnless { it ushr 24 == 0 } ?: destination
             fun channel(shift: Int): Int {
                 val a = first ushr shift and 255
                 val b = second ushr shift and 255
