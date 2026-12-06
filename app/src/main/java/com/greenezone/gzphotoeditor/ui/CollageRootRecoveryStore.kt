@@ -39,11 +39,15 @@ internal object CollageRootRecoveryStore {
             }
         }.distinct()
 
-        fun verify(context: Context, checkActive: () -> Unit) {
+        fun verify(context: Context, checkActive: () -> Unit) = verify(context, null, checkActive)
+
+        fun verify(context: Context, selected: Pair<String, ProMaskSourceRef>?, checkActive: () -> Unit) {
             val sources = recipes().flatMap { recipe ->
                 recipe.photos.map { photo -> photo.uri to checkNotNull(photo.sourceIdentity) }
             }.distinct()
-            for ((uri, identity) in sources) {
+            if (selected != null) check(selected in sources)
+            val ordered = if (selected == null) sources else listOf(selected) + sources.filterNot { it == selected }
+            for ((uri, identity) in ordered) {
                 checkActive()
                 try {
                     ProMaskSource.snapshot(context, Uri.parse(uri), identity, checkActive).close()
