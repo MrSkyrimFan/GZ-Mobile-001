@@ -111,6 +111,36 @@ class AndroidGifWorkspacePlaybackTest {
         return frame.getPixel(frame.width / 2, frame.height / 2)
     }
 
+    private fun assertDecodedVideoFrames(
+        bytes: ByteArray, source: GifVideoClip, times: List<Long>, delayMs: Int
+    ) {
+        val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+        val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(frame)
+            VideoGifSource.open(context, source).use { reader ->
+                for ((index, at) in times.withIndex()) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(index * delayMs + delayMs / 2)
+                    movie.draw(canvas, 0f, 0f)
+                    val expected = reader.frame(at, 32)
+                    try {
+                        var error = 0L
+                        for (y in 0 until frame.height) for (x in 0 until frame.width) {
+                            val src = expected.getPixel(x, y)
+                            val dst = frame.getPixel(x, y)
+                            error += kotlin.math.abs(Color.red(src) - Color.red(dst))
+                            error += kotlin.math.abs(Color.green(src) - Color.green(dst))
+                            error += kotlin.math.abs(Color.blue(src) - Color.blue(dst))
+                        }
+                        assertTrue("Decoded frame $index differs from the source video frame at ${at}ms",
+                            error < frame.width * frame.height * 3L * 9)
+                    } finally { expected.recycle() }
+                }
+            }
+        } finally { frame.recycle() }
+    }
+
     private fun publish(collection: Uri, name: String, mime: String, write: (java.io.OutputStream) -> Unit): Uri {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, name)
@@ -2741,35 +2771,97 @@ class AndroidGifWorkspacePlaybackTest {
             assertEquals(32 to 24, metadata.width to metadata.height)
             assertEquals(List(15) { it * 250L }, metadata.sourceTimesMs)
             assertEquals(3750L, metadata.durationMs)
-            val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
-            val frame = Bitmap.createBitmap(movie.width(), movie.height(), Bitmap.Config.ARGB_8888)
-            try {
-                val canvas = android.graphics.Canvas(frame)
-                VideoGifSource.open(context, originalClip).use { reader ->
-                    for ((index, at) in survivingTimes.withIndex()) {
-                        frame.eraseColor(Color.TRANSPARENT)
-                        movie.setTime(index * 250 + 125)
-                        movie.draw(canvas, 0f, 0f)
-                        val expected = reader.frame(at, 32)
-                        try {
-                            var error = 0L
-                            for (y in 0 until frame.height) for (x in 0 until frame.width) {
-                                val src = expected.getPixel(x, y)
-                                val dst = frame.getPixel(x, y)
-                                error += kotlin.math.abs(Color.red(src) - Color.red(dst))
-                                error += kotlin.math.abs(Color.green(src) - Color.green(dst))
-                                error += kotlin.math.abs(Color.blue(src) - Color.blue(dst))
-                            }
-                            assertTrue("Decoded frame $index differs from the surviving video frame at ${at}ms",
-                                error < frame.width * frame.height * 3L * 9)
-                        } finally { expected.recycle() }
-                    }
-                }
-            } finally { frame.recycle() }
+            assertDecodedVideoFrames(bytes, originalClip, survivingTimes, 250)
             assertArrayEquals(sourceBytes, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         } finally {
             resolver.delete(destination, null, null)
             resolver.delete(uri, null, null)
+        }
+    }
+
+    @Test fun fixedRateVideoFrameActionsKeepExactVisitsThroughNamedOpenAndExport() {
+        val projectName = "Fixed-rate GIF ${UUID.randomUUID().toString().take(12)}"
+        val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-fixed-rate.mp4", "video/mp4") { out ->
+            instrument.context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
+        }
+        val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-fixed-rate.gif", "image/gif") {}
+        try {
+            fun bytes(uri: Uri) = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            val sourceBytes = bytes(source)
+            val original = VideoGifSource.document(context, source)
+            var latest = original
+            var publishes = 0
+            show(original, destination) { latest = it; publishes++ }
+            waitFrame(1)
+            fun tab(name: String) = rule.onNode(hasText(name, substring = false) and hasClickAction())
+                .performScrollTo().assertIsEnabled().performClick()
+            tab("Playback")
+            rule.onNodeWithText("10 FPS", substring = false).performScrollTo().assertIsEnabled().performClick()
+            val fixed = rule.runOnIdle { latest }
+            val fixedClip = requireNotNull(fixed.video)
+            assertEquals(10, fixedClip.fps)
+            val originalTimes = List(20) { it * 100L }
+            assertEquals(originalTimes, fixedClip.schedule.times)
+
+            tab("Timeline")
+            fun editFrame(index: Int, label: String, expected: List<Long>): GifDocument {
+                val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
+                if (scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current != index.toFloat()) {
+                    scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(index.toFloat())) }
+                }
+                waitFrame(index + 1)
+                val action = hasText(label, substring = false) and isEnabled()
+                rule.waitUntil(15_000) { rule.onAllNodes(action).fetchSemanticsNodes().size == 1 }
+                rule.onNode(action).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+                rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == expected } }
+                return rule.runOnIdle { latest }
+            }
+            val duplicatedTimes = originalTimes.toMutableList().apply { add(3, 200L) }
+            val duplicated = requireNotNull(editFrame(2, "Duplicate frame", duplicatedTimes).video)
+            assertEquals(List(21) { 100 }, duplicated.schedule.delays)
+            assertNotEquals(duplicated.schedule.segments?.get(2), duplicated.schedule.segments?.get(3))
+            val removed = editFrame(3, "Remove frame", originalTimes)
+            assertEquals(List(20) { 100 }, removed.video?.schedule?.delays)
+            val movedTimes = originalTimes.toMutableList().apply { this[2] = 300; this[3] = 200 }
+            val moved = editFrame(2, "Move frame later", movedTimes)
+            assertEquals(List(20) { 100 }, moved.video?.schedule?.delays)
+            assertEquals(10, moved.video?.fps)
+            assertEquals(source.toString(), moved.video?.uri)
+
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            assertEquals(removed, rule.runOnIdle { latest })
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            assertEquals(moved, rule.runOnIdle { latest })
+
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, projectName)?.content == moved &&
+                    rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            val beforeOpen = rule.runOnIdle { publishes }
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Open project…", substring = false).performClick()
+            rule.onNode(hasText(projectName, substring = false) and hasAnyAncestor(isDialog()))
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.runOnIdle { publishes > beforeOpen && latest == moved } }
+            waitFrame(1)
+
+            exportGif()
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
+            val encoded = bytes(destination)
+            val output = GifSourceMetadata.read(encoded.inputStream(), destination.toString())
+            assertEquals(originalTimes, output.sourceTimesMs)
+            assertEquals(2_000L, output.durationMs)
+            assertDecodedVideoFrames(encoded, fixedClip, movedTimes, 100)
+            assertArrayEquals(sourceBytes, bytes(source))
+        } finally {
+            GifStore.deleteProject(context, projectName)
+            resolver.delete(destination, null, null)
+            resolver.delete(source, null, null)
         }
     }
 

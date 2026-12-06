@@ -58,6 +58,29 @@ class RegularPrecisionToneTest {
         }
     }
 
+    @Test fun contrastPreservesMiddleGrayAlphaAndSignedWorkingSamples() {
+        val input = floatArrayOf(
+            -.2f, -.2f, -.2f, 1f,
+            .02f, .02f, .02f, .25f,
+            .18f, .18f, .18f, 1f,
+            .5f, .5f, .5f, .75f,
+            1.2f, 1.2f, 1.2f, 1f,
+            .4f, -.2f, 1.5f, 0f
+        )
+        val result = render(RegularPrecisionToneEdits(contrast = 1f), PrecisionTiff16.ColorSpace.SRGB, true, input)
+        assertArrayEquals(floatArrayOf(
+            -.2f, -.2f, -.2f, 1f,
+            .004f, .004f, .004f, .25f,
+            .18f, .18f, .18f, 1f,
+            .735294f, .735294f, .735294f, .75f,
+            2.0869565f, 2.0869565f, 2.0869565f, 1f,
+            .4f, -.2f, 1.5f, 0f
+        ), result, .000002f)
+        val reduced = render(RegularPrecisionToneEdits(contrast = -1f), PrecisionTiff16.ColorSpace.SRGB, true, input)
+        assertEquals(.036f, reduced[4], .000002f)
+        assertEquals(.2647059f, reduced[12], .000002f)
+    }
+
     @Test fun cancelledOrIncompleteRowsLeaveTheDestinationIntact() {
         val width = 130
         val input = RegularLinearRows(false) { _, row -> row.fill(.08f) }
@@ -80,6 +103,12 @@ class RegularPrecisionToneTest {
 
     @Test fun toneRecipeKeepsExactBitsAndRefusesNoncanonicalOrUnboundedValues() {
         assertEquals(tone, RegularPrecisionToneEdits.read(tone.wire()))
+        assertEquals("-1086324736,1061158912", tone.wire())
+        val contrasted = tone.copy(contrast = -.5f)
+        assertEquals(contrasted, RegularPrecisionToneEdits.read(contrasted.wire()))
+        assertEquals(tone.wire(), contrasted.copy(contrast = 0f).wire())
+        assertNull(RegularPrecisionToneEdits.read(tone.wire() + ",1065353217"))
+        assertNull(RegularPrecisionToneEdits.read(tone.wire() + ",-2147483648"))
         assertTrue(RegularPrecisionToneEdits().isNeutral)
         assertNull(RegularPrecisionToneEdits.read("0,0"))
         assertNull(RegularPrecisionToneEdits.read("-2147483648,1061158912"))
