@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -36,6 +37,8 @@ import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -53,6 +56,9 @@ class AndroidCollageTileRecoveryTest {
         val storage = privateStorage(activity, folder)
         var source: Uri? = null
         val mounted = mutableStateOf(true)
+        val publicationStarted = CompletableDeferred<Unit>()
+        val releasePublication = CompletableDeferred<Unit>()
+        val publicationAttempts = AtomicInteger()
         var contentSet = false
         try {
             val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -109,6 +115,12 @@ class AndroidCollageTileRecoveryTest {
                         }, {}, {}, session.value, {
                             session.value = it
                             displayedSession.value = it
+                        }, beforeCompletedTileWrite = {
+                            if (publicationAttempts.getAndIncrement() == 0) {
+                                publicationStarted.complete(Unit)
+                                releasePublication.await()
+                                throw IOException("The first mounted tile publication was withheld.")
+                            }
                         })
                     }
                 }
@@ -119,11 +131,28 @@ class AndroidCollageTileRecoveryTest {
             choose("collage-tile-actions", "Edit selected")
             waitForText("Golden")
             rule.onNodeWithText("Golden").performClick()
+            val heldUndo = requireNotNull(rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            val heldLook = requireNotNull(rule.onNodeWithText("Natural").assertIsEnabled()
+                .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
             rule.onNodeWithText("Done").performClick()
+            rule.waitUntil(15_000) { publicationStarted.isCompleted }
+            waitForText("Applying tile edit…")
+            rule.runOnIdle {
+                heldUndo()
+                heldLook()
+                assertEquals(project, displayed.value)
+            }
+            releasePublication.complete(Unit)
+            waitForText("Work preserved")
+            dialogAction("Keep editing")
+            assertNull(store.read(storage).draft)
+            rule.onNodeWithText("Done").assertIsEnabled().performClick()
             rule.waitUntil(15_000) {
                 displayed.value == expected &&
                     rule.onAllNodesWithText("Collage ▾").fetchSemanticsNodes().isNotEmpty()
             }
+            assertEquals(2, publicationAttempts.get())
             val checkpoint = store.read(privateStorage(activity, folder))
             val savedDraft = requireNotNull(checkpoint.draft)
             assertEquals(second.id, savedDraft.selectedTileId)
@@ -179,6 +208,7 @@ class AndroidCollageTileRecoveryTest {
             assertEquals(named, CollageStore.loadNamed(storage, "Named original"))
             assertArrayEquals(originalBytes, sourceBytes())
         } finally {
+            releasePublication.complete(Unit)
             try {
                 if (contentSet) {
                     rule.runOnIdle { mounted.value = false }

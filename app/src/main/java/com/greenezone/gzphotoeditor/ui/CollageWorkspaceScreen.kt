@@ -333,7 +333,8 @@ internal fun CollageWorkspaceScreenContent(
     onSwitch: (WorkspaceMode) -> Unit,
     session: CollageWorkspaceSession,
     onSession: (CollageWorkspaceSession) -> Unit,
-    onTrySwitch: ((WorkspaceMode, () -> Boolean) -> Boolean)? = null
+    onTrySwitch: ((WorkspaceMode, () -> Boolean) -> Boolean)? = null,
+    beforeCompletedTileWrite: suspend () -> Unit = {}
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -1580,6 +1581,7 @@ internal fun CollageWorkspaceScreenContent(
             try {
                 withContext(Dispatchers.IO) {
                     val coroutine = currentCoroutineContext()
+                    beforeCompletedTileWrite()
                     val previous = CollageTileRecoveryStore.read(context)
                     val childFence = original?.draft?.anchor
                     if (childFence != null && childFence.parentId == entry.parentId && childFence.tileId == entry.tile.id) {
@@ -1622,6 +1624,7 @@ internal fun CollageWorkspaceScreenContent(
             onCancelCollagePhoto = { closeChild(entry) },
             restoredCollageChild = restoredChild?.draft?.child,
             registerCollageChildCloseState = mountedChild?.registerCloseState,
+            collageTilePublishing = { editingTile === entry && publishingTileEdit },
             onCollageChildCheckpoint = {
                 if (editingTile === entry) {
                     childWork = it
