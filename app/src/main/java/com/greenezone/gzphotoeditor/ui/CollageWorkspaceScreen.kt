@@ -277,6 +277,8 @@ private data class CollageRootRelink(
     val leases: List<ProLinkGrantLeases.Lease> = emptyList()
 )
 
+private data class CollageChildRelink(val owner: WorkspaceOperationToken, val target: CollageDestination.ResumeChild)
+
 private data class CollageCompletedTileTarget(
     val slot: CollageRootRecoveryStore.Slot,
     val snapshot: CollageRootRecoveryStore.Snapshot,
@@ -396,6 +398,7 @@ internal fun CollageWorkspaceScreenContent(
     var preserveOtherRoot by remember { mutableStateOf(session.preserveOtherRoot) }
     var rootChoices by remember { mutableStateOf<List<CollageDestination.RecoverRoot>>(emptyList()) }
     var rootRelink by remember { mutableStateOf<CollageRootRelink?>(null) }
+    var childRelink by remember { mutableStateOf<CollageChildRelink?>(null) }
     val rootRelinkGrants = remember { ProLinkGrantLeases() }
     DisposableEffect(rootRelinkGrants) {
         onDispose { rootRelink?.leases?.forEach(ProLinkGrantLeases.Lease::close) }
@@ -448,7 +451,8 @@ internal fun CollageWorkspaceScreenContent(
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
     fun busy() = committingDeparture || exporting || loadingProject || preparingSources || validatingRelink != null ||
-        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null || rootRelink != null
+        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null ||
+            rootRelink != null || childRelink != null
 
     fun endTileSelection() {
         tileSelection = Any()
@@ -652,6 +656,16 @@ internal fun CollageWorkspaceScreenContent(
         acknowledgedRoot = snapshot
     }
 
+    fun restoreChild(snapshot: CollageChildRecoveryStore.Snapshot, parent: CollageChildRecoveryStore.VerifiedParent) {
+        val work = checkNotNull(snapshot.draft)
+        restoreWholeRoot(parent.restored, parent.slot, parent.writeFrom)
+        val tile = work.parent.document.photos.single { it.id == work.anchor.tileId }
+        restoredChild = snapshot
+        acknowledgedChild = snapshot
+        observedChild = CollageChildRevision(work.child.editorOwner, work.child.revision)
+        editingTile = CollageTileEntry(work.anchor.parentId, tile, work.anchor.tileRevision)
+    }
+
     fun retireMountedChild(entry: CollageTileEntry, initial: CollageChildRecoveryStore.Snapshot?,
         editorOwner: String?): CollageChildRecoveryStore.Retirement? {
         val exact = initial ?: if (editorOwner != null) CollageChildRecoveryStore.read(context) else null
@@ -744,6 +758,13 @@ internal fun CollageWorkspaceScreenContent(
                             destination.snapshot.canRelink(failure)) {
                             notice = "Locate the original photo to recover this collage."
                             rootRelink = CollageRootRelink(departure.token, destination, failure)
+                            return@launch
+                        }
+                        if (failure is CollageChildRecoveryStore.UnavailableChildOriginal &&
+                            destination is CollageDestination.ResumeChild && !hasCurrentWork() &&
+                            destination.snapshot.draft?.child?.saved == null) {
+                            notice = "Locate the tile editor’s original photo to resume editing."
+                            childRelink = CollageChildRelink(departure.token, destination)
                             return@launch
                         }
                         conflictNotice = if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
@@ -857,16 +878,7 @@ internal fun CollageWorkspaceScreenContent(
                     restoreWholeRoot(destination.snapshot, destination.slot)
                     notice = "Collage recovered"
                 }
-                is CollageDestination.ResumeChild -> {
-                    val work = checkNotNull(destination.snapshot.draft)
-                    val parent = checkNotNull(childParent)
-                    restoreWholeRoot(parent.restored, parent.slot, parent.writeFrom)
-                    val tile = work.parent.document.photos.single { it.id == work.anchor.tileId }
-                    restoredChild = destination.snapshot
-                    acknowledgedChild = destination.snapshot
-                    observedChild = CollageChildRevision(work.child.editorOwner, work.child.revision)
-                    editingTile = CollageTileEntry(work.anchor.parentId, tile, work.anchor.tileRevision)
-                }
+                is CollageDestination.ResumeChild -> restoreChild(destination.snapshot, checkNotNull(childParent))
                 CollageDestination.Back, is CollageDestination.Switch -> {
                     recordTileChanges(latestDocument, resolved)
                     if (latestDocument != resolved) contentRevision++
@@ -1266,6 +1278,51 @@ internal fun CollageWorkspaceScreenContent(
         }
     }
 
+    fun relinkChild(request: CollageChildRelink, uri: Uri?) {
+        if (childRelink !== request) return
+        childRelink = null
+        fun ownsRequest(): Boolean =
+            request.owner.ownerId == documentId && request.owner.contentRevision == contentRevision && !hasCurrentWork()
+        if (!ownsRequest()) return
+        if (uri == null) {
+            notice = "Original selection canceled. Your tile editing draft is unchanged."
+            return
+        }
+        recoveringTileEdit = true
+        scope.launch {
+            try {
+                rootRecoveryMutation.withLock {
+                    if (!ownsRequest()) return@withLock
+                    val (published, parent) = withContext(Dispatchers.IO) {
+                        val job = currentCoroutineContext()
+                        val original = request.target.snapshot
+                        val rebound = CollageChildRecoveryStore.relinkingOriginal(original, uri)
+                        val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        val grant = rootRelinkGrants.hold(uri.toString(), alreadyHeld = {
+                            resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+                        }, acquire = { retainReadPermission(uri) },
+                            release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
+                        try {
+                            val verified = CollageChildRecoveryStore.verify(context, rebound) { job.ensureActive() }
+                            val kept = CollageChildRecoveryStore.publish(context, original.version, rebound) {
+                                job.ensureActive()
+                            }
+                            grant?.adopted()
+                            kept to verified
+                        } finally { grant?.close() }
+                    }
+                    if (ownsRequest()) {
+                        restoreChild(published, parent)
+                        notice = "Original relinked. Tile edits restored."
+                    }
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                notice = "Could not verify the original photo. Your tile editing draft is unchanged."
+            } finally { recoveringTileEdit = false }
+        }
+    }
+
     fun requestRootRecovery() {
         if (busy() || pendingDeparture != null || saveAttempt != null || cancelLayout()) return
         menuExpanded = false
@@ -1292,6 +1349,18 @@ internal fun CollageWorkspaceScreenContent(
                     else "No complete collage to recover."
                 1 -> chooseRoot(available.single())
                 else -> rootChoices = available
+            }
+        }
+    }
+
+    childRelink?.let { request ->
+        key(request.owner.operationId) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                relinkChild(request, uri)
+            }
+            LaunchedEffect(request) {
+                try { picker.launch(arrayOf("image/*")) }
+                catch (_: Exception) { relinkChild(request, null) }
             }
         }
     }

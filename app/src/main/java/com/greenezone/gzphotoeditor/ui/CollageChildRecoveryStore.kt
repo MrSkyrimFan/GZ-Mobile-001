@@ -78,6 +78,17 @@ internal object CollageChildRecoveryStore {
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
 
+    class UnavailableChildOriginal(cause: Exception) : IOException("The tile editor’s original photo is unavailable.", cause)
+
+    fun relinkingOriginal(snapshot: Snapshot, uri: Uri): Draft {
+        val saved = checkNotNull(snapshot.draft)
+        val state = saved.child
+        require(state.saved == null && uri.scheme == "content") { "Choose an original for an unsaved tile draft." }
+        return if (uri.toString() == state.uri) saved else saved.copy(
+            child = state.copy(uri = uri.toString(), revision = Math.addExact(state.revision, 1L))
+        )
+    }
+
     // Accessed under this store's monitor. Each mounted child has its own publication authority.
     class MountedCheckpoint(restored: Snapshot?) {
         var lastCheckpoint: Snapshot? = restored
@@ -130,7 +141,13 @@ internal object CollageChildRecoveryStore {
         check(!superseded(anchor, completed)) { "A later completed tile edit already exists." }
         root.verify(context, checkActive)
         val child = draft.child
-        ProMaskSource.snapshot(context, Uri.parse(child.uri), child.source, checkActive).close()
+        try {
+            ProMaskSource.snapshot(context, Uri.parse(child.uri), child.source, checkActive).close()
+        } catch (failure: IOException) {
+            throw UnavailableChildOriginal(failure)
+        } catch (failure: SecurityException) {
+            throw UnavailableChildOriginal(failure)
+        }
         child.saved?.let { ref ->
             val saved = ProjectStore.loadNamed(context, ref.name)
             check(saved != null && saved.project == ref && saved.content.image.toString() == child.uri &&
