@@ -277,7 +277,11 @@ private data class CollageRootRelink(
     val leases: List<ProLinkGrantLeases.Lease> = emptyList()
 )
 
-private data class CollageChildRelink(val owner: WorkspaceOperationToken, val target: CollageDestination.ResumeChild)
+private data class CollageChildRelink(
+    val owner: WorkspaceOperationToken,
+    val target: CollageDestination.ResumeChild,
+    val sharedOriginal: CollageRootRecoveryStore.UnavailableOriginal? = null
+)
 
 private data class CollageCompletedTileTarget(
     val slot: CollageRootRecoveryStore.Slot,
@@ -728,9 +732,11 @@ internal fun CollageWorkspaceScreenContent(
                                     destination.snapshot.version)
                             }
                             is CollageDestination.ResumeChild -> {
-                                recoveredParent = CollageChildRecoveryStore.verify(context,
+                                val verified = CollageChildRecoveryStore.verify(context,
                                     checkNotNull(destination.snapshot.draft)) { coroutine.ensureActive() }
                                 check(CollageChildRecoveryStore.read(context).version == destination.snapshot.version)
+                                recoveredParent = CollageChildRecoveryStore.finishParentRelink(
+                                    context, destination.snapshot, verified) { coroutine.ensureActive() }
                             }
                             is CollageDestination.Linked -> {
                                 val staged = destination.embedded
@@ -760,12 +766,17 @@ internal fun CollageWorkspaceScreenContent(
                             rootRelink = CollageRootRelink(departure.token, destination, failure)
                             return@launch
                         }
-                        if (failure is CollageChildRecoveryStore.UnavailableChildOriginal &&
-                            destination is CollageDestination.ResumeChild && !hasCurrentWork() &&
-                            destination.snapshot.draft?.child?.saved == null) {
-                            notice = "Locate the tile editor’s original photo to resume editing."
-                            childRelink = CollageChildRelink(departure.token, destination)
-                            return@launch
+                        if (destination is CollageDestination.ResumeChild && !hasCurrentWork()) {
+                            val shared = (failure as? CollageRootRecoveryStore.UnavailableOriginal)?.takeIf {
+                                CollageChildRecoveryStore.canRelinkShared(destination.snapshot, it)
+                            }
+                            val separate = failure is CollageChildRecoveryStore.UnavailableChildOriginal &&
+                                destination.snapshot.draft?.child?.saved == null
+                            if (shared != null || separate) {
+                                notice = "Locate the tile editor’s original photo to resume editing."
+                                childRelink = CollageChildRelink(departure.token, destination, shared)
+                                return@launch
+                            }
                         }
                         conflictNotice = if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
                             "Both collage recovery copies are occupied. Open one under Recover collage, save it if needed, then delete its working copy to free a place."
@@ -1290,25 +1301,38 @@ internal fun CollageWorkspaceScreenContent(
         }
         recoveringTileEdit = true
         scope.launch {
+            var sharedDraftKept = false
             try {
                 rootRecoveryMutation.withLock {
                     if (!ownsRequest()) return@withLock
                     val (published, parent) = withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
                         val original = request.target.snapshot
-                        val rebound = CollageChildRecoveryStore.relinkingOriginal(original, uri)
+                        val shared = request.sharedOriginal
+                        val rebound = if (shared == null) CollageChildRecoveryStore.relinkingOriginal(original, uri)
+                            else CollageChildRecoveryStore.relinkingSharedOriginal(context, original, shared, uri) {
+                                job.ensureActive()
+                            }
                         val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
                         val grant = rootRelinkGrants.hold(uri.toString(), alreadyHeld = {
                             resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
                         }, acquire = { retainReadPermission(uri) },
                             release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
                         try {
+                            if (rebound.parentRelink != null) {
+                                check(uri.authority == context.packageName + ".nativework" ||
+                                    resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+                            }
                             val verified = CollageChildRecoveryStore.verify(context, rebound) { job.ensureActive() }
                             val kept = CollageChildRecoveryStore.publish(context, original.version, rebound) {
                                 job.ensureActive()
                             }
                             grant?.adopted()
-                            kept to verified
+                            sharedDraftKept = rebound.parentRelink != null
+                            val parent = CollageChildRecoveryStore.finishParentRelink(context, kept, verified) {
+                                job.ensureActive()
+                            }
+                            kept to parent
                         } finally { grant?.close() }
                     }
                     if (ownsRequest()) {
@@ -1318,7 +1342,8 @@ internal fun CollageWorkspaceScreenContent(
                 }
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) {
-                notice = "Could not verify the original photo. Your tile editing draft is unchanged."
+                notice = if (sharedDraftKept) "The relinked draft was kept. Resume tile editing to finish recovery."
+                    else "Could not verify the original photo. Your tile editing draft is unchanged."
             } finally { recoveringTileEdit = false }
         }
     }

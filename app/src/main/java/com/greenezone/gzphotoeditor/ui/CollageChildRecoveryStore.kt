@@ -72,7 +72,14 @@ internal object CollageChildRecoveryStore {
         val tileRevision: Long
     )
 
-    data class Draft(val anchor: Anchor, val parent: CollageRootRecoveryStore.Draft, val child: CollageChildPhotoState)
+    data class ParentRelink(val previousVersion: String, val slot: CollageRootRecoveryStore.Slot)
+
+    data class Draft(
+        val anchor: Anchor,
+        val parent: CollageRootRecoveryStore.Draft,
+        val child: CollageChildPhotoState,
+        val parentRelink: ParentRelink? = null
+    )
     data class VerifiedParent(val restored: CollageRootRecoveryStore.Snapshot,
         val slot: CollageRootRecoveryStore.Slot, val writeFrom: String?)
     data class Snapshot(val draft: Draft?, val version: String?)
@@ -86,6 +93,36 @@ internal object CollageChildRecoveryStore {
         require(state.saved == null && uri.scheme == "content") { "Choose an original for an unsaved tile draft." }
         return if (uri.toString() == state.uri) saved else saved.copy(
             child = state.copy(uri = uri.toString(), revision = Math.addExact(state.revision, 1L))
+        )
+    }
+
+    fun canRelinkShared(snapshot: Snapshot, original: CollageRootRecoveryStore.UnavailableOriginal): Boolean {
+        val draft = snapshot.draft ?: return false
+        val child = draft.child
+        return draft.parentRelink == null && child.saved == null && child.uri == original.uri &&
+            child.source == original.identity &&
+            CollageRootRecoveryStore.Snapshot(draft.parent, draft.anchor.parentVersion).canRelink(original)
+    }
+
+    fun relinkingSharedOriginal(
+        context: Context, snapshot: Snapshot, original: CollageRootRecoveryStore.UnavailableOriginal,
+        uri: Uri, checkActive: () -> Unit
+    ): Draft {
+        check(canRelinkShared(snapshot, original))
+        val saved = checkNotNull(snapshot.draft)
+        val anchor = saved.anchor
+        val reboundChild = relinkingOriginal(snapshot, uri)
+        if (reboundChild == saved) return saved
+        val old = CollageRootRecoveryStore.Snapshot(saved.parent, anchor.parentVersion)
+        val slot = CollageRootRecoveryStore.Slot.entries.firstOrNull {
+            CollageRootRecoveryStore.read(context, it) == old
+        } ?: throw IOException("The saved parent collage changed.")
+        val rebound = old.rebinding(original, uri)
+        val newVersion = NamedProjectIdentity.version(CollageRootRecoveryStore.encodeNestedParent(rebound, checkActive))
+        return reboundChild.copy(
+            anchor = anchor.copy(parentVersion = newVersion, tileRevision = rebound.session.tileRevisions[anchor.tileId] ?: 0L),
+            parent = rebound,
+            parentRelink = ParentRelink(anchor.parentVersion, slot)
         )
     }
 
@@ -108,6 +145,9 @@ internal object CollageChildRecoveryStore {
     fun available(context: Context): Snapshot {
         val current = read(context)
         val saved = current.draft ?: return current
+        saved.parentRelink?.let {
+            if (CollageRootRecoveryStore.read(context, it.slot).version != saved.anchor.parentVersion) return current
+        }
         if (!superseded(saved.anchor, CollageTileRecoveryStore.read(context))) return current
         // Done has already reached its durable receipt. Retire the applied
         // child before any other tile can replace that last-completed receipt.
@@ -125,7 +165,8 @@ internal object CollageChildRecoveryStore {
         val resumed = CollageRootRecoveryStore.read(context, resumedSlot)
         val primaryOwner = primary.draft?.session?.documentId
         val resumedOwner = resumed.draft?.session?.documentId
-        val slot = when {
+        val relink = draft.parentRelink
+        val slot = relink?.slot ?: when {
             primaryOwner == anchor.parentId -> primarySlot
             resumedOwner == anchor.parentId -> resumedSlot
             primaryOwner == null -> primarySlot
@@ -133,12 +174,20 @@ internal object CollageChildRecoveryStore {
             else -> throw CollageRootRecoveryStore.RecoveryCopiesOccupied()
         }
         val liveParent = if (slot == primarySlot) primary else resumed
-        liveParent.draft?.let { live ->
+        if (relink != null) {
+            check(liveParent.draft?.session?.documentId == anchor.parentId &&
+                (liveParent.version == relink.previousVersion || liveParent.version == anchor.parentVersion)) {
+                "The parent collage changed during source recovery."
+            }
+            if (liveParent.version == anchor.parentVersion) check(liveParent.draft == root)
+        } else liveParent.draft?.let { live ->
             check(live.session.contentRevision == root.session.contentRevision &&
                 live.document == root.document) { "The parent collage has newer acknowledged work." }
         }
         val completed = CollageTileRecoveryStore.read(context)
-        check(!superseded(anchor, completed)) { "A later completed tile edit already exists." }
+        check(!superseded(anchor, completed) && (relink == null || completed.version == anchor.completedTileVersion)) {
+            "A later completed tile edit already exists."
+        }
         root.verify(context, checkActive)
         val child = draft.child
         try {
@@ -157,6 +206,28 @@ internal object CollageChildRecoveryStore {
             CollageRootRecoveryStore.read(context, resumedSlot).version == resumed.version &&
             CollageTileRecoveryStore.read(context).version == completed.version)
         return VerifiedParent(CollageRootRecoveryStore.Snapshot(root, anchor.parentVersion), slot, liveParent.version)
+    }
+
+    // The pending child owns the publication until its pinned parent is recovered.
+    @Synchronized fun finishParentRelink(
+        context: Context, snapshot: Snapshot, verified: VerifiedParent, checkActive: () -> Unit
+    ): VerifiedParent {
+        val draft = checkNotNull(snapshot.draft)
+        val relink = draft.parentRelink ?: return verified
+        val anchor = draft.anchor
+        check(read(context).version == snapshot.version && verified.slot == relink.slot &&
+            verified.restored == CollageRootRecoveryStore.Snapshot(draft.parent, anchor.parentVersion) &&
+            CollageTileRecoveryStore.read(context).version == anchor.completedTileVersion)
+        val live = CollageRootRecoveryStore.read(context, relink.slot)
+        if (live.version == anchor.parentVersion) {
+            check(live.draft == draft.parent)
+            return verified.copy(writeFrom = live.version)
+        }
+        check(live.version == relink.previousVersion && live.draft?.session?.documentId == anchor.parentId)
+        val finished = CollageRootRecoveryStore.publish(context, live, draft.parent, relink.slot,
+            preserveOtherOwner = true, checkActive = checkActive)
+        check(finished == verified.restored)
+        return verified.copy(writeFrom = finished.version)
     }
 
     @Synchronized fun publish(context: Context, expectedVersion: String?, draft: Draft,
@@ -265,6 +336,11 @@ internal object CollageChildRecoveryStore {
             s.creative.inkOpacity in 0f..1f)
         require(s.zoom in 1f..6f && s.panX.isFinite() && s.panY.isFinite())
         require(s.history.undo.size <= HISTORY_LIMIT && s.history.redo.size <= HISTORY_LIMIT)
+        draft.parentRelink?.let {
+            require(sha256.matches(it.previousVersion) && it.previousVersion != a.parentVersion &&
+                draft.parent.session.savedProject == null && draft.parent.session.recoveredTileVersion == null &&
+                s.saved == null)
+        }
         s.saved?.let {
             require(it.kind == ProjectKind.PHOTO && validId(it.id) && sha256.matches(it.version) &&
                 it.name.length in 1..28)
@@ -277,7 +353,8 @@ internal object CollageChildRecoveryStore {
         val s = draft.child
         val recipes = linkedMapOf<EditDocument, Int>()
         fun recipe(document: EditDocument) = recipes.getOrPut(document) { recipes.size }
-        val result = JSONObject().put("version", 1).put("parent", a.parentVersion)
+        val result = JSONObject().put("version", if (draft.parentRelink == null) 1 else 2)
+            .put("parent", a.parentVersion)
             .put("completed", a.completedTileVersion.orEmpty()).put("parentId", a.parentId)
             .put("tile", a.tileId).put("tileRevision", a.tileRevision)
             .put("owner", s.editorOwner).put("revision", s.revision).put("uri", s.uri)
@@ -297,6 +374,9 @@ internal object CollageChildRecoveryStore {
                 })
         s.saved?.let {
             result.put("named", JSONObject().put("id", it.id).put("name", it.name).put("version", it.version))
+        }
+        draft.parentRelink?.let {
+            result.put("parentRelink", JSONObject().put("previous", it.previousVersion).put("slot", it.slot.name))
         }
         val table = JSONArray()
         var length = 0L
@@ -347,7 +427,14 @@ internal object CollageChildRecoveryStore {
 
     private fun decodeChild(payload: ByteArray, parent: CollageRootRecoveryStore.Draft, version: String): Snapshot? {
         val obj = JSONObject(payload.toString(Charsets.UTF_8))
-        if (obj.getInt("version") != 1 || obj.getString("parent") != version) return null
+        val schema = obj.getInt("version")
+        if (schema !in 1..2 || obj.getString("parent") != version ||
+            obj.has("parentRelink") != (schema == 2)) return null
+        val relink = if (schema == 2) {
+            val record = obj.getJSONObject("parentRelink")
+            if (record.length() != 2) return null
+            ParentRelink(record.getString("previous"), CollageRootRecoveryStore.Slot.valueOf(record.getString("slot")))
+        } else null
         val raw = obj.getJSONArray("recipes")
         if (raw.length() !in 1..2 + 2 * HISTORY_LIMIT) return null
         val recipes = List(raw.length()) {
@@ -382,7 +469,8 @@ internal object CollageChildRecoveryStore {
                     moveInk = c.optBoolean("moveInk"), transformInk = c.optBoolean("transformInk")),
                 chromeVisible = obj.getBoolean("visible"), zoom = obj.getDouble("zoom").toFloat(),
                 panX = obj.getDouble("panX").toFloat(), panY = obj.getDouble("panY").toFloat()
-            )
+            ),
+            relink
         )
         validate(draft)
         return Snapshot(draft, null)
