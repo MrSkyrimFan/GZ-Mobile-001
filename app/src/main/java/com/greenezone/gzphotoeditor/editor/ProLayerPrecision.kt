@@ -141,6 +141,19 @@ internal object ProLayerPrecision {
     fun hasPaintedPhotoPerspectiveInGroup(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { _, layer -> layer.paintedMask != null }
 
+    fun hasExtendedGroupPaintedPhotoPerspective(document: ProDocument): Boolean {
+        val roots = document.layerTree?.roots ?: return false
+        fun contains(nodes: List<ProLayerNode>, depth: Int, masked: Boolean): Boolean = nodes.any { node ->
+            when (node) {
+                is ProLayerNode.Group -> contains(node.children, depth + 1, masked || node.mask != null)
+                is ProLayerNode.Layer -> depth > 0 && (depth > 1 || masked) &&
+                    document.layers.getOrNull(document.indexOfLayerId(node.id))
+                        ?.let { it.hasPhotoPerspective && it.paintedMask != null } == true
+            }
+        }
+        return contains(roots, 0, false)
+    }
+
     fun hasFeatheredPhotoPerspectiveInGroup(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { _, layer -> (layer.mask?.feather ?: 0f) > 0f }
 
@@ -194,7 +207,7 @@ internal object ProLayerPrecision {
                         val clippingBase = node.clippingBase
                         val providesClip = next?.clippingBase == id
                         if (withPhotoPaint && (clippingBase != null || providesClip ||
-                                (!topLevel && (depth != 1 || !isolatedChain || ancestorMasked ||
+                                (!topLevel && (depth > 2 || !isolatedChain ||
                                     layer.paintedMask?.attachment != null)))) return false
                         val supportedClip = if (clippingBase != null) {
                             topLevel && nodes.any { it is ProLayerNode.Layer && it.id == clippingBase }

@@ -1053,7 +1053,8 @@ object ProRaster {
     internal fun supportsProjectedGroupComposition(document: ProDocument, size: ProPixelSize): Boolean =
         !(ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(document) ||
             ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(document) ||
-            ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document)) ||
+            ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document) ||
+            ProLayerPrecision.hasExtendedGroupPaintedPhotoPerspective(document)) ||
             supportsGroupComposition(document, size)
 
     private fun groupScratchBytes(
@@ -1064,7 +1065,8 @@ object ProRaster {
         inspect: Boolean,
         regionalGroupBounds: MutableMap<String, Rect>? = null,
         nativeSize: ProPixelSize = ProMath.intendedCanvasSize(document),
-        insideGroup: Boolean = false
+        groupDepth: Int = 0,
+        behindGroupMask: Boolean = false
     ): Long {
         val fullScratch = width.toLong() * height * 4
         var peak = 0L
@@ -1088,11 +1090,22 @@ object ProRaster {
             } else null
             if (!contributesToGroup(node, layer) && !inspect) continue
             if (node is ProLayerNode.Layer && position == firstClip) {
-                val feather = layer?.takeIf { insideGroup && it.hasPhotoPerspective }
+                val projected = layer?.takeIf { groupDepth > 0 && it.hasPhotoPerspective }
+                val feather = projected
                     ?.mask?.takeIf { it.feather > 0f }
                 if (feather != null) {
                     // The projected layer and its feather tile coexist inside the group's surface.
                     peak = maxOf(peak, fullScratch + projectedFeatherTile(feather, width, height).byteCount)
+                }
+                if (projected != null && (groupDepth > 1 || behindGroupMask)) {
+                    val mask = projected.paintedMask?.takeIf { it.enabled && it.density > 0 && it.hasRasterCoverage }
+                    if (mask != null) {
+                        val bounds = ProPaintedMaskProjection(projected, width, height, mask.source.size).canvasBounds()
+                        if (!bounds.isEmpty) {
+                            val layerBytes = bounds.width().toLong() * bounds.height() * 4
+                            peak = maxOf(peak, layerBytes + ProPaintedMaskRaster.scratchBytes(bounds))
+                        }
+                    }
                 }
                 continue
             }
@@ -1118,7 +1131,8 @@ object ProRaster {
                         }
                     } ?: 0L
                     val childScratch = groupScratchBytes(document, node.children, width, height, inspect,
-                        nativeSize = nativeSize, insideGroup = true)
+                        nativeSize = nativeSize, groupDepth = groupDepth + 1,
+                        behindGroupMask = behindGroupMask || node.mask != null)
                     maxOf(childScratch, effectScratch) + if (direct) 0L else fullScratch
                 }
                 else -> fullScratch

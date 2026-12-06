@@ -530,7 +530,15 @@ class AndroidProAdvancedTransformTest {
     @Test fun groupedPaintedPhotoMaskProjectsCoverageAndInverseMapsANewStroke() =
         verifyPaintedMaskPerspective(fixed = false, grouped = true)
 
-    private fun verifyPaintedMaskPerspective(fixed: Boolean, grouped: Boolean = false) = withWork { work, owned ->
+    @Test fun paintedPerspectivePhotoKeepsASeparateIsolatedGroupMask() =
+        verifyPaintedMaskPerspective(fixed = false, grouped = true, masked = true)
+
+    @Test fun paintedPerspectivePhotoKeepsTwoSeparateIsolatedGroupMasks() =
+        verifyPaintedMaskPerspective(fixed = false, grouped = true, masked = true, nested = true)
+
+    private fun verifyPaintedMaskPerspective(
+        fixed: Boolean, grouped: Boolean = false, masked: Boolean = false, nested: Boolean = false
+    ) = withWork { work, owned ->
         val artboard = ProPixelSize(128, 128)
         val bytesBefore = bytes(work.photo)
         val opened = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
@@ -544,12 +552,25 @@ class AndroidProAdvancedTransformTest {
             requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(listOf(initialStroke)),
             attachment = attachment)
         val layer = original.copy(paintedMask = mask)
+        val groupId = "af161f00-0000-4000-8000-000000000008"
+        val outerId = "af161f00-0000-4000-8000-000000000009"
+        fun groupMask(maskId: String, ownerId: String, shape: ProSelectionShape.Rectangle) =
+            ProGroupMask(maskId, ownerId, artboard, selection = ProCompoundSelection(
+                listOf(ProSelectionOperation(ProSelectionCombine.REPLACE, shape))
+            ))
         val group = if (grouped) {
-            ProLayerNode.Group("af161f00-0000-4000-8000-000000000008", "Painted photo group",
-                listOf(ProLayerNode.Layer(requireNotNull(layer.layerId))))
+            val aperture = groupMask("af161f00-0000-4000-8000-000000000010", groupId,
+                ProSelectionShape.Rectangle(.21875, 0.0, .65625, 1.0)).takeIf { masked }
+            ProLayerNode.Group(groupId, "Painted photo group",
+                listOf(ProLayerNode.Layer(requireNotNull(layer.layerId))), mask = aperture)
+        } else null
+        val outer = if (nested) {
+            val aperture = groupMask("af161f00-0000-4000-8000-000000000011", outerId,
+                ProSelectionShape.Rectangle(0.0, .375, 1.0, .6875))
+            ProLayerNode.Group(outerId, "Outer painted group", listOf(requireNotNull(group)), mask = aperture)
         } else null
         val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = artboard,
-            layerTree = group?.let { ProLayerTree(listOf(it)) })
+            layerTree = (outer ?: group)?.let { ProLayerTree(listOf(it)) })
         assertTrue(ProStore.save(work.context, work.name, initial))
         fun openNamed(expected: ProDocument) {
             option("Open project…")
@@ -587,6 +608,8 @@ class AndroidProAdvancedTransformTest {
         assertEquals(if (fixed) RED else Color.TRANSPARENT, at(beforeStroke, 41, 64))
         assertEquals(if (fixed) Color.TRANSPARENT else RED, at(beforeStroke, 45, 64))
         assertEquals(BLUE, at(beforeStroke, 77, 75))
+        assertEquals(if (masked) 0 else 255, Color.alpha(at(beforeStroke, 88, 64)))
+        assertEquals(if (nested) 0 else 255, Color.alpha(at(beforeStroke, 72, 40)))
 
         rule.openProTool("Mask")
         tag("pro-mask-target-mask")
@@ -622,9 +645,14 @@ class AndroidProAdvancedTransformTest {
         val wire = ProStore.encode(painted)
         if (group != null) {
             assertEquals(group, painted.layerTree?.node(group.id))
-            assertFalse(ProLayerPrecision.canEditGroupMask(painted, group))
+            assertTrue(ProLayerPrecision.canEditGroupMask(painted, group))
+        }
+        if (outer != null) {
+            assertEquals(outer, painted.layerTree?.node(outer.id))
+            assertFalse(ProRaster.supportsProjectedGroupComposition(painted, ProPixelSize(3072, 2048)))
         }
         val version = when {
+            masked -> 128
             grouped -> 127
             fixed -> 125
             else -> 124
@@ -634,6 +662,24 @@ class AndroidProAdvancedTransformTest {
         assertNull(ProStore.decode(JSONObject(wire).put("version", version - 1).toString()))
         openNamed(painted)
         assertArrayEquals(png, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+        if (masked) {
+            val removed = requireNotNull(outer ?: group)
+            rule.openProTool("Layers")
+            tag("pro-group-${removed.id}")
+            rule.openProTool("Mask")
+            tag("pro-group-mask-remove")
+            val changed = painted.withLayerTree(ProLayerTree(listOf(removed.copy(mask = null))))
+            rule.waitUntil(15_000) { work.document.value == changed }
+            val revealed = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+            val revealX = if (nested) 72 else 88
+            val revealY = if (nested) 40 else 64
+            assertEquals(0, Color.alpha(at(png, revealX, revealY)))
+            assertEquals(255, Color.alpha(at(revealed, revealX, revealY)))
+            assertEquals(Color.TRANSPARENT, at(revealed, 77, 75))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == painted }
+            assertArrayEquals(png, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+        }
         assertArrayEquals(bytesBefore, bytes(work.photo))
     }
 
