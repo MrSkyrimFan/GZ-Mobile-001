@@ -18,8 +18,13 @@ data class GifCaptionAppearanceKey(
     val offset: Long,
     val placement: GifCaptionPlacement,
     val tone: GifCaptionTone,
-    val colorBarSize: GifColorBarSize? = null
-)
+    val colorBarSize: GifColorBarSize? = null,
+    val textSizePercent: Int? = null
+) {
+    init {
+        require(textSizePercent == null || textSizePercent in GifTimedCaption.TEXT_SIZE_RANGE)
+    }
+}
 
 class GifCaptionAppearanceKeys(keys: List<GifCaptionAppearanceKey>) {
     val items: List<GifCaptionAppearanceKey> = Collections.unmodifiableList(ArrayList(keys))
@@ -63,7 +68,8 @@ data class GifTimedCaption(
     val aboveCaption: Boolean = false,
     val frontTextLayer: Boolean = false,
     val colorBarSize: GifColorBarSize? = null,
-    val initialTone: GifCaptionTone = GifCaptionTone.WHITE
+    val initialTone: GifCaptionTone = GifCaptionTone.WHITE,
+    val textSizePercent: Int? = null
 ) {
     internal val layer: GifTimedOverlayLayer get() = when {
         kind == GifTimedOverlayKind.COLOR_BAR -> GifTimedOverlayLayer.COLOR_BAR
@@ -78,6 +84,9 @@ data class GifTimedCaption(
         require(colorBarSize?.isDefault != true)
         require(kind == GifTimedOverlayKind.COLOR_BAR ||
             (colorBarSize == null && appearanceKeys?.items.orEmpty().none { it.colorBarSize != null }))
+        require(textSizePercent == null || textSizePercent in TEXT_SIZE_RANGE && textSizePercent != DEFAULT_TEXT_SIZE)
+        require(kind == GifTimedOverlayKind.TEXT ||
+            (textSizePercent == null && appearanceKeys?.items.orEmpty().none { it.textSizePercent != null }))
         when (kind) {
             GifTimedOverlayKind.TEXT -> require(text.length in 1..MAX_TEXT && text == text.trim() &&
                 text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
@@ -88,6 +97,8 @@ data class GifTimedCaption(
     }
 
     companion object {
+        const val DEFAULT_TEXT_SIZE = 100
+        val TEXT_SIZE_RANGE = 50..150
         const val MAX_TEXT = 100
         const val MAX_TIME = 8_640_000L
     }
@@ -157,14 +168,19 @@ internal data class GifCaptionPresentation(
     val caption: GifTimedCaption,
     val placement: GifCaptionPlacement = caption.placement,
     val tone: GifCaptionTone = caption.initialTone,
-    val colorBarSize: GifColorBarSize? = caption.colorBarSize
+    val colorBarSize: GifColorBarSize? = caption.colorBarSize,
+    val textSizePercent: Int? = caption.textSizePercent
 )
 
 private fun GifTimedCaption.keyPresentations(): List<Pair<GifCaptionAppearanceKey, GifCaptionPresentation>> {
     var size = colorBarSize
+    var textSize = textSizePercent
     return appearanceKeys?.items.orEmpty().map { key ->
         key.colorBarSize?.let { size = it.takeUnless { it.isDefault } }
-        key to GifCaptionPresentation(this, key.placement, key.tone, size)
+        key.textSizePercent?.let { percent ->
+            textSize = percent.takeUnless { it == GifTimedCaption.DEFAULT_TEXT_SIZE }
+        }
+        key to GifCaptionPresentation(this, key.placement, key.tone, size, textSize)
     }
 }
 

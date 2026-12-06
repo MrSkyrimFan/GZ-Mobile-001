@@ -170,7 +170,9 @@ object GifEncoder {
                 when (overlay.caption.kind) {
                     GifTimedOverlayKind.TEXT -> CreativeRaster.drawIntoCanvas(canvas,
                         CreativeDocument(text = listOf(TextOverlay(content = overlay.caption.text,
-                            y = overlay.placement.centerY(), width = .9f, size = .075f, bold = true, outline = .14f,
+                            y = overlay.placement.centerY(), width = .9f,
+                            size = overlay.textSizePercent?.let { .075f * (it / 100f) } ?: .075f,
+                            bold = true, outline = .14f,
                             color = overlay.tone.color))), w, h, cancel)
                     GifTimedOverlayKind.COLOR_BAR -> drawTimedBar(canvas, w, h, overlay, cancel)
                 }
