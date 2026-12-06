@@ -18,6 +18,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,7 @@ import com.greenezone.gzphotoeditor.ui.GifDocumentIdentity
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifPhotoRelink
 import com.greenezone.gzphotoeditor.ui.GifProjectSnapshot
+import com.greenezone.gzphotoeditor.ui.GifRootRecoveryController
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifTool
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
@@ -63,6 +65,7 @@ import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -74,6 +77,101 @@ import org.junit.runner.RunWith
 class AndroidGifProjectRecoveryTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val recovery = GifRootRecoveryStore
+
+    @Test fun recoveryAdoptsTheNewCheckpointAfterItsSourceVerificationFinishes() {
+        val activity = rule.activity
+        val state = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-gif-recovery-order-").toFile()
+        val sourceRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(sourceRoot.mkdirs() || sourceRoot.isDirectory)
+        val files = Files.createTempDirectory(sourceRoot.toPath(), "gz-gif-recovery-ordered-sources-").toFile()
+        val originalBytes = png(Color.RED)
+        val replacementBytes = png(Color.GREEN)
+        val secondBytes = png(Color.BLUE)
+        fun photo(name: String, bytes: ByteArray): GifPhotoFrame {
+            val file = File(files, name).apply { writeBytes(bytes) }
+            val uri = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+            val source = ProMaskSourceRef(NamedProjectIdentity.version(bytes), bytes.size.toLong(), ProPixelSize(48, 48))
+            return GifPhotoFrame(UUID.randomUUID().toString(), uri.toString(), 200, source)
+        }
+        val first = photo("original.png", originalBytes)
+        val second = photo("second.png", secondBytes)
+        val replacement = photo("replacement.png", replacementBytes)
+        fun document(a: GifPhotoFrame) =
+            GifDocument(frames = listOf(a.uri, second.uri), photoTrack = GifPhotoTrack(listOf(a, second)))
+
+        val before = document(first)
+        val after = document(replacement)
+        val owner = GifDocumentIdentity(entryDocument = before)
+        val session = GifWorkspaceSession(route = GifWorkspaceRoute.PHOTOS, identity = owner,
+            identities = mapOf(owner.ownerId to owner))
+        val previous = GifRootRecoveryStore.Capture(before, session, 0L)
+        val next = GifRootRecoveryStore.Capture(after, session.copy(contentRevision = 1L), 1L)
+        val held = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val requested = AtomicBoolean(false)
+        val adopted = AtomicReference<GifRootRecoveryStore.Snapshot?>(null)
+        val hold = AtomicBoolean(false)
+        val resolver = activity.contentResolver
+        val gate = ContentResolver.wrap(object : FileProvider() {
+            override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
+                if (hold.get() && uri.toString() == replacement.uri && mode == "r") {
+                    held.countDown()
+                    check(release.await(60, TimeUnit.SECONDS)) { "The queued GIF checkpoint was not released." }
+                }
+                return resolver.openAssetFileDescriptor(uri, mode)
+            }
+        })
+        val storage = object : ContextWrapper(activity) {
+            override fun getFilesDir() = state
+            override fun getContentResolver() = if (hold.get()) gate else resolver
+        }
+        val mounted = mutableStateOf(true)
+        val request = mutableStateOf(false)
+        var hasContent = false
+        try {
+            val empty = recovery.read(storage)
+            val saved = recovery.publish(storage, empty, recovery.bind(storage, previous, null) {}) {}
+            val controller = GifRootRecoveryController(storage)
+            rule.setContent {
+                if (mounted.value) {
+                    LaunchedEffect(controller) { controller.run() }
+                    if (request.value) LaunchedEffect(controller) {
+                        requested.set(true)
+                        controller.recover { verified ->
+                            controller.attach(verified)
+                            adopted.set(verified)
+                        }
+                    }
+                }
+            }
+            hasContent = true
+            rule.runOnIdle {
+                hold.set(true)
+                controller.offer(next)
+            }
+            rule.waitUntil("the checkpoint is verifying the replacement source", 15_000) { held.count == 0L }
+            rule.runOnIdle { request.value = true }
+            rule.waitUntil("recovery is requested while the checkpoint is held", 15_000) { requested.get() }
+            assertNull(adopted.get())
+            assertEquals(saved, recovery.read(storage))
+            release.countDown()
+            rule.waitUntil("the verified checkpoint is adopted", 15_000) { adopted.get() != null }
+            val mountedRecovery = requireNotNull(adopted.get())
+            assertEquals(next, mountedRecovery.draft?.capture)
+            assertEquals(mountedRecovery, recovery.read(storage))
+            for ((frame, bytes) in listOf(first to originalBytes, second to secondBytes, replacement to replacementBytes)) {
+                assertArrayEquals(bytes, requireNotNull(resolver.openInputStream(Uri.parse(frame.uri))).use { it.readBytes() })
+            }
+        } finally {
+            release.countDown()
+            if (hasContent) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            check(state.deleteRecursively())
+            check(files.deleteRecursively())
+        }
+    }
 
     @Test fun editablePhotoSequenceResumesRealNamedTimelineWithoutRestoringChangedSource() {
         val activity = rule.activity

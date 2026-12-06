@@ -11,10 +11,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** All routes in the mounted GIF workspace share one writer and its last exact acknowledgement. */
 internal class GifRootRecoveryController(private val context: Context) {
+    private val publication = Mutex()
     private var checkpoint by mutableStateOf<GifRootRecoveryStore.Capture?>(null)
     private var attachment by mutableStateOf<GifRootRecoveryStore.Snapshot?>(null)
     private var acknowledged by mutableStateOf<GifRootRecoveryStore.Snapshot?>(null)
@@ -34,40 +37,51 @@ internal class GifRootRecoveryController(private val context: Context) {
 
     suspend fun run() {
         var expected = try {
-            withContext(Dispatchers.IO) { GifRootRecoveryStore.read(context) }
+            publication.withLock {
+                withContext(Dispatchers.IO) { GifRootRecoveryStore.read(context) }
+                    .also { acknowledged = it }
+            }
         } catch (canceled: CancellationException) {
             throw canceled
         } catch (_: Exception) {
             unableToKeep = true
             return
         }
-        acknowledged = expected
         var attachedVersion: String? = null
-        snapshotFlow { attachment to checkpoint }.collect { (attached, capture) ->
-            if (attached != null && attached.version != attachedVersion) {
-                expected = attached
-                attachedVersion = attached.version
-            }
-            if (capture == null) return@collect
-            try {
-                expected = withContext(Dispatchers.IO) {
-                    val current = currentCoroutineContext()
-                    val bound = GifRootRecoveryStore.bind(context, capture, expected.draft) { current.ensureActive() }
-                    GifRootRecoveryStore.publish(context, expected, bound) { current.ensureActive() }
+        snapshotFlow { attachment to checkpoint }.collect {
+            publication.withLock {
+                // A capture can be superseded while the worker waits for a recovery decision.
+                val attached = attachment
+                if (attached != null && attached.version != attachedVersion) {
+                    expected = attached
+                    attachedVersion = attached.version
                 }
-                acknowledged = expected
-                unableToKeep = false
-            } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) { unableToKeep = true }
+                val capture = checkpoint ?: return@withLock
+                try {
+                    expected = withContext(Dispatchers.IO) {
+                        val current = currentCoroutineContext()
+                        val bound = GifRootRecoveryStore.bind(context, capture, expected.draft) { current.ensureActive() }
+                        GifRootRecoveryStore.publish(context, expected, bound) { current.ensureActive() }
+                    }
+                    acknowledged = expected
+                    unableToKeep = false
+                } catch (canceled: CancellationException) { throw canceled }
+                catch (_: Exception) { unableToKeep = true }
+            }
         }
     }
 
-    suspend fun confirmed(): GifRootRecoveryStore.Snapshot = withContext(Dispatchers.IO) {
-        val current = currentCoroutineContext()
-        val saved = GifRootRecoveryStore.read(context)
-        saved.draft?.let { GifRootRecoveryStore.verify(context, it) { current.ensureActive() } }
-        check(GifRootRecoveryStore.read(context).version == saved.version) { "The saved GIF work changed." }
-        saved
+    suspend fun recover(onVerified: (GifRootRecoveryStore.Snapshot) -> Unit) {
+        publication.withLock {
+            val saved = withContext(Dispatchers.IO) {
+                val current = currentCoroutineContext()
+                val snapshot = GifRootRecoveryStore.read(context)
+                snapshot.draft?.let { GifRootRecoveryStore.verify(context, it) { current.ensureActive() } }
+                check(GifRootRecoveryStore.read(context).version == snapshot.version) { "The saved GIF work changed." }
+                snapshot
+            }
+            onVerified(saved)
+        }
     }
 
     fun discard(ownerId: String, guard: () -> Boolean): Boolean {
