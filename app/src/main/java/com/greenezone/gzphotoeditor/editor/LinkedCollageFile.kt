@@ -100,19 +100,36 @@ internal object LinkedCollageFile {
         context: Context, document: CollageDocument, acquired: MutableList<Uri>, checkActive: () -> Unit
     ) {
         val resolver = context.contentResolver
-        val required = mutableSetOf<Uri>()
-        for (photo in document.photos.distinctBy { it.uri to it.sourceIdentity }) {
-            val uri = Uri.parse(photo.uri)
-            verifyPhoto(context, uri, checkNotNull(photo.sourceIdentity), checkActive)
-            if (!DocumentsContract.isDocumentUri(context, uri)) continue
-            required += uri
-            if (resolver.persistedUriPermissions.none { it.isReadPermission && it.uri == uri }) {
-                resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                acquired += uri
+        verifyDuringRestore(document, verify = { uri, proof ->
+            verifyPhoto(context, uri, proof, checkActive)
+        }, retainGrants = { uris ->
+            val needed = uris.filter { DocumentsContract.isDocumentUri(context, it) }
+            val initialGrantCount = acquired.size
+            for (uri in needed) {
+                checkActive()
+                if (resolver.persistedUriPermissions.none { it.isReadPermission && it.uri == uri }) {
+                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    acquired += uri
+                }
             }
+            val readable = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
+            if (!readable.containsAll(needed)) throw IOException("An original photo could not be kept available.")
+            acquired.size != initialGrantCount
+        })
+        checkActive()
+    }
+
+    internal fun verifyDuringRestore(
+        document: CollageDocument,
+        verify: (Uri, ProMaskSourceRef) -> Unit,
+        retainGrants: (Set<Uri>) -> Boolean
+    ) {
+        val originals = document.photos.map { Uri.parse(it.uri) to checkNotNull(it.sourceIdentity) }.distinct()
+        originals.forEach { (uri, proof) -> verify(uri, proof) }
+        if (retainGrants(originals.mapTo(mutableSetOf()) { it.first })) {
+            // A later grant can change an original that passed an earlier check.
+            originals.forEach { (uri, proof) -> verify(uri, proof) }
         }
-        val readable = resolver.persistedUriPermissions.filter { it.isReadPermission }.map { it.uri }.toSet()
-        if (!readable.containsAll(required)) throw IOException("An original photo could not be kept available.")
     }
 
     fun releaseRestoreGrants(context: Context, acquired: List<Uri>) {

@@ -126,20 +126,39 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
             val source = link.source
             source.copy(id = UUID(0, 0), uri = uri.toString())
         }
-        for ((link, uri) in distinctSources) {
-            if (!matches(link.source, uri, buffer, checkActive)) throw MissingSource(link.source.id)
-        }
-        var bookmarks = persistedReadBookmarks()
-        for ((uri, links) in resolved.groupBy { (_, uri) -> uri }) {
-            checkActive()
-            if (hasDurableAccess(uri, bookmarks)) continue
-            if (links.any { (link, _) -> link.picked }) {
-                try {
-                    resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                } catch (_: SecurityException) { }
-                bookmarks = persistedReadBookmarks()
+        fun verifySources() {
+            for ((link, uri) in distinctSources) {
+                if (!matches(link.source, uri, buffer, checkActive)) throw MissingSource(link.source.id)
             }
-            if (uri !in bookmarks) throw MissingBookmark(links.first().first.source.id)
+        }
+        verifySources()
+        var bookmarks = persistedReadBookmarks()
+        val retained = mutableListOf<Uri>()
+        try {
+            for ((uri, links) in resolved.groupBy { (_, uri) -> uri }) {
+                checkActive()
+                if (hasDurableAccess(uri, bookmarks)) continue
+                if (links.any { (link, _) -> link.picked }) {
+                    try {
+                        resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        retained += uri
+                    } catch (_: SecurityException) { }
+                    bookmarks = persistedReadBookmarks()
+                }
+                if (uri !in bookmarks) throw MissingBookmark(links.first().first.source.id)
+            }
+            // A provider's grant can change bytes already verified for another link.
+            if (retained.isNotEmpty()) verifySources()
+            checkActive()
+        } catch (failure: Throwable) {
+            for (uri in retained) {
+                try {
+                    resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (release: SecurityException) {
+                    failure.addSuppressed(release)
+                }
+            }
+            throw failure
         }
     }
 
