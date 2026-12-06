@@ -74,6 +74,10 @@ internal class ProEffectActionPattern(
     override fun hashCode(): Int = 31 * scope.hashCode() + effects.hashCode()
 }
 
+internal data class ProPhotoBlendActionPattern(val blend: ProBlend) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
+}
+
 internal sealed interface ProOpacityActionPattern : ProActionPattern {
     val opacity: Float
 }
@@ -145,6 +149,15 @@ internal data class ProOpacityActionTarget(
     override val changes: Boolean get() = existingOpacity != resultingOpacity
 }
 
+internal data class ProBlendActionTarget(
+    override val id: String,
+    override val name: String,
+    val existingBlend: ProBlend,
+    val resultingBlend: ProBlend
+) : ProActionTarget {
+    override val changes: Boolean get() = existingBlend != resultingBlend
+}
+
 internal class ProEffectActionPlan internal constructor(
     internal val sourceDocument: ProDocument,
     val action: ProEffectAction,
@@ -204,6 +217,13 @@ internal object ProEffectActions {
         return ProActionCapture.Ready(ProEffectActionPattern(owner.scope, stack.effects.map(ProPortableEffect::from)))
     }
 
+    fun capturePhotoBlend(document: ProDocument, id: String): ProPhotoBlendActionPattern? {
+        val layer = document.layers.firstOrNull { it.layerId == id } ?: return null
+        if (layer.kind != ProLayerKind.IMAGE || document.layerTree?.canEdit(id) == false ||
+            sourceProblem(layer) != null) return null
+        return ProPhotoBlendActionPattern(layer.blend)
+    }
+
     fun capturePhotoOpacity(document: ProDocument, id: String): ProPhotoOpacityActionPattern? {
         val layer = document.layers.firstOrNull { it.layerId == id } ?: return null
         if (layer.kind != ProLayerKind.IMAGE || document.layerTree?.canEdit(id) == false ||
@@ -234,6 +254,8 @@ internal object ProEffectActions {
                 return preflightGroupOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoOpacityActionPattern ->
                 return preflightPhotoOpacity(document, selectedIds, action, value, mode, exportSize)
+            is ProPhotoBlendActionPattern ->
+                return preflightPhotoBlend(document, selectedIds, action, value, mode, exportSize)
             is ProEffectActionPattern -> value
         }
         if (pattern.scope == ProEffectScope.GROUP_OUTPUT) {
@@ -292,6 +314,29 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("These layers would exceed the project's ordered effects limit.")
         }
         return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+    }
+
+    private fun preflightPhotoBlend(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProPhotoBlendActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action sets one photo blend mode.")
+        }
+        val photos = document.layers.filter { it.layerId?.let(selectedIds::contains) == true }
+        if (photos.size != selectedIds.size || photos.any { it.kind != ProLayerKind.IMAGE }) {
+            return ProActionPreflight.Declined("This blend mode action needs only native photo layers.")
+        }
+        val targets = photos.map { layer ->
+            val id = requireNotNull(layer.layerId)
+            if (document.layerTree?.canEdit(id) == false) return ProActionPreflight.Declined("${layer.name} is locked.")
+            sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
+            ProBlendActionTarget(id, layer.name, layer.blend, pattern.blend)
+        }
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        val result = apply(plan, document)
+        if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        return ProActionPreflight.Ready(plan)
     }
 
     private fun preflightPhotoOpacity(
@@ -411,6 +456,14 @@ internal object ProEffectActions {
         val pattern = when (val value = plan.action.pattern) {
             is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value, plan.exportSize)
             is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
+            is ProPhotoBlendActionPattern -> {
+                val next = current.copy(layers = current.layers.map { layer ->
+                    if (layer.layerId?.let(changing::contains) == true) layer.copy(blend = value.blend) else layer
+                })
+                return if (ProMath.valid(next) && supportsActionComposition(next, plan.exportSize)) {
+                    ProActionApplication.Applied(next)
+                } else ProActionApplication.Declined("The resulting photo blend does not fit this Pro project.")
+            }
             is ProEffectActionPattern -> value
         }
         val tree = current.layerTree
@@ -473,7 +526,7 @@ internal object ProEffectActions {
             if (layer.layerId?.let(changing::contains) == true) layer.copy(opacity = opacity) else layer
         })
 
-    private fun supportsOpacityComposition(document: ProDocument, exportSize: ProPixelSize?): Boolean {
+    private fun supportsActionComposition(document: ProDocument, exportSize: ProPixelSize?): Boolean {
         val nativeSize = ProMath.intendedCanvasSize(document)
         if (!ProRaster.supportsGroupComposition(document, nativeSize)) return false
         // Fractional bounds at the export size can require a full scratch bitmap.
@@ -482,7 +535,7 @@ internal object ProEffectActions {
 
     private fun photoOpacityProblem(document: ProDocument, exportSize: ProPixelSize?): String? = when {
         !ProMath.valid(document) -> "The resulting photo opacity does not fit this Pro project."
-        !supportsOpacityComposition(document, exportSize) ->
+        !supportsActionComposition(document, exportSize) ->
             "The resulting photo opacity exceeds the group rendering budget."
         else -> null
     }
@@ -497,7 +550,7 @@ internal object ProEffectActions {
         }
         val next = current.copy(layerTree = updated)
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting group opacity does not fit this Pro project.")
-        if (!supportsOpacityComposition(next, exportSize)) {
+        if (!supportsActionComposition(next, exportSize)) {
             return ProActionApplication.Declined("The resulting group opacity exceeds the group rendering budget.")
         }
         return ProActionApplication.Applied(next)

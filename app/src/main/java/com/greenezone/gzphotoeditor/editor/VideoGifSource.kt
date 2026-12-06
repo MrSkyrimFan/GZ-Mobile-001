@@ -9,6 +9,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import android.os.Build
 import android.util.Log
 import java.io.Closeable
 import java.io.IOException
@@ -401,9 +402,15 @@ object VideoGifSource {
         } finally { reader.release() }
     }
 
+    private fun isHdrTransfer(transfer: Int?): Boolean =
+        transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG
+
+    internal fun isVerifiedSdrFrame(bitmap: Bitmap): Boolean =
+        bitmap.config == Bitmap.Config.ARGB_8888 && bitmap.colorSpace?.isSrgb == true
+
     private fun requireHdrDecode(format: MediaFormat, reader: MediaMetadataRetriever, width: Int, height: Int) {
         val transfer = format.integer(MediaFormat.KEY_COLOR_TRANSFER)
-        if (transfer != MediaFormat.COLOR_TRANSFER_ST2084 && transfer != MediaFormat.COLOR_TRANSFER_HLG) return
+        if (!isHdrTransfer(transfer)) return
 
         // The GIF renderer consumes device-decoded SDR bitmaps. The presence of a video
         // track or advertised HEVC support does not make a Main 10 frame readable.
@@ -428,10 +435,20 @@ object VideoGifSource {
             throw IOException("This device could not decode the HDR video for GIF. Your current work stays open.")
         }
         try {
-            if (sample.config != Bitmap.Config.ARGB_8888 || sample.colorSpace?.isSrgb != true) {
+            if (!isVerifiedSdrFrame(sample)) {
                 throw IOException("This device could not supply SDR frames from the HDR video for GIF.")
             }
         } finally { sample.recycle() }
+    }
+
+    private fun requiresHdrFrameValidation(context: Context, uri: Uri, reader: MediaMetadataRetriever): Boolean {
+        val transfer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull() }
+                .getOrNull()?.takeIf { it > 0 }
+        } else null
+        return isHdrTransfer(transfer ?: runCatching {
+            withVideoTrack(context, uri) { _, format -> format.integer(MediaFormat.KEY_COLOR_TRANSFER) }
+        }.getOrNull())
     }
 
     private fun MediaFormat.integer(key: String): Int? =
@@ -549,6 +566,9 @@ object VideoGifSource {
         val reader = MediaMetadataRetriever()
         try { reader.setDataSource(context, uri) } catch (e: Throwable) { reader.release(); throw e }
         return object : GifFrameReader {
+            private val validateHdrFrames by lazy(LazyThreadSafetyMode.NONE) {
+                requiresHdrFrameValidation(context, uri, reader)
+            }
             // A timestamp seek can decode an entire GOP. Read consecutive original-size
             // frames together, also for reverse output, within a fixed bitmap budget.
             private val cache = mutableMapOf<Int, Bitmap>()
@@ -569,6 +589,10 @@ object VideoGifSource {
                     reader.getScaledFrameAtTime(sample * 1000, MediaMetadataRetriever.OPTION_CLOSEST, width, height, params)
                     else reader.getScaledFrameAtTime(sample * 1000, MediaMetadataRetriever.OPTION_CLOSEST, width, height)
                 val decoded = bitmap ?: throw IOException("Cannot decode video frame at ${sample}ms")
+                if (!isVerifiedSdrFrame(decoded) && validateHdrFrames) {
+                    decoded.recycle()
+                    throw IOException("Android could not supply an SDR frame for this HDR video at ${sample}ms.")
+                }
                 if (!clip.hasCorrectedGeometry || (decoded.width == width && decoded.height == height)) {
                     return decoded
                 }
@@ -598,7 +622,10 @@ object VideoGifSource {
                 } catch (_: RuntimeException) { emptyList() }
                 val scaled = width != clip.width || height != clip.height
                 val reserve = if (scaled) 4L * width * height else 0L
-                if (frames.size != count || frames.any { it.width != clip.width || it.height != clip.height } ||
+                if (frames.size != count || frames.any {
+                        it.width != clip.width || it.height != clip.height ||
+                            (!isVerifiedSdrFrame(it) && validateHdrFrames)
+                    } ||
                     frames.sumOf { it.allocationByteCount.toLong() } + reserve > budget) {
                     frames.forEach { it.recycle() }
                     batching = false

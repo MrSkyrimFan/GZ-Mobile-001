@@ -10,6 +10,9 @@ import android.graphics.Rect
 internal object ProPaintedMaskRaster {
     private const val TILE_EDGE = 128
 
+    fun scratchBytes(bounds: Rect): Long =
+        minOf(TILE_EDGE, bounds.width()).toLong() * minOf(TILE_EDGE, bounds.height()) * 16
+
     fun resolveColorRange(mask: ProPaintedMask, cancel: (() -> Unit)?): ProColorRangeRefinedCoverage? =
         mask.colorRangeRefinement?.let {
             ProColorRangeRefinedCoverage.build(requireNotNull(mask.colorRange), it, cancel ?: {})
