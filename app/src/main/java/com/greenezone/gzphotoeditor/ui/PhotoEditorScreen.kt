@@ -257,6 +257,14 @@ private class RegularDraftOriginalRequest(
 
 private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, DNG, CAMERA_RAW }
 
+private data class InkTransformRequest(
+    val owner: String,
+    val revision: Long,
+    val document: EditDocument,
+    val index: Int,
+    val aspect: Float
+)
+
 private data class CatalogPickerRequest(val id: UUID, val pick: CatalogPick)
 
 internal fun regularDngPickerMimeTypes(): Array<String> =
@@ -706,6 +714,7 @@ fun PhotoEditorScreen(
     var currentInk by remember { mutableStateOf<InkStroke?>(null) }
     var previousInkErasePoint by remember { mutableStateOf<BrushPoint?>(null) }
     var inkMove by remember { mutableStateOf<InkMath.StrokeMove?>(null) }
+    var inkTransform by remember { mutableStateOf<InkTransformRequest?>(null) }
     var showTextDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf("") }
     var editingTextIndex by remember { mutableIntStateOf(-1) }
@@ -1543,7 +1552,7 @@ fun PhotoEditorScreen(
     }
 
     fun startInk(point: BrushPoint) {
-        if (tilePublishing() || selectedTab != EditTab.DRAW) return
+        if (tilePublishing() || selectedTab != EditTab.DRAW || creativeTools.transformInk) return
         if (creativeTools.moveInk) {
             val image = previewState.beforeImage ?: original
             val aspect = image?.let { it.width.toFloat() / it.height } ?: 1f
@@ -4582,7 +4591,16 @@ fun PhotoEditorScreen(
                             onMove = ::continueInk,
                             onFinish = ::finishInk,
                             onTap = { chromeVisible = !chromeVisible },
-                            onCancel = ::cancelInk
+                            onCancel = ::cancelInk,
+                            onPointTap = if (creativeTools.transformInk) { point ->
+                                val aspect = stableCoordinates.width.toFloat() / stableCoordinates.height
+                                if (!busy && !exporting && !compare && selectedTab == EditTab.DRAW) {
+                                    InkMath.beginMove(document.creative.strokes, point, aspect)?.let { selection ->
+                                        inkTransform = InkTransformRequest(
+                                            photoOwnerId, contentRevision, document, selection.index, aspect)
+                                    }
+                                }
+                            } else null
                         )
                     }
                 }
@@ -5397,6 +5415,27 @@ fun PhotoEditorScreen(
                 }) { Text("Reset") } },
                 dismissButton = { TextButton(onClick = { showPhotoReset = false }) { Text("Cancel") } }
             )
+            inkTransform?.let { request ->
+                RegularInkTransformDialog(
+                    onDismiss = { if (inkTransform === request) inkTransform = null },
+                    onApply = applyTransform@{ size, rotation ->
+                        if (inkTransform !== request || document !== request.document ||
+                            photoOwnerId != request.owner || contentRevision != request.revision ||
+                            selectedTab != EditTab.DRAW || !creativeTools.transformInk || busy || exporting || compare) {
+                            return@applyTransform "The drawing changed. Select the stroke again."
+                        }
+                        val strokes = document.creative.strokes
+                        val updated = InkMath.transform(strokes[request.index], size, rotation, request.aspect)
+                            ?: return@applyTransform "Keep the stroke and brush size within the photo’s limits."
+                        val next = strokes.toMutableList().apply { this[request.index] = updated }
+                        if (!commit(document.copy(creative = document.creative.copy(strokes = next)))) {
+                            return@applyTransform "Could not apply the stroke transform. Try again."
+                        }
+                        inkTransform = null
+                        null
+                    }
+                )
+            }
             if (showTextDialog) {
                 TextEditDialog(
                     content = textDraft,

@@ -14,6 +14,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -174,5 +177,56 @@ internal fun RegularCreativePlacementDialog(
                 Text("Cancel")
             }
         }
+    )
+}
+
+@Composable
+internal fun RegularInkTransformDialog(onDismiss: () -> Unit, onApply: (Double, Double) -> String?) {
+    var size by remember { mutableStateOf("100") }
+    var degrees by remember { mutableStateOf("0") }
+    var error by remember { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Transform stroke") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = size,
+                    onValueChange = {
+                        if (it.length <= MaxPlacementEntry) {
+                            size = it
+                            error = null
+                        }
+                    },
+                    label = { Text("Size (%)") },
+                    modifier = Modifier.fillMaxWidth().testTag("regular-ink-size"),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = degrees,
+                    onValueChange = {
+                        if (it.length <= MaxPlacementEntry) {
+                            degrees = it
+                            error = null
+                        }
+                    },
+                    label = { Text("Rotation (°)") },
+                    modifier = Modifier.fillMaxWidth().testTag("regular-ink-rotation"),
+                    singleLine = true
+                )
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            val scale = size.trim().replace(',', '.').toDoubleOrNull()
+            val angle = degrees.trim().replace(',', '.').toDoubleOrNull()
+            error = when {
+                scale == null || scale !in 1.0..400.0 -> "Enter a size from 1% to 400%."
+                angle == null || angle !in -180.0..180.0 -> "Enter a rotation from −180° to 180°."
+                else -> onApply(scale, angle)
+            }
+        }) { Text("Apply") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

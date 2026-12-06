@@ -44,7 +44,8 @@ data class CreativeToolState(
     val inkOpacity: Float = 1f,
     val erase: Boolean = false,
     val stickerId: UUID? = null,
-    val moveInk: Boolean = false
+    val moveInk: Boolean = false,
+    val transformInk: Boolean = false
 )
 
 internal val EditingColors = listOf(
@@ -321,10 +322,12 @@ fun DrawDeck(
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        item { DockChip("Brush", !tool.erase && !tool.moveInk, enabled) {
-            onTool(tool.copy(erase = false, moveInk = false))
+        item { DockChip("Brush", !tool.erase && !tool.moveInk && !tool.transformInk, enabled) {
+            onTool(tool.copy(erase = false, moveInk = false, transformInk = false))
         } }
-        item { DockChip("Eraser", tool.erase, enabled) { onTool(tool.copy(erase = true, moveInk = false)) } }
+        item { DockChip("Eraser", tool.erase, enabled) {
+            onTool(tool.copy(erase = true, moveInk = false, transformInk = false))
+        } }
         item { DockChip("Undo stroke", false,
             enabled && document.creative.strokes.isNotEmpty(), bindAccessibilityAction = true) {
             onCommit(document.copy(creative = document.creative.copy(
@@ -336,9 +339,12 @@ fun DrawDeck(
             onCommit(document.copy(creative = document.creative.copy(strokes = emptyList())))
         } }
         item { DockChip("Move stroke", tool.moveInk, enabled && document.creative.strokes.isNotEmpty()) {
-            onTool(tool.copy(erase = false, moveInk = true))
+            onTool(tool.copy(erase = false, moveInk = true, transformInk = false))
         } }
-        if (!tool.moveInk) {
+        item { DockChip("Transform stroke", tool.transformInk, enabled && document.creative.strokes.isNotEmpty()) {
+            onTool(tool.copy(erase = false, moveInk = false, transformInk = true))
+        } }
+        if (!tool.moveInk && !tool.transformInk) {
             item { DockChip("Thickness", setting == 0, enabled) { setting = 0 } }
             item { DockChip("Opacity", setting == 1, enabled) { setting = 1 } }
         }
@@ -348,7 +354,14 @@ fun DrawDeck(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         return
     }
-    PaletteBar(tool.inkColor, { onTool(tool.copy(inkColor = it, erase = false, moveInk = false)) }, enabled)
+    if (tool.transformInk) {
+        Text("Tap a stroke to resize or rotate it.", color = EditorMuted, fontSize = 13.sp,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+        return
+    }
+    PaletteBar(tool.inkColor, {
+        onTool(tool.copy(inkColor = it, erase = false, moveInk = false, transformInk = false))
+    }, enabled)
     SingleAdjustment(
         title = if (setting == 0) "Brush thickness" else "Brush opacity",
         value = if (setting == 0) tool.inkThickness else tool.inkOpacity,

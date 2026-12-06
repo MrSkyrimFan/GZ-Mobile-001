@@ -291,7 +291,10 @@ internal object CollageChildRecoveryStore {
             .put("creative", JSONObject().put("text", s.creative.textIndex).put("shape", s.creative.shapeIndex)
                 .put("ink", s.creative.inkColor).put("thickness", s.creative.inkThickness.toDouble())
                 .put("opacity", s.creative.inkOpacity.toDouble()).put("erase", s.creative.erase)
-                .put("sticker", s.creative.stickerId?.toString().orEmpty()))
+                .put("sticker", s.creative.stickerId?.toString().orEmpty()).apply {
+                    if (s.creative.moveInk) put("moveInk", true)
+                    if (s.creative.transformInk) put("transformInk", true)
+                })
         s.saved?.let {
             result.put("named", JSONObject().put("id", it.id).put("name", it.name).put("version", it.version))
         }
@@ -375,7 +378,8 @@ internal object CollageChildRecoveryStore {
                 tool = obj.getString("tool"), activeLook = obj.getString("look"), selectedPrivacy = obj.getInt("privacy"),
                 creative = CreativeToolState(c.getInt("text"), c.getInt("shape"), c.getInt("ink"),
                     c.getDouble("thickness").toFloat(), c.getDouble("opacity").toFloat(), c.getBoolean("erase"),
-                    c.getString("sticker").ifBlank { null }?.let(UUID::fromString)),
+                    c.getString("sticker").ifBlank { null }?.let(UUID::fromString),
+                    moveInk = c.optBoolean("moveInk"), transformInk = c.optBoolean("transformInk")),
                 chromeVisible = obj.getBoolean("visible"), zoom = obj.getDouble("zoom").toFloat(),
                 panX = obj.getDouble("panX").toFloat(), panY = obj.getDouble("panY").toFloat()
             )
