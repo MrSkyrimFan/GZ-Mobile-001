@@ -156,7 +156,7 @@ internal fun RegularCatalogPanel(
 ) {
     var showStacks by remember { mutableStateOf(false) }
     var collectionChooser by remember { mutableStateOf(false) }
-    var editFilters by remember { mutableStateOf(false) }
+    var filterDialog by remember { mutableStateOf<Any?>(null) }
     var sortDialog by remember { mutableStateOf<Any?>(null) }
     var smartDraft by remember { mutableStateOf<SmartCollectionDraft?>(null) }
     var deleteSmart by remember { mutableStateOf<SmartCollectionDraft?>(null) }
@@ -165,7 +165,7 @@ internal fun RegularCatalogPanel(
     var membershipDraft by remember { mutableStateOf<CatalogMembershipDraft?>(null) }
     var manualCollectionDraft by remember { mutableStateOf<ManualCollectionDraft?>(null) }
     val hasCatalogForeground = {
-        !showStacks && !editFilters && sortDialog == null && smartDraft == null && deleteSmart == null &&
+        !showStacks && filterDialog == null && sortDialog == null && smartDraft == null && deleteSmart == null &&
             syncDraft == null && nameDraft == null && membershipDraft == null &&
             manualCollectionDraft == null
     }
@@ -177,6 +177,7 @@ internal fun RegularCatalogPanel(
             membershipDraft = null
             nameDraft = null
             manualCollectionDraft = null
+            filterDialog = null
             sortDialog = null
             syncDraft = null
             smartDraft = null
@@ -382,7 +383,7 @@ internal fun RegularCatalogPanel(
                         CatalogAction("Photo stacks…", RegularCatalogStackTags.OPEN, !busy, { showStacks = true })
                     }
                 }
-                actions.onFilterChange?.let { update ->
+                if (actions.onFilterChange != null) {
                     item(key = "metadata-filters") {
                         val filterLabel = when {
                             filters.favoritesOnly && filters.colorLabel == null -> "Favorites only"
@@ -391,19 +392,14 @@ internal fun RegularCatalogPanel(
                             else -> "Filter photos…"
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy,
-                                { editFilters = !editFilters }, Modifier.weight(1f))
+                            CatalogAction(filterLabel, "regular-catalog-metadata-filter", !busy && hasCatalogForeground(), {
+                                if (liveActionsEnabled && hasCatalogForeground()) filterDialog = Any()
+                            }, Modifier.weight(1f))
                             if (actions.onSortChange != null) {
                                 CatalogAction("Sort photos…", RegularCatalogPanelTags.SORT,
                                     !busy && hasCatalogForeground(), {
                                     if (liveActionsEnabled && hasCatalogForeground()) sortDialog = Any()
                                 }, Modifier.weight(1f))
-                            }
-                        }
-                        if (editFilters) {
-                            RegularCatalogFilterForm(filters, !busy, { editFilters = false }) {
-                                editFilters = false
-                                update(it)
                             }
                         }
                     }
@@ -425,6 +421,20 @@ internal fun RegularCatalogPanel(
                         startSync, startMembership, hasCatalogForeground) {
                         nameDraft = it
                     }
+                }
+            }
+        }
+    }
+    filterDialog?.let { dialog ->
+        key(dialog) {
+            fun closeFilter(): Boolean {
+                if (filterDialog !== dialog || !liveActionsEnabled) return false
+                filterDialog = null
+                return true
+            }
+            actions.onFilterChange?.let { apply ->
+                RegularCatalogFilterForm(filters, !busy, { closeFilter() }) {
+                    if (closeFilter()) apply(it)
                 }
             }
         }

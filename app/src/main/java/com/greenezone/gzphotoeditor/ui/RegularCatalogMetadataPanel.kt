@@ -36,7 +36,8 @@ internal data class RegularCatalogFilters(
     val tags: Set<String> = emptySet(),
     val favoritesOnly: Boolean = false,
     val colorLabel: RegularCatalog.ColorLabel? = null,
-    val searchText: String = ""
+    val searchText: String = "",
+    val matchAnyTag: Boolean = false
 ) {
     val active: Boolean get() =
         minimumRating != 0 || flag != null || tags.isNotEmpty() || favoritesOnly || colorLabel != null ||
@@ -44,7 +45,7 @@ internal data class RegularCatalogFilters(
 
     fun query(collectionId: UUID?) = RegularCatalog.Query(
         collectionId = collectionId, requiredTags = tags, minimumRating = minimumRating, flag = flag,
-        favoritesOnly = favoritesOnly, colorLabel = colorLabel, searchText = searchText
+        favoritesOnly = favoritesOnly, colorLabel = colorLabel, searchText = searchText, matchAnyTag = matchAnyTag
     )
 }
 
@@ -201,11 +202,11 @@ internal fun RegularCatalogSmartCollectionForm(
     val rule = initial?.rule ?: RegularCatalog.SmartRule()
     RegularCatalogRuleForm(
         RegularCatalogFilters(rule.minimumRating, rule.flag, rule.requiredTags, rule.favoritesOnly, rule.colorLabel,
-            rule.searchText),
+            rule.searchText, rule.matchAnyTag),
         initial?.name.orEmpty(), onDelete, enabled, onCancel) { name, saved ->
         onSave(checkNotNull(name),
             RegularCatalog.SmartRule(saved.minimumRating, saved.flag, saved.tags, saved.favoritesOnly, saved.colorLabel,
-                saved.searchText))
+                saved.searchText, saved.matchAnyTag))
     }
 }
 
@@ -225,6 +226,7 @@ private fun RegularCatalogRuleForm(
     var tags by remember(initial) { mutableStateOf(initial.tags.sorted().joinToString("\n")) }
     var name by remember(initialName) { mutableStateOf(initialName.orEmpty()) }
     var searchText by remember(initial) { mutableStateOf(initial.searchText) }
+    var matchAnyTag by remember(initial) { mutableStateOf(initial.matchAnyTag) }
     val parsed = checkedCatalogTags(tags)
     val smart = initialName != null
     val minimumTag = if (smart) "regular-catalog-smart-minimum" else "regular-catalog-minimum"
@@ -273,6 +275,11 @@ private fun RegularCatalogRuleForm(
                 CatalogFavoriteChoice("Favorites only", favoritesOnly, enabled, favoritesTag) { favoritesOnly = it }
                 CatalogColorChoice(colorLabel, "Any color label", enabled, colorTag) { colorLabel = it }
                 CatalogTagsInput(tags, enabled, parsed == null, tagsTag) { tags = it }
+                if (parsed != null && parsed.size > 1) {
+                    CatalogChoice("Match", matchAnyTag, listOf(false, true),
+                        { if (it) "Any tag" else "All tags" }, enabled, "$tagsTag-match",
+                        { matchAnyTag = it }, Modifier.fillMaxWidth())
+                }
                 if (!smart) {
                     TextButton(onClick = { onApply(null, RegularCatalogFilters()) }, enabled = enabled,
                         modifier = Modifier.testTag("regular-catalog-reset-filters")) { Text("Clear filters") }
@@ -289,7 +296,8 @@ private fun RegularCatalogRuleForm(
                 onClick = {
                     parsed?.let {
                         onApply(name.takeIf { smart },
-                            RegularCatalogFilters(minimum, flag, it, favoritesOnly, colorLabel, searchText.trim()))
+                            RegularCatalogFilters(minimum, flag, it, favoritesOnly, colorLabel,
+                                searchText.trim(), matchAnyTag && it.size > 1))
                     }
                 },
                 enabled = enabled && parsed != null && validName,
