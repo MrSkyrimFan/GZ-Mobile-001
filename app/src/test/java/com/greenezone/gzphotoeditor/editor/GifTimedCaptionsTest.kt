@@ -201,5 +201,29 @@ class GifTimedCaptionsTest {
             .preservesAdjacentMove(1, GifCaptionSchedule(moved, onFirstMoved)))
     }
 
+    @Test fun barKeysHoldTheLastSizeAndCanRestoreCanonicalDefaults() {
+        val baseSize = GifColorBarSize(34, 24)
+        val larger = GifColorBarSize(60, 16)
+        val resize = GifCaptionAppearanceKey(10, GifCaptionPlacement.TOP, GifCaptionTone.CYAN, larger)
+        val move = GifCaptionAppearanceKey(20, GifCaptionPlacement.BOTTOM, GifCaptionTone.GOLD)
+        val reset = GifCaptionAppearanceKey(30, GifCaptionPlacement.TOP, GifCaptionTone.CYAN,
+            GifColorBarSize(GifColorBarSize.DEFAULT_WIDTH, GifColorBarSize.DEFAULT_HEIGHT))
+        val bar = GifTimedCaption(UUID.randomUUID().toString(), "", 0, 40,
+            appearanceKeys = GifCaptionAppearanceKeys(listOf(resize, move, reset)),
+            kind = GifTimedOverlayKind.COLOR_BAR, colorBarSize = baseSize)
+        val schedule = GifCaptionSchedule(listOf(100, 100, 100, 100), GifTimedCaptions(listOf(bar)))
+        val parts = (0..3).map { schedule.periodParts(it).single() }
+        assertEquals(listOf(10, 10, 10, 10), parts.map { it.delay })
+        assertEquals(listOf(baseSize, larger, larger, null),
+            parts.map { it.appearance?.layers?.single()?.colorBarSize })
+        assertEquals(parts[1], schedule.partForKey(bar, resize))
+        assertEquals(parts[2], schedule.partForKey(bar, move))
+        assertEquals(parts[3], schedule.partForKey(bar, reset))
+        assertThrows(IllegalArgumentException::class.java) {
+            bar.copy(kind = GifTimedOverlayKind.TEXT, text = "Caption", colorBarSize = null)
+        }
+        assertThrows(IllegalArgumentException::class.java) { bar.copy(colorBarSize = reset.colorBarSize) }
+    }
+
     private fun cue(text: String, start: Long, end: Long) = GifTimedCaption(UUID.randomUUID().toString(), text, start, end)
 }
