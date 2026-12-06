@@ -3,19 +3,22 @@ package com.greenezone.gzphotoeditor.editor
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
-/** A bounded DNG 1.3 Stage 2 lens shading map for a single Bayer sample plane. */
+/** Bounded DNG 1.3 Stage 2 lens shading for a Bayer mosaic or LinearRaw image planes. */
 internal class DngGainMap private constructor(
     private val area: DngSensor.ActiveArea,
     private val rowPitch: Int,
     private val columnPitch: Int,
+    private val firstPlane: Int,
+    private val planeCount: Int,
     private val gridWidth: Int,
     private val gridHeight: Int,
+    private val mapPlaneCount: Int,
     private val values: FloatArray,
     private val columns: DoubleArray,
     private val rows: DoubleArray
 ) {
-    fun apply(x: Int, y: Int, linear: Double): Double {
-        if (y !in area.top until area.bottom || x !in area.left until area.right ||
+    fun apply(x: Int, y: Int, plane: Int, linear: Double): Double {
+        if (plane !in firstPlane until firstPlane + planeCount || y !in area.top until area.bottom || x !in area.left until area.right ||
             (y - area.top) % rowPitch != 0 || (x - area.left) % columnPitch != 0) return linear
         val u = columns[x]
         val v = rows[y]
@@ -25,9 +28,11 @@ internal class DngGainMap private constructor(
         val bottom = minOf(top + 1, gridHeight - 1)
         val horizontal = u - left
         val vertical = v - top
+        // The image plane indexes the map. Repeat the last map plane as needed.
+        val mapPlane = minOf(plane, mapPlaneCount - 1)
         fun interpolateRow(row: Int): Double {
-            val a = values[row * gridWidth + left].toDouble()
-            val b = values[row * gridWidth + right].toDouble()
+            val a = values[(row * gridWidth + left) * mapPlaneCount + mapPlane].toDouble()
+            val b = values[(row * gridWidth + right) * mapPlaneCount + mapPlane].toDouble()
             return a + (b - a) * horizontal
         }
         val upper = interpolateRow(top)
@@ -42,11 +47,17 @@ internal class DngGainMap private constructor(
         private const val MAP_HEADER_BYTES = 76
         private const val MAX_MAPS = 8
         private const val MAX_GRID_EDGE = 64
-        const val MAX_LIST_BYTES = 4 + MAX_MAPS * (OP_HEADER_BYTES + MAP_HEADER_BYTES + MAX_GRID_EDGE * MAX_GRID_EDGE * 4)
+        fun maxListBytes(imagePlanes: Int): Int {
+            require(imagePlanes in 1..3)
+            return 4 + MAX_MAPS * (OP_HEADER_BYTES + MAP_HEADER_BYTES + MAX_GRID_EDGE * MAX_GRID_EDGE * imagePlanes * 4)
+        }
 
-        fun read(encoded: ByteArray, dngVersion: Int, width: Int, height: Int, checkActive: () -> Unit): List<DngGainMap> {
+        fun read(
+            encoded: ByteArray, dngVersion: Int, width: Int, height: Int, imagePlanes: Int,
+            checkActive: () -> Unit
+        ): List<DngGainMap> {
             if (dngVersion < DNG_1_3) throw DngSensor.Malformed("OpcodeList2 requires DNG version 1.3 or later.")
-            if (encoded.size !in 4..MAX_LIST_BYTES) throw DngSensor.Malformed("Invalid DNG opcode list length.")
+            if (encoded.size !in 4..maxListBytes(imagePlanes)) throw DngSensor.Malformed("Invalid DNG opcode list length.")
             // TIFF's byte order does not apply inside opcode lists.
             val bytes = ByteBuffer.wrap(encoded).order(ByteOrder.BIG_ENDIAN)
             val count = bytes.int
@@ -64,13 +75,15 @@ internal class DngGainMap private constructor(
                 val payload = bytes.slice().order(ByteOrder.BIG_ENDIAN)
                 payload.limit(size)
                 bytes.position(bytes.position() + size)
-                readMap(payload, width, height, checkActive)
+                readMap(payload, width, height, imagePlanes, checkActive)
             }
             if (bytes.hasRemaining()) throw DngSensor.Malformed("Unexpected bytes after the DNG opcode list.")
             return maps
         }
 
-        private fun readMap(data: ByteBuffer, width: Int, height: Int, checkActive: () -> Unit): DngGainMap {
+        private fun readMap(
+            data: ByteBuffer, width: Int, height: Int, imagePlanes: Int, checkActive: () -> Unit
+        ): DngGainMap {
             if (data.remaining() < MAP_HEADER_BYTES) throw DngSensor.Malformed("Truncated DNG gain map.")
             val bounds = DngSensor.ActiveArea(data.int, data.int, data.int, data.int)
             val plane = data.int
@@ -92,13 +105,14 @@ internal class DngGainMap private constructor(
                 rowPitch !in 1..area.height || columnPitch !in 1..area.width ||
                 (allPixels && (rowPitch != 1 || columnPitch != 1)))
                 throw DngSensor.Malformed("Invalid DNG gain map area or sample pitch.")
-            if (plane != 0 || planes != 1 || mapPlanes != 1 ||
+            if (plane !in 0 until imagePlanes || planes !in 1..imagePlanes - plane || mapPlanes !in 1..imagePlanes ||
                 gridWidth !in 1..MAX_GRID_EDGE || gridHeight !in 1..MAX_GRID_EDGE)
                 throw DngSensor.Unsupported("The DNG gain map plane or grid layout is unsupported.")
+            val sampleCount = gridWidth * gridHeight * mapPlanes
             if (!spacingV.isFinite() || !spacingH.isFinite() || spacingV <= 0 || spacingH <= 0 ||
-                !originV.isFinite() || !originH.isFinite() || data.remaining() != gridWidth * gridHeight * 4)
+                !originV.isFinite() || !originH.isFinite() || data.remaining() != sampleCount * 4)
                 throw DngSensor.Malformed("Invalid DNG gain map coordinates or sample count.")
-            val values = FloatArray(gridWidth * gridHeight) { index ->
+            val values = FloatArray(sampleCount) { index ->
                 if (index and 127 == 0) checkActive()
                 val gain = data.float
                 if (!gain.isFinite() || gain <= 0f) throw DngSensor.Malformed("Invalid DNG gain map sample.")
@@ -108,7 +122,7 @@ internal class DngGainMap private constructor(
             fun axis(length: Int, points: Int, origin: Double, spacing: Double): DoubleArray =
                 DoubleArray(length) { index -> (((index + .5) / length - origin) / spacing).coerceIn(0.0, points - 1.0) }
 
-            return DngGainMap(area, rowPitch, columnPitch, gridWidth, gridHeight, values,
+            return DngGainMap(area, rowPitch, columnPitch, plane, planes, gridWidth, gridHeight, mapPlanes, values,
                 axis(width, gridWidth, originH, spacingH), axis(height, gridHeight, originV, spacingV))
         }
     }

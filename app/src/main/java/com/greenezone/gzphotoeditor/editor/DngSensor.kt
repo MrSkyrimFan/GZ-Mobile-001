@@ -219,7 +219,7 @@ internal object DngSensor {
             val pixelBlack = blackDeltas?.at(x, y, black[blackIndex]) ?: black[blackIndex]
             var linear = ((decoded - pixelBlack) / denominators[plane]).coerceAtMost(1.0)
             if (gainMaps.isEmpty()) return linear
-            for (map in gainMaps) linear = map.apply(x, y, linear)
+            for (map in gainMaps) linear = map.apply(x, y, plane, linear)
             return linear
         }
 
@@ -284,8 +284,9 @@ internal object DngSensor {
                     valid(!ifd0.has(51_022), "DNG OpcodeList3 belongs in the raw IFD.")
                 }
                 val gainMaps = if (raw.has(OPCODE_LIST_2)) {
-                    val data = raw.undefined(OPCODE_LIST_2, DngGainMap.MAX_LIST_BYTES)
-                    DngGainMap.read(data, version, geometry.active.width, geometry.active.height, checkActive)
+                    val data = raw.undefined(OPCODE_LIST_2, DngGainMap.maxListBytes(geometry.samplesPerPixel))
+                    DngGainMap.read(data, version, geometry.active.width, geometry.active.height,
+                        geometry.samplesPerPixel, checkActive)
                 } else emptyList()
                 val linearization = if (raw.has(LINEARIZATION_TABLE)) {
                     raw.unsignedShortTable(LINEARIZATION_TABLE, MAX_LINEARIZATION_ENTRIES, checkActive)
@@ -508,8 +509,8 @@ internal object DngSensor {
             (!raw.has(339) || raw.integers(339, 3, shortType).all { it == 1L }),
             "LinearRaw DNG requires equal unsigned 10-, 12-, 14-, or 16-bit uncompressed planes, or 16-bit lossless JPEG planes.")
         supported(intArrayOf(33_421, 33_422, 50_710, 50_711, LINEARIZATION_TABLE,
-            BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_1, OPCODE_LIST_2).none(raw::has),
-            "LinearRaw DNG CFA records, linearization, black-level deltas or opcodes are unsupported.")
+            BLACK_LEVEL_DELTA_H, BLACK_LEVEL_DELTA_V, OPCODE_LIST_1).none(raw::has),
+            "LinearRaw DNG CFA records, linearization, black-level deltas and stage-one opcodes are unsupported.")
         return depth
     }
 
