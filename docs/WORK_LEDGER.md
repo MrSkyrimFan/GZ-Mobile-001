@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Engineering active.** Lance resumed on December 5. Catalog and GIF focused Android results are verified. The integrated handset APK remains held. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification).
+> **Engineering active.** Catalog and GIF are merged. The Pro filter-mask flip has passed its focused Android checks. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -2091,14 +2091,17 @@ Resume from the active batch below. Apply the newest direct owner instruction fi
 
 | Item | Current record |
 | --- | --- |
-| Merged application | [PR #163](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/163), `2eefc0e6c4029e1ce764d3dc4776ff498b7e214a`. The [standard candidate check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47593689447) passed and the exact merge inputs matched. |
-| GIF keyed Color bar size | Application `65838de469c7634cb17e20e74de57b59f09e83e6`, tree `592a4a3084b49243afb43c778f57803f39bc1aaa`, runner `bf252a9e9aef1c232a6d5d9a654b13d5a6ddb40d`. [Scoped Android run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47587043334) passed all three methods on both APIs. Authored size keys hold their dimensions through paused inspection and named reopen. Decoded export verifies geometry and timing, and saved bytes match the encoded stage. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47587043334/artifacts/15961202994) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47587043334/artifacts/15961830138). |
-| Next decision | Complete the standard GIF PR check and compare the exact merged application, tests and build inputs. Continue the remaining pre-Video workflow scope and retain physical-device and owner gates. |
+| Merged application | [PR #164](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/164), `2b9de20314a305131b653e6cf20fb8503f63cbad`. Its [standard candidate check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47594229973) passed and the exact merge tree matched. |
+| Pro filter-mask flip | Application `62a473fe2fe505fc2d32390553c73cb92202bd21`, tree `0b62712047dcddc2418f3f1c0d759b890f5ce798`. [Focused Android run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47594310118) passed linked and fixed filter-mask workflows on both Android tiers. The linked offset turns with the reflected photo, original painted strokes follow their source and a fixed mask keeps its captured orientation. Native v118 preserves mirrored linked coverage through named reopen. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47594310118/artifacts/15964661434) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47594310118/artifacts/15963978377). |
+| Collage framed child | [Scoped Android run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47594897687) covers a separately named framed tile, explicit parent Apply, cold reopen and decoded PNG. Awaiting Android outcomes. |
+| Next decision | Complete the standard Pro mask PR check and compare the exact merged application, tests and build inputs. Use the Collage run outcome for the next decision and continue remaining pre-Video work. |
 | Broad baseline | [PR #143 integrated receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47459672737/artifacts/15907353877). Carry 990 ordinary identities and twelve external recovery phases per Android tier into the next coherent checkpoint. |
 
 Continue the remaining Pro, Regular, Collage, GIF and shared workflows after the active batch has a disposition. The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
 
 **Tagged TIFF16 Catalog and batch evidence.** [Grouped Catalog run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47585680095) preserved five passing methods on each API. It also identified the paired batch fixture that lacked protected write and readback. The fixture-only correction passed the paired method on both Android tiers. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47586991861/artifacts/15960523427) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47586991861/artifacts/15961350829). The original named reopen, protected export and exact-byte backup/relink results retain their exercised scope.
+
+**Keyframed GIF Color bar size.** [PR #164](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/164) merged as `2b9de20314a305131b653e6cf20fb8503f63cbad` after [the standard check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47594229973). Both Android tiers passed editable held size, explicit defaults, static size and general stack controls with exact decoded output in [the focused run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47587043334).
 
 ### Historical continuation receipts
 

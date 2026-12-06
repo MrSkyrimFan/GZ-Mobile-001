@@ -271,7 +271,7 @@ private class ProEffectMaskBaseEdit(
 
     fun fixedAt(next: ProMaskArtboardPose) = range.copy(
         fixedAttachment = ProPaintedMaskAttachment(owner.document.canvasAspectRatio, next),
-        fixedBaseMirrored = if (range.fixedAttachment == null) owner.layer.edits.mirrored else range.fixedBaseMirrored
+        fixedBaseMirrored = range.mirroredIn(owner.layer)
     )
 }
 
