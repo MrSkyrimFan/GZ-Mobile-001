@@ -62,7 +62,13 @@ class AndroidCollageRootRecoveryTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val recovery = CollageRootRecoveryStore
 
-    @Test fun coldUnsavedCollageRelinksDuplicateTilesAndKeepsTheirEditsAndHistory() {
+    @Test fun coldUnsavedCollageRelinksDuplicateTilesAndKeepsTheirEditsAndHistory() =
+        verifyColdUnsavedCollageRelink(secondMissing = false)
+
+    @Test fun coldCollageRelinksTwoOriginalsWithoutChangingTheOtherRecoverySlot() =
+        verifyColdUnsavedCollageRelink(secondMissing = true)
+
+    private fun verifyColdUnsavedCollageRelink(secondMissing: Boolean) {
         val activity = rule.activity
         val storageRoot = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-cold-collage-").toFile()
         val storage = isolated(activity, storageRoot)
@@ -73,6 +79,8 @@ class AndroidCollageRootRecoveryTest {
         val replacement = File(sources, "replacement.png")
         val changed = File(sources, "changed.png")
         val other = File(sources, "unrelated.png")
+        val secondOriginal = File(sources, "second-original.png")
+        val secondReplacement = File(sources, "second-replacement.png")
         fun uri(file: File) = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
         fun identity(bytes: ByteArray) = ProMaskSourceRef(NamedProjectIdentity.version(bytes),
             bytes.size.toLong(), ProPixelSize(48, 48))
@@ -81,6 +89,8 @@ class AndroidCollageRootRecoveryTest {
         val displayed = mutableStateOf(CollageDocument())
         val sessionView = mutableStateOf(CollageWorkspaceSession())
         var picked: Uri? = null
+        var answers = emptyList<Uri?>()
+        var beforePick: (() -> Unit)? = null
         var launches = 0
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -89,7 +99,8 @@ class AndroidCollageRootRecoveryTest {
                     check(contract is ActivityResultContracts.OpenDocument)
                     assertArrayEquals(arrayOf("image/*"), input as Array<*>)
                     launches++
-                    val selected = picked
+                    beforePick?.invoke()
+                    val selected = if (answers.isEmpty()) picked else answers.first().also { answers = answers.drop(1) }
                     if (selected == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
                     else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(selected))
                 }
@@ -98,6 +109,7 @@ class AndroidCollageRootRecoveryTest {
         try {
             val bytes = raster(Color.rgb(42, 130, 195))
             val unrelated = raster(Color.rgb(80, 175, 64))
+            val extraBytes = raster(Color.rgb(164, 60, 118))
             original.writeBytes(bytes)
             replacement.writeBytes(bytes)
             changed.writeBytes(unrelated)
@@ -106,14 +118,36 @@ class AndroidCollageRootRecoveryTest {
             val second = CollagePhoto(first.uri, sourceIdentity = first.sourceIdentity,
                 edits = EditDocument(grade = Grade(exposure = -.5f)))
             val independent = CollagePhoto(uri(other).toString(), sourceIdentity = identity(unrelated))
-            val entry = CollageDocument(listOf(first, second, independent))
+            val extra = if (secondMissing) {
+                secondOriginal.writeBytes(extraBytes)
+                secondReplacement.writeBytes(extraBytes)
+                listOf(CollagePhoto(uri(secondOriginal).toString(), sourceIdentity = identity(extraBytes)))
+            } else emptyList()
+            val entry = CollageDocument(listOf(first, second, independent) + extra)
             val current = entry.copy(layout = entry.layout.copy(
                 template = CollageTemplate.STACKED, aspect = CollageAspect.PORTRAIT))
             val history = CollageHistory(undo = listOf(entry))
             val seeded = CollageWorkspaceSession(entryDocument = entry, history = history,
                 selectedPhoto = 1, section = CollageSection.TILES, contentRevision = 1L)
-            val before = recovery.publish(storage, recovery.read(storage), CollageRootRecoveryStore.Draft(current, seeded)) {}
+            val primary = CollageRootRecoveryStore.Slot.PRIMARY
+            val slot = if (secondMissing) CollageRootRecoveryStore.Slot.RESUMED_TILE else primary
+            val before = recovery.publish(storage, recovery.read(storage, slot),
+                CollageRootRecoveryStore.Draft(current, seeded), slot) {}
+            val otherCopy = if (secondMissing) {
+                val untouched = CollageDocument(listOf(independent))
+                recovery.publish(storage, recovery.read(storage, primary), CollageRootRecoveryStore.Draft(
+                    untouched, CollageWorkspaceSession(entryDocument = untouched)), primary) {}
+            } else null
             assertTrue(original.delete())
+            if (secondMissing) assertTrue(secondOriginal.delete())
+            fun assertUnchanged() {
+                assertEquals(before, recovery.read(storage, slot))
+                if (otherCopy != null) assertEquals(otherCopy, recovery.read(storage, primary))
+            }
+            beforePick = {
+                assertUnchanged()
+                assertEquals(CollageDocument(), displayed.value)
+            }
 
             rule.setContent {
                 if (mounted.value) key(generation.intValue) {
@@ -130,31 +164,51 @@ class AndroidCollageRootRecoveryTest {
                     }
                 }
             }
+            fun openRecovery() {
+                command("Recover collage…")
+                if (secondMissing) {
+                    waitText("Collage from resumed tile")
+                    rule.onNodeWithText("Collage from resumed tile").assertIsDisplayed().performClick()
+                }
+            }
             rule.runOnIdle { mounted.value = true }
-            command("Recover collage…")
+            openRecovery()
             waitText("Original selection canceled. You can recover this collage again.")
-            assertEquals(before, recovery.read(storage))
+            assertUnchanged()
             rule.runOnIdle {
                 assertEquals(CollageDocument(), displayed.value)
                 picked = uri(changed)
             }
-            command("Recover collage…")
+            openRecovery()
             waitText("Could not verify the original photo. The collage recovery copy is unchanged.")
-            assertEquals(before, recovery.read(storage))
+            assertUnchanged()
             val replacementUri = uri(replacement).toString()
+            if (secondMissing) {
+                rule.runOnIdle { answers = listOf(uri(replacement), null) }
+                openRecovery()
+                waitText("Original selection canceled. You can recover this collage again.")
+                assertUnchanged()
+                rule.runOnIdle { answers = listOf(uri(replacement), uri(changed)) }
+                openRecovery()
+                waitText("Could not verify the original photo. The collage recovery copy is unchanged.")
+                assertUnchanged()
+            }
             rule.runOnIdle {
                 assertEquals(CollageDocument(), displayed.value)
-                picked = uri(replacement)
+                if (secondMissing) answers = listOf(uri(replacement), uri(secondReplacement))
+                else picked = uri(replacement)
             }
-            command("Recover collage…")
+            openRecovery()
             waitText("Collage recovered")
-            val photos = listOf(first.copy(uri = replacementUri), second.copy(uri = replacementUri), independent)
+            val photos = listOf(first.copy(uri = replacementUri), second.copy(uri = replacementUri), independent) +
+                extra.map { it.copy(uri = uri(secondReplacement).toString()) }
             val rebound = current.copy(photos = photos)
             val earlier = entry.copy(photos = photos)
-            val receipt = requireNotNull(recovery.read(storage).draft)
+            val receipt = requireNotNull(recovery.read(storage, slot).draft)
+            if (otherCopy != null) assertEquals(otherCopy, recovery.read(storage, primary))
             assertEquals(rebound, receipt.document)
             assertEquals(listOf(earlier), receipt.session.history.undo)
-            assertEquals(2L, receipt.session.contentRevision)
+            assertEquals(if (secondMissing) 3L else 2L, receipt.session.contentRevision)
             assertEquals(1, receipt.session.selectedPhoto)
             assertEquals(seeded.documentId, receipt.session.documentId)
 
@@ -162,10 +216,10 @@ class AndroidCollageRootRecoveryTest {
                 displayed.value = CollageDocument()
                 generation.intValue++
             }
-            command("Recover collage…")
+            openRecovery()
             waitText("Collage recovered")
             rule.runOnIdle {
-                assertEquals(3, launches)
+                assertEquals(if (secondMissing) 8 else 3, launches)
                 assertEquals(rebound, displayed.value)
                 assertEquals(1, sessionView.value.selectedPhoto)
             }
@@ -175,6 +229,10 @@ class AndroidCollageRootRecoveryTest {
             rule.runOnIdle { assertEquals(rebound, displayed.value) }
             assertArrayEquals(bytes, replacement.readBytes())
             assertArrayEquals(unrelated, other.readBytes())
+            if (secondMissing) {
+                assertArrayEquals(extraBytes, secondReplacement.readBytes())
+                assertEquals(otherCopy, recovery.read(storage, primary))
+            }
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()
