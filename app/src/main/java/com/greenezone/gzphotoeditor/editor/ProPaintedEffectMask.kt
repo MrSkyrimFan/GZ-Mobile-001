@@ -20,9 +20,21 @@ internal fun ProPaintedMaskAttachment.isFilterBaseAttachment(): Boolean = mask.s
 
 internal fun ProEffectMaskRange.linkKeepingPosition(layer: ProLayer, artboardAspect: Float): ProEffectMaskRange? {
     val fixed = fixedAttachment ?: return null
-    if (fixed.linked || fixedBaseMirrored || !fixed.belongsIn(layer, artboardAspect)) return null
+    val mirrored = layer.edits.mirrored
+    if (fixed.linked || fixedBaseMirrored != mirrored ||
+        !fixed.belongsIn(layer, artboardAspect, allowHorizontalFlip = true)) return null
     val photo = ProMaskArtboardPose.photo(layer)
-    return copy(fixedAttachment = if (fixed.mask == photo) null else fixed.copy(linkedPhoto = photo))
+    if (fixed.mask == photo) return copy(fixedAttachment = null, fixedBaseMirrored = false)
+
+    val link = fixed.copy(linkedPhoto = photo)
+    if (!mirrored) return copy(fixedAttachment = link)
+
+    // Store the pre-reflection pose so the mirrored photo resolves to the exact fixed coverage.
+    val pose = link.resolve(layer)
+    if (!pose.isSerializable() || pose == photo) return null
+    val reflected = link.copy(mask = pose)
+    if (reflected.resolve(layer) != fixed.mask) return null
+    return copy(fixedAttachment = reflected, fixedBaseMirrored = false)
 }
 
 internal fun supportsFixedEffectMaskBase(layer: ProLayer, artboardAspect: Float): Boolean =
