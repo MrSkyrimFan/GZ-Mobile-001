@@ -16,6 +16,7 @@ internal object GifSourceMetadata {
         val times = mutableListOf<Long>()
         var width = 0
         var height = 0
+        var pixelAspect = 0
         var duration = 0L
         var repeat = -1
         private var frames = 0
@@ -49,6 +50,9 @@ internal object GifSourceMetadata {
                 "This GIF exceeds the decoder's 16-megapixel canvas"
             }
             val flags = unsigned(10)
+            pixelAspect = unsigned(12)
+            // The private decoder sees coded pixels. The editor applies the display geometry once.
+            if (!inspect) chunk[12] = 0
             yield(13)
             colorTable(flags)
             while (true) {
@@ -124,8 +128,12 @@ internal object GifSourceMetadata {
     fun read(input: InputStream, uri: String): GifVideoClip {
         val blocks = Blocks(input, inspect = true)
         for (part in blocks.parts) { /* Walk block headers without decompressing image pixels. */ }
+        val aspect = blocks.pixelAspect.takeIf { it != 0 }?.let { (it + 15).toDouble() to 64.0 }
+        val display = GifVideoMath.resolveDisplaySize(blocks.width, blocks.height, aspect, sideways = false)
+            .takeUnless { it == (blocks.width to blocks.height) }
         return GifVideoClip(uri, blocks.duration, width = blocks.width, height = blocks.height,
-            sourceTimesMs = blocks.times, isGif = true, loopCount = blocks.repeat)
+            sourceTimesMs = blocks.times, isGif = true, loopCount = blocks.repeat,
+            displayWidth = display?.first, displayHeight = display?.second)
     }
 
     /** Reads directly from the document provider, with one small reusable block buffer. */

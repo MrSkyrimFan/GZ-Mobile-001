@@ -48,6 +48,8 @@ internal object RegularBatchExportCodec {
     private const val PAIRED_NATIVE_VERSION = 12
     private const val INDEPENDENT_PAIRED_PROFILES_VERSION = 13
     private const val TIFF16_INPUT_VERSION = 14
+    private const val JPEG_COPYRIGHT_VERSION = 15
+    private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -76,6 +78,7 @@ internal object RegularBatchExportCodec {
         val names = snapshot.numberedNames
         val hasSizes = snapshot.items.any { item -> item.outputs.any { it.stage?.pixelSize != null } }
         val hasCredit = snapshot.items.any { item -> item.outputs.any { it.plan.jpegCreditLine != null } }
+        val hasCopyright = snapshot.items.any { item -> item.outputs.any { it.plan.jpegCopyrightNotice != null } }
         val hasDisplayP3 = snapshot.items.any { item -> item.outputs.any { it.plan.displayP3Png } }
         val firstSource = snapshot.items.first().source
         val nativePrecision = firstSource.precisionFormat != null
@@ -97,6 +100,7 @@ internal object RegularBatchExportCodec {
             bayerDng -> BAYER_DNG_PNG16_VERSION
             nativePrecision && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
             nativePrecision -> NATIVE_PNG16_VERSION
+            hasCopyright -> JPEG_COPYRIGHT_VERSION
             hasDisplayP3 -> DISPLAY_P3_PNG_VERSION
             hasCredit -> JPEG_CREDIT_VERSION
             hasSizes -> STAGE_DIMENSIONS_VERSION
@@ -116,7 +120,7 @@ internal object RegularBatchExportCodec {
         val wireHasSizes = version >= STAGE_DIMENSIONS_VERSION
         val wireHasInputProfile = tiffInput || version == MIXED_INPUT_PNG16_VERSION || nativeTiff16 || pairedNative
         val wireHasPngOutputProfile = tiffInput || version in DISPLAY_P3_INPUT_PNG16_VERSION..MIXED_INPUT_PNG16_VERSION ||
-            version == DISPLAY_P3_PNG_VERSION || pairedNative
+            version == DISPLAY_P3_PNG_VERSION || version == JPEG_COPYRIGHT_VERSION || pairedNative
         if (wireHasSizes) out.writeByte(if (names == null) 0 else 1)
         if (names != null) out.text(names.prefix)
         out.writeInt(snapshot.items.size)
@@ -149,7 +153,7 @@ internal object RegularBatchExportCodec {
             for (output in item.outputs) {
                 checkActive()
                 out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, wireHasPngOutputProfile,
-                    nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null))
+                    nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null), hasCopyright)
             }
         }
         checkActive()
@@ -174,11 +178,12 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..TIFF16_INPUT_VERSION) {
+        require(version in LEGACY_NAMES_VERSION..JPEG_COPYRIGHT_VERSION) {
             "Unsupported batch journal."
         }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
+        val hasCopyright = version == JPEG_COPYRIGHT_VERSION
         val p3Input = version == DISPLAY_P3_INPUT_PNG16_VERSION
         val mixedPng16Input = version == MIXED_INPUT_PNG16_VERSION
         val tiffInput = version == TIFF16_INPUT_VERSION
@@ -187,8 +192,9 @@ internal object RegularBatchExportCodec {
         val nativeTiff16 = version == NATIVE_TIFF16_VERSION || tiffInputOutputMode == 1
         val independentPairProfiles = version == INDEPENDENT_PAIRED_PROFILES_VERSION
         val pairedNative = version == PAIRED_NATIVE_VERSION || independentPairProfiles || tiffInputOutputMode == 2
-        val hasDisplayP3Flag = tiffInput || version == DISPLAY_P3_PNG_VERSION || p3Input || mixedPng16Input || pairedNative
-        val nativePrecision = version >= NATIVE_PNG16_VERSION
+        val hasDisplayP3Flag = hasCopyright || tiffInput || version == DISPLAY_P3_PNG_VERSION ||
+            p3Input || mixedPng16Input || pairedNative
+        val nativePrecision = version in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION
         val nativePng16 = nativePrecision && !nativeTiff16 && !pairedNative
         val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
         val bayerDng = version == BAYER_DNG_PNG16_VERSION
@@ -244,7 +250,7 @@ internal object RegularBatchExportCodec {
             val outputs = List(outputCount) {
                 checkActive()
                 input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3,
-                    nativeTiff16, pairedNative)
+                    nativeTiff16, pairedNative, hasCopyright)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -259,6 +265,9 @@ internal object RegularBatchExportCodec {
         }
         require(version != JPEG_CREDIT_VERSION || items.any { item -> item.outputs.any { it.plan.jpegCreditLine != null } }) {
             "The batch journal has no frozen JPEG credit."
+        }
+        require(!hasCopyright || items.any { item -> item.outputs.any { it.plan.jpegCopyrightNotice != null } }) {
+            "The batch journal has no frozen JPEG copyright."
         }
         require(version != DISPLAY_P3_PNG_VERSION || items.any { item -> item.outputs.any { it.plan.displayP3Png } }) {
             "The batch journal has no frozen Display P3 PNG output."
@@ -287,7 +296,8 @@ internal object RegularBatchExportCodec {
     }
 
     private fun DataOutputStream.output(
-        output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean, nativeTiff16: Boolean
+        output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
+        nativeTiff16: Boolean, hasCopyright: Boolean
     ) {
         val plan = output.plan
         uuid(plan.id)
@@ -303,6 +313,11 @@ internal object RegularBatchExportCodec {
             val credit = plan.jpegCreditLine
             writeByte(if (credit == null) 0 else 1)
             if (credit != null) text(credit)
+        }
+        if (hasCopyright) {
+            val copyright = plan.jpegCopyrightNotice
+            writeByte(if (copyright == null) 0 else 1)
+            if (copyright != null) text(copyright)
         }
         if (hasDisplayP3) writeByte(if (plan.displayP3Png) 1 else 0)
         if (nativeTiff16) text(requireNotNull(plan.nativeTiff16Profile).name)
@@ -344,7 +359,8 @@ internal object RegularBatchExportCodec {
 
     private fun DataInputStream.output(
         numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
-        nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean, pairedNative: Boolean
+        nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean, pairedNative: Boolean,
+        hasCopyright: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -357,6 +373,7 @@ internal object RegularBatchExportCodec {
             readUnsignedByte()
         )
         val credit = if (hasCredit && readFlag("JPEG credit")) text(MAX_JPEG_CREDIT_BYTES) else null
+        val copyright = if (hasCopyright && readFlag("JPEG copyright")) text(MAX_JPEG_COPYRIGHT_BYTES) else null
         val displayP3Png = nativeDisplayP3 || (hasDisplayP3 && readFlag("Display P3 PNG"))
         val tiffProfile = if (nativeTiff16 || (pairedNative && settings.format == ImageExportFormat.TIFF)) {
             enumeration<PrecisionTiff16.ColorSpace>()
@@ -383,7 +400,7 @@ internal object RegularBatchExportCodec {
             Publication(uuid(), target.destination, bytes())
         } else null
         val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
-        return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile),
+        return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright),
             phase, stage, attempts, receipt, failure)
     }
 

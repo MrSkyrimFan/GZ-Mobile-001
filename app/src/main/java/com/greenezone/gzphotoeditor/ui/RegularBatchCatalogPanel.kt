@@ -96,7 +96,8 @@ private sealed interface BatchFolderRequest {
     class New(
         val items: List<RegularCatalogItemTarget>, val settings: List<ExportSettings>,
         val numberedNames: RegularBatchNumberedNames?, val embedCatalogCredit: Boolean, val displayP3Png: Boolean,
-        val nativePng16: Boolean, val nativeTiff16Profile: PrecisionTiff16.ColorSpace?
+        val nativePng16: Boolean, val nativeTiff16Profile: PrecisionTiff16.ColorSpace?,
+        val embedCatalogCopyright: Boolean
     ) : BatchFolderRequest
     class Fresh(val displayed: RegularBatchRunner.State, val outputId: UUID, val attemptId: UUID) : BatchFolderRequest
 }
@@ -129,6 +130,7 @@ internal fun RegularBatchCatalogPanel(
     var jpegQuality by remember { mutableStateOf(ExportSettings().quality) }
     var jpegQualityMenu by remember { mutableStateOf<Any?>(null) }
     var embedCatalogCredit by remember { mutableStateOf(false) }
+    var embedCatalogCopyright by remember { mutableStateOf(false) }
     var displayP3Png by remember { mutableStateOf(false) }
     var numberedNames by remember { mutableStateOf<RegularBatchNumberedNames?>(null) }
     var showNames by remember { mutableStateOf(false) }
@@ -242,10 +244,12 @@ internal fun RegularBatchCatalogPanel(
                             val started = runner.startWithSettings(
                                 catalogStore, request.items, uri, request.settings, request.numberedNames,
                                 embedCatalogCredit = request.embedCatalogCredit, displayP3Png = request.displayP3Png,
-                                nativePng16 = request.nativePng16, nativeTiff16Profile = request.nativeTiff16Profile
+                                nativePng16 = request.nativePng16, nativeTiff16Profile = request.nativeTiff16Profile,
+                                embedCatalogCopyright = request.embedCatalogCopyright
                             )
                             report(started)
                             embedCatalogCredit = false
+                            embedCatalogCopyright = false
                             displayP3Png = false
                             newPlan = false
                             runner.run(started.job.jobId, ::reportProgress)
@@ -327,6 +331,7 @@ internal fun RegularBatchCatalogPanel(
                 val displayedSizes = deliverySizes
                 val displayedNames = numberedNames
                 val displayedCredit = embedCatalogCredit
+                val displayedCopyright = embedCatalogCopyright
                 val displayedP3 = displayP3Png
 
                 fun canChooseJpegQuality() =
@@ -356,6 +361,13 @@ internal fun RegularBatchCatalogPanel(
                             onClick = { embedCatalogCredit = !embedCatalogCredit },
                             label = { Text("Embed catalog credit") },
                             modifier = Modifier.testTag("regular-batch-embed-jpeg-credit"),
+                            enabled = !busy
+                        )
+                        FilterChip(
+                            selected = embedCatalogCopyright,
+                            onClick = { embedCatalogCopyright = !embedCatalogCopyright },
+                            label = { Text("Embed catalog copyright") },
+                            modifier = Modifier.testTag("regular-batch-embed-jpeg-copyright"),
                             enabled = !busy
                         )
                     }
@@ -478,7 +490,8 @@ internal fun RegularBatchCatalogPanel(
                                 selected != displayedSelection || format != displayedFormat ||
                                 jpegQuality != displayedJpegQuality || deliverySizes != displayedSizes ||
                                 numberedNames != displayedNames ||
-                                embedCatalogCredit != displayedCredit || displayP3Png != displayedP3 ||
+                                embedCatalogCredit != displayedCredit || embedCatalogCopyright != displayedCopyright ||
+                                displayP3Png != displayedP3 ||
                                 selectedItems.isEmpty() || !compatible) return@chooseOutputFolder
                             val targets = selectedItems.map {
                                 RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
@@ -488,7 +501,9 @@ internal fun RegularBatchCatalogPanel(
                                 displayedCredit && !nativePrecision && ImageExportFormat.JPEG in displayedFormat.formats,
                                 displayedFormat.nativeP3Png16 ||
                                     (displayedP3 && !nativePrecision && ImageExportFormat.PNG in displayedFormat.formats),
-                                displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile
+                                displayedFormat.nativePng16, displayedFormat.nativeTiff16Profile,
+                                embedCatalogCopyright = displayedCopyright && !nativePrecision &&
+                                    ImageExportFormat.JPEG in displayedFormat.formats
                             )
                         },
                         modifier = Modifier.heightIn(min = 48.dp)
@@ -558,6 +573,10 @@ internal fun RegularBatchCatalogPanel(
                         Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
                             Text(output.plan.fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             output.plan.jpegCreditLine?.let { Text("Credit · $it", style = MaterialTheme.typography.bodySmall) }
+                            output.plan.jpegCopyrightNotice?.let {
+                                Text("Copyright · $it", style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
                             val profileLabel = when {
                                 output.plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.DISPLAY_P3 -> BatchFormatChoice.TIFF16_P3.label
                                 output.plan.nativeTiff16Profile == PrecisionTiff16.ColorSpace.SRGB -> BatchFormatChoice.TIFF16.label

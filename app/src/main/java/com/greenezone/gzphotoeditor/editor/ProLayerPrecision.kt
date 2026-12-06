@@ -116,6 +116,11 @@ internal object ProLayerPrecision {
     fun hasFeatheredPhotoPerspectiveInGroup(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { _, layer -> (layer.mask?.feather ?: 0f) > 0f }
 
+    fun hasGroupedEllipsePhotoPerspective(document: ProDocument): Boolean =
+        hasDirectProjectedGroupPhoto(document) { group, layer ->
+            layer.mask?.let { it.kind == ProSelectionKind.ELLIPSE && (group.mask != null || it.feather > 0f) } == true
+        }
+
     private fun hasDirectProjectedGroupPhoto(
         document: ProDocument, matches: (ProLayerNode.Group, ProLayer) -> Boolean
     ): Boolean = document.layerTree?.roots?.any { group ->
@@ -131,7 +136,9 @@ internal object ProLayerPrecision {
         (nodes.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != group.id
 
     private fun supportsOwnedMaskUnderGroup(layer: ProLayer): Boolean =
-        layer.mask?.let { it.kind == ProSelectionKind.RECTANGLE && it.anchor != null } != false
+        layer.mask?.let {
+            it.anchor != null && (it.kind == ProSelectionKind.RECTANGLE || it.kind == ProSelectionKind.ELLIPSE)
+        } != false
 
     fun canFeatherMask(document: ProDocument, layer: ProLayer): Boolean =
         layer.mask != null && (!layer.hasPhotoPerspective ||
