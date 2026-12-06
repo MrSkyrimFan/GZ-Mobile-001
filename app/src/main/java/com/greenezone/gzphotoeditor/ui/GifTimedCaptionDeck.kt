@@ -64,6 +64,7 @@ private data class GifCaptionDraft(
     val inFront: Boolean = false,
     val widthPercent: String = GifColorBarSize.DEFAULT_WIDTH.toString(),
     val heightPercent: String = GifColorBarSize.DEFAULT_HEIGHT.toString(),
+    val initialTone: GifCaptionTone = GifCaptionTone.WHITE,
     val instance: Any = Any()
 )
 
@@ -170,7 +171,8 @@ internal fun GifTimedCaptionDeck(
                             appearance.colorBarSize?.heightPercent?.toString().orEmpty())
                     }, item.kind, item.aboveCaption || item.frontTextLayer,
                     widthPercent = (item.colorBarSize?.widthPercent ?: GifColorBarSize.DEFAULT_WIDTH).toString(),
-                    heightPercent = (item.colorBarSize?.heightPercent ?: GifColorBarSize.DEFAULT_HEIGHT).toString())
+                    heightPercent = (item.colorBarSize?.heightPercent ?: GifColorBarSize.DEFAULT_HEIGHT).toString(),
+                    initialTone = item.initialTone)
             }, modifier = Modifier.testTag("gif-edit-timed-overlay-${item.id}")) { Text("Edit") }
         }
         if (stackOrder != null && item.id == selectedId) {
@@ -238,7 +240,7 @@ internal fun GifTimedCaptionDeck(
             current.placement, keys.getOrThrow(), current.kind,
             aboveCaption = stackOrder == null && isBar && current.inFront,
             frontTextLayer = stackOrder == null && !isBar && current.inFront,
-            colorBarSize = size.getOrThrow())
+            colorBarSize = size.getOrThrow(), initialTone = current.initialTone)
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val appearanceKeys = keys.getOrNull()?.items.orEmpty()
@@ -316,6 +318,10 @@ internal fun GifTimedCaptionDeck(
                 GifCaptionPlacementPicker(current.placement, enabled) { placement ->
                     updateDraft { it.copy(placement = placement) }
                 }
+                Text("Starting color", style = MaterialTheme.typography.titleSmall)
+                GifCaptionTonePicker(current.initialTone, enabled, "gif-start-tone") { tone ->
+                    updateDraft { it.copy(initialTone = tone) }
+                }
                 if (isBar) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(current.widthPercent, { value ->
@@ -363,13 +369,8 @@ internal fun GifTimedCaptionDeck(
                     GifCaptionPlacementPicker(appearance.placement, enabled, "gif-key-$index") { placement ->
                         update { it.copy(placement = placement) }
                     }
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GifCaptionTone.entries.forEach { tone ->
-                            FilterChip(selected = appearance.tone == tone, enabled = enabled,
-                                onClick = { update { it.copy(tone = tone) } },
-                                label = { Text(tone.label) },
-                                modifier = Modifier.testTag("gif-key-tone-$index-" + tone.name))
-                        }
+                    GifCaptionTonePicker(appearance.tone, enabled, "gif-key-tone-$index") { tone ->
+                        update { it.copy(tone = tone) }
                     }
                     if (isBar) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -400,7 +401,7 @@ internal fun GifTimedCaptionDeck(
                 TextButton(enabled = canAddKey && newKey != null, onClick = {
                     if (isActive() && draft === current) newKey?.let { offset ->
                         draft = current.copy(keys = current.keys + GifCaptionKeyDraft(UUID.randomUUID().toString(),
-                            seconds(offset), current.placement))
+                            seconds(offset), current.placement, current.initialTone))
                     }
                 }, modifier = Modifier.testTag("gif-add-caption-appearance-key")) {
                     Text("Add appearance key")
@@ -409,7 +410,7 @@ internal fun GifTimedCaptionDeck(
                     if (isActive() && draft === current && latestPlayhead == playhead) frameKey?.let { offset ->
                         val held = appearanceKeys.lastOrNull { it.offset < offset }
                         val key = GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(offset),
-                            held?.placement ?: current.placement, held?.tone ?: GifCaptionTone.WHITE)
+                            held?.placement ?: current.placement, held?.tone ?: current.initialTone)
                         draft = current.copy(keys = (current.keys + key).sortedBy { parseSeconds(it.time) })
                     }
                 }, modifier = Modifier.testTag("gif-add-caption-key-at-frame")) {
@@ -466,6 +467,19 @@ private fun GifCaptionPlacementPicker(
             }
             val modifier = if (labelPrefix == null) Modifier else Modifier.testTag(labelPrefix + "-" + placement.name)
             Box(modifier) { DockChip(label, choice == placement, enabled) { onSelect(placement) } }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GifCaptionTonePicker(
+    choice: GifCaptionTone, enabled: Boolean, tagPrefix: String, onSelect: (GifCaptionTone) -> Unit
+) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (tone in GifCaptionTone.entries) {
+            FilterChip(selected = choice == tone, enabled = enabled, onClick = { onSelect(tone) },
+                label = { Text(tone.label) }, modifier = Modifier.testTag("$tagPrefix-" + tone.name))
         }
     }
 }

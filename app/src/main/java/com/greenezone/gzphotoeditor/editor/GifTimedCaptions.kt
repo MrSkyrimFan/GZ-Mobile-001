@@ -62,7 +62,8 @@ data class GifTimedCaption(
     val kind: GifTimedOverlayKind = GifTimedOverlayKind.TEXT,
     val aboveCaption: Boolean = false,
     val frontTextLayer: Boolean = false,
-    val colorBarSize: GifColorBarSize? = null
+    val colorBarSize: GifColorBarSize? = null,
+    val initialTone: GifCaptionTone = GifCaptionTone.WHITE
 ) {
     internal val layer: GifTimedOverlayLayer get() = when {
         kind == GifTimedOverlayKind.COLOR_BAR -> GifTimedOverlayLayer.COLOR_BAR
@@ -155,7 +156,7 @@ class GifTimedCaptions(captions: List<GifTimedCaption>, stackOrder: List<String>
 internal data class GifCaptionPresentation(
     val caption: GifTimedCaption,
     val placement: GifCaptionPlacement = caption.placement,
-    val tone: GifCaptionTone = GifCaptionTone.WHITE,
+    val tone: GifCaptionTone = caption.initialTone,
     val colorBarSize: GifColorBarSize? = caption.colorBarSize
 )
 

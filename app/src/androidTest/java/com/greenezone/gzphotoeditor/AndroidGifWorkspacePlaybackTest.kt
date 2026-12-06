@@ -1800,7 +1800,7 @@ class AndroidGifWorkspacePlaybackTest {
                 first.copy(colorBarSize = GifColorBarSize(60, 16)),
                 second.copy(colorBarSize = GifColorBarSize(75, 9))
             )))
-            val expected = initial.copy(timedCaptions = GifTimedCaptions(listOf(finalBar)))
+            val sizeOnly = initial.copy(timedCaptions = GifTimedCaptions(listOf(finalBar)))
 
             var latest = initial
             var publications = 0
@@ -1818,25 +1818,43 @@ class AndroidGifWorkspacePlaybackTest {
             sizeField(1, "width", "75")
             sizeField(1, "height", "9")
             apply.assertIsEnabled().performClick()
-            assertEquals(expected, rule.runOnIdle { latest })
+            assertEquals(sizeOnly, rule.runOnIdle { latest })
             rule.onNodeWithTag("gif-preview-appearance-key-0").performScrollTo().assertIsEnabled().performClick()
             waitFrame(2)
             rule.onNodeWithTag("gif-preview-appearance-key-1").performScrollTo().assertIsEnabled().performClick()
             waitFrame(3)
 
-            val wire = GifStore.encode(expected)
+            val wire = GifStore.encode(sizeOnly)
             assertEquals(23, JSONObject(wire).getInt("version"))
-            assertEquals(expected, GifStore.decode(wire))
-            assertEquals(expected, GifStore.decodeRecovery(GifStore.encodeRecovery(expected)))
+            assertEquals(sizeOnly, GifStore.decode(wire))
+            assertEquals(sizeOnly, GifStore.decodeRecovery(GifStore.encodeRecovery(sizeOnly)))
             assertNull(GifStore.decode(JSONObject(wire).put("version", 22).toString()))
             assertNull(GifStore.decode(JSONObject(GifStore.encode(initial)).put("version", 23).toString()))
-            val grayscale = expected.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE, sharedTable = true))
+            val grayscale = sizeOnly.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE, sharedTable = true))
             assertEquals(23, JSONObject(GifStore.encode(grayscale)).getInt("version"))
             assertEquals(grayscale, GifStore.decode(GifStore.encode(grayscale)))
             val legacyGrayscale = initial.copy(encodingPalette = grayscale.encodingPalette)
             val legacyWire = GifStore.encode(legacyGrayscale)
             assertEquals(22, JSONObject(legacyWire).getInt("version"))
             assertEquals(legacyGrayscale, GifStore.decode(legacyWire))
+
+            rule.onNodeWithTag("gif-edit-timed-overlay-${bar.id}").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-start-tone-GOLD").performScrollTo().assertIsEnabled().performClick()
+            apply.assertIsEnabled().performClick()
+            val expected = sizeOnly.copy(timedCaptions = GifTimedCaptions(listOf(
+                finalBar.copy(initialTone = GifCaptionTone.GOLD)
+            )))
+            assertEquals(expected, rule.runOnIdle { latest })
+            val tonedWire = GifStore.encode(expected)
+            assertEquals(25, JSONObject(tonedWire).getInt("version"))
+            assertEquals(expected, GifStore.decode(tonedWire))
+            assertEquals(expected, GifStore.decodeRecovery(GifStore.encodeRecovery(expected)))
+            assertNull(GifStore.decode(JSONObject(tonedWire).put("version", 24).toString()))
+            assertNull(GifStore.decode(JSONObject(wire).put("version", 25).toString()))
+            val withDiffusion = expected.copy(encodingPalette = GifEncodingPalette(
+                style = GifPaletteStyle.STABLE_RGB, diffusionDither = true
+            ))
+            assertEquals(withDiffusion, GifStore.decode(GifStore.encode(withDiffusion)))
 
             rule.onNodeWithText("Options", substring = false).performClick()
             rule.onNodeWithText("Save project as…", substring = false).performClick()
@@ -1880,7 +1898,7 @@ class AndroidGifWorkspacePlaybackTest {
                             kotlin.math.abs(Color.green(actual) - Color.green(color)) <= 24 &&
                             kotlin.math.abs(Color.blue(actual) - Color.blue(color)) <= 24)
                 }
-                pixel(100, .5f, .84f, Color.WHITE)
+                pixel(100, .5f, .84f, GifCaptionTone.GOLD.color)
                 pixel(100, .2f, .84f, Color.RED)
                 pixel(300, .25f, .22f, GifCaptionTone.CYAN.color)
                 pixel(300, .15f, .16f, Color.GREEN)
