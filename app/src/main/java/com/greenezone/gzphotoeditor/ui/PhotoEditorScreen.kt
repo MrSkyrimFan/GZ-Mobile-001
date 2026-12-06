@@ -774,6 +774,7 @@ fun PhotoEditorScreen(
     var stickerSelectionGeneration by remember { mutableStateOf(0L) }
     var paragraphToolGeneration by remember { mutableStateOf(0L) }
     var drawToolGeneration by remember { mutableStateOf(0L) }
+    var privacyToolGeneration by remember { mutableStateOf(0L) }
     var gestureViewStart by remember { mutableStateOf<Pair<Int, CreativeToolState>?>(null) }
     var gestureLookStart by remember { mutableStateOf<String?>(null) }
     lateinit var requestWorkspaceChange: (WorkspaceMode) -> Unit
@@ -4951,6 +4952,11 @@ fun PhotoEditorScreen(
                         onDispose { drawToolGeneration += 1 }
                     }
                 }
+                if (selectedTab == EditTab.PRIVACY) {
+                    DisposableEffect(Unit) {
+                        onDispose { privacyToolGeneration += 1 }
+                    }
+                }
                 val dockOwner = photoOwnerId
                 val dockRevision = contentRevision
                 val dockDocument = document
@@ -4960,6 +4966,8 @@ fun PhotoEditorScreen(
                 val dockStickerSelection = stickerSelectionGeneration
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
+                val privacySelection = selectedPrivacy
+                val privacyTool = privacyToolGeneration
                 val dockGesture = gestureEpoch
                 val drawTool = drawToolGeneration
                 val dockSource = original
@@ -4973,6 +4981,9 @@ fun PhotoEditorScreen(
                         !showCatalog && !showTextDialog && !showSaveProject && !showSaveLook && !showProjects &&
                         !showPhotoReset && !showPhotoDelete && !showPhotoHelp && photoCollision == null &&
                         photoRetryIntent == null && !photoExport.dialogVisible && !photoExport.recoveryVisible
+                fun ownsPrivacyTarget(): Boolean =
+                    dockTab == EditTab.PRIVACY && ownsDockTarget() &&
+                        privacyToolGeneration == privacyTool && selectedPrivacy == privacySelection
                 RegularPhotoDock(
                     state = RegularDockState(
                         tab = selectedTab,
@@ -5001,6 +5012,9 @@ fun PhotoEditorScreen(
                             if (selectedTab != it && (selectedTab == EditTab.DRAW || it == EditTab.DRAW)) {
                                 drawToolGeneration += 1
                             }
+                            if (selectedTab != it && (selectedTab == EditTab.PRIVACY || it == EditTab.PRIVACY)) {
+                                privacyToolGeneration += 1
+                            }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -5009,12 +5023,19 @@ fun PhotoEditorScreen(
                                 panY = 0f
                             }
                         },
-                        onSelectPrivacy = { cancelDraft(); selectedPrivacy = it },
-                        onAddPrivacy = ::addPrivacy,
-                        onDeletePrivacy = ::removePrivacy,
-                        onUndoPrivacyStroke = { privacyStrokeEdit(false) },
-                        onClearPrivacy = { privacyStrokeEdit(true) },
+                        onSelectPrivacy = { index ->
+                            if (ownsPrivacyTarget() && index in dockDocument.privacy.indices) {
+                                cancelDraft()
+                                if (selectedPrivacy != index) privacyToolGeneration += 1
+                                selectedPrivacy = index
+                            }
+                        },
+                        onAddPrivacy = { kind -> if (ownsPrivacyTarget()) addPrivacy(kind) },
+                        onDeletePrivacy = { if (ownsPrivacyTarget()) removePrivacy() },
+                        onUndoPrivacyStroke = { if (ownsPrivacyTarget()) privacyStrokeEdit(false) },
+                        onClearPrivacy = { if (ownsPrivacyTarget()) privacyStrokeEdit(true) },
                         onCommit = commitDock@{ next ->
+                            if (dockTab == EditTab.PRIVACY && !ownsPrivacyTarget()) return@commitDock
                             if (dockTab == EditTab.DRAW &&
                                 (!ownsDockTarget() || gestureStart != null || liveGesture || painting ||
                                     drawToolGeneration != drawTool)) return@commitDock
@@ -5131,6 +5152,7 @@ fun PhotoEditorScreen(
                     if (photoToolsExpanded && precisionSource != null) cancelDraft()
                     if (selectedTab == EditTab.TEXT) paragraphToolGeneration += 1
                     if (selectedTab == EditTab.DRAW) drawToolGeneration += 1
+                    if (selectedTab == EditTab.PRIVACY) privacyToolGeneration += 1
                     photoToolsExpanded = !photoToolsExpanded
                 },
                 target = if (original == null) "Open a photo to use tools."
