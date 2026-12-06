@@ -31,9 +31,12 @@ import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 @Composable
 internal fun ProAdvancedTransformValueDialog(
     base: ProPrecisionTransform, allowPerspective: Boolean, enabled: Boolean,
-    onSet: (ProPrecisionTransform) -> Boolean, onDismiss: () -> Unit
+    onSet: (ProPrecisionTransform) -> Boolean, perspectiveOnly: Boolean = false, onDismiss: () -> Unit
 ) {
-    var field by remember(base) { mutableStateOf(ProAdvancedTransformValue.SCALE_X) }
+    val fields = ProAdvancedTransformValue.entries.filter {
+        if (perspectiveOnly) it.isPerspective else allowPerspective || !it.isPerspective
+    }
+    var field by remember(base, perspectiveOnly) { mutableStateOf(fields.first()) }
     var raw by remember(base) { mutableStateOf(field.currentPercent(base)) }
     var rejected by remember(base) { mutableStateOf(false) }
     val currentField = field
@@ -45,7 +48,7 @@ internal fun ProAdvancedTransformValueDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    for (choice in ProAdvancedTransformValue.entries.filter { allowPerspective || !it.isPerspective }) {
+                    for (choice in fields) {
                         FilterChip(selected = field == choice, onClick = {
                             if (field != choice) {
                                 field = choice

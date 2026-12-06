@@ -557,6 +557,13 @@ class AndroidProAdvancedTransformTest {
 
         rule.openProTool("Transform")
         tag("pro-advanced-transform-open")
+        if (fixed) {
+            rule.onNodeWithTag("pro-advanced-scale-x").assertDoesNotExist()
+            tag("pro-advanced-exact-open")
+            rule.onNodeWithTag("pro-advanced-exact-axis-perspective-x").assertIsDisplayed()
+            rule.onNodeWithTag("pro-advanced-exact-axis-scale-x").assertDoesNotExist()
+            rule.onNodeWithTag("pro-advanced-exact-cancel").assertIsDisplayed().performTouchInput { click(center) }
+        }
         setField("perspective-x", .25f)
         val apply = "pro-advanced-transform-apply"
         rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1 }

@@ -210,6 +210,8 @@ internal object ProLayerPrecision {
 
     fun accepts(layer: ProLayer, pose: ProPrecisionTransform): Boolean {
         if (!valid(pose, allowPerspective = supportsVectorPerspective(layer) || supportsPhotoPerspective(layer))) return false
+        if (layer.paintedMask?.attachment?.linked == false &&
+            pose.copy(perspectiveX = 0.0, perspectiveY = 0.0) != neutral) return false
         if (!pose.hasPerspective) return true
         if (layer.kind == ProLayerKind.IMAGE) return minimumPhotoDivisor(pose) >= MIN_DIVISOR
         val path = layer.cubicPath ?: return false
