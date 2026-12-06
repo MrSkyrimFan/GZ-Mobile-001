@@ -8,7 +8,7 @@ import kotlin.math.abs
 internal class DngBadPixels private constructor(
     private val pattern: DngSensor.BayerPattern,
     private val width: Int,
-    private val selection: Selection
+    private val selections: List<Selection>
 ) {
     private sealed interface Selection {
         data class Listed(val points: Set<Int>) : Selection
@@ -17,6 +17,24 @@ internal class DngBadPixels private constructor(
     }
 
     fun estimate(sample: (Int, Int) -> Int, checkActive: () -> Unit): Map<Int, Int> {
+        if (selections.size == 1) return estimateSelection(selections.single(), sample, checkActive)
+        val corrected = HashMap<Int, Int>()
+        for (selection in selections) {
+            checkActive()
+            val updates = estimateSelection(selection, { x, y -> corrected[y * width + x] ?: sample(x, y) }, checkActive)
+            for ((point, value) in updates) {
+                if (corrected.size == MAX_REPAIRED_PIXELS && point !in corrected) {
+                    throw DngSensor.Unsupported("Too many combined DNG Stage 1 defect pixels.")
+                }
+                corrected[point] = value
+            }
+        }
+        return corrected
+    }
+
+    private fun estimateSelection(
+        selection: Selection, sample: (Int, Int) -> Int, checkActive: () -> Unit
+    ): Map<Int, Int> {
         val points = when (val selected = selection) {
             is Selection.Listed -> selected.points
             is Selection.Rectangular -> return estimateRectangular(selected, sample, checkActive)
@@ -143,6 +161,8 @@ internal class DngBadPixels private constructor(
         const val MAX_LIST_BYTES = 128 * 1024
         // A point list already bounds the number of repair sites. Rectangle expansion shares that budget.
         private const val MAX_REPAIRED_PIXELS = (MAX_LIST_BYTES - 32) / 8
+        // Constant-marker operations scan the active sensor plane once per operation.
+        private const val MAX_OPERATIONS = 4
         private const val FIX_BAD_PIXELS_CONSTANT = 4
         private const val FIX_BAD_PIXELS_LIST = 5
         private const val REQUIRED_VERSION = 0x01030000
@@ -176,22 +196,40 @@ internal class DngBadPixels private constructor(
         ): DngBadPixels {
             malformedUnless(data.size in 4..MAX_LIST_BYTES)
             val bytes = ByteBuffer.wrap(data).order(ByteOrder.BIG_ENDIAN)
-            if (bytes.int != 1) {
-                throw DngSensor.Unsupported("Only one DNG Stage 1 bad-pixel opcode is supported.")
+            val count = bytes.int
+            if (count !in 0..MAX_OPERATIONS) {
+                throw DngSensor.Unsupported("The DNG Stage 1 bad-pixel list has too many operations.")
             }
-            malformedUnless(bytes.remaining() >= 16)
-            val opcode = bytes.int
-            val minimum = bytes.int
-            val flags = bytes.int
-            val length = bytes.int
-            if ((opcode != FIX_BAD_PIXELS_LIST && opcode != FIX_BAD_PIXELS_CONSTANT) ||
-                minimum != REQUIRED_VERSION || version < minimum || flags !in 0..1) {
-                throw DngSensor.Unsupported("This DNG Stage 1 opcode or its flags are unsupported.")
-            }
-            malformedUnless(length == bytes.remaining())
-            // CFAPattern starts at ActiveArea. The Stage 1 opcode counts from the stored image origin.
+            // CFAPattern starts at ActiveArea. Stage 1 operations count from the stored image origin.
             val rawPhase = pattern.ordinal xor ((active.top and 1) shl 1) xor (active.left and 1)
-            val storedPattern = DngSensor.BayerPattern.entries[rawPhase]
+            val selections = List(count) {
+                checkActive()
+                malformedUnless(bytes.remaining() >= 16)
+                val opcode = bytes.int
+                val minimum = bytes.int
+                val flags = bytes.int
+                val length = bytes.int
+                malformedUnless(length in 0..bytes.remaining())
+                if ((opcode != FIX_BAD_PIXELS_LIST && opcode != FIX_BAD_PIXELS_CONSTANT) ||
+                    minimum != REQUIRED_VERSION || version < minimum || flags !in 0..3) {
+                    throw DngSensor.Unsupported("This DNG Stage 1 opcode or its flags are unsupported.")
+                }
+                val operation = bytes.slice().order(ByteOrder.BIG_ENDIAN)
+                operation.limit(length)
+                bytes.position(bytes.position() + length)
+                readSelection(operation, opcode, rawPhase, width, bitsPerSample, active, checkActive).also {
+                    malformedUnless(!operation.hasRemaining())
+                }
+            }
+            malformedUnless(!bytes.hasRemaining())
+            return DngBadPixels(DngSensor.BayerPattern.entries[rawPhase], width, selections)
+        }
+
+        private fun readSelection(
+            bytes: ByteBuffer, opcode: Int, rawPhase: Int, width: Int, bitsPerSample: Int,
+            active: DngSensor.ActiveArea, checkActive: () -> Unit
+        ): Selection {
+            val length = bytes.remaining()
             if (opcode == FIX_BAD_PIXELS_CONSTANT) {
                 malformedUnless(length == 8)
                 val code = Integer.toUnsignedLong(bytes.int)
@@ -202,7 +240,7 @@ internal class DngBadPixels private constructor(
                 if (phase != rawPhase) {
                     throw DngSensor.Unsupported("The DNG constant bad-pixel phase does not match the stored Bayer mosaic.")
                 }
-                return DngBadPixels(storedPattern, width, Selection.Marked(code.toInt(), active))
+                return Selection.Marked(code.toInt(), active)
             }
             malformedUnless(length >= 12)
             val phase = bytes.int
@@ -227,7 +265,7 @@ internal class DngBadPixels private constructor(
             }
             if (rectangleCount == 0) {
                 requireIsolated(points, width, checkActive)
-                return DngBadPixels(storedPattern, width, Selection.Listed(points))
+                return Selection.Listed(points)
             }
 
             var declaredPixels = pointCount.toLong()
@@ -251,7 +289,7 @@ internal class DngBadPixels private constructor(
                     for (x in left until right) points.add(y * width + x)
                 }
             }
-            return DngBadPixels(storedPattern, width, Selection.Rectangular(points, active))
+            return Selection.Rectangular(points, active)
         }
 
         private fun requireNeighborhood(x: Int, y: Int, active: DngSensor.ActiveArea, message: String) {
