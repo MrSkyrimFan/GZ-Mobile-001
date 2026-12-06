@@ -143,19 +143,23 @@ object ProToolMath {
         return transform.mapRadius(originalRadius)
     }
 
+    internal fun analyticBounds(mask: ProSelection, width: Int, height: Int): RectF = RectF(
+        (mask.centerX - mask.width / 2f) * width,
+        (mask.centerY - mask.height / 2f) * height,
+        (mask.centerX + mask.width / 2f) * width,
+        (mask.centerY + mask.height / 2f) * height
+    )
+
     fun path(mask: ProSelection, width: Int, height: Int): Path {
         require(valid(mask))
         require(width > 0 && height > 0)
         return Path().apply {
             when (mask.kind) {
                 ProSelectionKind.RECTANGLE, ProSelectionKind.ELLIPSE -> {
-                    val l = (mask.centerX - mask.width / 2f) * width
-                    val t = (mask.centerY - mask.height / 2f) * height
-                    val r = (mask.centerX + mask.width / 2f) * width
-                    val b = (mask.centerY + mask.height / 2f) * height
+                    val bounds = analyticBounds(mask, width, height)
                     if (mask.kind == ProSelectionKind.RECTANGLE)
-                        addRect(RectF(l, t, r, b), Path.Direction.CW)
-                    else addOval(RectF(l, t, r, b), Path.Direction.CW)
+                        addRect(bounds, Path.Direction.CW)
+                    else addOval(bounds, Path.Direction.CW)
                 }
                 ProSelectionKind.LASSO -> {
                     mask.points.forEachIndexed { i, point ->

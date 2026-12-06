@@ -15,7 +15,7 @@ internal object ProCanvasExtent {
             document.layers.all { layer ->
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
                     layer.layerId != null &&
-                    layer.mask?.let { it.anchor != null && it.kind != ProSelectionKind.ELLIPSE } != false &&
+                    layer.mask?.let { it.anchor != null } != false &&
                     (layer.advancedPrecision == null ||
                         (layer.mask == null && layer.compoundMask == null && layer.paintedMask == null)) &&
                     layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
@@ -87,12 +87,26 @@ internal object ProCanvasExtent {
             return original == compound.projectionFor(placed, next.width, next.height)
         }
         val mask = layer.mask ?: return true
-        // The admitted legacy shapes are straight-sided. Path.approximate retains their vertices.
+        if (ProToolMath.featherRadius(mask, layer, before.width, before.height) !=
+            ProToolMath.featherRadius(mask, placed, next.width, next.height)) return false
+        if (mask.kind == ProSelectionKind.ELLIPSE) {
+            return ovalControls(mask, layer, before).contentEquals(ovalControls(mask, placed, next))
+        }
+        // Path.approximate retains the vertices of the straight-sided masks.
         val beforePath = ProToolMath.projectedPath(mask, layer, before.width, before.height)
         val nextPath = ProToolMath.projectedPath(mask, placed, next.width, next.height)
-        return beforePath.approximate(.01f).contentEquals(nextPath.approximate(.01f)) &&
-            ProToolMath.featherRadius(mask, layer, before.width, before.height) ==
-            ProToolMath.featherRadius(mask, placed, next.width, next.height)
+        return beforePath.approximate(.01f).contentEquals(nextPath.approximate(.01f))
+    }
+
+    private fun ovalControls(mask: ProSelection, layer: ProLayer, size: ProPixelSize): FloatArray {
+        val box = ProToolMath.analyticBounds(mask, size.width, size.height)
+        val cx = box.centerX()
+        val cy = box.centerY()
+        // Each quadrant is a rational conic with a fixed weight and these shared controls.
+        return floatArrayOf(
+            cx, box.top, box.right, box.top, box.right, cy, box.right, box.bottom,
+            cx, box.bottom, box.left, box.bottom, box.left, cy, box.left, box.top
+        ).also { ProToolMath.maskTransform(requireNotNull(mask.anchor), layer, size.width, size.height).mapPoints(it) }
     }
 
     private fun exportSample(layer: ProLayer, canvas: ProPixelSize): Pair<Int, Int> {

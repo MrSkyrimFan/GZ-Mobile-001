@@ -1877,7 +1877,14 @@ class AndroidProAdvancedTransformTest {
             ProLayer(work.photo.toString(), name = "Perspective photo", x = .375f, y = .125f, scale = .125f)
                 .withNewLayerId(), originalSize
         ).copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125))
-        val photos = listOf(main, neighbor, affinePhoto, projectedPhoto)
+        val ellipsePhoto = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Ellipse photo", x = .375f, y = .875f, scale = .125f).withNewLayerId(),
+            originalSize
+        )
+        val ellipse = ProSelection(ProSelectionKind.ELLIPSE, centerX = .375f, centerY = .875f,
+            width = .125f, height = .125f)
+        val oval = ellipsePhoto.copy(mask = ProToolMath.applySelection(ellipse, ellipsePhoto, originalSize.aspect))
+        val photos = listOf(main, neighbor, affinePhoto, oval, projectedPhoto)
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Layered photos",
             photos.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
         val initial = base.copy(layers = photos, sourceCanvasSetup = ProCanvasSetup.from(base),
@@ -1903,6 +1910,9 @@ class AndroidProAdvancedTransformTest {
         assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 50])
         assertEquals(throughGroup(RED), initialPixels[8 * 64 + 22])
         assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 26])
+        assertEquals(throughGroup(RED), initialPixels[56 * 64 + 22])
+        assertEquals(throughGroup(BLUE), initialPixels[56 * 64 + 25])
+        assertEquals(Color.TRANSPARENT, initialPixels[52 * 64 + 20])
         assertEquals(Color.TRANSPARENT, initialPixels[2 * 64 + 61])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 2])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 18])
