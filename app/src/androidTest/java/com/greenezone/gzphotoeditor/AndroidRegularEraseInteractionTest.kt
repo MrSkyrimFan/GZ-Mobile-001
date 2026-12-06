@@ -30,6 +30,7 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import org.junit.Assert.*
@@ -60,7 +61,7 @@ class AndroidRegularEraseInteractionTest {
     ))
 
     private fun fixture(
-        initial: EditDocument = EditDocument(), collage: Boolean = false,
+        initial: EditDocument = EditDocument(), collage: Boolean = false, bindCollageSources: Boolean = false,
         run: (String) -> Unit
     ) = RegularDngWorkspace(InstrumentationRegistry.getInstrumentation().targetContext).use { fixture ->
         val storage = fixture.storage
@@ -91,13 +92,16 @@ class AndroidRegularEraseInteractionTest {
             }, null, null)
             val sourceBytes = resolver.openInputStream(source)!!.use { it.readBytes() }
             assertTrue(ProjectStore.save(context, projectName, source, initial))
+            val identity = if (bindCollageSources) {
+                ProMaskSourceRef(NamedProjectIdentity.version(sourceBytes), sourceBytes.size.toLong(), ProPixelSize(256, 128))
+            } else null
             // Same source URI, independent editable documents and stable tile IDs.
             val neighbor = CollagePhoto(source.toString(), EditDocument(creative = CreativeDocument(
                 strokes = listOf(InkStroke(listOf(BrushPoint(.1f, .75f), BrushPoint(.9f, .75f)),
                     color = Color.YELLOW, thickness = .05f))
-            )), id = "erase-neighbor")
+            )), id = "erase-neighbor", sourceIdentity = identity)
             parent.value = CollageDocument(listOf(
-                CollagePhoto(source.toString(), initial, id = "erase-selected"), neighbor
+                CollagePhoto(source.toString(), initial, id = "erase-selected", sourceIdentity = identity), neighbor
             ), CollageLayout(template = CollageTemplate.STACKED, gap = 0f, margin = 0f,
                 cornerRadius = 0f, quality = CollageQuality.STANDARD))
             observedCollage = parent.value
@@ -650,6 +654,81 @@ class AndroidRegularEraseInteractionTest {
                 assertEquals(Color.WHITE, bitmap.getPixel(x, (bitmap.height * .3f).toInt()))
                 assertEquals(Color.RED, bitmap.getPixel(x, bitmap.height / 10))
                 assertEquals(Color.YELLOW, bitmap.getPixel(x, bitmap.height * 7 / 8))
+            }
+        }
+    }
+
+    @Test fun selectedTileResizesAndRotatesOnlyTheChosenStroke() {
+        val original = InkStroke(listOf(BrushPoint(.25f, .4f), BrushPoint(.75f, .4f)),
+            color = Color.WHITE, thickness = .04f)
+        val unrelated = InkStroke(listOf(BrushPoint(.2f, .7f), BrushPoint(.8f, .7f)),
+            color = Color.RED, thickness = .04f)
+        val drawing = EditDocument(creative = CreativeDocument(strokes = listOf(original, unrelated)))
+        fixture(initial = drawing, collage = true, bindCollageSources = true) {
+            val before = rule.runOnIdle { observedCollage }
+            fun chooseStroke() {
+                tab("Draw")
+                val action = hasText("Transform stroke", substring = false) and hasClickAction()
+                rule.onNodeWithTag("regular-draw-actions").performScrollToNode(action)
+                rule.onNode(action).assertIsEnabled().performClick()
+                val target = canvas()
+                val image = fitted(target)
+                target.performTouchInput { click(image.at(.5f, .4f)) }
+                rule.onNodeWithTag("regular-ink-size").assertIsDisplayed()
+            }
+
+            chooseStroke()
+            rule.onNodeWithTag("regular-ink-size").performTextReplacement("50")
+            rule.onNodeWithTag("regular-ink-rotation").performTextReplacement("90")
+            rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().performClick()
+            finishTile()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+
+            editSelectedTile()
+            chooseStroke()
+            rule.onNodeWithTag("regular-ink-size").performTextReplacement("400")
+            rule.onNode(hasText("Apply", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().performClick()
+            rule.onNodeWithText("Keep the stroke and brush size within the photo’s limits.")
+                .assertIsDisplayed()
+            rule.onNodeWithTag("regular-ink-size").performTextReplacement("50")
+            rule.onNodeWithTag("regular-ink-rotation").performTextReplacement("90")
+            rule.onNode(hasText("Apply", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().performClick()
+            rule.waitUntil(15_000) {
+                val kept = CollageChildRecoveryStore.read(context).draft?.child
+                kept != null && kept.creative.transformInk && kept.edits.creative.strokes.first() != original
+            }
+            finishTile()
+            val after = rule.runOnIdle { observedCollage }
+            assertEquals(before.photos[1], after.photos[1])
+            val tile = after.photos.first()
+            assertEquals(before.photos.first().id, tile.id)
+            assertEquals(before.photos.first().sourceIdentity, tile.sourceIdentity)
+            val strokes = tile.edits.creative.strokes
+            assertEquals(2, strokes.size)
+            assertEquals(unrelated, strokes.last())
+            val transformed = strokes.first()
+            assertEquals(original, transformed.copy(points = original.points, thickness = original.thickness))
+            assertEquals(.02f, transformed.thickness, .0001f)
+            assertEquals(2, transformed.points.size)
+            assertEquals(.5f, transformed.points[0].x, .0001f)
+            assertEquals(.15f, transformed.points[0].y, .0001f)
+            assertEquals(.5f, transformed.points[1].x, .0001f)
+            assertEquals(.65f, transformed.points[1].y, .0001f)
+
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.runOnIdle { assertEquals(after, observedCollage) }
+            saveAndReopenCollage(after)
+            exportPng(collage = true) { bitmap ->
+                assertEquals(Color.WHITE, bitmap.getPixel(bitmap.width / 2, (bitmap.height * .16f).toInt()))
+                assertEquals(baseColor, bitmap.getPixel((bitmap.width * .65f).toInt(),
+                    (bitmap.height * .2f).toInt()))
+                assertEquals(Color.RED, bitmap.getPixel(bitmap.width / 2, (bitmap.height * .35f).toInt()))
+                assertEquals(Color.YELLOW, bitmap.getPixel(bitmap.width / 2, bitmap.height * 7 / 8))
             }
         }
     }

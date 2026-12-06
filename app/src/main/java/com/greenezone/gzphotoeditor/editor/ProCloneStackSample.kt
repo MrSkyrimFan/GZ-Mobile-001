@@ -134,8 +134,9 @@ internal class ProCloneStackSample private constructor(
             val (left, top) = nativeSampleOrigin(layer, size, target.size) ?: return null
             for (participant in participants) {
                 val source = ProAuthoredClone.basisFor(participant)?.size ?: return null
-                if (participant.advancedPrecision != null || participant.blend != ProBlend.NORMAL ||
-                    participant.edits.creative != CreativeDocument() ||
+                if (participant.advancedPrecision != null &&
+                    (participant === layer || scopedTree != null || !ProLayerPrecision.supports(participant))) return null
+                if (participant.blend != ProBlend.NORMAL || participant.edits.creative != CreativeDocument() ||
                     participant.paintedMask?.attachment != null || participant.paintedMask?.subject != null) return null
                 if (scopedTree != null && (participant.mask != null || participant.paintedMask != null ||
                         participant.compoundMask != null || participant.effect != ProPixelEffect.NONE ||
@@ -147,6 +148,7 @@ internal class ProCloneStackSample private constructor(
             val scoped = ProDocument(participants, background = document.background, canvasSize = size,
                 layerTree = scopedTree)
             if (scopedTree != null && !ProRaster.supportsGroupComposition(scoped, size)) return null
+            if (participants.any { it.advancedPrecision != null } && !ProMath.valid(scoped)) return null
             return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
         }
 
