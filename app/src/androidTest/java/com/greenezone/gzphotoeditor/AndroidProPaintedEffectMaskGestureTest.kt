@@ -1520,7 +1520,19 @@ class AndroidProPaintedEffectMaskGestureTest {
             .getJSONArray("instances").getJSONObject(0).getJSONObject("filterMask").put("fixedRangeMirrored", true)
         assertNull(ProStore.decode(invalidMirror.toString()))
         val mirroredLayer = linkedLayer.copy(edits = linkedLayer.edits.copy(mirrored = true))
-        assertFalse(ProMath.valid(linked.copy(layers = listOf(mirroredLayer))))
+        val mirrored = linked.copy(layers = listOf(mirroredLayer))
+        val mirroredWire = ProStore.encode(mirrored)
+        assertEquals(118, JSONObject(mirroredWire).getInt("version"))
+        assertEquals(mirrored, ProStore.decode(mirroredWire))
+        for (version in 103..117) {
+            assertNull(ProStore.decode(JSONObject(mirroredWire).put("version", version).toString()))
+        }
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 118).toString()))
+        val turned = requireNotNull(linkedMask.refinedRange?.fixedAttachment)
+            .resolve(mirroredLayer.copy(rotationDegrees = 90f))
+        assertEquals(.5f, turned.x, .00001f)
+        assertEquals(.375f, turned.y, .00001f)
+        assertEquals(0f, turned.rotationDegrees, .00001f)
         val bypassed = filter.copy(paintedMask = linkedMask.copy(enabled = false))
         val mixedLayer = linkedLayer.copy(paintedMask = requireNotNull(linkedLayer.paintedMask).copy(density = 91),
             effectStack = requireNotNull(stack.replace(bypassed)))
@@ -1535,7 +1547,8 @@ class AndroidProPaintedEffectMaskGestureTest {
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == linked }
         rule.openProTool("Transform")
-        rule.onNodeWithTag("pro-transform-filter-photo-flip-x").assertDoesNotExist()
+        val flip = "pro-transform-filter-photo-flip-x"
+        rule.onNodeWithTag(flip).performScrollTo().assertIsEnabled()
         tapText("X", scroll = true)
         val beforeMove = snapshot(work)
         rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress)).assertIsDisplayed()
@@ -1572,6 +1585,31 @@ class AndroidProPaintedEffectMaskGestureTest {
         tapText("Center on canvas", scroll = true)
         rule.waitUntil(15_000) { work.document.value == linked }
         assertArrayEquals(fixedPixels, exportPng(work, owned, chooseFormat = false))
+
+        val beforeFlip = snapshot(work)
+        tag(flip)
+        rule.waitUntil(15_000) { work.document.value == mirrored }
+        assertCheckpoint(beforeFlip, snapshot(work))
+        val reflected = IntArray(fixedPixels.size) { index ->
+            fixedPixels[index / EDGE * EDGE + EDGE - 1 - index % EDGE]
+        }
+        assertArrayEquals(reflected, exportPng(work, owned, chooseFormat = false))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == linked }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == mirrored }
+        option("Save project")
+        rule.waitUntil(15_000) {
+            val saved = ProStore.loadNamed(work.context, work.name)
+            saved != null && saved.content.document == mirrored && work.session.value.saveTarget.savedRef == saved.project
+        }
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(mirrored)
+        assertArrayEquals(reflected, exportPng(work, owned, chooseFormat = true))
     }
 
     private fun brightnessSource(): IntArray = IntArray(EDGE * EDGE) { index ->

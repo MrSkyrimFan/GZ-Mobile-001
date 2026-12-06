@@ -37,24 +37,27 @@ data class ProPaintedMaskAttachment(
 
     val linked: Boolean get() = linkedPhoto != null
 
-    internal fun belongsIn(layer: ProLayer, aspect: Float): Boolean =
-        artboardAspect == aspect && supports(layer, aspect)
+    internal fun belongsIn(layer: ProLayer, aspect: Float, allowHorizontalFlip: Boolean = false): Boolean =
+        artboardAspect == aspect && supports(layer, aspect, allowHorizontalFlip)
 
     internal fun resolve(layer: ProLayer): ProMaskArtboardPose {
         val base = linkedPhoto ?: return mask
         val current = ProMaskArtboardPose.photo(layer)
-        if (current == base) return mask
+        val mirrored = layer.edits.mirrored
+        if (current == base && !mirrored) return mask
         val aspect = artboardAspect.toDouble()
         val scale = current.scale.toDouble() / base.scale
-        val relativeX = (mask.x.toDouble() - base.x) * aspect
+        val relativeX = (mask.x.toDouble() - base.x) * aspect * (if (mirrored) -1 else 1)
         val relativeY = mask.y.toDouble() - base.y
-        val turn = current.rotationDegrees.toDouble() - base.rotationDegrees
+        // Reflect in the photo's axes at link time, then apply its current placement.
+        val turn = current.rotationDegrees.toDouble() + (if (mirrored) base.rotationDegrees else -base.rotationDegrees)
         val radians = Math.toRadians(turn)
         val cosine = cos(radians)
         val sine = sin(radians)
         val x = current.x + scale * (relativeX * cosine - relativeY * sine) / aspect
         val y = current.y + scale * (relativeX * sine + relativeY * cosine)
-        val angle = ((mask.rotationDegrees + turn + 540) % 360 - 180).toFloat()
+        val maskAngle = if (mirrored) -mask.rotationDegrees else mask.rotationDegrees
+        val angle = ((maskAngle + turn + 540) % 360 - 180).toFloat()
         return ProMaskArtboardPose(x.toFloat(), y.toFloat(), (mask.scale * scale).toFloat(), angle)
     }
 

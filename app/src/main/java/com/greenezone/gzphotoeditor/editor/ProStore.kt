@@ -137,6 +137,7 @@ object ProStore {
     private const val MANAGED_PNG_LAYER_VERSION = 116
     private const val MANAGED_PNG_LAYER = "verifiedManagedPng16"
     private const val TIFF_LAYER_VERSION = 117
+    private const val MIRRORED_LINKED_FILTER_RANGE_VERSION = 118
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -1296,6 +1297,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.hasMirroredLinkedEffectMaskBase } -> MIRRORED_LINKED_FILTER_RANGE_VERSION
                 document.layers.any { it.precisionPng16?.isTiffSource == true } -> TIFF_LAYER_VERSION
                 document.layers.any { it.precisionPng16?.hasManagedProfile == true } -> MANAGED_PNG_LAYER_VERSION
                 ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(document) -> GROUP_FEATHERED_PHOTO_PERSPECTIVE_VERSION
@@ -1620,7 +1622,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..TIFF_LAYER_VERSION) return null
+            if (version !in 1..MIRRORED_LINKED_FILTER_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1813,7 +1815,7 @@ object ProStore {
                     originalIdentity = originalReferences[idx],
                     precisionPng16 = when {
                         o.has(TIFF_LAYER) -> {
-                            require(version == TIFF_LAYER_VERSION && !o.has(MANAGED_PNG_LAYER) &&
+                            require(version >= TIFF_LAYER_VERSION && !o.has(MANAGED_PNG_LAYER) &&
                                 !o.has(VERIFIED_P3_PNG_LAYER) && !o.has(VERIFIED_SRGB_PNG_LAYER) &&
                                 o.get("kind") == ProLayerKind.IMAGE.name)
                             ProPrecisionBridge.decodeTiffIdentity(o.getJSONObject(TIFF_LAYER))
@@ -1837,6 +1839,8 @@ object ProStore {
                     }
                 )
             }
+            if ((version == MIRRORED_LINKED_FILTER_RANGE_VERSION) !=
+                layers.any { it.hasMirroredLinkedEffectMaskBase }) return null
             if (version < LINKED_FILTER_RANGE_VERSION) {
                 val disabledFilterMask = layers.any { it.hasDisabledFilterMask }
                 if (disabledFilterMask != (version == DISABLED_FILTER_MASK_VERSION)) return null
