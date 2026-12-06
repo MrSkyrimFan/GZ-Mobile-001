@@ -396,11 +396,12 @@ class AndroidProArrangementGestureTest {
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == linked.document }
 
+        val beforeLinkedArrangement = snapshot(work)
         val linkedDy = bounds(original, Color.RED).top - photoBox.top
         assertTrue(linkedDy < 0)
         arrange("pro-layer-0", "pro-group-$groupId", "pro-arrange-top") { work.document.value.layers[3].y < photo.y }
         val moved = snapshot(work)
-        assertCheckpoint(linked, moved)
+        assertCheckpoint(beforeLinkedArrangement, moved)
         assertEquals(linkedDy.toDouble() / EDGE, groupMask(moved.document).placement.y, 0.0)
         assertEquals(initial.layers.take(3), moved.document.layers.take(3))
         for (index in 3..4) {
@@ -443,13 +444,14 @@ class AndroidProArrangementGestureTest {
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == unlinked.document }
 
+        val beforeFixedArrangement = snapshot(work)
         val fixedDy = bounds(original, Color.BLUE).bottom - photoBox.bottom
         assertTrue(fixedDy > linkedDy)
         arrange("pro-layer-1", "pro-group-$groupId", "pro-arrange-bottom") {
             work.document.value.layers[3].y > unlinked.document.layers[3].y
         }
         val fixed = snapshot(work)
-        assertCheckpoint(unlinked, fixed)
+        assertCheckpoint(beforeFixedArrangement, fixed)
         assertEquals(groupMask(unlinked.document), groupMask(fixed.document))
         verifyAlpha("Fixed mask after whole-group move", exportPng(work, owned, chooseFormat = false),
             fixedDy, 0, linkedDy)
