@@ -608,7 +608,7 @@ class AndroidCollageInheritedDevelopTest {
             assertTrue(CollageStore.save(storage, privacyOrigin, seeded))
             remountAndOpen(privacyOrigin)
             editSecondTile()
-            choose("photo-tools", "Privacy")
+            choose("photo-tools", EditTab.PRIVACY.title)
             val firstLabel = "${PrivacyKind.BLACK_BRUSH.title} 1"
             val secondLabel = "${PrivacyKind.BLACK_BRUSH.title} 2"
             choose("privacy-edits", firstLabel)
