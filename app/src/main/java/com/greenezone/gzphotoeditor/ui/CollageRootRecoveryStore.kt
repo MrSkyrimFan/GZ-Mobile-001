@@ -22,6 +22,7 @@ import java.util.UUID
 /** Acknowledged Collage roots are independent of named work, tile drafts, and exports. */
 internal object CollageRootRecoveryStore {
     private const val MAGIC = "GZ-COLLAGE-ROOT-1"
+    private const val NAMED_BASELINE_MAGIC = "GZ-COLLAGE-ROOT-2"
     private const val MAX_BYTES = 12_000_000L
     private const val MAX_HISTORY = CollageHistory.LIMIT
     private const val MAX_RECIPES = 3 + 6 * MAX_HISTORY
@@ -60,7 +61,8 @@ internal object CollageRootRecoveryStore {
             session.savedProject?.let { reference ->
                 checkActive()
                 val named = CollageStore.loadNamed(context, reference.name)
-                check(named != null && named.project == reference && named.content == session.savedDocument) {
+                val originalBaseline = session.savedOriginalDocument ?: session.savedDocument
+                check(named != null && named.project == reference && named.content == originalBaseline) {
                     "The saved collage changed."
                 }
             }
@@ -71,13 +73,15 @@ internal object CollageRootRecoveryStore {
         IOException("An original collage photo could not be verified.", cause)
 
     data class Snapshot(val draft: Draft?, val version: String?) {
-        fun canRelink(original: UnavailableOriginal): Boolean = draft?.let {
-            it.session.savedProject == null && it.session.recoveredTileVersion == null &&
+        fun canRelink(original: UnavailableOriginal, allowNamed: Boolean = false): Boolean = draft?.let {
+            val missingNamedSource = allowNamed && original.cause !is ProMaskSource.Changed &&
+                original.cause !is ProMaskSource.TooLarge
+            (it.session.savedProject == null || missingNamedSource) && it.session.recoveredTileVersion == null &&
                 it.document.photos.any { photo -> photo.uri == original.uri && photo.sourceIdentity == original.identity }
         } == true
 
-        fun rebinding(original: UnavailableOriginal, replacement: Uri): Draft {
-            check(canRelink(original))
+        fun rebinding(original: UnavailableOriginal, replacement: Uri, allowNamed: Boolean = false): Draft {
+            check(canRelink(original, allowNamed))
             require(replacement.scheme == "content")
             val old = checkNotNull(draft)
             val newUri = replacement.toString()
@@ -92,10 +96,15 @@ internal object CollageRootRecoveryStore {
             val revision = Math.addExact(session.contentRevision, 1L)
             val moved = old.document.photos.zip(next.photos).filter { (before, after) -> before != after }
                 .associate { (_, after) -> after.id to revision }
+            val saved = relinkDocument(session.savedDocument)
+            val namedBaseline = session.savedOriginalDocument ?: session.savedDocument
             return Draft(next, session.copy(
                 entryDocument = relinkDocument(checkNotNull(session.entryDocument)),
                 entryHistory = relinkHistory(session.entryHistory),
                 history = relinkHistory(session.history),
+                savedDocument = saved,
+                savedHistory = relinkHistory(session.savedHistory),
+                savedOriginalDocument = namedBaseline.takeIf { session.savedProject != null && it != saved },
                 contentRevision = revision,
                 tileRevisions = session.tileRevisions + moved
             ))
@@ -186,7 +195,16 @@ internal object CollageRootRecoveryStore {
             require(ref.kind == ProjectKind.COLLAGE && validUuid(ref.id) && digest.matches(ref.version))
             require(ref.name.isNotBlank() && CollageStore.normalizedName(ref.name) == ref.name)
             require(s.savedDocument.photos.isNotEmpty())
-        } ?: require(s.savedDocument == CollageDocument() && s.savedHistory == CollageHistory())
+        } ?: require(s.savedDocument == CollageDocument() && s.savedHistory == CollageHistory() &&
+            s.savedOriginalDocument == null)
+        s.savedOriginalDocument?.let { baseline ->
+            require(baseline != s.savedDocument && baseline.photos.size == s.savedDocument.photos.size &&
+                baseline.photos.all { it.sourceIdentity != null })
+            val working = baseline.copy(photos = baseline.photos.zip(s.savedDocument.photos).map { (old, linked) ->
+                old.copy(uri = linked.uri)
+            })
+            require(working == s.savedDocument)
+        }
         for (history in listOf(s.history, s.entryHistory, s.savedHistory)) {
             require(history.undo.size <= MAX_HISTORY && history.redo.size <= MAX_HISTORY)
         }
@@ -204,11 +222,12 @@ internal object CollageRootRecoveryStore {
     private fun encode(draft: Draft, checkActive: () -> Unit): ByteArray {
         validate(draft)
         val s = draft.session
-        val recipes = draft.recipes()
+        val namedBaseline = s.savedOriginalDocument
+        val recipes = (draft.recipes() + listOfNotNull(namedBaseline)).distinct()
         val index = recipes.withIndex().associate { (i, recipe) -> recipe to i }
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeUTF(MAGIC)
+            out.writeUTF(if (namedBaseline == null) MAGIC else NAMED_BASELINE_MAGIC)
             out.writeBoolean(true)
             out.writeInt(recipes.size)
             for (recipe in recipes) {
@@ -249,6 +268,7 @@ internal object CollageRootRecoveryStore {
                 out.writeUTF(id)
                 out.writeLong(revision)
             }
+            namedBaseline?.let { out.writeShort(index.getValue(it)) }
         }
         require(bytes.size().toLong() <= MAX_BYTES)
         val encoded = bytes.toByteArray()
@@ -258,13 +278,16 @@ internal object CollageRootRecoveryStore {
     }
 
     private fun decode(stream: DataInputStream, length: Long): Snapshot? {
-        if (stream.readUTF() != MAGIC) return null
+        val magic = stream.readUTF()
+        if (magic != MAGIC && magic != NAMED_BASELINE_MAGIC) return null
+        val hasNamedBaseline = magic == NAMED_BASELINE_MAGIC
         if (!stream.readBoolean()) {
-            if (!validUuid(stream.readUTF()) || stream.read() != -1) return null
+            if (hasNamedBaseline || !validUuid(stream.readUTF()) || stream.read() != -1) return null
             return Snapshot(null, null)
         }
         val count = stream.readInt()
-        if (count !in 1..MAX_RECIPES) return null
+        val maxRecipes = MAX_RECIPES + if (hasNamedBaseline) 1 else 0
+        if (count !in 1..maxRecipes) return null
         var consumed = 0L
         val recipes = List(count) {
             val size = stream.readInt()
@@ -309,13 +332,14 @@ internal object CollageRootRecoveryStore {
                 put(id, stream.readLong())
             }
         }
+        val namedBaseline = if (hasNamedBaseline) recipe() else null
         if (stream.read() != -1) return null
         val draft = Draft(active, CollageWorkspaceSession(
             selectedPhoto = selected, history = history, section = section, control = control,
             toolsVisible = visible, savedDocument = saved, documentId = owner, entryDocument = entry,
             savedProject = named, savedHistory = savedHistory, entryHistory = entryHistory,
             contentRevision = revision, tileRevisions = tiles, toolsExpanded = expanded,
-            recoveredTileVersion = tileVersion
+            recoveredTileVersion = tileVersion, savedOriginalDocument = namedBaseline
         ))
         validate(draft)
         return Snapshot(draft, null)

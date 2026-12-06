@@ -106,7 +106,8 @@ internal object CollageChildRecoveryStore {
         val child = draft.child
         return draft.parentRelink == null && child.uri == original.uri &&
             child.source == original.identity &&
-            CollageRootRecoveryStore.Snapshot(draft.parent, draft.anchor.parentVersion).canRelink(original)
+            CollageRootRecoveryStore.Snapshot(draft.parent, draft.anchor.parentVersion)
+                .canRelink(original, allowNamed = true)
     }
 
     fun relinkingSharedOriginal(
@@ -122,7 +123,7 @@ internal object CollageChildRecoveryStore {
         val slot = CollageRootRecoveryStore.Slot.entries.firstOrNull {
             CollageRootRecoveryStore.read(context, it) == old
         } ?: throw IOException("The saved parent collage changed.")
-        val rebound = old.rebinding(original, uri)
+        val rebound = old.rebinding(original, uri, allowNamed = true)
         val newVersion = NamedProjectIdentity.version(CollageRootRecoveryStore.encodeNestedParent(rebound, checkActive))
         return reboundChild.copy(
             anchor = anchor.copy(parentVersion = newVersion, tileRevision = rebound.session.tileRevisions[anchor.tileId] ?: 0L),
@@ -344,7 +345,7 @@ internal object CollageChildRecoveryStore {
         require(s.history.undo.size <= HISTORY_LIMIT && s.history.redo.size <= HISTORY_LIMIT)
         draft.parentRelink?.let {
             require(sha256.matches(it.previousVersion) && it.previousVersion != a.parentVersion &&
-                draft.parent.session.savedProject == null && draft.parent.session.recoveredTileVersion == null)
+                draft.parent.session.recoveredTileVersion == null)
         }
         s.savedOriginalUri?.let {
             require(s.saved != null && it.startsWith("content://") && it.length <= 4096 && it != s.uri)
