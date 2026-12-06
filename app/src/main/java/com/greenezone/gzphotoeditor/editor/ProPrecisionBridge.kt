@@ -99,8 +99,7 @@ internal object ProPrecisionBridge {
         recipe.grade.exposure in -2f..2f && bitmapEditsAfterDevelop(recipe) == EditDocument()
 
     fun supportsLinkedFinish(recipe: EditDocument): Boolean =
-        recipe.precisionDetail.luminanceNoise == 0f && recipe.precisionDetail.colorNoise == 0f &&
-            supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits(), precisionDetail = RegularDetailEdits()))
+        supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits(), precisionDetail = RegularDetailEdits()))
 
     fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
         finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
