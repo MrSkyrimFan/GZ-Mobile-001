@@ -924,6 +924,10 @@ internal class RegularDngEditor(
 
     fun expectHdrSdrPngDestination() = compose.runOnIdle { pickers.expectHdrSdrDestination = true }
 
+    fun openSizedPrecisionExport() = option("Export resized 16-bit…", scrollToCommand = true)
+
+    fun expectTiffDestination() = compose.runOnIdle { pickers.expectTiffDestination = true }
+
     fun deliverPngExport(destination: Uri, beforeDelivery: () -> Unit) {
         compose.waitUntil(15_000) { pickers.destinationReady }
         beforeDelivery()
@@ -971,7 +975,7 @@ internal class RegularDngEditor(
         configure: () -> Unit,
         beforeDelivery: () -> Unit
     ) {
-        compose.runOnIdle { pickers.expectTiffDestination = true }
+        expectTiffDestination()
         option("Export 16-bit TIFF…")
         val choice = hasText(profile, substring = false) and hasClickAction() and hasAnyAncestor(isDialog())
         compose.waitUntil(15_000) { compose.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
@@ -981,7 +985,7 @@ internal class RegularDngEditor(
     }
 
     fun retryTiff(destination: Uri, beforeDelivery: () -> Unit) {
-        compose.runOnIdle { pickers.expectTiffDestination = true }
+        expectTiffDestination()
         tap("Retry export")
         deliverPngExport(destination, beforeDelivery)
     }

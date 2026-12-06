@@ -735,6 +735,7 @@ fun PhotoEditorScreen(
     var showPhotoHelp by remember { mutableStateOf(false) }
     var showPhotoReset by remember { mutableStateOf(false) }
     var tiffExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
+    var sizedPrecisionExportToken by remember(photoOwnerId) { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrSdrExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrPqExportToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
     var hdrMotionToken by remember { mutableStateOf<WorkspaceOperationToken?>(null) }
@@ -4712,6 +4713,16 @@ fun PhotoEditorScreen(
                             }
                         })
                     }
+                    if (hasPhoto && !child && precisionSource?.inputWorkingProfile() != null) {
+                        val target = WorkspaceOperationToken(photoOwnerId, contentRevision)
+                        add(WorkspaceCommand(WorkspaceCommandId.EXPORT_RESIZED_PRECISION, "Export resized 16-bit…") {
+                            if (!busy && !exporting && pendingDeparture == null && switchRequest == null &&
+                                gestureStart == null && target.ownerId == photoOwnerId &&
+                                target.contentRevision == contentRevision && precisionSource?.inputWorkingProfile() != null) {
+                                sizedPrecisionExportToken = target
+                            }
+                        })
+                    }
                     if (hasPhoto && !child && isHdrSource) {
                         add(WorkspaceCommand(WorkspaceCommandId.EXPORT_HDR_PQ_PNG, "Export HDR PQ PNG…") {
                             if (!busy && !exporting && pendingDeparture == null && switchRequest == null && !cancelDraft()) {
@@ -4863,6 +4874,7 @@ fun PhotoEditorScreen(
                                         showSaveProject || showProjects || showPhotoHelp || showPhotoReset ||
                                         showPhotoDelete || tileExit != null || showRegularExit || photoCollision != null ||
                                         photoRetryIntent != null || dngPreviewToken != null || tiffExportToken != null ||
+                                        sizedPrecisionExportToken != null ||
                                         photoPackageChoice != null || photoPackageTransfer != null ||
                                         lens.calibrationProfile == null) return@setOption false
                                     val next = when (option) {
@@ -5282,6 +5294,29 @@ fun PhotoEditorScreen(
                         },
                         dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
                     )
+                }
+            }
+            sizedPrecisionExportToken?.let { token ->
+                val precision = precisionSource
+                val uri = sourceUri
+                val profile = precision?.inputWorkingProfile()
+                if (precision != null && uri != null && profile != null) {
+                    RegularSizedNativeExportDialog(
+                        initialColorSpace = document.precisionProfile.working(profile).space,
+                        onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null }
+                    ) { settings, colorSpace ->
+                        if (sizedPrecisionExportToken == token) {
+                            sizedPrecisionExportToken = null
+                            if (!busy && !exporting && gestureStart == null && pendingDeparture == null &&
+                                switchRequest == null && token.ownerId == photoOwnerId &&
+                                token.contentRevision == contentRevision && sourceUri == uri &&
+                                precisionSource?.identity == precision.identity) {
+                                photoExport.requestSizedPrecision(uri, precision.identity, document,
+                                    photoOwnerId, precision.format, settings, colorSpace,
+                                    protectCatalogOriginal = protectCurrentCatalogPrecision())
+                            }
+                        }
+                    }
                 }
             }
             tiffExportToken?.let { token ->
