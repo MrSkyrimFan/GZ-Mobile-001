@@ -20,6 +20,7 @@ internal class ProPaintedMaskProjection(
     private val sourceX: DoubleArray
     private val sourceY: DoubleArray
     private val toEdited = Matrix()
+    private val toSource: ProProjectiveMap?
     private val sourceToCanvas: Matrix
     private val extent: Rect
     private val clip: Path
@@ -57,6 +58,10 @@ internal class ProPaintedMaskProjection(
             values[Matrix.MSCALE_Y].toDouble() / decodedSize.height,
             values[Matrix.MTRANS_Y].toDouble() / decodedSize.height
         )
+        toSource = if (precision != null && layer.hasPhotoPerspective) checkNotNull(ProProjectiveMap.projective(
+            doubleArrayOf(sourceX[0], sourceX[1], sourceX[2], sourceY[0], sourceY[1], sourceY[2],
+                values[Matrix.MPERSP_0].toDouble(), values[Matrix.MPERSP_1].toDouble(),
+                values[Matrix.MPERSP_2].toDouble()))) else null
         val projected = RectF(0f, 0f, edited.width.toFloat(), edited.height.toFloat())
         clip = Path().apply {
             addRect(projected, Path.Direction.CW)
@@ -91,8 +96,11 @@ internal class ProPaintedMaskProjection(
         if (!canvasX.isFinite() || !canvasY.isFinite()) return null
         val image = floatArrayOf(canvasX, canvasY).also { toEdited.mapPoints(it) }
         if (image[0] !in 0f..edited.width.toFloat() || image[1] !in 0f..edited.height.toFloat()) return null
-        val x = map(sourceX, canvasX.toDouble(), canvasY.toDouble())
-        val y = map(sourceY, canvasX.toDouble(), canvasY.toDouble())
+        val source = toSource?.let {
+            it.map(ProGeometryPoint(canvasX.toDouble(), canvasY.toDouble())) ?: return null
+        }
+        val x = source?.x ?: map(sourceX, canvasX.toDouble(), canvasY.toDouble())
+        val y = source?.y ?: map(sourceY, canvasX.toDouble(), canvasY.toDouble())
         return if (x in 0.0..1.0 && y in 0.0..1.0) ProMaskPoint(x.toFloat(), y.toFloat()) else null
     }
 
@@ -115,7 +123,11 @@ internal class ProPaintedMaskProjection(
             rowX = sourceX[1] * stepY,
             rowY = sourceY[1] * stepY,
             columnOffset = left,
-            rowOffset = top
+            rowOffset = top,
+            projective = toSource?.let {
+                checkNotNull(it.after(checkNotNull(ProProjectiveMap.affine(stepX, 0.0, stepX / 2,
+                    0.0, stepY, stepY / 2))))
+            }
         )
     }
 
