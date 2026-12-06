@@ -1800,6 +1800,12 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    fun cancelRepairCapture(capture: ProContinuousCloneCapture) {
+        if (cloneCapture !== capture) return
+        cloneCapture = null
+        notice = "Unfinished ${capture.gesture.kind.stroke} stroke canceled."
+    }
+
     LaunchedEffect(cloneCapture) {
         val capture = cloneCapture ?: return@LaunchedEffect
         val draft = capture.gesture
@@ -1811,16 +1817,18 @@ internal fun ProWorkspaceScreenContent(
         val seamless = draft.kind == ProAuthoredRepairKind.BLEND
         val prior = if (heal) layer.authoredHeal else layer.authoredClone
         try {
-            val record = withContext(Dispatchers.IO) {
+            val readCancellation = ProMaskSource.ReadCancellation()
+            val record = readCancellation.run {
                 val job = currentCoroutineContext()
                 val stack = draft.donor?.stack
                 if (stack != null && !heal) {
-                    return@withContext captureStackClone(capture, stack) { job.ensureActive() }
+                    return@run captureStackClone(capture, stack) { job.ensureActive() }
                 }
                 val donorBitmap = stack?.render(context) { job.ensureActive() }
                 try {
                     val opened = ProMaskSource.open(context, layer, target.size.edge,
-                        target.size.pixelCount, draft.donor?.source ?: prior?.source ?: layer.boundPhotoSource()) {
+                        target.size.pixelCount, draft.donor?.source ?: prior?.source ?: layer.boundPhotoSource(),
+                        readCancellation) {
                         job.ensureActive()
                     }
                     try {
@@ -4284,9 +4292,11 @@ internal fun ProWorkspaceScreenContent(
             showRefinement -> closeRefinement()
             polygonSelection != null -> polygonSelection = null
             showSavedSelections -> showSavedSelections = false
-            cloneCapture != null || cloneGesture != null -> {
+            cloneCapture != null -> cloneCapture?.let(::cancelRepairCapture)
+            cloneGesture != null -> {
+                val kind = cloneGesture?.kind
                 cancelGesture()
-                notice = "Unfinished clone stroke canceled."
+                notice = "Unfinished ${kind?.stroke ?: "repair"} stroke canceled."
             }
             localTone.isOpen -> {
                 val draft = localTone.draft
@@ -9355,6 +9365,7 @@ internal fun ProWorkspaceScreenContent(
                                             }
                                         },
                                         onBack = { if (ownsDocumentDeck()) clearCloneTool() },
+                                        onCancelCapture = cloneCapture?.let { capture -> { cancelRepairCapture(capture) } },
                                         donorMode = cloneDonorMode,
                                         sampling = cloneSampling,
                                         availableSampling = ProCloneSampling.entries.filter { scope ->

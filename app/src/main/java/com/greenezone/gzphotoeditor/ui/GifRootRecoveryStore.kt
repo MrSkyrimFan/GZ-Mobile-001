@@ -7,6 +7,7 @@ import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.GifVerifiedVideo
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
@@ -14,7 +15,6 @@ import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONObject
@@ -50,6 +50,44 @@ internal object GifRootRecoveryStore {
 
     data class Snapshot(val draft: Draft?, val version: String?)
     data class Retirement(val previous: Snapshot, val version: String)
+
+    class SourceUnavailable(val source: SourceKey, cause: Exception) :
+        IOException("An original GIF source could not be verified.", cause)
+
+    class MissingVideo(val version: String, val source: SourceKey, val isGif: Boolean) :
+        IOException("Locate the original file to recover this GIF project.")
+
+    fun missingVideo(snapshot: Snapshot, unavailable: SourceUnavailable): MissingVideo? {
+        val capture = snapshot.draft?.capture ?: return null
+        val owner = capture.session.identity ?: return null
+        val clip = capture.document.video ?: return null
+        val key = SourceKey(owner.ownerId, clip.uri)
+        if (owner.project != null || unavailable.source != key || clip.fingerprint == null) return null
+        return MissingVideo(checkNotNull(snapshot.version), key, clip.isGif)
+    }
+
+    fun replaceMissingVideo(snapshot: Snapshot, missing: MissingVideo, uri: Uri): Draft {
+        check(snapshot.version == missing.version) { "The saved GIF work changed." }
+        val previous = checkNotNull(snapshot.draft)
+        val capture = previous.capture
+        val session = capture.session
+        val identity = checkNotNull(session.identity)
+        val video = checkNotNull(capture.document.video)
+        check(identity.project == null && missing.source == SourceKey(identity.ownerId, video.uri))
+        require(uri.scheme == "content")
+        if (uri.toString() == video.uri) return previous
+        val next = video.copy(uri = uri.toString())
+        val ownedHistory = (session.history.undo + session.history.redo)
+            .filter { it.identity?.ownerId == identity.ownerId }
+            .map { it.document }
+        val rebound = identity.rebindingVideo(capture.document, next, listOf(identity.entryDocument) + ownedHistory)
+        val revision = Math.addExact(capture.revision, 1L)
+        val updated = Capture(capture.document.copy(video = next), session.copy(
+            identity = rebound, identities = session.identities + (rebound.ownerId to rebound),
+            contentRevision = revision), revision)
+        val mounted = forMount(updated)
+        return Draft(mounted, requirements(mounted))
+    }
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 
@@ -235,30 +273,15 @@ internal object GifRootRecoveryStore {
         require(inputs.sumOf { it.value.bytes } <= MAX_VERIFY_BYTES) { "This GIF recovery copy is too large to verify." }
         for ((key, expected) in inputs) {
             checkActive()
-            verifySource(context, key, expected, checkActive)
-        }
-    }
-
-    private fun verifySource(context: Context, key: SourceKey, expected: Fingerprint, checkActive: () -> Unit) {
-        val checksum = MessageDigest.getInstance("SHA-256")
-        val uri = Uri.parse(key.uri)
-        val reader = context.contentResolver.openInputStream(uri)
-            ?: throw IOException("An original GIF source is unavailable.")
-        val buffer = ByteArray(64 * 1024)
-        var count = 0L
-        reader.use { input ->
-            while (true) {
-                checkActive()
-                val read = input.read(buffer)
-                if (read == -1) break
-                if (read == 0) throw IOException("An original GIF source did not return data.")
-                count += read
-                if (count > expected.bytes) throw IOException("An original GIF source changed.")
-                checksum.update(buffer, 0, read)
+            try {
+                GifVerifiedVideo.verify(context, Uri.parse(key.uri),
+                    GifVideoFingerprint(expected.sha256, expected.bytes), checkActive)
+            } catch (failure: IOException) {
+                throw SourceUnavailable(key, failure)
+            } catch (failure: SecurityException) {
+                throw SourceUnavailable(key, failure)
             }
         }
-        val proof = Fingerprint(count, checksum.digest().joinToString("") { "%02x".format(it.toInt() and 255) })
-        if (proof != expected) throw IOException("An original GIF source changed.")
     }
 
     /** The first part of an occurrence is already represented by its ordinary seek position. */
