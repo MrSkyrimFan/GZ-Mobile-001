@@ -1624,7 +1624,9 @@ internal fun CollageWorkspaceScreenContent(
             onCancelCollagePhoto = { closeChild(entry) },
             restoredCollageChild = restoredChild?.draft?.child,
             registerCollageChildCloseState = mountedChild?.registerCloseState,
-            collageTilePublishing = { editingTile === entry && publishingTileEdit },
+            collageTilePublishing = {
+                editingTile === entry && (publishingTileEdit || pendingDeparture?.child === entry)
+            },
             onCollageChildCheckpoint = {
                 if (editingTile === entry) {
                     childWork = it

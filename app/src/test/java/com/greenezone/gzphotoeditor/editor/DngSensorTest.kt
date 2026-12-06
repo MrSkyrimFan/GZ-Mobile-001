@@ -143,6 +143,33 @@ class DngSensorTest {
         }
     }
 
+    @Test fun linearRawGainMapsUseAbsoluteImagePlanesAndClipBeforeTheNextMap() {
+        val broad = gainMap(0, 0, 3, 3, 1, 1, 2, 2, .25, .5,
+            1f, 1f, 2f, 2f, 3f, 3f, 4f, 6f, planes = 3, mapPlanes = 2)
+        val blueOnly = gainMap(0, 0, 3, 3, 1, 1, 1, 1, 0.0, 1.0, .5f, firstPlane = 2)
+        val maps = DngGainMap.read(gainMapList(broad, blueOnly), 0x01030000, 3, 3, 3) {}
+        fun result(x: Int, y: Int, plane: Int, input: Double): Double =
+            maps.fold(input) { value, map -> map.apply(x, y, plane, value) }
+
+        assertEquals(.125, result(0, 0, 0, .125), 0.0)
+        assertEquals(.3125, result(1, 1, 0, .125), 0.0)
+        assertEquals(.375, result(1, 1, 1, .125), 0.0)
+        assertEquals(.5625, maps[0].apply(1, 1, 2, .1875), 0.0)
+        assertEquals(.75, result(2, 2, 1, .125), 0.0)
+        // Blue is clipped from 1.125 to 1 before the second opcode halves it.
+        assertEquals(.5, result(2, 2, 2, .1875), 0.0)
+
+        val selective = gainMap(0, 0, 3, 3, 1, 1, 1, 1, 0.0, 1.0, 4f, .5f,
+            firstPlane = 1, mapPlanes = 2)
+        val green = DngGainMap.read(gainMapList(selective), 0x01030000, 3, 3, 3) {}.single()
+        assertEquals(.125, green.apply(1, 1, 0, .125), 0.0)
+        assertEquals(.0625, green.apply(1, 1, 1, .125), 0.0)
+        assertEquals(.1875, green.apply(1, 1, 2, .1875), 0.0)
+        assertThrows(DngSensor.Unsupported::class.java) {
+            DngGainMap.read(gainMapList(selective), 0x01030000, 3, 3, 1) {}
+        }
+    }
+
     @Test fun gainMapsRefuseUnknownOperationsAndInvalidPayloadsWithoutChangingLegacySamples() {
         val map = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
         val payload = gainMapList(map)
@@ -166,13 +193,14 @@ class DngSensorTest {
 
     private fun gainMap(
         top: Int, left: Int, bottom: Int, right: Int, rowPitch: Int, colPitch: Int,
-        height: Int, width: Int, origin: Double, spacing: Double, vararg gains: Float
+        height: Int, width: Int, origin: Double, spacing: Double, vararg gains: Float,
+        firstPlane: Int = 0, planes: Int = 1, mapPlanes: Int = 1
     ): ByteArray = ByteBuffer.allocate(76 + gains.size * 4).apply {
         putInt(top).putInt(left).putInt(bottom).putInt(right)
-        putInt(0).putInt(1).putInt(rowPitch).putInt(colPitch)
+        putInt(firstPlane).putInt(planes).putInt(rowPitch).putInt(colPitch)
         putInt(height).putInt(width)
         putDouble(spacing).putDouble(spacing).putDouble(origin).putDouble(origin)
-        putInt(1)
+        putInt(mapPlanes)
         gains.forEach { putFloat(it) }
     }.array()
 
@@ -923,9 +951,11 @@ class DngSensorTest {
         assertThrows(DngSensor.Malformed::class.java) {
             DngSensor.decode(image.edit { putInt(image.payload(279, true), 18 * 3 * 6 - 2) })
         }
+        val unknownStageTwo = gainMapList(gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, 1f))
+        ByteBuffer.wrap(unknownStageTwo).putInt(4, 99)
         assertThrows(DngSensor.Unsupported::class.java) {
             DngSensor.decode(linearRawFixture(ByteOrder.LITTLE_ENDIAN, false, false,
-                extraRaw = listOf(datum(51_009, 7, 4, ByteArray(4)))).bytes)
+                extraRaw = listOf(datum(51_009, 7, unknownStageTwo.size, unknownStageTwo))).bytes)
         }
         assertThrows(DngSensor.Unsupported::class.java) {
             DngSensor.decode(linearRawFixture(ByteOrder.BIG_ENDIAN, true, true,

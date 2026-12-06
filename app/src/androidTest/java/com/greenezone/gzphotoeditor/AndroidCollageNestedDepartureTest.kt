@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -118,11 +119,18 @@ class AndroidCollageNestedDepartureTest {
         undo.assertIsEnabled()
         rule.waitUntil(15_000) { photoPixel() != originalPixel }
         val editedPixel = photoPixel()
+        val heldUndo = requireNotNull(undo.fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+        val heldLook = requireNotNull(rule.onNodeWithText("Natural").assertIsEnabled()
+            .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
 
         chooseWorkspace("GIF maker")
         waitForText("Apply tile changes?")
         dialogAction("Apply to tile")
         waitForText("Keep your collage edits?")
+        rule.runOnIdle {
+            heldUndo()
+            heldLook()
+        }
         return editedPixel
     }
 
