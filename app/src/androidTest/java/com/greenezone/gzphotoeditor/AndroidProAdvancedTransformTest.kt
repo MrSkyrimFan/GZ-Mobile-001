@@ -2018,7 +2018,13 @@ class AndroidProAdvancedTransformTest {
     @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() =
         verifyLayeredExtent(perspectiveMask = false)
 
-    @Test fun canvasExtentPreservesEveryPixelAndEditableStrokeOnAProjectedPhoto() = withWork { work, owned ->
+    @Test fun canvasExtentPreservesEveryPixelAndEditableStrokeOnAProjectedPhoto() =
+        verifyPaintedCanvasExtent(fixed = false)
+
+    @Test fun canvasExtentKeepsAnEditableFixedPerspectiveMaskAtItsOriginalPixels() =
+        verifyPaintedCanvasExtent(fixed = true)
+
+    private fun verifyPaintedCanvasExtent(fixed: Boolean) = withWork { work, owned ->
         val originalSize = ProPixelSize(128, 128)
         val expanded = ProPixelSize(256, 128)
         val originalBytes = bytes(work.photo)
@@ -2027,8 +2033,10 @@ class AndroidProAdvancedTransformTest {
         val imported = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Projected paint", scale = .5f).withNewLayerId(), opened.source.size)
         val stroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+        val fixedAttachment = if (fixed) ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(imported)) else null
         val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000004", requireNotNull(imported.layerId),
-            requireNotNull(imported.nativePlacementId), opened.source, ProMaskCoverage(listOf(stroke)))
+            requireNotNull(imported.nativePlacementId), opened.source, ProMaskCoverage(listOf(stroke)),
+            attachment = fixedAttachment)
         val painted = imported.copy(paintedMask = mask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
         val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
         val initial = base.copy(layers = listOf(painted), sourceCanvasSetup = ProCanvasSetup.from(base))
@@ -2054,8 +2062,8 @@ class AndroidProAdvancedTransformTest {
 
         openNamed(sourceName, initial)
         val originalPixels = exportPng(work, owned, chooseFormat = true, expectedSize = originalSize)
-        assertEquals(Color.TRANSPARENT, originalPixels[64 * originalSize.width + 41])
-        assertEquals(RED, originalPixels[64 * originalSize.width + 45])
+        assertEquals(if (fixed) RED else Color.TRANSPARENT, originalPixels[64 * originalSize.width + 41])
+        assertEquals(if (fixed) Color.TRANSPARENT else RED, originalPixels[64 * originalSize.width + 45])
         val previous = snapshot(work)
         rule.openProTool("Canvas")
         tag("pro-layered-canvas-size")
@@ -2065,8 +2073,11 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) { work.document.value.canvasSize == expanded }
         val after = snapshot(work)
         val moved = after.document.layers.single()
-        assertEquals(painted.copy(x = .25f), moved)
-        assertEquals(mask, moved.paintedMask)
+        val expectedMask = mask.copy(attachment = fixedAttachment?.let {
+            it.copy(artboardAspect = expanded.aspect, mask = it.mask.copy(x = .25f))
+        })
+        assertEquals(painted.copy(x = .25f, paintedMask = expectedMask), moved)
+        assertEquals(expectedMask, moved.paintedMask)
         assertEquals(previous.session.sourceRevision, after.session.sourceRevision)
         assertEquals(previous.session.history.undo.size + 1, after.session.history.undo.size)
         assertEquals(initial, after.session.history.undo.last().document)
@@ -2092,7 +2103,7 @@ class AndroidProAdvancedTransformTest {
         assertEquals(after.document, saved.content.document)
         assertEquals(reset, saved.content.resetDocument)
         val wire = ProStore.encode(saved.content.document)
-        assertEquals(124, JSONObject(wire).getInt("version"))
+        assertEquals(if (fixed) 125 else 124, JSONObject(wire).getInt("version"))
         assertEquals(after.document, ProStore.decode(wire))
         rule.runOnIdle {
             work.document.value = ProDocument()

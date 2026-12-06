@@ -24,7 +24,8 @@ internal object ProCanvasExtent {
                 (layer.paintedMask == null ||
                     (layer.hasPhotoPerspective && ProLayerPrecision.supportsPerspectivePaintedMask(document, layer))) &&
                 (layer.mask?.feather ?: 0f) == 0f)) &&
-            layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
+            (layer.paintedMask?.attachment == null ||
+                ProLayerPrecision.supportsPerspectivePaintedMask(document, layer)) && !layer.hasFixedEffectMaskBase
         ProLayerKind.SHAPE -> layer.cubicPath != null && layer.mask == null && layer.compoundMask == null &&
             layer.paintedMask == null && layer.effectStack == null
         else -> false
@@ -66,7 +67,14 @@ internal object ProCanvasExtent {
                 val kind = if (path != null) "vector" else "photo"
                 return ProCanvasExtentChange.Declined("${layer.name} would exceed the supported $kind placement range.")
             }
-            val placed = layer.copy(x = x, y = y, scale = scale)
+            val paint = layer.paintedMask
+            val attachment = paint?.attachment
+            val moved = layer.copy(x = x, y = y, scale = scale)
+            val placed = if (paint != null && attachment != null) {
+                val fixed = keepFixedPaint(attachment, layer.aspect, before, next)
+                    ?: return ProCanvasExtentChange.Declined("${layer.name}'s fixed mask would move at these dimensions.")
+                moved.copy(paintedMask = paint.copy(attachment = fixed))
+            } else moved
             if (path != null) {
                 val previous = layer.cubicProjection(before.width, before.height)
                 val proposed = placed.cubicProjection(next.width, next.height)
@@ -101,6 +109,23 @@ internal object ProCanvasExtent {
             return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
         return ProCanvasExtentChange.Changed(resized)
+    }
+
+    private fun keepFixedPaint(
+        attachment: ProPaintedMaskAttachment, aspect: Float, before: ProPixelSize, next: ProPixelSize
+    ): ProPaintedMaskAttachment? {
+        if (attachment.linked) return null
+        val original = attachment.mask
+        val beforeFit = minOf(before.width.toFloat(), before.height * aspect)
+        val nextFit = minOf(next.width.toFloat(), next.height * aspect)
+        val moved = original.copy(
+            x = original.x * before.width / next.width,
+            y = original.y * before.height / next.height,
+            scale = original.scale * beforeFit / nextFit
+        )
+        if (!moved.isSerializable() ||
+            original.bounds(aspect, before.width, before.height) != moved.bounds(aspect, next.width, next.height)) return null
+        return attachment.copy(artboardAspect = next.aspect, mask = moved)
     }
 
     private fun resizeGroupMasks(
