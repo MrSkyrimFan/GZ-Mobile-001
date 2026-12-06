@@ -168,6 +168,9 @@ internal fun ProGroupMaskWorkspace(
                 else current
             }
         },
+        onFeather = { expected, radius ->
+            controls.updateMask { current -> if (current === expected) expected.withFeather(radius) else current }
+        },
         onSetEnabled = { enabled -> controls.updateMask { it?.copy(enabled = enabled) } },
         onInvert = { controls.updateMask { it?.copy(inverted = !it.inverted) } },
         onDensityChange = controls.changeDensity,
