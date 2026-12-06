@@ -162,7 +162,8 @@ internal data class CollageWorkspaceSession(
     val toolsExpanded: Boolean = true,
     val recoveredTileVersion: String? = null,
     val recoverySlot: CollageRootRecoveryStore.Slot = CollageRootRecoveryStore.Slot.PRIMARY,
-    val preserveOtherRoot: Boolean = false
+    val preserveOtherRoot: Boolean = false,
+    val savedOriginalDocument: CollageDocument? = null
 )
 
 private data class CollageTileEntry(
@@ -370,6 +371,7 @@ internal fun CollageWorkspaceScreenContent(
     var entryHistory by remember { mutableStateOf(session.entryHistory) }
     var savedProject by remember { mutableStateOf(session.savedProject) }
     var savedDocument by remember { mutableStateOf(session.savedDocument) }
+    var savedOriginalDocument by remember { mutableStateOf(session.savedOriginalDocument) }
     var savedHistory by remember { mutableStateOf(session.savedHistory) }
     var layoutGestureStart by remember { mutableStateOf<CollageDocument?>(null) }
     var layoutGestureLatest by remember { mutableStateOf<CollageDocument?>(null) }
@@ -474,7 +476,7 @@ internal fun CollageWorkspaceScreenContent(
         history.undo.isNotEmpty() || history.redo.isNotEmpty()
     fun baseline() = if (savedProject != null) savedDocument else entryDocument
     fun baselineHistory() = (if (savedProject != null) savedHistory else entryHistory).copy(redo = emptyList())
-    fun dirty(value: CollageDocument = latestDocument) = value != baseline()
+    fun dirty(value: CollageDocument = latestDocument) = value != baseline() || savedOriginalDocument != null
 
     fun captureSession(value: CollageDocument) = CollageWorkspaceSession(
             selectedPhoto = selected.coerceIn(0, value.photos.lastIndex.coerceAtLeast(0)),
@@ -483,7 +485,7 @@ internal fun CollageWorkspaceScreenContent(
             savedProject = savedProject, savedHistory = savedHistory, entryHistory = entryHistory,
             contentRevision = contentRevision, tileRevisions = tileRevisions, toolsExpanded = toolsExpanded,
             recoveredTileVersion = recoveredTileVersion, recoverySlot = recoverySlot,
-            preserveOtherRoot = preserveOtherRoot
+            preserveOtherRoot = preserveOtherRoot, savedOriginalDocument = savedOriginalDocument
         )
 
     fun recoverySession(value: CollageDocument) = captureSession(value).copy(
@@ -611,6 +613,7 @@ internal fun CollageWorkspaceScreenContent(
         recoveredTileVersion = recoveryVersion
         savedProject = reference
         savedDocument = if (reference != null) next else CollageDocument()
+        savedOriginalDocument = null
         savedHistory = CollageHistory()
         history = CollageHistory()
         selectPhoto(next.photos.indexOfFirst { it.id == recoveredTileId }.coerceAtLeast(0), newSession = true)
@@ -646,6 +649,7 @@ internal fun CollageWorkspaceScreenContent(
         entryHistory = restored.entryHistory
         savedHistory = restored.savedHistory
         savedDocument = restored.savedDocument
+        savedOriginalDocument = restored.savedOriginalDocument
         history = restored.history
         selectPhoto(restored.selectedPhoto)
         section = restored.section
@@ -761,7 +765,7 @@ internal fun CollageWorkspaceScreenContent(
                         clearDeparture()
                         if (failure is CollageRootRecoveryStore.UnavailableOriginal &&
                             destination is CollageDestination.RecoverRoot && !hasCurrentWork() &&
-                            destination.snapshot.canRelink(failure)) {
+                            destination.snapshot.canRelink(failure, allowNamed = true)) {
                             notice = "Locate the original photo to recover this collage."
                             rootRelink = CollageRootRelink(departure.token, destination, failure)
                             return@launch
@@ -1103,6 +1107,7 @@ internal fun CollageWorkspaceScreenContent(
                     is ProjectSaveResult.Saved -> {
                         savedProject = result.project
                         savedDocument = attempt.content
+                        savedOriginalDocument = null
                         savedHistory = attempt.history
                         saveAttempt = null
                         saveIntent = null
@@ -1233,7 +1238,7 @@ internal fun CollageWorkspaceScreenContent(
                         val job = currentCoroutineContext()
                         check(CollageRootRecoveryStore.read(context, target.slot).version == target.snapshot.version)
                         val pending = target.snapshot.copy(draft = request.staged ?: target.snapshot.draft)
-                        val rebound = pending.rebinding(request.original, uri)
+                        val rebound = pending.rebinding(request.original, uri, allowNamed = true)
                         val owner = rebound.session.documentId
                         fun checkTileRecovery() {
                             if (CollageChildRecoveryStore.read(context).draft?.anchor?.parentId == owner ||
@@ -1250,10 +1255,14 @@ internal fun CollageWorkspaceScreenContent(
                             release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
                             ?.let(leases::add)
                         try {
+                            if (rebound.session.savedProject != null) {
+                                check(uri.authority == context.packageName + ".nativework" ||
+                                    resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission })
+                            }
                             rebound.verify(context, selected to request.original.identity) { job.ensureActive() }
                         } catch (failure: CollageRootRecoveryStore.UnavailableOriginal) {
                             if (failure.uri != selected && failure.uri !in request.repaired &&
-                                pending.copy(draft = rebound).canRelink(failure)) {
+                                pending.copy(draft = rebound).canRelink(failure, allowNamed = true)) {
                                 next = request.copy(
                                     owner = WorkspaceOperationToken(request.owner.ownerId, request.owner.contentRevision),
                                     original = failure, staged = rebound, repaired = request.repaired + selected,
@@ -2480,6 +2489,7 @@ internal fun CollageWorkspaceScreenContent(
                                 if (savedProject?.id == target.id) {
                                     savedProject = null
                                     savedDocument = CollageDocument()
+                                    savedOriginalDocument = null
                                     savedHistory = CollageHistory()
                                 }
                                 savedNames = withContext(Dispatchers.IO) { CollageStore.names(context) }

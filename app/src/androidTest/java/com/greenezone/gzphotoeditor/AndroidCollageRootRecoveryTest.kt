@@ -68,7 +68,10 @@ class AndroidCollageRootRecoveryTest {
     @Test fun coldCollageRelinksTwoOriginalsWithoutChangingTheOtherRecoverySlot() =
         verifyColdUnsavedCollageRelink(secondMissing = true)
 
-    private fun verifyColdUnsavedCollageRelink(secondMissing: Boolean) {
+    @Test fun coldNamedCollageRelinksTheWorkingOriginalBeforeExplicitSave() =
+        verifyColdUnsavedCollageRelink(secondMissing = false, namedRoot = true)
+
+    private fun verifyColdUnsavedCollageRelink(secondMissing: Boolean, namedRoot: Boolean = false) {
         val activity = rule.activity
         val storageRoot = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-cold-collage-").toFile()
         val storage = isolated(activity, storageRoot)
@@ -127,8 +130,14 @@ class AndroidCollageRootRecoveryTest {
             val current = entry.copy(layout = entry.layout.copy(
                 template = CollageTemplate.STACKED, aspect = CollageAspect.PORTRAIT))
             val history = CollageHistory(undo = listOf(entry))
+            val named = if (namedRoot) {
+                val name = "Collage before source recovery"
+                assertTrue(CollageStore.save(storage, name, entry))
+                requireNotNull(CollageStore.loadNamed(storage, name))
+            } else null
             val seeded = CollageWorkspaceSession(entryDocument = entry, history = history,
-                selectedPhoto = 1, section = CollageSection.TILES, contentRevision = 1L)
+                selectedPhoto = 1, section = CollageSection.TILES, contentRevision = 1L,
+                savedProject = named?.project, savedDocument = named?.content ?: CollageDocument())
             val primary = CollageRootRecoveryStore.Slot.PRIMARY
             val slot = if (secondMissing) CollageRootRecoveryStore.Slot.RESUMED_TILE else primary
             val before = recovery.publish(storage, recovery.read(storage, slot),
@@ -142,6 +151,7 @@ class AndroidCollageRootRecoveryTest {
             if (secondMissing) assertTrue(secondOriginal.delete())
             fun assertUnchanged() {
                 assertEquals(before, recovery.read(storage, slot))
+                named?.let { assertEquals(it, CollageStore.loadNamed(storage, it.project.name)) }
                 if (otherCopy != null) assertEquals(otherCopy, recovery.read(storage, primary))
             }
             beforePick = {
@@ -211,6 +221,12 @@ class AndroidCollageRootRecoveryTest {
             assertEquals(if (secondMissing) 3L else 2L, receipt.session.contentRevision)
             assertEquals(1, receipt.session.selectedPhoto)
             assertEquals(seeded.documentId, receipt.session.documentId)
+            named?.let {
+                assertEquals(it.project, receipt.session.savedProject)
+                assertEquals(it.content, receipt.session.savedOriginalDocument)
+                assertEquals(earlier, receipt.session.savedDocument)
+                assertEquals(it, CollageStore.loadNamed(storage, it.project.name))
+            }
 
             rule.runOnIdle {
                 displayed.value = CollageDocument()
@@ -227,6 +243,22 @@ class AndroidCollageRootRecoveryTest {
             rule.runOnIdle { assertEquals(earlier, displayed.value) }
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(rebound, displayed.value) }
+            if (named != null) {
+                assertEquals(named, CollageStore.loadNamed(storage, named.project.name))
+                rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                rule.runOnIdle { assertEquals(earlier, displayed.value) }
+                command("Save project")
+                waitText("Collage project saved")
+                val updated = requireNotNull(CollageStore.loadNamed(storage, named.project.name))
+                assertEquals(named.project.id, updated.project.id)
+                assertNotEquals(named.project.version, updated.project.version)
+                assertEquals(earlier, updated.content)
+                rule.waitUntil(20_000) {
+                    recovery.read(storage, slot).draft?.session?.let {
+                        it.savedProject == updated.project && it.savedOriginalDocument == null
+                    } == true
+                }
+            }
             assertArrayEquals(bytes, replacement.readBytes())
             assertArrayEquals(unrelated, other.readBytes())
             if (secondMissing) {
