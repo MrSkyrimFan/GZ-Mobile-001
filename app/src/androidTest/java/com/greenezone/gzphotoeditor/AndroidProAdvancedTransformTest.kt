@@ -73,6 +73,11 @@ import com.greenezone.gzphotoeditor.editor.EmbeddedProProjectFile
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProCompoundMask
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProCubicContour
+import com.greenezone.gzphotoeditor.editor.ProCubicNode
+import com.greenezone.gzphotoeditor.editor.ProCubicPath
+import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
+import com.greenezone.gzphotoeditor.editor.ProVectorStyle
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPixelBase
@@ -1867,7 +1872,10 @@ class AndroidProAdvancedTransformTest {
     @Test fun canvasExtentKeepsHardPerspectiveMaskAtTheSamePhysicalPixels() =
         verifyLayeredExtent(perspectiveMask = true)
 
-    private fun verifyLayeredExtent(perspectiveMask: Boolean) = withWork { work, owned ->
+    @Test fun canvasExtentPreservesEditableVectorAndPhotoPixelsTogether() =
+        verifyLayeredExtent(perspectiveMask = false, includeVector = true)
+
+    private fun verifyLayeredExtent(perspectiveMask: Boolean, includeVector: Boolean = false) = withWork { work, owned ->
         val mainSource = bytes(work.photo)
         val smallSource = media("extent-neighbor") { output ->
             val bitmap = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888)
@@ -1879,7 +1887,7 @@ class AndroidProAdvancedTransformTest {
         }.also { owned += it }
         val smallBytes = bytes(smallSource)
         val originalSize = ProPixelSize(64, 64)
-        val largeSize = ProPixelSize(96, 80)
+        val largeSize = ProPixelSize(96, if (includeVector) 64 else 80)
         val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
         val mainPhoto = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f).withNewLayerId(), originalSize
@@ -1920,10 +1928,22 @@ class AndroidProAdvancedTransformTest {
         val ellipse = ProSelection(ProSelectionKind.ELLIPSE, centerX = .375f, centerY = .875f,
             width = .125f, height = .125f)
         val oval = ellipsePhoto.copy(mask = ProToolMath.applySelection(ellipse, ellipsePhoto, originalSize.aspect))
-        val photos = listOf(main, neighbor, affinePhoto, oval, projectedPhoto)
+        val layers = listOf(main, neighbor, affinePhoto, oval, projectedPhoto).toMutableList()
+        if (includeVector) {
+            fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
+            val corners = listOf(ProGeometryPoint(.125, .125), ProGeometryPoint(.875, .125),
+                ProGeometryPoint(.875, .875), ProGeometryPoint(.125, .875))
+            val path = ProCubicPath(id(2), id(1), originalSize,
+                listOf(ProCubicContour(id(3), true, corners.mapIndexed { index, point ->
+                    ProCubicNode(id(4 + index), point)
+                })),
+                ProVectorStyle(fillArgb = Color.CYAN))
+            layers += ProLayer("", name = "Vector badge", kind = ProLayerKind.SHAPE,
+                x = .875f, y = .3125f, scale = .25f, layerId = id(1), cubicPath = path)
+        }
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Layered photos",
-            photos.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
-        val initial = base.copy(layers = photos, sourceCanvasSetup = ProCanvasSetup.from(base),
+            layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
+        val initial = base.copy(layers = layers, sourceCanvasSetup = ProCanvasSetup.from(base),
             layerTree = ProLayerTree(listOf(group)))
         val neutral = requireNotNull(ProImageGeometry.reset(initial))
         val seedName = "Extent source"
@@ -1959,12 +1979,15 @@ class AndroidProAdvancedTransformTest {
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 2])
         assertEquals(Color.TRANSPARENT, initialPixels[32 * 64 + 18])
         assertEquals(Color.TRANSPARENT, initialPixels[43 * 64 + 54])
+        assertEquals(if (includeVector) throughGroup(Color.CYAN) else Color.TRANSPARENT, initialPixels[20 * 64 + 56])
+        assertEquals(Color.TRANSPARENT, initialPixels[14 * 64 + 56])
 
         rule.openProTool("Canvas")
         rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
         val before = snapshot(work)
         tag("pro-layered-canvas-size")
-        waitText("Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges.")
+        val subject = if (includeVector) "layer" else "photo"
+        waitText("Keeps each ${subject}’s position and size. The canvas grows or trims at the right and bottom edges.")
         val width = rule.onNodeWithTag("pro-canvas-width")
         val height = rule.onNodeWithTag("pro-canvas-height")
         width.performTextReplacement("40")
@@ -1973,8 +1996,8 @@ class AndroidProAdvancedTransformTest {
         assertEquals(before.document, snapshot(work).document)
         assertEquals(before.session.history, snapshot(work).session.history)
 
-        width.performTextReplacement("96")
-        height.performTextReplacement("80")
+        width.performTextReplacement(largeSize.width.toString())
+        height.performTextReplacement(largeSize.height.toString())
         tapText("Apply canvas size")
         rule.waitUntil(15_000) { work.document.value.canvasSize == largeSize }
         val resized = snapshot(work)
@@ -1988,7 +2011,7 @@ class AndroidProAdvancedTransformTest {
             layer.copy(x = previous.x, y = previous.y, scale = previous.scale)
         })
 
-        val resizedProjectedPhoto = resized.document.layers.last()
+        val resizedProjectedPhoto = resized.document.layers.single { it.layerId == projectedPhoto.layerId }
         fun projection(layer: ProLayer, canvas: ProPixelSize) =
             requireNotNull(ProLayerPrecision.projection(layer, canvas.width, canvas.height))
                 .localToArtboard.matrixValues()

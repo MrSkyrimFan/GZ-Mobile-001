@@ -22,6 +22,10 @@ internal class RegularCatalog private constructor(private val state: State) {
         init { require(PrecisionPng16.supportsStandardDimensions(width, height)) }
     }
 
+    data class LinearDng(val width: Int, val height: Int) {
+        init { require(PrecisionPng16.supportsStandardDimensions(width, height)) }
+    }
+
     data class Tiff16(val width: Int, val height: Int, val profile: RegularWorkingProfile) {
         init { require(PrecisionPng16.supportsStandardDimensions(width, height)) }
     }
@@ -30,17 +34,18 @@ internal class RegularCatalog private constructor(private val state: State) {
         val id: UUID, val uri: String, val sha256: String, val byteLength: Long, val png16Srgb: Png16Srgb? = null,
         val bayerDng: BayerDng? = null,
         val png16DisplayP3: Png16DisplayP3? = null,
-        val tiff16: Tiff16? = null
+        val tiff16: Tiff16? = null,
+        val linearDng: LinearDng? = null
     ) {
         init {
-            require(listOfNotNull(png16Srgb, bayerDng, png16DisplayP3, tiff16).size <= 1) {
+            require(listOfNotNull(png16Srgb, bayerDng, png16DisplayP3, tiff16, linearDng).size <= 1) {
                 "A catalog source has one native type."
             }
         }
 
         val precisionFormat: RegularPrecisionFormat? get() = when {
             png16Srgb != null || png16DisplayP3 != null -> RegularPrecisionFormat.PNG16
-            bayerDng != null -> RegularPrecisionFormat.DNG
+            bayerDng != null || linearDng != null -> RegularPrecisionFormat.DNG
             tiff16 != null -> RegularPrecisionFormat.TIFF16
             else -> null
         }
@@ -56,6 +61,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         fun precisionIdentity(): RegularPrecisionSource.Identity? = when {
             png16Srgb != null -> RegularPrecisionSource.Identity(sha256, byteLength, png16Srgb.width, png16Srgb.height)
             bayerDng != null -> RegularPrecisionSource.Identity(sha256, byteLength, bayerDng.width, bayerDng.height)
+            linearDng != null -> RegularPrecisionSource.Identity(sha256, byteLength, linearDng.width, linearDng.height)
             png16DisplayP3 != null -> RegularPrecisionSource.Identity(sha256, byteLength,
                 png16DisplayP3.width, png16DisplayP3.height)
             tiff16 != null -> RegularPrecisionSource.Identity(sha256, byteLength, tiff16.width, tiff16.height)
@@ -67,15 +73,21 @@ internal class RegularCatalog private constructor(private val state: State) {
             val source = when (precisionFormat) {
                 RegularPrecisionFormat.PNG16 -> RegularPrecisionSource.openCatalog(input, identity, checkActive)
                 RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(input, identity, checkActive)
-                RegularPrecisionFormat.DNG -> RegularDngSource.open(input, identity, checkActive).also {
-                    if (it.metadata.bayer == null) throw IOException("Choose a supported RGB Bayer DNG original.")
-                }
+                RegularPrecisionFormat.DNG ->
+                    RegularDngSource.open(input, identity, checkActive).also(::verifyDngLayout)
                 else -> error("The Catalog source has no verified precision format.")
             }
             if (source.inputWorkingProfile()?.space != managedProfile) {
                 throw IOException("The Catalog ${precisionFormat?.name} profile does not match the verified source.")
             }
             return source
+        }
+
+        internal fun verifyDngLayout(source: RegularDngSource) {
+            val linear = source.metadata.bayer == null
+            if (precisionFormat != RegularPrecisionFormat.DNG || linear != (linearDng != null)) {
+                throw IOException("The Catalog DNG layout does not match the verified original.")
+            }
         }
     }
 
@@ -241,7 +253,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         val uri = normalizeUri(asset.uri) ?: return reject(Rejection.INVALID_SOURCE)
         if (asset.byteLength <= 0 || !sha256Pattern.matches(asset.sha256) ||
             (asset.managedProfile != null && asset.byteLength > PrecisionPng16.MAX_SOURCE_BYTES) ||
-            (asset.bayerDng != null && asset.byteLength > DngSensor.MAX_SOURCE_BYTES)) {
+            (asset.precisionFormat == RegularPrecisionFormat.DNG && asset.byteLength > DngSensor.MAX_SOURCE_BYTES)) {
             return reject(Rejection.INVALID_SOURCE)
         }
         val source = asset.copy(uri = uri)

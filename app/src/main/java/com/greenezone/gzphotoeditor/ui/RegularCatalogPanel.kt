@@ -317,7 +317,7 @@ internal fun RegularCatalogPanel(
                 }
                 actions.onImportDng?.let { importDng ->
                     item(key = RegularCatalogPanelTags.IMPORT_DNG) {
-                        CatalogAction("Import Bayer DNG…", RegularCatalogPanelTags.IMPORT_DNG, !busy, importDng)
+                        CatalogAction("Import DNG photo…", RegularCatalogPanelTags.IMPORT_DNG, !busy, importDng)
                     }
                 }
                 actions.onBackup?.let { backup ->

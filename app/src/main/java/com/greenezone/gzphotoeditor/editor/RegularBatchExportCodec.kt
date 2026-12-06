@@ -50,6 +50,7 @@ internal object RegularBatchExportCodec {
     private const val TIFF16_INPUT_VERSION = 14
     private const val JPEG_COPYRIGHT_VERSION = 15
     private const val NATIVE_SIZED_OUTPUT_VERSION = 16
+    private const val LINEAR_DNG_PNG16_VERSION = 17
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -86,7 +87,8 @@ internal object RegularBatchExportCodec {
         val firstOutputs = snapshot.items.first().outputs
         val pairedNative = nativePrecision && firstOutputs.size == 2
         val nativeTiff16 = firstOutputs.first().plan.nativeTiff16Profile != null
-        val bayerDng = firstSource.bayerDng != null
+        val dng = firstSource.precisionFormat == RegularPrecisionFormat.DNG
+        val linearDng = dng && snapshot.items.any { it.source.linearDng != null }
         val p3Input = firstSource.png16DisplayP3 != null
         val mixedPng16Input = firstSource.precisionFormat == RegularPrecisionFormat.PNG16 &&
             snapshot.items.any { it.source.png16Profile != firstSource.png16Profile }
@@ -98,7 +100,7 @@ internal object RegularBatchExportCodec {
             nativeTiff16 -> NATIVE_TIFF16_VERSION
             mixedPng16Input -> MIXED_INPUT_PNG16_VERSION
             p3Input -> DISPLAY_P3_INPUT_PNG16_VERSION
-            bayerDng -> BAYER_DNG_PNG16_VERSION
+            dng -> BAYER_DNG_PNG16_VERSION
             nativePrecision && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
             nativePrecision -> NATIVE_PNG16_VERSION
             hasCopyright -> JPEG_COPYRIGHT_VERSION
@@ -109,8 +111,13 @@ internal object RegularBatchExportCodec {
             else -> LEGACY_NAMES_VERSION
         }
         val sizedNative = nativePrecision && hasNonOriginalSize(snapshot.items)
-        out.writeShort(if (sizedNative) NATIVE_SIZED_OUTPUT_VERSION else version)
-        if (sizedNative) out.writeByte(version)
+        out.writeShort(when {
+            linearDng -> LINEAR_DNG_PNG16_VERSION
+            sizedNative -> NATIVE_SIZED_OUTPUT_VERSION
+            else -> version
+        })
+        if (linearDng) out.writeByte(if (sizedNative) 1 else 0)
+        else if (sizedNative) out.writeByte(version)
         if (tiffInput) out.writeByte(when {
             pairedNative -> 2
             nativeTiff16 -> 1
@@ -147,6 +154,7 @@ internal object RegularBatchExportCodec {
             out.writeLong(source.byteLength)
             if (nativePrecision) {
                 if (wireHasInputProfile) out.writeByte(if (source.managedProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 1 else 0)
+                if (linearDng) out.writeByte(if (source.linearDng != null) 1 else 0)
                 val dimensions = requireNotNull(source.precisionIdentity())
                 out.writeInt(dimensions.width)
                 out.writeInt(dimensions.height)
@@ -181,9 +189,15 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val headerVersion = input.readUnsignedShort()
-        require(headerVersion in LEGACY_NAMES_VERSION..NATIVE_SIZED_OUTPUT_VERSION) { "Unsupported batch journal." }
-        val sizedNative = headerVersion == NATIVE_SIZED_OUTPUT_VERSION
-        val version = if (sizedNative) input.boundedNativeLayout() else headerVersion
+        require(headerVersion in LEGACY_NAMES_VERSION..LINEAR_DNG_PNG16_VERSION) { "Unsupported batch journal." }
+        val linearDng = headerVersion == LINEAR_DNG_PNG16_VERSION
+        val sizedNative = headerVersion == NATIVE_SIZED_OUTPUT_VERSION ||
+            (linearDng && input.readFlag("native DNG output sizes"))
+        val version = when {
+            linearDng -> BAYER_DNG_PNG16_VERSION
+            sizedNative -> input.boundedNativeLayout()
+            else -> headerVersion
+        }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val hasCopyright = version == JPEG_COPYRIGHT_VERSION
@@ -235,8 +249,15 @@ internal object RegularBatchExportCodec {
                         if (sourceDisplayP3) RegularWorkingProfile.DISPLAY_P3 else RegularWorkingProfile.SRGB))
                 sourceDisplayP3 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
-                bayerDng -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
-                    bayerDng = RegularCatalog.BayerDng(input.readInt(), input.readInt()))
+                bayerDng -> {
+                    val linear = linearDng && input.readFlag("LinearRaw DNG source")
+                    val width = input.readInt()
+                    val height = input.readInt()
+                    if (linear) RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                        linearDng = RegularCatalog.LinearDng(width, height))
+                    else RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                        bayerDng = RegularCatalog.BayerDng(width, height))
+                }
                 nativePrecision -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16Srgb = RegularCatalog.Png16Srgb(input.readInt(), input.readInt()))
                 else -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength)
@@ -277,6 +298,9 @@ internal object RegularBatchExportCodec {
         }
         require(!mixedPng16Input || (items.any { it.source.png16Srgb != null } &&
             items.any { it.source.png16DisplayP3 != null })) { "The batch journal has no mixed PNG16 input profiles." }
+        require(!linearDng || items.any { it.source.linearDng != null }) {
+            "The DNG batch journal has no LinearRaw original."
+        }
         require(!nativePrecision || sizedNative == hasNonOriginalSize(items)) {
             "The native batch sizes do not match the journal version."
         }
