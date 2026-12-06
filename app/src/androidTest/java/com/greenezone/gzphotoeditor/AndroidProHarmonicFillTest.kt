@@ -1,14 +1,18 @@
 package com.greenezone.gzphotoeditor
 
 import android.app.Activity
+import android.content.ContentProvider
+import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.pm.ProviderInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -34,6 +38,7 @@ import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -186,6 +191,114 @@ class AndroidProHarmonicFillTest {
             ProStore.delete(context, name)
             owned.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun cancelHeldFillReleasesItsStageAndAllowsAFeatheredRetry() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-cancel-fill-").toFile()
+        val storedFiles = File(folder, "projects").apply { check(mkdir()) }
+        val original = File(folder, "original.png")
+        val fixtureAuthority = activity.packageName + ".fill-fixture"
+        val uri = Uri.parse("content://$fixtureAuthority/original.png")
+        val nextRead = AtomicReference<ParcelFileDescriptor?>()
+        val provider = object : ContentProvider() {
+            override fun onCreate() = true
+            override fun getType(uri: Uri) = "image/png"
+            override fun query(uri: Uri, projection: Array<out String>?, selection: String?,
+                selectionArgs: Array<out String>?, sortOrder: String?) = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun update(uri: Uri, values: ContentValues?, selection: String?,
+                selectionArgs: Array<out String>?) = 0
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
+                nextRead.getAndSet(null) ?: ParcelFileDescriptor.open(original, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+        provider.attachInfo(activity, ProviderInfo().apply {
+            authority = fixtureAuthority
+            exported = false
+        })
+        val testResolver = ContentResolver.wrap(provider)
+        val context = object : ContextWrapper(activity) {
+            override fun getFilesDir() = storedFiles
+            override fun getCacheDir() = folder
+            override fun getContentResolver() = testResolver
+        }
+        val mounted = mutableStateOf(true)
+        var composed = false
+        try {
+            val picture = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
+            try {
+                for (y in 0 until size.height) for (x in 0 until size.width) {
+                    picture.setPixel(x, y, if (x in 61..67 && y in 63..65) Color.RED else field(x, y))
+                }
+                original.outputStream().use { check(picture.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { picture.recycle() }
+            val originalBytes = original.readBytes()
+            val verified = ProMaskSource.open(context, uri, size.edge, size.pixelCount)
+            verified.bitmap.recycle()
+            val initial = document(uri.toString(), verified.source)
+            val before = render(context, initial)
+            val live = mutableStateOf(initial)
+            val session = mutableStateOf(ProWorkspaceSession())
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(LocalContext provides context) {
+                    MaterialTheme {
+                        ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
+                            onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
+                    }
+                }
+            }
+            composed = true
+            rule.openProTool("Repair")
+            rule.onNodeWithTag("pro-fill-from-edges").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            rule.onNodeWithContentDescription("Hardness").performScrollTo()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.35f)) }
+            val canvas = awaitEditableCanvas()
+            fun stages() = folder.listFiles().orEmpty().count { it.name.startsWith("pro-mask-source-") }
+            rule.waitUntil(15_000) { stages() == 0 }
+            val pipe = ParcelFileDescriptor.createPipe()
+            pipe[1].use {
+                nextRead.set(pipe[0])
+                canvas.performTouchInput { click(center) }
+                rule.waitUntil(15_000) { nextRead.get() == null && stages() == 1 }
+                rule.onNodeWithTag("pro-cancel-repair-capture").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                waitText("Unfinished fill stroke canceled.")
+                rule.waitUntil(15_000) { stages() == 0 }
+                rule.runOnIdle {
+                    assertEquals(initial, live.value)
+                    assertTrue(session.value.history.undo.isEmpty())
+                }
+            }
+            awaitEditableCanvas().performTouchInput { click(center) }
+            waitText("Filled from nearby edges.")
+            val edited = rule.runOnIdle {
+                assertEquals(1, session.value.history.undo.size)
+                val edit = requireNotNull(live.value.layers.single().authoredClone).recipe.operations.single()
+                assertEquals(.35f, edit.stroke.destination.hardness, .001f)
+                live.value
+            }
+            val after = render(context, edited)
+            val center = after[64 * size.width + 64]
+            val skirt = after[64 * size.width + 67]
+            assertTrue(Color.green(center) in 76..80)
+            assertTrue(Color.green(skirt) in 1..75)
+            for (index in before.indices) {
+                val x = index % size.width
+                val y = index / size.width
+                if (x !in 56..72 || y !in 56..72) assertEquals("outside $x,$y", before[index], after[index])
+            }
+            assertArrayEquals(originalBytes, original.readBytes())
+        } finally {
+            nextRead.getAndSet(null)?.close()
+            if (composed) {
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+            }
+            check(folder.deleteRecursively())
         }
     }
 

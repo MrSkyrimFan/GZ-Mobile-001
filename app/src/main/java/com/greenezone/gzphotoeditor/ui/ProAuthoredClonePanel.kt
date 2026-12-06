@@ -58,6 +58,7 @@ internal fun ProAuthoredClonePanel(
     onBrush: (ProCloneBrush) -> Unit,
     onClearDonor: () -> Unit,
     onBack: () -> Unit,
+    onCancelCapture: (() -> Unit)? = null,
     donorMode: ProCloneDonorMode = ProCloneDonorMode.FIXED,
     alignmentSet: Boolean = false,
     onDonorMode: (ProCloneDonorMode) -> Unit = {},
@@ -102,6 +103,10 @@ internal fun ProAuthoredClonePanel(
             else -> "Tap the original photo to set a donor."
         }
         Text(status, color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-clone-status"))
+        if (capturing && onCancelCapture != null) {
+            TextButton(onClick = onCancelCapture, modifier = Modifier.heightIn(min = 48.dp)
+                .testTag("pro-cancel-repair-capture")) { Text("Cancel repair") }
+        }
         if (strokeCount > 0) {
             val label = if (kind == ProAuthoredRepairKind.PATCH) "donor" else kind.stroke
             Text(if (strokeCount == 1) "1 $label stroke" else "$strokeCount $label strokes",
