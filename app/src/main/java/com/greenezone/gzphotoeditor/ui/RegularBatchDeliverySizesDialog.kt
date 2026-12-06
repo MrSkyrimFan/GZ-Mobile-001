@@ -35,8 +35,11 @@ private enum class SizeOption(val tag: String) { PLACEMENT("placement"), BACKGRO
 
 private class SizeOptionMenu(val format: ImageExportFormat, val option: SizeOption)
 
-internal fun batchDeliveryFormatName(format: ImageExportFormat): String =
-    if (format == ImageExportFormat.JPEG) "JPEG" else "PNG"
+internal fun batchDeliveryFormatName(format: ImageExportFormat): String = when (format) {
+    ImageExportFormat.JPEG -> "JPEG"
+    ImageExportFormat.TIFF -> "TIFF"
+    else -> "PNG"
+}
 
 @Composable
 internal fun RegularBatchDeliverySizesDialog(
@@ -95,7 +98,7 @@ internal fun RegularBatchDeliverySizesDialog(
                         }
 
                         val backgrounds = ExportBackground.entries.filter {
-                            format == ImageExportFormat.PNG || it != ExportBackground.TRANSPARENT
+                            format != ImageExportFormat.JPEG || it != ExportBackground.TRANSPARENT
                         }
                         BatchSizeChoice(
                             format, SizeOption.BACKGROUND, "$label background · ${size.background.label}",

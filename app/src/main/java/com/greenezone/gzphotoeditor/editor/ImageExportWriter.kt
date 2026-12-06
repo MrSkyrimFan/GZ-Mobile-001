@@ -26,21 +26,27 @@ object ExportSizing {
         if (settings.background != ExportBackground.TRANSPARENT) {
             canvas.drawColor(settings.background.color)
         }
-        val imageRatio = source.width.toFloat() / source.height
-        val frameRatio = width.toFloat() / height
-        val factor = if (settings.placement == ExportPlacement.FIT) {
-            if (imageRatio > frameRatio) width.toFloat() / source.width
-            else height.toFloat() / source.height
-        } else {
-            if (imageRatio < frameRatio) width.toFloat() / source.width
-            else height.toFloat() / source.height
-        }
-        val displayedW = source.width * factor
-        val displayedH = source.height * factor
-        val dest = RectF((width - displayedW) / 2f, (height - displayedH) / 2f,
-            (width + displayedW) / 2f, (height + displayedH) / 2f)
+        val dest = destinationBounds(source.width, source.height, width, height, settings.placement)
         canvas.drawBitmap(source, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
         return output
+    }
+
+    internal fun destinationBounds(
+        sourceWidth: Int, sourceHeight: Int, width: Int, height: Int, placement: ExportPlacement
+    ): RectF {
+        val imageRatio = sourceWidth.toFloat() / sourceHeight
+        val frameRatio = width.toFloat() / height
+        val factor = if (placement == ExportPlacement.FIT) {
+            if (imageRatio > frameRatio) width.toFloat() / sourceWidth
+            else height.toFloat() / sourceHeight
+        } else {
+            if (imageRatio < frameRatio) width.toFloat() / sourceWidth
+            else height.toFloat() / sourceHeight
+        }
+        val displayedW = sourceWidth * factor
+        val displayedH = sourceHeight * factor
+        return RectF((width - displayedW) / 2f, (height - displayedH) / 2f,
+            (width + displayedW) / 2f, (height + displayedH) / 2f)
     }
 }
 

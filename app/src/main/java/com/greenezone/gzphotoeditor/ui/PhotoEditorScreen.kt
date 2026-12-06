@@ -40,6 +40,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
@@ -561,7 +562,8 @@ fun PhotoEditorScreen(
     beforeNativeOpenPublication: suspend () -> Unit = {},
     restoredCollageChild: CollageChildPhotoState? = null,
     onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null,
-    registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null
+    registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null,
+    collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -570,6 +572,7 @@ fun PhotoEditorScreen(
     // entry snapshot immutable while the nested editor loads/saves other media.
     val tileEntryBaseline = remember(initialCollagePhoto) { initialCollagePhoto }
     val liveCollageEntry by rememberUpdatedState(initialCollagePhoto)
+    val tilePublishing by rememberUpdatedState(collageTilePublishing)
 
     val startupJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val nativeStore = remember(context) { NativeWorkStore(context) }
@@ -677,7 +680,8 @@ fun PhotoEditorScreen(
     var panY by remember { mutableFloatStateOf(0f) }
     var notice by remember { mutableStateOf("") }
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var operationBusy by remember { mutableStateOf(false) }
+    val busy by remember { derivedStateOf { operationBusy || tilePublishing() } }
     val photoExport = rememberPhotoExportController(startupJournal, restorePending = tileEntryBaseline == null) {
         exportNoticeVersion++
         notice = it
@@ -777,6 +781,7 @@ fun PhotoEditorScreen(
     }
 
     fun cancelDraft(): Boolean {
+        if (tilePublishing()) return false
         val start = gestureStart ?: return false
         document = start
         gestureEpoch += 1
@@ -801,7 +806,7 @@ fun PhotoEditorScreen(
     }
 
     fun commit(next: EditDocument): Boolean {
-        if (cancelDraft()) return false
+        if (tilePublishing() || cancelDraft()) return false
         val updated = PrivacyMath.retainAuthoringGeometry(document, next)
         history = history.checkpoint(document, updated)
         if (document != updated) contentRevision += 1
@@ -811,12 +816,14 @@ fun PhotoEditorScreen(
         return true
     }
     fun slide(next: EditDocument) {
+        if (tilePublishing()) return
         beginGesture()
         document = PrivacyMath.retainAuthoringGeometry(document, next)
         liveGesture = true
         activeLook = "custom"
     }
     fun finishSlide() {
+        if (tilePublishing()) return
         gestureStart?.let { beginning ->
             history = history.checkpoint(beginning, document)
             if (beginning != document) contentRevision += 1
@@ -931,7 +938,7 @@ fun PhotoEditorScreen(
     ) {
         val request = ++loadingToken
         scope.launch {
-            busy = true
+            operationBusy = true
             if (!restoringExport) notice = "Opening photo…"
             var unownedPhoto: PreparedRegularPhoto? = null
             try {
@@ -1022,7 +1029,7 @@ fun PhotoEditorScreen(
                 unownedPhoto?.discard()
                 onLoadFinished()
                 if (request == loadingToken) {
-                    busy = false
+                    operationBusy = false
                     if (precisionSourceProfileChoice?.let(::ownsPrecisionSourceProfileChoice) != true &&
                         pendingDeparture?.kind in listOf(PhotoDepartureKind.PICK_PHOTO,
                             PhotoDepartureKind.PICK_PRECISION, PhotoDepartureKind.PICK_HDR_PQ,
@@ -1095,14 +1102,14 @@ fun PhotoEditorScreen(
         fun releaseCheck(): Boolean {
             if (tileApplyCheck !== check) return false
             tileApplyCheck = null
-            busy = false
+            operationBusy = false
             if (notice == checkingNotice) notice = previousNotice
             return true
         }
 
         tileApplyCheck = check
         notice = checkingNotice
-        busy = true
+        operationBusy = true
         // Queue verification so Back in this UI turn can retire the request before it applies.
         check.job = scope.launch(Dispatchers.Main) {
             try {
@@ -1219,7 +1226,7 @@ fun PhotoEditorScreen(
     fun requestTileBack() {
         tileApplyCheck?.let {
             tileApplyCheck = null
-            busy = false
+            operationBusy = false
             it.job?.cancel()
             notice = "Tile apply canceled. Your edits are still open."
             return
@@ -1259,7 +1266,7 @@ fun PhotoEditorScreen(
             !photoExport.dialogVisible && !photoExport.recoveryVisible
 
         if (busy || !ownsResult() || cancelDraft()) return
-        busy = true
+        operationBusy = true
         scope.launch {
             try {
                 val grade = withContext(Dispatchers.Default) {
@@ -1282,7 +1289,7 @@ fun PhotoEditorScreen(
                 throw canceled
             } catch (error: Exception) {
                 if (ownsResult()) notice = "$errorLabel failed: " + (error.message ?: "unknown error")
-            } finally { busy = false }
+            } finally { operationBusy = false }
         }
     }
 
@@ -1296,7 +1303,7 @@ fun PhotoEditorScreen(
         fun ownsResult() = photoOwnerId == owner && precisionSource === source && contentRevision == revision &&
             gestureEpoch == epoch && photoToolsExpanded && !exporting && pendingDeparture == null &&
             !showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO
-        busy = true
+        operationBusy = true
         scope.launch {
             try {
                 val updated = withContext(Dispatchers.Default) {
@@ -1335,7 +1342,7 @@ fun PhotoEditorScreen(
             } catch (_: Exception) {
                 if (ownsResult()) notice = "$label could not read this photo. Your edits are kept."
             } finally {
-                busy = false
+                operationBusy = false
             }
         }
     }
@@ -1392,7 +1399,7 @@ fun PhotoEditorScreen(
     }
 
     fun startPaint(viewPoint: BrushPoint) {
-        if (selectedTab != EditTab.PRIVACY) return
+        if (tilePublishing() || selectedTab != EditTab.PRIVACY) return
         val mark = document.privacy.getOrNull(selectedPrivacy) ?: return
         if (!mark.kind.usesBrush) return
         val point = authoringPoint(mark, viewPoint)
@@ -1518,7 +1525,7 @@ fun PhotoEditorScreen(
     }
 
     fun startInk(point: BrushPoint) {
-        if (selectedTab != EditTab.DRAW) return
+        if (tilePublishing() || selectedTab != EditTab.DRAW) return
         if (creativeTools.moveInk) {
             val image = previewState.beforeImage ?: original
             val aspect = image?.let { it.width.toFloat() / it.height } ?: 1f
@@ -1689,6 +1696,7 @@ fun PhotoEditorScreen(
     }
 
     fun moveCrop(frame: CropFrame) {
+        if (tilePublishing()) return
         beginGesture()
         document = PrivacyMath.retainAuthoringGeometry(document, document.copy(
             crop = if (document.crop == CropRatio.ORIGINAL) CropRatio.FREE else document.crop,
@@ -1699,6 +1707,7 @@ fun PhotoEditorScreen(
     }
 
     fun cancelCrop() {
+        if (tilePublishing()) return
         gestureStart?.let { document = it }
         gestureStart = null
         liveGesture = false
@@ -2990,7 +2999,7 @@ fun PhotoEditorScreen(
         val previousOwner = photoOwnerId
         val previousRevision = contentRevision
         val previousPro = proSession
-        busy = true
+        operationBusy = true
         scope.launch {
             var photo: PreparedRegularPhoto? = null
             var activeLease: NativeWorkPrepared? = null
@@ -3076,7 +3085,7 @@ fun PhotoEditorScreen(
                         displacedLease?.let { nativeStore.release(it) }
                     }
                 } finally {
-                    busy = false
+                    operationBusy = false
                 }
             }
         }
@@ -3158,7 +3167,7 @@ fun PhotoEditorScreen(
         stillOwned: () -> Boolean,
         onFailure: (NativeWorkFailure) -> Unit
     ) {
-        busy = true
+        operationBusy = true
         scope.launch {
             try {
                 val owner = requireNotNull(root.state.regular).ownerId
@@ -3178,7 +3187,7 @@ fun PhotoEditorScreen(
                     })
                 if (failed != null && stillOwned()) onFailure(failed)
             } finally {
-                busy = false
+                operationBusy = false
             }
         }
     }
@@ -3210,7 +3219,7 @@ fun PhotoEditorScreen(
             notice = nativeWorkMessage(reason)
         }
 
-        busy = true
+        operationBusy = true
         scope.launch {
             var staged: NativeWorkPrepared? = null
             try {
@@ -3237,7 +3246,7 @@ fun PhotoEditorScreen(
                 try {
                     withContext(NonCancellable) { staged?.let { nativeStore.release(it) } }
                 } finally {
-                    busy = false
+                    operationBusy = false
                 }
             }
         }
@@ -3275,10 +3284,10 @@ fun PhotoEditorScreen(
             PhotoDepartureKind.OPEN_PROJECT -> {
                 val loadingNotice = "Reading saved projects…"
                 notice = loadingNotice
-                busy = true
+                operationBusy = true
                 scope.launch {
                     val projects = withContext(Dispatchers.IO) { ProjectStore.listMetadata(context) }
-                    busy = false
+                    operationBusy = false
                     if (notice == loadingNotice) notice = ""
                     if (pendingDeparture != pending || !departureOwned(pending)) return@launch
                     if (projects == null) {
@@ -3339,7 +3348,7 @@ fun PhotoEditorScreen(
         val capturedDeparture = pendingDeparture
         val capturedUiEpoch = photoUiEpoch
         projectSaveError = null
-        busy = true
+        operationBusy = true
         scope.launch {
             val result = if (linked == null) withContext(Dispatchers.IO) {
                 savePhotoProject(context, intent, uri, capturedDocument)
@@ -3348,7 +3357,7 @@ fun PhotoEditorScreen(
                     finally { nativeStore.release(prepared.value) }
                 is NativeWorkResult.Failed -> ProjectSaveResult.Rejected(ProjectSaveFailure.STORAGE_FAILURE)
             }
-            busy = false
+            operationBusy = false
             if (photoOwnerId != capturedOwner) return@launch
             when (result) {
                 is ProjectSaveResult.Saved -> {
@@ -3943,7 +3952,7 @@ fun PhotoEditorScreen(
                     if (busy || switchBusy || switchRequest != null || !stillOwned())
                         return@relink NativeWorkFailure.STALE
                     val reference = layer.precisionPng16 ?: return@relink NativeWorkFailure.INVALID
-                    busy = true
+                    operationBusy = true
                     var prepared: NativeWorkPrepared? = null
                     var photo: PreparedRegularPhoto? = null
                     var rebound: NativeDerivativeRef? = null
@@ -4004,7 +4013,7 @@ fun PhotoEditorScreen(
                             prepared?.let { nativeStore.release(it) }
                             rebound?.let { nativeStore.release(it) }
                         }
-                        busy = false
+                        operationBusy = false
                     }
                 },
                 typedRelinkAvailable = nativeActive?.state?.let { active ->
@@ -4024,7 +4033,7 @@ fun PhotoEditorScreen(
                     if (busy || switchBusy || switchRequest != null || !stillOwned()) {
                         return@open NativeWorkFailure.STALE
                     }
-                    busy = true
+                    operationBusy = true
                     try {
                         stageStandaloneProNamedOpen(nativeStore, named, source, outgoing) { work, parked, claim ->
                             beforeNativeOpenPublication()
@@ -4048,7 +4057,7 @@ fun PhotoEditorScreen(
                                 })
                         }
                     } finally {
-                        busy = false
+                        operationBusy = false
                     }
                 },
                 prepareOpenedNamedProject = { loaded ->
@@ -4742,13 +4751,15 @@ fun PhotoEditorScreen(
                     add(WorkspaceCommand(WorkspaceCommandId.HELP, "Help", onInvoke = { showPhotoHelp = true }))
                 },
                 canUndo = history.undo.isNotEmpty(), canRedo = history.redo.isNotEmpty(),
-                onUndo = {
+                onUndo = undo@{
+                    if (tilePublishing()) return@undo
                     history.undo(document)?.let { (previous, changes) ->
                         document = previous; history = changes
                         contentRevision += 1; activeLook = "custom"
                     }
                 },
-                onRedo = {
+                onRedo = redo@{
+                    if (tilePublishing()) return@redo
                     history.redo(document)?.let { (next, changes) ->
                         document = next; history = changes
                         contentRevision += 1; activeLook = "custom"
@@ -5303,12 +5314,12 @@ fun PhotoEditorScreen(
                                 stillOwned = { showPhotoDelete && photoOwnerId == owner && contentRevision == revision },
                                 onFailure = { photoDeleteError = nativeWorkMessage(it) })
                         } else if (nativeActive?.state?.regular?.ownerId == owner) {
-                            busy = true
+                            operationBusy = true
                             scope.launch {
                                 try {
                                     if (revokeWorkingOwner(owner)) closeCurrentPhoto(recoveryResolved = true)
                                     else photoDeleteError = "Could not clear the working session. Current work is still open."
-                                } finally { busy = false }
+                                } finally { operationBusy = false }
                             }
                         } else if (photoExport.resolveNativeDraft(owner)) closeCurrentPhoto(recoveryResolved = true)
                         else photoDeleteError = "Could not clear this photo's recovery record. Current work is still open."
@@ -5409,10 +5420,10 @@ fun PhotoEditorScreen(
                         val captured = pendingDeparture
                         val readable = savedProjects.any { it.project == expected && it.readable }
                         if (expected != null && readable && captured != null && departureOwned(captured) && !busy) {
-                            busy = true
+                            operationBusy = true
                             scope.launch {
                                 val loaded = withContext(Dispatchers.IO) { ProjectStore.loadNamed(context, expected) }
-                                busy = false
+                                operationBusy = false
                                 if (pendingDeparture != captured || !departureOwned(captured)) return@launch
                                 if (loaded == null) {
                                     cancelDeparture()
@@ -5426,7 +5437,7 @@ fun PhotoEditorScreen(
                                     } else {
                                         var staged: PreparedNamedWorkspace? = null
                                         var adopted = false
-                                        busy = true
+                                        operationBusy = true
                                         try {
                                             staged = prepareNamedWorkspace(manifest, loaded.project)
                                             if (staged != null && publishPreparedWork(staged.work, staged.photo, NativeWorkMode.REGULAR,
@@ -5441,7 +5452,7 @@ fun PhotoEditorScreen(
                                                     staged?.let { nativeStore.release(it.work) }
                                                 }
                                             } finally {
-                                                busy = false
+                                                operationBusy = false
                                             }
                                         }
                                     }
@@ -5482,13 +5493,13 @@ fun PhotoEditorScreen(
                             val pending = pendingDeparture
                             if (!busy && projectDeleteRef == expected && pending != null && departureOwned(pending)) {
                                 val deleteEpoch = photoUiEpoch
-                                busy = true
+                                operationBusy = true
                                 scope.launch {
                                     val (deleted, refreshed) = withContext(Dispatchers.IO) {
                                         val result = ProjectStore.deleteNamed(context, expected)
                                         result to ProjectStore.listMetadata(context)
                                     }
-                                    busy = false
+                                    operationBusy = false
                                     if (deleted && activePhotoProject?.id == expected.id) activePhotoProject = null
                                     if (photoUiEpoch != deleteEpoch || pendingDeparture != pending ||
                                         !departureOwned(pending)) return@launch

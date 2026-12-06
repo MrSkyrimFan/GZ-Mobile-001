@@ -49,6 +49,7 @@ internal object RegularBatchExportCodec {
     private const val INDEPENDENT_PAIRED_PROFILES_VERSION = 13
     private const val TIFF16_INPUT_VERSION = 14
     private const val JPEG_COPYRIGHT_VERSION = 15
+    private const val NATIVE_SIZED_OUTPUT_VERSION = 16
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -107,7 +108,9 @@ internal object RegularBatchExportCodec {
             names != null -> NUMBERED_NAMES_VERSION
             else -> LEGACY_NAMES_VERSION
         }
-        out.writeShort(version)
+        val sizedNative = nativePrecision && hasNonOriginalSize(snapshot.items)
+        out.writeShort(if (sizedNative) NATIVE_SIZED_OUTPUT_VERSION else version)
+        if (sizedNative) out.writeByte(version)
         if (tiffInput) out.writeByte(when {
             pairedNative -> 2
             nativeTiff16 -> 1
@@ -177,10 +180,10 @@ internal object RegularBatchExportCodec {
         val digest = DigestInputStream(counter, hash)
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
-        val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..JPEG_COPYRIGHT_VERSION) {
-            "Unsupported batch journal."
-        }
+        val headerVersion = input.readUnsignedShort()
+        require(headerVersion in LEGACY_NAMES_VERSION..NATIVE_SIZED_OUTPUT_VERSION) { "Unsupported batch journal." }
+        val sizedNative = headerVersion == NATIVE_SIZED_OUTPUT_VERSION
+        val version = if (sizedNative) input.boundedNativeLayout() else headerVersion
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val hasCopyright = version == JPEG_COPYRIGHT_VERSION
@@ -274,6 +277,9 @@ internal object RegularBatchExportCodec {
         }
         require(!mixedPng16Input || (items.any { it.source.png16Srgb != null } &&
             items.any { it.source.png16DisplayP3 != null })) { "The batch journal has no mixed PNG16 input profiles." }
+        require(!nativePrecision || sizedNative == hasNonOriginalSize(items)) {
+            "The native batch sizes do not match the journal version."
+        }
         val identity = Identity(checksum.hex(), counter.count)
         val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items, names), checkActive)
         require(!pairedNative || tiffInput || differentPairProfiles(job.items.first().outputs) == independentPairProfiles) {
@@ -402,6 +408,13 @@ internal object RegularBatchExportCodec {
         val failure = if (phase == Phase.FAILED) enumeration<Failure>() else null
         return Output(OutputPlan(id, stem, scope, settings, numbered, credit, displayP3Png, png16, tiffProfile, copyright),
             phase, stage, attempts, receipt, failure)
+    }
+
+    private fun hasNonOriginalSize(items: List<FrozenItem>): Boolean =
+        items.any { item -> item.outputs.any { it.plan.settings.preset != SocialPreset.ORIGINAL } }
+
+    private fun DataInputStream.boundedNativeLayout(): Int = readUnsignedByte().also {
+        require(it in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION) { "Invalid native batch layout." }
     }
 
     private fun DataInputStream.boundedInt(min: Int, max: Int): Int = readInt().also {
