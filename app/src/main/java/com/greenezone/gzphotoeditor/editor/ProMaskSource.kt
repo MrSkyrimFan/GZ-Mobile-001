@@ -4,10 +4,18 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.CancellationSignal
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import java.io.Closeable
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 
 /** Oriented photo geometry and the exact provider bytes used to decode it. */
 data class ProMaskSourceRef(val sha256: String, val bytes: Long, val size: ProPixelSize) {
@@ -23,6 +31,39 @@ internal object ProMaskSource {
     class Changed : IOException("The photo source changed since this mask was created.")
     class TooLarge : IOException("The photo exceeds the editable mask source budget.")
     class Opened(val bitmap: Bitmap, val source: ProMaskSourceRef)
+
+    /** Cancel the active descriptor read as well as checking the caller's coroutine between chunks. */
+    class ReadCancellation {
+        private val signal = CancellationSignal()
+        private val input = AtomicReference<InputStream?>()
+
+        fun open(context: Context, uri: Uri): InputStream? {
+            val descriptor = context.contentResolver.openAssetFileDescriptor(uri, "r", signal) ?: return null
+            val stream = try { descriptor.createInputStream() }
+            catch (failure: Throwable) {
+                descriptor.close()
+                throw failure
+            }
+            input.set(stream)
+            if (signal.isCanceled) {
+                input.getAndSet(null)?.close()
+                signal.throwIfCanceled()
+            }
+            return stream
+        }
+
+        suspend fun <T> run(block: suspend () -> T): T = coroutineScope {
+            val worker = async(Dispatchers.IO) { block() }
+            try {
+                worker.await()
+            } finally {
+                if (!worker.isCompleted) withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { signal.cancel() }
+                    runCatching { input.getAndSet(null)?.close() }
+                }
+            }
+        }
+    }
 
     internal class Snapshot(
         private val stage: File,
@@ -118,6 +159,13 @@ internal object ProMaskSource {
         it.decode(maxEdge, maxPixels, checkActive)
     }
 
+    fun open(
+        context: Context, layer: ProLayer, maxEdge: Int, maxPixels: Long,
+        expected: ProMaskSourceRef?, readCancellation: ReadCancellation, checkActive: () -> Unit
+    ): Opened = snapshot(context, layer, expected, checkActive, readCancellation).use {
+        it.decode(maxEdge, maxPixels, checkActive)
+    }
+
     fun verify(
         context: Context, layer: ProLayer, expected: ProMaskSourceRef? = layer.boundPhotoSource(),
         checkActive: () -> Unit = {}
@@ -131,11 +179,12 @@ internal object ProMaskSource {
     }
 
     fun snapshot(
-        context: Context, layer: ProLayer, expected: ProMaskSourceRef?, checkActive: () -> Unit
+        context: Context, layer: ProLayer, expected: ProMaskSourceRef?, checkActive: () -> Unit,
+        readCancellation: ReadCancellation? = null
     ): Snapshot {
         val typed = layer.precisionPng16?.takeIf { it.isTiffSource }
         if (typed != null && expected != null && typed.source != expected) throw Changed()
-        return snapshot(context, Uri.parse(layer.uri), typed?.source ?: expected, typed, checkActive)
+        return snapshot(context, Uri.parse(layer.uri), typed?.source ?: expected, typed, checkActive, readCancellation)
     }
 
     fun snapshot(context: Context, uri: Uri, expected: ProMaskSourceRef?, checkActive: () -> Unit): Snapshot =
@@ -143,7 +192,7 @@ internal object ProMaskSource {
 
     private fun snapshot(
         context: Context, uri: Uri, expected: ProMaskSourceRef?,
-        typedTiff: ProPrecisionPngRef?, checkActive: () -> Unit
+        typedTiff: ProPrecisionPngRef?, checkActive: () -> Unit, readCancellation: ReadCancellation? = null
     ): Snapshot {
         require(uri.scheme == "content")
         checkActive()
@@ -152,8 +201,8 @@ internal object ProMaskSource {
             val digest = MessageDigest.getInstance("SHA-256")
             val buffer = ByteArray(64 * 1024)
             var count = 0L
-            val input = context.contentResolver.openInputStream(uri)
-                ?: throw IOException("The photo source cannot be opened.")
+            val input = (if (readCancellation == null) context.contentResolver.openInputStream(uri)
+                else readCancellation.open(context, uri)) ?: throw IOException("The photo source cannot be opened.")
             input.use {
                 stage.outputStream().use { output ->
                     while (true) {
