@@ -44,7 +44,7 @@ private enum class DevelopControl(val label: String) {
     LIGHT("Vignette"),
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
-    WARMTH("Warmth"), TINT("Tint"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
+    WARMTH("Warmth"), TINT("Tint"), CONTRAST("Contrast"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
     SATURATION("Saturation")
 }
 
@@ -327,6 +327,7 @@ internal fun RegularDevelopDock(
         DevelopControl.STRAIGHTEN -> perspective.straighten
         DevelopControl.WARMTH -> whiteBalance.warmth
         DevelopControl.TINT -> whiteBalance.tint
+        DevelopControl.CONTRAST -> tone.contrast
         DevelopControl.HIGHLIGHTS -> tone.highlightsEv
         DevelopControl.SHADOWS -> tone.shadowsEv
         DevelopControl.SATURATION -> document.precisionSaturation.amount
@@ -347,6 +348,7 @@ internal fun RegularDevelopDock(
             DevelopControl.STRAIGHTEN -> document.copy(precisionPerspective = perspective.copy(straighten = amount))
             DevelopControl.WARMTH -> document.copy(precisionWhiteBalance = whiteBalance.copy(warmth = amount))
             DevelopControl.TINT -> document.copy(precisionWhiteBalance = whiteBalance.copy(tint = amount))
+            DevelopControl.CONTRAST -> document.copy(precisionTone = tone.copy(contrast = amount))
             DevelopControl.HIGHLIGHTS -> document.copy(precisionTone = tone.copy(highlightsEv = amount))
             DevelopControl.SHADOWS -> document.copy(precisionTone = tone.copy(shadowsEv = amount))
             DevelopControl.SATURATION -> document.copy(

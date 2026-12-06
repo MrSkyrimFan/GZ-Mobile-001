@@ -30,6 +30,8 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.AutoEnhanceMath
+import com.greenezone.gzphotoeditor.editor.BrushPoint
+import com.greenezone.gzphotoeditor.editor.BrushStroke
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
@@ -44,6 +46,8 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.PrivacyEdit
+import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProjectStore
@@ -173,7 +177,7 @@ class AndroidCollageInheritedDevelopTest {
                 waitText("Saved collage opened")
             }
 
-            fun verifyPng(file: File, left: Int, right: Int) {
+            fun verifyPng(file: File, left: Int, right: Int, rightCenter: Int = right) {
                 option("Export image…")
                 tap("JPEG · JPG  ▾")
                 tap("PNG · Lossless")
@@ -192,7 +196,8 @@ class AndroidCollageInheritedDevelopTest {
                     assertEquals(result.width, result.height)
                     for (y in listOf(result.height / 4, result.height / 2, result.height * 3 / 4)) {
                         assertEquals(left, result.getPixel(result.width / 4, y))
-                        assertEquals(right, result.getPixel(result.width * 3 / 4, y))
+                        assertEquals(if (y == result.height / 2) rightCenter else right,
+                            result.getPixel(result.width * 3 / 4, y))
                     }
                 } finally { result.recycle() }
             }
@@ -590,6 +595,67 @@ class AndroidCollageInheritedDevelopTest {
             rule.runOnIdle { destination = uri(remainingFile) }
             verifyPng(remainingFile, editedColor, editedColor)
             assertEquals(savedRemaining, CollageStore.loadNamed(storage, remainingName))
+
+            fun stroke(x: Float, y: Float) = BrushStroke(listOf(BrushPoint(x, y)))
+            val firstMark = PrivacyEdit(kind = PrivacyKind.BLACK_BRUSH, brushSize = .10f,
+                strokes = listOf(stroke(.5f, .5f)))
+            val secondMark = PrivacyEdit(kind = PrivacyKind.BLACK_BRUSH, brushSize = .10f,
+                strokes = listOf(stroke(.25f, .25f), stroke(.75f, .75f)))
+            val originalChild = initial.photos[1].edits
+            val seededChild = originalChild.copy(privacy = listOf(firstMark, secondMark))
+            val seeded = initial.copy(photos = listOf(initial.photos[0], initial.photos[1].copy(edits = seededChild)))
+            val privacyOrigin = "Two privacy marks on the second tile"
+            assertTrue(CollageStore.save(storage, privacyOrigin, seeded))
+            remountAndOpen(privacyOrigin)
+            editSecondTile()
+            choose("photo-tools", EditTab.PRIVACY.title)
+            val firstLabel = "${PrivacyKind.BLACK_BRUSH.title} 1"
+            val secondLabel = "${PrivacyKind.BLACK_BRUSH.title} 2"
+            choose("privacy-edits", firstLabel)
+            val commands = listOf("Remove", "Undo stroke", "Clear paint")
+            val held = commands.map { label ->
+                val action = hasText(label, substring = false) and hasClickAction()
+                rule.onNodeWithTag("privacy-edits").performScrollToNode(action)
+                requireNotNull(rule.onNode(action and hasAnyAncestor(hasTestTag("privacy-edits")))
+                    .assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            }
+
+            for (label in listOf(secondLabel, firstLabel)) {
+                choose("privacy-edits", label)
+                rule.runOnIdle { held.forEach { it() } }
+                rule.onNodeWithContentDescription("Undo").assertIsNotEnabled()
+                rule.onNodeWithTag("privacy-edits").performScrollToNode(hasText(label, substring = false))
+                rule.onNodeWithText(label, substring = false).assertIsSelected()
+            }
+
+            choose("privacy-edits", secondLabel)
+            choose("privacy-edits", "Undo stroke")
+            childCheckpoint(storage, seededChild.copy(privacy = listOf(firstMark,
+                secondMark.copy(strokes = secondMark.strokes.take(1)))))
+            choose("privacy-edits", "Clear paint")
+            childCheckpoint(storage, seededChild.copy(privacy = listOf(firstMark, secondMark.copy(strokes = emptyList()))))
+            choose("privacy-edits", "Remove")
+            val appliedEdits = seededChild.copy(privacy = listOf(firstMark))
+            childCheckpoint(storage, appliedEdits)
+            val covered = seeded.copy(photos = listOf(seeded.photos[0], seeded.photos[1].copy(edits = appliedEdits)))
+            tap("Done")
+            awaitParent("Apply retained Privacy mark")
+            rule.runOnIdle { assertEquals(covered, document.value) }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(seeded, document.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(covered, document.value) }
+
+            val privacyName = "One privacy mark"
+            saveProject("Save project as…", privacyName)
+            waitText("Collage project saved")
+            assertEquals(covered, CollageStore.loadNamed(storage, privacyName)?.content)
+            remountAndOpen(privacyName)
+            rule.runOnIdle { assertEquals(covered, document.value) }
+            val privacyPng = File(folder, "privacy-collage.png").apply { writeBytes(sentinel) }
+            rule.runOnIdle { destination = uri(privacyPng) }
+            verifyPng(privacyPng, inputColor, inputColor, rightCenter = Color.BLACK)
+            assertEquals(seeded, CollageStore.loadNamed(storage, privacyOrigin)?.content)
 
             assertEquals(separate, ProjectStore.loadNamed(storage, childName))
             assertEquals(savedParent, CollageStore.loadNamed(storage, parentName))

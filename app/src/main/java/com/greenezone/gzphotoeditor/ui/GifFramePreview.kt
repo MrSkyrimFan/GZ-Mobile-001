@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -97,6 +98,11 @@ internal fun GifFramePreview(
     val generation = remember(operationId, clip.uri, document, playing, nativeFailed, prepareReverseStill,
         inspectedCaptionTick) {
         generationCounter.incrementAndGet()
+    }
+    val pausedRequests = remember(operationId, generation) { MutableStateFlow(startFrame) }
+    // Publish the committed seek directly so a newer request survives a superseded still.
+    SideEffect {
+        if (!playing) pausedRequests.value = startFrame
     }
     val preferredRoute = remember(document, playing, nativeFailed, prepareReverseStill) {
         if (prepareReverseStill) GifPreviewRoute.BITMAP_CODEC
@@ -286,7 +292,7 @@ internal fun GifFramePreview(
                             return PreviewFrame(index, result)
                         }
                         if (!playing) {
-                            snapshotFlow { requestedFrame }.collectPausedGifFrameRequests(
+                            pausedRequests.collectPausedGifFrameRequests(
                                 decode = { request -> decode(request.coerceIn(times.indices)) },
                                 closeReader = ::closeReader,
                                 onFailure = { request, error ->

@@ -136,9 +136,9 @@ class GifVideoSegments(items: List<GifVideoSegment>) {
 }
 
 internal val GifVideoClip.canDuplicateGifFrame: Boolean
-    get() = (isGif || sourceTimesMs.isNotEmpty()) && fps == 0 && !pingPong
+    get() = canRemoveSourceFrame || (isGif && fps == 0 && !pingPong)
 
-/** Duplicate one source-timed visit only when the existing segment wire keeps every delay exact. */
+/** Duplicate one scheduled visit only when the existing segment wire keeps every delay exact. */
 internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
     if (!canDuplicateGifFrame) return null
     val before = schedule
@@ -171,7 +171,7 @@ internal fun GifVideoClip.withDuplicatedGifFrame(frame: Int): GifVideoClip? {
 }
 
 internal val GifVideoClip.canRemoveSourceFrame: Boolean
-    get() = sourceTimesMs.isNotEmpty() && fps == 0 && !pingPong
+    get() = !pingPong && if (fps == 0) sourceTimesMs.isNotEmpty() else !isGif
 
 /** Remove a visit only when its surviving source times and delays can stay exact. */
 internal fun GifVideoClip.withoutSourceFrame(frame: Int): GifVideoClip? {
