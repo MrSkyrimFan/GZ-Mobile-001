@@ -23,7 +23,7 @@ internal object RegularCatalogAdjustments {
         catalog: RegularCatalog, source: RegularCatalog.Item, checkActive: () -> Unit = {}
     ): List<Candidate> {
         val sourceAsset = catalog.sourceAsset(source.sourceAssetId) ?: return emptyList()
-        val working = if (sourceAsset.png16Profile != null) source.head.document().precisionProfile
+        val working = if (sourceAsset.managedProfile != null) source.head.document().precisionProfile
             else RegularProfileEdits()
         return catalog.query().filter { it.id != source.id }.map { target ->
             checkActive()
@@ -40,7 +40,7 @@ internal object RegularCatalogAdjustments {
     ): Boolean = when {
         source.precisionFormat == null -> target.precisionFormat == null
         source.bayerDng != null -> target.bayerDng != null
-        else -> source.png16Profile != null && source.png16Profile == target.png16Profile && working == targetWorking()
+        else -> source.managedProfile != null && source.managedProfile == target.managedProfile && working == targetWorking()
     }
 
     /**
@@ -84,7 +84,7 @@ internal object RegularCatalogAdjustments {
                 return RegularCatalog.Update.Rejected(RegularCatalog.Rejection.INVALID_RECIPE)
             }
             val next = when {
-                sourceAsset.png16Profile != null -> projectDevelop(sourceDocument, target, scopes)
+                sourceAsset.managedProfile != null -> projectDevelop(sourceDocument, target, scopes)
                 sourceAsset.bayerDng != null -> target.copy(grade = target.grade.copy(exposure = sourceDocument.grade.exposure))
                 else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
             }

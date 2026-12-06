@@ -47,6 +47,7 @@ internal object RegularBatchExportCodec {
     private const val NATIVE_TIFF16_VERSION = 11
     private const val PAIRED_NATIVE_VERSION = 12
     private const val INDEPENDENT_PAIRED_PROFILES_VERSION = 13
+    private const val TIFF16_INPUT_VERSION = 14
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
     private const val HEXTEXT = "0123456789abcdef"
@@ -85,7 +86,9 @@ internal object RegularBatchExportCodec {
         val p3Input = firstSource.png16DisplayP3 != null
         val mixedPng16Input = firstSource.precisionFormat == RegularPrecisionFormat.PNG16 &&
             snapshot.items.any { it.source.png16Profile != firstSource.png16Profile }
+        val tiffInput = firstSource.tiff16 != null
         val version = when {
+            tiffInput -> TIFF16_INPUT_VERSION
             pairedNative && differentPairProfiles(firstOutputs) -> INDEPENDENT_PAIRED_PROFILES_VERSION
             pairedNative -> PAIRED_NATIVE_VERSION
             nativeTiff16 -> NATIVE_TIFF16_VERSION
@@ -101,13 +104,18 @@ internal object RegularBatchExportCodec {
             else -> LEGACY_NAMES_VERSION
         }
         out.writeShort(version)
+        if (tiffInput) out.writeByte(when {
+            pairedNative -> 2
+            nativeTiff16 -> 1
+            else -> 0
+        })
         out.uuid(snapshot.jobId)
         out.writeLong(snapshot.revision)
         out.text(snapshot.status.name)
         out.text(snapshot.rendering.name)
         val wireHasSizes = version >= STAGE_DIMENSIONS_VERSION
-        val wireHasInputProfile = version == MIXED_INPUT_PNG16_VERSION || nativeTiff16 || pairedNative
-        val wireHasPngOutputProfile = version in DISPLAY_P3_INPUT_PNG16_VERSION..MIXED_INPUT_PNG16_VERSION ||
+        val wireHasInputProfile = tiffInput || version == MIXED_INPUT_PNG16_VERSION || nativeTiff16 || pairedNative
+        val wireHasPngOutputProfile = tiffInput || version in DISPLAY_P3_INPUT_PNG16_VERSION..MIXED_INPUT_PNG16_VERSION ||
             version == DISPLAY_P3_PNG_VERSION || pairedNative
         if (wireHasSizes) out.writeByte(if (names == null) 0 else 1)
         if (names != null) out.text(names.prefix)
@@ -131,7 +139,7 @@ internal object RegularBatchExportCodec {
             out.sha(source.sha256)
             out.writeLong(source.byteLength)
             if (nativePrecision) {
-                if (wireHasInputProfile) out.writeByte(if (source.png16DisplayP3 != null) 1 else 0)
+                if (wireHasInputProfile) out.writeByte(if (source.managedProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 1 else 0)
                 val dimensions = requireNotNull(source.precisionIdentity())
                 out.writeInt(dimensions.width)
                 out.writeInt(dimensions.height)
@@ -166,17 +174,20 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_NAMES_VERSION..INDEPENDENT_PAIRED_PROFILES_VERSION) {
+        require(version in LEGACY_NAMES_VERSION..TIFF16_INPUT_VERSION) {
             "Unsupported batch journal."
         }
         val hasSizes = version >= STAGE_DIMENSIONS_VERSION
         val hasCredit = version >= JPEG_CREDIT_VERSION
         val p3Input = version == DISPLAY_P3_INPUT_PNG16_VERSION
         val mixedPng16Input = version == MIXED_INPUT_PNG16_VERSION
-        val nativeTiff16 = version == NATIVE_TIFF16_VERSION
+        val tiffInput = version == TIFF16_INPUT_VERSION
+        val tiffInputOutputMode = if (tiffInput) input.readUnsignedByte() else 0
+        require(tiffInputOutputMode in 0..2) { "Invalid TIFF16 batch output mode." }
+        val nativeTiff16 = version == NATIVE_TIFF16_VERSION || tiffInputOutputMode == 1
         val independentPairProfiles = version == INDEPENDENT_PAIRED_PROFILES_VERSION
-        val pairedNative = version == PAIRED_NATIVE_VERSION || independentPairProfiles
-        val hasDisplayP3Flag = version == DISPLAY_P3_PNG_VERSION || p3Input || mixedPng16Input || pairedNative
+        val pairedNative = version == PAIRED_NATIVE_VERSION || independentPairProfiles || tiffInputOutputMode == 2
+        val hasDisplayP3Flag = tiffInput || version == DISPLAY_P3_PNG_VERSION || p3Input || mixedPng16Input || pairedNative
         val nativePrecision = version >= NATIVE_PNG16_VERSION
         val nativePng16 = nativePrecision && !nativeTiff16 && !pairedNative
         val nativeDisplayP3 = version == NATIVE_DISPLAY_P3_PNG16_VERSION
@@ -207,9 +218,12 @@ internal object RegularBatchExportCodec {
             val sourceUri = input.uri()
             val sourceSha = input.sha()
             val sourceLength = input.readLong()
-            val sourceDisplayP3 = p3Input || ((mixedPng16Input || nativeTiff16 || pairedNative) &&
-                input.readFlag("source Display P3 PNG16"))
+            val sourceDisplayP3 = p3Input || ((tiffInput || mixedPng16Input || nativeTiff16 || pairedNative) &&
+                input.readFlag("source Display P3"))
             val asset = when {
+                tiffInput -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                    tiff16 = RegularCatalog.Tiff16(input.readInt(), input.readInt(),
+                        if (sourceDisplayP3) RegularWorkingProfile.DISPLAY_P3 else RegularWorkingProfile.SRGB))
                 sourceDisplayP3 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                 bayerDng -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
@@ -253,7 +267,7 @@ internal object RegularBatchExportCodec {
             items.any { it.source.png16DisplayP3 != null })) { "The batch journal has no mixed PNG16 input profiles." }
         val identity = Identity(checksum.hex(), counter.count)
         val job = RegularBatchExport.adopt(Snapshot(jobId, revision, status, rendering, items, names), checkActive)
-        require(!pairedNative || differentPairProfiles(job.items.first().outputs) == independentPairProfiles) {
+        require(!pairedNative || tiffInput || differentPairProfiles(job.items.first().outputs) == independentPairProfiles) {
             "The frozen PNG16 and TIFF16 profiles do not match the batch journal version."
         }
         if (expected != null && expected != identity) throw Stale()

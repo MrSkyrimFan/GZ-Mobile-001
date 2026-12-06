@@ -111,7 +111,7 @@ internal class RegularBatchRunner(
             val tiff = ExportSettings(format = ImageExportFormat.TIFF)
             val expected = if (nativePng16) listOf(ExportSettings(format = ImageExportFormat.PNG), tiff) else listOf(tiff)
             require(selectedSettings == expected && !embedCatalogCredit) {
-                "Choose original-size 16-bit TIFF or paired PNG and TIFF for native PNG16 photos."
+                "Choose original-size 16-bit TIFF or paired PNG and TIFF for compatible native Catalog photos."
             }
         } else {
             require(selectedFormats.distinct().size == selectedFormats.size &&
@@ -390,20 +390,7 @@ internal class RegularBatchRunner(
             files.requireStageSpace()
             val input = context.contentResolver.openInputStream(Uri.parse(item.source.uri))
                 ?: throw java.io.FileNotFoundException("The native Catalog source is unavailable.")
-            val identity = requireNotNull(item.source.precisionIdentity())
-            val source: RegularDevelopSource = input.use {
-                when {
-                    item.source.bayerDng != null ->
-                        RegularDngSource.open(it, identity) { active.ensureActive() }.also { raw ->
-                            if (raw.metadata.bayer == null) throw IOException("Choose a supported RGB Bayer DNG original.")
-                        }
-                    else -> RegularPrecisionSource.openCatalog(it, identity) { active.ensureActive() }.also { png ->
-                        if (png.colorSpace != item.source.png16Profile) {
-                            throw IOException("The Catalog PNG16 original has a different profile.")
-                        }
-                    }
-                }
-            }
+            val source = input.use { item.source.openPrecision(it) { active.ensureActive() } }
             var writtenSize: StagePixelSize? = null
             files.createStage(output.plan, { requireNotNull(writtenSize) }, { active.ensureActive() }) { destination ->
                 val recipe = item.document()

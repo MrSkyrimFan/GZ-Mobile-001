@@ -329,8 +329,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             val pairedNative = nativePrecision && firstOutputs.size == 2
             val firstPlan = firstOutputs.firstOrNull()?.plan
             val nativeTiff16Profile = (if (pairedNative) firstOutputs[1].plan else firstPlan)?.nativeTiff16Profile
-            require(nativeTiff16Profile == null || precisionFormat == RegularPrecisionFormat.PNG16) {
-                "Choose native PNG16 Catalog originals for 16-bit TIFF."
+            require(nativeTiff16Profile == null || precisionFormat?.supportsWorkingProfile() == true) {
+                "Choose compatible native PNG16 or TIFF16 Catalog originals for 16-bit TIFF."
             }
             val nativeDisplayP3 = nativePrecision && firstPlan?.displayP3Png == true
             require(!pairedNative || nativeTiff16Profile != null) {

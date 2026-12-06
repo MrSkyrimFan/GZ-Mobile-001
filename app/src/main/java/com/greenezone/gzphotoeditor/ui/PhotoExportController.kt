@@ -174,8 +174,8 @@ internal data class PhotoExportRequest(
             "Display P3 PNG export requires a supported managed PNG or TIFF source."
         }
         require(!protectCatalogOriginal || (precision != null &&
-            (precisionFormat == RegularPrecisionFormat.PNG16 || precisionFormat == RegularPrecisionFormat.DNG))) {
-            "Catalog precision protection requires a verified native PNG16 or DNG source."
+            (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG))) {
+            "Catalog precision protection requires a verified native PNG16, TIFF16 or DNG source."
         }
         require(precision?.assignedSourceProfile == null || !protectCatalogOriginal) {
             "Explicitly assigned originals must use a Regular photo request."
