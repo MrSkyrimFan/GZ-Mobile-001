@@ -146,27 +146,52 @@ class AndroidRegularToneRouteTest {
         }
     }
 
-    @Test fun nativeContrastResetsAndExportsExactSamplesAfterNamedReopen() {
+    @Test fun nativeContrastResetsAndExportsExactSamplesAfterNamedReopen() =
+        verifyToneControls("Native Contrast", listOf("Contrast" to 1f), RegularPrecisionToneEdits(contrast = 1f),
+            RegularPrecisionToneEdits(), intArrayOf(
+                1794, 1794, 1794, 32768, 34047, 34047, 34047, 65535,
+                65535, 65535, 65535, 50000, 65535, 65535, 65535, 65535,
+                64000, 59000, 45000, 0, 65535, 57755, 26840, 12345
+            ))
+
+    @Test fun nativeWhitesBlacksAndGammaStayEditableThroughNamedReopen() =
+        verifyToneControls("Native tone endpoints", listOf("Blacks" to -.75f, "Whites" to -.75f, "Gamma" to 1f),
+            RegularPrecisionToneEdits(whitesEv = -.75f, blacksEv = -.75f, gamma = 1f),
+            RegularPrecisionToneEdits(whitesEv = -.75f, blacksEv = -.75f), intArrayOf(
+                22472, 22472, 22472, 32768, 46544, 46544, 46544, 65535,
+                58819, 58819, 58819, 50000, 60980, 60980, 60980, 65535,
+                64000, 59000, 45000, 0, 65535, 54135, 25044, 12345
+            ))
+
+    private fun verifyToneControls(
+        name: String, controls: List<Pair<String, Float>>, tone: RegularPrecisionToneEdits,
+        resetTone: RegularPrecisionToneEdits, expected: IntArray
+    ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val original = photoRgba16()
-        val tone = RegularPrecisionToneEdits(contrast = 1f)
-        val name = "Native Contrast"
         RegularDngWorkspace(context).use { fixture ->
-            val uri = fixture.png("contrast-rgba16-original", original)
-            val output = fixture.png("contrast-rgba16-edited", byteArrayOf(28, 44, 13))
+            val uri = fixture.png("tone-controls-rgba16-original", original)
+            val output = fixture.png("tone-controls-rgba16-edited", byteArrayOf(28, 44, 13))
             val journal = PendingExportJournal(fixture.storage.filesDir)
             lateinit var saved: NativeRegularState
             fixture.withEditor(compose) { editor ->
                 editor.openPrecisionPng(uri)
                 val before = editor.awaitRegular { it.uri == uri && it.precision != null }
                 editor.exposureValue("+0.00")
-                setControl("Contrast", 1f)
-                val edited = editor.awaitRegular { it.ownerId == before.ownerId && it.document.precisionTone == tone }
+                var edited = before
+                for ((control, value) in controls) {
+                    val previous = edited
+                    setControl(control, value)
+                    edited = editor.awaitRegular { it.ownerId == before.ownerId && it.document != previous.document &&
+                        it.history.undo.size == previous.history.undo.size + 1 }
+                    assertEquals(previous.history.undo + previous.document, edited.history.undo)
+                }
                 assertEquals(before.document.copy(precisionTone = tone), edited.document)
-                assertEquals(before.history.undo + before.document, edited.history.undo)
 
                 touchText("Reset")
-                editor.awaitRegular { it.ownerId == edited.ownerId && it.document == before.document }
+                editor.awaitRegular {
+                    it.ownerId == edited.ownerId && it.document == before.document.copy(precisionTone = resetTone)
+                }
                 editor.undo()
                 editor.awaitRegular { it.ownerId == edited.ownerId && it.document == edited.document }
                 editor.saveProject(name)
@@ -192,12 +217,8 @@ class AndroidRegularToneRouteTest {
                     assertArrayEquals(byteArrayOf(28, 44, 13), fixture.read(output))
                 }
                 editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
-                // Independent sRGB transfer and 18% linear-luminance contrast calculation.
-                assertRows(fixture.read(output), intArrayOf(
-                    1794, 1794, 1794, 32768, 34047, 34047, 34047, 65535,
-                    65535, 65535, 65535, 50000, 65535, 65535, 65535, 65535,
-                    64000, 59000, 45000, 0, 65535, 57755, 26840, 12345
-                ))
+                // Independently evaluated linear-luminance adjustments and sRGB transfer.
+                assertRows(fixture.read(output), expected)
                 assertArrayEquals(original, fixture.read(uri))
                 assertNull(journal.read(ExportWorkspace.PHOTO))
             }

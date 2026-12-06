@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import kotlin.math.ln
 import kotlin.math.pow
 
 /** Per-channel adjustments in EV within one luminance band. */
@@ -39,18 +40,26 @@ data class RegularPrecisionColorGradeEdits(
 /** Linear Develop luminance adjustments and color grading in working RGB. */
 data class RegularPrecisionToneEdits(
     val highlightsEv: Float = 0f, val shadowsEv: Float = 0f, val contrast: Float = 0f,
-    val colorGrade: RegularPrecisionColorGradeEdits = RegularPrecisionColorGradeEdits.NEUTRAL
+    val colorGrade: RegularPrecisionColorGradeEdits = RegularPrecisionColorGradeEdits.NEUTRAL,
+    val whitesEv: Float = 0f, val blacksEv: Float = 0f, val gamma: Float = 0f
 ) {
     init {
         require(highlightsEv.isToneAmount() && shadowsEv.isToneAmount() && contrast.isPrecisionColorAmount())
+        require(whitesEv.isToneAmount() && blacksEv.isToneAmount() && gamma.isPrecisionColorAmount())
     }
 
     val isNeutral: Boolean get() =
-        highlightsEv == 0f && shadowsEv == 0f && contrast == 0f && colorGrade.isNeutral
+        highlightsEv == 0f && shadowsEv == 0f && contrast == 0f && colorGrade.isNeutral &&
+            whitesEv == 0f && blacksEv == 0f && gamma == 0f
 
     internal fun wire(): String {
         val bands = "${highlightsEv.toRawBits()},${shadowsEv.toRawBits()}"
-        val tone = if (contrast == 0f) bands else "$bands,${contrast.toRawBits()}"
+        val tone = when {
+            whitesEv != 0f || blacksEv != 0f || gamma != 0f ->
+                "$bands,${contrast.toRawBits()},${whitesEv.toRawBits()},${blacksEv.toRawBits()},${gamma.toRawBits()}"
+            contrast != 0f -> "$bands,${contrast.toRawBits()}"
+            else -> bands
+        }
         return if (colorGrade.isNeutral) tone else "$tone~${colorGrade.wire()}"
     }
 
@@ -58,18 +67,23 @@ data class RegularPrecisionToneEdits(
         const val MAX_EV = .75f
 
         fun read(value: String): RegularPrecisionToneEdits? {
-            if (value.length !in 3..143) return null
+            if (value.length !in 3..179) return null
             val sections = value.split('~', limit = 3)
             if (sections.size > 2) return null
             val colorGrade = if (sections.size == 2) RegularPrecisionColorGradeEdits.read(sections[1]) ?: return null
                 else RegularPrecisionColorGradeEdits.NEUTRAL
-            val fields = sections[0].split(',', limit = 4)
-            if (fields.size !in 2..3) return null
-            val highlights = Float.fromBits(fields[0].toIntOrNull() ?: return null)
-            val shadows = Float.fromBits(fields[1].toIntOrNull() ?: return null)
-            val contrast = if (fields.size == 3) Float.fromBits(fields[2].toIntOrNull() ?: return null) else 0f
-            if (!highlights.isToneAmount() || !shadows.isToneAmount() || !contrast.isPrecisionColorAmount()) return null
-            return RegularPrecisionToneEdits(highlights, shadows, contrast, colorGrade)
+            val fields = sections[0].split(',', limit = 7)
+            if (fields.size != 2 && fields.size != 3 && fields.size != 6) return null
+            val amounts = fields.map { Float.fromBits(it.toIntOrNull() ?: return null) }
+            val highlights = amounts[0]
+            val shadows = amounts[1]
+            val contrast = amounts.getOrElse(2) { 0f }
+            val whites = amounts.getOrElse(3) { 0f }
+            val blacks = amounts.getOrElse(4) { 0f }
+            val gamma = amounts.getOrElse(5) { 0f }
+            if (!highlights.isToneAmount() || !shadows.isToneAmount() || !contrast.isPrecisionColorAmount() ||
+                !whites.isToneAmount() || !blacks.isToneAmount() || !gamma.isPrecisionColorAmount()) return null
+            return RegularPrecisionToneEdits(highlights, shadows, contrast, colorGrade, whites, blacks, gamma)
                 .takeIf { !it.isNeutral && it.wire() == value }
         }
     }
@@ -100,6 +114,9 @@ internal class RegularPrecisionToneRows(
     private val scratch = FloatArray(width * channels)
     private val shadowFloorGain = 2.0.pow(edits.shadowsEv.toDouble())
     private val highlightCeilingGain = 2.0.pow(edits.highlightsEv.toDouble())
+    private val whiteGain = 2.0.pow(edits.whitesEv.toDouble())
+    private val blackGain = 2.0.pow(edits.blacksEv.toDouble())
+    private val gammaGainExponent = 2.0.pow(-edits.gamma.toDouble()) - 1.0
     private val gradeGains = edits.colorGrade.takeUnless { it.isNeutral }?.let {
         arrayOf(it.shadows.gains(), it.midtones.gains(), it.highlights.gains())
     }
@@ -125,7 +142,9 @@ internal class RegularPrecisionToneRows(
             val luma = red + (green - red) * greenY + (blue - red) * blueY
             val bandGain = toneGain(luma)
             val adjustedLuma = luma * bandGain
-            val gain = bandGain * contrastGain(adjustedLuma)
+            val contrastAdjustedGain = bandGain * contrastGain(adjustedLuma)
+            val endpointAdjustedGain = contrastAdjustedGain * endpointGain(luma * contrastAdjustedGain)
+            val gain = endpointAdjustedGain * gammaGain(luma * endpointAdjustedGain)
             val grade = gradeGains?.takeIf { luma > 0.0 }
             if (gain == 1.0 && grade == null) continue
             val gradedLuma = luma * gain
@@ -162,6 +181,27 @@ internal class RegularPrecisionToneRows(
         if (edits.contrast == 0f || luma <= 0.0) 1.0
         else 1.0 + edits.contrast * ((luma - CONTRAST_PIVOT) / (luma + CONTRAST_PIVOT))
 
+    // In log luminance the end transitions stay ordered at both ends of the allowed gain range.
+    private fun endpointGain(luma: Double): Double = when {
+        luma <= 0.0 -> 1.0
+        edits.blacksEv != 0f && luma <= BLACK_FLOOR -> blackGain
+        edits.blacksEv != 0f && luma < BLACK_END -> {
+            val weight = 1.0 - smoothStep(ln(luma / BLACK_FLOOR) / BLACK_SPAN)
+            2.0.pow(edits.blacksEv * weight)
+        }
+        edits.whitesEv != 0f && luma >= WHITE_CEILING -> whiteGain
+        edits.whitesEv != 0f && luma > WHITE_START -> {
+            val weight = smoothStep(ln(luma / WHITE_START) / WHITE_SPAN)
+            2.0.pow(edits.whitesEv * weight)
+        }
+        else -> 1.0
+    }
+
+    // Keep the black toe continuous and preserve working values above reference white.
+    private fun gammaGain(luma: Double): Double =
+        if (edits.gamma == 0f || luma <= 0.0 || luma >= 1.0) 1.0
+        else maxOf(luma, GAMMA_TOE).pow(gammaGainExponent)
+
     private fun gradeMix(luma: Double, firstBand: Int): Double {
         val fraction = if (firstBand == 0) luma / CONTRAST_PIVOT
             else (luma - CONTRAST_PIVOT) / (HIGHLIGHT_CEILING - CONTRAST_PIVOT)
@@ -172,8 +212,15 @@ internal class RegularPrecisionToneRows(
 
     private companion object {
         const val CONTRAST_PIVOT = .18
+        const val GAMMA_TOE = 1.0 / 1024.0
         const val SHADOW_FLOOR = .015
         const val SHADOW_END = .18
+        const val BLACK_FLOOR = .008
+        const val BLACK_END = .08
+        const val WHITE_START = .45
+        const val WHITE_CEILING = 1.8
+        val BLACK_SPAN = ln(BLACK_END / BLACK_FLOOR)
+        val WHITE_SPAN = ln(WHITE_CEILING / WHITE_START)
     }
 }
 
