@@ -1363,6 +1363,7 @@ class AndroidRegularCatalogRouteTest {
             assertEquals(11, version(initialWire))
             assertArrayEquals(initialWire, wire(RegularCatalogCodec.read(initialWire.inputStream()).catalog))
             val searchTag = "regular-catalog-smart-search"
+            val matchingTag = "regular-catalog-smart-tags-match"
             lateinit var saved: RegularCatalog.Collection
             lateinit var dirty: NativeRegularState
             ActivityScenario.launch(MainActivity::class.java).use { host ->
@@ -1374,6 +1375,32 @@ class AndroidRegularCatalogRouteTest {
                 tap("Golden")
                 dirty = awaitNative(fixture) { it.ownerId == opened.ownerId && it.document != opened.document }
                 openCatalog()
+                fun openTagFilter() {
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                    panelAction("regular-catalog-metadata-filter")
+                }
+                fun chooseAbsentTags() {
+                    compose.onNodeWithTag("regular-catalog-filter-tags").performScrollTo()
+                        .performTextReplacement("forest\ncoast")
+                    panelAction("regular-catalog-filter-tags-match")
+                    compose.onNodeWithTag("regular-catalog-filter-tags-match-1").assertIsDisplayed().performClick()
+                }
+                openTagFilter()
+                chooseAbsentTags()
+                lateinit var heldApply: () -> Boolean
+                compose.onNodeWithTag("regular-catalog-apply-filters").assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.OnClick) { heldApply = it }
+                tap("Cancel")
+                compose.runOnIdle { heldApply() }
+                showPhoto(ids[0])
+                openTagFilter()
+                chooseAbsentTags()
+                panelAction("regular-catalog-apply-filters")
+                awaitText("No photos match these filters.")
+                openTagFilter()
+                panelAction("regular-catalog-reset-filters")
+                showPhoto(ids[0])
+
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CREATE_SMART)
                 panelAction(Tags.CREATE_SMART)
                 compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("City nights")
@@ -1399,6 +1426,33 @@ class AndroidRegularCatalogRouteTest {
                 showPhoto(ids[0])
                 showPhoto(ids[1])
                 assertEquals(dirty, fixture.native())
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag("regular-catalog-smart-tags").performScrollTo()
+                    .performTextReplacement("CITY\nrural")
+                panelAction(matchingTag)
+                compose.onNodeWithTag("$matchingTag-1").assertIsDisplayed().performClick()
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                val either = fixture.catalog()
+                val anyRule = requireNotNull(saved.rule).copy(
+                    requiredTags = setOf("city", "rural"), matchAnyTag = true
+                )
+                val updated = requireNotNull(either.collection(saved.id))
+                assertEquals(saved.version + 1, updated.version)
+                assertEquals(anyRule, updated.rule)
+                saved = updated
+                val query = RegularCatalog.Query(saved.id, requiredTags = setOf("city", "rural"))
+                assertEquals(ids.take(3), either.query(RegularCatalog.Query(saved.id)).map { it.id })
+                assertTrue(either.query(query).isEmpty())
+                assertEquals(ids.take(3), either.query(query.copy(matchAnyTag = true)).map { it.id })
+                assertTrue(either.query(query.copy(requiredTags = setOf("forest", "coast"), matchAnyTag = true)).isEmpty())
+                val anyWire = wire(either)
+                assertEquals(17, version(anyWire))
+                assertArrayEquals(anyWire, wire(RegularCatalogCodec.read(anyWire.inputStream()).catalog))
+                showPhoto(ids[2])
+                assertEquals(dirty, fixture.native())
             }
 
             ActivityScenario.launch(MainActivity::class.java).use { fresh ->
@@ -1412,8 +1466,10 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(Tags.collection(saved.id))
                 showPhoto(ids[0])
                 showPhoto(ids[1])
+                showPhoto(ids[2])
                 compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
                 panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag(matchingTag).performScrollTo().assertTextContains("Match: Any tag")
                 compose.onNodeWithTag(searchTag).performScrollTo().assertTextContains("nIgHt")
                     .performTextReplacement("Missing")
                 tap("Cancel")

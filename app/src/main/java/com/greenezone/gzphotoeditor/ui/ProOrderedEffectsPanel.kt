@@ -530,6 +530,15 @@ private fun GroupShadowSettings(
         },
         onFinished = {}
     )
+    Text("Shadow color", color = EditorWhite, fontSize = 13.sp)
+    FlowRow(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        for (color in ProGroupStrokeColor.entries) {
+            FilterChip(selected = effect.groupShadowColor == color, enabled = enabled,
+                onClick = { stage { it.copy(groupShadowColor = color) } },
+                label = { Text(color.label) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effects-shadow-${color.name.lowercase()}"))
+        }
+    }
 }
 
 @Composable

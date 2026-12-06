@@ -373,7 +373,7 @@ object ProRaster {
                         effect.strength, stroke, checkActive)
                 } else {
                     renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount), effect.groupShadowSoftness,
-                        effect.strength, nativeSize, checkActive)
+                        effect.strength, effect.groupShadowColor.rgb, nativeSize, checkActive)
                 }
                 segmentStart = index + 1
             }
@@ -382,7 +382,8 @@ object ProRaster {
     }
 
     private fun renderGroupShadow(
-        bitmap: Bitmap, distance: Int, softness: Int, strength: Int, nativeSize: ProPixelSize, checkActive: () -> Unit
+        bitmap: Bitmap, distance: Int, softness: Int, strength: Int, color: Int,
+        nativeSize: ProPixelSize, checkActive: () -> Unit
     ) {
         checkActive()
         val dx = ProGroupShadow.scalePixels(distance, bitmap.width, nativeSize.width)
@@ -390,7 +391,7 @@ object ProRaster {
         val radiusX = ProGroupShadow.scalePixels(softness, bitmap.width, nativeSize.width)
         val radiusY = ProGroupShadow.scalePixels(softness, bitmap.height, nativeSize.height)
         if (radiusX > 0 || radiusY > 0) {
-            renderSoftGroupShadow(bitmap, dx, dy, radiusX, radiusY, strength, checkActive)
+            renderSoftGroupShadow(bitmap, dx, dy, radiusX, radiusY, strength, color, checkActive)
             return
         }
         if (dx >= bitmap.width || dy >= bitmap.height) return
@@ -409,7 +410,7 @@ object ProRaster {
                 bitmap.getPixels(row, 0, count, left, y, count, 1)
                 for (i in 0 until count) {
                     val shadowAlpha = ((donor[i] ushr 24) * strength + 127) / 255
-                    row[i] = blackBehind(row[i], shadowAlpha)
+                    row[i] = shadowBehind(row[i], shadowAlpha, color)
                 }
                 bitmap.setPixels(row, 0, count, left, y, count, 1)
                 right = left
@@ -419,7 +420,8 @@ object ProRaster {
     }
 
     private fun renderSoftGroupShadow(
-        bitmap: Bitmap, dx: Int, dy: Int, radiusX: Int, radiusY: Int, strength: Int, checkActive: () -> Unit
+        bitmap: Bitmap, dx: Int, dy: Int, radiusX: Int, radiusY: Int, strength: Int,
+        color: Int, checkActive: () -> Unit
     ) {
         val width = bitmap.width
         val height = bitmap.height
@@ -456,7 +458,7 @@ object ProRaster {
             bitmap.getPixels(row, 0, width, 0, y, width, 1)
             for (x in 0 until width) {
                 val shadowAlpha = ((verticalSums[x].toLong() * strength + opaqueWeight / 2) / opaqueWeight).toInt()
-                row[x] = blackBehind(row[x], shadowAlpha)
+                row[x] = shadowBehind(row[x], shadowAlpha, color)
             }
             bitmap.setPixels(row, 0, width, 0, y, width, 1)
 
@@ -471,12 +473,16 @@ object ProRaster {
         checkActive()
     }
 
-    private fun blackBehind(pixel: Int, shadowAlpha: Int): Int {
+    private fun shadowBehind(pixel: Int, shadowAlpha: Int, color: Int): Int {
         val alpha = pixel ushr 24
         val outside = (shadowAlpha * (255 - alpha) + 127) / 255
         if (outside == 0) return pixel
         val combined = alpha + outside
-        fun channel(shift: Int): Int = (((pixel ushr shift and 255) * alpha + combined / 2) / combined) shl shift
+        fun channel(shift: Int): Int {
+            val foreground = (pixel ushr shift and 255) * alpha
+            val shadow = (color ushr shift and 255) * outside
+            return ((foreground + shadow + combined / 2) / combined) shl shift
+        }
         return (combined shl 24) or channel(16) or channel(8) or channel(0)
     }
 

@@ -127,12 +127,16 @@ internal class RegularCatalog private constructor(private val state: State) {
         val requiredTags: Set<String> = emptySet(),
         val favoritesOnly: Boolean = false,
         val colorLabel: ColorLabel? = null,
-        val searchText: String = ""
+        val searchText: String = "",
+        val matchAnyTag: Boolean = false
     ) {
-        internal fun matches(metadata: Metadata): Boolean = metadata.rating >= minimumRating &&
-            (flag == null || metadata.flag == flag) && metadata.tags.containsAll(requiredTags) &&
-            (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel) &&
-            metadata.matchesSearch(searchText)
+        internal fun matches(metadata: Metadata): Boolean {
+            val tagsMatch = if (matchAnyTag) requiredTags.any { it in metadata.tags }
+                else metadata.tags.containsAll(requiredTags)
+            return metadata.rating >= minimumRating && (flag == null || metadata.flag == flag) && tagsMatch &&
+                (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel) &&
+                metadata.matchesSearch(searchText)
+        }
     }
 
     data class Collection internal constructor(
@@ -167,7 +171,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val flag: Flag? = null,
         val favoritesOnly: Boolean = false,
         val colorLabel: ColorLabel? = null,
-        val searchText: String = ""
+        val searchText: String = "",
+        val matchAnyTag: Boolean = false
     )
 
     enum class SortOrder(val label: String) {
@@ -203,7 +208,8 @@ internal class RegularCatalog private constructor(private val state: State) {
     /** Matches the requested metadata and text. Equal sort values retain catalog insertion order. */
     fun query(filter: Query = Query(), sort: SortOrder = SortOrder.ADDED): List<Item> {
         val currentFilter = normalizedRule(
-            SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly, filter.colorLabel)
+            SmartRule(filter.minimumRating, filter.flag, filter.requiredTags, filter.favoritesOnly, filter.colorLabel,
+                matchAnyTag = filter.matchAnyTag)
         ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
         if (filter.searchText.length > MAX_NAME_CHARS || filter.searchText.any(Char::isISOControl)) return emptyList()
@@ -633,7 +639,8 @@ internal class RegularCatalog private constructor(private val state: State) {
             val search = rule.searchText
             if (search.isNotEmpty() && (search.length > MAX_NAME_CHARS || search.any(Char::isISOControl) ||
                     !Charsets.UTF_8.newEncoder().canEncode(search))) return null
-            return rule.copy(requiredTags = tags, searchText = search.trim())
+            return rule.copy(requiredTags = tags, searchText = search.trim(),
+                matchAnyTag = rule.matchAnyTag && tags.size > 1)
         }
 
         internal fun normalizeDescription(raw: String): String? = normalizeMultilineMetadata(raw, MAX_DESCRIPTION_CHARS)

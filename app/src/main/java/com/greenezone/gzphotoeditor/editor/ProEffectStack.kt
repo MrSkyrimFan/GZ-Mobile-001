@@ -35,7 +35,8 @@ data class ProEffectInstance(
     val groupBevelLight: ProGroupBevelLight = ProGroupBevelLight.UPPER_LEFT,
     val groupShadow: Boolean = false,
     val groupOuterStroke: ProGroupStrokeColor? = null,
-    val groupShadowSoftness: Int = 0
+    val groupShadowSoftness: Int = 0,
+    val groupShadowColor: ProGroupStrokeColor = ProGroupStrokeColor.BLACK
 ) {
     init {
         require(validEffectId(id) && ((kind == ProPixelEffect.NONE) == isSpatial))
@@ -43,6 +44,7 @@ data class ProEffectInstance(
         require(!groupInsetBevel || (!groupShadow && groupOuterStroke == null))
         require(!groupShadow || groupOuterStroke == null)
         require(groupShadowSoftness in ProGroupShadow.softnesses && (groupShadow || groupShadowSoftness == 0))
+        require(groupShadow || groupShadowColor == ProGroupStrokeColor.BLACK)
         require(!(groupInsetBevel || expandsGroupAlpha) || (spatialSource == null && maskId == null))
         require(groupInsetBevel || groupBevelLight == ProGroupBevelLight.UPPER_LEFT)
         require(amount in 0f..1f && strength in 0..255)

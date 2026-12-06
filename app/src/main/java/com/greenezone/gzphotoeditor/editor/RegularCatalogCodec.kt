@@ -35,6 +35,7 @@ internal object RegularCatalogCodec {
     private const val CREATORS_VERSION = 14
     private const val HEADLINE_VERSION = 15
     private const val TIFF16_SOURCE_VERSION = 16
+    private const val SMART_ANY_TAG_VERSION = 17
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -61,6 +62,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.collections.any { it.rule?.matchAnyTag == true } -> SMART_ANY_TAG_VERSION
             snapshot.sources.any { it.tiff16 != null } -> TIFF16_SOURCE_VERSION
             snapshot.items.any { it.metadata.headline != null } -> HEADLINE_VERSION
             snapshot.items.any { it.metadata.creators != null } -> CREATORS_VERSION
@@ -226,6 +228,7 @@ internal object RegularCatalogCodec {
                     output.writeByte(if (rule.searchText.isEmpty()) 0 else 1)
                     if (rule.searchText.isNotEmpty()) output.text(rule.searchText)
                 }
+                if (version >= SMART_ANY_TAG_VERSION) output.writeByte(if (rule.matchAnyTag) 1 else 0)
             }
         }
         if (version >= PHOTO_STACK_VERSION) {
@@ -266,7 +269,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..TIFF16_SOURCE_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..SMART_ANY_TAG_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -356,6 +359,9 @@ internal object RegularCatalogCodec {
             }
             require(version != SMART_SEARCH_VERSION || collections.any { it.rule?.searchText?.isNotEmpty() == true }) {
                 "Catalog smart search version has no saved text rule."
+            }
+            require(version != SMART_ANY_TAG_VERSION || collections.any { it.rule?.matchAnyTag == true }) {
+                "Catalog any-tag version has no matching saved rule."
             }
             if (version == FAVORITES_VERSION) {
                 require(items.any { it.metadata.favorite } || collections.any { it.rule?.favoritesOnly == true }) {
@@ -508,8 +514,18 @@ internal object RegularCatalogCodec {
                             else -> throw Malformed("Invalid Catalog smart search presence.")
                         }
                     } else ""
+                    val anyTag = if (version >= SMART_ANY_TAG_VERSION) {
+                        when (input.readUnsignedByte()) {
+                            0 -> false
+                            1 -> {
+                                require(tags.size > 1) { "An any-tag rule needs multiple tags." }
+                                true
+                            }
+                            else -> throw Malformed("Unknown Catalog tag matching mode.")
+                        }
+                    } else false
                     RegularCatalog.Collection(id, recordVersion, name,
-                        rule = RegularCatalog.SmartRule(rating, flag, tags, favoritesOnly, colorLabel, searchText))
+                        rule = RegularCatalog.SmartRule(rating, flag, tags, favoritesOnly, colorLabel, searchText, anyTag))
                 }
                 else -> throw Malformed("Unknown catalog collection kind.")
             }

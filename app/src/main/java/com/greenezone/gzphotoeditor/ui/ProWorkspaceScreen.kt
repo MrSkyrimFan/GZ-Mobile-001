@@ -8217,7 +8217,8 @@ internal fun ProWorkspaceScreenContent(
                                                     it.copy(strength = settings.strength, amount = settings.amount,
                                                         groupBevelLight = settings.groupBevelLight,
                                                         groupOuterStroke = settings.groupOuterStroke,
-                                                        groupShadowSoftness = settings.groupShadowSoftness)
+                                                        groupShadowSoftness = settings.groupShadowSoftness,
+                                                        groupShadowColor = settings.groupShadowColor)
                                                 }
                                             },
                                             onBrightnessRange = { request, range ->
