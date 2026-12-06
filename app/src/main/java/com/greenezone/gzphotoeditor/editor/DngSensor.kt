@@ -6,6 +6,7 @@ import java.nio.ByteOrder
 import java.nio.charset.CharacterCodingException
 import java.util.Collections
 import java.util.TreeMap
+import kotlin.math.pow
 
 /**
  * Classic TIFF/DNG 1.x RGB Bayer and bounded three-plane LinearRaw strips and tiles.
@@ -122,7 +123,8 @@ internal object DngSensor {
         forwardMatrix1: DoubleArray?,
         val linearizationEntries: Int,
         maximumBlackLevels: DoubleArray,
-        dualCalibration: DngColorTransform.CalibrationSet? = null
+        dualCalibration: DngColorTransform.CalibrationSet? = null,
+        internal val baselineExposureGain: Double = 1.0
     ) {
         val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
         val whiteLevels: List<Int> = Collections.unmodifiableList(whiteLevels.toList())
@@ -337,7 +339,8 @@ internal object DngSensor {
                     black,
                     neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
-                    transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack, transforms.dualCalibration?.matrices
+                    transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack,
+                    transforms.dualCalibration?.matrices, transforms.baselineExposureGain
                 )
                 checkActive()
                 val corrected = repairs?.estimate({ x, y -> samples.read(x, y, 0) }, checkActive)
@@ -370,7 +373,8 @@ internal object DngSensor {
         val analogBalance: DoubleArray? = null,
         val activeCameraCalibration: DoubleArray? = null,
         val forwardMatrix1: DoubleArray? = null,
-        val dualCalibration: DngColorTransform.DualCalibration? = null
+        val dualCalibration: DngColorTransform.DualCalibration? = null,
+        val baselineExposureGain: Double = 1.0
     )
     private fun interface SensorSamples {
         fun read(storedX: Int, storedY: Int, plane: Int): Int
@@ -602,7 +606,11 @@ internal object DngSensor {
         val colorimetricReference = ifd0.integer(50_879, SHORT, default = 0)
         valid(colorimetricReference in 0L..2L, "Invalid DNG colorimetric reference.")
         val exposure = ifd0.optionalNumbers(50_730, 1, SRATIONAL)?.single() ?: 0.0
-        val exposureOffset = ifd0.optionalNumbers(51_109, 1, RATIONAL)?.single() ?: 0.0
+        // The specification lists RATIONAL. Adobe's reference profile also stores signed EV offsets.
+        val exposureOffset = if (ifd0.has(51_109)) {
+            ifd0.numbers(51_109, 1, intArrayOf(RATIONAL, SRATIONAL)).single()
+        } else 0.0
+        val exposureGain = 2.0.pow(exposure + exposureOffset)
 
         if (ifd0.has(50_729) && ifd0.has(50_728)) {
             ifd0.numbers(50_729, 2, intArrayOf(RATIONAL))
@@ -642,7 +650,8 @@ internal object DngSensor {
                 "Dual DNG calibration requires a matched ForwardMatrix pair."
             hasDualFields && ((calibration == null) != (calibration2 == null)) ->
                 "Dual DNG calibration requires a matched CameraCalibration pair."
-            exposure != 0.0 || exposureOffset != 0.0 -> "DNG profile exposure compensation is unsupported."
+            exposureGain !in Float.MIN_VALUE.toDouble()..Float.MAX_VALUE.toDouble() ->
+                "DNG profile exposure exceeds the supported linear RGB range."
             extraProfiles.any(ifd0::has) -> "Embedded or selected DNG profiles are unsupported."
             sensorGainTable || profileAdjustments.any(ifd0::has) -> "DNG profile curves and gain tables are unsupported."
             else -> null
@@ -670,7 +679,7 @@ internal object DngSensor {
                     throw Malformed(error.message ?: "Invalid dual DNG color calibration.").also { it.initCause(error) }
                 }
             } else null
-            ProfileTransforms(CalibrationSupport.Verified, analogBalance, matched, forward, dual)
+            ProfileTransforms(CalibrationSupport.Verified, analogBalance, matched, forward, dual, exposureGain)
         }
     } catch (error: Malformed) {
         ProfileTransforms(CalibrationSupport.Malformed(error.message ?: "Invalid optional DNG profile metadata."))

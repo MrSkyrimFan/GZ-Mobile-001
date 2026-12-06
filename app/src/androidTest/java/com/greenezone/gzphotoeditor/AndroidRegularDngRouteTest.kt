@@ -133,6 +133,48 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualDngBaselineExposureAndSignedProfileOffsetSurviveNamedDevelopment() {
+        val input = dngWithBaselineExposure(2)
+        val digest = MessageDigest.getInstance("SHA-256").digest(input).joinToString("") { "%02x".format(it) }
+        // The unchanged LinearRaw gray is .25. A +1.5 EV baseline and -.5 EV profile
+        // offset cancel the user's -1 EV, so independent sRGB16 remains 35199.
+        verifyCalibratedDngRoute(
+            input, RegularPrecisionSource.Identity(digest, input.size.toLong(), 3, 4),
+            minusOneEv = intArrayOf(35_199, 35_199, 35_199),
+            malformedReplacement = dngWithBaselineExposure(0), reexportNamed = true
+        )
+    }
+
+    private fun dngWithBaselineExposure(offsetDenominator: Int): ByteArray {
+        val original = RegularDngTestBytes.linearRaw()
+        val before = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val originalDirectory = before.getInt(4)
+        val count = before.getShort(originalDirectory).toInt() and 0xffff
+        val directory = original.size
+        val values = directory + 2 + (count + 2) * 12 + 4
+        val bytes = original.copyOf(values + 16)
+        val output = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        val newFields = mapOf(50_730 to values, 51_109 to values + 8)
+        val originals = (0 until count).associate { index ->
+            val start = originalDirectory + 2 + 12 * index
+            (before.getShort(start).toInt() and 0xffff) to start
+        }
+        require(newFields.keys.none(originals::containsKey))
+        output.putInt(4, directory).position(directory)
+        output.putShort((count + 2).toShort())
+        for (tag in (originals.keys + newFields.keys).sorted()) {
+            val pointer = newFields[tag]
+            if (pointer == null) {
+                output.put(original, originals.getValue(tag), 12)
+            } else {
+                output.putShort(tag.toShort()).putShort(10.toShort()).putInt(1).putInt(pointer)
+            }
+        }
+        output.putInt(0).putInt(3).putInt(2).putInt(-1).putInt(offsetDenominator)
+        check(!output.hasRemaining())
+        return bytes
+    }
+
     @Test fun actualLinearRawLensShadingPreservesPlaneMappingAndNamedDevelopment() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.gainMappedLinearRaw(),

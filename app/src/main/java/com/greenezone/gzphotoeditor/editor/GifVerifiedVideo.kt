@@ -66,34 +66,16 @@ internal object GifVerifiedVideo {
         val limit = minOf(available, GifVideoFingerprint.MAX_BYTES, expected?.bytes ?: Long.MAX_VALUE)
         val file = File.createTempFile(PREFIX, if (gif) ".gif" else ".mp4", root)
         try {
-            val checksum = MessageDigest.getInstance("SHA-256")
-            var total = 0L
-            val opened = context.contentResolver.openInputStream(uri) ?: throw IOException("The source is unavailable.")
-            opened.use { input ->
-                file.outputStream().buffered(65_536).use { output ->
-                    val buffer = ByteArray(65_536)
-                    while (true) {
-                        checkActive()
-                        val size = input.read(buffer)
-                        if (size < 0) break
-                        total += size
-                        if (total > limit) {
-                            if (expected != null) throw Changed()
-                            if (available < GifVideoFingerprint.MAX_BYTES) {
-                                throw IOException("There is not enough free storage to verify the source.")
-                            }
-                            throw IOException("Source verification supports files up to 512 MB.")
-                        }
-                        output.write(buffer, 0, size)
-                        checksum.update(buffer, 0, size)
+            val actual = file.outputStream().buffered(65_536).use { output ->
+                readFingerprint(context, uri, limit, checkActive, {
+                    when {
+                        expected != null -> Changed()
+                        available < GifVideoFingerprint.MAX_BYTES ->
+                            IOException("There is not enough free storage to verify the source.")
+                        else -> IOException("Source verification supports files up to 512 MB.")
                     }
-                }
+                }, output::write)
             }
-            checkActive()
-            if (total == 0L) throw IOException("The source file is empty.")
-            val actual = GifVideoFingerprint(checksum.digest().joinToString("") {
-                "%02x".format(it.toInt() and 255)
-            }, total)
             if (expected != null && expected != actual) throw Changed()
             val resolved = FileProvider.getUriForFile(app, app.packageName + ".nativework", file)
             return Snapshot(file, resolved, actual)
@@ -101,6 +83,38 @@ internal object GifVerifiedVideo {
             file.delete()
             throw failure
         }
+    }
+
+    /** Checks a known locator without allocating another private media copy. */
+    fun verify(context: Context, uri: Uri, expected: GifVideoFingerprint, checkActive: () -> Unit) {
+        require(uri.scheme == "content")
+        val actual = readFingerprint(context, uri, expected.bytes, checkActive, { Changed() }) { _, _, _ -> }
+        if (actual != expected) throw Changed()
+    }
+
+    private inline fun readFingerprint(
+        context: Context, uri: Uri, limit: Long, checkActive: () -> Unit,
+        limitExceeded: () -> IOException, copy: (ByteArray, Int, Int) -> Unit
+    ): GifVideoFingerprint {
+        val checksum = MessageDigest.getInstance("SHA-256")
+        var total = 0L
+        val source = context.contentResolver.openInputStream(uri) ?: throw IOException("The source is unavailable.")
+        source.use { input ->
+            val buffer = ByteArray(65_536)
+            while (true) {
+                checkActive()
+                val size = input.read(buffer)
+                if (size < 0) break
+                if (size == 0) throw IOException("The source did not return data.")
+                total += size
+                if (total > limit) throw limitExceeded()
+                copy(buffer, 0, size)
+                checksum.update(buffer, 0, size)
+            }
+        }
+        checkActive()
+        if (total == 0L) throw IOException("The source file is empty.")
+        return GifVideoFingerprint(checksum.digest().joinToString("") { "%02x".format(it.toInt() and 255) }, total)
     }
 
     private fun removeOldCopies(root: File) = synchronized(cleanupLock) {

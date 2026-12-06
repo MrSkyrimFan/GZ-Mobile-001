@@ -62,7 +62,12 @@ internal class DngColorTransform private constructor(
                     throw DngSensor.Malformed(error.message ?: "DNG color calibration is not usable.")
                         .also { it.initCause(error) }
                 }
-                return VerifiedFrame(frame, transform)
+                val gain = metadata.baselineExposureGain
+                if (gain == 1.0) return VerifiedFrame(frame, transform)
+                // Scale the calibrated working RGB without clipping or changing the editable EV control.
+                val exposed = DngColorTransform(space, transform.sourceWhite,
+                    DoubleArray(transform.cameraToOutput.size) { transform.cameraToOutput[it] * gain })
+                return VerifiedFrame(frame, exposed)
             }
         }
     }

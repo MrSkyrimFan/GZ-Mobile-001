@@ -376,17 +376,24 @@ internal fun VideoGifScreenContent(
                     val operation = coroutineContext
                     videoReaderOwner.withLock {
                         val originalVideo = captured.video ?: return@withLock null
-                        val input = if (originalVideo.fingerprint == null) captured else {
-                            val lease = verifiedPreview ?: return@withLock null
-                            captured.copy(video = originalVideo.copy(uri = lease.uri.toString(), fingerprint = null))
+                        fun compare(lease: GifVerifiedVideo.Snapshot): GifFramingOffer? {
+                            val input = captured.copy(video = originalVideo.copy(uri = lease.uri.toString(), fingerprint = null))
+                            val corrected = inspectLegacyGifFraming(context, input) ?: return null
+                            val images = previewGifFraming(context, input, corrected, frame, captionTick) {
+                                operation.ensureActive()
+                            }
+                            pendingImages = images
+                            return GifFramingOffer(token, captured, corrected.copy(video = corrected.video?.copy(
+                                uri = originalVideo.uri, fingerprint = lease.fingerprint)), images)
                         }
-                        val corrected = inspectLegacyGifFraming(context, input) ?: return@withLock null
-                        val images = previewGifFraming(context, input, corrected, frame, captionTick) {
-                            operation.ensureActive()
+                        val fingerprint = originalVideo.fingerprint
+                        if (fingerprint == null) {
+                            GifVerifiedVideo.snapshot(context, Uri.parse(originalVideo.uri), originalVideo.isGif, null) {
+                                operation.ensureActive()
+                            }.use(::compare)
+                        } else {
+                            verifiedPreview?.takeIf { it.fingerprint == fingerprint }?.let(::compare)
                         }
-                        pendingImages = images
-                        GifFramingOffer(token, captured, corrected.copy(video = corrected.video?.copy(
-                            uri = originalVideo.uri, fingerprint = originalVideo.fingerprint)), images)
                     }
                 }
                 if (custody.matches(token)) {
