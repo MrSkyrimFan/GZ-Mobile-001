@@ -7,6 +7,15 @@ import kotlin.math.roundToInt
 
 internal data class RegularLinearRows(val hasAlpha: Boolean, val read: (Int, FloatArray) -> Unit)
 
+internal fun RegularLinearRows.withPrecisionDetail(
+    width: Int, height: Int, edits: RegularDetailEdits, colorSpace: PrecisionTiff16.ColorSpace,
+    format: RegularPrecisionFormat, checkActive: () -> Unit
+): RegularLinearRows {
+    if (edits.isNeutral) return this
+    val detail = RegularDetail(width, height, hasAlpha, edits, colorSpace, format, read)
+    return RegularLinearRows(hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
+}
+
 internal fun RegularDevelopSource.writeDevelopedPng(
     destination: OutputStream, document: EditDocument, checkActive: () -> Unit
 ): PrecisionPng16.Info = writeDevelopedPng(destination, document, null, checkActive)
@@ -138,11 +147,7 @@ internal fun <T> RegularDevelopSource.withDevelopedRows(
             RegularLinearRows(hasAlpha = true) { y, row -> vertical.writeRow(y, row, checkActive) }
         }
         fun deliver(rows: RegularLinearRows): T {
-            val developed = if (document.precisionDetail.isNeutral) rows else {
-                val detail = RegularDetail(width, height, rows.hasAlpha,
-                    document.precisionDetail, working, format, rows.read)
-                RegularLinearRows(rows.hasAlpha) { y, row -> detail.writeRow(y, row, checkActive) }
-            }
+            val developed = rows.withPrecisionDetail(width, height, document.precisionDetail, working, format, checkActive)
             val mixed = developed.withPrecisionColorEdits(width, height, document, working, checkActive)
             return output(mixed.retarget(working, colorSpace, checkActive), width, height)
         }
