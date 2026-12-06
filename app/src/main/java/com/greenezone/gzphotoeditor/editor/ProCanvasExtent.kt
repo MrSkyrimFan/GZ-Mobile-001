@@ -39,10 +39,6 @@ internal object ProCanvasExtent {
         }
 
         val tree = document.layerTree
-        if (!tree?.groupMasks.isNullOrEmpty() &&
-            before.width.toLong() * next.height != next.width.toLong() * before.height) {
-            return ProCanvasExtentChange.Declined("Keep the canvas proportions to preserve its Group masks.")
-        }
         val layers = document.layers.map { layer ->
             val beforeFit = minOf(before.width.toFloat(), before.height * layer.aspect)
             val nextFit = minOf(next.width.toFloat(), next.height * layer.aspect)
@@ -94,6 +90,13 @@ internal object ProCanvasExtent {
 
     private fun resizeGroupMask(mask: ProGroupMask, before: ProPixelSize, next: ProPixelSize): ProGroupMask? {
         val original = mask.placement
+        if (original.canvasExtent != null ||
+            before.width.toLong() * next.height != next.width.toLong() * before.height) {
+            val reference = original.canvasExtent?.reference ?: before
+            val extent = if (reference == next) null else ProGroupMaskCanvasExtent(reference, next)
+            return mask.copy(placement = original.copy(canvasExtent = extent))
+        }
+
         val scaled = original.scalePercent * before.width
         if (scaled % next.width != 0) return null
         val scale = scaled / next.width

@@ -2024,10 +2024,16 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(smallBytes, bytes(smallSource))
     }
 
-    @Test fun proportionalCanvasExtentPreservesEditableGroupMaskPixelsAndHistory() = withWork { work, owned ->
+    @Test fun proportionalCanvasExtentPreservesEditableGroupMaskPixelsAndHistory() =
+        verifyCanvasExtentWithMasks(changesProportions = false)
+
+    @Test fun canvasExtentChangesProportionsWithEditableGroupMaskPixelsAndHistoryIntact() =
+        verifyCanvasExtentWithMasks(changesProportions = true)
+
+    private fun verifyCanvasExtentWithMasks(changesProportions: Boolean) = withWork { work, owned ->
         fun id(index: Int) = "8e200000-0000-4000-8000-" + index.toString().padStart(12, '0')
         val originalSize = ProPixelSize(64, 64)
-        val largeSize = ProPixelSize(128, 128)
+        val largeSize = if (changesProportions) ProPixelSize(96, 80) else ProPixelSize(128, 128)
         val source = bytes(work.photo)
         val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
         val left = ProImageGeometry.recordImport(
@@ -2045,7 +2051,9 @@ class AndroidProAdvancedTransformTest {
             if (it % 64 < 48) 128.toByte() else 255.toByte()
         })
         val importedMask = ProGroupMask(id(21), id(20), originalSize,
-            pixelBase = ProGroupMaskPixelBase(0, 0, plane))
+            pixelBase = ProGroupMaskPixelBase(0, 0, plane),
+            placement = ProGroupMaskPlacement(linked = changesProportions,
+                rotationHundredths = if (changesProportions) 9000 else 0))
         val groups = listOf(
             ProLayerNode.Group(id(10), "Vector coverage", listOf(ProLayerNode.Layer(requireNotNull(left.layerId))),
                 mask = vectorMask),
@@ -2066,7 +2074,11 @@ class AndroidProAdvancedTransformTest {
         assertEquals(Color.TRANSPARENT, pixels[32 * 64 + 16])
         assertEquals(RED, pixels[32 * 64 + 11])
         assertEquals(Color.argb(128, 255, 0, 0), pixels[32 * 64 + 44])
-        assertEquals(BLUE, pixels[32 * 64 + 52])
+        if (changesProportions) {
+            assertEquals(128, Color.alpha(pixels[32 * 64 + 52]))
+        } else {
+            assertEquals(BLUE, pixels[32 * 64 + 52])
+        }
 
         rule.openProTool("Canvas")
         rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
@@ -2074,15 +2086,8 @@ class AndroidProAdvancedTransformTest {
         tag("pro-layered-canvas-size")
         val width = rule.onNodeWithTag("pro-canvas-width")
         val height = rule.onNodeWithTag("pro-canvas-height")
-        width.performTextReplacement("96")
-        height.performTextReplacement("80")
-        tapText("Apply canvas size")
-        waitText("Keep the canvas proportions to preserve its Group masks.")
-        assertEquals(initial, snapshot(work).document)
-        assertEquals(before.session.history, snapshot(work).session.history)
-
-        width.performTextReplacement("128")
-        height.performTextReplacement("128")
+        width.performTextReplacement(largeSize.width.toString())
+        height.performTextReplacement(largeSize.height.toString())
         tapText("Apply canvas size")
         rule.waitUntil(15_000) { work.document.value.canvasSize == largeSize }
         val resized = snapshot(work)
@@ -2094,15 +2099,33 @@ class AndroidProAdvancedTransformTest {
         assertEquals(initialMasks, placedMasks.mapIndexed { index, mask ->
             mask.copy(placement = initialMasks[index].placement)
         })
-        for (mask in placedMasks) {
-            assertEquals(50, mask.placement.scalePercent)
-            assertEquals(ProMaskPoint(.25f, .5f), mask.pointAt(.125, .25))
+        for ((index, mask) in placedMasks.withIndex()) {
+            val originalMask = initialMasks[index]
+            assertEquals(if (changesProportions) 100 else 50, mask.placement.scalePercent)
+            assertEquals(originalMask.placement.rotationHundredths, mask.placement.rotationHundredths)
+            assertEquals(originalMask.pointAt(.25, .5),
+                mask.pointAt(16.0 / largeSize.width, 32.0 / largeSize.height))
+        }
+        if (changesProportions) {
+            val originalPlacement = importedMask.placement
+            val resizedPlacement = placedMasks.last().placement
+            val translated = requireNotNull(resizedPlacement.translated(8.0 / largeSize.width, 4.0 / largeSize.height))
+            assertEquals(originalPlacement.x + .125, translated.x, .000001)
+            assertEquals(originalPlacement.y + .0625, translated.y, .000001)
+            val wire = JSONObject(ProStore.encode(resized.document))
+            assertEquals(122, wire.getInt("version"))
+            assertEquals(resized.document, ProStore.decode(wire.toString()))
+            wire.put("version", 121)
+            assertNull(ProStore.decode(wire.toString()))
+            wire.put("version", 122)
+            wire.getJSONObject("canvasSize").put("width", 95)
+            assertNull(ProStore.decode(wire.toString()))
         }
 
         val expanded = exportPng(work, owned, chooseFormat = false, expectedSize = largeSize)
-        for (y in 0 until 128) for (x in 0 until 128) {
+        for (y in 0 until largeSize.height) for (x in 0 until largeSize.width) {
             val expected = if (x < 64 && y < 64) pixels[y * 64 + x] else Color.TRANSPARENT
-            assertEquals("Physical pixel ($x, $y)", expected, expanded[y * 128 + x])
+            assertEquals("Physical pixel ($x, $y)", expected, expanded[y * largeSize.width + x])
         }
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == initial }
