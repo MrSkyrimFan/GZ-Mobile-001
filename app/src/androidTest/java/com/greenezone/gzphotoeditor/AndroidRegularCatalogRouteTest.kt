@@ -3710,11 +3710,33 @@ class AndroidRegularCatalogRouteTest {
                     assertNull(neutral.metadata.creditLine)
                     assertNull(neutral.metadata.headline)
                     select(neutral.id)
+                    val retiredExif = retainedClick(Tags.EXIF_ORIGINAL)
                     val retiredIptc = retainedClick(Tags.IPTC_ORIGINAL)
                     select(itemId)
                     select(neutral.id)
-                    compose.runOnIdle { retiredIptc() }
+                    compose.runOnIdle { retiredExif(); retiredIptc() }
+                    compose.onNodeWithText("Original JPEG EXIF").assertDoesNotExist()
                     compose.onNodeWithText("IPTC from original JPEG").assertDoesNotExist()
+
+                    touch(Tags.EXIF_ORIGINAL)
+                    awaitText("Camera maker · GZ Fixture")
+                    awaitText("Orientation · 90° clockwise")
+                    compose.onNodeWithText("Close details", substring = false).performClick()
+                    val changedOriginal = jpegBytes.copyOf().apply {
+                        this[lastIndex - 2] = (this[lastIndex - 2].toInt() xor 1).toByte()
+                    }
+                    try {
+                        fixture.replace(jpeg, changedOriginal)
+                        touch(Tags.EXIF_ORIGINAL)
+                        awaitText("The catalog original changed or its JPEG EXIF could not be read.")
+                        compose.onNodeWithText("Camera maker · GZ Fixture").assertDoesNotExist()
+                        compose.onNodeWithText("Close details", substring = false).performClick()
+                        assertEquals(neutral, fixture.catalog().item(neutral.id))
+                        assertEquals(priorPhoto, fixture.native())
+                        assertArrayEquals(changedOriginal, fixture.read(jpeg))
+                    } finally {
+                        fixture.replace(jpeg, jpegBytes)
+                    }
 
                     fun previewIptc() {
                         touch(Tags.IPTC_ORIGINAL)
@@ -4766,6 +4788,26 @@ class AndroidRegularCatalogRouteTest {
             </rdf:RDF>
         """.trimIndent()).encodeToByteArray()
 
+        val exif = data {
+            writeBytes("Exif\u0000\u0000")
+            writeBytes("MM")
+            writeShort(42)
+            writeInt(8)
+            writeShort(2)
+            val make = "GZ Fixture\u0000".encodeToByteArray()
+            writeShort(0x010f)
+            writeShort(2)
+            writeInt(make.size)
+            writeInt(38)
+            writeShort(0x0112)
+            writeShort(3)
+            writeInt(1)
+            writeShort(6)
+            writeShort(0)
+            writeInt(0)
+            write(make)
+        }
+
         return data {
             fun segment(marker: Int, value: ByteArray) {
                 writeShort(marker)
@@ -4776,6 +4818,7 @@ class AndroidRegularCatalogRouteTest {
                 4 + ((jpeg[4].toInt() and 255) shl 8) + (jpeg[5].toInt() and 255)
             } else 2
             write(jpeg, 0, initialOffset)
+            segment(0xffe1, exif)
             segment(0xffe1, xmp)
             segment(0xffed, photoshop)
             write(jpeg, initialOffset, jpeg.size - initialOffset)

@@ -41,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinement
 import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinementOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangeSettings
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProSavedSelectionChannel
@@ -1034,11 +1035,11 @@ class AndroidProHierarchyGestureTest {
             savedSelections = ProSavedSelections(listOf(channel)))
         assertTrue(ProStore.save(work.context, work.name, source))
 
-        fun openNamed() {
+        fun openNamed(expected: ProDocument = source) {
             option("Open project…")
             tapText(work.name, scroll = true)
             rule.waitUntil(15_000) {
-                work.document.value == source && work.session.value.saveTarget.savedRef?.name == work.name
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
             }
             waitForEditableCanvas()
         }
@@ -1161,9 +1162,64 @@ class AndroidProHierarchyGestureTest {
         // The fixed mask leaves 127 coverage. Canvas applies the group's half alpha in premultiplied space.
         assertEquals(63, Color.alpha(clipped[32 * 64 + 48]))
         assertEquals(255, Color.blue(clipped[32 * 64 + 48]))
-        rule.onNodeWithContentDescription("Undo", substring = false)
-            .assertIsEnabled().performTouchInput { click(center) }
+
+        val featherControl = "pro-group-mask-feather"
+        val radiusField = "pro-group-mask-feather-radius"
+        val applyFeather = "pro-group-mask-feather-apply"
+        tapTag(featherControl)
+        rule.onNodeWithTag(applyFeather).assertIsNotEnabled()
+        rule.onNodeWithTag(radiusField).performTextReplacement("2")
+        rule.onNodeWithTag(applyFeather).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) {
+            (work.document.value.layerTree?.node(group.id) as? ProLayerNode.Group)
+                ?.mask?.selection?.refinement?.radiusPx == 2
+        }
+        val feathered = snapshot(work)
+        assertCheckpoint(applied, feathered)
+        val refinedMask = requireNotNull((feathered.document.layerTree?.node(group.id) as ProLayerNode.Group).mask)
+        val refinedSelection = requireNotNull(refinedMask.selection)
+        assertEquals(selection.operations, refinedSelection.operations)
+        assertEquals(size, refinedSelection.refinement?.artboard)
+        assertEquals(ProAuthoredSelectionStep.FEATHER, refinedSelection.refinement?.step)
+        assertEquals(appliedGroup.mask, refinedMask.copy(selection = selection))
+        assertEquals(source.savedSelections, feathered.document.savedSelections)
+        val soft = exportPng(work, owned, chooseFormat = false)
+        assertEquals(clipped[32 * 64 + 16], soft[32 * 64 + 16])
+        assertEquals(clipped[32 * 64 + 48], soft[32 * 64 + 48])
+        // Radius 2 gives the two boundary pixels 170 and 85 coverage before density and opacity.
+        assertEquals(106f, Color.alpha(soft[16 * 64 + 39]).toFloat(), 1f)
+        assertEquals(85f, Color.alpha(soft[16 * 64 + 40]).toFloat(), 1f)
+
+        fun history(label: String) {
+            rule.onNodeWithContentDescription(label, substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+        history("Undo")
         rule.waitUntil(15_000) { work.document.value == beforeSelection.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == feathered.document }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        assertEquals(feathered.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(feathered.document)
+        openGroupMask()
+        assertArrayEquals(soft, exportPng(work, owned, chooseFormat = true))
+        tapTag(featherControl)
+        rule.onNodeWithTag(applyFeather).assertIsNotEnabled()
+        rule.onNodeWithTag(radiusField).performTextReplacement("0")
+        rule.onNodeWithTag(applyFeather).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { work.document.value == applied.document }
+        assertArrayEquals(clipped, exportPng(work, owned, chooseFormat = false))
         assertArrayEquals(redBytes, bytes(work.red))
         assertArrayEquals(blueBytes, bytes(work.blue))
     }

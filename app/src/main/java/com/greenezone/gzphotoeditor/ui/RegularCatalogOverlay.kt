@@ -2,24 +2,38 @@ package com.greenezone.gzphotoeditor.ui
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -93,12 +107,21 @@ internal fun RegularCatalogOverlay(
             selectedCollectionTarget, change))
     }
 
+    var originalExif by remember { mutableStateOf<RegularCatalogItemTarget?>(null) }
     val scanningDuplicates = onCancelDuplicates != null
-    val operationInProgress = busy || pickerPending || scanningDuplicates
-    val selectedSource = snapshot?.catalog?.let { catalog ->
-        selectedItemId?.let(catalog::item)?.sourceAssetId?.let(catalog::sourceAsset)
+    val operationInProgress = busy || pickerPending || scanningDuplicates || originalExif != null
+    val selectedItem = selectedItemId?.let { snapshot?.catalog?.item(it) }
+    val selectedSource = selectedItem?.sourceAssetId?.let { snapshot?.catalog?.sourceAsset(it) }
+    val canReadOriginalJpeg = selectedSource != null && selectedSource.precisionFormat == null
+    val mayOpenExif by rememberUpdatedState(canReadOriginalJpeg && !operationInProgress &&
+        backupRequest == null && xmpSelection == null && duplicateReport == null && !showBatch)
+    val shownExif = originalExif?.takeIf {
+        it.matches(selectedItem) && canReadOriginalJpeg && backupRequest == null &&
+            xmpSelection == null && duplicateReport == null && !showBatch
     }
-    val canReadOriginalIptc = selectedSource != null && selectedSource.precisionFormat == null
+    LaunchedEffect(originalExif, shownExif) {
+        if (shownExif == null) originalExif = null
+    }
 
     fun openMetadata(target: RegularCatalogItemTarget, fromOriginalIptc: Boolean) {
         val current = snapshot ?: return
@@ -110,6 +133,7 @@ internal fun RegularCatalogOverlay(
 
     BackHandler {
         when {
+            originalExif != null -> originalExif = null
             onCancelDuplicates != null -> onCancelDuplicates()
             duplicateReport != null -> onCloseDuplicates()
             !operationInProgress -> onClose()
@@ -210,8 +234,13 @@ internal fun RegularCatalogOverlay(
                 onBackup = onOpenBackup,
                 onRepairOriginal = onRepairOriginal.takeIf { duplicateReport == null },
                 onSidecar = { openMetadata(it, fromOriginalIptc = false) },
-                onReadOriginalIptc = if (canReadOriginalIptc) {
+                onReadOriginalIptc = if (canReadOriginalJpeg) {
                     { target -> openMetadata(target, fromOriginalIptc = true) }
+                } else null,
+                onReadOriginalExif = if (canReadOriginalJpeg) {
+                    { target ->
+                        if (mayOpenExif && originalExif == null && target.matches(selectedItem)) originalExif = target
+                    }
                 } else null,
                 onEditMetadata = { target, metadata ->
                     mutateRegularCatalog("Photo details saved.", selectedTarget = target) { current ->
@@ -264,6 +293,11 @@ internal fun RegularCatalogOverlay(
                 onSortChange = onSortChange
             )
         )
+        if (shownExif != null && selectedSource != null) key(shownExif, selectedSource) {
+            RegularCatalogOriginalExifDialog(selectedSource) {
+                if (originalExif == shownExif) originalExif = null
+            }
+        }
         backupRequest?.let { request ->
             key(request) {
                 RegularCatalogBackupDialog(
@@ -293,3 +327,42 @@ internal fun RegularCatalogOverlay(
     }
 }
 
+
+@Composable
+private fun RegularCatalogOriginalExifDialog(source: RegularCatalog.SourceAsset, onClose: () -> Unit) {
+    val context = LocalContext.current
+    var metadata by remember(source) { mutableStateOf<RegularJpegMetadata.Inspection?>(null) }
+    var failed by remember(source) { mutableStateOf(false) }
+    LaunchedEffect(context, source) {
+        try {
+            metadata = withContext(Dispatchers.IO) {
+                val operation = currentCoroutineContext()
+                RegularJpegMetadata.inspect(context, Uri.parse(source.uri),
+                    RegularJpegMetadata.Source(source.sha256, source.byteLength)) { operation.ensureActive() }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            failed = true
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Original JPEG EXIF") },
+        text = {
+            val info = metadata
+            when {
+                failed -> Text("The catalog original changed or its JPEG EXIF could not be read.")
+                info == null -> Text("Reading the original JPEG…")
+                else -> Column(
+                    Modifier.heightIn(max = 280.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("Orientation · ${info.orientationText}")
+                    for ((field, value) in info.values) Text("${field.label} · $value")
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close details") } }
+    )
+}

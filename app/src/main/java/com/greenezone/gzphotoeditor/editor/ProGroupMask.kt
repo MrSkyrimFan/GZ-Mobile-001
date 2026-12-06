@@ -33,6 +33,28 @@ data class ProGroupMask(
     internal val hasPressure: Boolean get() = coverage.strokes.any { it.pressureSamples != null }
     internal val hasFlow: Boolean get() = coverage.strokes.any { it.flowPercent != null }
 
+    /** The radius of the attached vector edge, or null when the recipe cannot be feathered here. */
+    internal val editableFeatherRadius: Int?
+        get() {
+            val recipe = selection ?: return null
+            val refinement = recipe.refinement
+            if (recipe.operations.isEmpty() || recipe.hasGroups || recipe.hasCoverageCombinations ||
+                recipe.refinedInversionCount != 0 ||
+                (refinement != null && refinement.step != ProAuthoredSelectionStep.FEATHER) ||
+                artboard.edge > ProMath.MAX_EXPORT_EDGE) return null
+            return refinement?.radiusPx ?: 0
+        }
+
+    internal fun withFeather(radius: Int): ProGroupMask {
+        val originalRadius = editableFeatherRadius ?: return this
+        if (radius == originalRadius || radius !in 0..ProSelectionRefinement.MAX_RADIUS) return this
+        val recipe = requireNotNull(selection)
+        val refinement = if (radius == 0) null else ProAuthoredSelectionRefinement(
+            recipe.refinement?.artboard ?: artboard, ProAuthoredSelectionStep.FEATHER, radius
+        )
+        return copy(selection = ProCompoundSelection(recipe.operations, refinement))
+    }
+
     fun append(stroke: ProMaskStroke): ProGroupMask? = try {
         copy(coverage = ProMaskCoverage(coverage.strokes + stroke))
     } catch (_: IllegalArgumentException) { null }

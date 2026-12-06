@@ -87,6 +87,7 @@ internal data class RegularCatalogPanelActions(
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
     val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
     val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null,
+    val onReadOriginalExif: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
     val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null
 )
@@ -127,6 +128,7 @@ internal object RegularCatalogPanelTags {
     const val BACKUP = "regular-catalog-backup"
     const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
     const val IPTC_ORIGINAL = "regular-catalog-iptc-original"
+    const val EXIF_ORIGINAL = "regular-catalog-exif-original"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
 
@@ -852,6 +854,11 @@ private fun CatalogItem(
                 DisposableEffect(Unit) { onDispose { mounted = false } }
                 fun ownsOriginalAction() = mounted && liveMetadataTarget == target &&
                     metadataDraft == null && hasCatalogForeground()
+                actions.onReadOriginalExif?.let { read ->
+                    CatalogAction("View original JPEG EXIF…", RegularCatalogPanelTags.EXIF_ORIGINAL, !busy, {
+                        if (ownsOriginalAction()) read(target)
+                    })
+                }
                 actions.onReadOriginalIptc?.let { read ->
                     CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
                         if (ownsOriginalAction()) read(target)
