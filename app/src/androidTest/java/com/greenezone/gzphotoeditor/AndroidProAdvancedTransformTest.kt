@@ -97,6 +97,8 @@ import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProRaster
 import com.greenezone.gzphotoeditor.editor.ProPaintedMask
+import com.greenezone.gzphotoeditor.editor.ProPaintedMaskAttachment
+import com.greenezone.gzphotoeditor.editor.ProMaskArtboardPose
 import com.greenezone.gzphotoeditor.editor.ProPaintedMaskProjection
 import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 import com.greenezone.gzphotoeditor.editor.ProSelection
@@ -519,7 +521,13 @@ class AndroidProAdvancedTransformTest {
     @Test fun ellipticalPhotoPerspectiveKeepsAnIndependentGroupMaskAndOwnedFeather() =
         verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, editFeather = true, ellipse = true)
 
-    @Test fun paintedPhotoMaskProjectsExistingCoverageAndInverseMapsANewStroke() = withWork { work, owned ->
+    @Test fun paintedPhotoMaskProjectsExistingCoverageAndInverseMapsANewStroke() =
+        verifyPaintedMaskPerspective(fixed = false)
+
+    @Test fun fixedPaintedMaskKeepsArtboardCoverageWhileThePhotoProjects() =
+        verifyPaintedMaskPerspective(fixed = true)
+
+    private fun verifyPaintedMaskPerspective(fixed: Boolean) = withWork { work, owned ->
         val artboard = ProPixelSize(128, 128)
         val bytesBefore = bytes(work.photo)
         val opened = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
@@ -528,8 +536,10 @@ class AndroidProAdvancedTransformTest {
             ProLayer(work.photo.toString(), name = "Painted mask photo", layerId = "af161f00-0000-4000-8000-000000000001",
                 scale = .5f), opened.source.size, placementId = "af161f00-0000-4000-8000-000000000002")
         val initialStroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+        val attachment = if (fixed) ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(original)) else null
         val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000003", requireNotNull(original.layerId),
-            requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(listOf(initialStroke)))
+            requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(listOf(initialStroke)),
+            attachment = attachment)
         val layer = original.copy(paintedMask = mask)
         val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = artboard)
         assertTrue(ProStore.save(work.context, work.name, initial))
@@ -547,6 +557,13 @@ class AndroidProAdvancedTransformTest {
 
         rule.openProTool("Transform")
         tag("pro-advanced-transform-open")
+        if (fixed) {
+            rule.onNodeWithTag("pro-advanced-scale-x").assertDoesNotExist()
+            tag("pro-advanced-exact-open")
+            rule.onNodeWithTag("pro-advanced-exact-axis-perspective-x").assertIsDisplayed()
+            rule.onNodeWithTag("pro-advanced-exact-axis-scale-x").assertDoesNotExist()
+            rule.onNodeWithTag("pro-advanced-exact-cancel").assertIsDisplayed().performTouchInput { click(center) }
+        }
         setField("perspective-x", .25f)
         val apply = "pro-advanced-transform-apply"
         rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1 }
@@ -554,9 +571,9 @@ class AndroidProAdvancedTransformTest {
         val projected = initial.copy(layers = listOf(layer.copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25))))
         rule.waitUntil(15_000) { work.document.value == projected }
         val beforeStroke = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
-        // The original x=.1875 stroke center projects from x=44 to x=42.31.
-        assertEquals(Color.TRANSPARENT, at(beforeStroke, 41, 64))
-        assertEquals(RED, at(beforeStroke, 45, 64))
+        // Source-following coverage moves from x=44 to x=42.31. Fixed coverage keeps x=44.
+        assertEquals(if (fixed) RED else Color.TRANSPARENT, at(beforeStroke, 41, 64))
+        assertEquals(if (fixed) Color.TRANSPARENT else RED, at(beforeStroke, 45, 64))
         assertEquals(BLUE, at(beforeStroke, 77, 75))
 
         rule.openProTool("Mask")
@@ -574,13 +591,14 @@ class AndroidProAdvancedTransformTest {
         val painted = work.document.value
         val updated = requireNotNull(painted.layers.single().paintedMask)
         val point = updated.coverage.strokes.last().points.single()
-        assertEquals(.7227f, point.x, .016f)
-        assertEquals(.6897f, point.y, .016f)
+        assertEquals(if (fixed) .7109f else .7227f, point.x, .016f)
+        assertEquals(if (fixed) .6797f else .6897f, point.y, .016f)
+        assertEquals(attachment, updated.attachment)
         assertEquals(initialStroke, updated.coverage.strokes.first())
         val png = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
         assertEquals(Color.TRANSPARENT, at(png, 77, 75))
         assertEquals(BLUE, at(png, 71, 75))
-        assertEquals(Color.TRANSPARENT, at(png, 41, 64))
+        assertEquals(Color.TRANSPARENT, at(png, if (fixed) 45 else 41, 64))
 
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == projected }
@@ -590,9 +608,10 @@ class AndroidProAdvancedTransformTest {
         option("Save project")
         waitText("Editable Pro project saved")
         val wire = ProStore.encode(painted)
-        assertEquals(124, JSONObject(wire).getInt("version"))
+        val version = if (fixed) 125 else 124
+        assertEquals(version, JSONObject(wire).getInt("version"))
         assertEquals(painted, ProStore.decode(wire))
-        assertNull(ProStore.decode(JSONObject(wire).put("version", 123).toString()))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", version - 1).toString()))
         openNamed(painted)
         assertArrayEquals(png, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
         assertArrayEquals(bytesBefore, bytes(work.photo))

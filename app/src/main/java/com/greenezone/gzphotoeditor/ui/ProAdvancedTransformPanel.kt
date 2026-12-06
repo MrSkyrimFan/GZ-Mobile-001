@@ -54,6 +54,7 @@ internal fun ProAdvancedLayerTransform(controls: ProAdvancedLayerControls, enabl
         enabled = enabled,
         changed = controls.draftLayer != controls.layer && (!projectiveChange || controls.frameReady),
         allowPerspective = ProLayerPrecision.supportsPerspective(controls.document, controls.layer),
+        perspectiveOnly = controls.layer.paintedMask?.attachment?.linked == false,
         onUpdatePose = controls.updatePose,
         onExactPose = controls.setExactPose,
         onApply = controls.apply,
@@ -70,6 +71,7 @@ internal fun ProAdvancedTransformPanel(
     enabled: Boolean,
     changed: Boolean,
     allowPerspective: Boolean = false,
+    perspectiveOnly: Boolean = false,
     owner: Any,
     draft: Any?,
     onUpdatePose: ((ProPrecisionTransform) -> ProPrecisionTransform) -> Unit,
@@ -111,24 +113,28 @@ internal fun ProAdvancedTransformPanel(
             }, modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-exact-open")) {
                 Text("Enter exact values…")
             }
-            Text("The pivot stays at the layer’s X/Y position.", color = EditorMuted, fontSize = 13.sp)
-            AdvancedTransformSlider("Scale X", "scale-x", pose.scaleX, scaleRange, panelEnabled) {
-                updateFromPanel { current -> current.copy(scaleX = it) }
-            }
-            AdvancedTransformSlider("Scale Y", "scale-y", pose.scaleY, scaleRange, panelEnabled) {
-                updateFromPanel { current -> current.copy(scaleY = it) }
-            }
-            AdvancedTransformSlider("Skew X", "skew-x", pose.skewX, -skew..skew, panelEnabled) {
-                updateFromPanel { current -> current.copy(skewX = it) }
-            }
-            AdvancedTransformSlider("Skew Y", "skew-y", pose.skewY, -skew..skew, panelEnabled) {
-                updateFromPanel { current -> current.copy(skewY = it) }
-            }
-            AdvancedTransformSlider("Pivot X", "pivot-x", pose.pivotX, 0f..1f, panelEnabled) {
-                updateFromPanel { current -> current.copy(pivotX = it) }
-            }
-            AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, panelEnabled) {
-                updateFromPanel { current -> current.copy(pivotY = it) }
+            if (perspectiveOnly) {
+                Text("Perspective leaves the fixed mask in place.", color = EditorMuted, fontSize = 13.sp)
+            } else {
+                Text("The pivot stays at the layer’s X/Y position.", color = EditorMuted, fontSize = 13.sp)
+                AdvancedTransformSlider("Scale X", "scale-x", pose.scaleX, scaleRange, panelEnabled) {
+                    updateFromPanel { current -> current.copy(scaleX = it) }
+                }
+                AdvancedTransformSlider("Scale Y", "scale-y", pose.scaleY, scaleRange, panelEnabled) {
+                    updateFromPanel { current -> current.copy(scaleY = it) }
+                }
+                AdvancedTransformSlider("Skew X", "skew-x", pose.skewX, -skew..skew, panelEnabled) {
+                    updateFromPanel { current -> current.copy(skewX = it) }
+                }
+                AdvancedTransformSlider("Skew Y", "skew-y", pose.skewY, -skew..skew, panelEnabled) {
+                    updateFromPanel { current -> current.copy(skewY = it) }
+                }
+                AdvancedTransformSlider("Pivot X", "pivot-x", pose.pivotX, 0f..1f, panelEnabled) {
+                    updateFromPanel { current -> current.copy(pivotX = it) }
+                }
+                AdvancedTransformSlider("Pivot Y", "pivot-y", pose.pivotY, 0f..1f, panelEnabled) {
+                    updateFromPanel { current -> current.copy(pivotY = it) }
+                }
             }
             if (allowPerspective) {
                 val perspective = ProLayerPrecision.MAX_PERSPECTIVE.toFloat()
@@ -151,6 +157,7 @@ internal fun ProAdvancedTransformPanel(
     }
     visibleRequest?.let { request ->
         ProAdvancedTransformValueDialog(request.base, allowPerspective = allowPerspective, enabled = enabled,
+            perspectiveOnly = perspectiveOnly,
             onSet = { requested ->
                 (exactRequest === request && enabled && onExactPose(requested)).also { staged ->
                     if (staged) exactRequest = null

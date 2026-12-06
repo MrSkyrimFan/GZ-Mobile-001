@@ -280,7 +280,7 @@ private const val FIXED_EFFECT_MASK_GEOMETRY_NOTICE =
 
 @Composable
 private fun ProLayerTransformActions(
-    layer: ProLayer, artboardAspect: Float, enabled: Boolean,
+    layer: ProLayer, artboardAspect: Float, enabled: Boolean, allowFixedPerspective: Boolean,
     onAdvanced: () -> Unit, onFlip: (ProLayer) -> Unit
 ) {
     if (layer.canFlipFilterPhoto(artboardAspect)) {
@@ -290,7 +290,8 @@ private fun ProLayerTransformActions(
             Text("Flip photo horizontally")
         }
     }
-    if (ProLayerPrecision.supports(layer) && layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase) {
+    if (ProLayerPrecision.supports(layer) && !layer.hasFixedEffectMaskBase &&
+        (layer.paintedMask?.attachment == null || allowFixedPerspective)) {
         TextButton(enabled = enabled, onClick = onAdvanced,
             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-advanced-transform-open")) {
             Text("Advanced transform")
@@ -8345,6 +8346,8 @@ internal fun ProWorkspaceScreenContent(
                                     }) { Text("Precise transform") }
                                     ProLayerTransformActions(active, document.canvasAspectRatio,
                                         enabled = available && active.opacity > 0f && canEditLayer(selected),
+                                        allowFixedPerspective = active.paintedMask?.attachment?.linked == false &&
+                                            ProLayerPrecision.supportsPerspective(document, active),
                                         onAdvanced = {
                                             if (ownsDocumentDeck()) {
                                                 cancelDeckSlider()
