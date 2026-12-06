@@ -2447,30 +2447,42 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeDownsamplesAnEditablePhotoGroupWithoutChangingItsLayerTree() =
         verifyImageSizeDownsampling(grouped = true)
 
-    @Test fun imageSizeResamplesTheVisiblePhotoAndKeepsProjectedPaintEditable() = withWork { work, owned ->
+    @Test fun imageSizeResamplesTheVisiblePhotoAndKeepsProjectedPaintEditable() =
+        verifyPaintedImageSize(singlePhoto = false)
+
+    @Test fun imageSizeResamplesASolePaintedPhotoWithVisibleCoverage() =
+        verifyPaintedImageSize(singlePhoto = true)
+
+    private fun verifyPaintedImageSize(singlePhoto: Boolean) = withWork(
+        sourceSize = if (singlePhoto) ProPixelSize(256, 256) else ProPixelSize(EDGE, EDGE)
+    ) { work, owned ->
         val beforeSize = ProPixelSize(256, 256)
         val afterSize = ProPixelSize(128, 128)
         val sourceBytes = bytes(work.photo)
-        val field = media("image-size-full-photo") { output ->
+        val field = if (singlePhoto) null else media("image-size-full-photo") { output ->
             val source = Bitmap.createBitmap(beforeSize.width, beforeSize.height, Bitmap.Config.ARGB_8888)
             try {
                 source.eraseColor(Color.GREEN)
                 check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
             } finally { source.recycle() }
         }.also { owned += it }
-        val fieldBytes = bytes(field)
-        val background = ProImageGeometry.recordImport(
-            ProLayer(field.toString(), name = "Full-size lower photo").withNewLayerId(), beforeSize)
-        val original = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
+        val fieldBytes = field?.let(::bytes)
+        val background = field?.let {
+            ProImageGeometry.recordImport(ProLayer(it.toString(), name = "Full-size lower photo").withNewLayerId(), beforeSize)
+        }
+        val sourceSize = if (singlePhoto) beforeSize else ProPixelSize(EDGE, EDGE)
+        val original = ProMaskSource.open(work.context, work.photo, sourceSize.edge, sourceSize.pixelCount)
         original.bitmap.recycle()
         val imported = ProImageGeometry.recordImport(
-            ProLayer(work.photo.toString(), name = "Painted upper photo", scale = .5f).withNewLayerId(), original.source.size)
-        val stroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+            ProLayer(work.photo.toString(), name = "Painted photo", scale = if (singlePhoto) 1f else .5f)
+                .withNewLayerId(), original.source.size)
+        val stroke = if (singlePhoto) ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)
+            else ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
         val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000005", requireNotNull(imported.layerId),
             requireNotNull(imported.nativePlacementId), original.source, ProMaskCoverage(listOf(stroke)))
         val painted = imported.copy(paintedMask = mask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
         val base = ProDocument(canvasSize = beforeSize, background = ProBackground.TRANSPARENT)
-        val initial = base.copy(layers = listOf(background, painted), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val initial = base.copy(layers = listOfNotNull(background, painted), sourceCanvasSetup = ProCanvasSetup.from(base))
         val reset = requireNotNull(ProImageGeometry.reset(initial))
         val sourceName = "Image size paint source"
         assertTrue(ProStore.save(work.context, sourceName, initial, reset))
@@ -2485,8 +2497,10 @@ class AndroidProAdvancedTransformTest {
             waitForEditableCanvas()
         }
         fun decodedSamples(size: ProPixelSize): Long {
-            val (edge, pixels) = ProRaster.imageDecodeBudget(background, size.width, size.height, preview = false)
-            val (width, height) = ImagePipeline.decodeSize(beforeSize.width, beforeSize.height, edge, pixels)
+            val sampled = background ?: painted
+            val originalSize = requireNotNull(sampled.sourceSize)
+            val (edge, pixels) = ProRaster.imageDecodeBudget(sampled, size.width, size.height, preview = false)
+            val (width, height) = ImagePipeline.decodeSize(originalSize.width, originalSize.height, edge, pixels)
             return width.toLong() * height
         }
         openNamed(sourceName, initial)
@@ -2505,9 +2519,15 @@ class AndroidProAdvancedTransformTest {
         assertEquals(prior.session.sourceRevision, resized.session.sourceRevision)
         assertEquals(prior.session.history.undo.size + 1, resized.session.history.undo.size)
         val png = exportPng(work, owned, chooseFormat = false, expectedSize = afterSize)
-        assertEquals(Color.GREEN, png[64 * 128 + 41])
-        assertEquals(RED, png[64 * 128 + 45])
-        assertEquals(BLUE, png[75 * 128 + 77])
+        if (singlePhoto) {
+            assertEquals(Color.TRANSPARENT, png[64 * 128 + 64])
+            assertEquals(RED, png[64 * 128 + 40])
+            assertEquals(BLUE, png[64 * 128 + 88])
+        } else {
+            assertEquals(Color.GREEN, png[64 * 128 + 41])
+            assertEquals(RED, png[64 * 128 + 45])
+            assertEquals(BLUE, png[75 * 128 + 77])
+        }
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == initial }
         history("Redo")
@@ -2528,7 +2548,20 @@ class AndroidProAdvancedTransformTest {
         }
         openNamed(work.name, resized.document)
         assertArrayEquals(png, exportPng(work, owned, chooseFormat = true, expectedSize = afterSize))
-        assertArrayEquals(fieldBytes, bytes(field))
+        if (field != null) assertArrayEquals(fieldBytes, bytes(field))
+
+        if (singlePhoto) {
+            val conceal = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), 1f, 0)
+            val hidden = initial.copy(layers = listOf(painted.copy(
+                paintedMask = mask.copy(coverage = ProMaskCoverage(listOf(conceal))))))
+            val hiddenName = "Fully concealed photo"
+            assertTrue(ProStore.save(work.context, hiddenName, hidden, reset))
+            openNamed(hiddenName, hidden)
+            rule.openProTool("Canvas")
+            rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
+            val hiddenPng = exportPng(work, owned, chooseFormat = false, expectedSize = beforeSize)
+            assertTrue(hiddenPng.all { it == Color.TRANSPARENT })
+        }
         assertArrayEquals(sourceBytes, bytes(work.photo))
     }
 

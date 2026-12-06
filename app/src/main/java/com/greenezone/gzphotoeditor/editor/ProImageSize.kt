@@ -84,9 +84,12 @@ internal object ProImageSize {
     private fun reducesVisiblePhoto(document: ProDocument, next: ProPixelSize, previous: ProPixelSize): Boolean {
         fun reducedAlpha(layer: ProLayer): Int {
             val alpha = opacityByte(layer.opacity)
-            // A painted mask can hide the entire sampled footprint.
-            if (layer.kind != ProLayerKind.IMAGE || !layer.visible || alpha == 0 || layer.paintedMask != null) return 0
-            return if (exportSamplePixels(layer, next) < exportSamplePixels(layer, previous)) alpha else 0
+            if (layer.kind != ProLayerKind.IMAGE || !layer.visible || alpha == 0) return 0
+            val previousSample = exportSampleSize(layer, previous)
+            if (exportSampleSize(layer, next).pixelCount >= previousSample.pixelCount) return 0
+            val mask = layer.paintedMask ?: return alpha
+            if (mask.attachment != null) return 0
+            return if (hasVisiblePaintedSample(layer, mask, alpha, previous, previousSample)) alpha else 0
         }
         val tree = document.layerTree ?: return document.layers.any { reducedAlpha(it) > 0 }
         val layerIndex = tree.paintOrder.withIndex().associate { (index, id) -> id to index }
@@ -134,10 +137,35 @@ internal object ProImageSize {
 
     private fun over(source: Int, backdrop: Int): Int = source + scaleAlpha(backdrop, 255 - source)
 
-    private fun exportSamplePixels(layer: ProLayer, canvas: ProPixelSize): Long {
+    private fun hasVisiblePaintedSample(
+        layer: ProLayer, mask: ProPaintedMask, opacity: Int, output: ProPixelSize, decoded: ProPixelSize
+    ): Boolean {
+        val projection = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
+        val bounds = projection.canvasBounds()
+        if (bounds.isEmpty) return false
+        val write = if (mask.enabled && mask.density > 0) {
+            ProPaintedMaskRaster.coverageWriter(projection, mask, 1, {}, null)
+        } else null
+        val coverage = IntArray(1)
+        // Test actual pixel centers in the current output's aperture. Keep deck eligibility
+        // bounded even for a large artboard or a fully concealed layer.
+        val fractions = listOf(.5, .25, .75, .0625, .9375)
+        val columns = fractions.map { bounds.left + (bounds.width() * it).toInt() }.distinct()
+        val rows = fractions.map { bounds.top + (bounds.height() * it).toInt() }.distinct()
+        for (y in rows) for (x in columns) {
+            val point = projection.pointAt(x + .5f, y + .5f) ?: continue
+            if (point.x >= 1f || point.y >= 1f) continue
+            if (write == null) return true
+            write(projection.region(x, y, 1, 1), coverage)
+            if (scaleAlpha(coverage[0], opacity) > 0) return true
+        }
+        return false
+    }
+
+    private fun exportSampleSize(layer: ProLayer, canvas: ProPixelSize): ProPixelSize {
         val source = requireNotNull(layer.sourceSize)
         val (edge, pixels) = ProRaster.imageDecodeBudget(layer, canvas.width, canvas.height, preview = false)
         val (width, height) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
-        return width.toLong() * height
+        return ProPixelSize(width, height)
     }
 }
