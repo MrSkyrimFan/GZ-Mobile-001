@@ -1,6 +1,9 @@
 package com.greenezone.gzphotoeditor.ui
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.greenezone.gzphotoeditor.editor.ProLinkGrantLeases
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -18,6 +21,7 @@ import kotlinx.coroutines.withContext
 /** All routes in the mounted GIF workspace share one writer and its last exact acknowledgement. */
 internal class GifRootRecoveryController(private val context: Context) {
     private val publication = Mutex()
+    private val relinkGrants = ProLinkGrantLeases()
     private var checkpoint by mutableStateOf<GifRootRecoveryStore.Capture?>(null)
     private var attachment by mutableStateOf<GifRootRecoveryStore.Snapshot?>(null)
     private var acknowledged by mutableStateOf<GifRootRecoveryStore.Snapshot?>(null)
@@ -76,9 +80,41 @@ internal class GifRootRecoveryController(private val context: Context) {
             val saved = withContext(Dispatchers.IO) {
                 val current = currentCoroutineContext()
                 val snapshot = GifRootRecoveryStore.read(context)
-                snapshot.draft?.let { GifRootRecoveryStore.verify(context, it) { current.ensureActive() } }
+                try {
+                    snapshot.draft?.let { GifRootRecoveryStore.verify(context, it) { current.ensureActive() } }
+                } catch (unavailable: GifRootRecoveryStore.SourceUnavailable) {
+                    throw GifRootRecoveryStore.missingVideo(snapshot, unavailable) ?: unavailable
+                }
                 check(GifRootRecoveryStore.read(context).version == snapshot.version) { "The saved GIF work changed." }
                 snapshot
+            }
+            onVerified(saved)
+        }
+    }
+
+    suspend fun relinkVideo(missing: GifRootRecoveryStore.MissingVideo, uri: Uri,
+        onVerified: (GifRootRecoveryStore.Snapshot) -> Unit
+    ) {
+        publication.withLock {
+            val saved = withContext(Dispatchers.IO) {
+                val current = currentCoroutineContext()
+                val snapshot = GifRootRecoveryStore.read(context)
+                val rebound = GifRootRecoveryStore.replaceMissingVideo(snapshot, missing, uri)
+                val resolver = context.contentResolver
+                val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                val grant = relinkGrants.hold(uri.toString(), alreadyHeld = {
+                    resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+                }, acquire = {
+                    try { resolver.takePersistableUriPermission(uri, mode) }
+                    catch (_: SecurityException) { /* Some providers only grant session access. */ }
+                }, release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
+                try {
+                    GifRootRecoveryStore.verify(context, rebound) { current.ensureActive() }
+                    GifRootRecoveryStore.publish(context, snapshot, rebound) { current.ensureActive() }
+                        .also { grant?.adopted() }
+                } finally {
+                    grant?.close()
+                }
             }
             onVerified(saved)
         }

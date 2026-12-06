@@ -125,6 +125,22 @@ internal data class GifDocumentIdentity(
         return if (frames == track.frames) document else document.withPhotoTrack(GifPhotoTrack(frames))
     }
 
+    fun rebindingVideo(current: GifDocument, next: GifVideoClip, retained: List<GifDocument>): GifDocumentIdentity {
+        val before = checkNotNull(current.video)
+        val fingerprint = checkNotNull(before.fingerprint)
+        require(next.copy(uri = before.uri) == before)
+        val binding = keepingCurrentLocators(current).videoRelink
+        val previousUris = retained.mapNotNull { document ->
+            val clip = document.video ?: return@mapNotNull null
+            val readable = binding?.resolve(clip) ?: clip
+            clip.uri.takeIf { readable.uri == before.uri && readable.isGif == before.isGif &&
+                (readable.fingerprint == null || readable.fingerprint == fingerprint) }
+        }.toSet() + before.uri - next.uri
+        return copy(videoRelink = previousUris.takeIf { it.isNotEmpty() }?.let {
+            GifVideoRelink(next.uri, fingerprint, before.isGif, it)
+        })
+    }
+
     fun keepingCurrentLocators(document: GifDocument): GifDocumentIdentity {
         if (readable(document) == document) return this
         val retainedPhotos = photoRelinks.toMutableMap()
@@ -249,20 +265,7 @@ internal class GifDocumentCustody(initial: GifDocument, session: GifWorkspaceSes
     }
 
     fun rebindVideo(next: GifVideoClip, history: GifUndoStack<GifProjectSnapshot>) {
-        val before = checkNotNull(current.video)
-        val fingerprint = checkNotNull(before.fingerprint)
-        require(next.copy(uri = before.uri) == before)
-        val currentBindings = identity.keepingCurrentLocators(current)
-        val previousUris = retainedDocuments(history).mapNotNull { document ->
-            val clip = document.video ?: return@mapNotNull null
-            val readable = currentBindings.videoRelink?.resolve(clip) ?: clip
-            clip.uri.takeIf { readable.uri == before.uri && readable.isGif == before.isGif &&
-                (readable.fingerprint == null || readable.fingerprint == fingerprint) }
-        }.toSet() + before.uri - next.uri
-        val binding = previousUris.takeIf { it.isNotEmpty() }?.let {
-            GifVideoRelink(next.uri, fingerprint, before.isGif, it)
-        }
-        identity = identity.copy(videoRelink = binding)
+        identity = identity.rebindingVideo(current, next, retainedDocuments(history))
         identities = identities + (identity.ownerId to identity)
     }
 

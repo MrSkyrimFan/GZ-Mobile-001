@@ -188,6 +188,7 @@ internal fun VideoGifScreenContent(
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
     var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
+    var recoveryMedia by remember { mutableStateOf<GifRootRecoveryStore.MissingVideo?>(null) }
     var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
     var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
@@ -436,10 +437,42 @@ internal fun VideoGifScreenContent(
                     } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
                 }
             } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) {
+            catch (missing: GifRootRecoveryStore.MissingVideo) {
+                if (custody.current == GifDocument() && history.undo.isEmpty() && history.redo.isEmpty()) {
+                    notice = missing.message.orEmpty()
+                    recoveryMedia = missing
+                    mediaPick = GifMediaPickRequest(departure.saveToken(),
+                        if (missing.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO)
+                } else notice = "The recovery original is unavailable. Your current GIF is still open."
+            } catch (_: Exception) {
                 notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
             } finally {
                 busy = false
+                if (recoveryMedia == null) departure.cancel()
+            }
+        }
+    }
+
+    fun relinkRecovery(missing: GifRootRecoveryStore.MissingVideo, uri: Uri?) {
+        val recovery = checkNotNull(rootRecovery)
+        val apply = checkNotNull(onRecoverRoot)
+        if (uri == null) {
+            departure.cancel()
+            notice = "Original selection canceled. You can recover this project again."
+            return
+        }
+        busy = true
+        sourceCheck = scope.launch {
+            try {
+                recovery.relinkVideo(missing, uri) { saved ->
+                    departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (_: Exception) {
+                notice = "Could not verify the original file. The recovery copy is unchanged."
+            } finally {
+                busy = false
+                sourceCheck = null
                 departure.cancel()
             }
         }
@@ -1258,7 +1291,10 @@ internal fun VideoGifScreenContent(
     GifMediaPicker(mediaPick) { expected, selected ->
         if (mediaPick?.token?.operationId == expected.token.operationId && custody.matches(expected.token)) {
             mediaPick = null
+            val missing = recoveryMedia
+            recoveryMedia = null
             when {
+                missing != null -> relinkRecovery(missing, selected.singleOrNull())
                 expected.kind == GifMediaPickKind.RELINK_PHOTO -> Unit
                 expected.kind == GifMediaPickKind.RELINK_GIF || expected.kind == GifMediaPickKind.RELINK_VIDEO ->
                     selected.singleOrNull()?.let { checkRememberedSource(expected.token, it, relink = true) }
