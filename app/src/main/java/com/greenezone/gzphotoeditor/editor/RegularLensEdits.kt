@@ -8,13 +8,15 @@ data class RegularLensEdits(
     val edgeLight: Float = 0f,
     val calibrationProfile: RegularLensProfile? = null,
     val useVignetteWithCalibration: Boolean = false,
-    val useFringeWithCalibration: Boolean = false
+    val useFringeWithCalibration: Boolean = false,
+    val useDistortionWithCalibration: Boolean = false
 ) {
     init {
         require(listOf(distortion, redShift, blueShift, edgeLight).all {
             it in -1f..1f && it.toRawBits() != Int.MIN_VALUE
         })
-        require(!(useVignetteWithCalibration || useFringeWithCalibration) || calibrationProfile != null)
+        require(!(useVignetteWithCalibration || useFringeWithCalibration || useDistortionWithCalibration) ||
+            calibrationProfile != null)
     }
 
     val isNeutral: Boolean
@@ -26,12 +28,19 @@ data class RegularLensEdits(
     internal val calibratedFringeAvailable: Boolean
         get() = calibrationProfile?.let { it.calibration(it.width, it.height).manualFringeLimit > 0.0 } == true
 
+    internal val calibratedDistortionAvailable: Boolean
+        get() = calibrationProfile?.let { it.calibration(it.width, it.height).manualDistortionAvailable } == true
+
     internal fun calibration(width: Int, height: Int): RegularLensCalibration {
         val calibrated = calibrationProfile?.calibration(width, height) ?: return manualCalibration()
-        val fringe = if (useFringeWithCalibration && (redShift != 0f || blueShift != 0f)) {
-            calibrated.withManualFringe(redShift, blueShift)
-        } else calibrated
-        return if (useVignetteWithCalibration && edgeLight != 0f) fringe.withManualVignette(edgeLight) else fringe
+        val red = redShift.takeIf { useFringeWithCalibration } ?: 0f
+        val blue = blueShift.takeIf { useFringeWithCalibration } ?: 0f
+        val warp = when {
+            useDistortionWithCalibration && distortion != 0f -> calibrated.withManualDistortion(distortion, red, blue)
+            red != 0f || blue != 0f -> calibrated.withManualFringe(red, blue)
+            else -> calibrated
+        }
+        return if (useVignetteWithCalibration && edgeLight != 0f) warp.withManualVignette(edgeLight) else warp
     }
 
     private fun manualCalibration() = RegularLensCalibration(
