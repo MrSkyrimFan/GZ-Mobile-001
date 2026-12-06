@@ -248,6 +248,8 @@ class AndroidCollageRootRecoveryTest {
                 rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
                 rule.runOnIdle { assertEquals(earlier, displayed.value) }
                 command("Save project")
+                waitText("Save collage changes?")
+                dialogAction("Save")
                 waitText("Collage project saved")
                 val updated = requireNotNull(CollageStore.loadNamed(storage, named.project.name))
                 assertEquals(named.project.id, updated.project.id)
