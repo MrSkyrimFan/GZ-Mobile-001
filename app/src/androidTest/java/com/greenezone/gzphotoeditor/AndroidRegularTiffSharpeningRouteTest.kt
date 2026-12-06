@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasSetTextAction
@@ -109,7 +110,13 @@ import org.junit.runner.RunWith
 class AndroidRegularTiffSharpeningRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun sizedNativeExportFreezesFitAndFillAndKeepsTheSourceSafeAcrossColdRetry() {
+    @Test fun sizedNativeExportFreezesFitAndFillAndKeepsTheSourceSafeAcrossColdRetry() =
+        verifySizedNativeExport(null)
+
+    @Test fun customNativePngAndTiffDimensionsSurviveColdRetryAtActualBitDepth() =
+        verifySizedNativeExport(ExportPixelSize(32, 24))
+
+    private fun verifySizedNativeExport(custom: ExportPixelSize?) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val original = ByteArrayOutputStream().also { output ->
             PrecisionPng16.writeLinearSrgb(4, 2, output, hasAlpha = true) { _, row ->
@@ -122,10 +129,41 @@ class AndroidRegularTiffSharpeningRouteTest {
                 }
             }
         }.toByteArray()
-        val preset = SocialPreset.INSTAGRAM_SQUARE
-        val dimensions = "${preset.width} × ${preset.height}"
+        val preset = if (custom == null) SocialPreset.INSTAGRAM_SQUARE else SocialPreset.ORIGINAL
+        val width = custom?.width ?: preset.width
+        val height = custom?.height ?: preset.height
+        val dimensions = "$width × $height"
         fun clickTag(tag: String) {
             compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun setCustomSize(format: String, checkLimit: Boolean = false) {
+            if (custom == null) return
+            clickTag("regular-batch-size-$format")
+            clickTag("regular-native-size-custom")
+            val x = compose.onNodeWithTag("regular-native-custom-width")
+            val y = compose.onNodeWithTag("regular-native-custom-height")
+            if (checkLimit) {
+                x.performScrollTo().performTextReplacement("1401")
+                y.performScrollTo().performTextReplacement(height.toString())
+                compose.onNodeWithTag("regular-native-size-export").assertIsNotEnabled()
+            }
+            x.performScrollTo().performTextReplacement(width.toString())
+            y.performScrollTo().performTextReplacement(height.toString())
+            compose.onNodeWithText("Output: $dimensions pixels").performScrollTo().assertIsDisplayed()
+        }
+        fun assertFrozenSize(request: PhotoExportRequest, pending: PendingExport) {
+            assertTrue(request.sizedPrecision)
+            assertEquals(preset, request.settings.preset)
+            assertEquals(custom, request.settings.customSize)
+            val image = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+            val payload = JSONObject(image.payload)
+            assertEquals(if (custom == null) 1 else 2, payload.getInt("sizedPrecisionVersion"))
+            if (custom != null) {
+                val downgraded = payload.put("sizedPrecisionVersion", 1).toString()
+                assertNull(PhotoExportRequest.decode(pending.copy(recipe = image.copy(payload = downgraded).encode())))
+                val tooWide = image.copy(settings = image.settings.copy(customSize = ExportPixelSize(1401, height)))
+                assertNull(PhotoExportRequest.decode(pending.copy(recipe = tooWide.encode())))
+            }
         }
         RegularDngWorkspace(context).use { fixture ->
             val source = fixture.png("sized-native-source", original)
@@ -145,12 +183,12 @@ class AndroidRegularTiffSharpeningRouteTest {
                 master = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef == saved.project }
 
                 editor.openSizedPrecisionExport()
+                setCustomSize("PNG", checkLimit = true)
                 clickTag("regular-native-size-export")
                 editor.deliverPngExport(pngDestination) {
                     val pending = read(journal)
                     val request = requireNotNull(PhotoExportRequest.decode(pending))
-                    assertTrue(request.sizedPrecision)
-                    assertEquals(preset, request.settings.preset)
+                    assertFrozenSize(request, pending)
                     assertEquals(ExportPlacement.FIT, request.settings.placement)
                     assertEquals(ExportBackground.TRANSPARENT, request.settings.background)
                     assertEquals(master.precision, request.precision)
@@ -159,14 +197,14 @@ class AndroidRegularTiffSharpeningRouteTest {
                 }
                 editor.waitText("Saved $dimensions · 16-bit PNG", substring = true)
                 val png = PrecisionPng16.read(fixture.read(pngDestination).inputStream())
-                assertEquals(preset.width to preset.height, png.info.width to png.info.height)
+                assertEquals(width to height, png.info.width to png.info.height)
                 assertTrue(png.info.hasAlpha)
-                val x = preset.width / 2
-                val row = FloatArray(preset.width * 4)
+                val x = width / 2
+                val row = FloatArray(width * 4)
                 png.writeLinearSrgbRow(0, row)
                 assertEquals(0f, row[x * 4 + 3], 0f)
-                png.writeLinearSrgbRow(preset.height / 2, row)
-                val alpha = (32_768.0 / 65_535) * (.5 - 2.0 / preset.width)
+                png.writeLinearSrgbRow(height / 2, row)
+                val alpha = (32_768.0 / 65_535) * (.5 - 2.0 / width)
                 assertEquals(alpha, row[x * 4 + 3].toDouble(), .00003)
                 assertEquals(.5, row[x * 4].toDouble(), .00003)
                 assertEquals(0f, row[x * 4 + 1], 0f)
@@ -178,13 +216,13 @@ class AndroidRegularTiffSharpeningRouteTest {
                 clickTag("regular-batch-placement-TIFF-FILL")
                 clickTag("regular-batch-background-TIFF")
                 clickTag("regular-batch-background-TIFF-WHITE")
+                setCustomSize("TIFF")
                 editor.expectTiffDestination()
                 clickTag("regular-native-size-export")
                 editor.deliverPngExport(alias) {
                     val pending = read(journal)
                     val request = requireNotNull(PhotoExportRequest.decode(pending))
-                    assertTrue(request.sizedPrecision)
-                    assertEquals(preset, request.settings.preset)
+                    assertFrozenSize(request, pending)
                     assertEquals(ExportPlacement.FILL, request.settings.placement)
                     assertEquals(ExportBackground.WHITE, request.settings.background)
                     assertEquals(PrecisionTiff16.ColorSpace.SRGB, request.tiffColorSpace)
@@ -211,12 +249,12 @@ class AndroidRegularTiffSharpeningRouteTest {
                 }
                 editor.waitText("Saved $dimensions · 16-bit TIFF · sRGB", substring = true)
                 val tiff = PrecisionTiff16Reader.read(fixture.read(tiffDestination).inputStream())
-                assertEquals(preset.width to preset.height, tiff.info.width to tiff.info.height)
+                assertEquals(width to height, tiff.info.width to tiff.info.height)
                 assertFalse(tiff.info.hasAlpha)
-                val x = preset.width / 2
-                val row = FloatArray(preset.width * 3)
+                val x = width / 2
+                val row = FloatArray(width * 3)
                 tiff.writeLinearRgbRow(0, row)
-                val alpha = (32_768.0 / 65_535) * (.5 - 1.0 / preset.width)
+                val alpha = (32_768.0 / 65_535) * (.5 - 1.0 / height)
                 assertEquals(1.0 - alpha / 2, row[x * 3].toDouble(), .00003)
                 assertEquals(1.0 - alpha, row[x * 3 + 1].toDouble(), .00003)
                 assertArrayEquals(original, fixture.read(source))

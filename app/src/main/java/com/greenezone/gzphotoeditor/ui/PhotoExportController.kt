@@ -76,6 +76,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.SocialPreset
+import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.writeStagedImage
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
@@ -224,9 +225,8 @@ internal data class PhotoExportRequest(
             val format = if (tiffColorSpace == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
             require(precision != null && precisionFormat.supportsWorkingProfile() && !hdrConversion &&
                 !sharpenPngOutput && !sharpenTiffOutput && settings.format == format &&
-                settings.preset != SocialPreset.ORIGINAL && settings.customSize == null &&
-                settings.quality == precisionExportSettings.quality) {
-                "Sized 16-bit delivery requires a supported managed photo and an SDR PNG or TIFF preset."
+                settings.nativeDeliverySize() != null && settings.quality == precisionExportSettings.quality) {
+                "Choose supported dimensions for managed 16-bit PNG or TIFF delivery."
             }
         }
         if (precision != null) {
@@ -286,7 +286,7 @@ internal data class PhotoExportRequest(
             hdrWhitePoint?.let { put("hdrWhitePoint", it.multiplier) }
             if (sharpenPngOutput) put(OUTPUT_SHARPENING_FIELD, LINEAR_LUMA_SHARPENING)
             if (protectCatalogOriginal) put(PROTECTED_CATALOG_PRECISION_FIELD, true)
-            if (sizedPrecision) put(SIZED_PRECISION_FIELD, 1)
+            if (sizedPrecision) put(SIZED_PRECISION_FIELD, if (settings.customSize == null) 1 else 2)
             if (tiffColorSpace != null || displayP3Png) put("sourceFormat", precisionFormat.name)
             tiffColorSpace?.let { put("workingSpace", it.name) }
             put("precisionSource", JSONObject().apply {
@@ -403,7 +403,10 @@ internal data class PhotoExportRequest(
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
             val protectCatalogOriginal = photo.has(PROTECTED_CATALOG_PRECISION_FIELD)
             val sizedPrecision = photo.has(SIZED_PRECISION_FIELD)
-            if (sizedPrecision && photo.get(SIZED_PRECISION_FIELD) != 1) return null
+            if (sizedPrecision) {
+                val sizeVersion = if (settings.customSize == null) 1 else 2
+                if (photo.get(SIZED_PRECISION_FIELD) != sizeVersion) return null
+            }
             if (protectCatalogOriginal && photo.get(PROTECTED_CATALOG_PRECISION_FIELD) != true) return null
             if (sharpenedDisplayP3Png && !sharpenPngOutput) return null
             if (sharpenPngOutput && (isTiff || hdrWhitePoint != null || hdrPqOutput ||
@@ -818,6 +821,7 @@ internal class PhotoExportController(
 
     private suspend fun exportPrecision(output: Uri, request: PhotoExportRequest, record: PendingExport): String =
         withContext(Dispatchers.IO) {
+            requireSupportedDimensions(request.settings)
             val identity = requireNotNull(request.precision)
             val white = request.hdrWhitePoint
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT

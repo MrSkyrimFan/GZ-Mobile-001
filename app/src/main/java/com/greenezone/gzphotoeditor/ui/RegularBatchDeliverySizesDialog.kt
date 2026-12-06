@@ -28,6 +28,7 @@ import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 
@@ -82,11 +83,17 @@ internal fun RegularBatchDeliverySizesDialog(
 @Composable
 internal fun RegularSizedNativeExportDialog(
     initialColorSpace: PrecisionTiff16.ColorSpace,
+    customPixelLimit: Long,
     onClose: () -> Unit,
     onExport: (ExportSettings, PrecisionTiff16.ColorSpace) -> Unit
 ) {
     var format by remember { mutableStateOf(ImageExportFormat.PNG) }
     var colorSpace by remember(initialColorSpace) { mutableStateOf(initialColorSpace) }
+    val custom = remember { mutableStateOf(false) }
+    var width by remember { mutableStateOf("") }
+    var height by remember { mutableStateOf("") }
+    val customSize = if (custom.value) exportCustomDimensions(width, height, PrecisionPng16.MAX_EDGE,
+        minOf(customPixelLimit, PrecisionPng16.MAX_PIXELS.toLong())) else null
     var size by remember { mutableStateOf(RegularBatchDeliverySize(
         SocialPreset.INSTAGRAM_SQUARE, ExportPlacement.FIT, ExportBackground.TRANSPARENT
     )) }
@@ -121,16 +128,28 @@ internal fun RegularSizedNativeExportDialog(
                         )
                     }
                 }
-                DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false) {
+                DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false, custom = custom) {
                     size = requireNotNull(it)
+                }
+                if (custom.value) {
+                    ExportCustomDimensionFields(width, height, { width = it }, { height = it }, "regular-native-custom")
+                    if (customSize != null) {
+                        Text("Output: ${customSize.width} × ${customSize.height} pixels")
+                    } else if (width.isNotEmpty() && height.isNotEmpty()) {
+                        Text("Enter 1–${PrecisionPng16.MAX_EDGE} pixels per side within this device's export limit.")
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                onExport(ExportSettings(format = format, preset = size.preset,
-                    placement = size.placement, background = size.background), colorSpace)
-            }, modifier = Modifier.testTag("regular-native-size-export")) { Text("Choose destination…") }
+            TextButton(
+                enabled = !custom.value || customSize != null,
+                onClick = {
+                    onExport(ExportSettings(format = format, preset = if (custom.value) SocialPreset.ORIGINAL else size.preset,
+                        placement = size.placement, background = size.background, customSize = customSize), colorSpace)
+                },
+                modifier = Modifier.testTag("regular-native-size-export")
+            ) { Text("Choose destination…") }
         },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )
@@ -143,10 +162,11 @@ private fun DeliverySizeFields(
     choosingPreset: MutableState<ImageExportFormat?>,
     choosingOption: MutableState<SizeOptionMenu?>,
     allowOriginal: Boolean = true,
+    custom: MutableState<Boolean>? = null,
     onChange: (RegularBatchDeliverySize?) -> Unit
 ) {
     val label = batchDeliveryFormatName(format)
-    val presetLabel = (size?.preset ?: SocialPreset.ORIGINAL).label
+    val presetLabel = if (custom?.value == true) "Custom dimensions" else (size?.preset ?: SocialPreset.ORIGINAL).label
     Box(Modifier.fillMaxWidth()) {
         TextButton(onClick = { choosingPreset.value = format },
             modifier = Modifier.testTag("regular-batch-size-$label")) {
@@ -155,6 +175,14 @@ private fun DeliverySizeFields(
         DropdownMenu(
             expanded = choosingPreset.value == format, onDismissRequest = { choosingPreset.value = null }
         ) {
+            if (custom != null) {
+                DropdownMenuItem(text = { Text("Custom dimensions") }, onClick = {
+                    if (choosingPreset.value == format) {
+                        custom.value = true
+                        choosingPreset.value = null
+                    }
+                }, modifier = Modifier.testTag("regular-native-size-custom"))
+            }
             for (preset in SocialPreset.entries) {
                 if (!allowOriginal && preset == SocialPreset.ORIGINAL) continue
                 val description = if (preset == SocialPreset.ORIGINAL) preset.label
@@ -163,6 +191,7 @@ private fun DeliverySizeFields(
                     if (choosingPreset.value != format) return@choosePreset
                     val next = if (preset == SocialPreset.ORIGINAL) null
                         else size?.copy(preset = preset) ?: RegularBatchDeliverySize(preset, ExportPlacement.FIT)
+                    custom?.value = false
                     onChange(next)
                     choosingPreset.value = null
                 }, modifier = Modifier.testTag("regular-batch-preset-${preset.name}"))

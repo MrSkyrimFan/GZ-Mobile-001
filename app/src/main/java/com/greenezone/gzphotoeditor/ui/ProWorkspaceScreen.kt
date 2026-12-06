@@ -2303,8 +2303,9 @@ internal fun ProWorkspaceScreenContent(
         draftSelection = null
     }
 
-    fun canAddPhotoMask(layer: ProLayer): Boolean {
-        if (!layer.hasPhotoPerspective) return true
+    fun canAddPhotoMask(layer: ProLayer, strokeOnly: Boolean = false): Boolean {
+        if (!layer.hasPhotoPerspective ||
+            strokeOnly && ProLayerPrecision.supportsPerspectivePaintedMask(latestDocument, layer)) return true
         if (ownsDocumentDeck() && active === layer) notice = "Reset photo perspective before adding a mask."
         return false
     }
@@ -3319,7 +3320,7 @@ internal fun ProWorkspaceScreenContent(
     fun beginEditableMask(layer: ProLayer, linkedSelection: ProCompoundMask? = null) {
         if (!ownsDocumentDeck() || maskPreparation != null || layer.mask != null ||
             layer.paintedMask != null || layer.compoundMask !== linkedSelection || layer.kind != ProLayerKind.IMAGE ||
-            !canAddPhotoMask(layer)) return
+            !canAddPhotoMask(layer, strokeOnly = linkedSelection == null)) return
         if (linkedSelection != null && (!layer.visible || layer.opacity <= 0f)) return
         if (layer.liquify != null) {
             notice = "Clear this photo’s Liquify strokes before creating a painted mask."
