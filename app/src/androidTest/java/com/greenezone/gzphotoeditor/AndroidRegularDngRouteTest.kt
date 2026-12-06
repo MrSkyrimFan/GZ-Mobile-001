@@ -80,6 +80,17 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = RegularDngTestBytes.invalidBlackDeltas()
         )
 
+    @Test fun actualPackedTenBitBayerPreservesRowPaddingAndDefaultWhiteThroughNamedReopen() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.packedTen(),
+            RegularDngTestBytes.packedTenIdentity,
+            // The captured-neutral mosaic uses black 16 and default white 1023.
+            // At -1 EV the D65 gray is 300 / (1023 - 16) / 2 before the sRGB transfer.
+            minusOneEv = intArrayOf(27_668, 27_668, 27_668),
+            malformedReplacement = RegularDngTestBytes.invalidPackedTenStrip(),
+            reexportNamed = true
+        )
+
     @Test fun actualPackedTwelveBitStripsUseRowPaddingAndDefaultWhiteThroughNamedReopen() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.packedTwelve(),
@@ -119,6 +130,18 @@ class AndroidRegularDngRouteTest {
             // which the sRGB transfer function encodes as 25465 in 16 bits.
             minusOneEv = intArrayOf(25_465, 25_465, 25_465),
             malformedReplacement = RegularDngTestBytes.invalidLinearRawPlane(),
+            reexportNamed = true
+        )
+
+    @Test fun actualPackedTenBitLinearRawPreservesDistinctPlanesAndPaddedRows() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.packedTenLinearRaw(),
+            RegularDngTestBytes.packedTenLinearRawIdentity,
+            // Alternating calibrated rows represent .25 and .5 of the captured white.
+            // Exposure at -1 EV yields linear .125 and .25 with the same D65 adaptation.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            oddRowMinusOneEv = intArrayOf(35_199, 35_199, 35_199),
+            malformedReplacement = RegularDngTestBytes.invalidPackedTenLinearRawStrip(),
             reexportNamed = true
         )
 
