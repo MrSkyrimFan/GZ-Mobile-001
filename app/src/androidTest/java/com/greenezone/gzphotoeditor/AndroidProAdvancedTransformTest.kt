@@ -527,7 +527,10 @@ class AndroidProAdvancedTransformTest {
     @Test fun fixedPaintedMaskKeepsArtboardCoverageWhileThePhotoProjects() =
         verifyPaintedMaskPerspective(fixed = true)
 
-    private fun verifyPaintedMaskPerspective(fixed: Boolean) = withWork { work, owned ->
+    @Test fun groupedPaintedPhotoMaskProjectsCoverageAndInverseMapsANewStroke() =
+        verifyPaintedMaskPerspective(fixed = false, grouped = true)
+
+    private fun verifyPaintedMaskPerspective(fixed: Boolean, grouped: Boolean = false) = withWork { work, owned ->
         val artboard = ProPixelSize(128, 128)
         val bytesBefore = bytes(work.photo)
         val opened = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
@@ -541,7 +544,12 @@ class AndroidProAdvancedTransformTest {
             requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(listOf(initialStroke)),
             attachment = attachment)
         val layer = original.copy(paintedMask = mask)
-        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+        val group = if (grouped) {
+            ProLayerNode.Group("af161f00-0000-4000-8000-000000000008", "Painted photo group",
+                listOf(ProLayerNode.Layer(requireNotNull(layer.layerId))))
+        } else null
+        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = artboard,
+            layerTree = group?.let { ProLayerTree(listOf(it)) })
         assertTrue(ProStore.save(work.context, work.name, initial))
         fun openNamed(expected: ProDocument) {
             option("Open project…")
@@ -555,6 +563,10 @@ class AndroidProAdvancedTransformTest {
         assertEquals(Color.TRANSPARENT, at(flat, 45, 64))
         assertEquals(RED, at(flat, 41, 64))
 
+        if (grouped) {
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+        }
         rule.openProTool("Transform")
         tag("pro-advanced-transform-open")
         if (fixed) {
@@ -608,7 +620,15 @@ class AndroidProAdvancedTransformTest {
         option("Save project")
         waitText("Editable Pro project saved")
         val wire = ProStore.encode(painted)
-        val version = if (fixed) 125 else 124
+        if (group != null) {
+            assertEquals(group, painted.layerTree?.node(group.id))
+            assertFalse(ProLayerPrecision.canEditGroupMask(painted, group))
+        }
+        val version = when {
+            grouped -> 127
+            fixed -> 125
+            else -> 124
+        }
         assertEquals(version, JSONObject(wire).getInt("version"))
         assertEquals(painted, ProStore.decode(wire))
         assertNull(ProStore.decode(JSONObject(wire).put("version", version - 1).toString()))
