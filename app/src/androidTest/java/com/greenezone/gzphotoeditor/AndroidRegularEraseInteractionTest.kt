@@ -503,6 +503,37 @@ class AndroidRegularEraseInteractionTest {
         assertEquals(500, healthy.photos[0].edits.creative.strokes.single().points.size)
 
         editSelectedTile()
+        tab("Draw")
+        rule.onNodeWithText("Brush", substring = false).performClick()
+        fun drawAction(label: String): SemanticsNodeInteraction {
+            val action = hasText(label, substring = false) and hasClickAction()
+            rule.onNodeWithTag("regular-draw-actions").performScrollToNode(action)
+            return rule.onNode(action).assertIsDisplayed().assertIsEnabled()
+        }
+        fun captureDrawAction(label: String): () -> Boolean {
+            lateinit var captured: () -> Boolean
+            drawAction(label).performSemanticsAction(SemanticsActions.OnClick) { captured = it }
+            return captured
+        }
+        val staleUndo = captureDrawAction("Undo stroke")
+        val staleClear = captureDrawAction("Clear drawing")
+        val drawCanvas = canvas()
+        val drawImage = fitted(drawCanvas)
+        drawCanvas.performTouchInput {
+            down(drawImage.at(.55f, .2f))
+            moveTo(drawImage.at(.76f, .2f))
+            up()
+        }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            staleUndo()
+            staleClear()
+        }
+        drawAction("Undo stroke").performClick()
+        finishTile()
+        rule.runOnIdle { assertEquals("A held Draw action changed the acknowledged tile", healthy, observedCollage) }
+
+        editSelectedTile()
         ink(erase = false)
         val target = canvas()
         val image = fitted(target)

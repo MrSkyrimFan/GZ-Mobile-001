@@ -52,6 +52,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick as onAccessibilityClick
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -232,6 +233,23 @@ internal fun DockChip(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    DockChip(title, selected, enabled, bindAccessibilityAction = false, onClick = onClick)
+}
+
+@Composable
+internal fun DockChip(
+    title: String,
+    selected: Boolean,
+    enabled: Boolean,
+    bindAccessibilityAction: Boolean,
+    onClick: () -> Unit
+) {
+    val action = if (bindAccessibilityAction && enabled) Modifier.semantics {
+        onAccessibilityClick {
+            onClick()
+            true
+        }
+    } else Modifier
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(14.dp))
@@ -242,6 +260,7 @@ internal fun DockChip(
                 color = if (selected) EditorMint else Color(0xFF414B5B),
                 shape = RoundedCornerShape(14.dp)
             )
+            .then(action)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 11.dp),
         contentAlignment = Alignment.Center

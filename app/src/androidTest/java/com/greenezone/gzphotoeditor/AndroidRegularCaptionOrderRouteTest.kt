@@ -11,6 +11,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
@@ -146,8 +148,23 @@ class AndroidRegularCaptionOrderRouteTest {
                 editSecondTile()
                 selectText()
                 selectCaption("Text 1")
+                fun holdCaptionAction(label: String): () -> Boolean {
+                    compose.onNodeWithTag("regular-text-layers")
+                        .performScrollToNode(hasText(label, substring = false))
+                    lateinit var held: () -> Boolean
+                    compose.onNodeWithText(label, substring = false).assertIsDisplayed().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.OnClick) { held = it }
+                    return held
+                }
+                val staleDelete = holdCaptionAction("Delete")
+                val staleDuplicate = holdCaptionAction("Duplicate")
                 openOrder()
                 move("forward")
+                selectSlotForAssertion("Text 2")
+                compose.runOnIdle {
+                    staleDelete()
+                    staleDuplicate()
+                }
                 selectSlotForAssertion("Text 2")
                 assertEquals(before, observed.get())
                 tap("Done")
