@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor
 import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -10,6 +12,11 @@ import android.os.Process
 import android.provider.MediaStore
 import android.util.Log
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -18,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -27,6 +35,8 @@ import com.greenezone.gzphotoeditor.editor.CollageHistory
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
+import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -51,6 +61,127 @@ import org.junit.runner.RunWith
 class AndroidCollageRootRecoveryTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val recovery = CollageRootRecoveryStore
+
+    @Test fun coldUnsavedCollageRelinksDuplicateTilesAndKeepsTheirEditsAndHistory() {
+        val activity = rule.activity
+        val storageRoot = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-cold-collage-").toFile()
+        val storage = isolated(activity, storageRoot)
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.isDirectory || providerRoot.mkdirs())
+        val sources = Files.createTempDirectory(providerRoot.toPath(), "gz-cold-collage-sources-").toFile()
+        val original = File(sources, "original.png")
+        val replacement = File(sources, "replacement.png")
+        val changed = File(sources, "changed.png")
+        val other = File(sources, "unrelated.png")
+        fun uri(file: File) = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
+        fun identity(bytes: ByteArray) = ProMaskSourceRef(NamedProjectIdentity.version(bytes),
+            bytes.size.toLong(), ProPixelSize(48, 48))
+        val mounted = mutableStateOf(false)
+        val generation = mutableIntStateOf(0)
+        val displayed = mutableStateOf(CollageDocument())
+        val sessionView = mutableStateOf(CollageWorkspaceSession())
+        var picked: Uri? = null
+        var launches = 0
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.OpenDocument)
+                    assertArrayEquals(arrayOf("image/*"), input as Array<*>)
+                    launches++
+                    val selected = picked
+                    if (selected == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                    else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(selected))
+                }
+            }
+        }
+        try {
+            val bytes = raster(Color.rgb(42, 130, 195))
+            val unrelated = raster(Color.rgb(80, 175, 64))
+            original.writeBytes(bytes)
+            replacement.writeBytes(bytes)
+            changed.writeBytes(unrelated)
+            other.writeBytes(unrelated)
+            val first = CollagePhoto(uri(original).toString(), sourceIdentity = identity(bytes))
+            val second = CollagePhoto(first.uri, sourceIdentity = first.sourceIdentity,
+                edits = EditDocument(grade = Grade(exposure = -.5f)))
+            val independent = CollagePhoto(uri(other).toString(), sourceIdentity = identity(unrelated))
+            val entry = CollageDocument(listOf(first, second, independent))
+            val current = entry.copy(layout = entry.layout.copy(
+                template = CollageTemplate.STACKED, aspect = CollageAspect.PORTRAIT))
+            val history = CollageHistory(undo = listOf(entry))
+            val seeded = CollageWorkspaceSession(entryDocument = entry, history = history,
+                selectedPhoto = 1, section = CollageSection.TILES, contentRevision = 1L)
+            val before = recovery.publish(storage, recovery.read(storage), CollageRootRecoveryStore.Draft(current, seeded)) {}
+            assertTrue(original.delete())
+
+            rule.setContent {
+                if (mounted.value) key(generation.intValue) {
+                    val work = remember { mutableStateOf(CollageDocument()) }
+                    val session = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides picker) {
+                        CollageWorkspaceScreenContent(work.value, {
+                            work.value = it
+                            displayed.value = it
+                        }, {}, {}, session.value, {
+                            session.value = it
+                            sessionView.value = it
+                        })
+                    }
+                }
+            }
+            rule.runOnIdle { mounted.value = true }
+            command("Recover collage…")
+            waitText("Original selection canceled. You can recover this collage again.")
+            assertEquals(before, recovery.read(storage))
+            rule.runOnIdle {
+                assertEquals(CollageDocument(), displayed.value)
+                picked = uri(changed)
+            }
+            command("Recover collage…")
+            waitText("Could not verify the original photo. The collage recovery copy is unchanged.")
+            assertEquals(before, recovery.read(storage))
+            val replacementUri = uri(replacement).toString()
+            rule.runOnIdle {
+                assertEquals(CollageDocument(), displayed.value)
+                picked = uri(replacement)
+            }
+            command("Recover collage…")
+            waitText("Collage recovered")
+            val photos = listOf(first.copy(uri = replacementUri), second.copy(uri = replacementUri), independent)
+            val rebound = current.copy(photos = photos)
+            val earlier = entry.copy(photos = photos)
+            val receipt = requireNotNull(recovery.read(storage).draft)
+            assertEquals(rebound, receipt.document)
+            assertEquals(listOf(earlier), receipt.session.history.undo)
+            assertEquals(2L, receipt.session.contentRevision)
+            assertEquals(1, receipt.session.selectedPhoto)
+            assertEquals(seeded.documentId, receipt.session.documentId)
+
+            rule.runOnIdle {
+                displayed.value = CollageDocument()
+                generation.intValue++
+            }
+            command("Recover collage…")
+            waitText("Collage recovered")
+            rule.runOnIdle {
+                assertEquals(3, launches)
+                assertEquals(rebound, displayed.value)
+                assertEquals(1, sessionView.value.selectedPhoto)
+            }
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(earlier, displayed.value) }
+            rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(rebound, displayed.value) }
+            assertArrayEquals(bytes, replacement.readBytes())
+            assertArrayEquals(unrelated, other.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(storageRoot.deleteRecursively())
+            check(sources.deleteRecursively())
+        }
+    }
 
     @Test fun resumesNamedLayoutHistoryAfterFreshMountAndRejectsAChangedOriginal() {
         val activity = rule.activity

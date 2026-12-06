@@ -129,6 +129,7 @@ import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
+import com.greenezone.gzphotoeditor.editor.ProLinkGrantLeases
 import java.io.IOException
 import java.util.UUID
 
@@ -267,6 +268,12 @@ private sealed interface CollageDestination {
         val slot: CollageRootRecoveryStore.Slot) : CollageDestination
     data class ResumeChild(val snapshot: CollageChildRecoveryStore.Snapshot) : CollageDestination
 }
+private data class CollageRootRelink(
+    val owner: WorkspaceOperationToken,
+    val target: CollageDestination.RecoverRoot,
+    val original: CollageRootRecoveryStore.UnavailableOriginal
+)
+
 private data class CollageCompletedTileTarget(
     val slot: CollageRootRecoveryStore.Slot,
     val snapshot: CollageRootRecoveryStore.Snapshot,
@@ -385,6 +392,8 @@ internal fun CollageWorkspaceScreenContent(
     var recoverySlot by remember { mutableStateOf(session.recoverySlot) }
     var preserveOtherRoot by remember { mutableStateOf(session.preserveOtherRoot) }
     var rootChoices by remember { mutableStateOf<List<CollageDestination.RecoverRoot>>(emptyList()) }
+    var rootRelink by remember { mutableStateOf<CollageRootRelink?>(null) }
+    val rootRelinkGrants = remember { ProLinkGrantLeases() }
     var attachedRootVersion by remember { mutableStateOf<String?>(null) }
     var acknowledgedRootVersion by remember { mutableStateOf<String?>(null) }
     var acknowledgedRoot by remember { mutableStateOf<CollageRootRecoveryStore.Snapshot?>(null) }
@@ -433,7 +442,7 @@ internal fun CollageWorkspaceScreenContent(
     var exportRecoveryError by remember { mutableStateOf<String?>(null) }
 
     fun busy() = committingDeparture || exporting || loadingProject || preparingSources || validatingRelink != null ||
-        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null
+        writingProject || deletingWork || recoveringTileEdit || publishingTileEdit || linkedTransfer != null || rootRelink != null
 
     fun endTileSelection() {
         tileSelection = Any()
@@ -724,6 +733,13 @@ internal fun CollageWorkspaceScreenContent(
                 catch (failure: Exception) {
                     if (pendingDeparture?.token == departure.token && valid(departure)) {
                         clearDeparture()
+                        if (failure is CollageRootRecoveryStore.UnavailableOriginal &&
+                            destination is CollageDestination.RecoverRoot && !hasCurrentWork() &&
+                            destination.snapshot.canRelink(failure)) {
+                            notice = "Locate the original photo to recover this collage."
+                            rootRelink = CollageRootRelink(departure.token, destination, failure)
+                            return@launch
+                        }
                         conflictNotice = if (failure is CollageRootRecoveryStore.RecoveryCopiesOccupied) {
                             "Both collage recovery copies are occupied. Open one under Recover collage, save it if needed, then delete its working copy to free a place."
                         } else if (destination is CollageDestination.Linked) {
@@ -1163,6 +1179,58 @@ internal fun CollageWorkspaceScreenContent(
         else requestDeparture(choice)
     }
 
+    fun retainReadPermission(uri: Uri) {
+        try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        catch (_: SecurityException) { }
+    }
+
+    fun relinkRoot(request: CollageRootRelink, uri: Uri?) {
+        if (rootRelink !== request) return
+        rootRelink = null
+        if (request.owner.ownerId != documentId || request.owner.contentRevision != contentRevision ||
+            hasCurrentWork()) return
+        if (uri == null) {
+            notice = "Original selection canceled. You can recover this collage again."
+            return
+        }
+        val target = request.target
+        recoveringTileEdit = true
+        scope.launch {
+            try {
+                rootRecoveryMutation.withLock {
+                    val adopted = withContext(Dispatchers.IO) {
+                        val job = currentCoroutineContext()
+                        val rebound = target.snapshot.rebinding(request.original, uri)
+                        val owner = rebound.session.documentId
+                        if (CollageChildRecoveryStore.read(context).draft?.anchor?.parentId == owner ||
+                            CollageTileRecoveryStore.read(context).draft?.ownerId == owner) {
+                            throw CollageRootRecoveryStore.RelinkHasPendingTile()
+                        }
+                        val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        val grant = rootRelinkGrants.hold(uri.toString(), alreadyHeld = {
+                            resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+                        }, acquire = { retainReadPermission(uri) },
+                            release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
+                        try {
+                            rebound.verify(context) { job.ensureActive() }
+                            CollageRootRecoveryStore.publish(context, target.snapshot, rebound, target.slot,
+                                preserveOtherOwner = true) { job.ensureActive() }.also { grant?.adopted() }
+                        } finally {
+                            grant?.close()
+                        }
+                    }
+                    restoreWholeRoot(adopted, target.slot)
+                    notice = "Collage recovered"
+                }
+            } catch (canceled: CancellationException) { throw canceled }
+            catch (tile: CollageRootRecoveryStore.RelinkHasPendingTile) {
+                notice = tile.message.orEmpty()
+            } catch (_: Exception) {
+                notice = "Could not verify the original photo. The collage recovery copy is unchanged."
+            } finally { recoveringTileEdit = false }
+        }
+    }
+
     fun requestRootRecovery() {
         if (busy() || pendingDeparture != null || saveAttempt != null || cancelLayout()) return
         menuExpanded = false
@@ -1189,6 +1257,18 @@ internal fun CollageWorkspaceScreenContent(
                     else "No complete collage to recover."
                 1 -> chooseRoot(available.single())
                 else -> rootChoices = available
+            }
+        }
+    }
+
+    rootRelink?.let { request ->
+        key(request.owner.operationId) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                relinkRoot(request, uri)
+            }
+            LaunchedEffect(request) {
+                try { picker.launch(arrayOf("image/*")) }
+                catch (_: Exception) { relinkRoot(request, null) }
             }
         }
     }
@@ -1336,11 +1416,6 @@ internal fun CollageWorkspaceScreenContent(
             catch (_: Exception) { projectOpenError = "The saved collage could not be identified safely." }
             finally { loadingProject = false }
         }
-    }
-
-    fun retainReadPermission(uri: Uri) {
-        try { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-        catch (_: SecurityException) { }
     }
 
     fun addPhotos(uris: List<Uri>, token: WorkspaceOperationToken) {
