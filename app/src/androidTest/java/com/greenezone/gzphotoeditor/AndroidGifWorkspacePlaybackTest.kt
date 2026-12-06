@@ -2780,7 +2780,7 @@ class AndroidGifWorkspacePlaybackTest {
     }
 
     @Test fun fixedRateVideoFrameActionsKeepExactVisitsThroughNamedOpenAndExport() {
-        val projectName = "Fixed-rate GIF frame edits ${UUID.randomUUID()}"
+        val projectName = "Fixed-rate GIF ${UUID.randomUUID().toString().take(12)}"
         val source = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-fixed-rate.mp4", "video/mp4") { out ->
             instrument.context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
         }
