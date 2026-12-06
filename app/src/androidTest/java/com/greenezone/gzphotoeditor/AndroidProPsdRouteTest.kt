@@ -64,7 +64,14 @@ class AndroidProPsdRouteTest {
     }
 
     @Test
-    fun psdPickerKeepsDirtyWorkAndNamedLayersAndRetriesTheSameVerifiedProviderExport() {
+    fun psdPickerKeepsDirtyWorkAndNamedLayersAndRetriesTheSameVerifiedProviderExport() =
+        verifyPsdPickerExport(exclusion = false)
+
+    @Test
+    fun exclusionBlendSurvivesNamedReopenAndLayeredPsdReexport() =
+        verifyPsdPickerExport(exclusion = true)
+
+    private fun verifyPsdPickerExport(exclusion: Boolean) {
         val originalLayer = ProLayer("", name = "Original native layer", kind = ProLayerKind.SHAPE, layerId = lowerId,
             edits = EditDocument(creative = CreativeDocument(shapes = listOf(ShapeOverlay(filled = true)))))
         val clean = ProDocument(listOf(originalLayer), background = ProBackground.TRANSPARENT, canvasSize = size)
@@ -80,7 +87,7 @@ class AndroidProPsdRouteTest {
         var mounted = false
         try {
             assertNull(journal.read(ExportWorkspace.PRO))
-            val source = sourcePsd()
+            val source = sourcePsd(exclusion)
             val invalid = download(owned, "invalid.psd", "image/vnd.adobe.photoshop", byteArrayOf(8, 3, 2))
             val archive = download(owned, "imported.psd", "image/vnd.adobe.photoshop", source)
             val target = download(owned, "output.psd", "application/octet-stream", byteArrayOf(13, 8, 5))
@@ -120,9 +127,14 @@ class AndroidProPsdRouteTest {
             }
             assertEquals(listOf(lowerId, upperId), imported.layers.map { it.layerId })
             assertEquals(listOf("Lower", "Upper 🖌"), imported.layers.map { it.name })
-            assertEquals(listOf(.25f, .75f), imported.layers.map { it.x })
-            assertFalse(requireNotNull(imported.layerTree).canEdit(upperId))
-            assertPixels(imported)
+            assertEquals(listOf(.25f, if (exclusion) .5f else .75f), imported.layers.map { it.x })
+            assertEquals(exclusion, requireNotNull(imported.layerTree).canEdit(upperId))
+            assertEquals(if (exclusion) ProBlend.EXCLUSION else ProBlend.NORMAL, imported.layers.last().blend)
+            assertPixels(imported, exclusion)
+            if (exclusion) {
+                val refused = runCatching { ProOraInterop.prepareExport(context, imported, "Exclusion") }.exceptionOrNull()
+                assertTrue(refused is ProOraRejected && refused.recordId == upperId)
+            }
             val imageUris = imported.layers.map { Uri.parse(it.uri) }
             imageUris.forEach { uri ->
                 assertTrue(ProOraSourceStore.requireSource(context, uri))
@@ -137,6 +149,20 @@ class AndroidProPsdRouteTest {
             waitText("Editable Pro project saved")
             val saved = requireNotNull(ProStore.loadNamed(context, named))
             assertEquals(imported, saved.content.document)
+            if (exclusion) {
+                rule.runOnIdle {
+                    work.document.value = ProDocument()
+                    work.session.value = ProWorkspaceSession()
+                    work.generation.intValue++
+                }
+                waitText("Open a photo or create a canvas from Options.")
+                option("Open project…")
+                touch(named, scroll = true)
+                rule.waitUntil(18_000) {
+                    work.document.value == imported && work.session.value.saveTarget.savedRef == saved.project
+                }
+                assertPixels(work.document.value, exclusion = true)
+            }
 
             rule.runOnIdle { work.destinationUri = imageUris.last() }
             option("Export PSD…")
@@ -173,8 +199,15 @@ class AndroidProPsdRouteTest {
             val exported = ProPsdCodec.read(ByteArrayInputStream(bytes(target)))
             assertEquals(listOf(lowerId, upperId), exported.layers.map { it.nativeId })
             assertEquals(listOf("Lower", "Upper 🖌"), exported.layers.map { it.name })
-            assertEquals(7, exported.layers.last().protection)
+            assertEquals(if (exclusion) 0 else 7, exported.layers.last().protection)
             assertEquals(upperId, exported.layers.single { it.id in exported.selectedIds }.nativeId)
+            if (exclusion) {
+                assertEquals(ProBlend.EXCLUSION, exported.layers.last().blend)
+                assertEquals(exclusionLower, psdPixel(exported.layers.first().pixels, 4, 4))
+                assertEquals(exclusionUpper, psdPixel(exported.layers.last().pixels, 4, 4))
+                assertPsdColor(exclusionOverlap, psdPixel(exported.composite, 12, 12))
+                assertEquals(exclusionUpper, psdPixel(exported.composite, 20, 20))
+            }
             assertFalse(stageFile.exists())
             assertEquals(2, rule.runOnIdle { work.destinations })
         } finally {
@@ -1729,32 +1762,49 @@ class AndroidProPsdRouteTest {
         }
     }
 
-    private fun sourcePsd(): ByteArray {
+    private val exclusionLower = Color.rgb(78, 105, 135)
+    private val exclusionUpper = Color.rgb(188, 132, 60)
+    // Independent per-channel Exclusion calculation: lower + upper − 2 × lower × upper / 255.
+    private val exclusionOverlap = Color.rgb(151, 128, 131)
+
+    private fun sourcePsd(exclusion: Boolean): ByteArray {
         val leafSize = ProPixelSize(16, 16)
-        val red = ProPsdPixels.fromArgbRows(leafSize, false, {}) { _, row -> row.fill(Color.RED) }
-        val blue = ProPsdPixels.fromArgbRows(leafSize, true, {}) { _, row -> row.fill(Color.BLUE) }
+        val bottom = if (exclusion) exclusionLower else Color.RED
+        val top = if (exclusion) exclusionUpper else Color.BLUE
+        val lower = ProPsdPixels.fromArgbRows(leafSize, false, {}) { _, row -> row.fill(bottom) }
+        val upper = ProPsdPixels.fromArgbRows(leafSize, true, {}) { _, row -> row.fill(top) }
         val preview = ProPsdPixels.fromArgbRows(size, true, {}) { y, row ->
             for (x in row.indices) row[x] = when {
-                x < 16 && y < 16 -> Color.RED
-                x >= 16 && y >= 16 -> 0x807f7fff.toInt()
+                exclusion && x in 8..15 && y in 8..15 -> exclusionOverlap
+                x < 16 && y < 16 -> bottom
+                exclusion && x in 8..23 && y in 8..23 -> top
+                !exclusion && x >= 16 && y >= 16 -> 0x807f7fff.toInt()
                 else -> 0x00ffffff
             }
         }
+        val offset = if (exclusion) 8 else 16
         val document = ProPsdDocument(size, listOf(
-            ProPsdLayer(151, "Lower", 0, 0, red, nativeId = lowerId),
-            ProPsdLayer(305, "Upper 🖌", 16, 16, blue, opacity = 128, protection = 7, nativeId = upperId)
+            ProPsdLayer(151, "Lower", 0, 0, lower, nativeId = lowerId),
+            ProPsdLayer(305, "Upper 🖌", offset, offset, upper, opacity = if (exclusion) 255 else 128,
+                blend = if (exclusion) ProBlend.EXCLUSION else ProBlend.NORMAL,
+                protection = if (exclusion) 0 else 7, nativeId = upperId)
         ), preview, selectedIds = listOf(305))
         return ByteArrayOutputStream().also { ProPsdCodec.write(document, it) }.toByteArray()
     }
 
-    private fun assertPixels(document: ProDocument) {
+    private fun assertPixels(document: ProDocument, exclusion: Boolean) {
         val bitmap = ProRaster.renderBoundSources(context, document, size.width, size.height, preview = false)
         try {
-            assertEquals(Color.RED, bitmap.getPixel(4, 4))
+            assertEquals(if (exclusion) exclusionLower else Color.RED, bitmap.getPixel(4, 4))
             assertEquals(Color.TRANSPARENT, bitmap.getPixel(24, 4))
-            val upper = bitmap.getPixel(24, 24)
-            assertEquals(128, Color.alpha(upper))
-            assertEquals(255, Color.blue(upper))
+            if (exclusion) {
+                assertPsdColor(exclusionOverlap, bitmap.getPixel(12, 12))
+                assertEquals(exclusionUpper, bitmap.getPixel(20, 20))
+            } else {
+                val upper = bitmap.getPixel(24, 24)
+                assertEquals(128, Color.alpha(upper))
+                assertEquals(255, Color.blue(upper))
+            }
         } finally {
             bitmap.recycle()
         }
