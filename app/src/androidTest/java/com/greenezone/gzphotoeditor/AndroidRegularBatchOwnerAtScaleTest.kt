@@ -1816,7 +1816,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 if (customPng == null) assertNativeBatchPng16Delivery(pngBytes, displayP3 = true, bayerDng = false)
                 else {
                     assertEquals(RegularBatchExport.StagePixelSize(customPng.width, customPng.height), png.stage?.pixelSize)
-                    val nativePng = PrecisionPng16.read(pngBytes.inputStream())
+                    val nativePng = PrecisionPng16.readManaged(pngBytes.inputStream())
                     assertEquals(customPng.width to customPng.height, nativePng.info.width to nativePng.info.height)
                     assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, nativePng.info.colorSpace)
                     assertTrue(nativePng.info.hasAlpha)
