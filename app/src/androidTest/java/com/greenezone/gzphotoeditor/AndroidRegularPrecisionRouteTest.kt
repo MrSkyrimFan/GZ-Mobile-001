@@ -1016,7 +1016,7 @@ class AndroidRegularPrecisionRouteTest {
                 val expected = withFringe.copy(precisionLens =
                     withFringe.precisionLens.copy(useDistortionWithCalibration = manualDistortion))
                 val active = if (manualDistortion) {
-                    developChoice("Lens calibration")
+                    waitText("Use Distortion with calibration")
                     val distortion = compose.onNodeWithText("Use Distortion with calibration", substring = false)
                     if (!distortion.isDisplayed()) distortion.performScrollTo()
                     distortion.assertIsEnabled().performClick()
