@@ -194,7 +194,7 @@ object GifEncoder {
                              cancel: (() -> Unit)?) {
         cancel?.invoke()
         val center = appearance.placement.centerY() * height
-        val size = appearance.caption.colorBarSize
+        val size = appearance.colorBarSize
         val halfHeight = (height * (size?.heightPercent?.div(200f) ?: .045f)).coerceAtLeast(.5f)
         val halfWidth = size?.widthPercent?.div(200f)
         val left = halfWidth?.let { .5f - it } ?: .125f
