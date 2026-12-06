@@ -312,7 +312,7 @@ fun DrawDeck(
     onCommit: (EditDocument) -> Unit
 ) {
     var setting by remember { mutableIntStateOf(0) }
-    LazyRow(Modifier.fillMaxWidth().height(46.dp),
+    LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("regular-draw-actions"),
         contentPadding = PaddingValues(horizontal = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {

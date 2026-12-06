@@ -694,6 +694,7 @@ fun PhotoEditorScreen(
     var gestureEpoch by remember { mutableStateOf(0L) }
     var stickerSelectionGeneration by remember { mutableStateOf(0L) }
     var paragraphToolGeneration by remember { mutableStateOf(0L) }
+    var drawToolGeneration by remember { mutableStateOf(0L) }
     var gestureViewStart by remember { mutableStateOf<Pair<Int, CreativeToolState>?>(null) }
     var gestureLookStart by remember { mutableStateOf<String?>(null) }
     lateinit var requestWorkspaceChange: (WorkspaceMode) -> Unit
@@ -4656,6 +4657,11 @@ fun PhotoEditorScreen(
                         onDispose { stickerSelectionGeneration += 1 }
                     }
                 }
+                if (selectedTab == EditTab.DRAW) {
+                    DisposableEffect(Unit) {
+                        onDispose { drawToolGeneration += 1 }
+                    }
+                }
                 val dockOwner = photoOwnerId
                 val dockRevision = contentRevision
                 val dockDocument = document
@@ -4665,7 +4671,8 @@ fun PhotoEditorScreen(
                 val dockStickerSelection = stickerSelectionGeneration
                 val captionSelection = creativeTools.textIndex
                 val captionTool = paragraphToolGeneration
-                val captionGesture = gestureEpoch
+                val dockGesture = gestureEpoch
+                val drawTool = drawToolGeneration
                 val dockSource = original
                 RegularPhotoDock(
                     state = RegularDockState(
@@ -4692,6 +4699,9 @@ fun PhotoEditorScreen(
                             if (selectedTab != it && (selectedTab == EditTab.TEXT || it == EditTab.TEXT)) {
                                 paragraphToolGeneration += 1
                             }
+                            if (selectedTab != it && (selectedTab == EditTab.DRAW || it == EditTab.DRAW)) {
+                                drawToolGeneration += 1
+                            }
                             selectedTab = it
                             if (it == EditTab.PRIVACY || it == EditTab.TEXT || it == EditTab.DRAW ||
                                 it == EditTab.SHAPES || it == EditTab.CROP || it == EditTab.STICKERS) {
@@ -4705,8 +4715,20 @@ fun PhotoEditorScreen(
                         onDeletePrivacy = ::removePrivacy,
                         onUndoPrivacyStroke = { privacyStrokeEdit(false) },
                         onClearPrivacy = { privacyStrokeEdit(true) },
-                        onCommit = {
-                            if (commit(it)) activeLook = "custom"
+                        onCommit = commitDock@{ next ->
+                            if (dockTab == EditTab.DRAW &&
+                                (photoOwnerId != dockOwner || contentRevision != dockRevision ||
+                                    document !== dockDocument || original !== dockSource || precisionSource != null ||
+                                    selectedTab != EditTab.DRAW || drawToolGeneration != drawTool ||
+                                    gestureEpoch != dockGesture || !photoToolsExpanded || !chromeVisible ||
+                                    workspaceNavigation.current != WorkspaceMode.PHOTO || busy || exporting ||
+                                    gestureStart != null || liveGesture || painting || pendingDeparture != null ||
+                                    switchRequest != null || optionsExpanded || tileExit != null || showRegularExit ||
+                                    showCatalog || showTextDialog || showSaveProject || showSaveLook || showProjects ||
+                                    showPhotoReset || showPhotoDelete || showPhotoHelp || photoCollision != null ||
+                                    photoRetryIntent != null || photoExport.dialogVisible || photoExport.recoveryVisible)
+                            ) return@commitDock
+                            if (commit(next)) activeLook = "custom"
                         },
                         onSlide = ::slide,
                         onSlideFinished = ::finishSlide,
@@ -4736,7 +4758,7 @@ fun PhotoEditorScreen(
                             if (photoOwnerId != dockOwner || contentRevision != dockRevision ||
                                 document !== dockDocument || creativeTools.textIndex != captionSelection ||
                                 selectedTab != EditTab.TEXT || paragraphToolGeneration != captionTool ||
-                                gestureEpoch != captionGesture || !photoToolsExpanded || !chromeVisible ||
+                                gestureEpoch != dockGesture || !photoToolsExpanded || !chromeVisible ||
                                 original == null || precisionSource != null || workspaceNavigation.current != WorkspaceMode.PHOTO ||
                                 busy || exporting || gestureStart != null || liveGesture || painting ||
                                 pendingDeparture != null || switchRequest != null || optionsExpanded ||
@@ -4813,6 +4835,7 @@ fun PhotoEditorScreen(
                 onToggleExpanded = {
                     if (photoToolsExpanded && precisionSource != null) cancelDraft()
                     if (selectedTab == EditTab.TEXT) paragraphToolGeneration += 1
+                    if (selectedTab == EditTab.DRAW) drawToolGeneration += 1
                     photoToolsExpanded = !photoToolsExpanded
                 },
                 target = if (original == null) "Open a photo to use tools."
