@@ -1185,7 +1185,13 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
-    @Test fun shotPositionNudgesMoveAnExportedLandmarkAndKeepBothNamedPanoramas() {
+    @Test fun shotPositionNudgesMoveAnExportedLandmarkAndKeepBothNamedPanoramas() =
+        verifyPanoramaReblend(manualSeam = false)
+
+    @Test fun manualSeamMovesBlendOwnershipAndReopensBothNamedPanoramas() =
+        verifyPanoramaReblend(manualSeam = true)
+
+    private fun verifyPanoramaReblend(manualSeam: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val fixtureRoot = File(context.filesDir, "regular-hdr-v1").apply { check(isDirectory || mkdirs()) }
         val fixtures = Files.createTempDirectory(fixtureRoot.toPath(), "panorama-placement-").toFile()
@@ -1204,29 +1210,56 @@ class AndroidRegularPanoramaRouteTest {
         fun previewMovedShot(editor: RegularDngEditor) {
             editor.openMountedPhotoOption("Panorama placement")
             tapTag("regular-panorama-reblend-open", scroll = true)
-            tapTag("regular-panorama-adjust-shot", scroll = true)
-            assertTrue(compose.onAllNodesWithText("Shot 1", substring = false).fetchSemanticsNodes().isEmpty())
-            tapTag("regular-panorama-adjust-left", scroll = true)
-            compose.onNodeWithTag("regular-panorama-adjust-left").assertIsDisplayed().assertIsNotEnabled()
-            repeat(3) { tapTag("regular-panorama-adjust-right", scroll = true) }
-            repeat(4) { tapTag("regular-panorama-adjust-down", scroll = true) }
-            compose.onNodeWithText("X 44 px").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Y 1 px").performScrollTo().assertIsDisplayed()
-            tapTag("regular-panorama-reblend-render")
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithTag("regular-panorama-reblend-preview").fetchSemanticsNodes().isNotEmpty()
+            if (manualSeam) {
+                tapTag("regular-panorama-manual-seam", scroll = true)
+                fun enterNumber(tag: String, value: String) {
+                    val field = compose.onNodeWithTag(tag).performScrollTo()
+                    field.performTouchInput { click(center) }
+                    field.performTextReplacement(value)
+                    field.assertTextContains(value)
+                    field.performImeAction()
+                }
+                enterNumber("regular-panorama-seam-position", "60")
+                enterNumber("regular-panorama-reblend-feather", "0")
+            } else {
+                tapTag("regular-panorama-adjust-shot", scroll = true)
+                assertTrue(compose.onAllNodesWithText("Shot 1", substring = false).fetchSemanticsNodes().isEmpty())
+                tapTag("regular-panorama-adjust-left", scroll = true)
+                compose.onNodeWithTag("regular-panorama-adjust-left").assertIsDisplayed().assertIsNotEnabled()
+                repeat(3) { tapTag("regular-panorama-adjust-right", scroll = true) }
+                repeat(4) { tapTag("regular-panorama-adjust-down", scroll = true) }
+                compose.onNodeWithText("X 44 px").performScrollTo().assertIsDisplayed()
+                compose.onNodeWithText("Y 1 px").performScrollTo().assertIsDisplayed()
             }
-            compose.onNodeWithTag("regular-panorama-reblend-preview").performScrollTo().assertIsDisplayed()
+            tapTag("regular-panorama-reblend-render")
+            val preview = compose.onNodeWithTag("regular-panorama-reblend-preview")
+            fun failure() = compose.onAllNodesWithTag("regular-panorama-reblend-status").fetchSemanticsNodes()
+                .singleOrNull()?.config?.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+            try {
+                compose.waitUntil(15_000) { preview.isDisplayed() || failure() != null }
+            } catch (timeout: ComposeTimeoutException) {
+                throw AssertionError("Panorama Preview did not settle after the physical tap. Status: ${failure()}", timeout)
+            }
+            assertNull("Panorama Preview failed", failure())
+            preview.performScrollTo().assertIsDisplayed()
         }
         fun sample(rows: ByteArray, width: Int, x: Int, y: Int, channel: Int): Int {
             val offset = y * (1 + width * 8) + 1 + x * 8 + channel * 2
             return ((rows[offset].toInt() and 255) shl 8) or (rows[offset + 1].toInt() and 255)
         }
 
+        fun expectedSrgb(linear: Float): Double {
+            val value = linear.toDouble()
+            val encoded = if (value <= .0031308) 12.92 * value
+                else 1.055 * Math.pow(value, 1.0 / 2.4) - .055
+            return encoded * 65_535
+        }
+
         try {
             RegularDngWorkspace(context).use { workspace ->
+                val redOffset = if (manualSeam) .045f else 0f
                 val leftBytes = source(0, 0)
-                val rightBytes = source(42, -3)
+                val rightBytes = source(42, -3, redOffset)
                 val left = png("left", leftBytes)
                 val right = png("right", rightBytes)
                 val marker = byteArrayOf(29, 12, 66)
@@ -1261,7 +1294,10 @@ class AndroidRegularPanoramaRouteTest {
                     editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
                     val beforeRows = independentRgba16(workspace.read(before), 114, 63)
                     // Right shot local (40, 20) was generated at scene (82, 17), with linear red .5765.
-                    assertEquals(51357.0, sample(beforeRows, 114, 82, 20, 0).toDouble(), 2.0)
+                    assertEquals(expectedSrgb(scene(82, 17) + redOffset),
+                        sample(beforeRows, 114, 82, 20, 0).toDouble(), 2.0)
+                    assertNull(original.recipe.seamPercent)
+                    assertEquals(1, DataInputStream(priorBytes.inputStream()).use { it.readInt(); it.readUnsignedShort() })
                     assertEquals(65535, sample(beforeRows, 114, 82, 20, 3))
 
                     val priorFiles = artifacts()
@@ -1285,24 +1321,49 @@ class AndroidRegularPanoramaRouteTest {
                     revisedBytes = workspace.read(adopted.uri)
                     assertArrayEquals(previewBytes, revisedBytes)
                     val adjusted = RegularPanoramaSource.open(revisedBytes.inputStream(), adopted.precision)
-                    assertEquals(RegularPanoramaMerge.Bounds(0, 0, 116, 61), adjusted.recipe.bounds)
-                    assertEquals(original.recipe.feather, adjusted.recipe.feather)
-                    assertEquals(original.recipe.inputs.first(), adjusted.recipe.inputs.first())
-                    assertEquals(original.recipe.inputs[1].copy(position = RegularPanoramaSource.Position(44, 1)),
-                        adjusted.recipe.inputs[1])
+                    if (manualSeam) {
+                        assertEquals(original.recipe.bounds, adjusted.recipe.bounds)
+                        assertEquals(original.recipe.inputs, adjusted.recipe.inputs)
+                        assertEquals(60, adjusted.recipe.seamPercent)
+                        assertEquals(0, adjusted.recipe.feather)
+                        assertEquals(2, DataInputStream(revisedBytes.inputStream()).use {
+                            it.readInt()
+                            it.readUnsignedShort()
+                        })
+                    } else {
+                        assertEquals(RegularPanoramaMerge.Bounds(0, 0, 116, 61), adjusted.recipe.bounds)
+                        assertEquals(original.recipe.feather, adjusted.recipe.feather)
+                        assertEquals(original.recipe.inputs.first(), adjusted.recipe.inputs.first())
+                        assertEquals(original.recipe.inputs[1].copy(position = RegularPanoramaSource.Position(44, 1)),
+                            adjusted.recipe.inputs[1])
+                    }
                     assertArrayEquals(priorBytes, workspace.read(prior.uri))
                     val parked = (runBlocking { workspace.store.recover() } as NativeWorkResult.Ok).value.drafts.single().ref
                     assertEquals(prior, (runBlocking { workspace.store.load(parked) } as NativeWorkResult.Ok).value.state.regular)
 
                     editor.openMountedPhotoOption("Export image…")
                     editor.deliverPngExport(after) { assertArrayEquals(marker, workspace.read(after)) }
-                    editor.waitText("Saved 116 × 61 · 16-bit PNG", substring = true)
-                    val afterRows = independentRgba16(workspace.read(after), 116, 61)
-                    assertEquals(51357.0, sample(afterRows, 116, 84, 21, 0).toDouble(), 2.0)
-                    assertEquals(65535, sample(afterRows, 116, 84, 21, 3))
-                    // New source local (38, 19) at the old output location has linear red .3675.
-                    assertEquals(41955.0, sample(afterRows, 116, 82, 20, 0).toDouble(), 2.0)
-                    assertEquals(0, sample(afterRows, 116, 115, 0, 3))
+                    if (manualSeam) {
+                        editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
+                        val rows = independentRgba16(workspace.read(after), 114, 63)
+                        // Shot overlap is world x ∈ [42, 72). A 60% seam switches at x = 60.
+                        assertEquals(expectedSrgb(scene(50, 17)), sample(rows, 114, 50, 20, 0).toDouble(), 2.0)
+                        assertEquals(expectedSrgb(scene(58, 17)), sample(rows, 114, 58, 20, 0).toDouble(), 2.0)
+                        assertEquals(expectedSrgb(scene(61, 17) + redOffset),
+                            sample(rows, 114, 61, 20, 0).toDouble(), 2.0)
+                        assertNotEquals(sample(beforeRows, 114, 50, 20, 0), sample(rows, 114, 50, 20, 0))
+                        assertEquals(sample(beforeRows, 114, 82, 20, 0), sample(rows, 114, 82, 20, 0))
+                        assertEquals(65535, sample(rows, 114, 57, 20, 3))
+                        assertEquals(0, sample(rows, 114, 3, 0, 3))
+                    } else {
+                        editor.waitText("Saved 116 × 61 · 16-bit PNG", substring = true)
+                        val afterRows = independentRgba16(workspace.read(after), 116, 61)
+                        assertEquals(51357.0, sample(afterRows, 116, 84, 21, 0).toDouble(), 2.0)
+                        assertEquals(65535, sample(afterRows, 116, 84, 21, 3))
+                        // New source local (38, 19) at the old output location has linear red .3675.
+                        assertEquals(41955.0, sample(afterRows, 116, 82, 20, 0).toDouble(), 2.0)
+                        assertEquals(0, sample(afterRows, 116, 115, 0, 3))
+                    }
 
                     editor.saveProject(revisedName, scrollToCommand = true)
                     val revisedSaved = requireNotNull(ProjectStore.loadNamed(workspace.storage, revisedName))

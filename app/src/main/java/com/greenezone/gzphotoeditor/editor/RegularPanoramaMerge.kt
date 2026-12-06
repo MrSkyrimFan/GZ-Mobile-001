@@ -72,11 +72,26 @@ internal object RegularPanoramaMerge {
 
     data class MeasuredContribution(val input: Contribution, val footprint: Footprint)
 
+    internal data class PairSeam(val horizontal: Boolean, val laterSha256: String, val percent: Int)
+
+    private data class MeasuredSeam(
+        val pair: PairSeam, val overlap: Footprint, val laterIndex: Int,
+        val center: Double, val halfFeather: Double
+    ) {
+        fun laterWeight(x: Double, y: Double): Double? {
+            if (x < overlap.left || x >= overlap.right || y < overlap.top || y >= overlap.bottom) return null
+            val coordinate = if (pair.horizontal) x else y
+            if (halfFeather == 0.0) return if (coordinate < center) 0.0 else 1.0
+            return ((coordinate - center + halfFeather) / (2 * halfFeather)).coerceIn(0.0, 1.0)
+        }
+    }
+
     class Lineage internal constructor(
         val bounds: Bounds,
         val space: Space,
         val featherPixels: Double,
-        contributions: List<MeasuredContribution>
+        contributions: List<MeasuredContribution>,
+        internal val seam: PairSeam? = null
     ) {
         val contributions: List<MeasuredContribution> = Collections.unmodifiableList(contributions.toList())
     }
@@ -96,7 +111,9 @@ internal object RegularPanoramaMerge {
      * A failed or canceled render yields no receipt. Publish a destination stage
      * only after this method has successfully returned.
      */
-    class Plan private constructor(val lineage: Lineage, private val placements: List<Placement>) {
+    class Plan private constructor(
+        val lineage: Lineage, private val placements: List<Placement>, private val seam: MeasuredSeam?
+    ) {
         fun compositeRows(
             checkActive: () -> Unit = {},
             write: (y: Int, rgba: FloatArray, dominantSource: IntArray, contributorCount: IntArray) -> Unit
@@ -124,17 +141,21 @@ internal object RegularPanoramaMerge {
                     var best = 0.0
                     var selected = -1
                     var sources = 0
+                    val laterWeight = seam?.laterWeight(worldX, worldY)
                     for (i in placements.indices) {
-                        val priority = placements[i].sample(worldX, worldY, lineage.featherPixels, rgba, sample, checkActive)
+                        val sourcePriority = placements[i].sample(worldX, worldY, lineage.featherPixels, rgba, sample, checkActive)
+                        if (sourcePriority <= 0.0) continue
+                        maxAlpha = maxOf(maxAlpha, sample.alpha)
+                        sources++
+                        val priority = if (laterWeight == null) sourcePriority
+                            else if (i == seam?.laterIndex) laterWeight else 1.0 - laterWeight
                         if (priority <= 0.0) continue
+                        sourceHits[i]++
                         val effective = priority * sample.alpha
                         red += priority * sample.red
                         green += priority * sample.green
                         blue += priority * sample.blue
                         weight += effective
-                        maxAlpha = maxOf(maxAlpha, sample.alpha)
-                        sources++
-                        sourceHits[i]++
                         if (effective > best) {
                             best = effective
                             selected = i
@@ -145,6 +166,7 @@ internal object RegularPanoramaMerge {
                         uncovered++
                         output.fill(0f, offset, offset + 4)
                     } else {
+                        check(weight > 0.0) { "A manual panorama seam requires opaque overlap." }
                         if (sources > 1) overlap++
                         output[offset] = (red / weight).toFloat()
                         output[offset + 1] = (green / weight).toFloat()
@@ -164,7 +186,7 @@ internal object RegularPanoramaMerge {
         }
 
         companion object {
-            internal fun prepare(images: List<Image>, featherPixels: Double): Plan {
+            internal fun prepare(images: List<Image>, featherPixels: Double, pairSeam: PairSeam? = null): Plan {
                 require(images.size in 2..MAX_SOURCES) { "Use two to eight panorama sources." }
                 require(featherPixels in 0.0..4_096.0) { "The panorama feather distance is out of range." }
                 val space = images.first().space
@@ -183,7 +205,28 @@ internal object RegularPanoramaMerge {
                 require(width in 1..MAX_OUTPUT_SIDE && height in 1..MAX_OUTPUT_SIDE &&
                     width.toLong() * height <= MAX_OUTPUT_PIXELS) { "The measured panorama exceeds its output bounds." }
                 val measured = placements.map { MeasuredContribution(it.image.contribution, it.footprint) }
-                return Plan(Lineage(Bounds(left, top, width, height), space, featherPixels, measured), placements)
+                val seam = pairSeam?.let { pair -> measureSeam(placements, pair, featherPixels) }
+                return Plan(Lineage(Bounds(left, top, width, height), space, featherPixels, measured, pairSeam),
+                    placements, seam)
+            }
+
+            private fun measureSeam(placements: List<Placement>, pair: PairSeam, feather: Double): MeasuredSeam {
+                require(placements.size == 2 && pair.percent in 0..100)
+                require(placements.all {
+                    val transform = it.image.contribution.sourceToWorld
+                    transform == Transform(1.0, 0.0, transform.tx, 0.0, 1.0, transform.ty)
+                }) { "A manual seam requires two translated shots." }
+                val later = placements.indexOfFirst { it.image.contribution.source.sha256 == pair.laterSha256 }
+                require(later >= 0) { "The manual seam shot changed." }
+                val first = placements[1 - later].footprint
+                val second = placements[later].footprint
+                val overlap = Footprint(maxOf(first.left, second.left), maxOf(first.top, second.top),
+                    minOf(first.right, second.right), minOf(first.bottom, second.bottom))
+                require(overlap.right > overlap.left && overlap.bottom > overlap.top) { "The two shots do not overlap." }
+                val low = if (pair.horizontal) overlap.left else overlap.top
+                val high = if (pair.horizontal) overlap.right else overlap.bottom
+                val center = low + (high - low) * pair.percent / 100.0
+                return MeasuredSeam(pair, overlap, later, center, minOf(feather / 2, center - low, high - center))
             }
         }
     }
@@ -194,6 +237,9 @@ internal object RegularPanoramaMerge {
      * inside each footprint. Concave union gaps remain transparent.
      */
     fun plan(images: List<Image>, featherPixels: Double = 32.0): Plan = Plan.prepare(images, featherPixels)
+
+    internal fun planPairWithSeam(images: List<Image>, featherPixels: Double, seam: PairSeam): Plan =
+        Plan.prepare(images, featherPixels, seam)
 
     private class Sample {
         var red = 0.0

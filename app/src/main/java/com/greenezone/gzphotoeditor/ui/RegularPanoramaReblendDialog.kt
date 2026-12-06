@@ -38,7 +38,9 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-private data class PanoramaReblendRequest(val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>)
+private data class PanoramaReblendRequest(
+    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seamPercent: Int?
+)
 
 @Composable
 internal fun RegularPanoramaReblendDialog(
@@ -51,6 +53,8 @@ internal fun RegularPanoramaReblendDialog(
     val scope = rememberCoroutineScope()
     val previous = source.recipe
     var text by remember(source.identity) { mutableStateOf(previous.feather.toString()) }
+    var manualSeam by remember(source.identity) { mutableStateOf(previous.seamPercent != null) }
+    var seamText by remember(source.identity) { mutableStateOf((previous.seamPercent ?: 50).toString()) }
     var selectedShot by remember(source.identity) { mutableStateOf<Int?>(null) }
     var placements by remember(source.identity) { mutableStateOf<Map<Int, RegularPanoramaSource.Position>>(emptyMap()) }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
@@ -63,8 +67,9 @@ internal fun RegularPanoramaReblendDialog(
     fun request(): PanoramaReblendRequest? {
         val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
             ?: return null
-        return PanoramaReblendRequest(feather, changesIn(placements))
-            .takeIf { feather != previous.feather || it.placements.isNotEmpty() }
+        val seam = if (manualSeam) seamText.toIntOrNull()?.takeIf { it in 0..100 } ?: return null else null
+        return PanoramaReblendRequest(feather, changesIn(placements), seam)
+            .takeIf { feather != previous.feather || it.placements.isNotEmpty() || seam != previous.seamPercent }
     }
 
     fun updatePosition(index: Int, position: RegularPanoramaSource.Position): Map<Int, RegularPanoramaSource.Position>? {
@@ -109,7 +114,7 @@ internal fun RegularPanoramaReblendDialog(
         scope.launch {
             var staged: PanoramaPreparation? = null
             try {
-                staged = preparePanoramaReblend(context, source, reblend.feather, reblend.placements)
+                staged = preparePanoramaReblend(context, source, reblend.feather, reblend.placements, reblend.seamPercent)
                 currentCoroutineContext().ensureActive()
                 if (request() == reblend) {
                     preview = staged
@@ -147,9 +152,35 @@ internal fun RegularPanoramaReblendDialog(
                     enabled = !working, singleLine = true, label = { Text("Seam feather (pixels)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
-                    supportingText = { Text("0–48 image pixels. 0 blends overlap with equal weights.") },
+                    supportingText = {
+                        Text(if (manualSeam) "0–48 image pixels. Use 0 for a hard seam."
+                            else "0–48 image pixels. 0 blends overlap with equal weights.")
+                    },
                     modifier = Modifier.fillMaxWidth().testTag("regular-panorama-reblend-feather")
                 )
+                if (previous.inputs.size == 2) {
+                    FilterChip(selected = manualSeam, enabled = !working, onClick = {
+                        if (!working) {
+                            clearPreview()
+                            status = null
+                            manualSeam = !manualSeam
+                        }
+                    }, label = { Text("Set seam position") },
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-seam"))
+                    if (manualSeam) {
+                        OutlinedTextField(value = seamText, onValueChange = {
+                            if (!working && it.length <= 3 && it.all { c -> c in '0'..'9' }) {
+                                clearPreview()
+                                status = null
+                                seamText = it
+                            }
+                        }, enabled = !working, singleLine = true,
+                            label = { Text("Position in overlap (%)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
+                            modifier = Modifier.fillMaxWidth().testTag("regular-panorama-seam-position"))
+                    }
+                }
                 val selected = selectedShot
                 if (selected == null) {
                     TextButton(enabled = !working, onClick = { if (!working) selectedShot = 1 },
