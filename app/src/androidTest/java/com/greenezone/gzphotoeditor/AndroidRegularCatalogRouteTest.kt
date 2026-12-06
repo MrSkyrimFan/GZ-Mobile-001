@@ -50,7 +50,9 @@ import com.greenezone.gzphotoeditor.editor.CropRatio
 import com.greenezone.gzphotoeditor.editor.CurvePoints
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditDocumentCodec
+import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -65,6 +67,8 @@ import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.PhotoGeometry
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
+import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogBackup
@@ -78,6 +82,7 @@ import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.ui.CatalogBackupTags
 import com.greenezone.gzphotoeditor.ui.CatalogMediaIdentity
@@ -148,7 +153,7 @@ class AndroidRegularCatalogRouteTest {
                 pick(emptyList())
                 awaitText("No photos in the catalog.")
                 pick(listOf(accepted.keys.first(), invalid))
-                awaitText("Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import Bayer DNG for supported Bayer originals.")
+                awaitText("Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import DNG photo for supported RAW originals.")
                 assertTrue(fixture.catalog().query().isEmpty())
                 assertEquals(dirty, fixture.native())
 
@@ -276,7 +281,7 @@ class AndroidRegularCatalogRouteTest {
                 routePhase("dirty-copy:reject-precision-import")
                 panelAction(Tags.IMPORT)
                 deliver(pickers, ActivityResultContracts.OpenDocument::class.java, precision)
-                awaitText("Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import Bayer DNG for supported Bayer originals.")
+                awaitText("Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import DNG photo for supported RAW originals.")
                 routePhase("dirty-copy:verify-rejected-import")
                 assertTrue(fixture.catalog().query().isEmpty())
                 assertEquals(edited, fixture.native())
@@ -2312,6 +2317,10 @@ class AndroidRegularCatalogRouteTest {
         verifyTypedCatalogPrecision(bayerDng = true)
     }
 
+    @Test fun typedCatalogLinearDngRetainsDevelopEditsAndOriginalThroughNamedOpenAndColdRelink() {
+        verifyTypedCatalogPrecision(bayerDng = false, linearDng = true)
+    }
+
     @Test fun typedCatalogDisplayP3Png16KeepsItsProfileThroughNamedReopenExportAndRelink() {
         verifyTypedCatalogPrecision(bayerDng = false, displayP3 = true)
     }
@@ -2325,15 +2334,17 @@ class AndroidRegularCatalogRouteTest {
     }
 
     private fun verifyTypedCatalogPrecision(
-        bayerDng: Boolean, displayP3: Boolean = false, embeddedSrgb: Boolean = false, taggedTiff: Boolean = false
+        bayerDng: Boolean, displayP3: Boolean = false, embeddedSrgb: Boolean = false, taggedTiff: Boolean = false,
+        linearDng: Boolean = false
     ) {
+        val dng = bayerDng || linearDng
         val format = when {
-            bayerDng -> RegularPrecisionFormat.DNG
+            dng -> RegularPrecisionFormat.DNG
             taggedTiff -> RegularPrecisionFormat.TIFF16
             else -> RegularPrecisionFormat.PNG16
         }
         val extension = when {
-            bayerDng -> "dng"
+            dng -> "dng"
             taggedTiff -> "tiff"
             else -> "png"
         }
@@ -2359,6 +2370,7 @@ class AndroidRegularCatalogRouteTest {
         val copyName = "Precision edit copy"
         val project = when {
             bayerDng -> "Named Catalog Bayer DNG"
+            linearDng -> "Named Catalog LinearRaw"
             displayP3 -> "Catalog Display P3 PNG16"
             embeddedSrgb -> "Catalog embedded sRGB16"
             taggedTiff -> "Named Catalog TIFF16"
@@ -2378,6 +2390,7 @@ class AndroidRegularCatalogRouteTest {
                     )
                     val originalBytes = when {
                         bayerDng -> listedPointBayerDngBytes()
+                        linearDng -> RegularDngTestBytes.linearRaw()
                         taggedTiff -> catalogSrgbTiff16(.5f)
                         p3Profile != null -> independentlyPackedDisplayP3Png16(p3Profile)
                         else -> catalogSrgbPng16(32_768, srgbProfile)
@@ -2398,9 +2411,12 @@ class AndroidRegularCatalogRouteTest {
                         val label = toString(Charsets.ISO_8859_1).indexOf("Independent Inset Bayer")
                         check(label >= 0)
                         this[label] = 'J'.code.toByte()
-                    } else if (taggedTiff) catalogSrgbTiff16(.625f) else catalogSrgbPng16(33_000)
+                    } else if (linearDng) RegularDngTestBytes.invalidLinearRawPlane()
+                    else if (taggedTiff) catalogSrgbTiff16(.625f) else catalogSrgbPng16(33_000)
                     val different = document("different precision.$extension", differentBytes)
-                    val native = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(), 3, 2)
+                    val native = RegularPrecisionSource.Identity(sha256(originalBytes), originalBytes.size.toLong(),
+                        3, if (linearDng) 4 else 2)
+                    if (linearDng) assertEquals(RegularDngTestBytes.linearRawIdentity, native)
                     if (bayerDng) assertEquals(RegularPrecisionSource.Identity(
                         "343bd869c5c0e05879084575fd44ea200ae7769a743c868041164c26566d9ee5", 650, 3, 2
                     ), native)
@@ -2411,36 +2427,37 @@ class AndroidRegularCatalogRouteTest {
 
                     val sender = PickerResults(
                         allowCatalogBackup = true, expectedPhotoExportTitle = "GZEditorPro_16bit.png",
-                        expectBayerDng = bayerDng
+                        expectBayerDng = dng
                     )
                     ActivityScenario.launch(MainActivity::class.java).use { host ->
                         mount(host, original, sender)
                         openCatalog()
-                        if (bayerDng) compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_DNG)
-                        panelAction(if (bayerDng) Tags.IMPORT_DNG else Tags.IMPORT)
+                        if (dng) compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_DNG)
+                        panelAction(if (dng) Tags.IMPORT_DNG else Tags.IMPORT)
                         deliver(sender, ActivityResultContracts.OpenDocument::class.java, source)
                         awaitText("Photo added to the catalog.")
                         originalItem = original.catalog().query().single()
                         asset = requireNotNull(original.catalog().sourceAsset(originalItem.sourceAssetId))
                         assertEquals(originalName, originalItem.metadata.name)
                         assertEquals(source.toString(), asset.uri)
-                        assertEquals(if (bayerDng || displayP3 || taggedTiff) null else RegularCatalog.Png16Srgb(3, 2),
+                        assertEquals(if (dng || displayP3 || taggedTiff) null else RegularCatalog.Png16Srgb(3, 2),
                             asset.png16Srgb)
                         assertEquals(if (taggedTiff) RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB) else null,
                             asset.tiff16)
                         assertEquals(if (displayP3) RegularCatalog.Png16DisplayP3(3, 2) else null, asset.png16DisplayP3)
                         assertEquals(if (bayerDng) RegularCatalog.BayerDng(3, 2) else null, asset.bayerDng)
+                        assertEquals(if (linearDng) RegularCatalog.LinearDng(3, 4) else null, asset.linearDng)
                         assertEquals(format, asset.precisionFormat)
                         assertEquals(native, asset.precisionIdentity())
                         select(originalItem.id)
                         compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                         tap("Batch export…")
                         awaitText(when {
-                            bayerDng -> "Choose 16-bit sRGB PNG for Bayer DNG photos."
+                            dng -> "Choose 16-bit sRGB PNG for DNG photos."
                             else -> "Choose a 16-bit output profile for native Catalog photos."
                         })
                         compose.onNodeWithText("Choose output folder…").assertIsNotEnabled()
-                        if (bayerDng) {
+                        if (dng) {
                             val nativeFormat = compose.onNodeWithText("16-bit sRGB PNG")
                             if (!nativeFormat.isDisplayed()) nativeFormat.performScrollTo()
                             nativeFormat.assertIsDisplayed().assertIsEnabled().performClick()
@@ -2531,8 +2548,9 @@ class AndroidRegularCatalogRouteTest {
                             }
                             assertEquals(request.recipe, original.pendingExport()?.recipe)
                             deliver(sender, ActivityResultContracts.StartActivityForResult::class.java, destination)
-                            val savedText = if (p3Delivery) "Saved 3 × 2 · 16-bit PNG · Display P3"
-                                else "Saved 3 × 2 · 16-bit PNG"
+                            val dimensions = "${native.width} × ${native.height}"
+                            val savedText = if (p3Delivery) "Saved $dimensions · 16-bit PNG · Display P3"
+                                else "Saved $dimensions · 16-bit PNG"
                             compose.waitUntil(15_000) {
                                 compose.onAllNodesWithText(savedText, substring = true).fetchSemanticsNodes().isNotEmpty() &&
                                     original.pendingExport() == null
@@ -2548,7 +2566,8 @@ class AndroidRegularCatalogRouteTest {
                         } else {
                             // The embedded sRGB source declares media-relative colorimetric intent.
                             val samples = independentCatalogPng16Rows(
-                                original.read(output), expectedSrgbIntent = if (srgbProfile != null) 1 else 0
+                                original.read(output), expectedSrgbIntent = if (srgbProfile != null) 1 else 0,
+                                expectedHeight = native.height
                             )
                             if (bayerDng) {
                                 // ActiveArea black levels, eight 320-valued red donors, and -1 EV in linear light.
@@ -2558,6 +2577,10 @@ class AndroidRegularCatalogRouteTest {
                                     assertEquals(repaired[i].toDouble(), samples[1][i + 3].toDouble(), 1.0)
                                     assertEquals(reference[i].toDouble(), samples[0][i].toDouble(), 1.0)
                                 }
+                            } else if (linearDng) {
+                                // LinearRaw gray .25 at -1 EV yields .125 before the sRGB transfer.
+                                assertEquals(4, samples.size)
+                                samples.forEach { row -> assertTrue(row.all { it == 25_465 }) }
                             } else if (taggedTiff) {
                                 // Independent SDR transfer of .25, .125 and .0625 after -1 EV.
                                 listOf(35_199, 25_465, 18_173).forEachIndexed { index, expected ->
@@ -2569,6 +2592,31 @@ class AndroidRegularCatalogRouteTest {
                             }
                         }
                         assertArrayEquals(originalBytes, original.read(source))
+                        if (linearDng) {
+                            val legacyBytes = listedPointBayerDngBytes()
+                            val legacyUri = document("batch Bayer original.dng", legacyBytes)
+                            val bayer = RegularCatalog.SourceAsset(UUID.randomUUID(), legacyUri.toString(),
+                                sha256(legacyBytes), legacyBytes.size.toLong(), bayerDng = RegularCatalog.BayerDng(3, 2))
+                            val catalog = (original.catalog().importOriginal(bayer, UUID.randomUUID(),
+                                UUID.randomUUID(), "Batch Bayer") as RegularCatalog.Update.Accepted).catalog
+                            val selected = catalog.query().filter { it.id == copy.id || it.sourceAssetId == bayer.id }
+                            assertEquals(2, selected.size)
+                            for (preset in listOf(SocialPreset.ORIGINAL, SocialPreset.INSTAGRAM_SQUARE)) {
+                                val requests = selected.map { item ->
+                                    RegularBatchExport.Selection(item.id, item.version, item.head.id,
+                                        listOf(RegularBatchExport.Request(UUID.randomUUID(), item.metadata.name,
+                                            "content://catalog-batch/tree/outputs",
+                                            ExportSettings(format = ImageExportFormat.PNG, preset = preset), nativePng16 = true)))
+                                }
+                                val job = RegularBatchExport.freeze(UUID.randomUUID(), catalog, requests)
+                                val bytes = ByteArrayOutputStream().also { RegularBatchExportCodec.write(job, it) }.toByteArray()
+                                assertEquals(17, DataInputStream(bytes.inputStream()).use { it.readInt(); it.readUnsignedShort() })
+                                val restoredJob = RegularBatchExportCodec.read(bytes.inputStream()).job
+                                assertEquals(job.items, restoredJob.items)
+                                assertEquals(setOf(asset, bayer), restoredJob.items.map { it.source }.toSet())
+                            }
+                            assertArrayEquals(legacyBytes, original.read(legacyUri))
+                        }
 
                         openBackup()
                         panelAction(CatalogBackupTags.WRITE)
@@ -2576,6 +2624,7 @@ class AndroidRegularCatalogRouteTest {
                         awaitText("Catalog backup verified.")
                         val written = original.read(archive)
                         val version = when {
+                            linearDng -> 19
                             taggedTiff -> 16
                             displayP3 -> 11
                             bayerDng -> 10
@@ -2585,13 +2634,15 @@ class AndroidRegularCatalogRouteTest {
                             DataInputStream(written.inputStream()).use { it.readInt(); it.readUnsignedShort() })
                         assertEquals(original.catalog().dehydrate(),
                             RegularCatalogCodec.read(written.inputStream()).catalog.dehydrate())
-                        if (bayerDng || displayP3 || taggedTiff) {
+                        if (dng || displayP3 || taggedTiff) {
                             val forged = when {
-                                bayerDng -> bayerBackupWithWrongCrop(written)
+                                linearDng -> dngBackupWithWrongCrop(written, version = 19, type = 5, height = 4)
+                                bayerDng -> dngBackupWithWrongCrop(written)
                                 taggedTiff -> tiffBackupWithWrongProfile(written)
                                 else -> displayP3BackupWithSrgbIdentity(written, differentBytes)
                             }
                             val declared = when {
+                                linearDng -> asset.copy(linearDng = RegularCatalog.LinearDng(2, 4))
                                 bayerDng -> asset.copy(bayerDng = RegularCatalog.BayerDng(2, 2))
                                 taggedTiff -> asset.copy(tiff16 = RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.DISPLAY_P3))
                                 else -> asset.copy(sha256 = sha256(differentBytes), byteLength = differentBytes.size.toLong())
@@ -2607,7 +2658,7 @@ class AndroidRegularCatalogRouteTest {
                             val link = CatalogBackupTags.link(asset.id)
                             compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
                             panelAction(link)
-                            deliver(sender, ActivityResultContracts.OpenDocument::class.java, if (bayerDng || taggedTiff) linked else different)
+                            deliver(sender, ActivityResultContracts.OpenDocument::class.java, if (dng || taggedTiff) linked else different)
                             awaitText("The selected photo does not match the backup source.")
                             compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
                             assertEquals(before, original.catalog().dehydrate())
@@ -2617,7 +2668,7 @@ class AndroidRegularCatalogRouteTest {
                     val sourceFile = File(folder, "$originalName.$extension")
                     val parked = File(folder, "original retained.$extension")
                     Files.move(sourceFile.toPath(), parked.toPath())
-                    val receiver = PickerResults(allowCatalogBackup = true, expectBayerDng = bayerDng)
+                    val receiver = PickerResults(allowCatalogBackup = true, expectBayerDng = dng)
                     ActivityScenario.launch(MainActivity::class.java).use { host ->
                         mount(host, restored, receiver)
                         openBackup()
@@ -2726,18 +2777,20 @@ class AndroidRegularCatalogRouteTest {
         }
     }.toByteArray()
 
-    private fun bayerBackupWithWrongCrop(bytes: ByteArray): ByteArray = bytes.copyOf().apply {
+    private fun dngBackupWithWrongCrop(
+        bytes: ByteArray, version: Int = 10, type: Int = 2, height: Int = 2
+    ): ByteArray = bytes.copyOf().apply {
         val wire = ByteBuffer.wrap(this)
         assertEquals(0x475A5243, wire.int)
-        assertEquals(10, wire.short.toInt())
+        assertEquals(version, wire.short.toInt())
         assertEquals(1, wire.int)
         wire.position(wire.position() + 16)
         val uriByteLength = wire.int
         wire.position(wire.position() + uriByteLength + 8 + 32)
-        assertEquals(2, wire.get().toInt())
+        assertEquals(type, wire.get().toInt())
         val widthOffset = wire.position()
         assertEquals(3, wire.int)
-        assertEquals(2, wire.int)
+        assertEquals(height, wire.int)
         wire.putInt(widthOffset, 2)
         val footer = size - 32
         MessageDigest.getInstance("SHA-256").digest(copyOfRange(0, footer)).copyInto(this, footer)
@@ -2777,7 +2830,7 @@ class AndroidRegularCatalogRouteTest {
     }.toByteArray()
 
     private fun independentCatalogPng16Rows(
-        bytes: ByteArray, embeddedIcc: ByteArray? = null, expectedSrgbIntent: Int = 0
+        bytes: ByteArray, embeddedIcc: ByteArray? = null, expectedSrgbIntent: Int = 0, expectedHeight: Int = 2
     ): List<IntArray> {
         val compressed = ByteArrayOutputStream()
         var sawProfile = false
@@ -2792,7 +2845,7 @@ class AndroidRegularCatalogRouteTest {
                 when (tag.toString(Charsets.US_ASCII)) {
                     "IHDR" -> DataInputStream(data.inputStream()).use {
                         assertEquals(3, it.readInt())
-                        assertEquals(2, it.readInt())
+                        assertEquals(expectedHeight, it.readInt())
                         assertArrayEquals(byteArrayOf(16, 2, 0, 0, 0), it.readBytes())
                     }
                     "sRGB" -> {
@@ -2820,7 +2873,7 @@ class AndroidRegularCatalogRouteTest {
         }
         assertTrue(sawProfile)
         return DataInputStream(InflaterInputStream(compressed.toByteArray().inputStream())).use {
-            List(2) { _ ->
+            List(expectedHeight) { _ ->
                 assertEquals(0, it.readUnsignedByte())
                 IntArray(9) { _ -> it.readUnsignedShort() }
             }.also { _ -> assertEquals(-1, it.read()) }
