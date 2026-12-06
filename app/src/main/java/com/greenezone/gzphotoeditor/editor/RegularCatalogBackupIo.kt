@@ -124,8 +124,7 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         val buffer = ByteArray(BUFFER_BYTES)
         val distinctSources = resolved.distinctBy { (link, uri) ->
             val source = link.source
-            Triple(uri, source.sha256 to source.byteLength,
-                Triple(source.bayerDng, source.png16Srgb, source.png16DisplayP3))
+            source.copy(id = UUID(0, 0), uri = uri.toString())
         }
         for ((link, uri) in distinctSources) {
             if (!matches(link.source, uri, buffer, checkActive)) throw MissingSource(link.source.id)
@@ -177,19 +176,10 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         if (uri.scheme != "content" || source.byteLength !in 1L..maxSourceBytes) return false
         return try {
             resolver.openInputStream(uri)?.use { input ->
-                when {
-                    source.bayerDng != null -> {
-                        val decoded = RegularDngSource.open(input, requireNotNull(source.precisionIdentity()), checkActive)
-                        decoded.metadata.bayer != null
-                    }
-                    source.png16Profile != null -> {
-                        val decoded = RegularPrecisionSource.openCatalog(
-                            input, requireNotNull(source.precisionIdentity()), checkActive
-                        )
-                        decoded.colorSpace == source.png16Profile
-                    }
-                    else -> RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
-                }
+                if (source.precisionFormat != null) {
+                    source.openPrecision(input, checkActive)
+                    true
+                } else RegularCatalogSourceBytes.matches(input, source.sha256, source.byteLength, buffer, checkActive)
             } == true
         } catch (_: IOException) { false }
         catch (_: SecurityException) { false }

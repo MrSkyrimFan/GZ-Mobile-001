@@ -52,6 +52,34 @@ class RegularCatalogTest {
         assertEquals(id(5), exact.item(id(4))?.head?.id)
     }
 
+    @Test fun taggedTiffSyncUsesCompatibleWorkingProfilesAndKeepsSourceAnchoredEdits() {
+        val donor = asset(10).copy(tiff16 = RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB))
+        val sameProfile = asset(20).copy(png16Srgb = RegularCatalog.Png16Srgb(5, 4))
+        val differentProfile = asset(30).copy(tiff16 = RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.DISPLAY_P3))
+        val donorEdits = exposure(-1f).copy(precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .5f))
+        val targetEdits = EditDocument(precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = -.25f))
+        val one = accepted(RegularCatalog.empty().importOriginal(donor, id(11), id(12), "Donor", donorEdits))
+        val two = accepted(one.importOriginal(sameProfile, id(21), id(22), "Compatible", targetEdits))
+        val catalog = accepted(two.importOriginal(differentProfile, id(31), id(32), "Different", targetEdits))
+        val donorItem = requireNotNull(catalog.item(id(11)))
+        val compatibleItem = requireNotNull(catalog.item(id(21)))
+        val incompatibleItem = requireNotNull(catalog.item(id(31)))
+        val candidates = RegularCatalogAdjustments.candidates(catalog, donorItem).associate { it.item.id to it.compatible }
+        assertEquals(mapOf(id(21) to true, id(31) to false), candidates)
+        val from = RegularCatalogAdjustments.Anchor.of(donorItem)
+        val compatible = RegularCatalogAdjustments.Destination(RegularCatalogAdjustments.Anchor.of(compatibleItem), id(23))
+        val incompatible = RegularCatalogAdjustments.Destination(RegularCatalogAdjustments.Anchor.of(incompatibleItem), id(33))
+        val light = setOf(RegularCatalogAdjustments.Scope.LIGHT)
+        rejected(RegularCatalog.Rejection.INVALID_RECIPE,
+            RegularCatalogAdjustments.sync(catalog, from, listOf(compatible, incompatible), light))
+        assertEquals(compatibleItem, catalog.item(id(21)))
+        val next = accepted(RegularCatalogAdjustments.sync(catalog, from, listOf(compatible), light))
+        assertEquals(targetEdits.copy(grade = Grade(exposure = -1f)), next.item(id(21))?.head?.document())
+        assertEquals(sameProfile, next.sourceAsset(id(20)))
+        assertEquals(donorItem, next.item(id(11)))
+        assertEquals(incompatibleItem, next.item(id(31)))
+    }
+
     @Test fun virtualCopiesShareTheOriginalButOwnTheirRevisionsAndMetadata() {
         val source = RegularCatalog.empty().withOriginal(asset(1), id(2), id(3))
         val firstRevision = accepted(source.edit(id(2), 1, id(4), exposure(.25f)))

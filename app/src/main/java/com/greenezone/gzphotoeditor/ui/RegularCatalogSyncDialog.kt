@@ -51,7 +51,7 @@ internal fun RegularCatalogSyncDialog(
     var selected by remember(source) { mutableStateOf<Set<UUID>>(emptySet()) }
     val sourceAsset = requireNotNull(catalog.sourceAsset(source.sourceAssetId))
     val availableScopes = RegularCatalogAdjustments.availableScopes(sourceAsset)
-    val candidates = if (sourceAsset.png16Profile == null) {
+    val candidates = if (sourceAsset.managedProfile == null) {
         remember(source, catalog) { RegularCatalogAdjustments.candidates(catalog, source) }
     } else {
         val scanned by produceState<List<RegularCatalogAdjustments.Candidate>?>(null, source, catalog) {
@@ -77,8 +77,8 @@ internal fun RegularCatalogSyncDialog(
                 }
                 if (sourceAsset.precisionFormat != null) {
                     item(key = "sync-develop-support") {
-                        Text(if (sourceAsset.png16Profile != null) {
-                            "Choose PNG16 photos with matching source and working profile settings. " +
+                        Text(if (sourceAsset.managedProfile != null) {
+                            "Choose PNG16 or TIFF16 photos with matching source and working profile settings. " +
                                 "White balance and lens edits stay with each photo."
                         } else {
                             "Sync exposure between Bayer DNG photos. Other Develop adjustments stay with each photo."
@@ -88,7 +88,7 @@ internal fun RegularCatalogSyncDialog(
                 items(availableScopes, key = { CatalogSyncTags.scope(it) }) { scope ->
                     val label = when {
                         sourceAsset.bayerDng != null -> "Exposure"
-                        sourceAsset.png16Profile == null -> scope.label
+                        sourceAsset.managedProfile == null -> scope.label
                         else -> when (scope) {
                             RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
                             RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
