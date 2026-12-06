@@ -9912,7 +9912,7 @@ internal fun ProWorkspaceScreenContent(
         ProCanvasSizeDialog(
             size = requireNotNull(edit.document.canvasSize),
             detail = when {
-                edit.resample -> "Downsample the full photo composition for export. Pro keeps its proportions and originals."
+                edit.resample -> "Downsample photos for export and keep the composition’s proportions and editable layers."
                 blank -> null
                 edit.document.layers.any { it.cubicPath != null } ->
                     "Keeps each layer’s position and size. The canvas grows or trims at the right and bottom edges."
