@@ -54,8 +54,9 @@ internal object GifRootRecoveryStore {
     class SourceUnavailable(val source: SourceKey, cause: Exception) :
         IOException("An original GIF source could not be verified.", cause)
 
-    class MissingOriginal(val version: String, val source: SourceKey, val picker: GifMediaPickKind) :
-        IOException("Locate the original file to recover this GIF project.")
+    class MissingOriginal(
+        val version: String, val source: SourceKey, val picker: GifMediaPickKind, val photoFrame: Int?
+    ) : IOException("Locate the original file to recover this GIF project.")
 
     fun missingOriginal(snapshot: Snapshot, unavailable: SourceUnavailable): MissingOriginal? {
         val capture = snapshot.draft?.capture ?: return null
@@ -63,14 +64,17 @@ internal object GifRootRecoveryStore {
         val key = unavailable.source
         if (owner.project != null || key.ownerId != owner.ownerId) return null
         val clip = capture.document.video
+        val photoFrame = capture.document.photoTrack?.frames?.indexOfFirst {
+            it.uri == key.uri && it.sourceIdentity != null
+        }?.takeIf { it >= 0 }?.plus(1)
         val picker = when {
             clip != null && clip.uri == key.uri && clip.fingerprint != null ->
                 if (clip.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO
-            capture.document.photoTrack?.frames?.any { it.uri == key.uri && it.sourceIdentity != null } == true ->
+            photoFrame != null ->
                 GifMediaPickKind.RELINK_PHOTO
             else -> return null
         }
-        return MissingOriginal(checkNotNull(snapshot.version), key, picker)
+        return MissingOriginal(checkNotNull(snapshot.version), key, picker, photoFrame)
     }
 
     fun replaceMissingOriginal(snapshot: Snapshot, missing: MissingOriginal, uri: Uri): Draft {
@@ -139,10 +143,16 @@ internal object GifRootRecoveryStore {
         return Draft(capture, requirements)
     }
 
-    fun verify(context: Context, draft: Draft, checkActive: () -> Unit) {
+    fun verify(context: Context, draft: Draft, checkActive: () -> Unit) =
+        verify(context, draft, null, checkActive)
+
+    fun verify(context: Context, draft: Draft, selected: SourceKey?, checkActive: () -> Unit) {
         val fingerprints = draft.sources
         check(requirements(draft.capture) == fingerprints) { "A GIF source identity changed." }
-        verifySources(context, fingerprints, checkActive)
+        // Authenticate the just-picked original before asking for another unavailable source.
+        val ordered = if (selected == null) fingerprints else
+            linkedMapOf(selected to checkNotNull(fingerprints[selected])).apply { putAll(fingerprints) }
+        verifySources(context, ordered, checkActive)
         val session = draft.capture.session
         for (owner in session.identities.values) {
             val reference = owner.project ?: continue

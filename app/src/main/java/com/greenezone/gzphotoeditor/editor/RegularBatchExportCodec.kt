@@ -51,7 +51,8 @@ internal object RegularBatchExportCodec {
     private const val JPEG_COPYRIGHT_VERSION = 15
     private const val NATIVE_SIZED_OUTPUT_VERSION = 16
     private const val LINEAR_DNG_PNG16_VERSION = 17
-private const val CAMERA_RAW_PNG16_VERSION = 18
+    private const val CAMERA_RAW_PNG16_VERSION = 18
+    private const val CUSTOM_SIZE_VERSION = 19
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -113,12 +114,15 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
             else -> LEGACY_NAMES_VERSION
         }
         val sizedNative = nativePrecision && hasNonOriginalSize(snapshot.items)
-        out.writeShort(when {
+        val layout = when {
             cameraRaw -> CAMERA_RAW_PNG16_VERSION
             linearDng -> LINEAR_DNG_PNG16_VERSION
             sizedNative -> NATIVE_SIZED_OUTPUT_VERSION
             else -> version
-        })
+        }
+        val customSizes = hasCustomSizes(snapshot.items)
+        out.writeShort(if (customSizes) CUSTOM_SIZE_VERSION else layout)
+        if (customSizes) out.writeByte(layout)
         if (cameraRaw || linearDng) out.writeByte(if (sizedNative) 1 else 0)
         else if (sizedNative) out.writeByte(version)
         if (tiffInput) out.writeByte(when {
@@ -171,7 +175,7 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
             for (output in item.outputs) {
                 checkActive()
                 out.output(output, wireHasSizes, version >= JPEG_CREDIT_VERSION, wireHasPngOutputProfile,
-                    nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null), hasCopyright)
+                    nativeTiff16 || (pairedNative && output.plan.nativeTiff16Profile != null), hasCopyright, customSizes)
             }
         }
         checkActive()
@@ -195,7 +199,9 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
         val digest = DigestInputStream(counter, hash)
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
-        val headerVersion = input.readUnsignedShort()
+        val schema = input.readUnsignedShort()
+        val customSizes = schema == CUSTOM_SIZE_VERSION
+        val headerVersion = if (customSizes) input.readUnsignedByte() else schema
         require(headerVersion in LEGACY_NAMES_VERSION..CAMERA_RAW_PNG16_VERSION) { "Unsupported batch journal." }
         val linearDng = headerVersion == LINEAR_DNG_PNG16_VERSION
         val cameraRaw = headerVersion == CAMERA_RAW_PNG16_VERSION
@@ -297,7 +303,7 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
             val outputs = List(outputCount) {
                 checkActive()
                 input.output(numbered, hasSizes, hasCredit, hasDisplayP3Flag, nativePng16, nativeDisplayP3,
-                    nativeTiff16, pairedNative, hasCopyright)
+                    nativeTiff16, pairedNative, hasCopyright, customSizes)
             }
             FrozenItem(id, itemVersion, revisionId, origin, asset, recipe, outputs)
         }
@@ -327,6 +333,7 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
         require(!linearDng || items.any { it.source.linearDng != null }) {
             "The DNG batch journal has no LinearRaw original."
         }
+        require(customSizes == hasCustomSizes(items)) { "The custom batch sizes do not match the journal version." }
         require(!nativePrecision || sizedNative == hasNonOriginalSize(items)) {
             "The native batch sizes do not match the journal version."
         }
@@ -353,7 +360,7 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
 
     private fun DataOutputStream.output(
         output: Output, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
-        nativeTiff16: Boolean, hasCopyright: Boolean
+        nativeTiff16: Boolean, hasCopyright: Boolean, customSizes: Boolean
     ) {
         val plan = output.plan
         uuid(plan.id)
@@ -365,6 +372,14 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
         text(settings.placement.name)
         text(settings.background.name)
         writeByte(settings.quality)
+        if (customSizes) {
+            val explicit = settings.customSize
+            writeByte(if (explicit == null) 0 else 1)
+            if (explicit != null) {
+                writeInt(explicit.width)
+                writeInt(explicit.height)
+            }
+        }
         if (hasCredit) {
             val credit = plan.jpegCreditLine
             writeByte(if (credit == null) 0 else 1)
@@ -416,7 +431,7 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
     private fun DataInputStream.output(
         numbered: Boolean, hasSizes: Boolean, hasCredit: Boolean, hasDisplayP3: Boolean,
         nativePng16: Boolean, nativeDisplayP3: Boolean, nativeTiff16: Boolean, pairedNative: Boolean,
-        hasCopyright: Boolean
+        hasCopyright: Boolean, customSizes: Boolean
     ): Output {
         val id = uuid()
         val stem = text(RegularBatchExport.MAX_STEM_BYTES)
@@ -426,7 +441,8 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
             enumeration<SocialPreset>(),
             enumeration<ExportPlacement>(),
             enumeration<ExportBackground>(),
-            readUnsignedByte()
+            readUnsignedByte(),
+            if (customSizes && readFlag("custom output dimensions")) ExportPixelSize(readInt(), readInt()) else null
         )
         val credit = if (hasCredit && readFlag("JPEG credit")) text(MAX_JPEG_CREDIT_BYTES) else null
         val copyright = if (hasCopyright && readFlag("JPEG copyright")) text(MAX_JPEG_COPYRIGHT_BYTES) else null
@@ -460,8 +476,13 @@ private const val CAMERA_RAW_PNG16_VERSION = 18
             phase, stage, attempts, receipt, failure)
     }
 
+    private fun hasCustomSizes(items: List<FrozenItem>): Boolean =
+        items.any { item -> item.outputs.any { it.plan.settings.customSize != null } }
+
     private fun hasNonOriginalSize(items: List<FrozenItem>): Boolean =
-        items.any { item -> item.outputs.any { it.plan.settings.preset != SocialPreset.ORIGINAL } }
+        items.any { item -> item.outputs.any {
+            it.plan.settings.preset != SocialPreset.ORIGINAL || it.plan.settings.customSize != null
+        } }
 
     private fun DataInputStream.boundedNativeLayout(): Int = readUnsignedByte().also {
         require(it in NATIVE_PNG16_VERSION..TIFF16_INPUT_VERSION) { "Invalid native batch layout." }

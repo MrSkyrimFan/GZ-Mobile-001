@@ -22,6 +22,19 @@ import kotlinx.coroutines.withContext
 internal class GifRootRecoveryController(private val context: Context) {
     private val publication = Mutex()
     private val relinkGrants = ProLinkGrantLeases()
+    private var pendingRelink: RelinkAttempt? = null
+
+    private class RelinkAttempt(val original: GifRootRecoveryStore.Snapshot, initial: GifRootRecoveryStore.Draft) {
+        var staged = initial
+        val repaired = mutableSetOf<GifRootRecoveryStore.SourceKey>()
+        val leases = mutableListOf<ProLinkGrantLeases.Lease>()
+    }
+
+    fun cancelPendingRelink() {
+        val attempt = pendingRelink
+        pendingRelink = null
+        attempt?.leases?.forEach(ProLinkGrantLeases.Lease::close)
+    }
     private var checkpoint by mutableStateOf<GifRootRecoveryStore.Capture?>(null)
     private var attachment by mutableStateOf<GifRootRecoveryStore.Snapshot?>(null)
     private var acknowledged by mutableStateOf<GifRootRecoveryStore.Snapshot?>(null)
@@ -77,6 +90,7 @@ internal class GifRootRecoveryController(private val context: Context) {
 
     suspend fun recover(onVerified: (GifRootRecoveryStore.Snapshot) -> Unit) {
         publication.withLock {
+            cancelPendingRelink()
             val saved = withContext(Dispatchers.IO) {
                 val current = currentCoroutineContext()
                 val snapshot = GifRootRecoveryStore.read(context)
@@ -96,27 +110,54 @@ internal class GifRootRecoveryController(private val context: Context) {
         onVerified: (GifRootRecoveryStore.Snapshot) -> Unit
     ) {
         publication.withLock {
-            val saved = withContext(Dispatchers.IO) {
-                val current = currentCoroutineContext()
+            val previous = pendingRelink
+            val attempt = previous ?: withContext(Dispatchers.IO) {
                 val snapshot = GifRootRecoveryStore.read(context)
-                val rebound = GifRootRecoveryStore.replaceMissingOriginal(snapshot, missing, uri)
-                val resolver = context.contentResolver
-                val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                val grant = relinkGrants.hold(uri.toString(), alreadyHeld = {
-                    resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
-                }, acquire = {
-                    try { resolver.takePersistableUriPermission(uri, mode) }
-                    catch (_: SecurityException) { /* Some providers only grant session access. */ }
-                }, release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
-                try {
-                    GifRootRecoveryStore.verify(context, rebound) { current.ensureActive() }
-                    GifRootRecoveryStore.publish(context, snapshot, rebound) { current.ensureActive() }
-                        .also { grant?.adopted() }
-                } finally {
-                    grant?.close()
-                }
+                RelinkAttempt(snapshot, checkNotNull(snapshot.draft))
             }
-            onVerified(saved)
+            // The running coroutine owns grants until it publishes or returns to another picker.
+            pendingRelink = null
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    val current = currentCoroutineContext()
+                    if (previous != null) {
+                        check(GifRootRecoveryStore.read(context).version == attempt.original.version) {
+                            "The saved GIF work changed."
+                        }
+                    }
+                    val staged = attempt.original.copy(draft = attempt.staged)
+                    val rebound = GifRootRecoveryStore.replaceMissingOriginal(staged, missing, uri)
+                    val resolver = context.contentResolver
+                    val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    relinkGrants.hold(uri.toString(), alreadyHeld = {
+                        resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
+                    }, acquire = {
+                        try { resolver.takePersistableUriPermission(uri, mode) }
+                        catch (_: SecurityException) { /* Some providers only grant session access. */ }
+                    }, release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
+                        ?.let(attempt.leases::add)
+                    val selected = GifRootRecoveryStore.SourceKey(missing.source.ownerId, uri.toString())
+                    try {
+                        GifRootRecoveryStore.verify(context, rebound, selected) { current.ensureActive() }
+                    } catch (unavailable: GifRootRecoveryStore.SourceUnavailable) {
+                        if (unavailable.source == selected || unavailable.source in attempt.repaired) throw unavailable
+                        val next = GifRootRecoveryStore.missingOriginal(staged.copy(draft = rebound), unavailable)
+                            ?: throw unavailable
+                        attempt.staged = rebound
+                        attempt.repaired += selected
+                        throw next
+                    }
+                    GifRootRecoveryStore.publish(context, attempt.original, rebound) { current.ensureActive() }
+                        .also { attempt.leases.forEach(ProLinkGrantLeases.Lease::adopted) }
+                }
+                onVerified(saved)
+            } catch (next: GifRootRecoveryStore.MissingOriginal) {
+                currentCoroutineContext().ensureActive()
+                pendingRelink = attempt
+                throw next
+            } finally {
+                if (pendingRelink !== attempt) attempt.leases.forEach(ProLinkGrantLeases.Lease::close)
+            }
         }
     }
 
