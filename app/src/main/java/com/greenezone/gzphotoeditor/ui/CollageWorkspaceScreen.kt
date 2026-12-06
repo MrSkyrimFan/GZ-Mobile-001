@@ -271,7 +271,10 @@ private sealed interface CollageDestination {
 private data class CollageRootRelink(
     val owner: WorkspaceOperationToken,
     val target: CollageDestination.RecoverRoot,
-    val original: CollageRootRecoveryStore.UnavailableOriginal
+    val original: CollageRootRecoveryStore.UnavailableOriginal,
+    val staged: CollageRootRecoveryStore.Draft? = null,
+    val repaired: Set<String> = emptySet(),
+    val leases: List<ProLinkGrantLeases.Lease> = emptyList()
 )
 
 private data class CollageCompletedTileTarget(
@@ -394,6 +397,9 @@ internal fun CollageWorkspaceScreenContent(
     var rootChoices by remember { mutableStateOf<List<CollageDestination.RecoverRoot>>(emptyList()) }
     var rootRelink by remember { mutableStateOf<CollageRootRelink?>(null) }
     val rootRelinkGrants = remember { ProLinkGrantLeases() }
+    DisposableEffect(rootRelinkGrants) {
+        onDispose { rootRelink?.leases?.forEach(ProLinkGrantLeases.Lease::close) }
+    }
     var attachedRootVersion by remember { mutableStateOf<String?>(null) }
     var acknowledgedRootVersion by remember { mutableStateOf<String?>(null) }
     var acknowledgedRoot by remember { mutableStateOf<CollageRootRecoveryStore.Snapshot?>(null) }
@@ -1187,36 +1193,57 @@ internal fun CollageWorkspaceScreenContent(
     fun relinkRoot(request: CollageRootRelink, uri: Uri?) {
         if (rootRelink !== request) return
         rootRelink = null
-        if (request.owner.ownerId != documentId || request.owner.contentRevision != contentRevision ||
-            hasCurrentWork()) return
-        if (uri == null) {
-            notice = "Original selection canceled. You can recover this collage again."
+        fun ownsRequest() = request.owner.ownerId == documentId &&
+            request.owner.contentRevision == contentRevision && !hasCurrentWork()
+        if (uri == null || !ownsRequest()) {
+            request.leases.forEach(ProLinkGrantLeases.Lease::close)
+            if (uri == null && ownsRequest()) notice = "Original selection canceled. You can recover this collage again."
             return
         }
         val target = request.target
+        val leases = request.leases.toMutableList()
         recoveringTileEdit = true
         scope.launch {
+            var next: CollageRootRelink? = null
             try {
                 rootRecoveryMutation.withLock {
                     val adopted = withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
-                        val rebound = target.snapshot.rebinding(request.original, uri)
+                        check(CollageRootRecoveryStore.read(context, target.slot).version == target.snapshot.version)
+                        val pending = target.snapshot.copy(draft = request.staged ?: target.snapshot.draft)
+                        val rebound = pending.rebinding(request.original, uri)
                         val owner = rebound.session.documentId
-                        if (CollageChildRecoveryStore.read(context).draft?.anchor?.parentId == owner ||
-                            CollageTileRecoveryStore.read(context).draft?.ownerId == owner) {
-                            throw CollageRootRecoveryStore.RelinkHasPendingTile()
+                        fun checkTileRecovery() {
+                            if (CollageChildRecoveryStore.read(context).draft?.anchor?.parentId == owner ||
+                                CollageTileRecoveryStore.read(context).draft?.ownerId == owner) {
+                                throw CollageRootRecoveryStore.RelinkHasPendingTile()
+                            }
                         }
+                        checkTileRecovery()
                         val mode = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        val grant = rootRelinkGrants.hold(uri.toString(), alreadyHeld = {
+                        val selected = uri.toString()
+                        rootRelinkGrants.hold(selected, alreadyHeld = {
                             resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission }
                         }, acquire = { retainReadPermission(uri) },
                             release = { runCatching { resolver.releasePersistableUriPermission(uri, mode) } })
+                            ?.let(leases::add)
                         try {
-                            rebound.verify(context) { job.ensureActive() }
-                            CollageRootRecoveryStore.publish(context, target.snapshot, rebound, target.slot,
-                                preserveOtherOwner = true) { job.ensureActive() }.also { grant?.adopted() }
-                        } finally {
-                            grant?.close()
+                            rebound.verify(context, selected to request.original.identity) { job.ensureActive() }
+                        } catch (failure: CollageRootRecoveryStore.UnavailableOriginal) {
+                            if (failure.uri != selected && failure.uri !in request.repaired &&
+                                pending.copy(draft = rebound).canRelink(failure)) {
+                                next = request.copy(
+                                    owner = WorkspaceOperationToken(request.owner.ownerId, request.owner.contentRevision),
+                                    original = failure, staged = rebound, repaired = request.repaired + selected,
+                                    leases = leases.toList()
+                                )
+                            }
+                            throw failure
+                        }
+                        checkTileRecovery()
+                        CollageRootRecoveryStore.publish(context, target.snapshot, rebound, target.slot,
+                            preserveOtherOwner = true) { job.ensureActive() }.also {
+                            leases.forEach(ProLinkGrantLeases.Lease::adopted)
                         }
                     }
                     restoreWholeRoot(adopted, target.slot)
@@ -1226,8 +1253,16 @@ internal fun CollageWorkspaceScreenContent(
             catch (tile: CollageRootRecoveryStore.RelinkHasPendingTile) {
                 notice = tile.message.orEmpty()
             } catch (_: Exception) {
-                notice = "Could not verify the original photo. The collage recovery copy is unchanged."
-            } finally { recoveringTileEdit = false }
+                val further = next
+                if (further != null && ownsRequest()) {
+                    currentCoroutineContext().ensureActive()
+                    notice = "Locate the next original photo to finish recovering this collage."
+                    rootRelink = further
+                } else notice = "Could not verify the original photo. The collage recovery copy is unchanged."
+            } finally {
+                if (next == null || rootRelink !== next) leases.forEach(ProLinkGrantLeases.Lease::close)
+                recoveringTileEdit = false
+            }
         }
     }
 
