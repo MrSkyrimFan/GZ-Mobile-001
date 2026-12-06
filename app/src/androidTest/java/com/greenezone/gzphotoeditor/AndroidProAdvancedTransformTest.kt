@@ -1929,18 +1929,7 @@ class AndroidProAdvancedTransformTest {
             width = .125f, height = .125f)
         val oval = ellipsePhoto.copy(mask = ProToolMath.applySelection(ellipse, ellipsePhoto, originalSize.aspect))
         val layers = listOf(main, neighbor, affinePhoto, oval, projectedPhoto).toMutableList()
-        if (includeVector) {
-            fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
-            val corners = listOf(ProGeometryPoint(.125, .125), ProGeometryPoint(.875, .125),
-                ProGeometryPoint(.875, .875), ProGeometryPoint(.125, .875))
-            val path = ProCubicPath(id(2), id(1), originalSize,
-                listOf(ProCubicContour(id(3), true, corners.mapIndexed { index, point ->
-                    ProCubicNode(id(4 + index), point)
-                })),
-                ProVectorStyle(fillArgb = Color.CYAN))
-            layers += ProLayer("", name = "Vector badge", kind = ProLayerKind.SHAPE,
-                x = .875f, y = .3125f, scale = .25f, layerId = id(1), cubicPath = path)
-        }
+        if (includeVector) layers += vectorBadge(originalSize, .875f, .3125f)
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Layered photos",
             layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }, opacity = .5f)
         val initial = base.copy(layers = layers, sourceCanvasSetup = ProCanvasSetup.from(base),
@@ -2211,7 +2200,23 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeResamplesAnUnmaskedPerspectivePhotoWithoutChangingItsPose() =
         verifyImageSizeDownsampling(grouped = false, perspective = true)
 
-    private fun verifyImageSizeDownsampling(grouped: Boolean, perspective: Boolean = false) =
+    private fun vectorBadge(size: ProPixelSize, x: Float, y: Float): ProLayer {
+        fun id(index: Int) = "183aa000-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val corners = listOf(ProGeometryPoint(.125, .125), ProGeometryPoint(.875, .125),
+            ProGeometryPoint(.875, .875), ProGeometryPoint(.125, .875))
+        val path = ProCubicPath(id(2), id(1), size,
+            listOf(ProCubicContour(id(3), true, corners.mapIndexed { index, point ->
+                ProCubicNode(id(4 + index), point)
+            })),
+            ProVectorStyle(fillArgb = Color.CYAN))
+        return ProLayer("", name = "Vector badge", kind = ProLayerKind.SHAPE,
+            x = x, y = y, scale = .25f, layerId = id(1), cubicPath = path)
+    }
+
+    @Test fun imageSizeResamplesPhotosAndPreservesEditableCubicVectors() =
+        verifyImageSizeDownsampling(grouped = true, includeVector = true)
+
+    private fun verifyImageSizeDownsampling(grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
             val sourceSize = ProPixelSize(256, 256)
@@ -2242,15 +2247,17 @@ class AndroidProAdvancedTransformTest {
                 ProLayer(neighborUri.toString(), name = "Neighbor", x = .8125f, y = .75f,
                     scale = .125f).withNewLayerId(), neighborSize
             )
+            val vector = if (includeVector) vectorBadge(sourceSize, .875f, .1875f) else null
             val base = ProDocument(background = ProBackground.TRANSPARENT, canvasSize = sourceSize)
             val roots = if (grouped) {
                 val mainNode = ProLayerNode.Layer(requireNotNull(main.layerId))
                 val neighborNode = ProLayerNode.Layer(requireNotNull(neighbor.layerId))
                 val group = ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f7f", "Photo group", listOf(mainNode))
-                ProLayerTree(listOf(group, neighborNode))
+                val vectorNode = vector?.let { ProLayerNode.Layer(requireNotNull(it.layerId)) }
+                ProLayerTree(listOfNotNull(group, neighborNode, vectorNode))
             } else null
             val initial = base.copy(
-                layers = listOf(main, neighbor),
+                layers = listOfNotNull(main, neighbor, vector),
                 sourceCanvasSetup = ProCanvasSetup.from(base),
                 layerTree = roots
             )
@@ -2320,6 +2327,7 @@ class AndroidProAdvancedTransformTest {
             assertEquals(Color.GREEN, pixels[96 * 128 + 99])
             assertEquals(Color.YELLOW, pixels[96 * 128 + 108])
             assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 100])
+            assertEquals(if (includeVector) Color.CYAN else Color.TRANSPARENT, pixels[24 * 128 + 112])
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == initial }
             history("Redo")
@@ -2353,7 +2361,7 @@ class AndroidProAdvancedTransformTest {
             assertEquals(targetSize, snapshot(work).document.canvasSize)
             assertArrayEquals(mainBytes, bytes(work.photo))
             assertArrayEquals(neighborBytes, bytes(neighborUri))
-            if (grouped) verifyFadedGroupImageSize(work, owned, initial, ::sourceSamples)
+            if (grouped && !includeVector) verifyFadedGroupImageSize(work, owned, initial, ::sourceSamples)
         }
 
     private fun verifyFadedGroupImageSize(

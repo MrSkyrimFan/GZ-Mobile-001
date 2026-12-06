@@ -3,6 +3,8 @@ package com.greenezone.gzphotoeditor.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +41,10 @@ internal fun ProCanvasSizeDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (resample) "Image size" else "Canvas size") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 detail?.let { Text(it) }
                 OutlinedTextField(width, { value ->
                     if (value.length <= 4 && value.all { it in '0'..'9' }) {
