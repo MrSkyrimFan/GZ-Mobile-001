@@ -70,6 +70,7 @@ import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
+import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments
 import com.greenezone.gzphotoeditor.editor.RegularCatalogBackup
 import com.greenezone.gzphotoeditor.editor.RegularCatalogBackupIo
@@ -2315,6 +2316,144 @@ class AndroidRegularCatalogRouteTest {
 
     @Test fun typedCatalogBayerDngRetainsDevelopEditsAndOriginalThroughNamedOpenAndColdRelink() {
         verifyTypedCatalogPrecision(bayerDng = true)
+    }
+
+    @Test fun catalogCameraRawKeepsActualNefEditsThroughNamedOpenBackupAndMixedNativeBatch() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val bytes = instrumentation.context.assets.open("raw_samples/nikon_d1h_raw_pixls_5364.nef")
+            .use { it.readBytes() }
+        val camera = RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12
+        val identity = RegularPrecisionSource.Identity(sha256(bytes), bytes.size.toLong(), camera.width, camera.height)
+        assertEquals(camera.sampleSha256, identity.sha256)
+        val root = File(context.filesDir, "regular-hdr-v1")
+        check(root.isDirectory || root.mkdirs())
+        val media = Files.createTempDirectory(root.toPath(), "catalog-camera-raw-").toFile()
+        fun target(name: String, content: ByteArray): Uri =
+            FileProvider.getUriForFile(context, context.packageName + ".hdrmerge",
+                File(media, name).apply { writeBytes(content) })
+        fun openBackup() {
+            openCatalog()
+            compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.BACKUP)
+            panelAction(Tags.BACKUP)
+        }
+        try {
+            val source = target("original.nef", bytes)
+            val relink = target("relinked.nef", bytes)
+            val changed = target("changed.nef", bytes.copyOf().apply {
+                this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte()
+            })
+            val archive = target("camera catalog.gzrc", byteArrayOf())
+            val edited = EditDocument(grade = Grade(exposure = -1f))
+            lateinit var asset: RegularCatalog.SourceAsset
+            lateinit var item: RegularCatalog.Item
+            Fixture(context).use { original ->
+                val picker = PickerResults(allowCatalogBackup = true, expectCameraRaw = true)
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, original, picker)
+                    openCatalog()
+                    compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_CAMERA_RAW)
+                    panelAction(Tags.IMPORT_CAMERA_RAW)
+                    deliver(picker, ActivityResultContracts.OpenDocument::class.java, source)
+                    awaitText("Photo added to the catalog.")
+                    item = original.catalog().query().single()
+                    asset = requireNotNull(original.catalog().sourceAsset(item.sourceAssetId))
+                    assertEquals(camera, asset.rawCamera)
+                    assertEquals(identity, asset.precisionIdentity())
+                    select(item.id)
+                    tap("Batch export…")
+                    awaitText("Choose 16-bit sRGB PNG for RAW photos.")
+                    tap("16-bit sRGB PNG")
+                    compose.onNodeWithText("Choose output folder…").assertIsEnabled()
+                    tap("Back to catalog")
+                    select(item.id)
+                    panelAction(Tags.OPEN_EDITS)
+                    val opened = awaitNative(original) { it.uri == source && it.precision == identity }
+                    assertEquals(camera.format, opened.precisionFormat)
+                    assertEquals("regular-catalog:${asset.id}", opened.sourceId)
+                    val exposure = compose.onNodeWithContentDescription("Adjust Exposure")
+                    compose.waitUntil(15_000) { exposure.isDisplayed() }
+                    exposure.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(-1f)) }
+                    awaitNative(original) { it.ownerId == opened.ownerId && it.document == edited }
+                    tap("Options")
+                    panelAction("workspace-command-save")
+                    awaitText("Save editable project")
+                    val name = "Camera RAW Catalog"
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                    tap("Save")
+                    awaitText("Project saved on your phone")
+                    val saved = awaitNative(original) { it.ownerId == opened.ownerId && it.savedRef?.name == name }
+                    tap("Options")
+                    panelAction("workspace-command-open_project")
+                    awaitText(name)
+                    compose.onNodeWithText(name).performScrollTo().performClick()
+                    tap("Open project")
+                    val reopened = awaitNative(original) { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
+                    assertEquals(edited, reopened.document)
+                    assertEquals(camera.format, reopened.precisionFormat)
+                    assertEquals(identity, reopened.precision)
+                    openBackup()
+                    panelAction(CatalogBackupTags.WRITE)
+                    deliver(picker, ActivityResultContracts.CreateDocument::class.java, archive)
+                    awaitText("Catalog backup verified.")
+                    val wire = original.read(archive)
+                    assertEquals(20, DataInputStream(wire.inputStream()).use { it.readInt(); it.readUnsignedShort() })
+                    assertEquals(original.catalog().dehydrate(),
+                        RegularCatalogCodec.read(wire.inputStream()).catalog.dehydrate())
+                }
+            }
+            val originalFile = File(media, "original.nef")
+            Files.move(originalFile.toPath(), File(media, "retained.nef").toPath())
+            Fixture(context).use { restored ->
+                val picker = PickerResults(allowCatalogBackup = true, expectCameraRaw = true)
+                ActivityScenario.launch(MainActivity::class.java).use { host ->
+                    mount(host, restored, picker)
+                    openBackup()
+                    panelAction(CatalogBackupTags.READ)
+                    deliver(picker, ActivityResultContracts.OpenDocument::class.java, archive)
+                    awaitText("One original photo needs relinking.")
+                    val link = CatalogBackupTags.link(asset.id)
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(link)
+                    panelAction(link)
+                    deliver(picker, ActivityResultContracts.OpenDocument::class.java, changed)
+                    awaitText("The selected photo does not match the backup source.")
+                    compose.onNodeWithTag(CatalogBackupTags.RESTORE).assertIsNotEnabled()
+                    panelAction(link)
+                    deliver(picker, ActivityResultContracts.OpenDocument::class.java, relink)
+                    awaitText("Original photo verified.")
+                    panelAction(CatalogBackupTags.RESTORE)
+                    awaitText("Catalog backup restored.")
+                    val catalog = restored.catalog()
+                    assertEquals(item, catalog.item(item.id))
+                    val relocated = asset.copy(uri = relink.toString())
+                    assertEquals(relocated, catalog.sourceAsset(asset.id))
+                    val linearBytes = RegularDngTestBytes.linearRaw()
+                    val linearUri = target("linear.dng", linearBytes)
+                    val linear = RegularCatalog.SourceAsset(UUID.randomUUID(), linearUri.toString(),
+                        sha256(linearBytes), linearBytes.size.toLong(), linearDng = RegularCatalog.LinearDng(3, 4))
+                    val batchCatalog = (catalog.importOriginal(linear, UUID.randomUUID(), UUID.randomUUID(), "Linear")
+                        as RegularCatalog.Update.Accepted).catalog
+                    for (preset in listOf(SocialPreset.ORIGINAL, SocialPreset.INSTAGRAM_SQUARE)) {
+                        val selection = batchCatalog.query().map { selected ->
+                            RegularBatchExport.Selection(selected.id, selected.version, selected.head.id,
+                                listOf(RegularBatchExport.Request(UUID.randomUUID(), selected.metadata.name,
+                                    "content://catalog-batch/tree/outputs",
+                                    ExportSettings(format = ImageExportFormat.PNG, preset = preset), nativePng16 = true)))
+                        }
+                        val job = RegularBatchExport.freeze(UUID.randomUUID(), batchCatalog, selection)
+                        val wire = ByteArrayOutputStream().also { RegularBatchExportCodec.write(job, it) }.toByteArray()
+                        assertEquals(18, DataInputStream(wire.inputStream()).use { it.readInt(); it.readUnsignedShort() })
+                        val decoded = RegularBatchExportCodec.read(wire.inputStream()).job
+                        assertEquals(job.items, decoded.items)
+                        assertEquals(setOf(relocated, linear), decoded.items.map { it.source }.toSet())
+                    }
+                    assertArrayEquals(bytes, restored.read(relink))
+                    assertArrayEquals(bytes, File(media, "retained.nef").readBytes())
+                }
+            }
+        } finally {
+            check(media.deleteRecursively())
+        }
     }
 
     @Test fun typedCatalogLinearDngRetainsDevelopEditsAndOriginalThroughNamedOpenAndColdRelink() {
@@ -4763,7 +4902,8 @@ class AndroidRegularCatalogRouteTest {
         private val allowCatalogBackup: Boolean = false,
         private val expectedXmpName: String? = null,
         private val expectedPhotoExportTitle: String = "GZEditorPro_Edit.png",
-        private val expectBayerDng: Boolean = false
+        private val expectBayerDng: Boolean = false,
+        private val expectCameraRaw: Boolean = false
     ) : ActivityResultRegistryOwner {
         @Volatile var pendingContract: Class<*>? = null
             private set
@@ -4786,6 +4926,8 @@ class AndroidRegularCatalogRouteTest {
                                 "application/xml", "text/xml", "application/octet-stream"), types)
                             expectBayerDng -> assertEquals(listOf("image/x-adobe-dng", "image/dng", "image/tiff",
                                 "application/octet-stream"), types)
+                            expectCameraRaw -> assertEquals(listOf("image/x-nikon-nef", "image/nef",
+                                "image/x-canon-cr2", "image/cr2", "application/octet-stream"), types)
                             else -> assertEquals(listOf("image/jpeg", "image/png", "image/tiff"), types)
                         }
                     }

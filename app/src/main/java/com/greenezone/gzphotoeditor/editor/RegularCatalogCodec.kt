@@ -38,6 +38,7 @@ internal object RegularCatalogCodec {
     private const val SMART_ANY_TAG_VERSION = 17
     private const val SMART_METADATA_SEARCH_VERSION = 18
     private const val LINEAR_DNG_SOURCE_VERSION = 19
+private const val CAMERA_RAW_SOURCE_VERSION = 20
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -64,6 +65,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.sources.any { it.rawCamera != null } -> CAMERA_RAW_SOURCE_VERSION
             snapshot.sources.any { it.linearDng != null } -> LINEAR_DNG_SOURCE_VERSION
             snapshot.collections.any { it.rule?.searchMetadata == true } -> SMART_METADATA_SEARCH_VERSION
             snapshot.collections.any { it.rule?.matchAnyTag == true } -> SMART_ANY_TAG_VERSION
@@ -102,7 +104,12 @@ internal object RegularCatalogCodec {
                 val linear = source.linearDng
                 val p3 = source.png16DisplayP3
                 val tiff = source.tiff16
+                val camera = source.rawCamera
                 when {
+                    camera != null -> {
+                        output.writeByte(6)
+                        output.text(camera.format.name)
+                    }
                     png != null -> {
                         output.writeByte(1)
                         output.writeInt(png.width)
@@ -280,7 +287,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..LINEAR_DNG_SOURCE_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..CAMERA_RAW_SOURCE_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -353,8 +360,18 @@ internal object RegularCatalogCodec {
                         RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
                             linearDng = RegularCatalog.LinearDng(input.readInt(), input.readInt()))
                     }
+                    6 -> {
+                        require(version >= CAMERA_RAW_SOURCE_VERSION) { "Invalid Catalog source type." }
+                        val name = text(64)
+                        val camera = RegularRawCameraCapability.entries.singleOrNull { it.format.name == name }
+                            ?: throw Malformed("Invalid Catalog camera RAW format.")
+                        RegularCatalog.SourceAsset(id, uri, sha256, byteLength, rawCamera = camera)
+                    }
                     else -> throw Malformed("Invalid Catalog source type.")
                 }
+            }
+            require(version != CAMERA_RAW_SOURCE_VERSION || sources.any { it.rawCamera != null }) {
+                "Catalog camera RAW version has no matching original."
             }
             require(version != PNG16_SOURCE_VERSION || sources.any { it.png16Srgb != null }) {
                 "The Catalog contains no typed PNG16 source."

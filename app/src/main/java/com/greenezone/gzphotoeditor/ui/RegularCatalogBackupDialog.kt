@@ -401,8 +401,11 @@ internal fun RegularCatalogBackupDialog(
                             }
                             relinkRequest = CatalogRelinkRequest(candidate, link)
                             status = null
-                            relinkPicker.launch(if (link.source.precisionFormat == RegularPrecisionFormat.DNG) regularDngPickerMimeTypes()
-                                else regularCatalogPhotoMimeTypes())
+                            relinkPicker.launch(when {
+                                link.source.rawCamera != null -> regularCameraRawPickerMimeTypes()
+                                link.source.precisionFormat == RegularPrecisionFormat.DNG -> regularDngPickerMimeTypes()
+                                else -> regularCatalogPhotoMimeTypes()
+                            })
                         }, enabled = !busy && targetIsCurrent(),
                             modifier = Modifier.testTag(CatalogBackupTags.link(link.source.id)).heightIn(min = 48.dp)) {
                             Text("Choose original for “${link.name}”")

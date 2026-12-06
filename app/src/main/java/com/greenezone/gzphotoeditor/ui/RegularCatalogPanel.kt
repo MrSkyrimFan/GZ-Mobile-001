@@ -82,6 +82,7 @@ internal data class RegularCatalogPanelActions(
     val onSaveStack: ((RegularCatalogStackEdit) -> Unit)? = null,
     val onUnstack: ((RegularCatalogStackTarget) -> Unit)? = null,
     val onImportDng: (() -> Unit)? = null,
+    val onImportCameraRaw: (() -> Unit)? = null,
     val onAddToCollection: ((RegularCatalogItemTarget, RegularCatalogCollectionTarget) -> Unit)? = null,
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
@@ -100,6 +101,7 @@ internal object RegularCatalogPanelTags {
     const val IMPORT = "regular-catalog-import"
     const val IMPORT_MULTIPLE = "regular-catalog-import-multiple"
     const val IMPORT_DNG = "regular-catalog-import-dng"
+    const val IMPORT_CAMERA_RAW = "regular-catalog-import-camera-raw"
     const val ADD_CURRENT = "regular-catalog-add-current"
     const val CLOSE = "regular-catalog-close"
     const val FILTER = "regular-catalog-filter"
@@ -318,6 +320,11 @@ internal fun RegularCatalogPanel(
                 actions.onImportDng?.let { importDng ->
                     item(key = RegularCatalogPanelTags.IMPORT_DNG) {
                         CatalogAction("Import DNG photo…", RegularCatalogPanelTags.IMPORT_DNG, !busy, importDng)
+                    }
+                }
+                actions.onImportCameraRaw?.let { importRaw ->
+                    item(key = RegularCatalogPanelTags.IMPORT_CAMERA_RAW) {
+                        CatalogAction("Import camera RAW…", RegularCatalogPanelTags.IMPORT_CAMERA_RAW, !busy, importRaw)
                     }
                 }
                 actions.onBackup?.let { backup ->
