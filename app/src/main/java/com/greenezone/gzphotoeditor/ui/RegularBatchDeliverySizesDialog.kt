@@ -47,6 +47,8 @@ private class SizeOptionMenu(val format: ImageExportFormat, val option: SizeOpti
 internal fun batchDeliveryFormatName(format: ImageExportFormat): String = when (format) {
     ImageExportFormat.JPEG -> "JPEG"
     ImageExportFormat.TIFF -> "TIFF"
+    ImageExportFormat.WEBP -> "WebP"
+    ImageExportFormat.WEBP_LOSSLESS -> "Lossless WebP"
     else -> "PNG"
 }
 

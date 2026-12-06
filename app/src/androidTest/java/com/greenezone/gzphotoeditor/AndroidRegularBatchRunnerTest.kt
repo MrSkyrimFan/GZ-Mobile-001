@@ -293,7 +293,7 @@ class AndroidRegularBatchRunnerTest {
             val runner = RegularBatchRunner(fixture.storage, delayed)
             val formats = listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)
             for (invalid in listOf(emptyList(), listOf(ImageExportFormat.PNG, ImageExportFormat.PNG),
-                listOf(ImageExportFormat.PNG, ImageExportFormat.WEBP))) {
+                listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF))) {
                 val failure = runCatching { runner.start(fixture.catalogStore, input.targets, tree, invalid) }.exceptionOrNull()
                 assertTrue(failure is IllegalArgumentException)
             }

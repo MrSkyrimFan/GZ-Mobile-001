@@ -45,7 +45,7 @@ private enum class DevelopControl(val label: String) {
     LUMINANCE_NOISE("Luminance noise"), COLOR_NOISE("Color noise"), SHARPEN("Sharpen"),
     UPRIGHT("Upright"), HORIZONTAL_UPRIGHT("Horizontal Upright"), STRAIGHTEN("Straighten"),
     WARMTH("Warmth"), TINT("Tint"), CONTRAST("Contrast"), HIGHLIGHTS("Highlights"), SHADOWS("Shadows"),
-    SATURATION("Saturation"), COLOR_GRADE("Color grade")
+    WHITES("Whites"), BLACKS("Blacks"), GAMMA("Gamma"), SATURATION("Saturation"), COLOR_GRADE("Color grade")
 }
 
 @Composable
@@ -343,6 +343,9 @@ internal fun RegularDevelopDock(
         DevelopControl.CONTRAST -> tone.contrast
         DevelopControl.HIGHLIGHTS -> tone.highlightsEv
         DevelopControl.SHADOWS -> tone.shadowsEv
+        DevelopControl.WHITES -> tone.whitesEv
+        DevelopControl.BLACKS -> tone.blacksEv
+        DevelopControl.GAMMA -> tone.gamma
         DevelopControl.SATURATION -> document.precisionSaturation.amount
     }
     fun recipe(value: Float): EditDocument {
@@ -365,23 +368,29 @@ internal fun RegularDevelopDock(
             DevelopControl.CONTRAST -> document.copy(precisionTone = tone.copy(contrast = amount))
             DevelopControl.HIGHLIGHTS -> document.copy(precisionTone = tone.copy(highlightsEv = amount))
             DevelopControl.SHADOWS -> document.copy(precisionTone = tone.copy(shadowsEv = amount))
+            DevelopControl.WHITES -> document.copy(precisionTone = tone.copy(whitesEv = amount))
+            DevelopControl.BLACKS -> document.copy(precisionTone = tone.copy(blacksEv = amount))
+            DevelopControl.GAMMA -> document.copy(precisionTone = tone.copy(gamma = amount))
             DevelopControl.SATURATION -> document.copy(
                 precisionSaturation = RegularPrecisionSaturationEdits(if (amount == 0f) 0f else amount)
             )
         }
     }
-    val adjustsToneBand = control == DevelopControl.HIGHLIGHTS || control == DevelopControl.SHADOWS
+    val adjustsToneBand = when (control) {
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS, DevelopControl.WHITES, DevelopControl.BLACKS -> true
+        else -> false
+    }
     val min = when (control) {
         DevelopControl.EXPOSURE -> -2f
         DevelopControl.STRAIGHTEN -> -MAX_STRAIGHTEN_DEGREES
-        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS -> -RegularPrecisionToneEdits.MAX_EV
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS, DevelopControl.WHITES, DevelopControl.BLACKS -> -RegularPrecisionToneEdits.MAX_EV
         DevelopControl.LUMINANCE_NOISE, DevelopControl.COLOR_NOISE, DevelopControl.SHARPEN -> 0f
         else -> -1f
     }
     val max = when (control) {
         DevelopControl.EXPOSURE -> 2f
         DevelopControl.STRAIGHTEN -> MAX_STRAIGHTEN_DEGREES
-        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS -> RegularPrecisionToneEdits.MAX_EV
+        DevelopControl.HIGHLIGHTS, DevelopControl.SHADOWS, DevelopControl.WHITES, DevelopControl.BLACKS -> RegularPrecisionToneEdits.MAX_EV
         else -> 1f
     }
     androidx.compose.runtime.key(control) {

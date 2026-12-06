@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor.ui
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -76,6 +77,8 @@ private enum class BatchFormatChoice(
     PNG("PNG", listOf(ImageExportFormat.PNG)),
     JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
     BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)),
+    WEBP("WebP", listOf(ImageExportFormat.WEBP)),
+    WEBP_LOSSLESS("Lossless WebP", listOf(ImageExportFormat.WEBP_LOSSLESS)),
     PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
     PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true, nativeP3Png16 = true),
     TIFF16("16-bit sRGB TIFF", listOf(ImageExportFormat.TIFF), nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB),
@@ -128,8 +131,8 @@ internal fun RegularBatchCatalogPanel(
         mutableStateOf(visible.firstOrNull { it.id == selectedItemId }?.let { setOf(it.id) } ?: emptySet())
     }
     var format by remember { mutableStateOf(BatchFormatChoice.PNG) }
-    var jpegQuality by remember { mutableStateOf(ExportSettings().quality) }
-    var jpegQualityMenu by remember { mutableStateOf<Any?>(null) }
+    var qualityChoices by remember { mutableStateOf<Map<ImageExportFormat, Int>>(emptyMap()) }
+    var qualityMenu by remember { mutableStateOf<Any?>(null) }
     var embedCatalogCredit by remember { mutableStateOf(false) }
     var embedCatalogCopyright by remember { mutableStateOf(false) }
     var displayP3Png by remember { mutableStateOf(false) }
@@ -331,17 +334,21 @@ internal fun RegularBatchCatalogPanel(
                 Text("Reading the batch journal…")
             } else if (displayed == null || newPlan) {
                 val displayedFormat = format
-                val displayedJpegQuality = jpegQuality
+                val displayedQualities = qualityChoices
+                val qualityFormat = displayedFormat.formats.firstOrNull { output ->
+                    output == ImageExportFormat.JPEG || output == ImageExportFormat.WEBP ||
+                        (output == ImageExportFormat.WEBP_LOSSLESS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R)
+                }
                 val displayedSizes = deliverySizes
                 val displayedNames = numberedNames
                 val displayedCredit = embedCatalogCredit
                 val displayedCopyright = embedCatalogCopyright
                 val displayedP3 = displayP3Png
 
-                fun canChooseJpegQuality() =
+                fun canChooseQuality() =
                     mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
                         current === displayed && (displayed == null || newPlan) &&
-                        format == displayedFormat && jpegQuality == displayedJpegQuality
+                        format == displayedFormat && qualityChoices == displayedQualities
 
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -352,7 +359,7 @@ internal fun RegularBatchCatalogPanel(
                         FilterChip(
                             selected = format == choice,
                             onClick = {
-                                if (format != choice) jpegQualityMenu = null
+                                if (format != choice) qualityMenu = null
                                 format = choice
                             },
                             label = { Text(choice.label) },
@@ -384,33 +391,44 @@ internal fun RegularBatchCatalogPanel(
                             enabled = !busy
                         )
                     }
-                    if (ImageExportFormat.JPEG in displayedFormat.formats) {
+                    if (qualityFormat != null) {
+                        val tag = "regular-batch-" + when (qualityFormat) {
+                            ImageExportFormat.JPEG -> "jpeg-quality"
+                            ImageExportFormat.WEBP -> "webp-quality"
+                            else -> "webp-lossless-effort"
+                        }
+                        val lossless = qualityFormat == ImageExportFormat.WEBP_LOSSLESS
+                        val label = batchDeliveryFormatName(qualityFormat) + if (lossless) " effort" else " quality"
+                        val selectedQuality = displayedQualities[qualityFormat] ?: ExportSettings().quality
                         Box {
                             TextButton(
                                 onClick = {
-                                    if (jpegQualityMenu == null && canChooseJpegQuality()) jpegQualityMenu = Any()
+                                    if (qualityMenu == null && canChooseQuality()) qualityMenu = Any()
                                 },
                                 enabled = !busy,
-                                modifier = Modifier.testTag("regular-batch-jpeg-quality")
-                            ) { Text("JPEG quality · $displayedJpegQuality") }
-                            jpegQualityMenu?.let { menu ->
+                                modifier = Modifier.testTag(tag)
+                            ) { Text("$label · $selectedQuality") }
+                            qualityMenu?.let { menu ->
                                 key(menu) {
                                     DropdownMenu(
                                         expanded = true,
                                         onDismissRequest = {
-                                            if (jpegQualityMenu === menu) jpegQualityMenu = null
+                                            if (qualityMenu === menu) qualityMenu = null
                                         }
                                     ) {
-                                        for (quality in listOf(80, 90, 95, 100)) {
+                                        val options = if (lossless) listOf(25, 50, 75, 90, 100) else listOf(80, 90, 95, 100)
+                                        for (quality in options) {
                                             DropdownMenuItem(
                                                 text = { Text("$quality") },
                                                 onClick = {
-                                                    if (jpegQualityMenu === menu) {
-                                                        jpegQualityMenu = null
-                                                        if (canChooseJpegQuality()) jpegQuality = quality
+                                                    if (qualityMenu === menu) {
+                                                        qualityMenu = null
+                                                        if (canChooseQuality()) {
+                                                            qualityChoices = displayedQualities + (qualityFormat to quality)
+                                                        }
                                                     }
                                                 },
-                                                modifier = Modifier.testTag("regular-batch-jpeg-quality-$quality")
+                                                modifier = Modifier.testTag("$tag-$quality")
                                             )
                                         }
                                     }
@@ -429,8 +447,7 @@ internal fun RegularBatchCatalogPanel(
                         background = size?.background ?: ExportBackground.BLACK,
                         customSize = size?.customSize
                     )
-                    if (outputFormat == ImageExportFormat.JPEG) defaults.copy(quality = displayedJpegQuality)
-                    else defaults
+                    defaults.copy(quality = displayedQualities[outputFormat] ?: defaults.quality)
                 }
                 val validDimensions = outputSettings.all { settings ->
                     val explicit = settings.customSize
@@ -467,7 +484,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (visible.isEmpty()) Text("There are no photos in this catalog view.")
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { if (!busy && jpegQualityMenu == null) showNames = true }, enabled = !busy,
+                    TextButton(onClick = { if (!busy && qualityMenu == null) showNames = true }, enabled = !busy,
                         modifier = Modifier.heightIn(min = 48.dp).weight(1f).testTag("regular-batch-naming")) {
                         val label = if (numberedNames == null) "Naming · Catalog names" else "Naming · Numbered prefix"
                         Text(label)
@@ -475,7 +492,7 @@ internal fun RegularBatchCatalogPanel(
                     TextButton(
                         onClick = {
                             if (mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
-                                jpegQualityMenu == null && current === displayed && (displayed == null || newPlan) &&
+                                qualityMenu == null && current === displayed && (displayed == null || newPlan) &&
                                 format == displayedFormat) {
                                 sizeDialog = BatchSizeDialog(displayedFormat)
                             }
@@ -501,9 +518,9 @@ internal fun RegularBatchCatalogPanel(
                         enabled = !busy && selectedShown > 0 && compatible && validDimensions,
                         onClick = chooseOutputFolder@{
                             if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
-                                jpegQualityMenu != null || current !== displayed || (displayed != null && !newPlan) ||
+                                qualityMenu != null || current !== displayed || (displayed != null && !newPlan) ||
                                 selected != displayedSelection || format != displayedFormat ||
-                                jpegQuality != displayedJpegQuality || deliverySizes != displayedSizes ||
+                                qualityChoices != displayedQualities || deliverySizes != displayedSizes ||
                                 numberedNames != displayedNames ||
                                 embedCatalogCredit != displayedCredit || embedCatalogCopyright != displayedCopyright ||
                                 displayP3Png != displayedP3 ||
