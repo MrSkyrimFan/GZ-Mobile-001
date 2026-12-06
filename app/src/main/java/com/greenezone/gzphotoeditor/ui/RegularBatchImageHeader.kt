@@ -20,6 +20,8 @@ internal object RegularBatchImageHeader {
         return when (format) {
             ImageExportFormat.PNG -> png(DataInputStream(source), byteCount, nativePrecision)
             ImageExportFormat.JPEG -> jpeg(DataInputStream(source), minOf(byteCount, MAX_HEADER_BYTES.toLong()).toInt())
+            ImageExportFormat.WEBP, ImageExportFormat.WEBP_LOSSLESS ->
+                webp(DataInputStream(source), byteCount, lossless = format == ImageExportFormat.WEBP_LOSSLESS)
             ImageExportFormat.TIFF -> {
                 checked(nativePrecision)
                 tiff16(DataInputStream(source), byteCount)
@@ -103,6 +105,41 @@ internal object RegularBatchImageHeader {
             remaining -= length
         }
         throw IOException("No JPEG frame was found within the bounded batch header.")
+    }
+
+    /** RFC 9649 simple and extended still-image headers. */
+    private fun webp(input: DataInputStream, byteCount: Long, lossless: Boolean): StagePixelSize {
+        checked(byteCount >= 20 && input.readInt() == 0x52494646)
+        fun unsignedLittleInt() = Integer.reverseBytes(input.readInt()).toLong() and 0xffff_ffffL
+        fun littleShort() = input.readUnsignedByte() or (input.readUnsignedByte() shl 8)
+        fun littleMedium() = littleShort() or (input.readUnsignedByte() shl 16)
+
+        checked(unsignedLittleInt() == byteCount - 8 && input.readInt() == 0x57454250)
+        val kind = input.readInt()
+        val length = unsignedLittleInt()
+        checked(20 + length + (length and 1) <= byteCount)
+        return when (kind) {
+            0x56503820 -> { // VP8
+                checked(!lossless && length >= 10)
+                checked(input.readUnsignedByte() and 1 == 0)
+                input.readUnsignedShort()
+                checked(input.readUnsignedByte() == 0x9d && input.readUnsignedShort() == 0x012a)
+                StagePixelSize(littleShort() and 0x3fff, littleShort() and 0x3fff)
+            }
+            0x5650384c -> { // VP8L
+                checked(lossless && length >= 5 && input.readUnsignedByte() == 0x2f)
+                val bits = unsignedLittleInt()
+                checked(bits ushr 29 == 0L)
+                StagePixelSize((bits and 0x3fffL).toInt() + 1, ((bits ushr 14) and 0x3fffL).toInt() + 1)
+            }
+            0x56503858 -> { // VP8X
+                checked(length == 10L)
+                val flags = input.readUnsignedByte()
+                checked(flags and 0xc3 == 0 && littleMedium() == 0)
+                StagePixelSize(littleMedium() + 1, littleMedium() + 1)
+            }
+            else -> throw IOException("No WebP still-image header was found in the batch stage.")
+        }
     }
 
     private fun checked(condition: Boolean) {

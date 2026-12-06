@@ -11,6 +11,7 @@ import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.isOrdinaryRegularBatchOutput
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.regularStickerBitmaps
@@ -127,8 +128,8 @@ internal class RegularBatchRunner(
             }
         } else {
             require(selectedFormats.distinct().size == selectedFormats.size &&
-                selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
-                "Choose PNG, JPEG, or both formats."
+                selectedFormats.all { it.isOrdinaryRegularBatchOutput }) {
+                "Choose a supported PNG, JPEG, or WebP batch format."
             }
         }
         require(!embedCatalogCopyright || ImageExportFormat.JPEG in selectedFormats) {
@@ -831,7 +832,7 @@ private class StageFiles(context: Context, jobId: UUID, private val availableByt
             }
             check()
             val format = plan.settings.format
-            val size = if (format == ImageExportFormat.PNG || format == ImageExportFormat.JPEG || plan.nativePrecision) {
+            val size = if (format.isOrdinaryRegularBatchOutput || plan.nativePrecision) {
                 part.inputStream().use {
                     RegularBatchImageHeader.read(it, bytes.length, format, plan.nativePrecision)
                 }.also {
