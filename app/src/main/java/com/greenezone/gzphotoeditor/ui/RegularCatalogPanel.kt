@@ -89,7 +89,8 @@ internal data class RegularCatalogPanelActions(
     val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onReadOriginalExif: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
-    val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null
+    val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null,
+    val onImportMultiplePhotos: (() -> Unit)? = null
 )
 
 internal object RegularCatalogPanelTags {
@@ -97,6 +98,7 @@ internal object RegularCatalogPanelTags {
     const val STATUS = "regular-catalog-status"
     const val LIST = "regular-catalog-list"
     const val IMPORT = "regular-catalog-import"
+    const val IMPORT_MULTIPLE = "regular-catalog-import-multiple"
     const val IMPORT_DNG = "regular-catalog-import-dng"
     const val ADD_CURRENT = "regular-catalog-add-current"
     const val CLOSE = "regular-catalog-close"
@@ -300,12 +302,17 @@ internal fun RegularCatalogPanel(
                 }
                 item(key = "import") {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CatalogAction("Import photos…", RegularCatalogPanelTags.IMPORT, !busy,
+                        CatalogAction("Import one photo…", RegularCatalogPanelTags.IMPORT, !busy,
                             actions.onImportPhotos, Modifier.weight(1f))
                         actions.onAddCurrentPhoto?.let { add ->
                             CatalogAction("Add current photo", RegularCatalogPanelTags.ADD_CURRENT, !busy,
                                 add, Modifier.weight(1f))
                         }
+                    }
+                }
+                actions.onImportMultiplePhotos?.let { importMultiple ->
+                    item(key = RegularCatalogPanelTags.IMPORT_MULTIPLE) {
+                        CatalogAction("Import multiple photos…", RegularCatalogPanelTags.IMPORT_MULTIPLE, !busy, importMultiple)
                     }
                 }
                 actions.onImportDng?.let { importDng ->

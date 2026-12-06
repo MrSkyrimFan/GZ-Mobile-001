@@ -806,6 +806,76 @@ class AndroidProLiquifyGestureTest {
         assertEquals(stroke.id, snapshot(work).record.strokes.last().id)
         assertEquals(area, snapshot(work).record.strokes.last().region)
         assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+
+        waitForEditableCanvas()
+        rule.openProTool("Subject")
+        tag("pro-liquify-open")
+        tag("pro-liquify-area-open")
+        waitText("Tap the first corner on the photo.")
+        dab(12f / EDGE, 19f / EDGE)
+        waitText("Tap the opposite corner on the photo.")
+        dab(49f / EDGE, 46f / EDGE)
+        waitText("Liquify will reshape inside the outlined area.")
+        val beforeTexture = snapshot(work)
+        openRetexture()
+        tag("pro-retexture-fill-area")
+        rule.onNodeWithTag("pro-retexture-scale").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(9f)) }
+        rule.onNodeWithTag("pro-retexture-relief").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(70f)) }
+        waitText("Texture preview ready.")
+        assertEquals(beforeTexture.document, snapshot(work).document)
+        tag("pro-retexture-apply")
+        waitText("Texture applied.")
+        val textured = snapshot(work)
+        val material = requireNotNull(textured.record.material)
+        assertEquals(area, material.baseRegion)
+        assertEquals(9, material.period)
+        assertEquals(70, material.relief)
+        assertEquals(edited.record.strokes, textured.record.strokes)
+        assertEquals(edited.record.source, textured.record.source)
+        assertEquals(edited.layer.copy(liquify = textured.record), textured.layer)
+        assertEquals(beforeTexture.session.history.undo.size + 1, textured.session.history.undo.size)
+        assertEquals(beforeTexture.document, textured.session.history.undo.last().document)
+        assertEquals(beforeTexture.session.sourceRevision, textured.session.sourceRevision)
+
+        val folded = exportPng(work, owned, chooseFormat = false)
+        val foldedSample = 32 * EDGE + 37
+        // The two wave values are -1/3 and 5/9, weighted 1/4 and 3/4.
+        // The resulting +.08166 lift applies to the warped red at this location.
+        assertEquals(Color.BLUE, earlierPixels[foldedSample])
+        assertEquals(Color.RED, pixels[foldedSample])
+        assertEquals(Color.rgb(255, 21, 21), folded[foldedSample])
+        for (index in folded.indices) {
+            assertEquals(Color.alpha(pixels[index]), Color.alpha(folded[index]))
+            val x = index % EDGE
+            val y = index / EDGE
+            if (x !in 12 until 49 || y !in 19 until 46) {
+                assertEquals("Texture changed a pixel outside the chosen area at $x,$y", pixels[index], folded[index])
+            }
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == beforeTexture.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == textured.document }
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val foldedNative = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(textured.document, foldedNative.content.document)
+        assertEquals(74, JSONObject(ProStore.encode(foldedNative.content.document)).getInt("version"))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == textured.document && work.session.value.saveTarget.savedRef == foldedNative.project
+        }
+        assertArrayEquals(folded, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 

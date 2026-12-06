@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -222,7 +223,26 @@ private data class PrecisionSourceProfileChoice(
     val untagged: RegularPrecisionSource.OpenResult.AssignmentRequired
 )
 
-private val regularDraftOriginalGrants = ProLinkGrantLeases()
+private val regularOriginalGrants = ProLinkGrantLeases()
+
+private fun holdRegularOriginalGrant(resolver: ContentResolver, uri: Uri): ProLinkGrantLeases.Lease? {
+    val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
+    return try {
+        regularOriginalGrants.hold(uri.toString(),
+            alreadyHeld = { resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission } },
+            acquire = { resolver.takePersistableUriPermission(uri, read) },
+            release = {
+                try {
+                    resolver.releasePersistableUriPermission(uri, read)
+                } catch (_: SecurityException) {
+                    // The provider may already have revoked access.
+                }
+            })
+    } catch (_: SecurityException) {
+        // An app-owned URI may already be readable without an additional grant.
+        null
+    }
+}
 
 private class RegularDraftOriginalRequest(
     val ref: NativeWorkRef,
@@ -231,7 +251,9 @@ private class RegularDraftOriginalRequest(
     val ownsEditor: () -> Boolean
 )
 
-private data class CatalogPickerRequest(val id: UUID, val bayerDng: Boolean)
+private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, BAYER_DNG }
+
+private data class CatalogPickerRequest(val id: UUID, val pick: CatalogPick)
 
 internal fun regularDngPickerMimeTypes(): Array<String> =
     arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
@@ -258,8 +280,24 @@ internal data class CatalogMedia(
 
 private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sha256, byteLength)
 
+private fun RegularCatalog.matchingOriginal(source: RegularCatalog.SourceAsset): RegularCatalog.SourceAsset =
+    query().asSequence().mapNotNull { sourceAsset(it.sourceAssetId) }
+        .firstOrNull { it.copy(id = source.id) == source } ?: source
+
+private suspend fun catalogPhotoName(resolver: ContentResolver, uri: Uri): String = withContext(Dispatchers.IO) {
+    val display = try {
+        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) { null }
+    display?.substringBeforeLast('.')?.take(RegularCatalog.MAX_NAME_CHARS)
+        ?.takeIf(String::isNotBlank) ?: "Photo"
+}
+
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
+private const val CATALOG_IMPORT_LIMIT = 100
 private const val CATALOG_ORDINARY_MEDIA_NOTICE =
     "Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import Bayer DNG for supported Bayer originals."
 
@@ -2180,6 +2218,8 @@ fun PhotoEditorScreen(
         selectedTarget: RegularCatalogItemTarget? = null,
         selectedCollectionTarget: RegularCatalogCollectionTarget? = null,
         collectionSelectionToken: Any? = null,
+        onPublished: (() -> Unit)? = null,
+        releaseImports: (() -> Unit)? = null,
         change: suspend (RegularCatalog) -> RegularCatalog.Update
     ) {
         val expected = catalogSnapshot ?: return
@@ -2242,21 +2282,31 @@ fun PhotoEditorScreen(
                             }
                             return@launch
                         }
-                        when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, ::checkMutationOwner)) {
-                            is RegularCatalogStore.Result.Ok -> {
-                                showSnapshot(committed.value, adopted = true)
-                                catalogStatus = success
+                        suspend fun publish() {
+                            when (val committed = regularCatalogStore.commit(expected.identity, update.catalog, ::checkMutationOwner)) {
+                                is RegularCatalogStore.Result.Ok -> {
+                                    onPublished?.invoke()
+                                    showSnapshot(committed.value, adopted = true)
+                                    catalogStatus = success
+                                }
+                                is RegularCatalogStore.Result.Failed -> {
+                                    if (committed.reason == RegularCatalogStore.Failure.STALE ||
+                                        committed.reason == RegularCatalogStore.Failure.PUBLICATION_UNVERIFIED) {
+                                        val recovered = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
+                                        val adopted = committed.attemptedIdentity?.let { it == recovered?.identity } == true
+                                        if (adopted) onPublished?.invoke()
+                                        showSnapshot(recovered, adopted)
+                                        catalogStatus = if (adopted) success else
+                                            "The catalog changed. Check the refreshed entries before trying again."
+                                    } else catalogStatus = "Could not save this catalog change."
+                                }
                             }
-                            is RegularCatalogStore.Result.Failed -> {
-                                if (committed.reason == RegularCatalogStore.Failure.STALE ||
-                                    committed.reason == RegularCatalogStore.Failure.PUBLICATION_UNVERIFIED) {
-                                    val recovered = (regularCatalogStore.load() as? RegularCatalogStore.Result.Ok)?.value
-                                    val adopted = committed.attemptedIdentity?.let { it == recovered?.identity } == true
-                                    showSnapshot(recovered, adopted)
-                                    catalogStatus = if (adopted) success else
-                                        "The catalog changed. Check the refreshed entries before trying again."
-                                } else catalogStatus = "Could not save this catalog change."
-                            }
+                        }
+                        if (onPublished == null) publish()
+                        else {
+                            // Finish acknowledging the library and its grants as one transaction.
+                            currentCoroutineContext().ensureActive()
+                            withContext(NonCancellable) { publish() }
                         }
                     }
                 }
@@ -2267,7 +2317,11 @@ fun PhotoEditorScreen(
             } catch (error: Exception) {
                 catalogStatus = error.message ?: "Could not apply this catalog change."
             } finally {
-                catalogBusy = false
+                try {
+                    if (releaseImports != null) withContext(NonCancellable + Dispatchers.IO) { releaseImports() }
+                } finally {
+                    catalogBusy = false
+                }
             }
         }
     }
@@ -2304,20 +2358,56 @@ fun PhotoEditorScreen(
                     media.bitmap.recycle()
                 }
             }
-            val asset = catalog.query().asSequence().mapNotNull { catalog.sourceAsset(it.sourceAssetId) }
-                .firstOrNull { it.copy(id = registration.id) == registration } ?: registration
-            val name = withContext(Dispatchers.IO) {
-                val display = try {
-                    resolver.query(normalizedUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { if (it.moveToFirst()) it.getString(0) else null }
-                } catch (_: Exception) { null }
-                display?.substringBeforeLast('.')?.take(RegularCatalog.MAX_NAME_CHARS)
-                    ?.takeIf(String::isNotBlank) ?: "Photo"
-            }
+            val asset = catalog.matchingOriginal(registration)
+            val name = catalogPhotoName(resolver, normalizedUri)
             if (current != null && (photoOwnerId != owner.ownerId || contentRevision != owner.contentRevision)) {
                 throw IOException("The current photo changed before it could be cataloged.")
             }
             catalog.importOriginal(asset, itemId, UUID.randomUUID(), name, edits)
+        }
+    }
+
+    fun importRegularCatalogPhotos(picked: List<Uri>) {
+        val uris = picked.map(Uri::normalizeScheme).distinct()
+        if (uris.isEmpty()) return
+        if (uris.size > CATALOG_IMPORT_LIMIT) {
+            catalogStatus = "Choose up to $CATALOG_IMPORT_LIMIT photos at a time."
+            return
+        }
+        val ids = uris.map { UUID.randomUUID() }
+        val grants = mutableListOf<ProLinkGrantLeases.Lease>()
+        val token = WorkspaceOperationToken(photoOwnerId, contentRevision)
+        fun checkCatalogOwner() {
+            if (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO || pendingDeparture != null ||
+                photoOwnerId != token.ownerId || contentRevision != token.contentRevision) {
+                throw CancellationException("Catalog import no longer owns its workspace.")
+            }
+        }
+        val success = if (uris.size == 1) "Photo added to the catalog." else "${uris.size} photos added to the catalog."
+        mutateRegularCatalog(success, selectAfter = ids.first(), checkOwner = ::checkCatalogOwner,
+            onPublished = { grants.forEach(ProLinkGrantLeases.Lease::adopted) },
+            releaseImports = { grants.forEach(ProLinkGrantLeases.Lease::close) }
+        ) { original ->
+            // Finish acquiring grants before authenticating any source in the batch.
+            withContext(Dispatchers.IO) {
+                val operation = currentCoroutineContext()
+                for (uri in uris) {
+                    operation.ensureActive()
+                    holdRegularOriginalGrant(resolver, uri)?.let(grants::add)
+                }
+            }
+            var catalog = original
+            for ((index, uri) in uris.withIndex()) {
+                checkCatalogOwner()
+                val registration = readNewCatalogAsset(context, uri, bayerDng = false)
+                val asset = catalog.matchingOriginal(registration)
+                val name = catalogPhotoName(resolver, uri)
+                when (val added = catalog.importOriginal(asset, ids[index], UUID.randomUUID(), name)) {
+                    is RegularCatalog.Update.Accepted -> catalog = added.catalog
+                    is RegularCatalog.Update.Rejected -> return@mutateRegularCatalog added
+                }
+            }
+            RegularCatalog.Update.Accepted(catalog)
         }
     }
 
@@ -2931,23 +3021,7 @@ fun PhotoEditorScreen(
                     if (recoverable == null || originalRequest?.format != recoverable.precisionFormat ||
                         !ownsRequest()) return@launch
                     val uri = alias.normalizeScheme()
-                    withContext(Dispatchers.IO) {
-                        val read = Intent.FLAG_GRANT_READ_URI_PERMISSION
-                        try {
-                            originalGrant = regularDraftOriginalGrants.hold(uri.toString(),
-                                alreadyHeld = { resolver.persistedUriPermissions.any { it.uri == uri && it.isReadPermission } },
-                                acquire = { resolver.takePersistableUriPermission(uri, read) },
-                                release = {
-                                    try {
-                                        resolver.releasePersistableUriPermission(uri, read)
-                                    } catch (_: SecurityException) {
-                                        // The provider may already have revoked access.
-                                    }
-                                })
-                        } catch (_: SecurityException) {
-                            // An app-owned URI may already be readable without an additional grant.
-                        }
-                    }
+                    withContext(Dispatchers.IO) { originalGrant = holdRegularOriginalGrant(resolver, uri) }
                     if (!ownsRequest()) return@launch
                     state.copy(regular = recoverable.copy(uri = uri))
                 }
@@ -3515,16 +3589,24 @@ fun PhotoEditorScreen(
 
     catalogPickerRequest?.let { request ->
         key(request.id) {
-            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                if (catalogPickerRequest == request) {
-                    catalogPickerRequest = null
-                    if (uri != null && showCatalog && pendingDeparture == null) {
-                        addRegularCatalogPhoto(uri, bayerDng = request.bayerDng)
-                    }
-                }
+            fun consumePicker(): Boolean {
+                if (catalogPickerRequest !== request) return false
+                catalogPickerRequest = null
+                return showCatalog && workspaceNavigation.current == WorkspaceMode.PHOTO && pendingDeparture == null
             }
-            LaunchedEffect(request.id) {
-                picker.launch(if (request.bayerDng) regularDngPickerMimeTypes() else regularCatalogPhotoMimeTypes())
+            if (request.pick == CatalogPick.MULTIPLE_PHOTOS) {
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+                    if (consumePicker()) importRegularCatalogPhotos(uris)
+                }
+                LaunchedEffect(request.id) { picker.launch(regularCatalogPhotoMimeTypes()) }
+            } else {
+                val dng = request.pick == CatalogPick.BAYER_DNG
+                val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                    if (consumePicker() && uri != null) addRegularCatalogPhoto(uri, bayerDng = dng)
+                }
+                LaunchedEffect(request.id) {
+                    picker.launch(if (dng) regularDngPickerMimeTypes() else regularCatalogPhotoMimeTypes())
+                }
             }
         }
     }
@@ -4145,8 +4227,11 @@ fun PhotoEditorScreen(
             backupRequest = regularCatalogBackup,
             xmpSelection = catalogXmpSelection,
             onClose = { showCatalog = false },
-            onImportPhotos = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = false) },
-            onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), bayerDng = true) },
+            onImportPhotos = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.PHOTO) },
+            onImportMultiplePhotos = {
+                catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.MULTIPLE_PHOTOS)
+            },
+            onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.BAYER_DNG) },
             onSelectItem = { if (regularCatalogBackup?.targeted == null) catalogSelectedItem = it },
             onSelectCollection = {
                 if (regularCatalogBackup?.targeted == null) {
@@ -4805,13 +4890,13 @@ fun PhotoEditorScreen(
                 val dockGesture = gestureEpoch
                 val drawTool = drawToolGeneration
                 val dockSource = original
-                fun ownsDockEdit(): Boolean =
+                fun ownsDockTarget(): Boolean =
                     photoOwnerId == dockOwner && contentRevision == dockRevision && document === dockDocument &&
                         original === dockSource && precisionSource == null && selectedTab == dockTab &&
                         gestureEpoch == dockGesture && photoToolsExpanded && chromeVisible &&
                         workspaceNavigation.current == WorkspaceMode.PHOTO && !busy && !exporting &&
-                        gestureStart == null && !liveGesture && !painting && pendingDeparture == null &&
-                        switchRequest == null && !optionsExpanded && tileExit == null && !showRegularExit &&
+                        pendingDeparture == null && switchRequest == null && !optionsExpanded &&
+                        tileExit == null && !showRegularExit &&
                         !showCatalog && !showTextDialog && !showSaveProject && !showSaveLook && !showProjects &&
                         !showPhotoReset && !showPhotoDelete && !showPhotoHelp && photoCollision == null &&
                         photoRetryIntent == null && !photoExport.dialogVisible && !photoExport.recoveryVisible
@@ -4858,7 +4943,8 @@ fun PhotoEditorScreen(
                         onClearPrivacy = { privacyStrokeEdit(true) },
                         onCommit = commitDock@{ next ->
                             if (dockTab == EditTab.DRAW &&
-                                (!ownsDockEdit() || drawToolGeneration != drawTool)) return@commitDock
+                                (!ownsDockTarget() || gestureStart != null || liveGesture || painting ||
+                                    drawToolGeneration != drawTool)) return@commitDock
                             if (commit(next)) activeLook = "custom"
                         },
                         onSlide = ::slide,
@@ -4911,7 +4997,9 @@ fun PhotoEditorScreen(
                         onAddSticker = ::openStickerBrowser,
                         onHistogram = {},
                         onCommitAndSelect = commitAndSelect@{ next, selected ->
-                            if (dockTab == EditTab.TEXT && (!ownsDockEdit() ||
+                            // A current Text command can cancel the held drag through commit().
+                            // A command captured before a newer draft still fails exact ownership.
+                            if (dockTab == EditTab.TEXT && (!ownsDockTarget() ||
                                     paragraphToolGeneration != captionTool ||
                                     creativeTools.textIndex != captionSelection)) return@commitAndSelect
                             if (dockTab == EditTab.SHAPES || dockTab == EditTab.STICKERS) {
