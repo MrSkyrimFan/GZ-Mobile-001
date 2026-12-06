@@ -38,6 +38,7 @@ import com.greenezone.gzphotoeditor.editor.Looks
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
+import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.ui.CollageChildRecoveryStore
 import com.greenezone.gzphotoeditor.ui.CollageChildPhotoState
 import com.greenezone.gzphotoeditor.ui.CreativeToolState
@@ -295,7 +296,13 @@ class AndroidCollageChildCheckpointTest {
         }
     }
 
-    @Test fun coldTileDraftRelinksItsSeparateOriginalWithoutApplyingParentEdits() {
+    @Test fun coldTileDraftRelinksItsSeparateOriginalWithoutApplyingParentEdits() =
+        verifySeparateOriginalRelink(namedChild = false)
+
+    @Test fun coldNamedTileDraftRelinksWithoutChangingItsSavedPhoto() =
+        verifySeparateOriginalRelink(namedChild = true)
+
+    private fun verifySeparateOriginalRelink(namedChild: Boolean) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-child-relink-").toFile()
         val storage = object : ContextWrapper(activity) { override fun getFilesDir(): File = folder }
@@ -334,12 +341,17 @@ class AndroidCollageChildCheckpointTest {
             val session = CollageWorkspaceSession(entryDocument = initial, selectedPhoto = 1, contentRevision = 1)
             val root = CollageRootRecoveryStore.Draft(initial, session)
             val parent = CollageRootRecoveryStore.publish(storage, CollageRootRecoveryStore.read(storage), root) {}
+            val childSave = if (namedChild) {
+                val name = "Tile saved before relink"
+                assertTrue(ProjectStore.save(storage, name, uri(missingFile), EditDocument()))
+                requireNotNull(ProjectStore.loadNamed(storage, name))
+            } else null
             val child = CollageChildPhotoState(
                 editorOwner = UUID.randomUUID().toString(), revision = 3L,
                 uri = uri(missingFile).toString(), source = identity(childBytes),
                 edits = EditDocument(grade = Looks.all.single { it.name == "Golden" }.grade),
                 clean = EditDocument(), history = EditHistory(undo = listOf(EditDocument())),
-                saved = null, tool = "LOOKS", activeLook = "Golden", selectedPrivacy = 0,
+                saved = childSave?.project, tool = "LOOKS", activeLook = "Golden", selectedPrivacy = 0,
                 creative = CreativeToolState(), chromeVisible = true, zoom = 1f, panX = 0f, panY = 0f
             )
             val anchor = CollageChildRecoveryStore.Anchor(requireNotNull(parent.version), null,
@@ -381,10 +393,34 @@ class AndroidCollageChildCheckpointTest {
             val recovered = requireNotNull(CollageChildRecoveryStore.read(storage).draft)
             assertEquals(draft.anchor, recovered.anchor)
             assertEquals(draft.parent, recovered.parent)
-            assertEquals(child.copy(revision = 4L, uri = replacement), recovered.child)
+            val keptNamedUri = childSave?.content?.image?.toString()
+            assertEquals(child.copy(revision = 4L, uri = replacement, savedOriginalUri = keptNamedUri), recovered.child)
             assertEquals(parent, CollageRootRecoveryStore.read(storage))
             assertNull(CollageTileRecoveryStore.read(storage).draft)
             rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+
+            if (childSave != null) {
+                assertEquals(childSave, ProjectStore.loadNamed(storage, childSave.project.name))
+                rule.runOnIdle { mounted.value = false }
+                rule.waitForIdle()
+                rule.runOnIdle { mounted.value = true }
+                option("Resume tile editing…")
+                waitText("Tile draft resumed")
+                rule.runOnIdle { assertEquals(initial, displayed.value) }
+                rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                rule.waitUntil(15_000) {
+                    val afterUndo = CollageChildRecoveryStore.read(storage).draft?.child
+                    afterUndo != null && afterUndo.revision > 4L && afterUndo.edits == child.clean &&
+                        afterUndo.savedOriginalUri == keptNamedUri && afterUndo.saved == childSave.project
+                }
+                assertEquals(childSave, ProjectStore.loadNamed(storage, childSave.project.name))
+                rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
+                rule.waitUntil(15_000) {
+                    val afterRedo = CollageChildRecoveryStore.read(storage).draft?.child
+                    afterRedo != null && afterRedo.revision > 5L && afterRedo.edits == child.edits &&
+                        afterRedo.savedOriginalUri == keptNamedUri && afterRedo.saved == childSave.project
+                }
+            }
 
             tap("Done")
             val expected = initial.copy(photos = listOf(initial.photos.first(), initial.photos[1].copy(
@@ -392,6 +428,7 @@ class AndroidCollageChildCheckpointTest {
             )))
             rule.waitUntil(30_000) { displayed.value == expected }
             assertEquals(expected, CollageTileRecoveryStore.read(storage).draft?.document)
+            childSave?.let { assertEquals(it, ProjectStore.loadNamed(storage, it.project.name)) }
             assertArrayEquals(parentBytes, parentFile.readBytes())
             assertArrayEquals(childBytes, replacementFile.readBytes())
         } finally {
