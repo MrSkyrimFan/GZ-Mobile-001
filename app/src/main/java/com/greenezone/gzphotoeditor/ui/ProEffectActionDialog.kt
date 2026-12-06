@@ -171,7 +171,7 @@ internal fun ProEffectActionDialog(
                                             }
                                             val range = effect.brightnessRange ?: continue
                                             val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
-                                            Text("${effect.kind.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
+                                            Text("${effect.label} · ${range.channel.label} ${range.minimum}–${range.maximum}$softness")
                                         }
                                     }
                                 }

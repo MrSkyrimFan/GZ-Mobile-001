@@ -1277,6 +1277,143 @@ class AndroidProEffectActionRouteTest {
         tag("pro-layer-1")
     }
 
+    @Test
+    fun savedConditionalGroupBevelReplaysOnAnIndependentProjectAndExportsExactPixels() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-bevel-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val donorUri = source(owned, Color.RED)
+            val targetUri = source(owned, Color.TRANSPARENT, Color.rgb(191, 191, 191))
+            val originals = listOf(donorUri, targetUri).associateWith(::bytes)
+            val size = ProPixelSize(64, 64)
+            val donor = image(890, "Action source", donorUri, .5f, 1f)
+            val target = image(891, "Independent source", targetUri, .5f, 1f)
+            val effect = ProEffectInstance(id(892), ProPixelEffect.NONE,
+                brightnessRange = ProEffectBrightnessRange(150, 191), groupInsetBevel = true)
+            val donorGroup = ProLayerNode.Group(id(893), "Bevel donor",
+                listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(893)), listOf(effect)))
+            val targetGroup = ProLayerNode.Group(id(894), "Bevel target",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))))
+            val initial = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
+                canvasSize = size, layerTree = ProLayerTree(listOf(donorGroup)))
+            val destination = initial.copy(layers = listOf(target), layerTree = ProLayerTree(listOf(targetGroup)))
+            val destinationName = "Independent bevel target"
+            assertTrue(ProStore.save(storage, destinationName, destination))
+            val originalTarget = requireNotNull(ProStore.loadNamed(storage, destinationName))
+            val work = Work(initial).also { route = it }
+            mount(work, storage)
+
+            fun openActions(groupId: String) {
+                rule.openProTool("Layers")
+                tag("pro-group-$groupId")
+                rule.openProTool("Effects")
+                tag("pro-effect-actions-open")
+                waitText("Saved actions")
+            }
+            openActions(donorGroup.id)
+            tag("pro-effect-action-save-open")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Conditional bevel")
+            touch("Save action")
+            waitText("Conditional bevel")
+            val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            val wire = ProActionCodec.encode(action)
+            assertEquals(8, wire.getInt("version"))
+            assertEquals(action, ProActionCodec.decode(wire, action.id))
+            val encoded = wire.toString()
+            assertFalse(encoded.contains(donorGroup.id) || encoded.contains(effect.id) || encoded.contains(donorUri.toString()))
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(encoded).put("version", 7), action.id) }.isFailure)
+            val invalidDirection = JSONObject(encoded)
+            invalidDirection.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0)
+                .put("bevelLight", "SIDEWAYS")
+            assertTrue(runCatching { ProActionCodec.decode(invalidDirection, action.id) }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch(destinationName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == destination }
+            openActions(targetGroup.id)
+            tag("pro-effect-action-${action.id}")
+            waitText("Bevel target · 0 → 1 effects")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to Bevel target.")
+            val applied = rule.runOnIdle { work.document.value }
+            val group = applied.layerTree?.node(targetGroup.id) as ProLayerNode.Group
+            val replayed = requireNotNull(group.effectStack).effects.single()
+            assertNotEquals(effect.id, replayed.id)
+            assertEquals(effect.copy(id = replayed.id), replayed)
+            assertEquals(destination.layers, applied.layers)
+            assertEquals(destination, rule.runOnIdle { work.session.value.history.undo.last().document })
+            assertEquals(originalTarget, ProStore.loadNamed(storage, destinationName))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+
+            val savedName = "Replayed conditional bevel"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, savedName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+            val png = bytes(output)
+            val image = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(Color.TRANSPARENT, image.getPixel(39, 32))
+                assertEquals(Color.rgb(213, 213, 213), image.getPixel(40, 32))
+                assertEquals(Color.rgb(191, 191, 191), image.getPixel(46, 32))
+            } finally {
+                image.recycle()
+            }
+            for ((uri, expected) in originals) assertArrayEquals(expected, bytes(uri))
+        } finally {
+            route?.let { rule.runOnIdle { it.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun source(owned: MutableList<Uri>, color: Int, rightColor: Int? = null): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-action-${System.nanoTime()}.png")

@@ -10,11 +10,13 @@ internal data class ProPortableEffect(
     val kind: ProPixelEffect, val amount: Float, val strength: Int, val enabled: Boolean,
     val brightnessRange: ProEffectBrightnessRange? = null,
     val shadowSoftness: Int? = null,
-    val shadowColor: ProGroupStrokeColor = ProGroupStrokeColor.BLACK
+    val shadowColor: ProGroupStrokeColor = ProGroupStrokeColor.BLACK,
+    val bevelLight: ProGroupBevelLight? = null
 ) {
     init {
         require(amount in 0f..1f && amount.toRawBits() >= 0 && strength in 0..255)
-        require((kind == ProPixelEffect.NONE) == (shadowSoftness != null))
+        require(shadowSoftness == null || bevelLight == null)
+        require((kind == ProPixelEffect.NONE) == (shadowSoftness != null || bevelLight != null))
         require(shadowSoftness != null || shadowColor == ProGroupStrokeColor.BLACK)
         if (shadowSoftness != null) {
             require(brightnessRange == null && shadowSoftness in ProGroupShadow.softnesses)
@@ -22,19 +24,25 @@ internal data class ProPortableEffect(
         }
     }
 
-    val label: String get() = if (shadowSoftness == null) kind.label else "Offset shadow"
+    val label: String get() = when {
+        bevelLight != null -> "Inset bevel"
+        shadowSoftness != null -> "Offset shadow"
+        else -> kind.label
+    }
     val shadowDistance: Int? get() = shadowSoftness?.let { ProGroupShadow.distance(amount) }
 
     fun instantiate(id: String): ProEffectInstance =
         ProEffectInstance(id, kind, amount, strength, enabled, brightnessRange = brightnessRange,
             groupShadow = shadowSoftness != null, groupShadowSoftness = shadowSoftness ?: 0,
-            groupShadowColor = shadowColor)
+            groupShadowColor = shadowColor, groupInsetBevel = bevelLight != null,
+            groupBevelLight = bevelLight ?: ProGroupBevelLight.UPPER_LEFT)
 
     companion object {
         fun from(instance: ProEffectInstance): ProPortableEffect = ProPortableEffect(
             instance.kind, if (instance.amount == 0f) 0f else instance.amount,
             instance.strength, instance.enabled, instance.brightnessRange,
-            instance.groupShadowSoftness.takeIf { instance.groupShadow }, instance.groupShadowColor
+            instance.groupShadowSoftness.takeIf { instance.groupShadow }, instance.groupShadowColor,
+            instance.groupBevelLight.takeIf { instance.groupInsetBevel }
         )
     }
 }
@@ -50,13 +58,14 @@ internal class ProEffectActionPattern(
     val hasBrightnessRanges: Boolean get() = effects.any { it.brightnessRange != null }
     val hasGroupShadow: Boolean get() = effects.any { it.shadowSoftness != null }
     val hasTintedShadow: Boolean get() = effects.any { it.shadowColor != ProGroupStrokeColor.BLACK }
+    val hasGroupBevel: Boolean get() = effects.any { it.bevelLight != null }
 
     init {
         require(this.effects.size in 1..ProEffectStack.MAX_EFFECTS)
-        require(!hasGroupShadow || scope == ProEffectScope.GROUP_OUTPUT)
+        require(!(hasGroupShadow || hasGroupBevel) || scope == ProEffectScope.GROUP_OUTPUT)
         require(this.effects.count { it.shadowSoftness != null } <= 1)
         require(scope != ProEffectScope.GROUP_OUTPUT ||
-            this.effects.all { it.shadowSoftness != null || it.kind.supportsIsolatedGroupOutput() })
+            this.effects.all { it.shadowSoftness != null || it.bevelLight != null || it.kind.supportsIsolatedGroupOutput() })
     }
 
     override fun equals(other: Any?): Boolean =
@@ -328,7 +337,10 @@ internal object ProEffectActions {
             val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
             groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
             val effects = group.effectStack?.effects.orEmpty()
-            if (!append && effects.any { !portableGroupEffect(it) || (it.groupShadow && !pattern.hasGroupShadow) }) {
+            if (!append && effects.any {
+                    !portableGroupEffect(it) || (it.groupShadow && !pattern.hasGroupShadow) ||
+                        (it.groupInsetBevel && !pattern.hasGroupBevel)
+                }) {
                 return ProActionPreflight.Declined(unsupportedGroupStack(group))
             }
             if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
@@ -349,7 +361,7 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("These groups would exceed the project's ordered effects limit.")
         }
         val plan = ProEffectActionPlan(document, action, mode, targets)
-        if (pattern.hasGroupShadow) {
+        if (pattern.hasGroupShadow || pattern.hasGroupBevel) {
             // Evaluate the same resulting graph before offering an action that cannot render.
             val draft = apply(plan, document)
             if (draft is ProActionApplication.Declined) return ProActionPreflight.Declined(draft.message)
@@ -410,6 +422,9 @@ internal object ProEffectActions {
                 return ProActionApplication.Declined("The resulting shadows exceed the group rendering budget.")
             }
         }
+        if (pattern.hasGroupBevel && !ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
+            return ProActionApplication.Declined("The resulting bevels exceed the group rendering budget.")
+        }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
         return ProActionApplication.Applied(next)
     }
@@ -465,7 +480,8 @@ internal object ProEffectActions {
 
     private fun portableGroupEffect(instance: ProEffectInstance): Boolean =
         !hasOwnedMask(instance) &&
-            (instance.groupShadow || (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial))
+            (instance.groupShadow || instance.groupInsetBevel ||
+                (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial))
 
     private fun unsupportedGroupStack(group: ProLayerNode.Group): String =
         "${group.name} has a spatial or masked effect that cannot be replaced by a saved action."
