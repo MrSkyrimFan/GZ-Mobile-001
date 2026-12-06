@@ -1380,7 +1380,7 @@ class AndroidRegularCatalogRouteTest {
             val metadata = listOf(
                 matches,
                 matches.copy(name = "Lantern Pier", rating = 5, tags = setOf("city", "night-shift")),
-                matches.copy(name = "Night Library", tags = setOf("rural")),
+                matches.copy(name = "Night Library", tags = setOf("rural"), description = "Leica restoration archive"),
                 matches.copy(name = "Day Display"),
                 matches.copy(name = "Night Depot", rating = 3),
                 matches.copy(name = "Night Trail", flag = RegularCatalog.Flag.REJECTED),
@@ -1458,6 +1458,19 @@ class AndroidRegularCatalogRouteTest {
                 chooseAbsentTags()
                 panelAction("regular-catalog-apply-filters")
                 awaitText("No photos match these filters.")
+                openTagFilter()
+                panelAction("regular-catalog-reset-filters")
+                showPhoto(ids[0])
+
+                openTagFilter()
+                compose.onNodeWithTag("regular-catalog-search").performScrollTo().performTextReplacement("restoration")
+                panelAction("regular-catalog-apply-filters")
+                awaitText("No photos match these filters.")
+                openTagFilter()
+                compose.onNodeWithTag("regular-catalog-search-metadata").performScrollTo().assertIsOff().performClick()
+                panelAction("regular-catalog-apply-filters")
+                showPhoto(ids[2])
+                compose.onNodeWithTag(Tags.item(ids[0])).assertDoesNotExist()
                 openTagFilter()
                 panelAction("regular-catalog-reset-filters")
                 showPhoto(ids[0])
@@ -1549,6 +1562,29 @@ class AndroidRegularCatalogRouteTest {
                 assertEquals(listOf(ids[1]), final.query(RegularCatalog.Query(saved.id)).map { it.id })
                 showPhoto(ids[1])
                 assertEquals(beforeItems, final.query())
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag(searchTag).performScrollTo().performTextReplacement("ReStOrAtIoN")
+                val metadataTag = "regular-catalog-smart-search-metadata"
+                compose.onNodeWithTag(metadataTag).performScrollTo().assertIsOff().performClick()
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                val withMetadata = fixture.catalog()
+                val exact = requireNotNull(withMetadata.collection(saved.id))
+                assertEquals(requireNotNull(saved.rule).copy(searchText = "ReStOrAtIoN", searchMetadata = true), exact.rule)
+                assertEquals(listOf(ids[2]), withMetadata.query(RegularCatalog.Query(saved.id)).map { it.id })
+                assertEquals(beforeItems, withMetadata.query())
+                val metadataWire = wire(withMetadata)
+                assertEquals(18, version(metadataWire))
+                val reopened = RegularCatalogCodec.read(metadataWire.inputStream()).catalog
+                assertEquals(exact, reopened.collection(saved.id))
+                assertArrayEquals(metadataWire, wire(reopened))
+                showPhoto(ids[2])
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.EDIT_SMART)
+                panelAction(Tags.EDIT_SMART)
+                compose.onNodeWithTag(metadataTag).performScrollTo().assertIsOn()
+                tap("Cancel")
                 assertEquals(dirty, fixture.native())
                 for ((index, uri) in uris.withIndex()) {
                     assertArrayEquals(bytes[index], fixture.read(uri))

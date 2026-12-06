@@ -1861,7 +1861,13 @@ class AndroidProAdvancedTransformTest {
             }
         }
 
-    @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() = withWork { work, owned ->
+    @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() =
+        verifyLayeredExtent(perspectiveMask = false)
+
+    @Test fun canvasExtentKeepsHardPerspectiveMaskAtTheSamePhysicalPixels() =
+        verifyLayeredExtent(perspectiveMask = true)
+
+    private fun verifyLayeredExtent(perspectiveMask: Boolean) = withWork { work, owned ->
         val mainSource = bytes(work.photo)
         val smallSource = media("extent-neighbor") { output ->
             val bitmap = Bitmap.createBitmap(12, 8, Bitmap.Config.ARGB_8888)
@@ -1896,10 +1902,17 @@ class AndroidProAdvancedTransformTest {
             ProLayer(work.photo.toString(), name = "Precise photo", x = .75f, y = .125f, scale = .125f).withNewLayerId(),
             originalSize
         ).copy(advancedPrecision = ProPrecisionTransform(scaleX = 1.25, scaleY = .75, skewX = .25))
-        val projectedPhoto = ProImageGeometry.recordImport(
+        val perspectivePhoto = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Perspective photo", x = .375f, y = .125f, scale = .125f)
                 .withNewLayerId(), originalSize
-        ).copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125))
+        )
+        val projectedMask = if (perspectiveMask) {
+            ProToolMath.applySelection(ProSelection(ProSelectionKind.RECTANGLE, centerX = .375f, centerY = .125f,
+                width = .0625f, height = .0625f), perspectivePhoto, originalSize.aspect)
+        } else null
+        val projectedPhoto = perspectivePhoto.copy(
+            mask = projectedMask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
+        )
         val ellipsePhoto = ProImageGeometry.recordImport(
             ProLayer(work.photo.toString(), name = "Ellipse photo", x = .375f, y = .875f, scale = .125f).withNewLayerId(),
             originalSize
@@ -1932,7 +1945,13 @@ class AndroidProAdvancedTransformTest {
         assertEquals(throughGroup(RED), initialPixels[8 * 64 + 45])
         assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 50])
         assertEquals(throughGroup(RED), initialPixels[8 * 64 + 22])
-        assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 26])
+        if (perspectiveMask) {
+            // The right edge of the owned rectangle is inside the projected photo.
+            assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 24])
+            assertEquals(Color.TRANSPARENT, initialPixels[8 * 64 + 26])
+        } else {
+            assertEquals(throughGroup(BLUE), initialPixels[8 * 64 + 26])
+        }
         assertEquals(throughGroup(RED), initialPixels[56 * 64 + 22])
         assertEquals(throughGroup(BLUE), initialPixels[56 * 64 + 25])
         assertEquals(Color.TRANSPARENT, initialPixels[52 * 64 + 20])
