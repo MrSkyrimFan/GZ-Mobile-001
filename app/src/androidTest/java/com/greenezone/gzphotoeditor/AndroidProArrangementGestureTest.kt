@@ -352,6 +352,21 @@ class AndroidProArrangementGestureTest {
             }
         }
 
+        fun openOffset() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            tag("pro-group-offset")
+        }
+
+        fun applyOffset() {
+            rule.onNodeWithTag("pro-group-offset-apply").assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+        }
+
+        fun offsetInput(axis: String, value: Int) {
+            rule.onNodeWithTag("pro-group-offset-$axis").assertIsDisplayed().performTextReplacement(value.toString())
+        }
+
         verifyAlpha("Legacy mask", original, 0, 0, 0)
         openGroupMask()
         val beforeLink = snapshot(work)
@@ -362,11 +377,31 @@ class AndroidProArrangementGestureTest {
         assertEquals(initial.layers, linked.document.layers)
         assertArrayEquals(original, exportPng(work, owned, chooseFormat = false))
 
+        openOffset()
+        val beforeOffset = snapshot(work)
+        offsetInput("x", EDGE)
+        applyOffset()
+        waitText("The selected items cannot reach that arrangement inside the artboard.")
+        assertEquals(beforeOffset, snapshot(work))
+        offsetInput("x", 0)
+        offsetInput("y", -8)
+        applyOffset()
+        rule.waitUntil(15_000) { work.document.value.layers[3].y == photo.y - 8f / EDGE }
+        val offsetLinked = snapshot(work)
+        assertCheckpoint(beforeOffset, offsetLinked)
+        assertEquals(initial.layers.take(3), offsetLinked.document.layers.take(3))
+        assertEquals(child.y - 8f / EDGE, offsetLinked.document.layers[4].y, 0f)
+        assertEquals(-8.0 / EDGE, groupMask(offsetLinked.document).placement.y, 0.0)
+        verifyAlpha("Direct linked group offset", exportPng(work, owned, chooseFormat = false), -8, 0, -8)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == linked.document }
+
+        val beforeLinkedArrangement = snapshot(work)
         val linkedDy = bounds(original, Color.RED).top - photoBox.top
         assertTrue(linkedDy < 0)
         arrange("pro-layer-0", "pro-group-$groupId", "pro-arrange-top") { work.document.value.layers[3].y < photo.y }
         val moved = snapshot(work)
-        assertCheckpoint(linked, moved)
+        assertCheckpoint(beforeLinkedArrangement, moved)
         assertEquals(linkedDy.toDouble() / EDGE, groupMask(moved.document).placement.y, 0.0)
         assertEquals(initial.layers.take(3), moved.document.layers.take(3))
         for (index in 3..4) {
@@ -397,13 +432,26 @@ class AndroidProArrangementGestureTest {
         assertEquals(childMoved.document.layers, unlinked.document.layers)
         assertArrayEquals(childPixels, exportPng(work, owned, chooseFormat = false))
 
+        openOffset()
+        val beforeFixedOffset = snapshot(work)
+        offsetInput("y", 8)
+        applyOffset()
+        rule.waitUntil(15_000) { work.document.value.layers[3].y == photo.y + (linkedDy + 8f) / EDGE }
+        val offsetFixed = snapshot(work)
+        assertCheckpoint(beforeFixedOffset, offsetFixed)
+        assertEquals(groupMask(unlinked.document), groupMask(offsetFixed.document))
+        verifyAlpha("Direct fixed group offset", exportPng(work, owned, chooseFormat = false), linkedDy + 8, 0, linkedDy)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == unlinked.document }
+
+        val beforeFixedArrangement = snapshot(work)
         val fixedDy = bounds(original, Color.BLUE).bottom - photoBox.bottom
         assertTrue(fixedDy > linkedDy)
         arrange("pro-layer-1", "pro-group-$groupId", "pro-arrange-bottom") {
             work.document.value.layers[3].y > unlinked.document.layers[3].y
         }
         val fixed = snapshot(work)
-        assertCheckpoint(unlinked, fixed)
+        assertCheckpoint(beforeFixedArrangement, fixed)
         assertEquals(groupMask(unlinked.document), groupMask(fixed.document))
         verifyAlpha("Fixed mask after whole-group move", exportPng(work, owned, chooseFormat = false),
             fixedDy, 0, linkedDy)

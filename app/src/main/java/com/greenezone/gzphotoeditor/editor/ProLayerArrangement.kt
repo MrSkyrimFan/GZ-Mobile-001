@@ -28,6 +28,25 @@ internal object ProLayerArrangement {
     private const val PIXEL_TOLERANCE = 1.0
 
     private data class Target(val node: ProLayerNode, val indices: List<Int>)
+    private data class Offset(val target: Target, val x: Double, val y: Double)
+
+    private fun groupTarget(document: ProDocument, id: String): Target? {
+        val group = document.layerTree?.roots?.firstOrNull { it.id == id } as? ProLayerNode.Group ?: return null
+        if (!group.visible) return null
+        return targets(document, setOf(id))?.singleOrNull()
+    }
+
+    fun canOffsetGroup(document: ProDocument, id: String): Boolean = groupTarget(document, id) != null
+
+    fun offsetGroup(document: ProDocument, id: String, x: Int, y: Int): ProArrangementResult {
+        val target = groupTarget(document, id)
+            ?: return ProArrangementResult.Declined("Choose a visible unlocked isolated group with movable layers.")
+        if (x == 0 && y == 0) return ProArrangementResult.Unchanged
+        val size = ProMath.intendedCanvasSize(document)
+        val moved = translate(document, listOf(Offset(target, x.toDouble() / size.width, y.toDouble() / size.height)))
+        if (moved is ProArrangementResult.Applied && !ProMath.valid(moved.document)) return cannotPlace()
+        return moved
+    }
     private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         fun first(action: ProArrangementAction): Int = if (action.horizontal) left else top
         fun last(action: ProArrangementAction): Int = if (action.horizontal) right else bottom
@@ -119,34 +138,19 @@ internal object ProLayerArrangement {
             ?: return ProArrangementResult.Declined("There is not enough room between the end items to distribute equal gaps.")
         if (shifts.all { it == 0 }) return ProArrangementResult.Unchanged
 
-        val nextLayers = document.layers.toMutableList()
-        var nextTree = requireNotNull(document.layerTree)
-        for ((position, target) in targets.withIndex()) {
+        val offsets = targets.mapIndexedNotNull { position, target ->
             val delta = shifts[position]
-            if (delta == 0) continue
-            val distance = delta.toDouble() / if (action.horizontal) size.width else size.height
-            val dx = if (action.horizontal) distance else 0.0
-            val dy = if (action.horizontal) 0.0 else distance
+            if (delta == 0) return@mapIndexedNotNull null
             val expected = measured[position].moved(action, delta)
             if (expected.left < 0 || expected.top < 0 || expected.right > size.width || expected.bottom > size.height) {
                 return cannotPlace()
             }
-            for (index in target.indices) {
-                val layer = document.layers[index]
-                val x = layer.x + dx
-                val y = layer.y + dy
-                if (x !in 0.0..1.0 || y !in 0.0..1.0) return cannotPlace()
-                nextLayers[index] = layer.copy(x = x.toFloat(), y = y.toFloat())
-            }
-            for (mask in groupMasks(target.node)) {
-                if (!mask.placement.linked) continue
-                val placement = mask.placement.translated(dx, dy)
-                    ?: return ProArrangementResult.Declined("A linked group mask would exceed its position limits.")
-                nextTree = nextTree.groupMask(mask.groupId, mask.copy(placement = placement))
-                    ?: return ProArrangementResult.Declined("Unlock the linked group mask before arranging this group.")
-            }
+            val distance = delta.toDouble() / if (action.horizontal) size.width else size.height
+            if (action.horizontal) Offset(target, distance, 0.0) else Offset(target, 0.0, distance)
         }
-        val moved = document.copy(layers = nextLayers, layerTree = nextTree)
+        val translated = translate(document, offsets)
+        if (translated !is ProArrangementResult.Applied) return translated
+        val moved = translated.document
         val confirmed = targets.mapIndexed { position, target ->
             if (shifts[position] == 0) measured[position]
             else {
@@ -160,6 +164,28 @@ internal object ProLayerArrangement {
         if (!matchesAction(confirmed, action)) return cannotPlace()
         checkActive()
         return ProArrangementResult.Applied(moved)
+    }
+
+    private fun translate(document: ProDocument, offsets: List<Offset>): ProArrangementResult {
+        val nextLayers = document.layers.toMutableList()
+        var nextTree = requireNotNull(document.layerTree)
+        for ((target, dx, dy) in offsets) {
+            for (index in target.indices) {
+                val layer = document.layers[index]
+                val x = layer.x + dx
+                val y = layer.y + dy
+                if (x !in 0.0..1.0 || y !in 0.0..1.0) return cannotPlace()
+                nextLayers[index] = layer.copy(x = x.toFloat(), y = y.toFloat())
+            }
+            for (mask in groupMasks(target.node)) {
+                if (!mask.placement.linked) continue
+                val placement = mask.placement.translated(dx, dy)
+                    ?: return ProArrangementResult.Declined("A linked group mask would exceed its position limits.")
+                nextTree = nextTree.groupMask(mask.groupId, mask.copy(placement = placement))
+                    ?: return ProArrangementResult.Declined("Unlock the linked group mask before moving this group.")
+            }
+        }
+        return ProArrangementResult.Applied(document.copy(layers = nextLayers, layerTree = nextTree))
     }
 
     private fun groupMasks(node: ProLayerNode): List<ProGroupMask> = when (node) {
