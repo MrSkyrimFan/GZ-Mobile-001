@@ -1,0 +1,266 @@
+name: Affected Android Collage Privacy ownership verification
+
+on:
+  push:
+    branches: ["codex/check-collage-privacy-command-ownership-20261206"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: 78cd725fcad7ca8fb09202709386d6de6984b1c4
+  EXPECTED_APPLICATION_TREE: 0009811556b73c4eee63bad8511f597f429eb1d5
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 16
+      - name: Verify the application source pin
+        run: |
+          bash -n .github/scripts/android-shard-runner.sh
+          bash -n .github/scripts/android-test-with-receipts.sh
+          python3 - <<'PY'
+          import runpy
+          from decimal import Decimal
+          
+          planner = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          baseline = {f"fixture.{name}#test": Decimal(weight) for name, weight in zip("ABCDE", "98765")}
+          sha = planner["digest"](baseline)
+          legacy = planner["build_plan"](baseline, sha, [])
+          assert [item["classes"] for item in legacy["shards"]] == [
+              ["fixture.A", "fixture.D", "fixture.E"], ["fixture.B", "fixture.C"],
+          ]
+          assert legacy == planner["build_plan"](baseline, sha, [], 2)
+          four = planner["build_plan"](baseline, sha, ["fixture.E#new"], 4)
+          assert [item["classes"] for item in four["shards"]] == [
+              ["fixture.A"], ["fixture.B"], ["fixture.C"], ["fixture.D", "fixture.E"],
+          ]
+          full, shards = planner["validate_plan"](four)
+          assert set().union(*shards) == set(baseline) | {"fixture.E#new"}
+          assert sum(map(len, shards)) == len(full)
+          assert planner["verified_summary"](full, shards, shards)["full"]["sha256"] == planner["digest"](full)
+          for invalid in (shards[:-1], [shards[0], shards[0], *shards[2:]]):
+              try:
+                  planner["verified_summary"](full, shards, invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("Accepted incomplete or duplicate shard results")
+          baseline_six = {**baseline, "fixture.F#test": Decimal("4")}
+          six = planner["build_plan"](baseline_six, planner["digest"](baseline_six), ["fixture.F#new"], 6)
+          full_six, shards_six = planner["validate_plan"](six)
+          assert len(shards_six) == 6 and all(shards_six)
+          assert set().union(*shards_six) == set(baseline_six) | {"fixture.F#new"}
+          assert planner["verified_summary"](full_six, shards_six, shards_six)["result"] == "passed"
+          for invalid in (shards_six[:-1], [shards_six[0], shards_six[0], *shards_six[2:]]):
+              try:
+                  planner["verified_summary"](full_six, shards_six, invalid)
+              except ValueError:
+                  continue
+              raise AssertionError("Accepted incomplete or duplicate six-shard results")
+          PY
+          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
+          git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
+      - name: Check the two runner selector modes before provisioning an emulator
+        run: |
+          temp_dir=$(mktemp -d "${RUNNER_TEMP}/gz-android-selectors.XXXXXX")
+          mkdir -p "$temp_dir/sdk/build-tools/36.0.0"
+          printf '#!/usr/bin/env bash\nexit 73\n' > "$temp_dir/sdk/build-tools/36.0.0/apksigner"
+          chmod +x "$temp_dir/sdk/build-tools/36.0.0/apksigner"
+          printf x > "$temp_dir/placeholder.apk"
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest' > "$temp_dir/classes"
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidExampleTest#onlyMethod' > "$temp_dir/methods"
+          probe() {
+            local label=$1 expected=$2 status=0
+            shift 2
+            ANDROID_HOME="$temp_dir/sdk" bash .github/scripts/android-shard-runner.sh \
+              --receipts "$temp_dir/$label" --apk "$temp_dir/placeholder.apk" \
+              --test-apk "$temp_dir/placeholder.apk" "$@" > "$temp_dir/$label.log" 2>&1 || status=$?
+            if [[ "$expected" == reject ]]; then
+              [[ "$status" != 0 && "$status" != 73 && ! -d "$temp_dir/$label" ]]
+            else
+              [[ "$status" == 73 ]] && cmp "$temp_dir/$expected" "$temp_dir/$label/$expected.csv"
+            fi || { cat "$temp_dir/$label.log"; return 1; }
+          }
+          probe class-ok classes --with-recovery true --classes "$temp_dir/classes"
+          probe method-ok methods --with-recovery false --methods "$temp_dir/methods"
+          probe mixed reject --with-recovery false --classes "$temp_dir/classes" --methods "$temp_dir/methods"
+          probe repeated reject --with-recovery false --classes "$temp_dir/classes" --classes "$temp_dir/classes"
+          probe empty reject --with-recovery false --methods ''
+          probe recovery-with-method reject --with-recovery true --methods "$temp_dir/methods"
+      - name: Select the exact affected mounted tests
+        run: |
+          mkdir -p pilot-input
+          printf '%s\n' 'com.greenezone.gzphotoeditor.AndroidCollageInheritedDevelopTest#selectedDuplicateTileKeepsItsOwnRgbCurveThroughSeparateSaveBackApplyAndPng,com.greenezone.gzphotoeditor.AndroidPrivacyCoverTest#savedCollageKeepsMirroredCoverOnOnlyTheSelectedTileInDecodedPng' > pilot-input/precheck-methods.csv
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.0"
+      - name: Verify brand and no forbidden permissions
+        run: |
+          reject_matches() {
+            local status
+            if grep -R -nE "$@"; then
+              return 1
+            else
+              status=$?
+              if [ "$status" -ne 1 ]; then
+                return "$status"
+              fi
+            fi
+          }
+          reject_matches 'ChromaVale|Focavera|com[.]greenezone[.](chromavale|focavera)' app/src/main app/build.gradle.kts settings.gradle.kts
+          reject_matches 'android[.]permission[.](INTERNET|READ_MEDIA_IMAGES|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE)' app/src/main
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: raw-fixture-seed
+          run-id: 46758268120
+          github-token: ${{ github.token }}
+      - name: Extract the six unchanged raw camera originals from the verified test APK
+        run: |
+          printf '%s  %s\n' 'de5f2384a9db98f833dfcb5ade1d15423e2e993a7d65280e45ed0cde7b603d41' raw-fixture-seed/test.apk | sha256sum --check --strict
+          assets=app/src/androidTest/assets/raw_samples
+          mkdir -p "$assets"
+          while read -r digest name; do
+            unzip -p raw-fixture-seed/test.apk "assets/raw_samples/$name" > "$assets/$name"
+            printf '%s  %s\n' "$digest" "$assets/$name" | sha256sum --check --strict
+          done <<'FIXTURES'
+          8cbb84e04d93b005fe082da9c954122a612b5281af00aa088d767850f343fd38 canon_350d_raw_pixls_758.cr2
+          e975f71429b939701dd618a7bac4709c1409f4bb6aa1c3607ceeaa86031c1c4a canon_450d_raw_pixls_1353.cr2
+          0e752ddaf81795885efc6443c78e5fee4d5f8f00c8d979ef20e235424f98d595 canon_400d_raw_pixls_1764.cr2
+          775c806358fedddec7622113a5e399a3330bd5a65e35e37ae1108d8bf58067be canon_40d_raw_pixls_2101.cr2
+          fb216f8df8d7abca4eb9d9f8dc594c1d2b69d0a6369fb8b4107743343c37144f canon_30d_raw_pixls_1791.cr2
+          08b0843a7968315b68bd3c71a96c952ebf275d5b5eba4b6094ae8b103522584c canon_1000d_raw_pixls_1616.cr2
+          FIXTURES
+      - name: Verify JVM and assemble one exact app and instrumentation pair
+        run: |
+          gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+          cp app/build/outputs/apk/debug/app-debug.apk pilot-input/app.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk pilot-input/test.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          app_id="$("$aapt" dump badging pilot-input/app.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
+          test_id="$("$aapt" dump badging pilot-input/test.apk | sed -n "1s/^package: name='\([^']*\)'.*$/\1/p")"
+          [[ "$app_id" == com.greenezone.gzphotoeditor.phonetest.v* && "$test_id" == "$app_id.test" ]]
+          unzip -Z1 pilot-input/app.apk | grep -Fx 'classes.dex'
+          "$signer" verify --verbose --print-certs --min-sdk-version 29 pilot-input/app.apk > pilot-input/app-signature.txt
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' pilot-input/app-signature.txt
+          "$signer" verify --verbose --print-certs pilot-input/test.apk > pilot-input/test-signature.txt
+          (cd pilot-input && sha256sum app.apk test.apk > apks.sha256)
+          git rev-parse HEAD > pilot-input/pilot-checkout.txt
+          git rev-parse "$PILOT_APP_COMMIT^{tree}" > pilot-input/application-tree.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input/
+          if-no-files-found: error
+
+  exact-repair-precheck:
+    needs: inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    env:
+      GZ_SHARD_API: ${{ matrix.api }}
+      GZ_CI_HEAP_MIB: ${{ matrix.api == 29 && '256' || '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: pilot-signed-inputs-and-shard-plan
+          path: pilot-input
+      - name: Verify the exact shared app and test APK bytes
+        run: |
+          mkdir -p pilot-receipts
+          git rev-parse HEAD | tee pilot-receipts/checkout.txt
+          cmp pilot-input/pilot-checkout.txt pilot-receipts/checkout.txt
+          (cd pilot-input && sha256sum -c apks.sha256)
+          cp pilot-input/application-tree.txt pilot-input/apks.sha256 pilot-receipts/
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the exact mounted workflows on each Android tier
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=${{ matrix.api == 29 && 256 || 192 }}\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --methods pilot-input/precheck-methods.csv
+            --receipts pilot-receipts
+            --with-recovery false
+            --durable-guest ${{ matrix.api == 35 && 'true' || 'false' }}
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify exact precheck identities
+        run: |
+          python3 - <<'PY'
+          import os
+          import runpy
+          from pathlib import Path
+
+          expected = Path("pilot-input/precheck-methods.csv").read_text().strip().split(",")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          receipts = Path("pilot-receipts")
+          inputs = Path("pilot-input")
+          shard_api = os.environ["GZ_SHARD_API"]
+          expected_heap = "256m" if shard_api == "29" else "192m"
+          if (receipts / "api-level.txt").read_text().strip() != shard_api or (receipts / "heap.txt").read_text().strip() != expected_heap:
+              raise SystemExit("Precheck guest API and heap do not match.")
+          for witness in ("ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt"):
+              if (receipts / witness).read_text().strip() != "0":
+                  raise SystemExit("Precheck launcher or capture failed: " + witness)
+          if shard_api == "35" and (receipts / "guest-terminal.txt").read_text() != "0\n":
+              raise SystemExit("Android 15 precheck lacks a successful guest terminal receipt.")
+          for witness, other in (("checkout.txt", "pilot-checkout.txt"), ("application-tree.txt", "application-tree.txt")):
+              if (receipts / witness).read_text() != (inputs / other).read_text():
+                  raise SystemExit("Precheck exact source stamp differs: " + witness)
+          if [line.split()[0] for line in (receipts / "apks.sha256").read_text().splitlines()] != [line.split()[0] for line in (inputs / "apks.sha256").read_text().splitlines()]:
+              raise SystemExit("Precheck signed APK byte identities differ from the build.")
+          observed = inventory["read_reports"](Path("pilot-receipts/ordinary"), require_passed=True)
+          if len(expected) != 3 or len(set(expected)) != len(expected) or set(observed) != set(expected):
+              raise SystemExit("Expected every exact affected method, with zero skips or failures.")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-precheck-api-${{ matrix.api }}
+          path: pilot-receipts/
+          if-no-files-found: error
