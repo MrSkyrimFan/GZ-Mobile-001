@@ -7,6 +7,10 @@ import java.util.Collections
 import java.util.Locale
 import java.util.UUID
 
+internal val ImageExportFormat.isOrdinaryRegularBatchOutput: Boolean
+    get() = this == ImageExportFormat.PNG || this == ImageExportFormat.JPEG ||
+        this == ImageExportFormat.WEBP || this == ImageExportFormat.WEBP_LOSSLESS
+
 /** Immutable batch plan and receipts. The storage owner CAS-publishes each accepted revision. */
 internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
     val jobId: UUID get() = snapshot.jobId
@@ -65,8 +69,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         internal fun matches(plan: OutputPlan): Boolean {
             val settings = plan.settings
-            if (settings.format != ImageExportFormat.PNG && settings.format != ImageExportFormat.JPEG &&
-                plan.nativeTiff16Profile == null) return false
+            if (!settings.format.isOrdinaryRegularBatchOutput && plan.nativeTiff16Profile == null) return false
             val explicit = settings.customSize
             if (explicit != null) return width == explicit.width && height == explicit.height
             return settings.preset == SocialPreset.ORIGINAL ||
@@ -408,8 +411,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val plan = output.plan
                     claim(plan.id)
                     require(plan.settings.customSize == null || (plan.settings.preset == SocialPreset.ORIGINAL &&
-                        (plan.settings.format == ImageExportFormat.PNG || plan.settings.format == ImageExportFormat.JPEG ||
-                            plan.nativeTiff16Profile != null))) {
+                        (plan.settings.format.isOrdinaryRegularBatchOutput || plan.nativeTiff16Profile != null))) {
                         "Choose one supported custom output size per batch format."
                     }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&

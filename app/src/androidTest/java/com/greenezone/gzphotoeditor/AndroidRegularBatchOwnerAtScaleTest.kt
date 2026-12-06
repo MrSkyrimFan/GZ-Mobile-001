@@ -985,6 +985,144 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
     }
 
+    @Test fun catalogWebPVariantsPreserveAlphaAndReopenFrozenDelivery() = runBlocking {
+        Fixture().use { fixture ->
+            val width = 120
+            val height = 40
+            val pixels = IntArray(width * height) { index ->
+                val x = index % width
+                val y = index / width
+                when {
+                    x in 52..58 && y in 8..14 -> Color.TRANSPARENT
+                    x < 40 -> Color.RED
+                    x < 80 -> Color.GREEN
+                    else -> Color.BLUE
+                }
+            }
+            val sourceBytes = ByteArrayOutputStream().use { stream ->
+                val bitmap = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+                try {
+                    assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream))
+                    stream.toByteArray()
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+            val sourceUri = fixture.media("batch-webp-${UUID.randomUUID()}.png", sourceBytes)
+            val source = RegularCatalog.SourceAsset(
+                UUID.randomUUID(), sourceUri.toString(), sha256(sourceBytes), sourceBytes.size.toLong()
+            )
+            val catalog = (RegularCatalog.empty().importOriginal(
+                source, UUID.randomUUID(), UUID.randomUUID(), "WebP source", EditDocument()
+            ) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val catalogIdentity = snapshot(fixture.catalogStore).identity
+            val documents = MediaDocuments(fixture)
+            val target = Uri.parse("content://media/tree/batch")
+            val makeRunner: (Context) -> RegularBatchRunner = { RegularBatchRunner(it, documents) }
+
+            val (losslessJob, lossyJob) = ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val picker = FolderPicker()
+                mount(host, fixture, picker, makeRunner)
+                openBatch()
+                compose.onNodeWithText("Lossless WebP").performScrollTo()
+                tap("Lossless WebP")
+                tap("Select all shown")
+                val effort = "regular-batch-webp-lossless-effort"
+                val losslessQuality = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    touchTag(effort)
+                    touchTag("$effort-75")
+                    75
+                } else {
+                    compose.onNodeWithTag(effort).assertDoesNotExist()
+                    ExportSettings().quality
+                }
+                tap("Choose output folder…")
+                deliver(picker, target)
+                await("1 of 1 verified", 60_000).assertIsDisplayed()
+                await("Saved 120 × 40").assertIsDisplayed()
+                val first = requireNotNull(makeRunner(fixture.storage).active()).job
+                assertEquals(losslessQuality, first.items.single().outputs.single().plan.settings.quality)
+
+                tap("New batch")
+                compose.onNodeWithText("WebP").performScrollTo()
+                tap("WebP")
+                val custom = ExportPixelSize(120, 80)
+                touchTag("regular-batch-output-sizes")
+                touchTag("regular-batch-size-WebP")
+                setBatchCustomSize("WebP", custom)
+                touchTag("regular-batch-background-WebP")
+                touchTag("regular-batch-background-WebP-TRANSPARENT")
+                tap("Apply sizes")
+                val quality = "regular-batch-webp-quality"
+                touchTag(quality)
+                touchTag("$quality-80")
+                await("WebP quality · 80").assertIsDisplayed()
+                tap("Choose output folder…")
+                deliver(picker, target)
+                await("1 of 1 verified", 60_000).assertIsDisplayed()
+                await("Saved 120 × 80").assertIsDisplayed()
+                val second = requireNotNull(makeRunner(fixture.storage).active()).job
+                val settings = second.items.single().outputs.single().plan.settings
+                assertEquals(80, settings.quality)
+                assertEquals(custom, settings.customSize)
+                assertEquals(ExportBackground.TRANSPARENT, settings.background)
+                first to second
+            }
+
+            for ((job, format, expectedHeight) in listOf(
+                Triple(losslessJob, ImageExportFormat.WEBP_LOSSLESS, height),
+                Triple(lossyJob, ImageExportFormat.WEBP, 80)
+            )) {
+                val item = job.items.single()
+                val output = item.outputs.single()
+                val receipt = requireNotNull(output.publication)
+                val uri = Uri.parse(receipt.destination.uri)
+                val bytes = fixture.read(uri)
+                assertEquals(source, item.source)
+                assertEquals(format, output.plan.settings.format)
+                assertEquals("image/webp", fixture.resolver.getType(uri))
+                assertTrue(output.plan.fileName.endsWith(".webp"))
+                assertEquals(RegularBatchExport.StagePixelSize(width, expectedHeight), output.stage?.pixelSize)
+                assertEquals(RegularBatchExport.Bytes(sha256(bytes), bytes.size.toLong()), receipt.independentlyRead)
+                assertEquals(0x52494646, ByteBuffer.wrap(bytes).getInt(0))
+                assertEquals(0x57454250, ByteBuffer.wrap(bytes).getInt(8))
+                val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+                try {
+                    assertEquals(width, bitmap.width)
+                    assertEquals(expectedHeight, bitmap.height)
+                    if (format == ImageExportFormat.WEBP_LOSSLESS) {
+                        val decoded = IntArray(pixels.size)
+                        bitmap.getPixels(decoded, 0, width, 0, 0, width, height)
+                        assertArrayEquals(pixels, decoded)
+                    } else {
+                        assertEquals(0, Color.alpha(bitmap.getPixel(55, 30)))
+                        assertEquals(0, Color.alpha(bitmap.getPixel(60, 5)))
+                        val red = bitmap.getPixel(15, 40)
+                        assertEquals(255, Color.alpha(red))
+                        assertTrue(Color.red(red) > 225 && Color.green(red) < 30 && Color.blue(red) < 30)
+                    }
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, FolderPicker(), makeRunner)
+                openBatch()
+                await("1 of 1 verified").assertIsDisplayed()
+                await("Saved 120 × 80").assertIsDisplayed()
+            }
+            val reopened = makeRunner(fixture.storage)
+            assertEquals(lossyJob.snapshot, requireNotNull(reopened.active()).job.snapshot)
+            assertEquals(lossyJob.snapshot, reopened.run(lossyJob.jobId) {}.job.snapshot)
+            assertEquals(2, documents.createCalls)
+            assertEquals(2, documents.writeCalls)
+            assertArrayEquals(sourceBytes, fixture.read(sourceUri))
+            assertEquals(catalogIdentity, snapshot(fixture.catalogStore).identity)
+        }
+    }
+
     @Test fun deliveryPlacementStaysIndependentAcrossColdBatchRetry() = runBlocking {
         Fixture().use { fixture ->
             val sourceBytes = ByteArrayOutputStream().use { stream ->

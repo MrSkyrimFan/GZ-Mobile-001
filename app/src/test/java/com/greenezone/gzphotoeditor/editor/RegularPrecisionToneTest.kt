@@ -111,6 +111,35 @@ class RegularPrecisionToneTest {
         assertEquals(tone.wire(), tone.copy(colorGrade = RegularPrecisionColorGradeEdits.NEUTRAL).wire())
     }
 
+    @Test fun whitesAndBlacksControlSeparateEndsWithoutReorderingLinearSamples() {
+        val shades = floatArrayOf(-.1f, .004f, .18f, .3f, 2f, 3f)
+        val input = FloatArray(shades.size * 3) { shades[it / 3] }
+        val edits = RegularPrecisionToneEdits(whitesEv = -.75f, blacksEv = .75f)
+        val expected = floatArrayOf(-.1f, .006727171f, .18f, .3f, 1.1892071f, 1.7838107f)
+        assertArrayEquals(FloatArray(expected.size * 3) { expected[it / 3] },
+            render(edits, PrecisionTiff16.ColorSpace.SRGB, false, input), .000002f)
+        assertEquals(edits, RegularPrecisionToneEdits.read(edits.wire()))
+        assertNull(RegularPrecisionToneEdits.read("0,0,0,0,0,0"))
+        assertEquals(tone.wire(), tone.copy(whitesEv = 0f, blacksEv = 0f).wire())
+
+        val ramp = FloatArray(4096 * 3) { (it / 3) / 1024f }
+        for (white in listOf(-.75f, .75f)) for (black in listOf(-.75f, .75f)) {
+            val result = render(RegularPrecisionToneEdits(whitesEv = white, blacksEv = black),
+                PrecisionTiff16.ColorSpace.SRGB, false, ramp)
+            for (index in 1 until ramp.size / 3) assertTrue(result[(index - 1) * 3] < result[index * 3])
+        }
+    }
+
+    @Test fun gammaReshapesMidtonesAndKeepsReferenceWhiteAndOverrangeSamples() {
+        val shades = floatArrayOf(-.1f, 0f, .04f, .25f, 1f, 1.5f)
+        val input = FloatArray(shades.size * 3) { shades[it / 3] }
+        val edits = RegularPrecisionToneEdits(gamma = 1f)
+        val expected = floatArrayOf(-.1f, 0f, .2f, .5f, 1f, 1.5f)
+        assertArrayEquals(FloatArray(expected.size * 3) { expected[it / 3] },
+            render(edits, PrecisionTiff16.ColorSpace.SRGB, false, input), .000002f)
+        assertEquals(edits, RegularPrecisionToneEdits.read(edits.wire()))
+    }
+
     @Test fun managedColorTransferKeepsTheTargetLightEditsAndLightTransferKeepsItsColorGrade() {
         val grade = RegularPrecisionColorGradeEdits(shadows = RegularPrecisionGradeRgb(blue = .5f))
         val source = EditDocument(precisionTone = tone.copy(colorGrade = grade))
