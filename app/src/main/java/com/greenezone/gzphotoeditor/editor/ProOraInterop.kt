@@ -364,7 +364,15 @@ internal object ProOraInterop {
                 }
                 is ProOraNode.Group -> {
                     if (node.blend != ProBlend.NORMAL) {
-                        throw ProOraRejected("This group's composite operation has no exact native Pro representation.", node.id)
+                        val passThrough = !node.isolated && !node.hasFractionalOpacity &&
+                            project.version in setOf("0.0.4", "0.0.5", "0.0.6")
+                        if (!passThrough) {
+                            throw ProOraRejected("This group's composite operation has no exact native Pro representation.", node.id)
+                        }
+                        // OpenRaster uses the children's operators for non-isolated stacks.
+                        val operation = ProOraLimits.blend(node.blend, node.id)
+                        notes += ProOraRecordNote(node.id, node.name,
+                            "This Pass Through group's inactive composite-op ($operation) remains in the original archive.")
                     }
                     val isolated = if (!node.isolated && node.hasFractionalOpacity) {
                         // In 0.0.4 and 0.0.5, fractional opacity implies isolation.

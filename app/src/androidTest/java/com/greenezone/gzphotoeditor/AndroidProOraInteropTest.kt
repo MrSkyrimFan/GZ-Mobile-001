@@ -142,7 +142,7 @@ class AndroidProOraInteropTest {
                     <stack name="Nearly solid" isolation="auto" opacity="$nearOne">
                         <layer name="Blue right" src="data/blue.png" x="44" y="24" composite-op="svg:multiply"/>
                     </stack>
-                    <stack name="Full strength" isolation="auto" opacity="1.0">
+                    <stack name="Full strength" isolation="auto" opacity="1.0" composite-op="svg:screen">
                         <layer name="Blue middle" src="data/blue.png" x="24" y="24" composite-op="svg:multiply"/>
                     </stack>
                     <stack name="Half strength" isolation="auto" opacity="0.5">
@@ -168,6 +168,7 @@ class AndroidProOraInteropTest {
             val rawGroups = original.roots.filterIsInstance<ProOraNode.Group>().associateBy { it.name }
             assertEquals(3, rawGroups.size)
             assertTrue(rawGroups.values.none { it.isolated })
+            assertEquals(ProBlend.SCREEN, rawGroups.getValue("Full strength").blend)
             assertEquals(nearOne, rawGroups.getValue("Nearly solid").fractionalOpacityRoundedToOne)
             val rawRoundTrip = ByteArrayOutputStream().also { ProOraArchive.write(original, it) }.toByteArray()
             val roundTripped = ProOraArchive.read(ByteArrayInputStream(rawRoundTrip))
@@ -176,6 +177,12 @@ class AndroidProOraInteropTest {
             assertArrayEquals(blue, roundTripped.images.getValue("data/blue.png").copyBytes())
 
             val plan = ProOraInterop.prepareImport(roundTripped)
+            val fullRecord = rawGroups.getValue("Full strength")
+            assertEquals(original.roots, plan.original.roots)
+            assertTrue(plan.notes.any {
+                it.recordId == fullRecord.id && it.detail.contains("svg:screen") &&
+                    it.detail.contains("original archive")
+            })
             val published = plan.assets.associate { it.path to publish(owned, it.png.copyBytes()) }
             val imported = plan.materialize(context, published)
             val tree = requireNotNull(imported.layerTree)
@@ -217,6 +224,7 @@ class AndroidProOraInteropTest {
             assertTrue(exportedGroups.getValue(half.id).isolated)
             assertEquals(.5f, exportedGroups.getValue(half.id).opacity, 0f)
             assertFalse(exportedGroups.getValue(full.id).isolated)
+            assertEquals(ProBlend.NORMAL, exportedGroups.getValue(full.id).blend)
             assertTrue(exportedGroups.getValue(near.id).isolated)
             val exportPlan = ProOraInterop.prepareImport(readback)
             val reimported = exportPlan.materialize(context,
@@ -242,6 +250,17 @@ class AndroidProOraInteropTest {
             val nearRefusal = rejection { ProOraInterop.prepareImport(readFixture(modernNearOnly)) }
             assertEquals(near.id, nearRefusal.recordId)
             assertTrue(nearRefusal.message.orEmpty().contains("inherited opacity"))
+            val modernSupported = modernNearOnly.replace("name=\"Nearly solid\" isolation=\"auto\"",
+                "name=\"Nearly solid\" isolation=\"isolate\"")
+            val modernPlan = ProOraInterop.prepareImport(readFixture(modernSupported))
+            assertTrue(modernPlan.notes.any { it.recordId == full.id && it.detail.contains("svg:screen") })
+            assertArrayEquals(expected, rendered(modernPlan.materialize(context, published)))
+            val isolatedFull = modernSupported.replace("name=\"Full strength\" isolation=\"auto\"",
+                "name=\"Full strength\" isolation=\"isolate\"")
+            val isolatedRefusal = rejection { ProOraInterop.prepareImport(readFixture(isolatedFull)) }
+            assertEquals(full.id, isolatedRefusal.recordId)
+            assertTrue(isolatedRefusal.message.orEmpty().contains("composite operation"))
+
             val invalidOpacity = rejection { readFixture(modernXml.replace(nearOne, "1.0000000001")) }
             assertEquals(near.id, invalidOpacity.recordId)
             assertTrue(invalidOpacity.message.orEmpty().contains("group opacity is invalid"))

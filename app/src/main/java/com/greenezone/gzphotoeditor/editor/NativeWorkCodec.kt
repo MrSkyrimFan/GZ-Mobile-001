@@ -662,7 +662,7 @@ internal class NativeWorkCodec(
         EditDocumentCodec.decode(read(ref)) ?: throw NativeWorkUnavailable()
     }
 
-    private fun pro(ref: NativeRevisionRef): ProDocument = decodedPro.getOrPut(ref.sha) {
+    fun pro(ref: NativeRevisionRef): ProDocument = decodedPro.getOrPut(ref.sha) {
         checkBudget()
         val source = read(ref)
         val value = if (source.startsWith("{\"empty\":true")) decodeEmptyPro(JSONObject(source))

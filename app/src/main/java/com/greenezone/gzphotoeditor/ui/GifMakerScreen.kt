@@ -861,14 +861,15 @@ private fun GifMakerRouteContent(
     val displayedPhotoOwner = custody.identity.ownerId
     val displayedPhotoRevision = custody.revision
     val displayedPhotoIndex = index
+    fun canEditDisplayedPhoto() = enabled && photoDeckAvailable(GifTool.FRAMES) && timingStart == null &&
+        custody.current === document && custody.identity.ownerId == displayedPhotoOwner &&
+        custody.revision == displayedPhotoRevision && index == displayedPhotoIndex && index in document.frames.indices
+
     fun hasEditableLegacyPhoto() = document.photoTrack == null && index in document.frames.indices &&
         GifMath.validForRecovery(document)
 
     fun editCurrentPhoto(insert: Boolean = false, transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
-        if (!enabled || custody.current !== document) return
-        if (insert && (!editingAvailable() || gifExport.active || timingStart != null ||
-                document.frames.size >= GifMath.MAX_FRAMES || custody.identity.ownerId != displayedPhotoOwner ||
-                custody.revision != displayedPhotoRevision || index != displayedPhotoIndex)) return
+        if (!canEditDisplayedPhoto() || insert && document.frames.size >= GifMath.MAX_FRAMES) return
         val track = document.photoTrack ?: run {
             if (!insert || !hasEditableLegacyPhoto()) return
             prepareLegacyPhotoTrack() ?: return
@@ -878,6 +879,27 @@ private fun GifMakerRouteContent(
         if (next == track) return
         playing = false
         commit(document.withPhotoTrack(next))
+    }
+
+    fun moveDisplayedPhoto(offset: Int) {
+        val destination = index + offset
+        if (destination !in document.frames.indices) return
+        if (document.photoTrack != null) {
+            editCurrentPhoto { track, _, id -> track.moveTo(id, destination) }
+        } else if (canEditDisplayedPhoto()) {
+            playing = false
+            commit(document.copy(frames = GifMath.move(document.frames, index, destination)))
+            index = destination
+        }
+    }
+
+    fun removeDisplayedPhoto() {
+        if (document.photoTrack != null) {
+            editCurrentPhoto { track, _, id -> track.remove(id) }
+        } else if (canEditDisplayedPhoto()) {
+            playing = false
+            commit(document.copy(frames = document.frames.filterIndexed { i, _ -> i != index }))
+        }
     }
 
     fun checkPhotoSource(request: WorkspaceOperationToken, uri: Uri, photoId: String?) {
@@ -931,9 +953,7 @@ private fun GifMakerRouteContent(
     }
 
     fun choosePhotoSource() {
-        if (!enabled || !photoDeckAvailable(GifTool.FRAMES) || timingStart != null || custody.current !== document ||
-            custody.identity.ownerId != displayedPhotoOwner || custody.revision != displayedPhotoRevision ||
-            index != displayedPhotoIndex || !GifMath.validForRecovery(document)) return
+        if (!canEditDisplayedPhoto() || !GifMath.validForRecovery(document)) return
         val uri = document.frames.getOrNull(index) ?: return
         val frame = document.photoTrack?.frames?.getOrNull(index)
         playing = false
@@ -1400,30 +1420,14 @@ private fun GifMakerRouteContent(
                             }
                             Row(Modifier.horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(enabled = index > 0 && enabled, onClick = {
-                                    playing = false
-                                    if (document.photoTrack != null) editCurrentPhoto { track, position, id ->
-                                        track.moveTo(id, position - 1)
-                                    } else {
-                                        commit(document.copy(frames = GifMath.move(document.frames, index, index - 1)))
-                                        index--
-                                    }
-                                }) { Text("← Earlier", color = EditorWhite) }
+                                TextButton(enabled = index > 0 && enabled, onClick = { moveDisplayedPhoto(-1) }) {
+                                    Text("← Earlier", color = EditorWhite)
+                                }
                                 TextButton(enabled = index < document.frames.lastIndex && enabled,
-                                    onClick = {
-                                        playing = false
-                                        if (document.photoTrack != null) editCurrentPhoto { track, position, id ->
-                                            track.moveTo(id, position + 1)
-                                        } else {
-                                            commit(document.copy(frames = GifMath.move(document.frames, index, index + 1)))
-                                            index++
-                                        }
-                                    }) { Text("Later →", color = EditorWhite) }
-                                TextButton(enabled = enabled, onClick = {
-                                    playing = false
-                                    if (document.photoTrack != null) editCurrentPhoto { track, _, id -> track.remove(id) }
-                                    else commit(document.copy(frames = document.frames.filterIndexed { i, _ -> i != index }))
-                                }) { Text("Remove photo", color = Color(0xFFFFA2A2)) }
+                                    onClick = { moveDisplayedPhoto(1) }) { Text("Later →", color = EditorWhite) }
+                                TextButton(enabled = enabled, onClick = ::removeDisplayedPhoto) {
+                                    Text("Remove photo", color = Color(0xFFFFA2A2))
+                                }
                             }
                             val selectedFrame = document.photoTrack?.frames?.getOrNull(index)
                             if (index in document.frames.indices) {
@@ -1455,13 +1459,18 @@ private fun GifMakerRouteContent(
                                         }
                                     }) { Text("Split hold") }
                                     if (selectedFrame != null) {
-                                        TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
-                                            Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                        val displayedTrimStart = trimStartId
+                                        TextButton(enabled = enabled, onClick = {
+                                            if (canEditDisplayedPhoto()) trimStartId = selectedFrame.id
+                                        }) {
+                                            Text(if (displayedTrimStart == selectedFrame.id) "Trim start set" else "Set trim start")
                                         }
-                                        TextButton(enabled = enabled && trimStartId != null, onClick = {
-                                            val beginning = trimStartId
-                                            if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
-                                            trimStartId = null
+                                        TextButton(enabled = enabled && displayedTrimStart != null, onClick = {
+                                            if (displayedTrimStart != null && trimStartId == displayedTrimStart &&
+                                                canEditDisplayedPhoto()) {
+                                                editCurrentPhoto { track, _, id -> track.trim(displayedTrimStart, id) }
+                                                trimStartId = null
+                                            }
                                         }) { Text("Keep through this photo") }
                                     }
                                 }

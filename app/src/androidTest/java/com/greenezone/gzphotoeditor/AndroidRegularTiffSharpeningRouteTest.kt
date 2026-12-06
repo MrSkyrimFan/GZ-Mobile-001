@@ -964,7 +964,21 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(expectedSamples.channel(12, 17, 3), maskedSamples.channel(12, 17, 3))
 
                     bring("Photo editing Pro", "Photo Pro ▾", editor)
-                    val beforeRebind = editor.awaitPro { it.document.layers.single().uri == alias.toString() }
+                    val derivativeParent = editor.awaitPro { it.document.layers.single().uri == alias.toString() }
+                    compose.openProTool("Mask")
+                    maskChoice("pro-mask-brush-mode-conceal")
+                    maskValue("pro-mask-brush-radius", .075f)
+                    val currentCanvas = compose.onNodeWithTag("pro-canvas").assertIsDisplayed()
+                    val currentView = currentCanvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                    currentCanvas.performTouchInput {
+                        val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / HEIGHT) * currentView.zoom
+                        click(center + Offset((.65f - currentView.x) * WIDTH * scale,
+                            (.5f - currentView.y) * HEIGHT * scale))
+                    }
+                    val beforeRebind = editor.awaitPro {
+                        it.document.layers.single().paintedMask?.coverage?.strokes?.size == 2
+                    }
+                    assertNotEquals(derivativeParent.document, beforeRebind.document)
                     val maskBytes = fixture.read(masked.uri)
                     compose.openProTool("Layers")
                     tap("Relink original…")
@@ -979,6 +993,13 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(masked, retainedRegular)
                     assertArrayEquals(maskBytes, fixture.read(retainedRegular.uri))
 
+                    compose.onNode(hasContentDescription("Undo", substring = false) and isEnabled())
+                        .assertIsDisplayed().performTouchInput { click(center) }
+                    val restoredParent = editor.awaitPro {
+                        it.document.layers.single().paintedMask?.coverage?.strokes?.size == 1
+                    }
+                    assertEquals(derivativeParent.document.layers.single().copy(uri = source.toString()),
+                        restoredParent.document.layers.single())
                     bring("Photo editing", "Photo ▾", editor)
                     val returnedToOwner = editor.awaitRegular { it.ownerId == masked.ownerId }
                     assertEquals(masked, returnedToOwner)
