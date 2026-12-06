@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
+import com.greenezone.gzphotoeditor.editor.RegularHdrMerge
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionRegion
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
