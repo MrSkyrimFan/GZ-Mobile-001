@@ -47,6 +47,34 @@ class GifVideoSegmentsTest {
             segments = GifVideoSegments((1..16).map { GifVideoSegment(id(it), 0, 300_000) }))))
     }
 
+    @Test fun exactFixedRateVisitsCanBeDuplicatedRemovedAndMoved() {
+        val clip = GifVideoClip("content://fixture/video", 600, fps = 10,
+            sourceTimesMs = listOf(0, 125, 250, 375, 500))
+        val initial = listOf(0L, 100L, 200L, 300L, 400L, 500L)
+        assertEquals(initial, clip.schedule.times)
+        assertTrue(clip.canDuplicateGifFrame)
+        assertTrue(clip.canRemoveSourceFrame)
+
+        val duplicated = requireNotNull(clip.withDuplicatedGifFrame(2))
+        assertEquals(listOf(0L, 100L, 200L, 200L, 300L, 400L, 500L), duplicated.schedule.times)
+        assertEquals(List(7) { 100 }, duplicated.schedule.delays)
+        assertNotEquals(duplicated.schedule.segments?.get(2), duplicated.schedule.segments?.get(3))
+
+        val removed = requireNotNull(duplicated.withoutSourceFrame(3))
+        assertEquals(initial, removed.schedule.times)
+        assertEquals(clip.schedule.delays, removed.schedule.delays)
+        val moved = requireNotNull(removed.withMovedSourceFrame(2, 1))
+        assertEquals(listOf(0L, 100L, 300L, 200L, 400L, 500L), moved.schedule.times)
+        assertEquals(clip.schedule.delays, moved.schedule.delays)
+        assertEquals(removed.schedule.segments?.get(2), moved.schedule.segments?.get(3))
+
+        val short = clip.copy(durationMs = 100, endMs = 100, fps = 30, sourceTimesMs = listOf(0, 33, 66))
+        assertNull(short.withDuplicatedGifFrame(1))
+        assertNull(short.withoutSourceFrame(1))
+        assertNull(short.withMovedSourceFrame(1, 1))
+        assertNull(clip.copy(pingPong = true).withMovedSourceFrame(1, 1))
+    }
+
     @Test fun oneHeldFrameStaysLocalAcrossReorderDuplicateAndCoarserSampling() {
         val before = GifVideoSegments(listOf(GifVideoSegment(id(1), 0, 247)))
         val base = GifVideoClip("content://fixture/video", 247, speedPercent = 200,
