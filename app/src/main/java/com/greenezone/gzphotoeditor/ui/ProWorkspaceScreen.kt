@@ -8075,7 +8075,10 @@ internal fun ProWorkspaceScreenContent(
                                         Text("Canvas extent · ${size.width} × ${size.height}")
                                     }
                                 }
-                                if (ProImageSize.canDownsample(document, exportPixelBudget)) {
+                                val supportsImageSize = remember(document, exportPixelBudget) {
+                                    ProImageSize.canDownsample(document, exportPixelBudget)
+                                }
+                                if (supportsImageSize) {
                                     val size = requireNotNull(document.canvasSize)
                                     TextButton(onClick = {
                                         if (ownsDocumentDeck()) canvasSizeEdit =
