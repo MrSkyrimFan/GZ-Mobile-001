@@ -88,7 +88,6 @@ internal object ProImageSize {
             val previousSample = exportSampleSize(layer, previous)
             if (exportSampleSize(layer, next).pixelCount >= previousSample.pixelCount) return 0
             val mask = layer.paintedMask ?: return alpha
-            if (mask.attachment != null) return 0
             return if (hasVisiblePaintedSample(layer, mask, alpha, previous, previousSample)) alpha else 0
         }
         val tree = document.layerTree ?: return document.layers.any { reducedAlpha(it) > 0 }
@@ -140,11 +139,14 @@ internal object ProImageSize {
     private fun hasVisiblePaintedSample(
         layer: ProLayer, mask: ProPaintedMask, opacity: Int, output: ProPixelSize, decoded: ProPixelSize
     ): Boolean {
-        val projection = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
-        val bounds = projection.canvasBounds()
+        val content = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
+        val bounds = content.canvasBounds()
         if (bounds.isEmpty) return false
+        val maskProjection = mask.attachment?.resolve(layer)?.let { pose ->
+            ProPaintedMaskProjection(layer, output.width, output.height, decoded, pose)
+        } ?: content
         val write = if (mask.enabled && mask.density > 0) {
-            ProPaintedMaskRaster.coverageWriter(projection, mask, 1, {}, null)
+            ProPaintedMaskRaster.coverageWriter(maskProjection, mask, 1, {}, null)
         } else null
         val coverage = IntArray(1)
         // Test actual pixel centers in the current output's aperture. Keep deck eligibility
@@ -153,10 +155,10 @@ internal object ProImageSize {
         val columns = fractions.map { bounds.left + (bounds.width() * it).toInt() }.distinct()
         val rows = fractions.map { bounds.top + (bounds.height() * it).toInt() }.distinct()
         for (y in rows) for (x in columns) {
-            val point = projection.pointAt(x + .5f, y + .5f) ?: continue
+            val point = content.pointAt(x + .5f, y + .5f) ?: continue
             if (point.x >= 1f || point.y >= 1f) continue
             if (write == null) return true
-            write(projection.region(x, y, 1, 1), coverage)
+            write(maskProjection.region(x, y, 1, 1), coverage)
             if (scaleAlpha(coverage[0], opacity) > 0) return true
         }
         return false

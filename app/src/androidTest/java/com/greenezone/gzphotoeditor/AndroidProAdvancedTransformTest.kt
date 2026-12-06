@@ -2453,7 +2453,10 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeResamplesASolePaintedPhotoWithVisibleCoverage() =
         verifyPaintedImageSize(singlePhoto = true)
 
-    private fun verifyPaintedImageSize(singlePhoto: Boolean) = withWork(
+    @Test fun imageSizeResamplesASolePhotoWithAFixedPaintedMask() =
+        verifyPaintedImageSize(singlePhoto = true, fixedPaint = true)
+
+    private fun verifyPaintedImageSize(singlePhoto: Boolean, fixedPaint: Boolean = false) = withWork(
         sourceSize = if (singlePhoto) ProPixelSize(256, 256) else ProPixelSize(EDGE, EDGE)
     ) { work, owned ->
         val beforeSize = ProPixelSize(256, 256)
@@ -2478,8 +2481,12 @@ class AndroidProAdvancedTransformTest {
                 .withNewLayerId(), original.source.size)
         val stroke = if (singlePhoto) ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), .12f, 0)
             else ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+        val attachment = if (fixedPaint) {
+            ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(imported).copy(x = .375f))
+        } else null
         val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000005", requireNotNull(imported.layerId),
-            requireNotNull(imported.nativePlacementId), original.source, ProMaskCoverage(listOf(stroke)))
+            requireNotNull(imported.nativePlacementId), original.source, ProMaskCoverage(listOf(stroke)),
+            attachment = attachment)
         val painted = imported.copy(paintedMask = mask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
         val base = ProDocument(canvasSize = beforeSize, background = ProBackground.TRANSPARENT)
         val initial = base.copy(layers = listOfNotNull(background, painted), sourceCanvasSetup = ProCanvasSetup.from(base))
@@ -2519,7 +2526,11 @@ class AndroidProAdvancedTransformTest {
         assertEquals(prior.session.sourceRevision, resized.session.sourceRevision)
         assertEquals(prior.session.history.undo.size + 1, resized.session.history.undo.size)
         val png = exportPng(work, owned, chooseFormat = false, expectedSize = afterSize)
-        if (singlePhoto) {
+        if (fixedPaint) {
+            assertEquals(Color.TRANSPARENT, png[64 * 128 + 48])
+            assertEquals(RED, png[64 * 128 + 28])
+            assertEquals(BLUE, png[64 * 128 + 88])
+        } else if (singlePhoto) {
             assertEquals(Color.TRANSPARENT, png[64 * 128 + 64])
             assertEquals(RED, png[64 * 128 + 40])
             assertEquals(BLUE, png[64 * 128 + 88])
@@ -2550,7 +2561,7 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(png, exportPng(work, owned, chooseFormat = true, expectedSize = afterSize))
         if (field != null) assertArrayEquals(fieldBytes, bytes(field))
 
-        if (singlePhoto) {
+        if (singlePhoto && !fixedPaint) {
             val conceal = ProMaskStroke(listOf(ProMaskPoint(.5f, .5f)), 1f, 0)
             val hidden = initial.copy(layers = listOf(painted.copy(
                 paintedMask = mask.copy(coverage = ProMaskCoverage(listOf(conceal))))))
