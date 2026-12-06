@@ -3196,6 +3196,24 @@ internal fun ProWorkspaceScreenContent(
         cubicEditing = ProCubicEditing(editing.target.copy(nodeId = nextId))
     }
 
+    fun removeCubicContour(path: ProCubicPath, editing: ProCubicEditing) {
+        if (!ownsDocumentDeck() || section != ProSection.STYLE || cubicEditing !== editing ||
+            !booleanControlsInForeground() || cubicBooleanDraft?.let(::ownsCubicBoolean) == true ||
+            cubicGesture != null) return
+        val layer = active?.takeIf { it.cubicPath === path } ?: return
+        val owner = layerEditOwner(layer) ?: return
+        val index = path.contours.indexOfFirst { it.id == editing.target.contourId }
+        if (index < 0) return
+        val revised = path.removeContour(editing.target.contourId) ?: return
+        if (!ProCubicPathRaster.canBuildOutline(revised) ||
+            !commit(withEditedLayer(owner, layer.copy(cubicPath = revised)))) {
+            notice = "Removing this outline would exceed the path or project limits."
+            return
+        }
+        val next = revised.contours[index.coerceAtMost(revised.contours.lastIndex)]
+        cubicEditing = ProCubicEditing(editing.target.copy(contourId = next.id, nodeId = next.nodes.first().id))
+    }
+
     fun editableHierarchy(source: ProDocument): ProDocument {
         if (source.layerTree != null) return source
         val identified = source.copy(layers = source.layers.map { layer ->
@@ -8392,6 +8410,7 @@ internal fun ProWorkspaceScreenContent(
                                         },
                                         onSplit = { editCubicTopology(vector, it, split = true) },
                                         onRemoveNode = { editCubicTopology(vector, it, split = false) },
+                                        onRemoveContour = { removeCubicContour(vector, it) },
                                         onReverseContour = { target ->
                                             if (cubicEditing === target && cubicGesture == null &&
                                                 target.part == ProCubicPointPart.ANCHOR && target.node(vector) != null) {

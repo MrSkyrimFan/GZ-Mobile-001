@@ -101,6 +101,7 @@ internal fun ProCubicPathPanel(
     onClearHandle: (ProCubicEditing) -> Unit,
     onSplit: (ProCubicEditing) -> Unit,
     onRemoveNode: (ProCubicEditing) -> Unit,
+    onRemoveContour: (ProCubicEditing) -> Unit,
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
     booleanDraft: ProCubicBooleanDraft?,
@@ -254,6 +255,15 @@ internal fun ProCubicPathPanel(
                     CubicChoice("Contour " + (index + 1), "contour-${item.id}", item.id == contour.id, enabled) {
                         onEditing(ProCubicEditing(ProCubicNodeTarget(path.layerId, path.id, item.id, item.nodes.first().id)))
                     }
+                }
+            }
+            if (path.contours.size > 1) key(path, current, enabled, booleanControlsInForeground) {
+                val mounted = rememberProDialogMount(path)
+                val canRemove = enabled && booleanControlsInForeground && path.canRemoveContour(contour.id)
+                TextButton(enabled = canRemove,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-remove-outline"),
+                    onClick = { if (mounted.get() && canRemove && styleTool == null) onRemoveContour(current) }) {
+                    Text("Remove outline")
                 }
             }
             CubicChoiceRow {
