@@ -141,6 +141,7 @@ object ProStore {
     private const val VERTICAL_DISPLACEMENT_VERSION = 119
     private const val GROUP_SHADOW_COLOR_VERSION = 120
     private const val GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION = 121
+    private const val GROUP_MASK_CANVAS_EXTENT_VERSION = 122
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -467,7 +468,8 @@ object ProStore {
                     importedGroupSamples += ProGroupMaskCodec.pixelBaseBudget(mask, version >= GROUP_PIXEL_BASE_VERSION,
                         allowPlacement = version >= GROUP_MASK_PLACEMENT_VERSION,
                         allowScale = version >= GROUP_MASK_SCALE_VERSION,
-                        allowRotation = version >= GROUP_MASK_ROTATION_VERSION)
+                        allowRotation = version >= GROUP_MASK_ROTATION_VERSION,
+                        allowCanvasExtent = version >= GROUP_MASK_CANVAS_EXTENT_VERSION)
                     require(importedSamples + importedGroupSamples <= ProImportedPixelMask.MAX_DOCUMENT_SAMPLES)
                 }
                 countGroupMasks(node.getJSONArray("children"), depth + 1)
@@ -1182,7 +1184,8 @@ object ProStore {
                             allowCoverageGrowShrink = version >= GROW_SHRINK_SELECTION_COVERAGE_VERSION,
                             allowPlacement = version >= GROUP_MASK_PLACEMENT_VERSION,
                             allowScale = version >= GROUP_MASK_SCALE_VERSION,
-                            allowRotation = version >= GROUP_MASK_ROTATION_VERSION
+                            allowRotation = version >= GROUP_MASK_ROTATION_VERSION,
+                            allowCanvasExtent = version >= GROUP_MASK_CANVAS_EXTENT_VERSION
                         ) else null
                         val effectStack = when {
                             hasGroupEffect -> {
@@ -1326,6 +1329,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupMasks?.any { it.placement.canvasExtent != null } == true ->
+                    GROUP_MASK_CANVAS_EXTENT_VERSION
                 ProLayerPrecision.hasGroupedEllipsePhotoPerspective(document) -> GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasColoredGroupShadow } == true -> GROUP_SHADOW_COLOR_VERSION
                 document.layers.any { layer ->
@@ -1656,7 +1661,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION) return null
+            if (version !in 1..GROUP_MASK_CANVAS_EXTENT_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1723,6 +1728,8 @@ object ProStore {
             if (version == GROUP_MASK_PLACEMENT_VERSION && tree?.groupMasks?.any { !it.placement.isDefault } != true) return null
             if (version == GROUP_MASK_SCALE_VERSION && tree?.groupMasks?.any { it.placement.isScaled } != true) return null
             if (version == GROUP_MASK_ROTATION_VERSION && tree?.groupMasks?.any { it.placement.isRotated } != true) return null
+            if (version == GROUP_MASK_CANVAS_EXTENT_VERSION &&
+                tree?.groupMasks?.any { it.placement.canvasExtent != null } != true) return null
             if (version == PASS_THROUGH_GROUP_VERSION && tree?.hasPassThroughGroups != true) return null
             if (version == GROUP_VISIBILITY_VERSION && tree?.hasHiddenGroups != true) return null
             fun unit(o: JSONObject, key: String, default: Double, lo: Float, hi: Float): Float {
@@ -2330,7 +2337,7 @@ object ProStore {
             GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION, GROUP_CHANNEL_RANGE_VERSION,
             GROUP_INSET_BEVEL_VERSION, GROUP_BEVEL_LIGHT_VERSION, GROUP_SHADOW_VERSION, GROUP_PIXEL_BASE_VERSION,
             GROUP_OUTER_STROKE_VERSION, GROUP_SHADOW_SOFTNESS_VERSION, GROUP_SHADOW_COLOR_VERSION,
-            GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION)
+            GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION, GROUP_MASK_CANVAS_EXTENT_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
