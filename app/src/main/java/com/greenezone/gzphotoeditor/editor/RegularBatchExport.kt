@@ -407,8 +407,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     checkActive()
                     val plan = output.plan
                     claim(plan.id)
-                    require(plan.settings.customSize == null || plan.settings.preset == SocialPreset.ORIGINAL) {
-                        "Choose one set of dimensions for each batch output."
+                    require(plan.settings.customSize == null || (plan.settings.preset == SocialPreset.ORIGINAL &&
+                        (plan.settings.format == ImageExportFormat.PNG || plan.settings.format == ImageExportFormat.JPEG ||
+                            plan.nativeTiff16Profile != null))) {
+                        "Choose one supported custom output size per batch format."
                     }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
                         plan.settings.quality in 1..100) { "Invalid frozen export options." }
