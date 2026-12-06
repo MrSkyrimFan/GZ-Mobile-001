@@ -205,13 +205,32 @@ class ProCubicPath(
     fun removeNode(target: ProCubicNodeTarget): ProCubicPath? =
         editNode(target) { nodes, index -> nodes.removeAt(index) }
 
+    internal fun canRemoveContour(contourId: String): Boolean {
+        val operation = booleanOperation
+        val minimum = if (operation == null) 1 else 2
+        if (contours.size <= minimum || contours.none { it.id == contourId }) return false
+        if (operation?.kind == ProCubicBooleanKind.DIFFERENCE && operation.firstContourId == contourId) return false
+        return !style.hasFill || contours.any { it.id != contourId && it.closed }
+    }
+
+    internal fun removeContour(contourId: String): ProCubicPath? {
+        if (!canRemoveContour(contourId)) return null
+        val survivors = contours.filterNot { it.id == contourId }
+        val operation = booleanOperation ?: return construct(survivors, style)
+        return combineContours(survivors, operation.kind, operation.firstContourId)
+    }
+
     fun setClosed(contourId: String, closed: Boolean): ProCubicPath? =
         editContour(contourId) { contour -> ProCubicContour(contour.id, closed, contour.nodes) }
 
     fun withStyle(style: ProVectorStyle): ProCubicPath? = construct(contours, style)
 
-    internal fun withBoolean(kind: ProCubicBooleanKind, keepContourId: String, added: ProCubicContour?): ProCubicPath? {
-        val operands = if (added == null) contours else contours + added
+    internal fun withBoolean(kind: ProCubicBooleanKind, keepContourId: String, added: ProCubicContour?): ProCubicPath? =
+        combineContours(if (added == null) contours else contours + added, kind, keepContourId)
+
+    private fun combineContours(
+        operands: List<ProCubicContour>, kind: ProCubicBooleanKind, keepContourId: String
+    ): ProCubicPath? {
         if (operands.size < 2) return null
         val operation = when (kind) {
             ProCubicBooleanKind.DIFFERENCE -> {

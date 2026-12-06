@@ -101,6 +101,7 @@ internal fun ProCubicPathPanel(
     onClearHandle: (ProCubicEditing) -> Unit,
     onSplit: (ProCubicEditing) -> Unit,
     onRemoveNode: (ProCubicEditing) -> Unit,
+    onRemoveContour: (ProCubicEditing) -> Unit,
     onReverseContour: (ProCubicEditing) -> Unit,
     onFillRule: (ProVectorFillRule) -> Unit,
     booleanDraft: ProCubicBooleanDraft?,
@@ -347,6 +348,15 @@ internal fun ProCubicPathPanel(
             }
             Text(if (path.booleanOperation == null) "Nonzero uses contour direction. Even–odd alternates the fill at each boundary."
                 else "The fill rule applies to each outline before combining them.", color = EditorMuted, fontSize = 12.sp)
+        }
+        if (current != null && path.contours.size > 1) key(path, current, enabled, booleanControlsInForeground) {
+            val mounted = rememberProDialogMount(path)
+            val canRemove = enabled && booleanControlsInForeground && path.canRemoveContour(contour.id)
+            TextButton(enabled = canRemove,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-cubic-remove-outline"),
+                onClick = { if (mounted.get() && canRemove && styleTool == null) onRemoveContour(current) }) {
+                Text("Remove outline")
+            }
         }
     }
 }

@@ -93,6 +93,7 @@ internal fun RegularCatalogSyncDialog(
                             RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
                             RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
                             RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
+                            RegularCatalogAdjustments.Scope.DETAIL -> "Detail · Sharpen and noise reduction"
                         }
                     }
                     SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->

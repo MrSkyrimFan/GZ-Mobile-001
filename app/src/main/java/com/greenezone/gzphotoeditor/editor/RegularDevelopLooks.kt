@@ -31,7 +31,7 @@ internal data class RegularDevelopLook(
 
     fun applyTo(
         target: EditDocument,
-        scopes: Set<RegularCatalogAdjustments.Scope> = RegularCatalogAdjustments.Scope.entries.toSet()
+        scopes: Set<RegularCatalogAdjustments.Scope> = RegularCatalogAdjustments.lookScopes.toSet()
     ): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target, scopes)
 
     internal fun recipe(): String {
