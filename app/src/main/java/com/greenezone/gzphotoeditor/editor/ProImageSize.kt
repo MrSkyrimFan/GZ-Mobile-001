@@ -19,16 +19,20 @@ internal object ProImageSize {
         return downsample(document, minimum, exportPixelBudget) is ProCanvasExtentChange.Changed
     }
 
-    private fun supportsNativePhotos(document: ProDocument): Boolean {
+    private fun supportsComposition(document: ProDocument): Boolean {
         val neutral = EditDocument()
-        return ProCanvasExtent.supportsPhotos(document) && document.layerTree?.groupMasks.isNullOrEmpty() &&
+        return ProCanvasExtent.supportsLayers(document) && document.layers.any { it.kind == ProLayerKind.IMAGE } &&
+            document.layerTree?.groupMasks.isNullOrEmpty() &&
             document.layerTree?.roots?.let(::supportsSamplingGroups) != false &&
             document.savedColorRanges.ranges.isEmpty() &&
             document.layers.all { layer ->
-                layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
-                    layer.mask == null && layer.compoundMask == null && layer.paintedMask == null && layer.effectStack == null && layer.retouches.isEmpty() &&
+                layer.cubicPath != null || (
+                    layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
+                    layer.mask == null && layer.compoundMask == null && layer.paintedMask == null &&
+                    layer.effectStack == null && layer.retouches.isEmpty() &&
                     layer.authoredClone == null && layer.authoredHeal == null &&
                     layer.liquify == null && layer.localTone == null
+                )
             }
     }
 
@@ -46,9 +50,9 @@ internal object ProImageSize {
         document: ProDocument, next: ProPixelSize, exportPixelBudget: Long
     ): ProCanvasExtentChange {
         val before = document.canvasSize
-        if (before == null || !supportsNativePhotos(document) || !ProMath.valid(document)) {
+        if (before == null || !supportsComposition(document) || !ProMath.valid(document)) {
             return ProCanvasExtentChange.Declined(
-                "Image size needs unmasked native photos and visible groups with nonzero opacity and no clipping. " +
+                "Image size needs an unmasked native photo. Eligible vector paths and visible groups can stay editable. " +
                     "Pass-through groups need full opacity."
             )
         }
@@ -79,7 +83,7 @@ internal object ProImageSize {
     private fun reducesVisiblePhoto(document: ProDocument, next: ProPixelSize, previous: ProPixelSize): Boolean {
         fun reducedAlpha(layer: ProLayer): Int {
             val alpha = opacityByte(layer.opacity)
-            if (!layer.visible || alpha == 0) return 0
+            if (layer.kind != ProLayerKind.IMAGE || !layer.visible || alpha == 0) return 0
             return if (exportSamplePixels(layer, next) < exportSamplePixels(layer, previous)) alpha else 0
         }
         val tree = document.layerTree ?: return document.layers.any { reducedAlpha(it) > 0 }
