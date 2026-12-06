@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-> **Engineering paused at Lance’s request on December 6, 2026.** Resume on Lance’s direct instruction. The full pre-Video scope and scoped PR #68 v28 handset credit carry forward. [December 6 checkpoint](docs/WORK_LEDGER.md#december-6-safe-halt) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
+> **Engineering active.** Lance resumed the pre-Video program on December 6. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current owner contract
 

@@ -1,6 +1,6 @@
 # GZ Editor Pro product requirements
 
-> **Engineering paused at Lance’s request on December 6, 2026.** Resume on Lance’s direct instruction. The full pre-Video scope and scoped PR #68 v28 handset credit carry forward. [December 6 checkpoint](WORK_LEDGER.md#december-6-safe-halt) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+> **Engineering active.** Lance resumed the pre-Video program on December 6. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Latest owner requirements — professional workspaces and simple navigation
 

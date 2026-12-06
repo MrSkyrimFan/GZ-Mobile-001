@@ -2305,8 +2305,8 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun canAddPhotoMask(layer: ProLayer, strokeOnly: Boolean = false): Boolean {
-        if (!layer.hasPhotoPerspective ||
-            strokeOnly && ProLayerPrecision.supportsPerspectivePaintedMask(latestDocument, layer)) return true
+        if (!layer.hasPhotoPerspective || strokeOnly &&
+            ProLayerPrecision.supportsPerspectivePaintedMask(latestDocument, layer, includeIsolatedGroup = true)) return true
         if (ownsDocumentDeck() && active === layer) notice = "Reset photo perspective before adding a mask."
         return false
     }
