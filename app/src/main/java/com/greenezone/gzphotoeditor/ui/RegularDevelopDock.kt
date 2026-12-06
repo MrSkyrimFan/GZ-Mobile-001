@@ -396,7 +396,11 @@ internal fun RegularDevelopDock(
                 !lens.useFringeWithCalibration -> "Enable Red/Blue fringe in Lens calibration."
                 else -> null
             }
-            DevelopControl.DISTORTION -> "Remove the calibration to adjust manual distortion."
+            DevelopControl.DISTORTION -> when {
+                !lens.calibratedDistortionAvailable -> "This profile has no remaining safe distortion adjustment."
+                !lens.useDistortionWithCalibration -> "Enable Distortion in Lens calibration."
+                else -> null
+            }
             else -> null
         }
         calibratedAvailability?.let {

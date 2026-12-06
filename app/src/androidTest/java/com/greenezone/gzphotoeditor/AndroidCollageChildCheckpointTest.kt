@@ -445,7 +445,10 @@ class AndroidCollageChildCheckpointTest {
     @Test fun coldTileDraftCompletesAnInterruptedSharedParentRelink() =
         verifySharedOriginalRelink(true)
 
-    private fun verifySharedOriginalRelink(interrupted: Boolean) {
+    @Test fun coldNamedTileDraftCompletesAnInterruptedSharedParentRelink() =
+        verifySharedOriginalRelink(interrupted = true, namedChild = true)
+
+    private fun verifySharedOriginalRelink(interrupted: Boolean, namedChild: Boolean = false) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-shared-child-").toFile()
         val storage = object : ContextWrapper(activity) { override fun getFilesDir(): File = folder }
@@ -487,12 +490,17 @@ class AndroidCollageChildCheckpointTest {
             val other = CollageRootRecoveryStore.publish(storage, CollageRootRecoveryStore.read(storage, otherSlot),
                 CollageRootRecoveryStore.Draft(independent, CollageWorkspaceSession(entryDocument = independent,
                     contentRevision = 1)), otherSlot) {}
+            val childSave = if (namedChild) {
+                val name = "Named shared tile source"
+                assertTrue(ProjectStore.save(storage, name, uri(missing), EditDocument()))
+                requireNotNull(ProjectStore.loadNamed(storage, name))
+            } else null
             val child = CollageChildPhotoState(
                 editorOwner = UUID.randomUUID().toString(), revision = 3L,
                 uri = selected.uri, source = requireNotNull(selected.sourceIdentity),
                 edits = EditDocument(grade = Looks.all.single { it.name == "Golden" }.grade),
                 clean = EditDocument(), history = EditHistory(undo = listOf(EditDocument())),
-                saved = null, tool = "LOOKS", activeLook = "Golden", selectedPrivacy = 0,
+                saved = childSave?.project, tool = "LOOKS", activeLook = "Golden", selectedPrivacy = 0,
                 creative = CreativeToolState(), chromeVisible = true, zoom = 1f, panX = 0f, panY = 0f
             )
             val anchor = CollageChildRecoveryStore.Anchor(requireNotNull(parent.version), null,
@@ -545,7 +553,8 @@ class AndroidCollageChildCheckpointTest {
             val adopted = initial.copy(photos = listOf(sibling, selected.copy(uri = newUri.toString())))
             rule.runOnIdle { assertEquals(adopted, displayed.value) }
             val recovered = requireNotNull(CollageChildRecoveryStore.read(storage).draft)
-            assertEquals(child.copy(uri = newUri.toString(), revision = 4L), recovered.child)
+            assertEquals(child.copy(uri = newUri.toString(), revision = 4L,
+                savedOriginalUri = childSave?.content?.image?.toString()), recovered.child)
             val recoveredRoot = CollageRootRecoveryStore.read(storage)
             assertEquals(adopted, recoveredRoot.draft?.document)
             assertEquals(adopted, recoveredRoot.draft?.session?.entryDocument)
@@ -559,6 +568,7 @@ class AndroidCollageChildCheckpointTest {
             val expected = adopted.copy(photos = listOf(sibling, adopted.photos[1].copy(edits = child.edits)))
             rule.waitUntil(30_000) { displayed.value == expected }
             assertEquals(expected, CollageTileRecoveryStore.read(storage).draft?.document)
+            childSave?.let { assertEquals(it, ProjectStore.loadNamed(storage, it.project.name)) }
             assertEquals(other, CollageRootRecoveryStore.read(storage, otherSlot))
             assertArrayEquals(sharedBytes, replacement.readBytes())
             assertArrayEquals(neighborBytes, neighbor.readBytes())

@@ -59,20 +59,36 @@ internal data class RegularLensCalibration(
     }
 
     internal val manualFringeLimit: Double
-        get() {
-            val x = maxNormalizedX
-            val y = maxNormalizedY
-            val radiusSquared = x * x + y * y
-            // Both channels share the existing derivative budget. Leave room for rounding at its edge.
-            val headroom = (MAX_WARP_DERIVATIVE - warpDerivativeBound(x, y, radiusSquared) - 1e-12)
-                .coerceAtLeast(0.0)
-            return minOf(REGULAR_MANUAL_FRINGE, headroom / (3 * radiusSquared),
-                1.0 - max(abs(redRadial), abs(blueRadial)))
-        }
+        get() = minOf(REGULAR_MANUAL_FRINGE, remainingRadialCorrection(),
+            1.0 - max(abs(redRadial), abs(blueRadial)))
 
     internal fun withManualFringe(red: Float, blue: Float): RegularLensCalibration {
         val limit = manualFringeLimit
         return copy(redRadial = redRadial + red * limit, blueRadial = blueRadial + blue * limit)
+    }
+
+    private fun remainingRadialCorrection(): Double {
+        val x = maxNormalizedX
+        val y = maxNormalizedY
+        val radiusSquared = x * x + y * y
+        return ((MAX_WARP_DERIVATIVE - warpDerivativeBound(x, y, radiusSquared) - 1e-12) /
+            (3 * radiusSquared)).coerceAtLeast(0.0)
+    }
+
+    internal val manualDistortionAvailable: Boolean
+        get() = remainingRadialCorrection() > 0.0 && abs(radial1) < 1.0
+
+    internal fun withManualDistortion(distortion: Float, red: Float, blue: Float): RegularLensCalibration {
+        val radial = distortion * minOf(.08, 1.0 - abs(radial1))
+        val fringeLimit = minOf(REGULAR_MANUAL_FRINGE, 1.0 - max(abs(redRadial), abs(blueRadial)))
+        val redDelta = red * fringeLimit
+        val blueDelta = blue * fringeLimit
+        val total = abs(radial) + max(abs(redDelta), abs(blueDelta))
+        if (total == 0.0) return this
+        // Distortion and fringe share the same conservative full-artboard warp bound.
+        val fraction = minOf(1.0, remainingRadialCorrection() / total)
+        return copy(radial1 = radial1 + radial * fraction,
+            redRadial = redRadial + redDelta * fraction, blueRadial = blueRadial + blueDelta * fraction)
     }
 
     internal fun withManualVignette(amount: Float): RegularLensCalibration = copy(manualVignette = amount)

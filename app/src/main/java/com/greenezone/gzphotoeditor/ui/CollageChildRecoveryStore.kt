@@ -104,7 +104,7 @@ internal object CollageChildRecoveryStore {
     fun canRelinkShared(snapshot: Snapshot, original: CollageRootRecoveryStore.UnavailableOriginal): Boolean {
         val draft = snapshot.draft ?: return false
         val child = draft.child
-        return draft.parentRelink == null && child.saved == null && child.uri == original.uri &&
+        return draft.parentRelink == null && child.uri == original.uri &&
             child.source == original.identity &&
             CollageRootRecoveryStore.Snapshot(draft.parent, draft.anchor.parentVersion).canRelink(original)
     }
@@ -344,8 +344,7 @@ internal object CollageChildRecoveryStore {
         require(s.history.undo.size <= HISTORY_LIMIT && s.history.redo.size <= HISTORY_LIMIT)
         draft.parentRelink?.let {
             require(sha256.matches(it.previousVersion) && it.previousVersion != a.parentVersion &&
-                draft.parent.session.savedProject == null && draft.parent.session.recoveredTileVersion == null &&
-                s.saved == null)
+                draft.parent.session.savedProject == null && draft.parent.session.recoveredTileVersion == null)
         }
         s.savedOriginalUri?.let {
             require(s.saved != null && it.startsWith("content://") && it.length <= 4096 && it != s.uri)
@@ -363,6 +362,7 @@ internal object CollageChildRecoveryStore {
         val recipes = linkedMapOf<EditDocument, Int>()
         fun recipe(document: EditDocument) = recipes.getOrPut(document) { recipes.size }
         val version = when {
+            draft.parentRelink != null && s.saved != null -> 4
             s.savedOriginalUri != null -> 3
             draft.parentRelink != null -> 2
             else -> 1
@@ -444,9 +444,10 @@ internal object CollageChildRecoveryStore {
     private fun decodeChild(payload: ByteArray, parent: CollageRootRecoveryStore.Draft, version: String): Snapshot? {
         val obj = JSONObject(payload.toString(Charsets.UTF_8))
         val schema = obj.getInt("version")
-        if (schema !in 1..3 || obj.getString("parent") != version ||
-            obj.has("parentRelink") != (schema == 2)) return null
-        val relink = if (schema == 2) {
+        val hasRelink = schema == 2 || schema == 4
+        if (schema !in 1..4 || obj.getString("parent") != version ||
+            obj.has("parentRelink") != hasRelink) return null
+        val relink = if (hasRelink) {
             val record = obj.getJSONObject("parentRelink")
             if (record.length() != 2) return null
             ParentRelink(record.getString("previous"), CollageRootRecoveryStore.Slot.valueOf(record.getString("slot")))
@@ -465,11 +466,13 @@ internal object CollageChildRecoveryStore {
             return List(list.length()) { recipes[list.getInt(it)] }
         }
         val namedRecord = obj.optJSONObject("named")
-        if ((namedRecord?.has("originalUri") == true) != (schema == 3)) return null
+        val hasNamedOriginal = namedRecord?.has("originalUri") == true
+        if (schema == 2 && namedRecord != null || schema == 3 && !hasNamedOriginal ||
+            schema == 4 && namedRecord == null || schema <= 2 && hasNamedOriginal) return null
         val named = namedRecord?.let {
             NamedProjectRef(ProjectKind.PHOTO, it.getString("id"), it.getString("name"), it.getString("version"))
         }
-        val namedOriginal = if (schema == 3) namedRecord?.getString("originalUri") else null
+        val namedOriginal = if (hasNamedOriginal) namedRecord?.getString("originalUri") else null
         val c = obj.getJSONObject("creative")
         val draft = Draft(
             Anchor(obj.getString("parent"), obj.getString("completed").ifBlank { null },

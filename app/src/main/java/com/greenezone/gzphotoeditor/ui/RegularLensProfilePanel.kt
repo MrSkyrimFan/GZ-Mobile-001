@@ -45,7 +45,7 @@ internal data class RegularLensProfileTarget(
     val document: EditDocument
 )
 
-internal enum class RegularCalibratedLensOption { VIGNETTE, FRINGE }
+internal enum class RegularCalibratedLensOption { VIGNETTE, FRINGE, DISTORTION }
 
 internal class RegularLensProfileAccess(
     val target: () -> RegularLensProfileTarget?,
@@ -145,6 +145,7 @@ internal fun RegularLensProfilePanel(
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("regular-lens-calibration-active"))
             val lens = target.document.precisionLens
             val fringeAvailable = lens.calibratedFringeAvailable
+            val distortionAvailable = lens.calibratedDistortionAvailable
             val optionsEnabled = enabled && !loading && requested == null && verified == null
             key(target) {
                 fun setOption(option: RegularCalibratedLensOption, value: Boolean) {
@@ -159,6 +160,10 @@ internal fun RegularLensProfilePanel(
                 DockChip("Use Red/Blue fringe with calibration", lens.useFringeWithCalibration,
                     optionsEnabled && (fringeAvailable || lens.useFringeWithCalibration)) {
                     setOption(RegularCalibratedLensOption.FRINGE, !lens.useFringeWithCalibration)
+                }
+                DockChip("Use Distortion with calibration", lens.useDistortionWithCalibration,
+                    optionsEnabled && (distortionAvailable || lens.useDistortionWithCalibration)) {
+                    setOption(RegularCalibratedLensOption.DISTORTION, !lens.useDistortionWithCalibration)
                 }
             }
             if (!fringeAvailable) Text("This profile has no remaining safe fringe adjustment.",
