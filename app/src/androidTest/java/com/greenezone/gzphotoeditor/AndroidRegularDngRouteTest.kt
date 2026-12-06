@@ -133,6 +133,17 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualLinearRawLensShadingPreservesPlaneMappingAndNamedDevelopment() =
+        verifyCalibratedDngRoute(
+            RegularDngTestBytes.gainMappedLinearRaw(),
+            RegularDngTestBytes.gainMappedLinearRawIdentity,
+            // The two maps give net .5 gain to all three planes. D65 gray moves from .25 to .125.
+            // At -1 EV the independently expected linear value .0625 encodes to 18173.
+            minusOneEv = intArrayOf(18_173, 18_173, 18_173),
+            malformedReplacement = RegularDngTestBytes.invalidGainMappedLinearRawPlane(),
+            reexportNamed = true
+        )
+
     @Test fun actualPackedTenBitLinearRawPreservesDistinctPlanesAndPaddedRows() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.packedTenLinearRaw(),
