@@ -72,7 +72,9 @@ internal object RegularPanoramaMerge {
 
     data class MeasuredContribution(val input: Contribution, val footprint: Footprint)
 
-    internal data class PairSeam(val horizontal: Boolean, val laterSha256: String, val percent: Int)
+    internal data class PairSeam(
+        val horizontal: Boolean, val laterSha256: String, val percent: Int, val earlierSha256: String? = null
+    )
 
     private data class MeasuredSeam(
         val pair: PairSeam, val overlap: Footprint, val laterIndex: Int,
@@ -211,18 +213,27 @@ internal object RegularPanoramaMerge {
             }
 
             private fun measureSeam(placements: List<Placement>, pair: PairSeam, feather: Double): MeasuredSeam {
-                require(placements.size == 2 && pair.percent in 0..100)
-                require(placements.all {
-                    val transform = it.image.contribution.sourceToWorld
+                require((placements.size == 2 || pair.earlierSha256 != null) && pair.percent in 0..100)
+                val later = placements.indexOfFirst { it.image.contribution.source.sha256 == pair.laterSha256 }
+                val earlier = if (pair.earlierSha256 == null) 1 - later
+                    else placements.indexOfFirst { it.image.contribution.source.sha256 == pair.earlierSha256 }
+                require(later in placements.indices && earlier in placements.indices && earlier != later) {
+                    "A manual seam shot changed."
+                }
+                require(listOf(earlier, later).all {
+                    val transform = placements[it].image.contribution.sourceToWorld
                     transform == Transform(1.0, 0.0, transform.tx, 0.0, 1.0, transform.ty)
                 }) { "A manual seam requires two translated shots." }
-                val later = placements.indexOfFirst { it.image.contribution.source.sha256 == pair.laterSha256 }
-                require(later >= 0) { "The manual seam shot changed." }
-                val first = placements[1 - later].footprint
+                val first = placements[earlier].footprint
                 val second = placements[later].footprint
                 val overlap = Footprint(maxOf(first.left, second.left), maxOf(first.top, second.top),
                     minOf(first.right, second.right), minOf(first.bottom, second.bottom))
                 require(overlap.right > overlap.left && overlap.bottom > overlap.top) { "The two shots do not overlap." }
+                require(placements.indices.none { i ->
+                    val other = placements[i].footprint
+                    i != earlier && i != later && other.left < overlap.right && other.right > overlap.left &&
+                        other.top < overlap.bottom && other.bottom > overlap.top
+                }) { "Choose a seam overlap covered only by those two shots." }
                 val low = if (pair.horizontal) overlap.left else overlap.top
                 val high = if (pair.horizontal) overlap.right else overlap.bottom
                 val center = low + (high - low) * pair.percent / 100.0

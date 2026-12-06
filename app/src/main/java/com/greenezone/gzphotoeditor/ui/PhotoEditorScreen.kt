@@ -2538,7 +2538,10 @@ fun PhotoEditorScreen(
                 uri = checkNotNull(opened).toString(), source = checkNotNull(verified),
                 edits = document, clean = baselineDocument, history = history, saved = activePhotoProject,
                 tool = selectedTab.name, activeLook = activeLook, selectedPrivacy = selectedPrivacy,
-                creative = creativeTools, chromeVisible = chromeVisible, zoom = zoom, panX = panX, panY = panY
+                creative = creativeTools, chromeVisible = chromeVisible, zoom = zoom, panX = panX, panY = panY,
+                savedOriginalUri = restoredCollageChild?.takeIf {
+                    it.editorOwner == photoOwnerId && it.saved == activePhotoProject && it.uri == opened.toString()
+                }?.savedOriginalUri
             )
         } else null
         SideEffect { onCollageChildCheckpoint(child) }

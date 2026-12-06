@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 private data class PanoramaReblendRequest(
-    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seamPercent: Int?
+    val feather: Int, val placements: List<RegularPanoramaDevelop.Placement>, val seamPercent: Int?, val seamPair: Int?
 )
 
 @Composable
@@ -60,6 +60,7 @@ internal fun RegularPanoramaReblendDialog(
     var text by remember(source.identity) { mutableStateOf(previous.feather.toString()) }
     var manualSeam by remember(source.identity) { mutableStateOf(previous.seamPercent != null) }
     var seamPosition by remember(source.identity) { mutableIntStateOf(previous.seamPercent ?: 50) }
+    var selectedSeamPair by remember(source.identity) { mutableIntStateOf(previous.seamPair ?: 0) }
     var selectedShot by remember(source.identity) { mutableStateOf<Int?>(null) }
     var placements by remember(source.identity) { mutableStateOf<Map<Int, RegularPanoramaSource.Position>>(emptyMap()) }
     var preview by remember(source.identity) { mutableStateOf<PanoramaPreparation?>(null) }
@@ -73,8 +74,12 @@ internal fun RegularPanoramaReblendDialog(
         val feather = text.toIntOrNull()?.takeIf { it in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS }
             ?: return null
         val seam = seamPosition.takeIf { manualSeam }
-        return PanoramaReblendRequest(feather, changesIn(placements), seam)
-            .takeIf { feather != previous.feather || it.placements.isNotEmpty() || seam != previous.seamPercent }
+        val pair = selectedSeamPair.takeIf { seam != null && previous.inputs.size > 2 }
+        return PanoramaReblendRequest(feather, changesIn(placements), seam, pair)
+            .takeIf {
+                feather != previous.feather || it.placements.isNotEmpty() || seam != previous.seamPercent ||
+                    pair != previous.seamPair
+            }
     }
 
     fun updatePosition(index: Int, position: RegularPanoramaSource.Position): Map<Int, RegularPanoramaSource.Position>? {
@@ -119,7 +124,9 @@ internal fun RegularPanoramaReblendDialog(
         scope.launch {
             var staged: PanoramaPreparation? = null
             try {
-                staged = preparePanoramaReblend(context, source, reblend.feather, reblend.placements, reblend.seamPercent)
+                staged = preparePanoramaReblend(
+                    context, source, reblend.feather, reblend.placements, reblend.seamPercent, reblend.seamPair
+                )
                 currentCoroutineContext().ensureActive()
                 if (request() == reblend) {
                     preview = staged
@@ -145,22 +152,32 @@ internal fun RegularPanoramaReblendDialog(
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Adjust the seam feather or move shots. Opening the revised copy keeps the current panorama in working drafts.")
-                if (previous.inputs.size == 2) {
-                    FilterChip(selected = manualSeam, enabled = !working, onClick = {
-                        if (!working) {
-                            focus.clearFocus()
-                            clearPreview()
-                            status = null
-                            manualSeam = !manualSeam
-                            val currentFeather = text.toIntOrNull()
-                            if (currentFeather == null || currentFeather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) {
-                                text = previous.feather.toString()
-                            }
+                FilterChip(selected = manualSeam, enabled = !working, onClick = {
+                    if (!working) {
+                        focus.clearFocus()
+                        clearPreview()
+                        status = null
+                        manualSeam = !manualSeam
+                        val currentFeather = text.toIntOrNull()
+                        if (currentFeather == null || currentFeather !in 0..RegularPanoramaDevelop.MAX_FEATHER_PIXELS) {
+                            text = previous.feather.toString()
                         }
-                    }, label = { Text("Set seam position") },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-seam"))
-                }
+                    }
+                }, label = { Text("Set seam position") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-manual-seam"))
                 if (manualSeam) {
+                    if (previous.inputs.size > 2) {
+                        for (index in 0 until previous.inputs.lastIndex) {
+                            FilterChip(selected = selectedSeamPair == index, enabled = !working, onClick = {
+                                if (!working && selectedSeamPair != index) {
+                                    clearPreview()
+                                    status = null
+                                    selectedSeamPair = index
+                                }
+                            }, label = { Text("Shots " + (index + 1) + " and " + (index + 2)) },
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("regular-panorama-seam-pair-$index"))
+                        }
+                    }
                     Text("Position in overlap · $seamPosition%")
                     Slider(value = seamPosition.toFloat(), onValueChange = {
                         val next = it.roundToInt()

@@ -52,7 +52,8 @@ data class CollageChildPhotoState(
     val chromeVisible: Boolean,
     val zoom: Float,
     val panX: Float,
-    val panY: Float
+    val panY: Float,
+    val savedOriginalUri: String? = null
 )
 
 internal object CollageChildRecoveryStore {
@@ -90,10 +91,14 @@ internal object CollageChildRecoveryStore {
     fun relinkingOriginal(snapshot: Snapshot, uri: Uri): Draft {
         val saved = checkNotNull(snapshot.draft)
         val state = saved.child
-        require(state.saved == null && uri.scheme == "content") { "Choose an original for an unsaved tile draft." }
-        return if (uri.toString() == state.uri) saved else saved.copy(
-            child = state.copy(uri = uri.toString(), revision = Math.addExact(state.revision, 1L))
-        )
+        require(uri.scheme == "content") { "Choose an original photo for this tile draft." }
+        val replacement = uri.toString()
+        if (replacement == state.uri) return saved
+        val namedOriginal = state.saved?.let { state.savedOriginalUri ?: state.uri }
+        return saved.copy(child = state.copy(
+            uri = replacement, revision = Math.addExact(state.revision, 1L),
+            savedOriginalUri = namedOriginal?.takeUnless { it == replacement }
+        ))
     }
 
     fun canRelinkShared(snapshot: Snapshot, original: CollageRootRecoveryStore.UnavailableOriginal): Boolean {
@@ -199,7 +204,8 @@ internal object CollageChildRecoveryStore {
         }
         child.saved?.let { ref ->
             val saved = ProjectStore.loadNamed(context, ref.name)
-            check(saved != null && saved.project == ref && saved.content.image.toString() == child.uri &&
+            check(saved != null && saved.project == ref &&
+                saved.content.image.toString() == (child.savedOriginalUri ?: child.uri) &&
                 saved.content.document == child.clean) { "The saved child photo project changed." }
         }
         check(CollageRootRecoveryStore.read(context, primarySlot).version == primary.version &&
@@ -341,6 +347,9 @@ internal object CollageChildRecoveryStore {
                 draft.parent.session.savedProject == null && draft.parent.session.recoveredTileVersion == null &&
                 s.saved == null)
         }
+        s.savedOriginalUri?.let {
+            require(s.saved != null && it.startsWith("content://") && it.length <= 4096 && it != s.uri)
+        }
         s.saved?.let {
             require(it.kind == ProjectKind.PHOTO && validId(it.id) && sha256.matches(it.version) &&
                 it.name.length in 1..28)
@@ -353,7 +362,12 @@ internal object CollageChildRecoveryStore {
         val s = draft.child
         val recipes = linkedMapOf<EditDocument, Int>()
         fun recipe(document: EditDocument) = recipes.getOrPut(document) { recipes.size }
-        val result = JSONObject().put("version", if (draft.parentRelink == null) 1 else 2)
+        val version = when {
+            s.savedOriginalUri != null -> 3
+            draft.parentRelink != null -> 2
+            else -> 1
+        }
+        val result = JSONObject().put("version", version)
             .put("parent", a.parentVersion)
             .put("completed", a.completedTileVersion.orEmpty()).put("parentId", a.parentId)
             .put("tile", a.tileId).put("tileRevision", a.tileRevision)
@@ -373,7 +387,9 @@ internal object CollageChildRecoveryStore {
                     if (s.creative.transformInk) put("transformInk", true)
                 })
         s.saved?.let {
-            result.put("named", JSONObject().put("id", it.id).put("name", it.name).put("version", it.version))
+            val named = JSONObject().put("id", it.id).put("name", it.name).put("version", it.version)
+            s.savedOriginalUri?.let { uri -> named.put("originalUri", uri) }
+            result.put("named", named)
         }
         draft.parentRelink?.let {
             result.put("parentRelink", JSONObject().put("previous", it.previousVersion).put("slot", it.slot.name))
@@ -428,7 +444,7 @@ internal object CollageChildRecoveryStore {
     private fun decodeChild(payload: ByteArray, parent: CollageRootRecoveryStore.Draft, version: String): Snapshot? {
         val obj = JSONObject(payload.toString(Charsets.UTF_8))
         val schema = obj.getInt("version")
-        if (schema !in 1..2 || obj.getString("parent") != version ||
+        if (schema !in 1..3 || obj.getString("parent") != version ||
             obj.has("parentRelink") != (schema == 2)) return null
         val relink = if (schema == 2) {
             val record = obj.getJSONObject("parentRelink")
@@ -448,9 +464,12 @@ internal object CollageChildRecoveryStore {
             require(list.length() <= HISTORY_LIMIT)
             return List(list.length()) { recipes[list.getInt(it)] }
         }
-        val named = obj.optJSONObject("named")?.let {
+        val namedRecord = obj.optJSONObject("named")
+        if ((namedRecord?.has("originalUri") == true) != (schema == 3)) return null
+        val named = namedRecord?.let {
             NamedProjectRef(ProjectKind.PHOTO, it.getString("id"), it.getString("name"), it.getString("version"))
         }
+        val namedOriginal = if (schema == 3) namedRecord?.getString("originalUri") else null
         val c = obj.getJSONObject("creative")
         val draft = Draft(
             Anchor(obj.getString("parent"), obj.getString("completed").ifBlank { null },
@@ -468,7 +487,8 @@ internal object CollageChildRecoveryStore {
                     c.getString("sticker").ifBlank { null }?.let(UUID::fromString),
                     moveInk = c.optBoolean("moveInk"), transformInk = c.optBoolean("transformInk")),
                 chromeVisible = obj.getBoolean("visible"), zoom = obj.getDouble("zoom").toFloat(),
-                panX = obj.getDouble("panX").toFloat(), panY = obj.getDouble("panY").toFloat()
+                panX = obj.getDouble("panX").toFloat(), panY = obj.getDouble("panY").toFloat(),
+                savedOriginalUri = namedOriginal
             ),
             relink
         )
