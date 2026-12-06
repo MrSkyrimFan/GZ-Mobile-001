@@ -27,6 +27,15 @@ internal object RegularHdrMerge {
         BALANCED("Balanced", 1.0), STRONG("Strong", .5), OFF("Off", 0.0)
     }
 
+    /** A half-open area in the retained HDR output pixel grid. */
+    data class MotionRegion(
+        val left: Int, val top: Int, val right: Int, val bottom: Int, val policy: MotionProtection
+    ) {
+        init { require(left >= 0 && top >= 0 && right > left && bottom > top) }
+
+        fun fits(width: Int, height: Int): Boolean = right <= width && bottom <= height
+    }
+
     data class Grid(val width: Int, val height: Int, val space: Space) {
         init {
             require(width in 1..MAX_SIDE && height in 1..MAX_SIDE &&
@@ -97,7 +106,8 @@ internal object RegularHdrMerge {
      * consume the row during the call or copy it. The next row reuses these buffers.
      */
     class Plan internal constructor(
-        val lineage: Lineage, private val brackets: List<Bracket>, val motionProtection: MotionProtection
+        val lineage: Lineage, private val brackets: List<Bracket>, val motionProtection: MotionProtection,
+        val motionRegion: MotionRegion?
     ) {
         fun mergeRows(
             checkActive: () -> Unit = {},
@@ -112,7 +122,7 @@ internal object RegularHdrMerge {
             val decisions = Array(width) { Decision.WEIGHTED }
             val sourceIndices = IntArray(width)
             val counts = IntArray(Decision.entries.size)
-            val pixel = Pixel(brackets.size, stops, lineage.referenceIndex, motionProtection)
+            val pixel = Pixel(brackets.size, stops, lineage.referenceIndex)
 
             for (y in 0 until height) {
                 for (i in brackets.indices) {
@@ -124,10 +134,12 @@ internal object RegularHdrMerge {
                     brackets[i].rows.read(y, row.rgb, row.shadow, row.peak, checkActive)
                     checkActive()
                 }
+                val local = motionRegion?.takeIf { y in it.top until it.bottom }
                 for (x in 0 until width) {
                     if (x % 256 == 0) checkActive()
                     pixel.read(rows, x, exposureScale)
-                    val decision = pixel.decide()
+                    val policy = if (local != null && x in local.left until local.right) local.policy else motionProtection
+                    val decision = pixel.decide(policy)
                     pixel.writeTo(output, x)
                     decisions[x] = decision
                     sourceIndices[x] = pixel.selected
@@ -143,10 +155,12 @@ internal object RegularHdrMerge {
 
     /** Source order is canonical, including exposure ties, so arithmetic and fallback are stable. */
     fun plan(
-        brackets: List<Bracket>, referenceSha256: String, motionProtection: MotionProtection = MotionProtection.BALANCED
+        brackets: List<Bracket>, referenceSha256: String, motionProtection: MotionProtection = MotionProtection.BALANCED,
+        motionRegion: MotionRegion? = null
     ): Plan {
         require(brackets.size in 2..MAX_EXPOSURES) { "Use two to seven HDR exposures." }
         val grid = brackets.first().grid
+        require(motionRegion == null || motionRegion.fits(grid.width, grid.height)) { "HDR motion area exceeds the output." }
         require(brackets.all { it.grid == grid }) { "HDR exposures must share a grid and linear color space." }
         val hashes = brackets.map { it.source.identity.sha256 }.toSet()
         require(hashes.size == brackets.size && referenceSha256 in hashes) { "HDR sources or reference are invalid." }
@@ -159,7 +173,7 @@ internal object RegularHdrMerge {
         val span = ordered.last().source.exposureStops - ordered.first().source.exposureStops
         require(span > 0.0 && span <= MAX_STOP_SPAN) { "The HDR bracket must contain a valid exposure span." }
         val referenceIndex = ordered.indexOfFirst { it.source.identity.sha256 == referenceSha256 }
-        return Plan(Lineage(grid, ordered.map(Bracket::source), referenceIndex), ordered, motionProtection)
+        return Plan(Lineage(grid, ordered.map(Bracket::source), referenceIndex), ordered, motionProtection, motionRegion)
     }
 
     private class InputRow(width: Int) {
@@ -169,7 +183,7 @@ internal object RegularHdrMerge {
     }
 
     private class Pixel(
-        count: Int, private val stops: DoubleArray, private val reference: Int, private val motionProtection: MotionProtection
+        count: Int, private val stops: DoubleArray, private val reference: Int
     ) {
         private val rgb = DoubleArray(count * 3)
         private val weights = DoubleArray(count)
@@ -206,7 +220,7 @@ internal object RegularHdrMerge {
             }
         }
 
-        fun decide(): Decision {
+        fun decide(motionProtection: MotionProtection): Decision {
             if (usable == 0) return when {
                 allClipped -> select(0, Decision.ALL_HIGHLIGHTS_CLIPPED)
                 allDark -> select(weights.lastIndex, Decision.ALL_SHADOWS_UNDEREXPOSED)
@@ -216,7 +230,7 @@ internal object RegularHdrMerge {
             if (motionProtection == MotionProtection.OFF) return Decision.WEIGHTED
             val anchor = if (weights[reference] >= MOTION_MIN_WEIGHT) reference else bestSample()
             if (weights[anchor] >= MOTION_MIN_WEIGHT && weights.indices.any {
-                it != anchor && weights[it] >= MOTION_MIN_WEIGHT && disagrees(anchor, it)
+                it != anchor && weights[it] >= MOTION_MIN_WEIGHT && disagrees(anchor, it, motionProtection)
             }) {
                 val decision = if (anchor == reference) Decision.MOTION_REFERENCE else Decision.MOTION_ALTERNATE
                 return select(anchor, decision)
@@ -238,7 +252,7 @@ internal object RegularHdrMerge {
             return best
         }
 
-        private fun disagrees(a: Int, b: Int): Boolean {
+        private fun disagrees(a: Int, b: Int, motionProtection: MotionProtection): Boolean {
             for (channel in 0..2) {
                 val first = rgb[a * 3 + channel]
                 val second = rgb[b * 3 + channel]

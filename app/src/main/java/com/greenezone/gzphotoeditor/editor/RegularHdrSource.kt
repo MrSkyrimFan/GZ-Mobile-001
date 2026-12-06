@@ -36,7 +36,8 @@ internal class RegularHdrSource private constructor(
         val crop: RegularHdrAlignment.Crop,
         val referenceSha256: String,
         inputs: List<Input>,
-        val motionProtection: RegularHdrMerge.MotionProtection = RegularHdrMerge.MotionProtection.BALANCED
+        val motionProtection: RegularHdrMerge.MotionProtection = RegularHdrMerge.MotionProtection.BALANCED,
+        val motionRegion: RegularHdrMerge.MotionRegion? = null
     ) {
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
     }
@@ -65,7 +66,8 @@ internal class RegularHdrSource private constructor(
         checkActive()
         require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
         val rebound = Recipe(recipe.crop, recipe.referenceSha256,
-            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.motionProtection)
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) },
+            recipe.motionProtection, recipe.motionRegion)
         val retainedCrop = validate(rebound)
         val out = DataOutputStream(destination)
         writeHeader(out, rebound, retainedCrop, checkActive)
@@ -128,6 +130,7 @@ internal class RegularHdrSource private constructor(
         private const val MOTION_PROTECTION_VERSION = 2
         private const val MOTION_DISABLED_VERSION = 3
         private const val RETAINED_CROP_VERSION = 4
+        private const val LOCAL_MOTION_VERSION = 5
         private const val BALANCED_POLICY = 0
         private const val STRONG_POLICY = 1
         private const val OFF_POLICY = 2
@@ -143,7 +146,7 @@ internal class RegularHdrSource private constructor(
             val retainedCrop = validate(recipe)
             val crop = recipe.crop
             val lineage = plan.lineage
-            require(plan.motionProtection == recipe.motionProtection)
+            require(plan.motionProtection == recipe.motionProtection && plan.motionRegion == recipe.motionRegion)
             require(lineage.grid == RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB))
             require(lineage.sources[lineage.referenceIndex].identity.sha256 == recipe.referenceSha256)
             require(lineage.sources.map { it.identity } == recipe.inputs.map { it.identity })
@@ -170,13 +173,18 @@ internal class RegularHdrSource private constructor(
         ) {
             val crop = recipe.crop
             out.writeInt(MAGIC)
-            if (retainedCrop) {
+            val region = recipe.motionRegion
+            if (region != null) {
+                out.writeShort(LOCAL_MOTION_VERSION)
+                out.writeByte(policyCode(recipe.motionProtection))
+                out.writeInt(region.left)
+                out.writeInt(region.top)
+                out.writeInt(region.right)
+                out.writeInt(region.bottom)
+                out.writeByte(policyCode(region.policy))
+            } else if (retainedCrop) {
                 out.writeShort(RETAINED_CROP_VERSION)
-                out.writeByte(when (recipe.motionProtection) {
-                    RegularHdrMerge.MotionProtection.BALANCED -> BALANCED_POLICY
-                    RegularHdrMerge.MotionProtection.STRONG -> STRONG_POLICY
-                    RegularHdrMerge.MotionProtection.OFF -> OFF_POLICY
-                })
+                out.writeByte(policyCode(recipe.motionProtection))
             } else {
                 when (recipe.motionProtection) {
                     RegularHdrMerge.MotionProtection.BALANCED -> out.writeShort(VERSION)
@@ -216,6 +224,20 @@ internal class RegularHdrSource private constructor(
             out.write(row.array())
         }
 
+        private fun policyCode(policy: RegularHdrMerge.MotionProtection): Int = when (policy) {
+            RegularHdrMerge.MotionProtection.BALANCED -> BALANCED_POLICY
+            RegularHdrMerge.MotionProtection.STRONG -> STRONG_POLICY
+            RegularHdrMerge.MotionProtection.OFF -> OFF_POLICY
+        }
+
+        private fun readPolicy(input: DataInputStream): RegularHdrMerge.MotionProtection =
+            when (input.readUnsignedByte()) {
+                BALANCED_POLICY -> RegularHdrMerge.MotionProtection.BALANCED
+                STRONG_POLICY -> RegularHdrMerge.MotionProtection.STRONG
+                OFF_POLICY -> RegularHdrMerge.MotionProtection.OFF
+                else -> throw IOException("Unsupported HDR motion protection.")
+            }
+
         /** Verify exact encoded bytes through EOF and return only a complete native RGB frame. */
         fun open(
             source: InputStream,
@@ -235,14 +257,12 @@ internal class RegularHdrSource private constructor(
                     RegularHdrMerge.MotionProtection.STRONG
                 }
                 MOTION_DISABLED_VERSION -> RegularHdrMerge.MotionProtection.OFF
-                RETAINED_CROP_VERSION -> when (input.readUnsignedByte()) {
-                    BALANCED_POLICY -> RegularHdrMerge.MotionProtection.BALANCED
-                    STRONG_POLICY -> RegularHdrMerge.MotionProtection.STRONG
-                    OFF_POLICY -> RegularHdrMerge.MotionProtection.OFF
-                    else -> throw IOException("Unsupported HDR motion protection.")
-                }
+                RETAINED_CROP_VERSION, LOCAL_MOTION_VERSION -> readPolicy(input)
                 else -> throw IOException("Unsupported HDR merge version.")
             }
+            val region = if (version == LOCAL_MOTION_VERSION) RegularHdrMerge.MotionRegion(
+                input.readInt(), input.readInt(), input.readInt(), input.readInt(), readPolicy(input)
+            ) else null
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUTF()
             val count = input.readUnsignedByte()
@@ -255,8 +275,11 @@ internal class RegularHdrSource private constructor(
                 )
                 Input(uri, identity, input.readDouble(),
                     RegularHdrAlignment.Offset(input.readByte().toInt(), input.readByte().toInt()))
-            }, motionProtection)
-            require((version == RETAINED_CROP_VERSION) == validate(recipe)) { "Invalid HDR merge crop." }
+            }, motionProtection, region)
+            val retainedCrop = validate(recipe)
+            require(version == LOCAL_MOTION_VERSION || (version == RETAINED_CROP_VERSION) == retainedCrop) {
+                "Invalid HDR merge crop."
+            }
             if (expected != null && (expected.width != crop.width || expected.height != crop.height)) {
                 throw IOException("The native HDR merge has changed.")
             }
@@ -310,6 +333,9 @@ internal class RegularHdrSource private constructor(
             val offsets = inputs.map { it.offset }
             val maximalCrop = RegularHdrAlignment.commonCrop(first.width, first.height, offsets)
             val retainedCrop = recipe.crop != maximalCrop
+            require(recipe.motionRegion?.fits(recipe.crop.width, recipe.crop.height) != false) {
+                "HDR motion area exceeds the output."
+            }
             require(!retainedCrop || RegularHdrAlignment.coversCrop(first.width, first.height, recipe.crop, offsets)) {
                 "The HDR brackets do not cover the saved crop."
             }

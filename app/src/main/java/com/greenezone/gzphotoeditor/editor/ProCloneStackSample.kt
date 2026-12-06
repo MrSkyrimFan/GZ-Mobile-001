@@ -131,29 +131,35 @@ internal class ProCloneStackSample private constructor(
             if (targetIndex < 0 || participants.sumOf { it.sourceSize?.pixelCount ?: 0L } > MAX_PARTICIPANT_PIXELS) {
                 return null
             }
-            val bounds = participants.map { participant ->
+            val (left, top) = nativeSampleOrigin(layer, size, target.size) ?: return null
+            for (participant in participants) {
                 val source = ProAuthoredClone.basisFor(participant)?.size ?: return null
-                if (participant.advancedPrecision != null || participant.rotationDegrees != 0f ||
-                    participant.blend != ProBlend.NORMAL || participant.edits.creative != CreativeDocument() ||
+                if (participant.advancedPrecision != null || participant.blend != ProBlend.NORMAL ||
+                    participant.edits.creative != CreativeDocument() ||
                     participant.paintedMask?.attachment != null || participant.paintedMask?.subject != null) return null
                 if (scopedTree != null && (participant.mask != null || participant.paintedMask != null ||
                         participant.compoundMask != null || participant.effect != ProPixelEffect.NONE ||
-                        participant.effectStack != null || participant.localTone != null)) return null
-                val rect = ProMath.bounds(participant, size.width, size.height, source.width, source.height)
-                val left = rect.left.toInt()
-                val top = rect.top.toInt()
-                if (left < 0 || top < 0 || rect.left != left.toFloat() || rect.top != top.toFloat() ||
-                    rect.right != (left + source.width).toFloat() || rect.bottom != (top + source.height).toFloat() ||
-                    left + source.width > size.width || top + source.height > size.height) return null
+                        participant.effectStack != null || participant.localTone != null ||
+                        nativeSampleOrigin(participant, size, source) == null)) return null
                 val (edge, pixels) = ProRaster.imageDecodeBudget(participant, size.width, size.height, preview = false)
                 if (source.edge > edge || source.pixelCount > pixels) return null
-                left to top
             }
-            val (left, top) = bounds[targetIndex]
             val scoped = ProDocument(participants, background = document.background, canvasSize = size,
                 layerTree = scopedTree)
             if (scopedTree != null && !ProRaster.supportsGroupComposition(scoped, size)) return null
             return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
+        }
+
+        // Repair patches use the selected photo's native pixel grid.
+        private fun nativeSampleOrigin(layer: ProLayer, artboard: ProPixelSize, source: ProPixelSize): Pair<Int, Int>? {
+            if (layer.rotationDegrees != 0f) return null
+            val rect = ProMath.bounds(layer, artboard.width, artboard.height, source.width, source.height)
+            val left = rect.left.toInt()
+            val top = rect.top.toInt()
+            if (left < 0 || top < 0 || rect.left != left.toFloat() || rect.top != top.toFloat() ||
+                rect.right != (left + source.width).toFloat() || rect.bottom != (top + source.height).toFloat() ||
+                left + source.width > artboard.width || top + source.height > artboard.height) return null
+            return left to top
         }
 
         /** Each isolated ancestor composites its retained children before applying its own opacity. */
