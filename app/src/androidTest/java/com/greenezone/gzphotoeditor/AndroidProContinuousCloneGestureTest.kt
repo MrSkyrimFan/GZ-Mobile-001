@@ -940,6 +940,88 @@ class AndroidProContinuousCloneGestureTest {
     @Test fun cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen() =
         verifyFlatCloneStack(lockDonor = false)
 
+    @Test fun visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates() =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.GREEN } }, useOwnedPngs = true) { work, owned ->
+            val donorSize = ProPixelSize(16, 32)
+            val donor = fixturePng(work.ownedPngDir, "rotated-visible-donor", owned) { output ->
+                val bitmap = Bitmap.createBitmap(donorSize.width, donorSize.height, Bitmap.Config.ARGB_8888)
+                try {
+                    val pixels = IntArray(donorSize.width * donorSize.height) { index ->
+                        if (index / donorSize.width < 16) Color.BLUE else Color.CYAN
+                    }
+                    bitmap.setPixels(pixels, 0, donorSize.width, 0, 0, donorSize.width, donorSize.height)
+                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+                } finally { bitmap.recycle() }
+            }
+            val originalBytes = bytes(work.photo)
+            val donorBytes = bytes(donor)
+            val artboard = ProPixelSize(EDGE, EDGE)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Native Clone target").withNewLayerId(), artboard
+            )
+            val upper = ProImageGeometry.recordImport(
+                ProLayer(donor.toString(), name = "Rotated donor", x = .25f, scale = .5f, rotationDegrees = 90f)
+                    .withNewLayerId(), donorSize
+            )
+            val initial = ProDocument(listOf(target, upper), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+            assertTrue(ProStore.save(work.context, work.name, initial))
+            fun openNamed(expected: ProDocument) {
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) { work.document.value == expected }
+                waitForEditableCanvas()
+            }
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+            fun at(png: IntArray, x: Int, y: Int) = png[y * EDGE + x]
+            openNamed(initial)
+            val baseline = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.CYAN, at(baseline, 5, 32))
+            assertEquals(Color.GREEN, at(baseline, 5, 20))
+            assertEquals(Color.GREEN, at(baseline, 49, 32))
+
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.openProTool("Repair")
+            tag("pro-continuous-clone")
+            tag("pro-clone-sample-visible")
+            pickDonor(5.5f / EDGE, 32.5f / EDGE)
+            val before = snapshot(work)
+            try {
+                requireNotNull(resolver.openOutputStream(donor, "wt")).use { it.write(donorBytes + byteArrayOf(7)) }
+                drawStroke(43.5f / EDGE, 32.5f / EDGE, 52.5f / EDGE, 32.5f / EDGE)
+                waitText("Could not verify the sampled photo stack. This stroke was canceled.")
+                assertEquals(before.document, snapshot(work).document)
+                assertEquals(before.session.history, snapshot(work).session.history)
+            } finally {
+                requireNotNull(resolver.openOutputStream(donor, "wt")).use { it.write(donorBytes) }
+            }
+            pickDonor(5.5f / EDGE, 32.5f / EDGE)
+            drawStroke(43.5f / EDGE, 32.5f / EDGE, 52.5f / EDGE, 32.5f / EDGE)
+            waitText("1 clone stroke")
+            val authored = snapshot(work).document
+            val stroke = requireNotNull(authored.layers[0].authoredClone).recipe.operations.single()
+            assertEquals(ProCloneSampling.VISIBLE, stroke.sampling)
+            assertTrue(stroke.donor.copyPixels().all { it == Color.CYAN })
+            assertEquals(upper, authored.layers[1])
+            val output = exportPng(work, owned, chooseFormat = false)
+            assertEquals(Color.CYAN, at(output, 49, 32))
+            assertEquals(Color.CYAN, at(output, 5, 32))
+            assertEquals(Color.GREEN, at(output, 49, 24))
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(authored)
+            assertArrayEquals(output, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(originalBytes, bytes(work.photo))
+            assertArrayEquals(donorBytes, bytes(donor))
+        }
+
     @Test fun nativeFlatStackLockKeepsBothCloneSamplingScopesThroughNamedReopen() =
         verifyFlatCloneStack(lockDonor = true)
 
