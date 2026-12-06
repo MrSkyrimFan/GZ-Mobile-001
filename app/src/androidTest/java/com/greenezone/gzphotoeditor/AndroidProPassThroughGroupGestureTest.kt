@@ -1060,6 +1060,72 @@ class AndroidProPassThroughGroupGestureTest {
         val softnessInfo = rule.onNodeWithTag(softness).performScrollTo().assertIsDisplayed()
             .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
         assertEquals(2f, softnessInfo.current, 0f)
+
+        val beforeTint = snapshot(work)
+        tag("pro-effects-shadow-cyan")
+        tag("pro-effects-cancel-setting")
+        assertEquals(beforeTint, snapshot(work))
+        tag("pro-effects-shadow-gold")
+        tag("pro-effects-apply-setting")
+        val gold = softShadow.copy(groupShadowColor = ProGroupStrokeColor.GOLD)
+        rule.waitUntil(15_000) { effects() == listOf(invert, gold) }
+        val tinted = snapshot(work)
+        assertEquals(beforeTint.document, tinted.session.history.undo.last().document)
+        assertEquals(beforeTint.session.history.undo.size + 1, tinted.session.history.undo.size)
+        assertEquals(beforeTint.session.sourceRevision, tinted.session.sourceRevision)
+        assertEquals(sibling, tinted.document.layerTree?.node(sibling.id))
+        val goldWire = ProStore.encode(tinted.document)
+        assertEquals(120, JSONObject(goldWire).getInt("version"))
+        assertEquals("GOLD", encodedShadow(JSONObject(goldWire)).getString("shadowColor"))
+        assertEquals(goldWire, ProStore.encode(requireNotNull(ProStore.decode(goldWire))))
+        assertNull(ProStore.decode(JSONObject(goldWire).put("version", 119).toString()))
+        val missingColor = JSONObject(goldWire)
+        encodedShadow(missingColor).remove("shadowColor")
+        assertNull(ProStore.decode(missingColor.toString()))
+
+        fun assertGold(pixel: Int, alpha: Int) {
+            assertEquals(alpha, Color.alpha(pixel))
+            assertEquals(248.0, Color.red(pixel).toDouble(), 3.0)
+            assertEquals(203.0, Color.green(pixel).toDouble(), 3.0)
+            assertEquals(96.0, Color.blue(pixel).toDouble(), 3.0)
+        }
+        val goldPixels = exportPng(work, outputFolder, chooseFormat = false)
+        assertGold(at(goldPixels, 24, 30), 128)
+        assertGold(at(goldPixels, 24, 34), 51)
+        assertEquals(Color.CYAN, at(goldPixels, 15, 15))
+        val overlap = at(goldPixels, 29, 22)
+        assertEquals(192, Color.alpha(overlap))
+        assertEquals(83.0, Color.red(overlap).toDouble(), 2.0)
+        assertEquals(238.0, Color.green(overlap).toDouble(), 2.0)
+        assertEquals(202.0, Color.blue(overlap).toDouble(), 2.0)
+
+        setProgress(softness, 0f)
+        tag("pro-effects-apply-setting")
+        rule.waitUntil(15_000) { effects() == listOf(invert, gold.copy(groupShadowSoftness = 0)) }
+        val hardTint = snapshot(work)
+        val hardTintPixels = exportPng(work, outputFolder, chooseFormat = false)
+        assertGold(at(hardTintPixels, 32, 32), 128)
+        assertEquals(Color.TRANSPARENT, at(hardTintPixels, 24, 34))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == tinted.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == hardTint.document }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == tinted.document }
+
+        option("Save project")
+        rule.waitUntil(15_000) { ProStore.loadNamed(work.context, work.name)?.content?.document == tinted.document }
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == tinted.document }
+        waitForEditableCanvas()
+        assertArrayEquals(goldPixels, exportPng(work, outputFolder, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 
