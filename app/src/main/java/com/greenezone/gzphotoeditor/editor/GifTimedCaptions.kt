@@ -17,7 +17,8 @@ enum class GifCaptionTone(val label: String, val color: Int) {
 data class GifCaptionAppearanceKey(
     val offset: Long,
     val placement: GifCaptionPlacement,
-    val tone: GifCaptionTone
+    val tone: GifCaptionTone,
+    val colorBarSize: GifColorBarSize? = null
 )
 
 class GifCaptionAppearanceKeys(keys: List<GifCaptionAppearanceKey>) {
@@ -40,8 +41,9 @@ class GifCaptionAppearanceKeys(keys: List<GifCaptionAppearanceKey>) {
 data class GifColorBarSize(val widthPercent: Int, val heightPercent: Int) {
     init {
         require(widthPercent in 5..95 && heightPercent in 4..30)
-        require(widthPercent != DEFAULT_WIDTH || heightPercent != DEFAULT_HEIGHT)
     }
+
+    internal val isDefault: Boolean get() = widthPercent == DEFAULT_WIDTH && heightPercent == DEFAULT_HEIGHT
 
     companion object {
         const val DEFAULT_WIDTH = 75
@@ -72,7 +74,9 @@ data class GifTimedCaption(
         require(runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false))
         require(!aboveCaption || kind == GifTimedOverlayKind.COLOR_BAR)
         require(!frontTextLayer || kind == GifTimedOverlayKind.TEXT)
-        require(colorBarSize == null || kind == GifTimedOverlayKind.COLOR_BAR)
+        require(colorBarSize?.isDefault != true)
+        require(kind == GifTimedOverlayKind.COLOR_BAR ||
+            (colorBarSize == null && appearanceKeys?.items.orEmpty().none { it.colorBarSize != null }))
         when (kind) {
             GifTimedOverlayKind.TEXT -> require(text.length in 1..MAX_TEXT && text == text.trim() &&
                 text.none(Char::isISOControl) && Charsets.UTF_8.newEncoder().canEncode(text))
@@ -151,8 +155,17 @@ class GifTimedCaptions(captions: List<GifTimedCaption>, stackOrder: List<String>
 internal data class GifCaptionPresentation(
     val caption: GifTimedCaption,
     val placement: GifCaptionPlacement = caption.placement,
-    val tone: GifCaptionTone = GifCaptionTone.WHITE
+    val tone: GifCaptionTone = GifCaptionTone.WHITE,
+    val colorBarSize: GifColorBarSize? = caption.colorBarSize
 )
+
+private fun GifTimedCaption.keyPresentations(): List<Pair<GifCaptionAppearanceKey, GifCaptionPresentation>> {
+    var size = colorBarSize
+    return appearanceKeys?.items.orEmpty().map { key ->
+        key.colorBarSize?.let { size = it.takeUnless { it.isDefault } }
+        key to GifCaptionPresentation(this, key.placement, key.tone, size)
+    }
+}
 
 /** The active cues in paint order, from the source outward. */
 internal data class GifCaptionStack(val layers: List<GifCaptionPresentation>) {
@@ -192,9 +205,8 @@ internal class GifCaptionSchedule(
             for (caption in track?.items.orEmpty()) {
                 val slot = stackSlots?.getValue(caption.id) ?: caption.layer.ordinal
                 add(TrackEvent(caption.start, slot, GifCaptionPresentation(caption)))
-                caption.appearanceKeys?.items?.forEach { key ->
-                    add(TrackEvent(caption.start + key.offset, slot,
-                        GifCaptionPresentation(caption, key.placement, key.tone)))
+                for ((key, presentation) in caption.keyPresentations()) {
+                    add(TrackEvent(caption.start + key.offset, slot, presentation))
                 }
                 add(TrackEvent(caption.end, slot, null))
             }
@@ -274,7 +286,7 @@ internal class GifCaptionSchedule(
         }?.let { partAt(it.at) }
 
     fun partForKey(caption: GifTimedCaption, key: GifCaptionAppearanceKey): Part? {
-        val expected = GifCaptionPresentation(caption, key.placement, key.tone)
+        val expected = caption.keyPresentations().firstOrNull { it.first == key }?.second ?: return null
         return partAt(snap(caption.start + key.offset))?.takeIf { expected in it.appearance?.layers.orEmpty() }
     }
 

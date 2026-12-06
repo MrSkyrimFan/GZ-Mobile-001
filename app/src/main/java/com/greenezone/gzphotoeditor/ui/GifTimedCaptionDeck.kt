@@ -48,7 +48,9 @@ private data class GifCaptionKeyDraft(
     val id: String,
     val time: String,
     val placement: GifCaptionPlacement,
-    val tone: GifCaptionTone = GifCaptionTone.WHITE
+    val tone: GifCaptionTone = GifCaptionTone.WHITE,
+    val widthPercent: String = "",
+    val heightPercent: String = ""
 )
 
 private data class GifCaptionDraft(
@@ -163,7 +165,9 @@ internal fun GifTimedCaptionDeck(
                 draft = GifCaptionDraft(item.id, item.text, seconds(item.start), seconds(item.end), item.placement,
                     item.appearanceKeys?.items.orEmpty().map { appearance ->
                         GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(appearance.offset),
-                            appearance.placement, appearance.tone)
+                            appearance.placement, appearance.tone,
+                            appearance.colorBarSize?.widthPercent?.toString().orEmpty(),
+                            appearance.colorBarSize?.heightPercent?.toString().orEmpty())
                     }, item.kind, item.aboveCaption || item.frontTextLayer,
                     widthPercent = (item.colorBarSize?.widthPercent ?: GifColorBarSize.DEFAULT_WIDTH).toString(),
                     heightPercent = (item.colorBarSize?.heightPercent ?: GifColorBarSize.DEFAULT_HEIGHT).toString())
@@ -210,9 +214,15 @@ internal fun GifTimedCaptionDeck(
     val isBar = current.kind == GifTimedOverlayKind.COLOR_BAR
     val start = runCatching { parseSeconds(current.start) }.getOrNull()
     val end = runCatching { parseSeconds(current.end) }.getOrNull()
+    val keySizes = current.keys.map { key ->
+        runCatching {
+            if (!isBar || (key.widthPercent.isBlank() && key.heightPercent.isBlank())) null
+            else GifColorBarSize(requireNotNull(key.widthPercent.toIntOrNull()), requireNotNull(key.heightPercent.toIntOrNull()))
+        }
+    }
     val keys = runCatching {
-        current.keys.takeIf { it.isNotEmpty() }?.map {
-            GifCaptionAppearanceKey(parseSeconds(it.time), it.placement, it.tone)
+        current.keys.takeIf { it.isNotEmpty() }?.mapIndexed { index, key ->
+            GifCaptionAppearanceKey(parseSeconds(key.time), key.placement, key.tone, keySizes[index].getOrThrow())
         }?.sortedBy { it.offset }?.let(::GifCaptionAppearanceKeys)
     }
     val size = runCatching {
@@ -361,11 +371,28 @@ internal fun GifTimedCaptionDeck(
                                 modifier = Modifier.testTag("gif-key-tone-$index-" + tone.name))
                         }
                     }
+                    if (isBar) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(appearance.widthPercent,
+                                { value -> update { it.copy(widthPercent = value.take(3)) } },
+                                modifier = Modifier.weight(1f).testTag("gif-key-bar-width-$index"),
+                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text("Width (%)") }, placeholder = { Text("Keep width") })
+                            OutlinedTextField(appearance.heightPercent,
+                                { value -> update { it.copy(heightPercent = value.take(3)) } },
+                                modifier = Modifier.weight(1f).testTag("gif-key-bar-height-$index"),
+                                singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                label = { Text("Height (%)") }, placeholder = { Text("Keep height") })
+                        }
+                        if (keySizes[index].isFailure) Text("Enter both dimensions. Width 5–95%, height 4–30%.",
+                            color = MaterialTheme.colorScheme.error)
+                    }
                     TextButton(enabled = enabled, onClick = {
                         updateDraft { live -> live.copy(keys = live.keys.filterNot { it.id == appearance.id }) }
                     }) { Text("Remove key ${index + 1}") }
                 }
-                if (current.keys.isNotEmpty() && (keys.isFailure || keyOffsets.any { it > length - 2 })) {
+                if (current.keys.isNotEmpty() && keySizes.none { it.isFailure } &&
+                    (keys.isFailure || keyOffsets.any { it > length - 2 })) {
                     Text(if (isBar) "Set unique key times at least 0.02 seconds apart and inside the color bar range."
                         else "Set unique key times at least 0.02 seconds apart and inside the caption.",
                         color = MaterialTheme.colorScheme.error)
