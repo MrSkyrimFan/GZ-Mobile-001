@@ -646,7 +646,7 @@ class AndroidCollageInheritedDevelopTest {
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.runOnIdle { assertEquals(covered, document.value) }
 
-            val privacyName = "Only the first Privacy mark remains"
+            val privacyName = "One privacy mark"
             saveProject("Save project as…", privacyName)
             waitText("Collage project saved")
             assertEquals(covered, CollageStore.loadNamed(storage, privacyName)?.content)
