@@ -31,6 +31,7 @@ import com.greenezone.gzphotoeditor.editor.ProEffectActionMode
 import com.greenezone.gzphotoeditor.editor.ProEffectActionPattern
 import com.greenezone.gzphotoeditor.editor.ProEffectActionPlan
 import com.greenezone.gzphotoeditor.editor.ProEffectActionTarget
+import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
 import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProOpacityActionPattern
@@ -164,7 +165,9 @@ internal fun ProEffectActionDialog(
                                         for (effect in pattern.effects) {
                                             val shadowDistance = effect.shadowDistance
                                             if (shadowDistance != null) {
-                                                Text("Offset shadow · $shadowDistance px offset · ${effect.shadowSoftness} px softness")
+                                                val color = effect.shadowColor.takeUnless { it == ProGroupStrokeColor.BLACK }
+                                                val description = "Offset shadow · $shadowDistance px offset · ${effect.shadowSoftness} px softness"
+                                                Text(if (color == null) description else "$description · ${color.label}")
                                             }
                                             val range = effect.brightnessRange ?: continue
                                             val softness = if (range.softness == 0) "" else ", softness ${range.softness}"
