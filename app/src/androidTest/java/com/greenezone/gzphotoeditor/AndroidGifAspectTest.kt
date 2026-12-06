@@ -2,6 +2,8 @@ package com.greenezone.gzphotoeditor
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Movie
 import android.graphics.Rect
 import android.media.MediaExtractor
@@ -18,9 +20,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditedVideoPreviewReader
 import com.greenezone.gzphotoeditor.editor.GifDocument
+import com.greenezone.gzphotoeditor.editor.GifEncoder
 import com.greenezone.gzphotoeditor.editor.GifMath
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifVideoClip
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
@@ -100,6 +104,52 @@ class AndroidGifAspectTest {
                 getJSONObject("video").remove("displayHeight")
             }
             assertEquals(320 to 256, GifMath.dimensions(requireNotNull(GifStore.decode(older.toString()))))
+        }
+    }
+
+    @Test fun animatedGifPixelAspectUsesDisplayGeometryAndKeepsUntouchedSourceBytes() {
+        withFixtures { folder ->
+            val recipe = GifDocument(video = GifVideoClip("content://gz.example/coded", 400, width = 32, height = 24),
+                size = GifSize.SOURCE, forever = false)
+            assertEquals(32 to 24, GifMath.dimensions(recipe))
+            val coded = ByteArrayOutputStream().also { sink ->
+                GifEncoder.writeFrames(sink, recipe, 2, 200) { index ->
+                    Bitmap.createBitmap(32, 24, Bitmap.Config.ARGB_8888).apply {
+                        eraseColor(Color.BLACK)
+                        val left = if (index == 0) 3f else 15f
+                        Canvas(this).drawRect(left, 4f, left + 4f, 12f, Paint().apply { color = Color.WHITE })
+                    }
+                }
+            }.toByteArray()
+            assertEquals(0, coded[12].toInt())
+            val source = coded.copyOf().apply { this[12] = 113 }
+            val uri = publish(folder, "anamorphic.gif", source)
+            val document = VideoGifSource.document(context, uri)
+            val clip = requireNotNull(document.video)
+            assertEquals(32 to 24, clip.width to clip.height)
+            assertEquals(64 to 24, GifMath.dimensions(document))
+            assertEquals(listOf(0L, 200L), clip.sourceTimesMs)
+            assertEquals(document, GifStore.decode(GifStore.encode(document)))
+            EditedVideoPreviewReader.open(context, clip) {}.use { reader ->
+                assertEquals(Rect(6, 4, 14, 12), assertRaster(reader.frame(0, 480), 64 to 24))
+                assertEquals(Rect(30, 4, 38, 12), assertRaster(reader.frame(200, 480), 64 to 24))
+            }
+
+            val untouched = ByteArrayOutputStream().also { VideoGifSource.write(context, document, it) }.toByteArray()
+            assertArrayEquals(source, untouched)
+            val edited = document.copy(video = clip.copy(reverse = true))
+            val exported = ByteArrayOutputStream().also { VideoGifSource.write(context, edited, it) }.toByteArray()
+            assertEquals(0, exported[12].toInt())
+            val independent = requireNotNull(Movie.decodeByteArray(exported, 0, exported.size))
+            assertEquals(64 to 24, independent.width() to independent.height())
+            assertEquals(400, independent.duration())
+            for ((time, expected) in listOf(100 to Rect(30, 4, 38, 12), 300 to Rect(6, 4, 14, 12))) {
+                val frame = Bitmap.createBitmap(64, 24, Bitmap.Config.ARGB_8888)
+                independent.setTime(time)
+                independent.draw(Canvas(frame), 0f, 0f)
+                assertEquals(expected, assertRaster(frame, 64 to 24))
+            }
+            assertArrayEquals(source, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
         }
     }
 

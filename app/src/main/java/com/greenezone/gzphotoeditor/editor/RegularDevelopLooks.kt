@@ -26,13 +26,17 @@ internal data class RegularDevelopLook(
     val profileEdits: RegularProfileEdits,
     private val adjustments: EditDocument
 ) {
+    val scopes: List<RegularCatalogAdjustments.Scope>
+        get() = if (adjustments.precisionDetail.isNeutral) RegularCatalogAdjustments.lookScopes
+        else RegularCatalogAdjustments.Scope.entries
+
     fun matches(input: RegularWorkingProfile, target: EditDocument): Boolean =
         inputProfile == input && profileEdits == target.precisionProfile
 
     fun applyTo(
         target: EditDocument,
-        scopes: Set<RegularCatalogAdjustments.Scope> = RegularCatalogAdjustments.lookScopes.toSet()
-    ): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target, scopes)
+        scopes: Set<RegularCatalogAdjustments.Scope> = this.scopes.toSet()
+    ): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target, scopes.intersect(this.scopes))
 
     internal fun recipe(): String {
         require(adjustments == applyTo(EditDocument()))
@@ -42,7 +46,7 @@ internal data class RegularDevelopLook(
     companion object {
         fun capture(name: String, input: RegularWorkingProfile, document: EditDocument): RegularDevelopLook =
             RegularDevelopLook(name, input, document.precisionProfile,
-                RegularCatalogAdjustments.projectDevelop(document, EditDocument()))
+                RegularCatalogAdjustments.projectDevelop(document, EditDocument(), RegularCatalogAdjustments.Scope.entries.toSet()))
     }
 }
 
@@ -50,11 +54,13 @@ internal data class RegularDevelopLook(
 internal object RegularDevelopLooks {
     private const val FILE = "regular-develop-looks.v1"
     private const val MAGIC = 0x475a444c
-    private const val VERSION = 1
+    private const val LEGACY_VERSION = 1
+    private const val DETAIL_VERSION = 2
     private const val DIGEST_BYTES = 32
     private const val MAX_RECORDS = 20
-    // A combined tone, curves and mixer recipe exceeds 2 KiB. Twenty maximum records still fit below 48 KiB.
-    private const val MAX_RECIPE_BYTES = 2304
+    private const val LEGACY_MAX_RECIPE_BYTES = 2304
+    // The canonical Detail field fits within the extra space, including twenty maximum-length records.
+    private const val DETAIL_MAX_RECIPE_BYTES = 2350
     private const val MAX_FILE_BYTES = 48 * 1024
     private val lock = Mutex()
 
@@ -149,15 +155,17 @@ internal object RegularDevelopLooks {
     private fun encode(looks: List<RegularDevelopLook>): ByteArray {
         require(looks.size <= MAX_RECORDS)
         require(looks.map { RegularLookFile.nameKey(it.name) }.distinct().size == looks.size)
+        val version = if (looks.any { RegularCatalogAdjustments.Scope.DETAIL in it.scopes }) DETAIL_VERSION else LEGACY_VERSION
+        val recipeLimit = if (version == DETAIL_VERSION) DETAIL_MAX_RECIPE_BYTES else LEGACY_MAX_RECIPE_BYTES
         val payload = ByteArrayOutputStream()
         DataOutputStream(payload).use { out ->
             out.writeInt(MAGIC)
-            out.writeShort(VERSION)
+            out.writeShort(version)
             out.writeShort(looks.size)
             for (look in looks) {
                 require(RegularLookFile.normalizedName(look.name) == look.name)
                 val recipe = look.recipe()
-                require(recipe.length in 1..MAX_RECIPE_BYTES)
+                require(recipe.length in 1..recipeLimit)
                 out.writeUTF(look.name)
                 out.writeByte(profileCode(look.inputProfile))
                 out.writeByte(profileCode(look.profileEdits.assignedSource))
@@ -174,7 +182,10 @@ internal object RegularDevelopLooks {
         val body = bytes.copyOf(bytes.size - DIGEST_BYTES)
         require(MessageDigest.isEqual(RegularLookFile.digest(body), bytes.copyOfRange(body.size, bytes.size)))
         val looks = DataInputStream(ByteArrayInputStream(body)).use { input ->
-            require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION)
+            require(input.readInt() == MAGIC)
+            val version = input.readUnsignedShort()
+            require(version in LEGACY_VERSION..DETAIL_VERSION)
+            val recipeLimit = if (version == DETAIL_VERSION) DETAIL_MAX_RECIPE_BYTES else LEGACY_MAX_RECIPE_BYTES
             val count = input.readUnsignedShort()
             require(count <= MAX_RECORDS)
             List(count) {
@@ -183,7 +194,7 @@ internal object RegularDevelopLooks {
                 val original = requireNotNull(readProfile(input))
                 val working = RegularProfileEdits(readProfile(input), readProfile(input))
                 val recipe = input.readUTF()
-                require(recipe.length in 1..MAX_RECIPE_BYTES)
+                require(recipe.length in 1..recipeLimit)
                 val adjustments = requireNotNull(EditDocumentCodec.decode(recipe))
                 RegularDevelopLook(name, original, working, adjustments)
             }.also { require(input.read() == -1) }
