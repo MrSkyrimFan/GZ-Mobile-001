@@ -94,7 +94,8 @@ internal data class ProMaskRegion(
     val rowX: Double,
     val rowY: Double,
     val columnOffset: Int = 0,
-    val rowOffset: Int = 0
+    val rowOffset: Int = 0,
+    val projective: ProProjectiveMap? = null
 ) {
     init {
         require(width > 0 && height > 0 && width.toLong() * height <= MAX_PIXELS)
@@ -103,7 +104,7 @@ internal data class ProMaskRegion(
         require(firstX.isFinite() && firstY.isFinite() && columnX.isFinite() &&
             columnY.isFinite() && rowX.isFinite() && rowY.isFinite())
         val determinant = columnX * rowY - columnY * rowX
-        require(determinant.isFinite() && determinant != 0.0)
+        require(projective != null || determinant.isFinite() && determinant != 0.0)
     }
 
     val size: Int get() = width * height
@@ -136,6 +137,8 @@ internal class ProMaskCoverageSampler(
         PreparedStroke(it, scaleX, scaleY, replay)
     }
     private var nearest = DoubleArray(0)
+    private var projectedX = DoubleArray(0)
+    private var projectedY = DoubleArray(0)
 
     /** Writes straight grayscale coverage with a neutral 255 base. Extra buffer space is untouched. */
     fun write(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit = {}) {
@@ -155,7 +158,14 @@ internal class ProMaskCoverageSampler(
 
     private fun rasterize(region: ProMaskRegion, output: IntArray, checkActive: () -> Unit) {
         if (strokes.isEmpty()) return
-        val geometry = PhysicalRegion(region, scaleX, scaleY)
+        val projected = region.projective?.let {
+            if (projectedX.size < region.size) {
+                projectedX = DoubleArray(region.size)
+                projectedY = DoubleArray(region.size)
+            }
+            ProjectedMaskRegion(region, it, scaleX, scaleY, projectedX, projectedY, checkActive)
+        }
+        val geometry = PhysicalRegion(region, scaleX, scaleY, projected)
         if (nearest.size < region.size) nearest = DoubleArray(region.size)
         for (stroke in strokes) {
             checkActive()
@@ -226,7 +236,9 @@ private data class MaskBounds(val left: Double, val top: Double, val right: Doub
 
 private data class RegionBounds(val left: Int, val top: Int, val right: Int, val bottom: Int)
 
-private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, scaleY: Double) {
+private class PhysicalRegion(
+    private val region: ProMaskRegion, scaleX: Double, scaleY: Double, private val projected: ProjectedMaskRegion?
+) {
     private val originX = region.firstX * scaleX
     private val originY = region.firstY * scaleY
     private val columnX = region.columnX * scaleX
@@ -238,23 +250,20 @@ private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, 
     private val lastRow = region.height - 1
 
     // Use the same integer canvas coordinates and operation order for a pixel in every tile.
-    fun x(column: Int, row: Int): Double =
-        originX + ((region.columnOffset + column) * columnX + (region.rowOffset + row) * rowX)
+    fun x(column: Int, row: Int): Double = projected?.x(column, row)
+        ?: originX + ((region.columnOffset + column) * columnX + (region.rowOffset + row) * rowX)
 
-    fun y(column: Int, row: Int): Double =
-        originY + ((region.columnOffset + column) * columnY + (region.rowOffset + row) * rowY)
+    fun y(column: Int, row: Int): Double = projected?.y(column, row)
+        ?: originY + ((region.columnOffset + column) * columnY + (region.rowOffset + row) * rowY)
 
-    private val bounds = MaskBounds(
+    private val bounds = if (projected != null) null else MaskBounds(
         minOf(x(0, 0), x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
         minOf(y(0, 0), y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow)),
         maxOf(x(0, 0), x(0, lastRow), x(lastColumn, 0), x(lastColumn, lastRow)),
         maxOf(y(0, 0), y(0, lastRow), y(lastColumn, 0), y(lastColumn, lastRow))
-    )
-
-    init {
+    ).also {
         require(determinant.isFinite() && determinant != 0.0 && (1.0 / determinant).isFinite())
-        require(bounds.left.isFinite() && bounds.top.isFinite() &&
-            bounds.right.isFinite() && bounds.bottom.isFinite())
+        require(it.left.isFinite() && it.top.isFinite() && it.right.isFinite() && it.bottom.isFinite())
     }
 
     private fun column(x: Double, y: Double): Double =
@@ -264,7 +273,8 @@ private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, 
         (columnX * (y - originY) - columnY * (x - originX)) / determinant - region.rowOffset
 
     fun clip(support: MaskBounds): RegionBounds? {
-        if (!support.intersects(bounds)) return null
+        if (projected != null) return projected.clip(support)
+        if (!support.intersects(checkNotNull(bounds))) return null
         // Conservatively round outward. The actual capsule test filters all
         // excess pixels, including those added by projecting a rotated extent.
         val left = floor(minOf(
@@ -284,6 +294,84 @@ private class PhysicalRegion(private val region: ProMaskRegion, scaleX: Double, 
             row(support.right, support.top), row(support.right, support.bottom)
         )).toInt().coerceIn(0, lastRow)
         return RegionBounds(left, top, right, bottom)
+    }
+}
+
+/** Inverse-sampled source coordinates and conservative support bounds for one output tile. */
+private class ProjectedMaskRegion(
+    private val region: ProMaskRegion, inverse: ProProjectiveMap, scaleX: Double, scaleY: Double,
+    private val samplesX: DoubleArray, private val samplesY: DoubleArray, checkActive: () -> Unit
+) {
+    private val physicalToSource = checkNotNull(
+        ProProjectiveMap.affine(1.0 / scaleX, 0.0, 0.0, 0.0, 1.0 / scaleY, 0.0)
+    )
+    private val forward = checkNotNull(checkNotNull(inverse.inverse()).after(physicalToSource))
+    private val coefficients = forward.matrixValues()
+    private val tile = RegionBounds(0, 0, region.width - 1, region.height - 1)
+    private val sourceBounds: MaskBounds?
+
+    init {
+        var left = Double.POSITIVE_INFINITY
+        var top = Double.POSITIVE_INFINITY
+        var right = Double.NEGATIVE_INFINITY
+        var bottom = Double.NEGATIVE_INFINITY
+        for (row in 0 until region.height) {
+            checkActive()
+            for (column in 0 until region.width) {
+                val index = row * region.width + column
+                val source = inverse.map(ProGeometryPoint((region.columnOffset + column).toDouble(),
+                    (region.rowOffset + row).toDouble()))
+                if (source == null || source.x !in 0.0..1.0 || source.y !in 0.0..1.0) {
+                    samplesX[index] = Double.NaN
+                    samplesY[index] = Double.NaN
+                    continue
+                }
+                val x = source.x * scaleX
+                val y = source.y * scaleY
+                samplesX[index] = x
+                samplesY[index] = y
+                left = minOf(left, x)
+                top = minOf(top, y)
+                right = maxOf(right, x)
+                bottom = maxOf(bottom, y)
+            }
+        }
+        sourceBounds = if (left.isFinite()) MaskBounds(left, top, right, bottom) else null
+    }
+
+    fun x(column: Int, row: Int): Double = samplesX[row * region.width + column]
+    fun y(column: Int, row: Int): Double = samplesY[row * region.width + column]
+
+    fun clip(support: MaskBounds): RegionBounds? {
+        val sampled = sourceBounds ?: return null
+        if (!support.intersects(sampled)) return null
+        val l = maxOf(support.left, sampled.left)
+        val t = maxOf(support.top, sampled.top)
+        val r = minOf(support.right, sampled.right)
+        val b = minOf(support.bottom, sampled.bottom)
+        val corners = arrayOf(ProGeometryPoint(l, t), ProGeometryPoint(l, b),
+            ProGeometryPoint(r, t), ProGeometryPoint(r, b))
+        var positive: Boolean? = null
+        var left = Double.POSITIVE_INFINITY
+        var top = Double.POSITIVE_INFINITY
+        var right = Double.NEGATIVE_INFINITY
+        var bottom = Double.NEGATIVE_INFINITY
+        for (corner in corners) {
+            val w = coefficients[6] * corner.x + coefficients[7] * corner.y + coefficients[8]
+            if (positive != null && positive != (w > 0.0)) return tile
+            positive = w > 0.0
+            val projected = forward.map(corner) ?: return tile
+            left = minOf(left, projected.x)
+            top = minOf(top, projected.y)
+            right = maxOf(right, projected.x)
+            bottom = maxOf(bottom, projected.y)
+        }
+        return RegionBounds(
+            floor(left - region.columnOffset).toInt().coerceIn(0, tile.right),
+            floor(top - region.rowOffset).toInt().coerceIn(0, tile.bottom),
+            ceil(right - region.columnOffset).toInt().coerceIn(0, tile.right),
+            ceil(bottom - region.rowOffset).toInt().coerceIn(0, tile.bottom)
+        )
     }
 }
 
