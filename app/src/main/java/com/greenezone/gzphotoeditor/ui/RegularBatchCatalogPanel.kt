@@ -137,13 +137,16 @@ internal fun RegularBatchCatalogPanel(
     val displayedSelection = selected
     val selectedItems = visible.filter { it.id in displayedSelection }
     val selectedShown = selectedItems.size
-    val png16Count = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.png16Profile != null }
-    val bayerCount = selectedItems.count { catalog.sourceAsset(it.sourceAssetId)?.bayerDng != null }
+    val selectedSources = selectedItems.mapNotNull { catalog.sourceAsset(it.sourceAssetId) }
+    val managedCount = selectedSources.count { it.managedProfile != null }
+    val bayerCount = selectedSources.count { it.bayerDng != null }
+    val compatibleManaged = managedCount == selectedShown &&
+        selectedSources.map { it.precisionFormat }.distinct().size <= 1
     val nativePrecision = format.nativePng16 || format.nativeTiff16Profile != null
     val compatible = when {
-        format == BatchFormatChoice.PNG16 -> png16Count == selectedShown || bayerCount == selectedShown
-        nativePrecision -> png16Count == selectedShown
-        else -> png16Count == 0 && bayerCount == 0
+        format == BatchFormatChoice.PNG16 -> compatibleManaged || bayerCount == selectedShown
+        nativePrecision -> compatibleManaged
+        else -> managedCount == 0 && bayerCount == 0
     }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
@@ -334,9 +337,9 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
-                        if (choice == BatchFormatChoice.PNG16 && png16Count + bayerCount == 0 && !format.nativePng16) continue
+                        if (choice == BatchFormatChoice.PNG16 && managedCount + bayerCount == 0 && !format.nativePng16) continue
                         if ((choice == BatchFormatChoice.PNG16_P3 || choice.nativeTiff16Profile != null) &&
-                            png16Count == 0 && format != choice) continue
+                            managedCount == 0 && format != choice) continue
                         FilterChip(
                             selected = format == choice,
                             onClick = {

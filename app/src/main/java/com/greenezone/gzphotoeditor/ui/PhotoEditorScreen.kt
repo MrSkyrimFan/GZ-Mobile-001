@@ -131,6 +131,8 @@ import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerBitmaps
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.RegularTiffSource
+import com.greenezone.gzphotoeditor.editor.supportsWorkingProfile
 import com.greenezone.gzphotoeditor.editor.supportsLensCalibration
 import com.greenezone.gzphotoeditor.editor.LocalMask
 import com.greenezone.gzphotoeditor.editor.Look
@@ -224,6 +226,8 @@ private data class CatalogPickerRequest(val id: UUID, val bayerDng: Boolean)
 internal fun regularDngPickerMimeTypes(): Array<String> =
     arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
 
+internal fun regularCatalogPhotoMimeTypes(): Array<String> = arrayOf("image/jpeg", "image/png", "image/tiff")
+
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
     val source: RegularCatalog.SourceAsset
@@ -247,7 +251,7 @@ private fun RegularCatalog.SourceAsset.mediaIdentity() = CatalogMediaIdentity(sh
 private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
 private const val CATALOG_ORDINARY_MEDIA_NOTICE =
-    "Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG. Use Import Bayer DNG for supported Bayer originals."
+    "Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import Bayer DNG for supported Bayer originals."
 
 private fun catalogPngDepth(input: RandomAccessFile): Int? {
     if (input.length() < 33 || input.readLong() != -8552249625308161526L ||
@@ -370,6 +374,16 @@ private suspend fun readNewCatalogAsset(
         return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
             identity.sha256, identity.byteLength,
             bayerDng = RegularCatalog.BayerDng(source.identity.width, source.identity.height))
+    }
+    val signature = RandomAccessFile(stage, "r").use { if (it.length() >= 4) it.readInt() else 0 }
+    // Both byte orders are accepted by the same bounded classic TIFF reader as standalone Develop.
+    if (signature == 0x49492A00 || signature == 0x4D4D002A) {
+        val source = stage.inputStream().use { RegularTiffSource.open(it, cancelCheck = check) }
+        require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
+        val profile = requireNotNull(source.inputWorkingProfile())
+        return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
+            identity.sha256, identity.byteLength,
+            tiff16 = RegularCatalog.Tiff16(source.identity.width, source.identity.height, profile))
     }
     val native = if (RandomAccessFile(stage, "r").use(::catalogPngDepth) == 16) {
         val source = try {
@@ -852,7 +866,7 @@ fun PhotoEditorScreen(
         expectedCollageSource: ProMaskSourceRef? = null,
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
-        expectedCatalogPng16Profile: PrecisionTiff16.ColorSpace? = null,
+        expectedCatalogProfile: PrecisionTiff16.ColorSpace? = null,
         packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
@@ -887,7 +901,7 @@ fun PhotoEditorScreen(
                     }
                     precisionFormat != null -> {
                         if (expectedCatalog != null) {
-                            if ((precisionFormat != RegularPrecisionFormat.PNG16 && precisionFormat != RegularPrecisionFormat.DNG) ||
+                            if ((!precisionFormat.supportsWorkingProfile() && precisionFormat != RegularPrecisionFormat.DNG) ||
                                 expectedPrecision == null || expectedPrecision.sha256 != expectedCatalog.sha256 ||
                                 expectedPrecision.byteLength != expectedCatalog.byteLength) {
                                 throw IOException("The Catalog precision source identity is unavailable.")
@@ -895,9 +909,9 @@ fun PhotoEditorScreen(
                             if (precisionFormat == RegularPrecisionFormat.DNG) {
                                 prepareCatalogBayerPhoto(context, uri, restored, expectedPrecision)
                             } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat).also {
-                                if ((it.precision as? RegularPrecisionSource)?.colorSpace != expectedCatalogPng16Profile) {
+                                if (it.precision?.inputWorkingProfile()?.space != expectedCatalogProfile) {
                                     it.discard()
-                                    throw IOException("The Catalog PNG16 profile does not match the verified source.")
+                                    throw IOException("The Catalog ${precisionFormat.name} profile does not match the verified source.")
                                 }
                             }
                         } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
@@ -1665,7 +1679,7 @@ fun PhotoEditorScreen(
         nativeActive?.takeIf { isStandaloneRegular(it.state) && it.state.regular?.ownerId == owner }
 
     fun protectCurrentCatalogPrecision(): Boolean =
-        precisionSource?.format?.let { it == RegularPrecisionFormat.PNG16 || it == RegularPrecisionFormat.DNG } == true &&
+        precisionSource?.format?.let { it.supportsWorkingProfile() || it == RegularPrecisionFormat.DNG } == true &&
             standaloneRegularRoot()?.state?.regular?.sourceId?.startsWith(CATALOG_SOURCE_PREFIX) == true
 
     suspend fun readNativeCatalogForTransition(): NativeWorkResult<NativeWorkCatalog> {
@@ -1839,7 +1853,7 @@ fun PhotoEditorScreen(
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
-            expectedCatalogPng16Profile = catalogOpen?.source?.png16Profile,
+            expectedCatalogProfile = catalogOpen?.source?.managedProfile,
             packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
             beforePreparing = {
@@ -2271,8 +2285,7 @@ fun PhotoEditorScreen(
             if (catalogIdentity != identity || openedPrecision != null) return null
         } else if (openedPrecision == null || openedPrecision.format != precisionFormat ||
             openedPrecision.identity != expectedPrecision) return null
-        val profile = asset.png16Profile
-        if (profile != null && (openedPrecision as? RegularPrecisionSource)?.colorSpace != profile) return null
+        if (openedPrecision?.inputWorkingProfile()?.space != asset.managedProfile) return null
         val uri = sourceUri ?: return null
         val photo = original ?: return null
         val owner = photoOwnerId
@@ -2299,12 +2312,7 @@ fun PhotoEditorScreen(
                 } else {
                     if (expectedPrecision != null) {
                         readVerifiedCatalogBytes(context, uri, identity) { stage, _, check ->
-                            stage.inputStream().use { input ->
-                                if (profile != null) {
-                                    val source = RegularPrecisionSource.openCatalog(input, expectedPrecision, check)
-                                    if (source.colorSpace != profile) throw IOException("The Catalog PNG16 profile changed.")
-                                } else requireCatalogBayerDng(RegularDngSource.open(input, expectedPrecision, check))
-                            }
+                            stage.inputStream().use { asset.openPrecision(it, check) }
                         }
                     } else {
                         val verified = readCatalogMedia(context, uri, identity)
@@ -3406,7 +3414,7 @@ fun PhotoEditorScreen(
                 }
             }
             LaunchedEffect(request.id) {
-                picker.launch(if (request.bayerDng) regularDngPickerMimeTypes() else arrayOf("image/jpeg", "image/png"))
+                picker.launch(if (request.bayerDng) regularDngPickerMimeTypes() else regularCatalogPhotoMimeTypes())
             }
         }
     }

@@ -11,16 +11,25 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.RegularCatalogItemTarget
+import com.greenezone.gzphotoeditor.ui.openDistinctNativeBatchReadback
+import com.greenezone.gzphotoeditor.ui.openEmptyNativePng16BatchDestination
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataOutputStream
@@ -80,6 +89,85 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(completed.job.snapshot, reopened.run(start.job.jobId) {}.job.snapshot)
             assertEquals(100, docs.createCalls)
             assertEquals(100, docs.writeCalls)
+        }
+    }
+
+    @Test fun taggedTiffCatalogBatchReopensAndPublishesPairedNativeOutputsOnce() = runBlocking {
+        Fixture().use { fixture ->
+            val inputProfile = PrecisionTiff16.ColorSpace.SRGB
+            val bytes = ByteArrayOutputStream().also { output ->
+                PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, inputProfile,
+                    PrecisionWorkingProfiles.bytes(inputProfile)) { _, row ->
+                    for (x in 0 until WIDTH) {
+                        row[x * 3] = .5f
+                        row[x * 3 + 1] = .25f
+                        row[x * 3 + 2] = .125f
+                    }
+                }
+            }.toByteArray()
+            val uri = fixture.media("source-" + UUID.randomUUID() + ".tiff", bytes, "image/tiff")
+            val source = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), digest(bytes),
+                bytes.size.toLong(), tiff16 = RegularCatalog.Tiff16(WIDTH, HEIGHT, RegularWorkingProfile.SRGB))
+            val itemId = UUID.randomUUID()
+            val revisionId = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -1f))
+            val catalog = (RegularCatalog.empty().importOriginal(source, itemId, revisionId,
+                "TIFF16 source", recipe) as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val docs = MediaDocuments(fixture)
+            var protectedWrites = 0
+            var protectedReads = 0
+            val protected = object : RegularBatchDocuments by docs {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): OutputStream {
+                    val destination = Uri.parse(target.uri)
+                    check(destination in docs.created.values)
+                    protectedWrites++
+                    return openEmptyNativePng16BatchDestination(fixture.resolver, destination, originals)
+                }
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): InputStream {
+                    val destination = Uri.parse(target.uri)
+                    check(destination in docs.created.values)
+                    protectedReads++
+                    return openDistinctNativeBatchReadback(fixture.resolver, destination, originals)
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, protected)
+            val start = runner.startWithSettings(fixture.catalogStore,
+                listOf(RegularCatalogItemTarget(itemId, 1, source.id, revisionId)), tree,
+                listOf(ExportSettings(format = ImageExportFormat.PNG), ExportSettings(format = ImageExportFormat.TIFF)),
+                nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+            assertEquals(0, docs.createCalls)
+
+            val reopened = RegularBatchRunner(fixture.storage, protected)
+            assertEquals(start.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
+            val complete = reopened.run(start.job.jobId) {}
+            val retained = complete.job.items.single()
+            assertTrue("Output phases: ${retained.outputs.map { it.phase }}. ${complete.warning.orEmpty()}",
+                RegularBatchRunner.complete(complete.job))
+            assertEquals(source, retained.source)
+            assertEquals(recipe, retained.document())
+            val (png, tiff) = retained.outputs
+            val pngPixels = decode(fixture.read(Uri.parse(requireNotNull(png.publication).destination.uri)))
+            for (pixel in pngPixels) {
+                assertEquals(137.0, Color.red(pixel).toDouble(), 1.0)
+                assertEquals(99.0, Color.green(pixel).toDouble(), 1.0)
+                assertEquals(71.0, Color.blue(pixel).toDouble(), 1.0)
+            }
+            val delivered = fixture.read(Uri.parse(requireNotNull(tiff.publication).destination.uri))
+            val frame = PrecisionTiff16Reader.Frame.read(delivered.inputStream(), cancelCheck = {})
+            assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, frame.info.colorSpace)
+            assertEquals(WIDTH, frame.info.width)
+            assertEquals(HEIGHT, frame.info.height)
+            assertArrayEquals(bytes, fixture.read(uri))
+            assertEquals(complete.job.snapshot, reopened.run(complete.job.jobId) {}.job.snapshot)
+            assertEquals(2, docs.createCalls)
+            assertEquals(2, protectedWrites)
+            assertEquals(2, protectedReads)
         }
     }
 

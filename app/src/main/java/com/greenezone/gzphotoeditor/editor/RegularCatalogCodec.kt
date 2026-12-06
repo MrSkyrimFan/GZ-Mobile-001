@@ -34,6 +34,7 @@ internal object RegularCatalogCodec {
     private const val COPYRIGHT_NOTICE_VERSION = 13
     private const val CREATORS_VERSION = 14
     private const val HEADLINE_VERSION = 15
+    private const val TIFF16_SOURCE_VERSION = 16
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -60,6 +61,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.sources.any { it.tiff16 != null } -> TIFF16_SOURCE_VERSION
             snapshot.items.any { it.metadata.headline != null } -> HEADLINE_VERSION
             snapshot.items.any { it.metadata.creators != null } -> CREATORS_VERSION
             snapshot.items.any { it.metadata.copyrightNotice != null } -> COPYRIGHT_NOTICE_VERSION
@@ -92,6 +94,7 @@ internal object RegularCatalogCodec {
                 val png = source.png16Srgb
                 val raw = source.bayerDng
                 val p3 = source.png16DisplayP3
+                val tiff = source.tiff16
                 when {
                     png != null -> {
                         output.writeByte(1)
@@ -107,6 +110,12 @@ internal object RegularCatalogCodec {
                         output.writeByte(3)
                         output.writeInt(p3.width)
                         output.writeInt(p3.height)
+                    }
+                    tiff != null -> {
+                        output.writeByte(4)
+                        output.writeInt(tiff.width)
+                        output.writeInt(tiff.height)
+                        output.writeByte(if (tiff.profile == RegularWorkingProfile.DISPLAY_P3) 1 else 0)
                     }
                     else -> output.writeByte(0)
                 }
@@ -257,7 +266,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..HEADLINE_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..TIFF16_SOURCE_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -313,6 +322,18 @@ internal object RegularCatalogCodec {
                         RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
                             png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                     }
+                    4 -> {
+                        require(version >= TIFF16_SOURCE_VERSION) { "Invalid Catalog source type." }
+                        val width = input.readInt()
+                        val height = input.readInt()
+                        val profile = when (input.readUnsignedByte()) {
+                            0 -> RegularWorkingProfile.SRGB
+                            1 -> RegularWorkingProfile.DISPLAY_P3
+                            else -> throw Malformed("Invalid Catalog TIFF16 profile.")
+                        }
+                        RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
+                            tiff16 = RegularCatalog.Tiff16(width, height, profile))
+                    }
                     else -> throw Malformed("Invalid Catalog source type.")
                 }
             }
@@ -324,6 +345,9 @@ internal object RegularCatalogCodec {
             }
             require(version != DISPLAY_P3_PNG16_SOURCE_VERSION || sources.any { it.png16DisplayP3 != null }) {
                 "The Catalog contains no typed Display P3 PNG16 source."
+            }
+            require(version != TIFF16_SOURCE_VERSION || sources.any { it.tiff16 != null }) {
+                "The Catalog contains no typed TIFF16 source."
             }
             val items = List(count(RegularCatalog.MAX_ITEMS)) { item() }
             val collections = List(count(RegularCatalog.MAX_COLLECTIONS)) { collection() }

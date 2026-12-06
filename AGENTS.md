@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-> **Safe halt.** Lance requested a halt on December 5. Wait for Lance to explicitly resume. [Exact checkpoint](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
+> **Engineering active.** Lance resumed on December 5. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current owner contract
 

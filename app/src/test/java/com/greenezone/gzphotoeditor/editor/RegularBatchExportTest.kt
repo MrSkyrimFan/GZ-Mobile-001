@@ -670,6 +670,35 @@ class RegularBatchExportTest {
         }
     }
 
+    @Test fun taggedTiffInputsKeepTheirProfilesAndOutputModeAcrossBatchJournalReopen() {
+        val srgb = asset(10, "tiff-srgb").copy(tiff16 = RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB))
+        val p3 = asset(20, "tiff-p3").copy(sha256 = "d".repeat(64), byteLength = 590,
+            tiff16 = RegularCatalog.Tiff16(4, 5, RegularWorkingProfile.DISPLAY_P3))
+        val catalog = imported(imported(RegularCatalog.empty(), srgb, 11, 12, EditDocument()),
+            p3, 21, 22, EditDocument(grade = Grade(exposure = -1f)))
+        fun selection(base: Int, outputMode: Int): Selection {
+            val png = request(200 + base).copy(nativePng16 = true, displayP3Png = true)
+            val tiff = request(300 + base, format = ImageExportFormat.TIFF)
+                .copy(nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB)
+            val outputs = when (outputMode) {
+                0 -> listOf(png)
+                1 -> listOf(tiff)
+                else -> listOf(png, tiff)
+            }
+            return Selection(id(base + 1), 1, id(base + 2), outputs)
+        }
+        for (mode in 0..2) {
+            val job = RegularBatchExport.freeze(id(100), catalog, listOf(selection(10, mode), selection(20, mode)))
+            assertEquals(listOf(srgb, p3), job.items.map { it.source })
+            val encoded = wire(job)
+            assertEquals(14, encoded.bytes[5].toInt())
+            assertEquals(mode, encoded.bytes[6].toInt())
+            val decoded = RegularBatchExportCodec.read(encoded.bytes.inputStream(), encoded.identity).job
+            assertEquals(job.snapshot, decoded.snapshot)
+            assertArrayEquals(encoded.bytes, wire(decoded).bytes)
+        }
+    }
+
     @Test fun boundedEncodedHeaderUsesPngCrcAndJpegMarkerFrame() {
         val dimensions = com.greenezone.gzphotoeditor.ui.RegularBatchImageHeader
         val ihdr = ByteBuffer.allocate(17).put("IHDR".encodeToByteArray()).putInt(14).putInt(5)
