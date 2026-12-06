@@ -402,6 +402,137 @@ class AndroidCollageChildCheckpointTest {
         }
     }
 
+    @Test fun coldTileDraftRelinksItsSharedParentOriginalAndKeepsAnotherRecoverySlot() =
+        verifySharedOriginalRelink(false)
+
+    @Test fun coldTileDraftCompletesAnInterruptedSharedParentRelink() =
+        verifySharedOriginalRelink(true)
+
+    private fun verifySharedOriginalRelink(interrupted: Boolean) {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-shared-child-").toFile()
+        val storage = object : ContextWrapper(activity) { override fun getFilesDir(): File = folder }
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.isDirectory || providerRoot.mkdirs())
+        val files = Files.createTempDirectory(providerRoot.toPath(), "collage-shared-child-").toFile()
+        val sharedBytes = pixels(Color.GREEN)
+        val neighborBytes = pixels(Color.BLUE)
+        val missing = File(files, "shared.png").apply { writeBytes(sharedBytes) }
+        val replacement = File(files, "alternate.png").apply { writeBytes(sharedBytes) }
+        val neighbor = File(files, "sibling.png").apply { writeBytes(neighborBytes) }
+        fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+        fun identity(bytes: ByteArray) = ProMaskSourceRef(
+            NamedProjectIdentity.version(bytes), bytes.size.toLong(), ProPixelSize(48, 48))
+        val mounted = mutableStateOf(true)
+        val displayed = mutableStateOf(CollageDocument())
+        var selection: Uri? = null
+        val picker = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
+                    input: I, options: ActivityOptionsCompat?) {
+                    check(contract is ActivityResultContracts.OpenDocument)
+                    assertArrayEquals(arrayOf("image/*"), input as Array<*>)
+                    val picked = selection
+                    if (picked == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
+                    else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(picked))
+                }
+            }
+        }
+        try {
+            val selected = CollagePhoto(uri(missing).toString(), sourceIdentity = identity(sharedBytes))
+            val sibling = CollagePhoto(uri(neighbor).toString(), sourceIdentity = identity(neighborBytes))
+            val initial = CollageDocument(listOf(sibling, selected))
+            val rootSession = CollageWorkspaceSession(entryDocument = initial, selectedPhoto = 1, contentRevision = 1)
+            val root = CollageRootRecoveryStore.Draft(initial, rootSession)
+            val parent = CollageRootRecoveryStore.publish(storage, CollageRootRecoveryStore.read(storage), root) {}
+            val independent = CollageDocument(listOf(sibling.copy(id = UUID.randomUUID().toString())))
+            val otherSlot = CollageRootRecoveryStore.Slot.RESUMED_TILE
+            val other = CollageRootRecoveryStore.publish(storage, CollageRootRecoveryStore.read(storage, otherSlot),
+                CollageRootRecoveryStore.Draft(independent, CollageWorkspaceSession(entryDocument = independent,
+                    contentRevision = 1)), otherSlot) {}
+            val child = CollageChildPhotoState(
+                editorOwner = UUID.randomUUID().toString(), revision = 3L,
+                uri = selected.uri, source = requireNotNull(selected.sourceIdentity),
+                edits = EditDocument(grade = Looks.all.single { it.name == "Golden" }.grade),
+                clean = EditDocument(), history = EditHistory(undo = listOf(EditDocument())),
+                saved = null, tool = "LOOKS", activeLook = "Golden", selectedPrivacy = 0,
+                creative = CreativeToolState(), chromeVisible = true, zoom = 1f, panX = 0f, panY = 0f
+            )
+            val anchor = CollageChildRecoveryStore.Anchor(requireNotNull(parent.version), null,
+                rootSession.documentId, selected.id, 0)
+            val before = CollageChildRecoveryStore.publish(storage, null,
+                CollageChildRecoveryStore.Draft(anchor, root, child)) {}
+            assertTrue(missing.delete())
+            val newUri = uri(replacement)
+            if (interrupted) {
+                val missingOriginal = try {
+                    root.verify(storage) {}
+                    error("The retained original should be unavailable.")
+                } catch (failure: CollageRootRecoveryStore.UnavailableOriginal) { failure }
+                val draft = CollageChildRecoveryStore.relinkingSharedOriginal(storage, before, missingOriginal, newUri) {}
+                CollageChildRecoveryStore.verify(storage, draft) {}
+                val pending = CollageChildRecoveryStore.publish(storage, before.version, draft) {}
+                assertEquals(pending, CollageChildRecoveryStore.read(storage))
+                assertEquals(parent.version, pending.draft?.parentRelink?.previousVersion)
+                assertEquals(parent, CollageRootRecoveryStore.read(storage))
+            }
+
+            rule.setContent {
+                if (mounted.value) {
+                    val current = remember { mutableStateOf(CollageDocument()) }
+                    val currentSession = remember { mutableStateOf(CollageWorkspaceSession()) }
+                    CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides picker) {
+                        CollageWorkspaceScreenContent(current.value, {
+                            current.value = it
+                            displayed.value = it
+                        }, {}, {}, currentSession.value, { currentSession.value = it })
+                    }
+                }
+            }
+
+            if (!interrupted) {
+                option("Resume tile editing…")
+                waitText("Original selection canceled. Your tile editing draft is unchanged.")
+                assertEquals(before, CollageChildRecoveryStore.read(storage))
+                assertEquals(parent, CollageRootRecoveryStore.read(storage))
+                rule.runOnIdle { selection = uri(neighbor) }
+                option("Resume tile editing…")
+                waitText("Could not verify the original photo. Your tile editing draft is unchanged.")
+                assertEquals(before, CollageChildRecoveryStore.read(storage))
+                assertEquals(parent, CollageRootRecoveryStore.read(storage))
+                rule.runOnIdle { selection = newUri }
+            }
+
+            option("Resume tile editing…")
+            waitText("Tile draft resumed")
+            val adopted = initial.copy(photos = listOf(sibling, selected.copy(uri = newUri.toString())))
+            rule.runOnIdle { assertEquals(adopted, displayed.value) }
+            val recovered = requireNotNull(CollageChildRecoveryStore.read(storage).draft)
+            assertEquals(child.copy(uri = newUri.toString(), revision = 4L), recovered.child)
+            val recoveredRoot = CollageRootRecoveryStore.read(storage)
+            assertEquals(adopted, recoveredRoot.draft?.document)
+            assertEquals(adopted, recoveredRoot.draft?.session?.entryDocument)
+            assertEquals(recovered.anchor.parentVersion, recoveredRoot.version)
+            assertEquals(2L, recovered.anchor.tileRevision)
+            assertEquals(other, CollageRootRecoveryStore.read(storage, otherSlot))
+            assertNull(CollageTileRecoveryStore.read(storage).draft)
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
+
+            tap("Done")
+            val expected = adopted.copy(photos = listOf(sibling, adopted.photos[1].copy(edits = child.edits)))
+            rule.waitUntil(30_000) { displayed.value == expected }
+            assertEquals(expected, CollageTileRecoveryStore.read(storage).draft?.document)
+            assertEquals(other, CollageRootRecoveryStore.read(storage, otherSlot))
+            assertArrayEquals(sharedBytes, replacement.readBytes())
+            assertArrayEquals(neighborBytes, neighbor.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+            check(files.deleteRecursively())
+        }
+    }
+
     private fun pixels(color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
         return try {
