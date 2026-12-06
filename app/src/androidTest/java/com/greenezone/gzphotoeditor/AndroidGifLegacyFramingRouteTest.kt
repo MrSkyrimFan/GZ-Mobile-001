@@ -82,7 +82,8 @@ class AndroidGifLegacyFramingRouteTest {
                 Base64.getUrlEncoder().withoutPadding().encodeToString(currentName.toByteArray(Charsets.UTF_8)) + ".gzgif")
             savedFile.writeText(oldPayload)
             val old = requireNotNull(GifStore.loadNamed(storage, currentName))
-            val upgraded = requireNotNull(correctedLegacyGifFraming(old.content, decoded))
+            val correction = requireNotNull(correctedLegacyGifFraming(old.content, decoded))
+            val upgraded = correction.copy(video = requireNotNull(correction.video).copy(fingerprint = fingerprint(sample)))
             assertEquals(320 to 256, GifMath.dimensions(old.content))
             assertEquals(320 to 180, GifMath.dimensions(upgraded))
             assertNull(correctedLegacyGifFraming(old.content, decoded.copy(sourceTimesMs = listOf(0L))))
@@ -129,7 +130,17 @@ class AndroidGifLegacyFramingRouteTest {
             waitText("Choose a different name to keep the existing project.")
             assertEquals(oldPayload, savedFile.readText())
             nameInput.performTextReplacement(copyName)
+            val changed = widerSampleAspect(sample)
+            replacePublishedBytes(source, changed)
             tap("Save")
+            waitText("The original source changed after preview. Restore it and retry, or cancel and compare again.")
+            assertNull(GifStore.loadNamed(storage, copyName))
+            assertEquals(old.content, current.value)
+            assertEquals(oldPayload, savedFile.readText())
+            assertArrayEquals(changed, requireNotNull(target.contentResolver.openInputStream(source)).use { it.readBytes() })
+
+            replacePublishedBytes(source, sample)
+            tap("Retry")
             waitText("Corrected copy saved")
             compose.waitUntil(15_000) { current.value == upgraded }
 
