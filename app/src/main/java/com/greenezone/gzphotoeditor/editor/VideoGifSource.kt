@@ -523,9 +523,11 @@ object VideoGifSource {
                     if (previousEdge == edge) pending.remove(index)?.let { return it }
                     clearPending()
                     previousEdge = edge
-                    val scale = minOf(1f, edge.toFloat() / maxOf(clip.width, clip.height))
-                    val width = (clip.width * scale).roundToInt().coerceAtLeast(1)
-                    val height = (clip.height * scale).roundToInt().coerceAtLeast(1)
+                    val (width, height) = if (clip.hasCorrectedGeometry) clip.frameSize(edge) else {
+                        val scale = minOf(1f, edge.toFloat() / maxOf(clip.width, clip.height))
+                        (clip.width * scale).roundToInt().coerceAtLeast(1) to
+                            (clip.height * scale).roundToInt().coerceAtLeast(1)
+                    }
                     if (batchFrames && clip.reverse && clip.fps == 0) {
                         // GIF disposal is sequential. Composite a small window forwards once,
                         // then hand its pixels to the caller in reverse display order.
