@@ -2018,6 +2018,96 @@ class AndroidProAdvancedTransformTest {
     @Test fun layeredExtentKeepsBothPhotosAtTheirPhysicalPixelsThroughSaveOpenAndReset() =
         verifyLayeredExtent(perspectiveMask = false)
 
+    @Test fun canvasExtentPreservesEveryPixelAndEditableStrokeOnAProjectedPhoto() = withWork { work, owned ->
+        val originalSize = ProPixelSize(128, 128)
+        val expanded = ProPixelSize(256, 128)
+        val originalBytes = bytes(work.photo)
+        val opened = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
+        opened.bitmap.recycle()
+        val imported = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Projected paint", scale = .5f).withNewLayerId(), opened.source.size)
+        val stroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+        val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000004", requireNotNull(imported.layerId),
+            requireNotNull(imported.nativePlacementId), opened.source, ProMaskCoverage(listOf(stroke)))
+        val painted = imported.copy(paintedMask = mask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
+        val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
+        val initial = base.copy(layers = listOf(painted), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val reset = requireNotNull(ProImageGeometry.reset(initial))
+        val sourceName = "Painted extent source"
+        assertTrue(ProStore.save(work.context, sourceName, initial, reset))
+
+        fun openNamed(name: String, expected: ProDocument) {
+            option("Open project…")
+            rule.waitUntil(15_000) { rule.onAllNodes(hasText(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == name
+            }
+            waitForEditableCanvas()
+        }
+        fun sample(layer: ProLayer, size: ProPixelSize): Pair<Int, Int> {
+            val (edge, pixels) = ProRaster.imageDecodeBudget(layer, size.width, size.height, preview = false)
+            return ImagePipeline.decodeSize(opened.source.size.width, opened.source.size.height, edge, pixels)
+        }
+        fun matrix(layer: ProLayer, size: ProPixelSize) =
+            requireNotNull(ProLayerPrecision.projection(layer, size.width, size.height)).localToArtboard.matrixValues()
+
+        openNamed(sourceName, initial)
+        val originalPixels = exportPng(work, owned, chooseFormat = true, expectedSize = originalSize)
+        assertEquals(Color.TRANSPARENT, originalPixels[64 * originalSize.width + 41])
+        assertEquals(RED, originalPixels[64 * originalSize.width + 45])
+        val previous = snapshot(work)
+        rule.openProTool("Canvas")
+        tag("pro-layered-canvas-size")
+        rule.onNodeWithTag("pro-canvas-width").performTextReplacement(expanded.width.toString())
+        rule.onNodeWithTag("pro-canvas-height").performTextReplacement(expanded.height.toString())
+        tapText("Apply canvas size")
+        rule.waitUntil(15_000) { work.document.value.canvasSize == expanded }
+        val after = snapshot(work)
+        val moved = after.document.layers.single()
+        assertEquals(painted.copy(x = .25f), moved)
+        assertEquals(mask, moved.paintedMask)
+        assertEquals(previous.session.sourceRevision, after.session.sourceRevision)
+        assertEquals(previous.session.history.undo.size + 1, after.session.history.undo.size)
+        assertEquals(initial, after.session.history.undo.last().document)
+        assertTrue(matrix(painted, originalSize).contentEquals(matrix(moved, expanded)))
+        assertEquals(sample(painted, originalSize), sample(moved, expanded))
+        val pixels = exportPng(work, owned, chooseFormat = false, expectedSize = expanded)
+        for (y in 0 until expanded.height) {
+            val expected = IntArray(expanded.width)
+            originalPixels.copyInto(expected, 0, y * originalSize.width, (y + 1) * originalSize.width)
+            assertArrayEquals("Canvas row $y", expected, pixels.copyOfRange(y * expanded.width, (y + 1) * expanded.width))
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == after.document }
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(after.document, saved.content.document)
+        assertEquals(reset, saved.content.resetDocument)
+        val wire = ProStore.encode(saved.content.document)
+        assertEquals(124, JSONObject(wire).getInt("version"))
+        assertEquals(after.document, ProStore.decode(wire))
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(work.name, after.document)
+        option("Reset all edits")
+        rule.waitUntil(15_000) { work.document.value == reset }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == after.document }
+        assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = expanded))
+        assertArrayEquals(originalBytes, bytes(work.photo))
+    }
+
     @Test fun canvasExtentKeepsHardPerspectiveMaskAtTheSamePhysicalPixels() =
         verifyLayeredExtent(perspectiveMask = true)
 
