@@ -51,6 +51,7 @@ internal object RegularBatchExportCodec {
     private const val JPEG_COPYRIGHT_VERSION = 15
     private const val NATIVE_SIZED_OUTPUT_VERSION = 16
     private const val LINEAR_DNG_PNG16_VERSION = 17
+private const val CAMERA_RAW_PNG16_VERSION = 18
     private const val MAX_JPEG_COPYRIGHT_BYTES = RegularCatalog.MAX_COPYRIGHT_NOTICE_CHARS * 4
     private const val MAX_JPEG_CREDIT_BYTES = RegularJpegRights.MAX_CREDIT * 4
     private const val SHA_BYTES = 32
@@ -87,8 +88,9 @@ internal object RegularBatchExportCodec {
         val firstOutputs = snapshot.items.first().outputs
         val pairedNative = nativePrecision && firstOutputs.size == 2
         val nativeTiff16 = firstOutputs.first().plan.nativeTiff16Profile != null
-        val dng = firstSource.precisionFormat == RegularPrecisionFormat.DNG
-        val linearDng = dng && snapshot.items.any { it.source.linearDng != null }
+        val raw = firstSource.isRaw
+        val cameraRaw = raw && snapshot.items.any { it.source.rawCamera != null }
+        val linearDng = raw && snapshot.items.any { it.source.linearDng != null }
         val p3Input = firstSource.png16DisplayP3 != null
         val mixedPng16Input = firstSource.precisionFormat == RegularPrecisionFormat.PNG16 &&
             snapshot.items.any { it.source.png16Profile != firstSource.png16Profile }
@@ -100,7 +102,7 @@ internal object RegularBatchExportCodec {
             nativeTiff16 -> NATIVE_TIFF16_VERSION
             mixedPng16Input -> MIXED_INPUT_PNG16_VERSION
             p3Input -> DISPLAY_P3_INPUT_PNG16_VERSION
-            dng -> BAYER_DNG_PNG16_VERSION
+            raw -> BAYER_DNG_PNG16_VERSION
             nativePrecision && hasDisplayP3 -> NATIVE_DISPLAY_P3_PNG16_VERSION
             nativePrecision -> NATIVE_PNG16_VERSION
             hasCopyright -> JPEG_COPYRIGHT_VERSION
@@ -112,11 +114,12 @@ internal object RegularBatchExportCodec {
         }
         val sizedNative = nativePrecision && hasNonOriginalSize(snapshot.items)
         out.writeShort(when {
+            cameraRaw -> CAMERA_RAW_PNG16_VERSION
             linearDng -> LINEAR_DNG_PNG16_VERSION
             sizedNative -> NATIVE_SIZED_OUTPUT_VERSION
             else -> version
         })
-        if (linearDng) out.writeByte(if (sizedNative) 1 else 0)
+        if (cameraRaw || linearDng) out.writeByte(if (sizedNative) 1 else 0)
         else if (sizedNative) out.writeByte(version)
         if (tiffInput) out.writeByte(when {
             pairedNative -> 2
@@ -154,7 +157,11 @@ internal object RegularBatchExportCodec {
             out.writeLong(source.byteLength)
             if (nativePrecision) {
                 if (wireHasInputProfile) out.writeByte(if (source.managedProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 1 else 0)
-                if (linearDng) out.writeByte(if (source.linearDng != null) 1 else 0)
+                if (cameraRaw) {
+                    val camera = source.rawCamera
+                    out.writeByte(if (camera != null) 2 else if (source.linearDng != null) 1 else 0)
+                    if (camera != null) out.text(camera.format.name)
+                } else if (linearDng) out.writeByte(if (source.linearDng != null) 1 else 0)
                 val dimensions = requireNotNull(source.precisionIdentity())
                 out.writeInt(dimensions.width)
                 out.writeInt(dimensions.height)
@@ -189,12 +196,13 @@ internal object RegularBatchExportCodec {
         val input = DataInputStream(digest)
         require(input.readInt() == MAGIC) { "Unsupported batch journal." }
         val headerVersion = input.readUnsignedShort()
-        require(headerVersion in LEGACY_NAMES_VERSION..LINEAR_DNG_PNG16_VERSION) { "Unsupported batch journal." }
+        require(headerVersion in LEGACY_NAMES_VERSION..CAMERA_RAW_PNG16_VERSION) { "Unsupported batch journal." }
         val linearDng = headerVersion == LINEAR_DNG_PNG16_VERSION
+        val cameraRaw = headerVersion == CAMERA_RAW_PNG16_VERSION
         val sizedNative = headerVersion == NATIVE_SIZED_OUTPUT_VERSION ||
-            (linearDng && input.readFlag("native DNG output sizes"))
+            ((linearDng || cameraRaw) && input.readFlag("native RAW output sizes"))
         val version = when {
-            linearDng -> BAYER_DNG_PNG16_VERSION
+            linearDng || cameraRaw -> BAYER_DNG_PNG16_VERSION
             sizedNative -> input.boundedNativeLayout()
             else -> headerVersion
         }
@@ -250,13 +258,28 @@ internal object RegularBatchExportCodec {
                 sourceDisplayP3 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16DisplayP3 = RegularCatalog.Png16DisplayP3(input.readInt(), input.readInt()))
                 bayerDng -> {
-                    val linear = linearDng && input.readFlag("LinearRaw DNG source")
+                    val type = if (cameraRaw) input.readUnsignedByte()
+                        else if (linearDng && input.readFlag("LinearRaw DNG source")) 1 else 0
+                    val camera = if (type == 2) {
+                        val name = decodeText(input.textBytes(64))
+                        RegularRawCameraCapability.entries.singleOrNull { it.format.name == name }
+                            ?: throw Malformed("Invalid batch camera RAW format.")
+                    } else null
                     val width = input.readInt()
                     val height = input.readInt()
-                    if (linear) RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
-                        linearDng = RegularCatalog.LinearDng(width, height))
-                    else RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
-                        bayerDng = RegularCatalog.BayerDng(width, height))
+                    when (type) {
+                        0 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                            bayerDng = RegularCatalog.BayerDng(width, height))
+                        1 -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
+                            linearDng = RegularCatalog.LinearDng(width, height))
+                        2 -> {
+                            require(checkNotNull(camera).matchesDimensions(width, height)) {
+                                "Invalid batch camera RAW dimensions."
+                            }
+                            RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength, rawCamera = camera)
+                        }
+                        else -> throw Malformed("Invalid batch RAW source type.")
+                    }
                 }
                 nativePrecision -> RegularCatalog.SourceAsset(sourceId, sourceUri, sourceSha, sourceLength,
                     png16Srgb = RegularCatalog.Png16Srgb(input.readInt(), input.readInt()))
@@ -298,6 +321,9 @@ internal object RegularBatchExportCodec {
         }
         require(!mixedPng16Input || (items.any { it.source.png16Srgb != null } &&
             items.any { it.source.png16DisplayP3 != null })) { "The batch journal has no mixed PNG16 input profiles." }
+        require(!cameraRaw || items.any { it.source.rawCamera != null }) {
+            "The batch journal has no camera RAW original."
+        }
         require(!linearDng || items.any { it.source.linearDng != null }) {
             "The DNG batch journal has no LinearRaw original."
         }

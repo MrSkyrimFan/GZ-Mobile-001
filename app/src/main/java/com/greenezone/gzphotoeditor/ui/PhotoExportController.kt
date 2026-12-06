@@ -177,8 +177,9 @@ internal data class PhotoExportRequest(
             "Display P3 PNG export requires a supported managed PNG or TIFF source."
         }
         require(!protectCatalogOriginal || (precision != null &&
-            (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG))) {
-            "Catalog precision protection requires a verified native PNG16, TIFF16 or DNG source."
+            (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG ||
+                RegularRawCameraCapability.forFormat(precisionFormat) != null))) {
+            "Catalog precision protection requires a verified native PNG16, TIFF16 or RAW source."
         }
         require(precision?.assignedSourceProfile == null || !protectCatalogOriginal) {
             "Explicitly assigned originals must use a Regular photo request."
@@ -904,20 +905,27 @@ internal class PhotoExportController(
                     RegularDevelopSource.open(it, request.precisionFormat, identity) { ensureActive() }
                 }
             }
+            val catalogCameraRaw = request.protectCatalogOriginal &&
+                RegularRawCameraCapability.forFormat(request.precisionFormat) != null
             var outputWidth = identity.width
             var outputHeight = identity.height
             writeStagedImage(context.cacheDir,
                 openDestination = {
                     if (assignedOriginal || importedPq || hdrSdrP3 || protectedCr2Model != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision) {
-                        val sourceChanged = if (hdrSdrP3) "The HDR original changed while preparing export. Open the photo again."
-                            else "The assigned original changed while preparing export. Open the photo again."
+                        val sourceChanged = when {
+                            hdrSdrP3 -> "The HDR original changed while preparing export. Open the photo again."
+                            catalogCameraRaw -> "The camera RAW original changed while preparing export. Open the photo again."
+                            else -> "The assigned original changed while preparing export. Open the photo again."
+                        }
                         openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
-                            sourceToRecheck = request.source.takeIf { assignedOriginal || hdrSdrP3 || request.sizedPrecision },
+                            sourceToRecheck = request.source.takeIf {
+                                assignedOriginal || hdrSdrP3 || request.sizedPrecision || catalogCameraRaw
+                            },
                             sourceChangedMessage = sourceChanged,
                             exactSource = identity.takeIf {
-                                hdrSdrP3 || request.sizedPrecision ||
+                                hdrSdrP3 || request.sizedPrecision || catalogCameraRaw ||
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
                             checkActive = { ensureActive() }

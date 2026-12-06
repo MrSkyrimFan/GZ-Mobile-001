@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -122,6 +123,8 @@ import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularOutputProof
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
+import com.greenezone.gzphotoeditor.editor.RegularRawCameraCapability
+import com.greenezone.gzphotoeditor.editor.RegularRawCameraSource
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionAutoWhiteBalance
@@ -252,7 +255,7 @@ private class RegularDraftOriginalRequest(
     val ownsEditor: () -> Boolean
 )
 
-private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, BAYER_DNG }
+private enum class CatalogPick { PHOTO, MULTIPLE_PHOTOS, DNG, CAMERA_RAW }
 
 private data class CatalogPickerRequest(val id: UUID, val pick: CatalogPick)
 
@@ -260,6 +263,9 @@ internal fun regularDngPickerMimeTypes(): Array<String> =
     arrayOf("image/x-adobe-dng", "image/dng", "image/tiff", "application/octet-stream")
 
 internal fun regularCatalogPhotoMimeTypes(): Array<String> = arrayOf("image/jpeg", "image/png", "image/tiff")
+
+internal fun regularCameraRawPickerMimeTypes(): Array<String> =
+    arrayOf("image/x-nikon-nef", "image/nef", "image/x-canon-cr2", "image/cr2", "application/octet-stream")
 
 private data class CatalogPhotoOpen(
     val target: RegularCatalogItemTarget,
@@ -414,9 +420,20 @@ internal suspend fun readCatalogMedia(
 }
 
 private suspend fun readNewCatalogAsset(
-    context: Context, uri: Uri, importDng: Boolean
+    context: Context, uri: Uri, pick: CatalogPick
 ): RegularCatalog.SourceAsset = readVerifiedCatalogBytes(context, uri, null) { stage, identity, check ->
-    if (importDng) {
+    if (pick == CatalogPick.CAMERA_RAW) {
+        val exif = ExifInterface(stage.absolutePath)
+        val make = exif.getAttribute(ExifInterface.TAG_MAKE)?.trim()
+        val model = exif.getAttribute(ExifInterface.TAG_MODEL)?.trim()
+        val camera = RegularRawCameraCapability.entries.singleOrNull { it.makeTag == make && it.modelTag == model }
+            ?: throw IOException("This camera RAW is outside the supported Nikon NEF and Canon CR2 variants.")
+        val expected = RegularPrecisionSource.Identity(identity.sha256, identity.byteLength, camera.width, camera.height)
+        stage.inputStream().use { RegularRawCameraSource.open(it, camera, expected, check) }
+        return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
+            identity.sha256, identity.byteLength, rawCamera = camera)
+    }
+    if (pick == CatalogPick.DNG) {
         val source = stage.inputStream().use { RegularDngSource.open(it, cancelCheck = check) }
         require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
         val (width, height) = source.identity.width to source.identity.height
@@ -960,7 +977,8 @@ fun PhotoEditorScreen(
                     }
                     precisionFormat != null -> {
                         if (expectedCatalog != null) {
-                            if ((!precisionFormat.supportsWorkingProfile() && precisionFormat != RegularPrecisionFormat.DNG) ||
+                            if ((!precisionFormat.supportsWorkingProfile() && precisionFormat != RegularPrecisionFormat.DNG &&
+                                    expectedCatalogAsset?.rawCamera?.format != precisionFormat) ||
                                 expectedPrecision == null || expectedPrecision.sha256 != expectedCatalog.sha256 ||
                                 expectedPrecision.byteLength != expectedCatalog.byteLength) {
                                 throw IOException("The Catalog precision source identity is unavailable.")
@@ -1773,7 +1791,10 @@ fun PhotoEditorScreen(
         nativeActive?.takeIf { isStandaloneRegular(it.state) && it.state.regular?.ownerId == owner }
 
     fun protectCurrentCatalogPrecision(): Boolean =
-        precisionSource?.format?.let { it.supportsWorkingProfile() || it == RegularPrecisionFormat.DNG } == true &&
+        precisionSource?.format?.let {
+            it.supportsWorkingProfile() || it == RegularPrecisionFormat.DNG ||
+                RegularRawCameraCapability.forFormat(it) != null
+        } == true &&
             standaloneRegularRoot()?.state?.regular?.sourceId?.startsWith(CATALOG_SOURCE_PREFIX) == true
 
     suspend fun readNativeCatalogForTransition(): NativeWorkResult<NativeWorkCatalog> {
@@ -2335,7 +2356,7 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun addRegularCatalogPhoto(uri: Uri, current: Bitmap? = null, importDng: Boolean = false) {
+    fun addRegularCatalogPhoto(uri: Uri, current: Bitmap? = null, pick: CatalogPick = CatalogPick.PHOTO) {
         // The picker registers a neutral item. Add current captures the editor's completed recipe.
         val owner = WorkspaceOperationToken(photoOwnerId, contentRevision)
         val edits = if (current == null) EditDocument() else document
@@ -2354,7 +2375,7 @@ fun PhotoEditorScreen(
                 catalog.sourceAsset(it)?.takeIf { asset -> asset.uri == normalizedUri.toString() }
                     ?: throw IOException("The current catalog source is unavailable.")
             }
-            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri, importDng) else {
+            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri, pick) else {
                 val media = readCatalogMedia(context, normalizedUri, knownAsset?.mediaIdentity())
                 try {
                     if (!media.bitmap.sameAs(current) || precisionSource != null ||
@@ -2408,7 +2429,7 @@ fun PhotoEditorScreen(
             var catalog = original
             for ((index, uri) in uris.withIndex()) {
                 checkCatalogOwner()
-                val registration = readNewCatalogAsset(context, uri, importDng = false)
+                val registration = readNewCatalogAsset(context, uri, CatalogPick.PHOTO)
                 val asset = catalog.matchingOriginal(registration)
                 val name = catalogPhotoName(resolver, uri)
                 when (val added = catalog.importOriginal(asset, ids[index], UUID.randomUUID(), name)) {
@@ -3606,12 +3627,15 @@ fun PhotoEditorScreen(
                 }
                 LaunchedEffect(request.id) { picker.launch(regularCatalogPhotoMimeTypes()) }
             } else {
-                val dng = request.pick == CatalogPick.BAYER_DNG
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (consumePicker() && uri != null) addRegularCatalogPhoto(uri, importDng = dng)
+                    if (consumePicker() && uri != null) addRegularCatalogPhoto(uri, pick = request.pick)
                 }
                 LaunchedEffect(request.id) {
-                    picker.launch(if (dng) regularDngPickerMimeTypes() else regularCatalogPhotoMimeTypes())
+                    picker.launch(when (request.pick) {
+                        CatalogPick.DNG -> regularDngPickerMimeTypes()
+                        CatalogPick.CAMERA_RAW -> regularCameraRawPickerMimeTypes()
+                        else -> regularCatalogPhotoMimeTypes()
+                    })
                 }
             }
         }
@@ -4237,7 +4261,10 @@ fun PhotoEditorScreen(
             onImportMultiplePhotos = {
                 catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.MULTIPLE_PHOTOS)
             },
-            onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.BAYER_DNG) },
+            onImportDng = { catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.DNG) },
+            onImportCameraRaw = {
+                catalogPickerRequest = CatalogPickerRequest(UUID.randomUUID(), CatalogPick.CAMERA_RAW)
+            },
             onSelectItem = { if (regularCatalogBackup?.targeted == null) catalogSelectedItem = it },
             onSelectCollection = {
                 if (regularCatalogBackup?.targeted == null) {
