@@ -6,28 +6,35 @@ internal sealed interface ProCanvasExtentChange {
     data class Declined(val reason: String) : ProCanvasExtentChange
 }
 
-/** Grow or trim the document at its right and bottom edges without moving the photo pixels. */
+/** Grow or trim the document at its right and bottom edges while preserving placed layers. */
 internal object ProCanvasExtent {
     fun supportsPhotos(document: ProDocument): Boolean =
+        supportsLayers(document) && document.layers.all { it.kind == ProLayerKind.IMAGE }
+
+    fun supportsLayers(document: ProDocument): Boolean =
         document.canvasSize != null && document.sourceCanvasSetup != null && document.layers.isNotEmpty() &&
             document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
-            document.layers.all { layer ->
-                layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
-                    layer.layerId != null &&
-                    layer.mask?.let { it.anchor != null } != false &&
-                    (layer.advancedPrecision == null ||
-                        (layer.compoundMask == null && layer.paintedMask == null && (layer.mask?.feather ?: 0f) == 0f)) &&
-                    layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
-            }
+            document.layers.all(::supportsLayer)
 
-    fun resizePhotos(
+    private fun supportsLayer(layer: ProLayer): Boolean = layer.layerId != null && when (layer.kind) {
+        ProLayerKind.IMAGE -> layer.sourceSize != null && layer.sourcePlacement != null &&
+            layer.mask?.let { it.anchor != null } != false &&
+            (layer.advancedPrecision == null ||
+                (layer.compoundMask == null && layer.paintedMask == null && (layer.mask?.feather ?: 0f) == 0f)) &&
+            layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
+        ProLayerKind.SHAPE -> layer.cubicPath != null && layer.mask == null && layer.compoundMask == null &&
+            layer.paintedMask == null && layer.effectStack == null
+        else -> false
+    }
+
+    fun resize(
         document: ProDocument, next: ProPixelSize, exportPixelBudget: Long
     ): ProCanvasExtentChange {
         val before = document.canvasSize
         if (before == next) return ProCanvasExtentChange.Unchanged
-        if (before == null || !supportsPhotos(document) || !ProMath.valid(document)) {
-            return ProCanvasExtentChange.Declined("This canvas size control needs native photo layers without unsupported canvas masks or group effects.")
+        if (before == null || !supportsLayers(document) || !ProMath.valid(document)) {
+            return ProCanvasExtentChange.Declined("Canvas extent needs eligible native photos or editable vector paths.")
         }
         val maxEdge = ProMath.MAX_EXPORT_EDGE
         if (!ProMath.validSourceAspect(next.aspect)) {
@@ -40,16 +47,35 @@ internal object ProCanvasExtent {
 
         val tree = document.layerTree
         val layers = document.layers.map { layer ->
-            val beforeFit = minOf(before.width.toFloat(), before.height * layer.aspect)
-            val nextFit = minOf(next.width.toFloat(), next.height * layer.aspect)
+            val path = layer.cubicPath
+            val scale = if (path != null) {
+                val reference = path.referenceSize
+                val beforeFit = minOf(before.width.toDouble() / reference.width, before.height.toDouble() / reference.height)
+                val nextFit = minOf(next.width.toDouble() / reference.width, next.height.toDouble() / reference.height)
+                (layer.scale * beforeFit / nextFit).toFloat()
+            } else {
+                val beforeFit = minOf(before.width.toFloat(), before.height * layer.aspect)
+                val nextFit = minOf(next.width.toFloat(), next.height * layer.aspect)
+                layer.scale * beforeFit / nextFit
+            }
             val x = layer.x * before.width / next.width
             val y = layer.y * before.height / next.height
-            val scale = layer.scale * beforeFit / nextFit
             if (x !in 0f..1f || y !in 0f..1f || scale !in .1f..2f) {
-                return ProCanvasExtentChange.Declined("${layer.name} would exceed the supported photo placement range.")
+                val kind = if (path != null) "vector" else "photo"
+                return ProCanvasExtentChange.Declined("${layer.name} would exceed the supported $kind placement range.")
             }
             val placed = layer.copy(x = x, y = y, scale = scale)
-            if (layer.advancedPrecision != null && !keepsPreciseProjection(layer, placed, before, next)) {
+            if (path != null) {
+                val previous = layer.cubicProjection(before.width, before.height)
+                val proposed = placed.cubicProjection(next.width, next.height)
+                if (!sameProjection(previous, proposed)) {
+                    return ProCanvasExtentChange.Declined("${layer.name}'s vector outline would move at these dimensions.")
+                }
+                return@map placed
+            }
+            if (layer.advancedPrecision != null && !sameProjection(
+                    ProLayerPrecision.projection(layer, before.width, before.height),
+                    ProLayerPrecision.projection(placed, next.width, next.height))) {
                 return ProCanvasExtentChange.Declined("${layer.name}'s precise placement would change at these dimensions.")
             }
             if (!keepsMaskProjection(layer, placed, before, next)) {
@@ -121,13 +147,9 @@ internal object ProCanvasExtent {
     ): Boolean = (.5 / oldExtent - oldOrigin) / oldScale == (.5 / newExtent - newOrigin) / newScale &&
         (1.0 / oldExtent) / oldScale == (1.0 / newExtent) / newScale
 
-    private fun keepsPreciseProjection(
-        layer: ProLayer, placed: ProLayer, before: ProPixelSize, next: ProPixelSize
-    ): Boolean {
-        val original = ProLayerPrecision.projection(layer, before.width, before.height) ?: return false
-        val resized = ProLayerPrecision.projection(placed, next.width, next.height) ?: return false
-        return original.localToArtboard.matrixValues().contentEquals(resized.localToArtboard.matrixValues())
-    }
+    private fun sameProjection(before: ProPrecisionProjection?, after: ProPrecisionProjection?): Boolean =
+        before != null && after != null &&
+            before.localToArtboard.matrixValues().contentEquals(after.localToArtboard.matrixValues())
 
     private fun keepsMaskProjection(
         layer: ProLayer, placed: ProLayer, before: ProPixelSize, next: ProPixelSize

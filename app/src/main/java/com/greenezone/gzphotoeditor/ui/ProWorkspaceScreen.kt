@@ -8053,7 +8053,7 @@ internal fun ProWorkspaceScreenContent(
                                     commit(if (creating) updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated))
                                         else updated)
                                 }
-                                if (ProCanvasExtent.supportsPhotos(document)) {
+                                if (ProCanvasExtent.supportsLayers(document)) {
                                     val size = requireNotNull(document.canvasSize)
                                     TextButton(onClick = {
                                         if (ownsDocumentDeck()) canvasSizeEdit =
@@ -9914,6 +9914,8 @@ internal fun ProWorkspaceScreenContent(
             detail = when {
                 edit.resample -> "Downsample the full photo composition for export. Pro keeps its proportions and originals."
                 blank -> null
+                edit.document.layers.any { it.cubicPath != null } ->
+                    "Keeps each layer’s position and size. The canvas grows or trims at the right and bottom edges."
                 else -> "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges."
             },
             resample = edit.resample,
@@ -9933,7 +9935,7 @@ internal fun ProWorkspaceScreenContent(
                     return@applySize null
                 }
                 val change = if (edit.resample) ProImageSize.downsample(edit.document, size, exportPixelBudget)
-                    else ProCanvasExtent.resizePhotos(edit.document, size, exportPixelBudget)
+                    else ProCanvasExtent.resize(edit.document, size, exportPixelBudget)
                 when (change) {
                     is ProCanvasExtentChange.Declined -> change.reason
                     ProCanvasExtentChange.Unchanged -> {
