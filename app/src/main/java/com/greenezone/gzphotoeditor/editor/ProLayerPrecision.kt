@@ -44,7 +44,7 @@ internal object ProLayerPrecision {
             layer.mask?.let(::maskFitsPhoto) != false &&
             layer.compoundMask == null &&
             layer.paintedMask?.let { mask ->
-                mask.attachment == null && mask.linkedSelection == null && mask.importedPixelMask == null &&
+                mask.attachment?.linked != true && mask.linkedSelection == null && mask.importedPixelMask == null &&
                     mask.subject == null && mask.colorRange == null
             } != false &&
             layer.effectStack?.effects?.none { it.paintedMask != null } != false

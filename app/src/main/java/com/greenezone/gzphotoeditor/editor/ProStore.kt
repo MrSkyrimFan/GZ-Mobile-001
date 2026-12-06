@@ -144,6 +144,7 @@ object ProStore {
     private const val GROUP_MASK_CANVAS_EXTENT_VERSION = 122
     private const val NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION = 123
     private const val PAINTED_PHOTO_PERSPECTIVE_VERSION = 124
+    private const val FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION = 125
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -1331,6 +1332,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.hasFixedPaintedPhotoPerspective() -> FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION
                 document.hasPaintedPhotoPerspective() -> PAINTED_PHOTO_PERSPECTIVE_VERSION
                 ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document) ->
                     NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION
@@ -1552,6 +1554,9 @@ object ProStore {
     private fun ProDocument.hasPaintedPhotoPerspective(): Boolean =
         layers.any { it.hasPhotoPerspective && it.paintedMask != null }
 
+    private fun ProDocument.hasFixedPaintedPhotoPerspective(): Boolean =
+        layers.any { it.hasPhotoPerspective && it.paintedMask?.attachment?.linked == false }
+
     private fun ProDocument.hasPhotoPerspectiveUnderGroupMask(requirePhotoMask: Boolean = false): Boolean =
         ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(this, requirePhotoMask)
 
@@ -1669,7 +1674,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..PAINTED_PHOTO_PERSPECTIVE_VERSION) return null
+            if (version !in 1..FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1973,6 +1978,8 @@ object ProStore {
                         it.hasPhotoPerspectiveUnderGroupMask(requirePhotoMask = true)) &&
                     (version >= PAINTED_PHOTO_PERSPECTIVE_VERSION || !it.hasPaintedPhotoPerspective()) &&
                     (version != PAINTED_PHOTO_PERSPECTIVE_VERSION || it.hasPaintedPhotoPerspective()) &&
+                    (version >= FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION || !it.hasFixedPaintedPhotoPerspective()) &&
+                    (version != FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION || it.hasFixedPaintedPhotoPerspective()) &&
                     (version >= NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
                         !ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(it)) &&
                     (version != NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
@@ -2352,7 +2359,8 @@ object ProStore {
             GROUP_INSET_BEVEL_VERSION, GROUP_BEVEL_LIGHT_VERSION, GROUP_SHADOW_VERSION, GROUP_PIXEL_BASE_VERSION,
             GROUP_OUTER_STROKE_VERSION, GROUP_SHADOW_SOFTNESS_VERSION, GROUP_SHADOW_COLOR_VERSION,
             GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION, GROUP_MASK_CANVAS_EXTENT_VERSION,
-            NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION, PAINTED_PHOTO_PERSPECTIVE_VERSION)
+            NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION, PAINTED_PHOTO_PERSPECTIVE_VERSION,
+            FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
