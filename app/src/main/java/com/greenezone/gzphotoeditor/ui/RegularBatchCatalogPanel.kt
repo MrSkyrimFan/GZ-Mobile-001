@@ -59,7 +59,6 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchNumberedNames
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
-import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import java.util.UUID
@@ -142,14 +141,15 @@ internal fun RegularBatchCatalogPanel(
     val selectedShown = selectedItems.size
     val selectedSources = selectedItems.mapNotNull { catalog.sourceAsset(it.sourceAssetId) }
     val managedCount = selectedSources.count { it.managedProfile != null }
-    val dngCount = selectedSources.count { it.precisionFormat == RegularPrecisionFormat.DNG }
+    val rawCount = selectedSources.count { it.isRaw }
+    val rawLabel = if (selectedSources.any { it.rawCamera != null }) "RAW" else "DNG"
     val compatibleManaged = managedCount == selectedShown &&
         selectedSources.map { it.precisionFormat }.distinct().size <= 1
     val nativePrecision = format.nativePng16 || format.nativeTiff16Profile != null
     val compatible = when {
-        format == BatchFormatChoice.PNG16 -> compatibleManaged || dngCount == selectedShown
+        format == BatchFormatChoice.PNG16 -> compatibleManaged || rawCount == selectedShown
         nativePrecision -> compatibleManaged
-        else -> managedCount == 0 && dngCount == 0
+        else -> managedCount == 0 && rawCount == 0
     }
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
@@ -343,7 +343,7 @@ internal fun RegularBatchCatalogPanel(
                 Row(Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (choice in BatchFormatChoice.entries) {
-                        if (choice == BatchFormatChoice.PNG16 && managedCount + dngCount == 0 && !format.nativePng16) continue
+                        if (choice == BatchFormatChoice.PNG16 && managedCount + rawCount == 0 && !format.nativePng16) continue
                         if ((choice == BatchFormatChoice.PNG16_P3 || choice.nativeTiff16Profile != null) &&
                             managedCount == 0 && format != choice) continue
                         FilterChip(
@@ -475,8 +475,8 @@ internal fun RegularBatchCatalogPanel(
                 }
                 if (!compatible) {
                     Text(when {
-                        dngCount > 0 && dngCount != selectedShown -> "Select DNG photos separately for Batch export."
-                        dngCount > 0 -> "Choose 16-bit sRGB PNG for DNG photos."
+                        rawCount > 0 && rawCount != selectedShown -> "Select $rawLabel photos separately for Batch export."
+                        rawCount > 0 -> "Choose 16-bit sRGB PNG for $rawLabel photos."
                         nativePrecision -> "Select only 16-bit Catalog photos for this format."
                         else -> "Choose a 16-bit output profile for native Catalog photos."
                     })

@@ -35,11 +35,16 @@ internal class RegularCatalog private constructor(private val state: State) {
         val bayerDng: BayerDng? = null,
         val png16DisplayP3: Png16DisplayP3? = null,
         val tiff16: Tiff16? = null,
-        val linearDng: LinearDng? = null
+        val linearDng: LinearDng? = null,
+        val rawCamera: RegularRawCameraCapability? = null
     ) {
         init {
-            require(listOfNotNull(png16Srgb, bayerDng, png16DisplayP3, tiff16, linearDng).size <= 1) {
+            require(listOfNotNull(png16Srgb, bayerDng, png16DisplayP3, tiff16, linearDng, rawCamera).size <= 1) {
                 "A catalog source has one native type."
+            }
+            if (rawCamera != null) {
+                val identity = RegularPrecisionSource.Identity(sha256, byteLength, rawCamera.width, rawCamera.height)
+                require(rawCamera.acceptsIdentity(identity)) { "The Catalog camera RAW identity is invalid." }
             }
         }
 
@@ -47,8 +52,10 @@ internal class RegularCatalog private constructor(private val state: State) {
             png16Srgb != null || png16DisplayP3 != null -> RegularPrecisionFormat.PNG16
             bayerDng != null || linearDng != null -> RegularPrecisionFormat.DNG
             tiff16 != null -> RegularPrecisionFormat.TIFF16
-            else -> null
+            else -> rawCamera?.format
         }
+
+        val isRaw: Boolean get() = bayerDng != null || linearDng != null || rawCamera != null
 
         val png16Profile: PrecisionTiff16.ColorSpace? get() = when {
             png16Srgb != null -> PrecisionTiff16.ColorSpace.SRGB
@@ -65,7 +72,7 @@ internal class RegularCatalog private constructor(private val state: State) {
             png16DisplayP3 != null -> RegularPrecisionSource.Identity(sha256, byteLength,
                 png16DisplayP3.width, png16DisplayP3.height)
             tiff16 != null -> RegularPrecisionSource.Identity(sha256, byteLength, tiff16.width, tiff16.height)
-            else -> null
+            else -> rawCamera?.let { RegularPrecisionSource.Identity(sha256, byteLength, it.width, it.height) }
         }
 
         internal fun openPrecision(input: InputStream, checkActive: () -> Unit): RegularDevelopSource {
@@ -75,7 +82,7 @@ internal class RegularCatalog private constructor(private val state: State) {
                 RegularPrecisionFormat.TIFF16 -> RegularTiffSource.open(input, identity, checkActive)
                 RegularPrecisionFormat.DNG ->
                     RegularDngSource.open(input, identity, checkActive).also(::verifyDngLayout)
-                else -> error("The Catalog source has no verified precision format.")
+                else -> RegularRawCameraSource.open(input, checkNotNull(rawCamera), identity, checkActive)
             }
             if (source.inputWorkingProfile()?.space != managedProfile) {
                 throw IOException("The Catalog ${precisionFormat?.name} profile does not match the verified source.")
