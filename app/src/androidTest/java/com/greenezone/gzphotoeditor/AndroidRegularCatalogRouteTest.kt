@@ -1845,6 +1845,7 @@ class AndroidRegularCatalogRouteTest {
                     precisionComponentCurves = RegularPrecisionChannelCurvesEdits(
                         red = RegularPrecisionCurveEdits(quarter = .3f)),
                     precisionSaturation = RegularPrecisionSaturationEdits(.35f),
+                    precisionDetail = RegularDetailEdits(sharpen = .8f, luminanceNoise = .6f, colorNoise = .4f),
                     precisionColorMixer = RegularPrecisionColorMixerEdits().withBand(
                         ColorBand.ORANGE, ColorMix(hue = .15f, luminance = -.1f))
                 )
@@ -1958,11 +1959,26 @@ class AndroidRegularCatalogRouteTest {
                         precisionComponentCurves = source.precisionComponentCurves,
                         precisionSaturation = source.precisionSaturation, precisionColorMixer = source.precisionColorMixer)
                     compose.waitUntil(15_000) { fixture.catalog().item(ids[1])?.head?.document() == full }
+                    val adjusted = requireNotNull(fixture.catalog().item(ids[1]))
+                    val originalTarget = beforeItems.getValue(ids[1])
+                    assertEquals(listOf(originalTarget.head, firstHead), adjusted.undo)
+                    assertEquals(originalTarget.version + 2, adjusted.version)
+
+                    chooseTarget(RegularCatalogAdjustments.Scope.DETAIL)
+                    panelAction(CatalogSyncTags.APPLY)
+                    val developed = full.copy(precisionDetail = source.precisionDetail)
+                    compose.waitUntil(15_000) { fixture.catalog().item(ids[1])?.head?.document() == developed }
                     val final = fixture.catalog()
                     val saved = requireNotNull(final.item(ids[1]))
-                    assertEquals(listOf(beforeItems.getValue(ids[1]).head, firstHead), saved.undo)
-                    assertEquals(beforeItems.getValue(ids[1]).version + 2, saved.version)
+                    assertEquals(listOf(originalTarget.head, firstHead, adjusted.head), saved.undo)
+                    assertEquals(originalTarget.version + 3, saved.version)
                     assertEquals(light, fixture.native()?.document)
+                    select(ids[1])
+                    panelAction(Tags.OPEN_EDITS)
+                    val reopened = awaitNative(fixture) {
+                        it.uri == uris[1] && it.document == developed && it.clean == developed
+                    }
+                    assertEquals(assets[1].precisionIdentity(), reopened.precision)
                     for (unchanged in ids.filter { it != ids[1] }) {
                         assertEquals(beforeItems.getValue(unchanged), final.item(unchanged))
                     }
