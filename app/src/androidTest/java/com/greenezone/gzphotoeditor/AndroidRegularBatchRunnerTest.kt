@@ -11,9 +11,12 @@ import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
@@ -27,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.RegularJpegXmp
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
@@ -171,6 +175,103 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(2, docs.createCalls)
             assertEquals(2, protectedWrites)
             assertEquals(2, protectedReads)
+        }
+    }
+
+    @Test fun pairedNativeBatchFreezesFitAndFillWithLinearAlphaAndExactReadback() = runBlocking {
+        Fixture().use { fixture ->
+            val profile = PrecisionTiff16.ColorSpace.SRGB
+            val originalBytes = ByteArrayOutputStream().also { output ->
+                PrecisionTiff16.writeLinearRgb(4, 2, output, profile, PrecisionWorkingProfiles.bytes(profile),
+                    hasAlpha = true) { _, row ->
+                    for (x in 0 until 4) {
+                        val at = x * 4
+                        row[at] = if (x < 2) 1f else 0f
+                        row[at + 1] = if (x < 2) 0f else 1f
+                        row[at + 2] = 0f
+                        row[at + 3] = if (x < 2) .5f else 0f
+                    }
+                }
+            }.toByteArray()
+            val uri = fixture.media("sizing-source.tiff", originalBytes, "image/tiff")
+            val source = RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), digest(originalBytes),
+                originalBytes.size.toLong(), tiff16 = RegularCatalog.Tiff16(4, 2, RegularWorkingProfile.SRGB))
+            val itemId = UUID.randomUUID()
+            val revision = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -1f))
+            val catalog = (RegularCatalog.empty().importOriginal(source, itemId, revision, "Sizing source", recipe)
+                as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+
+            val documents = MediaDocuments(fixture)
+            val protected = object : RegularBatchDocuments by documents {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ) = openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), originals)
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ) = openDistinctNativeBatchReadback(fixture.resolver, Uri.parse(target.uri), originals)
+            }
+            val preset = SocialPreset.INSTAGRAM_SQUARE
+            val delivery = listOf(
+                ExportSettings(format = ImageExportFormat.PNG, preset = preset,
+                    placement = ExportPlacement.FIT, background = ExportBackground.TRANSPARENT),
+                ExportSettings(format = ImageExportFormat.TIFF, preset = preset,
+                    placement = ExportPlacement.FILL, background = ExportBackground.WHITE)
+            )
+            val runner = RegularBatchRunner(fixture.storage, protected)
+            val started = runner.startWithSettings(fixture.catalogStore,
+                listOf(RegularCatalogItemTarget(itemId, 1, source.id, revision)), tree, delivery,
+                nativePng16 = true, nativeTiff16Profile = profile)
+            val journal = ByteArrayOutputStream().also { RegularBatchExportCodec.write(started.job, it) }.toByteArray()
+            assertEquals(16, journal[5].toInt())
+            assertEquals(14, journal[6].toInt())
+            assertEquals(started.job.snapshot, RegularBatchExportCodec.read(journal.inputStream()).job.snapshot)
+            val reopened = RegularBatchRunner(fixture.storage, protected)
+            assertEquals(started.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
+
+            val completed = reopened.run(started.job.jobId) {}
+            assertTrue(completed.warning.orEmpty(), RegularBatchRunner.complete(completed.job))
+            val retained = completed.job.items.single()
+            assertEquals(source, retained.source)
+            assertEquals(recipe, retained.document())
+            assertEquals(delivery, retained.outputs.map { it.plan.settings })
+            val (fit, fill) = retained.outputs
+            val expectedSize = RegularBatchExport.StagePixelSize(preset.width, preset.height)
+            assertEquals(expectedSize, fit.stage?.pixelSize)
+            assertEquals(expectedSize, fill.stage?.pixelSize)
+            val pngBytes = fixture.read(Uri.parse(requireNotNull(fit.publication).destination.uri))
+            val tiffBytes = fixture.read(Uri.parse(requireNotNull(fill.publication).destination.uri))
+            val png = PrecisionPng16.read(pngBytes.inputStream())
+            val tiff = PrecisionTiff16Reader.read(tiffBytes.inputStream())
+            assertEquals(preset.width to preset.height, png.info.width to png.info.height)
+            assertEquals(preset.width to preset.height, tiff.info.width to tiff.info.height)
+            assertTrue(png.info.hasAlpha)
+            assertFalse(tiff.info.hasAlpha)
+            assertEquals(profile, tiff.info.colorSpace)
+            val x = preset.width / 2
+            val inputAlpha = 32768.0 / 65535.0
+            val pngRow = FloatArray(preset.width * 4)
+            png.writeLinearSrgbRow(0, pngRow)
+            assertEquals(0f, pngRow[x * 4 + 3], 0f)
+            png.writeLinearSrgbRow(preset.height / 2, pngRow)
+            val fitCoverage = inputAlpha * (.5 - 2.0 / preset.width)
+            assertEquals(fitCoverage, pngRow[x * 4 + 3].toDouble(), .00003)
+            assertEquals(.5, pngRow[x * 4].toDouble(), .00003)
+            assertEquals(0f, pngRow[x * 4 + 1], 0f)
+
+            val tiffRow = FloatArray(preset.width * 3)
+            tiff.writeLinearRgbRow(0, tiffRow)
+            val fillCoverage = inputAlpha * (.5 - 1.0 / preset.width)
+            assertEquals(1.0 - fillCoverage / 2, tiffRow[x * 3].toDouble(), .00003)
+            assertEquals(1.0 - fillCoverage, tiffRow[x * 3 + 1].toDouble(), .00003)
+            assertEquals(1.0 - fillCoverage, tiffRow[x * 3 + 2].toDouble(), .00003)
+            assertEquals(digest(pngBytes), fit.publication?.independentlyRead?.sha256)
+            assertEquals(digest(tiffBytes), fill.publication?.independentlyRead?.sha256)
+            assertArrayEquals(originalBytes, fixture.read(uri))
+            assertEquals(completed.job.snapshot, reopened.run(started.job.jobId) {}.job.snapshot)
+            assertEquals(2, documents.createCalls)
         }
     }
 

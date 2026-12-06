@@ -417,7 +417,7 @@ internal fun RegularBatchCatalogPanel(
                 }
                 val fileCount = if (format.formats.size > 1) " · ${selectedShown * format.formats.size} files" else ""
                 val outputSettings = displayedFormat.formats.map { outputFormat ->
-                    val size = if (nativePrecision) null else displayedSizes[outputFormat]
+                    val size = displayedSizes[outputFormat]
                     val defaults = ExportSettings(
                         format = outputFormat,
                         preset = size?.preset ?: SocialPreset.ORIGINAL,
@@ -462,11 +462,11 @@ internal fun RegularBatchCatalogPanel(
                         onClick = {
                             if (mountedView.value && !isBusy() && !showNames && sizeDialog == null &&
                                 jpegQualityMenu == null && current === displayed && (displayed == null || newPlan) &&
-                                format == displayedFormat && !nativePrecision) {
+                                format == displayedFormat) {
                                 sizeDialog = BatchSizeDialog(displayedFormat)
                             }
                         },
-                        enabled = !busy && !nativePrecision,
+                        enabled = !busy,
                         modifier = Modifier.heightIn(min = 48.dp).testTag("regular-batch-output-sizes")
                     ) {
                         Text("Output sizes…")

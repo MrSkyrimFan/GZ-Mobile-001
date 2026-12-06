@@ -938,6 +938,12 @@ class AndroidProContinuousCloneGestureTest {
         }
 
     @Test fun cloneSamplesBelowAndVisibleStacksAndResamplesTheStoredScopeAfterNamedReopen() =
+        verifyFlatCloneStack(lockDonor = false)
+
+    @Test fun nativeFlatStackLockKeepsBothCloneSamplingScopesThroughNamedReopen() =
+        verifyFlatCloneStack(lockDonor = true)
+
+    private fun verifyFlatCloneStack(lockDonor: Boolean) =
         withWork(sourcePixels = { IntArray(EDGE * EDGE) {
             if (it % EDGE < 32) Color.TRANSPARENT else Color.GREEN
         } }, useOwnedPngs = true) { work, owned ->
@@ -991,6 +997,20 @@ class AndroidProContinuousCloneGestureTest {
                 }
             }
             fun at(png: IntArray, x: Int, y: Int) = png[y * EDGE + x]
+            val nativeTree = if (lockDonor) {
+                val donorId = requireNotNull(baseline.layers[0].layerId)
+                waitForEditableCanvas()
+                rule.openProTool("Layers")
+                tag("pro-layer-0")
+                tag("pro-layer-lock")
+                rule.waitUntil(15_000) { work.document.value.layerTree?.node(donorId)?.locked == true }
+                requireNotNull(snapshot(work).document.layerTree).also { tree ->
+                    assertEquals(baseline.layers.map { it.layerId }, tree.paintOrder)
+                    assertEquals(baseline.layers, snapshot(work).document.layers)
+                    assertFalse(tree.canEdit(donorId))
+                    assertTrue(tree.canEdit(requireNotNull(target.layerId)))
+                }
+            } else null
             openTargetClone()
             rule.onNodeWithTag("pro-clone-sample-original").assertIsSelected()
             tag("pro-clone-sample-current_and_below")
@@ -1030,6 +1050,7 @@ class AndroidProContinuousCloneGestureTest {
             assertEquals(listOf(baseline.layers[0], baseline.layers[2]),
                 listOf(captured.document.layers[0], captured.document.layers[2]))
             assertEquals(target, captured.document.layers[1].copy(authoredClone = null))
+            assertEquals(nativeTree, captured.document.layerTree)
             assertEquals(beforeDenied.session.history.undo.size + 1, captured.session.history.undo.size)
             val png = exportPng(work, owned, chooseFormat = true)
             assertEquals(Color.RED, at(png, 49, 20))
@@ -1060,6 +1081,12 @@ class AndroidProContinuousCloneGestureTest {
             tapText(work.name, scroll = true)
             rule.waitUntil(15_000) {
                 work.document.value == saved.content.document && work.session.value.saveTarget.savedRef == saved.project
+            }
+            if (lockDonor) {
+                assertEquals(nativeTree, snapshot(work).document.layerTree)
+                assertArrayEquals(png, exportPng(work, owned, chooseFormat = true))
+                for ((uri, original) in originals) assertArrayEquals(original, bytes(uri))
+                return@withWork
             }
             openTargetClone()
             val beforeResample = snapshot(work)
