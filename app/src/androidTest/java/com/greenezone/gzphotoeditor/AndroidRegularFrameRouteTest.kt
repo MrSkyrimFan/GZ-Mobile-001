@@ -1,11 +1,20 @@
 package com.greenezone.gzphotoeditor
 
+import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.compose.setContent
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,12 +23,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
@@ -99,9 +112,12 @@ class AndroidRegularFrameRouteTest {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val original = solidPng()
         val name = "Independent tile frame fixture"
+        val childName = "Independent framed photo"
+        val sentinel = byteArrayOf(11, 29, 47)
         val frame = RegularFrame(width = .09f)
         RegularDngWorkspace(target).use { fixture ->
             val uri = fixture.png("collage-frame", original)
+            val destination = fixture.png("collage-frame-export", sentinel)
             val digest = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") {
                 "%02x".format(it.toInt() and 255)
             }
@@ -109,7 +125,10 @@ class AndroidRegularFrameRouteTest {
             val first = CollagePhoto(uri.toString(), EditDocument(grade = Grade(exposure = -.15f)),
                 sourceIdentity = source)
             val second = CollagePhoto(uri.toString(), sourceIdentity = source)
-            val unframed = CollageDocument(listOf(first, second))
+            val unframed = CollageDocument(listOf(first, second), CollageLayout(
+                template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                cornerRadius = 0f, quality = CollageQuality.STANDARD
+            ))
             val framed = unframed.copy(photos = listOf(first, second.copy(
                 edits = second.edits.copy(creative = second.edits.creative.copy(frame = frame))
             )))
@@ -122,6 +141,19 @@ class AndroidRegularFrameRouteTest {
                 tap("+ Add frame")
                 setWidth(9f)
                 assertEquals(unframed, observed.get())
+                chooseCommand("Save photo project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(childName)
+                dialogAction("Save")
+                compose.waitUntil(15_000) {
+                    ProjectStore.loadNamed(fixture.storage, childName)?.content?.document == framed.photos[1].edits &&
+                        compose.onAllNodesWithText("Project saved on your phone", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty()
+                }
+                val child = requireNotNull(ProjectStore.loadNamed(fixture.storage, childName))
+                assertEquals(uri, child.content.image)
+                assertEquals(framed.photos[1].edits, child.content.document)
+                assertEquals(unframed, observed.get())
+                assertEquals(unframed, CollageStore.loadNamed(fixture.storage, name)?.content)
                 tap("Done")
                 compose.waitUntil(15_000) { observed.get() == framed }
 
@@ -133,9 +165,34 @@ class AndroidRegularFrameRouteTest {
                 dialogAction("Save")
                 compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == framed }
             }
-            mountCollage(fixture) { observed ->
+            mountCollage(fixture, destination) { observed ->
                 openCollage(name)
                 compose.waitUntil(15_000) { observed.get() == framed }
+                chooseCommand("Export image…")
+                tap("JPEG · JPG  ▾")
+                tap("PNG · Lossless")
+                assertArrayEquals(sentinel, fixture.read(destination))
+                tap("Save PNG")
+                compose.waitUntil(45_000) {
+                    compose.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty() &&
+                        fixture.read(destination).size > sentinel.size
+                }
+                val bytes = fixture.read(destination)
+                val options = BitmapFactory.Options()
+                val png = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+                try {
+                    assertEquals("image/png", options.outMimeType)
+                    val y = png.height / 2
+                    val sibling = png.getPixel(png.width / 4, y)
+                    assertNotEquals(Color.WHITE, sibling)
+                    assertEquals(sibling, png.getPixel(png.width / 50, y))
+                    assertEquals(sibling, png.getPixel(png.width / 2 - png.width / 50, y))
+                    assertEquals(Color.WHITE, png.getPixel(png.width / 2 + png.width / 50, y))
+                    assertEquals(Color.rgb(30, 59, 85), png.getPixel(3 * png.width / 4, y))
+                } finally {
+                    png.recycle()
+                }
+                assertEquals(framed.photos[1].edits, ProjectStore.loadNamed(fixture.storage, childName)?.content?.document)
                 editSecondTile()
                 selectFrames()
                 compose.onNodeWithContentDescription("Adjust Frame width", substring = false).assertIsDisplayed()
@@ -146,7 +203,9 @@ class AndroidRegularFrameRouteTest {
         }
     }
 
-    private fun mountCollage(fixture: RegularDngWorkspace, test: (AtomicReference<CollageDocument>) -> Unit) {
+    private fun mountCollage(
+        fixture: RegularDngWorkspace, destination: Uri? = null, test: (AtomicReference<CollageDocument>) -> Unit
+    ) {
         val initial = CollageDocument()
         val observed = AtomicReference(initial)
         val document = mutableStateOf(initial)
@@ -158,8 +217,20 @@ class AndroidRegularFrameRouteTest {
                     override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
                         fixture.storage.getSharedPreferences(name, Context.MODE_PRIVATE)
                 }
+                val registry: ActivityResultRegistryOwner = if (destination == null) activity else object : ActivityResultRegistryOwner {
+                    override val activityResultRegistry = object : ActivityResultRegistry() {
+                        override fun <I, O> onLaunch(
+                            code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                        ) {
+                            check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
+                            assertEquals(Intent.ACTION_CREATE_DOCUMENT, input.action)
+                            assertEquals("image/png", input.type)
+                            dispatchResult(code, Activity.RESULT_OK, Intent().setData(destination))
+                        }
+                    }
+                }
                 activity.setContent {
-                    CompositionLocalProvider(LocalContext provides storage) {
+                    CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides registry) {
                         MaterialTheme(colorScheme = darkColorScheme()) {
                             CollageWorkspaceScreen(document.value, { document.value = it; observed.set(it) }, {})
                         }
