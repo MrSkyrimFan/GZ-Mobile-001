@@ -1,8 +1,10 @@
 package com.greenezone.gzphotoeditor.editor
 
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 object InkMath {
@@ -37,6 +39,32 @@ object InkMath {
             if (hit) return StrokeMove(index, stroke, point)
         }
         return null
+    }
+
+    internal fun transform(
+        stroke: InkStroke, sizePercent: Double, degrees: Double, aspect: Float
+    ): InkStroke? {
+        if (stroke.points.isEmpty() || !aspect.isFinite() || aspect <= 0f ||
+            !sizePercent.isFinite() || sizePercent <= 0 || !degrees.isFinite()) return null
+        if (sizePercent == 100.0 && degrees % 360.0 == 0.0) return stroke
+        val scale = sizePercent / 100
+        val thickness = (stroke.thickness * scale).toFloat()
+        if (thickness !in 0.0015f..0.16f) return null
+        val radians = Math.toRadians(degrees)
+        val cosine = cos(radians)
+        val sine = sin(radians)
+        val centerX = (stroke.points.minOf { it.x }.toDouble() + stroke.points.maxOf { it.x }) / 2
+        val centerY = (stroke.points.minOf { it.y }.toDouble() + stroke.points.maxOf { it.y }) / 2
+        val points = ArrayList<BrushPoint>(stroke.points.size)
+        for (point in stroke.points) {
+            val x = (point.x - centerX) * aspect
+            val y = point.y - centerY
+            val nextX = centerX + (x * cosine - y * sine) * scale / aspect
+            val nextY = centerY + (x * sine + y * cosine) * scale
+            if (nextX !in -1e-7..1.0000001 || nextY !in -1e-7..1.0000001) return null
+            points += BrushPoint(nextX.toFloat().coerceIn(0f, 1f), nextY.toFloat().coerceIn(0f, 1f))
+        }
+        return stroke.copy(points = points, thickness = thickness)
     }
 
     /** Safe compatibility entry point; a result that cannot be saved leaves its input intact. */
