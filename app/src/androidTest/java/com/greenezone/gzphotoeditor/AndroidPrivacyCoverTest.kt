@@ -22,7 +22,9 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.PrivacyEdit
 import com.greenezone.gzphotoeditor.editor.PrivacyKind
 import com.greenezone.gzphotoeditor.editor.PrivacyMath
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -159,6 +161,69 @@ class AndroidPrivacyCoverTest {
                 val y = actual.height / 2 - 11
                 PrivacyCoverFixture.assertBox(actual, x - 1, y - 1, x + 2, y + 2, Color.BLACK)
             }
+        }
+    }
+
+    @Test fun blurAndPixelationKeepTheirAuthoredRegionThroughMirrorCropRotateAndPng() {
+        val width = 256
+        val height = 128
+        val light = Color.rgb(246, 201, 79)
+        val dark = Color.rgb(22, 37, 68)
+        val pixels = IntArray(width * height) { index ->
+            if ((index % width + index / width) % 2 == 0) light else dark
+        }
+        val source = Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888)
+        try {
+            for (kind in listOf(PrivacyKind.BLUR, PrivacyKind.PIXELATE)) {
+                val before = EditDocument(privacy = listOf(PrivacyEdit(kind = kind, centerX = .25f, centerY = .5f,
+                    width = .25f, height = .5f, strength = 1f, feather = 0f)))
+                val mirrored = transition(before, before.copy(mirrored = true))
+                val cropped = transition(mirrored, mirrored.copy(crop = CropRatio.FREE,
+                    cropFrame = CropFrame(.5f, .125f, 1f, .875f)))
+                val turned = transition(cropped, CropMath.rotate(cropped, width, height, clockwise = true))
+                assertEquals(mirrored.privacy.single().authoringGeometry, turned.privacy.single().authoringGeometry)
+                val reopened = requireNotNull(EditDocumentCodec.decode(EditDocumentCodec.encode(turned)))
+                assertEquals(turned, reopened)
+                val reference = ImagePipeline.render(source, reopened.copy(privacy = emptyList()))
+                val filtered = ImagePipeline.render(source, reopened)
+                try {
+                    val png = ByteArrayOutputStream().use {
+                        assertTrue(filtered.compress(Bitmap.CompressFormat.PNG, 100, it))
+                        it.toByteArray()
+                    }
+                    val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+                    try {
+                        assertEquals(96, decoded.width)
+                        assertEquals(128, decoded.height)
+                        assertNotEquals(reference.getPixel(47, 63), reference.getPixel(48, 63))
+                        val obscured = decoded.getPixel(47, 63)
+                        assertEquals(255, Color.alpha(obscured))
+                        var changed = 0
+                        // Original x=32..95/y=32..95 maps to x=16..79/y=32..95 after the three edits.
+                        for (y in 0 until decoded.height) for (x in 0 until decoded.width) {
+                            val original = reference.getPixel(x, y)
+                            val actual = decoded.getPixel(x, y)
+                            if (x in 16..79 && y in 32..95) {
+                                assertEquals("$kind interior at ($x, $y)", obscured, actual)
+                                if (actual != original) changed++
+                            } else {
+                                assertEquals("$kind exterior at ($x, $y)", original, actual)
+                            }
+                        }
+                        assertTrue("$kind did not obscure the original checkerboard", changed >= 2_048)
+                    } finally {
+                        decoded.recycle()
+                    }
+                } finally {
+                    if (filtered !== source) filtered.recycle()
+                    if (reference !== source && reference !== filtered) reference.recycle()
+                }
+            }
+            val readback = IntArray(pixels.size)
+            source.getPixels(readback, 0, width, 0, 0, width, height)
+            assertArrayEquals(pixels, readback)
+        } finally {
+            source.recycle()
         }
     }
 

@@ -37,6 +37,7 @@ internal object RegularCatalogCodec {
     private const val TIFF16_SOURCE_VERSION = 16
     private const val SMART_ANY_TAG_VERSION = 17
     private const val SMART_METADATA_SEARCH_VERSION = 18
+    private const val LINEAR_DNG_SOURCE_VERSION = 19
     private const val SHA_BYTES = 32
     private const val MIN_WIRE_BYTES = 54L
     private const val HEX = "0123456789abcdef"
@@ -63,6 +64,7 @@ internal object RegularCatalogCodec {
         val digesting = DigestOutputStream(counter, hash)
         val output = DataOutputStream(digesting)
         val version = when {
+            snapshot.sources.any { it.linearDng != null } -> LINEAR_DNG_SOURCE_VERSION
             snapshot.collections.any { it.rule?.searchMetadata == true } -> SMART_METADATA_SEARCH_VERSION
             snapshot.collections.any { it.rule?.matchAnyTag == true } -> SMART_ANY_TAG_VERSION
             snapshot.sources.any { it.tiff16 != null } -> TIFF16_SOURCE_VERSION
@@ -97,6 +99,7 @@ internal object RegularCatalogCodec {
             if (version >= PNG16_SOURCE_VERSION) {
                 val png = source.png16Srgb
                 val raw = source.bayerDng
+                val linear = source.linearDng
                 val p3 = source.png16DisplayP3
                 val tiff = source.tiff16
                 when {
@@ -109,6 +112,11 @@ internal object RegularCatalogCodec {
                         output.writeByte(2)
                         output.writeInt(raw.width)
                         output.writeInt(raw.height)
+                    }
+                    linear != null -> {
+                        output.writeByte(5)
+                        output.writeInt(linear.width)
+                        output.writeInt(linear.height)
                     }
                     p3 != null -> {
                         output.writeByte(3)
@@ -272,7 +280,7 @@ internal object RegularCatalogCodec {
         val input = DataInputStream(digesting)
         require(input.readInt() == MAGIC) { "Unknown catalog format." }
         val version = input.readUnsignedShort()
-        require(version in LEGACY_VERSION..SMART_METADATA_SEARCH_VERSION) { "Unknown catalog version." }
+        require(version in LEGACY_VERSION..LINEAR_DNG_SOURCE_VERSION) { "Unknown catalog version." }
         val wire = WireReader(input, version, checkActive)
         val snapshot = wire.readSnapshot()
         checkActive()
@@ -340,6 +348,11 @@ internal object RegularCatalogCodec {
                         RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
                             tiff16 = RegularCatalog.Tiff16(width, height, profile))
                     }
+                    5 -> {
+                        require(version >= LINEAR_DNG_SOURCE_VERSION) { "Invalid Catalog source type." }
+                        RegularCatalog.SourceAsset(id, uri, sha256, byteLength,
+                            linearDng = RegularCatalog.LinearDng(input.readInt(), input.readInt()))
+                    }
                     else -> throw Malformed("Invalid Catalog source type.")
                 }
             }
@@ -348,6 +361,9 @@ internal object RegularCatalogCodec {
             }
             require(version != BAYER_DNG_SOURCE_VERSION || sources.any { it.bayerDng != null }) {
                 "The Catalog contains no typed Bayer DNG source."
+            }
+            require(version != LINEAR_DNG_SOURCE_VERSION || sources.any { it.linearDng != null }) {
+                "Catalog LinearRaw version has no matching original."
             }
             require(version != DISPLAY_P3_PNG16_SOURCE_VERSION || sources.any { it.png16DisplayP3 != null }) {
                 "The Catalog contains no typed Display P3 PNG16 source."

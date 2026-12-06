@@ -16,7 +16,7 @@ class ProCanvasExtentTest {
     fun extentChangesOnlyCurrentBoundsAndKeepsOriginalLayerAndCanvasCustody() {
         val original = composition()
         for (size in listOf(ProPixelSize(96, 80), ProPixelSize(56, 54))) {
-            val changed = (ProCanvasExtent.resizePhotos(original, size, budget) as ProCanvasExtentChange.Changed).document
+            val changed = (ProCanvasExtent.resize(original, size, budget) as ProCanvasExtentChange.Changed).document
             assertEquals(size, changed.canvasSize)
             assertSame(original.sourceCanvasSetup, changed.sourceCanvasSetup)
             assertEquals(ProBackground.TRANSPARENT, changed.background)
@@ -42,15 +42,15 @@ class ProCanvasExtentTest {
     @Test
     fun rejectsEveryLayerWhenAnExtentLeavesAnyOwnerOrSourceSamplingUnsupported() {
         val document = composition()
-        assertSame(ProCanvasExtentChange.Unchanged, ProCanvasExtent.resizePhotos(document, originalSize, budget))
-        val clipped = ProCanvasExtent.resizePhotos(document, ProPixelSize(40, 64), budget) as ProCanvasExtentChange.Declined
+        assertSame(ProCanvasExtentChange.Unchanged, ProCanvasExtent.resize(document, originalSize, budget))
+        val clipped = ProCanvasExtent.resize(document, ProPixelSize(40, 64), budget) as ProCanvasExtentChange.Declined
         assertTrue(clipped.reason.contains("Neighbor"))
         assertEquals(ProPixelSize(64, 64), document.canvasSize)
         assertBounds(ProMath.bounds(document.layers[0], 64, 64), 0f, 8f, 48f, 56f)
-        val exceeded = ProCanvasExtent.resizePhotos(document, ProPixelSize(96, 80), 5_000L) as ProCanvasExtentChange.Declined
+        val exceeded = ProCanvasExtent.resize(document, ProPixelSize(96, 80), 5_000L) as ProCanvasExtentChange.Declined
         assertTrue(exceeded.reason.contains("full-size export"))
         val largerSource = document.copy(layers = listOf(document.layers[0].copy(sourceSize = ProPixelSize(2048, 2048))))
-        val sampled = ProCanvasExtent.resizePhotos(largerSource, ProPixelSize(200, 64), budget) as ProCanvasExtentChange.Declined
+        val sampled = ProCanvasExtent.resize(largerSource, ProPixelSize(200, 64), budget) as ProCanvasExtentChange.Declined
         assertTrue(sampled.reason.contains("sampled at a different size"))
 
         val group = ProLayerNode.Group("8e200000-0000-4000-8000-000000000077", "Group",
@@ -73,12 +73,12 @@ class ProCanvasExtentTest {
         val fixedLayer = document.layers.first().copy(mask = artboardMask)
         val fixed = document.copy(layers = listOf(fixedLayer) + document.layers.drop(1))
         assertFalse(ProCanvasExtent.supportsPhotos(fixed))
-        assertTrue(ProCanvasExtent.resizePhotos(fixed, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+        assertTrue(ProCanvasExtent.resize(fixed, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
 
         val mask = ProGroupMask("8e200000-0000-4000-8000-000000000078", group.id, originalSize)
         val masked = document.copy(layerTree = ProLayerTree(listOf(group.copy(mask = mask))))
         assertFalse(ProCanvasExtent.supportsPhotos(masked))
-        assertTrue(ProCanvasExtent.resizePhotos(masked, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
+        assertTrue(ProCanvasExtent.resize(masked, ProPixelSize(96, 80), budget) is ProCanvasExtentChange.Declined)
         assertTrue(ProImageSize.downsample(masked, ProPixelSize(16, 16), budget) is ProCanvasExtentChange.Declined)
 
         val largeCanvas = ProPixelSize(2_048, 2_048)
@@ -88,7 +88,7 @@ class ProCanvasExtentTest {
         val costly = original.copy(layers = listOf(rotated), sourceCanvasSetup = ProCanvasSetup.from(original),
             layerTree = ProLayerTree(listOf(largerGroup)))
         assertTrue(ProRaster.supportsGroupComposition(costly, largeCanvas))
-        val oversized = ProCanvasExtent.resizePhotos(costly, ProPixelSize(3_000, 3_000), budget)
+        val oversized = ProCanvasExtent.resize(costly, ProPixelSize(3_000, 3_000), budget)
         assertEquals(ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget."), oversized)
         assertEquals(largeCanvas, costly.canvasSize)
     }
@@ -112,7 +112,7 @@ class ProCanvasExtentTest {
         assertEquals(255, coverage(maskedPhoto, 64))
         assertEquals(223, coverage(roundedPose, 84))
         assertEquals(ProCanvasExtentChange.Declined("Main's mask would move at these dimensions."),
-            ProCanvasExtent.resizePhotos(masked, extent, budget))
+            ProCanvasExtent.resize(masked, extent, budget))
         assertEquals(originalSize, masked.canvasSize)
         assertSame(mask, masked.layers.single().compoundMask)
     }

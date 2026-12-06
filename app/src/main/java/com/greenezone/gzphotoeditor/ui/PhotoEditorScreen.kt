@@ -300,7 +300,7 @@ private const val CATALOG_SOURCE_PREFIX = "regular-catalog:"
 private const val CATALOG_MEDIA_LIMIT = 56L * 1024 * 1024
 private const val CATALOG_IMPORT_LIMIT = 100
 private const val CATALOG_ORDINARY_MEDIA_NOTICE =
-    "Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import Bayer DNG for supported Bayer originals."
+    "Choose an 8-bit JPEG or PNG, or a supported 16-bit sRGB or Display P3 PNG or TIFF. Use Import DNG photo for supported RAW originals."
 
 private fun catalogPngDepth(input: RandomAccessFile): Int? {
     if (input.length() < 33 || input.readLong() != -8552249625308161526L ||
@@ -414,15 +414,16 @@ internal suspend fun readCatalogMedia(
 }
 
 private suspend fun readNewCatalogAsset(
-    context: Context, uri: Uri, bayerDng: Boolean
+    context: Context, uri: Uri, importDng: Boolean
 ): RegularCatalog.SourceAsset = readVerifiedCatalogBytes(context, uri, null) { stage, identity, check ->
-    if (bayerDng) {
+    if (importDng) {
         val source = stage.inputStream().use { RegularDngSource.open(it, cancelCheck = check) }
-        requireCatalogBayerDng(source)
         require(source.identity.sha256 == identity.sha256 && source.identity.byteLength == identity.byteLength)
+        val (width, height) = source.identity.width to source.identity.height
+        val linear = source.metadata.bayer == null
         return@readVerifiedCatalogBytes RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(),
-            identity.sha256, identity.byteLength,
-            bayerDng = RegularCatalog.BayerDng(source.identity.width, source.identity.height))
+            identity.sha256, identity.byteLength, bayerDng = if (linear) null else RegularCatalog.BayerDng(width, height),
+            linearDng = if (linear) RegularCatalog.LinearDng(width, height) else null)
     }
     val signature = RandomAccessFile(stage, "r").use { if (it.length() >= 4) it.readInt() else 0 }
     // Both byte orders are accepted by the same bounded classic TIFF reader as standalone Develop.
@@ -462,18 +463,14 @@ private suspend fun readNewCatalogAsset(
         })
 }
 
-private fun requireCatalogBayerDng(source: RegularDevelopSource?) {
-    if ((source as? RegularDngSource)?.metadata?.bayer == null) {
-        throw IOException("Choose a supported RGB Bayer DNG original for the Catalog.")
-    }
-}
-
-private suspend fun prepareCatalogBayerPhoto(
-    context: Context, uri: Uri, edits: EditDocument?, expected: RegularPrecisionSource.Identity
+private suspend fun prepareCatalogDngPhoto(
+    context: Context, uri: Uri, edits: EditDocument?, expected: RegularPrecisionSource.Identity,
+    asset: RegularCatalog.SourceAsset
 ): PreparedRegularPhoto {
     val photo = preparePrecisionPhoto(context, uri, edits, expected, RegularPrecisionFormat.DNG)
     try {
-        requireCatalogBayerDng(photo.precision)
+        asset.verifyDngLayout(photo.precision as? RegularDngSource
+            ?: throw IOException("The Catalog DNG source could not be verified."))
         return photo
     } catch (failure: IOException) {
         photo.discard()
@@ -928,7 +925,7 @@ fun PhotoEditorScreen(
         expectedCollageSource: ProMaskSourceRef? = null,
         captureCollageSource: Boolean = false,
         expectedCatalog: CatalogMediaIdentity? = null,
-        expectedCatalogProfile: PrecisionTiff16.ColorSpace? = null,
+        expectedCatalogAsset: RegularCatalog.SourceAsset? = null,
         packagedStickers: RegularStickerBitmaps? = null,
         onCatalogFailure: (String) -> Unit = {},
         beforePreparing: () -> Boolean = { true },
@@ -969,9 +966,11 @@ fun PhotoEditorScreen(
                                 throw IOException("The Catalog precision source identity is unavailable.")
                             }
                             if (precisionFormat == RegularPrecisionFormat.DNG) {
-                                prepareCatalogBayerPhoto(context, uri, restored, expectedPrecision)
+                                if (expectedCatalogAsset != null) {
+                                    prepareCatalogDngPhoto(context, uri, restored, expectedPrecision, expectedCatalogAsset)
+                                } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat)
                             } else preparePrecisionPhoto(context, uri, restored, expectedPrecision, precisionFormat).also {
-                                if (it.precision?.inputWorkingProfile()?.space != expectedCatalogProfile) {
+                                if (it.precision?.inputWorkingProfile()?.space != expectedCatalogAsset?.managedProfile) {
                                     it.discard()
                                     throw IOException("The Catalog ${precisionFormat.name} profile does not match the verified source.")
                                 }
@@ -1948,7 +1947,7 @@ fun PhotoEditorScreen(
                 ProMaskSourceRef(it.original.sha, it.original.bytes, ProPixelSize(it.recipe.width, it.recipe.height))
             },
             expectedCatalog = catalogOpen?.source?.mediaIdentity(),
-            expectedCatalogProfile = catalogOpen?.source?.managedProfile,
+            expectedCatalogAsset = catalogOpen?.source,
             packagedStickers = packaged?.previewStickers(context),
             onCatalogFailure = { catalogStatus = it },
             beforePreparing = {
@@ -2336,7 +2335,7 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun addRegularCatalogPhoto(uri: Uri, current: Bitmap? = null, bayerDng: Boolean = false) {
+    fun addRegularCatalogPhoto(uri: Uri, current: Bitmap? = null, importDng: Boolean = false) {
         // The picker registers a neutral item. Add current captures the editor's completed recipe.
         val owner = WorkspaceOperationToken(photoOwnerId, contentRevision)
         val edits = if (current == null) EditDocument() else document
@@ -2355,7 +2354,7 @@ fun PhotoEditorScreen(
                 catalog.sourceAsset(it)?.takeIf { asset -> asset.uri == normalizedUri.toString() }
                     ?: throw IOException("The current catalog source is unavailable.")
             }
-            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri, bayerDng) else {
+            val registration = if (current == null) readNewCatalogAsset(context, normalizedUri, importDng) else {
                 val media = readCatalogMedia(context, normalizedUri, knownAsset?.mediaIdentity())
                 try {
                     if (!media.bitmap.sameAs(current) || precisionSource != null ||
@@ -2409,7 +2408,7 @@ fun PhotoEditorScreen(
             var catalog = original
             for ((index, uri) in uris.withIndex()) {
                 checkCatalogOwner()
-                val registration = readNewCatalogAsset(context, uri, bayerDng = false)
+                val registration = readNewCatalogAsset(context, uri, importDng = false)
                 val asset = catalog.matchingOriginal(registration)
                 val name = catalogPhotoName(resolver, uri)
                 when (val added = catalog.importOriginal(asset, ids[index], UUID.randomUUID(), name)) {
@@ -2613,9 +2612,6 @@ fun PhotoEditorScreen(
         }
         val expected = regular.precision
         if (expected != null) {
-            if (regular.precisionFormat == RegularPrecisionFormat.DNG && regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
-                return prepareCatalogBayerPhoto(context, regular.uri, regular.document, expected)
-            }
             return preparePrecisionPhoto(context, regular.uri, regular.document, expected, regular.precisionFormat)
         }
         if (regular.sourceId.startsWith(CATALOG_SOURCE_PREFIX)) {
@@ -3612,7 +3608,7 @@ fun PhotoEditorScreen(
             } else {
                 val dng = request.pick == CatalogPick.BAYER_DNG
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-                    if (consumePicker() && uri != null) addRegularCatalogPhoto(uri, bayerDng = dng)
+                    if (consumePicker() && uri != null) addRegularCatalogPhoto(uri, importDng = dng)
                 }
                 LaunchedEffect(request.id) {
                     picker.launch(if (dng) regularDngPickerMimeTypes() else regularCatalogPhotoMimeTypes())

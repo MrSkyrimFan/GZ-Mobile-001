@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor
 
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
 import androidx.compose.ui.graphics.toArgb
@@ -28,6 +29,7 @@ import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.PhotoHistogram
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
@@ -37,6 +39,7 @@ import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
+import com.greenezone.gzphotoeditor.editor.RegularTiffSource
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
 import java.io.ByteArrayOutputStream
@@ -303,6 +306,28 @@ class AndroidRegularWorkingProfileTest {
         }
     }
 
+    @Test fun numericalHistogramCountsVisibleRgbAndLuminanceEndpointsIndependently() {
+        val pixels = intArrayOf(Color.BLACK, Color.WHITE, Color.RED, Color.GREEN, Color.BLUE,
+            Color.rgb(128, 128, 128), Color.argb(128, 255, 0, 255), Color.TRANSPARENT, 0x00123456)
+        val bitmap = Bitmap.createBitmap(pixels, 3, 3, Bitmap.Config.ARGB_8888)
+        try {
+            val histogram = PhotoHistogram.fromPreview(bitmap) {}
+            fun bins(vararg values: Pair<Int, Int>) = IntArray(256).apply {
+                values.forEach { (bin, count) -> this[bin] = count }
+            }
+            assertEquals(7, histogram.visiblePixels)
+            assertEquals(1, histogram.blackPixels)
+            assertEquals(1, histogram.whitePixels)
+            assertArrayEquals(bins(0 to 3, 128 to 1, 255 to 3), histogram.red)
+            assertArrayEquals(bins(0 to 4, 128 to 1, 255 to 2), histogram.green)
+            assertArrayEquals(bins(0 to 3, 128 to 1, 255 to 3), histogram.blue)
+            assertArrayEquals(bins(0 to 1, 18 to 1, 54 to 1, 73 to 1, 128 to 1, 182 to 1, 255 to 1),
+                histogram.luminance)
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     @Test fun proofMarksOnlyTheSelectedGamutLimitsAndKeepsTheExactManagedTiff() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val width = 96
@@ -324,6 +349,13 @@ class AndroidRegularWorkingProfileTest {
         val display = intArrayOf(Color.rgb(137, 137, 137), Color.rgb(255, 175, 155), Color.rgb(72, 234, 0))
         val warning = Color.rgb(255, 0, 204)
         val captured = PrecisionTiff16Reader.read(source.inputStream()).identity
+        val working = FloatArray(width * 3)
+        val linear = RegularTiffSource.open(source.inputStream(), captured)
+            .linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive = {})
+        linear.read(height / 2, working)
+        assertEquals(.25, working[16 * 3].toDouble(), .0001)
+        assertEquals(1.08697, working[48 * 3].toDouble(), .0001)
+        assertEquals(-.01192, working[80 * 3 + 2].toDouble(), .0001)
         fun assertChart(vararg marked: Int) {
             val preview = compose.onNodeWithContentDescription(
                 "Photo editing canvas. Tap to hide or show tools.", substring = false
