@@ -502,7 +502,13 @@ class AndroidGifProjectRecoveryTest {
         }
     }
 
-    @Test fun coldUnsavedPhotoSequenceRelinksOnlyFramesUsingTheUnavailableOriginal() {
+    @Test fun coldUnsavedPhotoSequenceRelinksOnlyFramesUsingTheUnavailableOriginal() =
+        verifyColdPhotoSequenceRelink(secondMissing = false)
+
+    @Test fun coldGifWithTwoMissingOriginalsPublishesOnlyAfterBothExactReplacements() =
+        verifyColdPhotoSequenceRelink(secondMissing = true)
+
+    private fun verifyColdPhotoSequenceRelink(secondMissing: Boolean) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-cold-photo-sequence-").toFile()
         val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
@@ -513,12 +519,16 @@ class AndroidGifProjectRecoveryTest {
         val unrelated = File(media, "other-original.png")
         val replacement = File(media, "replacement.png")
         val changed = File(media, "changed.png")
+        val secondOriginal = File(media, "second-original.png")
+        val secondReplacement = File(media, "second-replacement.png")
         fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
         val mounted = mutableStateOf(false)
         val generation = mutableIntStateOf(0)
         val displayed = mutableStateOf(GifDocument())
         val sessionView = mutableStateOf(GifWorkspaceSession())
         var picked: Uri? = null
+        var answers = emptyList<Uri?>()
+        var beforePick: (() -> Unit)? = null
         var launches = 0
         val picker = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
@@ -527,7 +537,8 @@ class AndroidGifProjectRecoveryTest {
                     check(contract is ActivityResultContracts.OpenDocument)
                     assertArrayEquals(arrayOf("image/*"), input as Array<*>)
                     launches++
-                    val chosen = picked
+                    beforePick?.invoke()
+                    val chosen = if (answers.isEmpty()) picked else answers.first().also { answers = answers.drop(1) }
                     if (chosen == null) dispatchResult(requestCode, Activity.RESULT_CANCELED, null)
                     else dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(chosen))
                 }
@@ -536,17 +547,25 @@ class AndroidGifProjectRecoveryTest {
         try {
             val red = png(Color.RED)
             val blue = png(Color.BLUE)
+            val green = png(Color.GREEN)
             listOf(original, unrelated, replacement).forEach { it.writeBytes(red) }
             changed.writeBytes(blue)
+            if (secondMissing) {
+                secondOriginal.writeBytes(green)
+                secondReplacement.writeBytes(green)
+            }
             val source = ProMaskSourceRef(NamedProjectIdentity.version(red), red.size.toLong(), ProPixelSize(48, 48))
             val first = GifPhotoFrame(UUID.randomUUID().toString(), uri(original).toString(), 270, source)
             val independent = GifPhotoFrame(UUID.randomUUID().toString(), uri(unrelated).toString(), 510, source)
             val repeated = first.copy(id = UUID.randomUUID().toString(), holdMs = 180)
             val retimed = first.copy(holdMs = 320)
+            val extra = if (secondMissing) listOf(GifPhotoFrame(UUID.randomUUID().toString(),
+                uri(secondOriginal).toString(), 410, ProMaskSourceRef(
+                    NamedProjectIdentity.version(green), green.size.toLong(), ProPixelSize(48, 48)))) else emptyList()
             fun document(frames: List<GifPhotoFrame>) =
                 GifDocument(frames = frames.map { it.uri }, photoTrack = GifPhotoTrack(frames))
-            val entry = document(listOf(first, independent, repeated))
-            val edited = document(listOf(independent, retimed, repeated))
+            val entry = document(listOf(first, independent, repeated) + extra)
+            val edited = document(listOf(independent, retimed, repeated) + extra)
             val identity = GifDocumentIdentity(entryDocument = entry)
             val earlier = GifProjectSnapshot(entry, null, GifWorkspaceRoute.PHOTOS, identity, first.id)
             val state = GifWorkspaceSession(route = GifWorkspaceRoute.PHOTOS, identity = identity,
@@ -555,6 +574,11 @@ class AndroidGifProjectRecoveryTest {
             val frozen = recovery.bind(storage, GifRootRecoveryStore.Capture(edited, state, 1L), null) {}
             val before = recovery.publish(storage, recovery.read(storage), frozen) {}
             assertTrue(original.delete())
+            if (secondMissing) assertTrue(secondOriginal.delete())
+            beforePick = {
+                assertEquals(before, recovery.read(storage))
+                assertEquals(GifDocument(), displayed.value)
+            }
 
             rule.setContent {
                 if (mounted.value) key(generation.intValue) {
@@ -583,20 +607,33 @@ class AndroidGifProjectRecoveryTest {
             waitText("Could not verify the original file. The recovery copy is unchanged.")
             assertEquals(before, recovery.read(storage))
             val newUri = uri(replacement)
+            if (secondMissing) {
+                rule.runOnIdle { answers = listOf(newUri, null) }
+                option("Recover GIF project…")
+                waitText("Original selection canceled. You can recover this project again.")
+                assertEquals(before, recovery.read(storage))
+                rule.runOnIdle { answers = listOf(newUri, uri(changed)) }
+                option("Recover GIF project…")
+                waitText("Could not verify the original file. The recovery copy is unchanged.")
+                assertEquals(before, recovery.read(storage))
+            }
             rule.runOnIdle {
                 assertEquals(GifDocument(), displayed.value)
-                picked = newUri
+                if (secondMissing) answers = listOf(newUri, uri(secondReplacement)) else picked = newUri
             }
             option("Recover GIF project…")
-            val rebound = listOf(independent, retimed.copy(uri = newUri.toString()), repeated.copy(uri = newUri.toString()))
-            val earlierRebound = listOf(first.copy(uri = newUri.toString()), independent, repeated.copy(uri = newUri.toString()))
+            val extraRebound = extra.map { it.copy(uri = uri(secondReplacement).toString()) }
+            val rebound = listOf(independent, retimed.copy(uri = newUri.toString()), repeated.copy(uri = newUri.toString())) + extraRebound
+            val earlierRebound = listOf(first.copy(uri = newUri.toString()), independent,
+                repeated.copy(uri = newUri.toString())) + extraRebound
             rule.waitUntil(24_000) { displayed.value.photoTrack?.frames == rebound }
             val receipt = requireNotNull(recovery.read(storage).draft)
             assertEquals(rebound, receipt.capture.document.photoTrack?.frames)
             assertEquals(earlierRebound, receipt.capture.session.history.undo.single().document.photoTrack?.frames)
-            assertEquals(setOf(independent.uri, newUri.toString()), receipt.sources.keys.map { it.uri }.toSet())
+            assertEquals(setOf(independent.uri, newUri.toString()) + extraRebound.map { it.uri },
+                receipt.sources.keys.map { it.uri }.toSet())
             assertEquals(1, receipt.capture.session.photoIndex)
-            assertEquals(2L, receipt.capture.revision)
+            assertEquals(if (secondMissing) 3L else 2L, receipt.capture.revision)
 
             rule.runOnIdle {
                 displayed.value = GifDocument()
@@ -605,7 +642,7 @@ class AndroidGifProjectRecoveryTest {
             option("Recover GIF project…")
             rule.waitUntil(24_000) { displayed.value.photoTrack?.frames == rebound }
             rule.runOnIdle {
-                assertEquals(3, launches)
+                assertEquals(if (secondMissing) 8 else 3, launches)
                 assertEquals(1, sessionView.value.photoIndex)
             }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
@@ -615,6 +652,7 @@ class AndroidGifProjectRecoveryTest {
             assertArrayEquals(red, replacement.readBytes())
             assertArrayEquals(red, unrelated.readBytes())
             assertArrayEquals(blue, changed.readBytes())
+            if (secondMissing) assertArrayEquals(green, secondReplacement.readBytes())
         } finally {
             rule.runOnIdle { mounted.value = false }
             rule.waitForIdle()

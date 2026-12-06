@@ -92,6 +92,9 @@ internal fun VideoGifScreenContent(
     val context = LocalContext.current
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
+    DisposableEffect(rootRecovery) {
+        onDispose { rootRecovery?.cancelPendingRelink() }
+    }
     val clip = document.video
     val initialDiagnosticOperation = remember {
         GifPreviewDiagnostics.nextOperationId()
@@ -456,6 +459,7 @@ internal fun VideoGifScreenContent(
         val recovery = checkNotNull(rootRecovery)
         val apply = checkNotNull(onRecoverRoot)
         if (uri == null) {
+            recovery.cancelPendingRelink()
             departure.cancel()
             notice = "Original selection canceled. You can recover this project again."
             return
@@ -467,12 +471,17 @@ internal fun VideoGifScreenContent(
                     departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
                 }
             } catch (canceled: CancellationException) { throw canceled }
-            catch (_: Exception) {
+            catch (next: GifRootRecoveryStore.MissingOriginal) {
+                notice = next.photoFrame?.let { "Locate the original for frame $it to finish recovering this GIF project." }
+                    ?: "Locate the next original file to finish recovering this GIF project."
+                recoveryMedia = next
+                mediaPick = GifMediaPickRequest(custody.token(), next.picker)
+            } catch (_: Exception) {
                 notice = "Could not verify the original file. The recovery copy is unchanged."
             } finally {
                 busy = false
                 sourceCheck = null
-                departure.cancel()
+                if (recoveryMedia == null) departure.cancel()
             }
         }
     }

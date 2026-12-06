@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ExportBackground
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -35,7 +36,8 @@ import com.greenezone.gzphotoeditor.editor.SocialPreset
 internal data class RegularBatchDeliverySize(
     val preset: SocialPreset,
     val placement: ExportPlacement,
-    val background: ExportBackground = ExportBackground.BLACK
+    val background: ExportBackground = ExportBackground.BLACK,
+    val customSize: ExportPixelSize? = null
 )
 
 private enum class SizeOption(val tag: String) { PLACEMENT("placement"), BACKGROUND("background") }
@@ -52,10 +54,26 @@ internal fun batchDeliveryFormatName(format: ImageExportFormat): String = when (
 internal fun RegularBatchDeliverySizesDialog(
     formats: List<ImageExportFormat>,
     existing: Map<ImageExportFormat, RegularBatchDeliverySize>,
+    nativePrecision: Boolean,
+    customPixelLimit: Long,
     onClose: () -> Unit,
     onApply: (Map<ImageExportFormat, RegularBatchDeliverySize>) -> Unit
 ) {
     var draft by remember(formats, existing) { mutableStateOf(existing) }
+    val customModes = remember(formats, existing) {
+        formats.associateWith { mutableStateOf(existing[it]?.customSize != null) }
+    }
+    var dimensions by remember(formats, existing) {
+        mutableStateOf(formats.associateWith { format ->
+            val size = existing[format]?.customSize
+            (size?.width?.toString().orEmpty()) to (size?.height?.toString().orEmpty())
+        })
+    }
+    val maxEdge = if (nativePrecision) PrecisionPng16.MAX_EDGE else ExportPixelSize.MAX_EDGE
+    val maxPixels = if (nativePrecision) minOf(customPixelLimit, PrecisionPng16.MAX_PIXELS.toLong()) else customPixelLimit
+    val customSizes = dimensions.mapValues { (_, fields) ->
+        exportCustomDimensions(fields.first, fields.second, maxEdge, maxPixels)
+    }
     val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
     val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
     DisposableEffect(choosingOption) {
@@ -68,14 +86,43 @@ internal fun RegularBatchDeliverySizesDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (format in formats) {
-                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption) { size ->
+                    val custom = customModes.getValue(format)
+                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption, custom = custom) { size ->
                         draft = if (size == null) draft - format else draft + (format to size)
+                    }
+                    if (custom.value) {
+                        val (width, height) = dimensions.getValue(format)
+                        ExportCustomDimensionFields(
+                            width, height,
+                            { dimensions = dimensions + (format to (it to dimensions.getValue(format).second)) },
+                            { dimensions = dimensions + (format to (dimensions.getValue(format).first to it)) },
+                            "regular-batch-custom-${batchDeliveryFormatName(format)}"
+                        )
+                        if (customSizes[format] == null && width.isNotEmpty() && height.isNotEmpty()) {
+                            Text("Enter 1–$maxEdge pixels per side within this device's export limit.")
+                        }
                     }
                 }
                 Text("Fit uses the selected background for padding.")
             }
         },
-        confirmButton = { TextButton(onClick = { onApply(draft) }) { Text("Apply sizes") } },
+        confirmButton = {
+            TextButton(
+                enabled = formats.all { !customModes.getValue(it).value || customSizes[it] != null },
+                onClick = applySizes@{
+                    val selected = draft.toMutableMap()
+                    for (format in formats) {
+                        if (customModes.getValue(format).value) {
+                            val (width, height) = dimensions.getValue(format)
+                            val explicit = exportCustomDimensions(width, height, maxEdge, maxPixels) ?: return@applySizes
+                            val size = draft[format] ?: return@applySizes
+                            selected[format] = size.copy(customSize = explicit)
+                        }
+                    }
+                    onApply(selected)
+                }
+            ) { Text("Apply sizes") }
+        },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )
 }
@@ -128,7 +175,8 @@ internal fun RegularSizedNativeExportDialog(
                         )
                     }
                 }
-                DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false, custom = custom) {
+                DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false,
+                    custom = custom, customTag = "regular-native-size-custom") {
                     size = requireNotNull(it)
                 }
                 if (custom.value) {
@@ -163,6 +211,7 @@ private fun DeliverySizeFields(
     choosingOption: MutableState<SizeOptionMenu?>,
     allowOriginal: Boolean = true,
     custom: MutableState<Boolean>? = null,
+    customTag: String? = null,
     onChange: (RegularBatchDeliverySize?) -> Unit
 ) {
     val label = batchDeliveryFormatName(format)
@@ -179,9 +228,11 @@ private fun DeliverySizeFields(
                 DropdownMenuItem(text = { Text("Custom dimensions") }, onClick = {
                     if (choosingPreset.value == format) {
                         custom.value = true
+                        onChange(size?.copy(preset = SocialPreset.ORIGINAL)
+                            ?: RegularBatchDeliverySize(SocialPreset.ORIGINAL, ExportPlacement.FIT))
                         choosingPreset.value = null
                     }
-                }, modifier = Modifier.testTag("regular-native-size-custom"))
+                }, modifier = Modifier.testTag(customTag ?: "regular-batch-custom-size-$label"))
             }
             for (preset in SocialPreset.entries) {
                 if (!allowOriginal && preset == SocialPreset.ORIGINAL) continue
@@ -190,7 +241,8 @@ private fun DeliverySizeFields(
                 DropdownMenuItem(text = { Text(description) }, onClick = choosePreset@{
                     if (choosingPreset.value != format) return@choosePreset
                     val next = if (preset == SocialPreset.ORIGINAL) null
-                        else size?.copy(preset = preset) ?: RegularBatchDeliverySize(preset, ExportPlacement.FIT)
+                        else size?.copy(preset = preset, customSize = null)
+                            ?: RegularBatchDeliverySize(preset, ExportPlacement.FIT)
                     custom?.value = false
                     onChange(next)
                     choosingPreset.value = null

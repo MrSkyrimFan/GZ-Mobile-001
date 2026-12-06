@@ -54,10 +54,13 @@ import com.greenezone.gzphotoeditor.AndroidRegularBatchRunnerTest.MediaDocuments
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
@@ -104,6 +107,7 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -830,6 +834,18 @@ class AndroidRegularBatchOwnerAtScaleTest {
     }
 
     @Test fun deliverySizesStayFrozenAndShownAfterColdBatchResume() = runBlocking {
+        verifyOrdinaryDeliverySizes(null)
+    }
+
+    @Test fun customJpegBatchDimensionsSurviveColdRetryWithTheVerifiedPngUntouched() = runBlocking {
+        verifyOrdinaryDeliverySizes(ExportPixelSize(72, 64))
+    }
+
+    private suspend fun verifyOrdinaryDeliverySizes(custom: ExportPixelSize?) {
+        val preset = if (custom == null) SocialPreset.INSTAGRAM_SQUARE else SocialPreset.ORIGINAL
+        val width = custom?.width ?: preset.width
+        val height = custom?.height ?: preset.height
+        val summary = "PNG Original · JPEG $width × $height · 1 selected · 2 files"
         Fixture().use { fixture ->
             val inputs = fixture.catalog(1)
             val collectionId = UUID.randomUUID()
@@ -864,9 +880,10 @@ class AndroidRegularBatchOwnerAtScaleTest {
 
                 touchTag("regular-batch-output-sizes")
                 touchTag("regular-batch-size-JPEG")
-                touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
+                if (custom == null) touchTag("regular-batch-preset-INSTAGRAM_SQUARE")
+                else setBatchCustomSize("JPEG", custom)
                 tap("Apply sizes")
-                await("PNG Original · JPEG 1080 × 1080 · 1 selected · 2 files").assertIsDisplayed()
+                await(summary).assertIsDisplayed()
                 val oldFolder = requireNotNull(await("Choose output folder…").assertIsEnabled()
                     .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
                 val quality = "regular-batch-jpeg-quality"
@@ -883,7 +900,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 deliver(picker, null)
                 assertEquals(0, documents.createCalls)
                 assertNull(makeRunner(fixture.storage).active())
-                await("PNG Original · JPEG 1080 × 1080 · 1 selected · 2 files").assertIsDisplayed()
+                await(summary).assertIsDisplayed()
                 tap("Choose output folder…")
                 deliver(picker, tree)
                 await("1 of 2 verified", 60_000).assertIsDisplayed()
@@ -896,7 +913,8 @@ class AndroidRegularBatchOwnerAtScaleTest {
             assertEquals(SocialPreset.ORIGINAL, first.plan.settings.preset)
             assertEquals(ExportSettings().quality, first.plan.settings.quality)
             assertEquals(RegularBatchExport.StagePixelSize(3, 2), first.stage?.pixelSize)
-            assertEquals(SocialPreset.INSTAGRAM_SQUARE, waiting.plan.settings.preset)
+            assertEquals(preset, waiting.plan.settings.preset)
+            assertEquals(custom, waiting.plan.settings.customSize)
             assertEquals(100, waiting.plan.settings.quality)
             assertEquals(Failure.LOW_STORAGE, waiting.failure)
             assertTrue(waiting.attempts.isEmpty())
@@ -918,11 +936,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 await("Saved 3 × 2").assertIsDisplayed()
                 compose.onNodeWithTag("regular-batch-outputs").performScrollToKey(waiting.plan.id)
                 await("JPEG quality · 100").assertIsDisplayed()
+                if (custom != null) await("Output: $width × $height").assertIsDisplayed()
                 assertEquals(paused.snapshot, requireNotNull(makeRunner(fixture.storage).active()).job.snapshot)
                 lowSpace.set(false)
                 tap("Retry storage and resume")
                 await("2 of 2 verified", 60_000).assertIsDisplayed()
-                await("Saved 1080 × 1080").assertIsDisplayed()
+                await("Saved $width × $height").assertIsDisplayed()
             }
 
             val completed = requireNotNull(makeRunner(fixture.storage).active()).job
@@ -932,12 +951,12 @@ class AndroidRegularBatchOwnerAtScaleTest {
             val second = requireNotNull(completed.output(waiting.plan.id))
             assertEquals(waiting.plan, second.plan)
             assertEquals(1, second.attempts.size)
-            assertEquals(RegularBatchExport.StagePixelSize(1080, 1080), second.stage?.pixelSize)
+            assertEquals(RegularBatchExport.StagePixelSize(width, height), second.stage?.pixelSize)
             val jpegReceipt = requireNotNull(second.publication)
             val jpegUri = Uri.parse(jpegReceipt.destination.uri)
             val jpeg = fixture.read(jpegUri)
             assertEquals(RegularBatchExport.Bytes(sha256(jpeg), jpeg.size.toLong()), jpegReceipt.independentlyRead)
-            assertEquals(1080 to 1080, baselineJpegFrame(jpeg, expectedLumaDcQuantizer = 1))
+            assertEquals(width to height, baselineJpegFrame(jpeg, expectedLumaDcQuantizer = 1))
             assertEquals(2, documents.createCalls)
             assertEquals(2, documents.writeCalls)
             assertEquals(1, documents.scopeClaims)
@@ -946,10 +965,10 @@ class AndroidRegularBatchOwnerAtScaleTest {
             val rendered = requireNotNull(BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size))
             val native = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
             try {
-                assertEquals(1080, rendered.width)
-                assertEquals(1080, rendered.height)
-                val padding = rendered.getPixel(540, 20)
-                val fixed = rendered.getPixel(540, 540)
+                assertEquals(width, rendered.width)
+                assertEquals(height, rendered.height)
+                val padding = rendered.getPixel(width / 2, if (custom == null) 20 else 2)
+                val fixed = rendered.getPixel(width / 2, height / 2)
                 val original = native.getPixel(1, 1)
                 assertEquals(0xff203855.toInt(), original)
                 for (shift in listOf(0, 8, 16)) {
@@ -1658,13 +1677,21 @@ class AndroidRegularBatchOwnerAtScaleTest {
         nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.SRGB)
     }
 
-    private suspend fun nativeCatalogBatchPairedProfilesColdRetry(tiffProfile: PrecisionTiff16.ColorSpace) {
+    @Test fun customNativeBatchDimensionsPreserveProfilesAndRetryOnlyTheUnverifiedOutput() = runBlocking {
+        nativeCatalogBatchPairedProfilesColdRetry(PrecisionTiff16.ColorSpace.SRGB, custom = true)
+    }
+
+    private suspend fun nativeCatalogBatchPairedProfilesColdRetry(
+        tiffProfile: PrecisionTiff16.ColorSpace, custom: Boolean = false
+    ) {
+        val customPng = ExportPixelSize(34, 30).takeIf { custom }
+        val customTiff = ExportPixelSize(24, 18).takeIf { custom }
         val pairedLabel = if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
             "16-bit Display P3 PNG + TIFF"
         } else {
             "16-bit Display P3 PNG + sRGB TIFF"
         }
-        val journalVersion = if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 12 else 13
+        val journalVersion = if (custom) 19 else if (tiffProfile == PrecisionTiff16.ColorSpace.DISPLAY_P3) 12 else 13
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val providerRoot = File(context.filesDir, "regular-hdr-v1")
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
@@ -1739,7 +1766,7 @@ class AndroidRegularBatchOwnerAtScaleTest {
                     val paired = await(pairedLabel)
                     if (!paired.isDisplayed()) paired.performScrollTo()
                     paired.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                    compose.onNodeWithText("Output sizes…").assertIsNotEnabled()
+                    compose.onNodeWithText("Output sizes…").assertIsEnabled()
                     await("Original size · 1 selected · 2 files").assertIsDisplayed()
                     if (tiffProfile == PrecisionTiff16.ColorSpace.SRGB) {
                         val retainedChoose = requireNotNull(await("Choose output folder…").assertIsEnabled()
@@ -1754,6 +1781,19 @@ class AndroidRegularBatchOwnerAtScaleTest {
                         await("Original size · 0 selected · 0 files").assertIsDisplayed()
                         await("Choose output folder…").assertIsNotEnabled()
                         tap("Select all shown")
+                    }
+                    if (customPng != null && customTiff != null) {
+                        touchTag("regular-batch-output-sizes")
+                        touchTag("regular-batch-size-PNG")
+                        setBatchCustomSize("PNG", customPng)
+                        touchTag("regular-batch-background-PNG")
+                        touchTag("regular-batch-background-PNG-TRANSPARENT")
+                        touchTag("regular-batch-size-TIFF")
+                        setBatchCustomSize("TIFF", customTiff)
+                        touchTag("regular-batch-placement-TIFF")
+                        touchTag("regular-batch-placement-TIFF-FILL")
+                        tap("Apply sizes")
+                        await("PNG 34 × 30 · TIFF 24 × 18 · Fill · 1 selected · 2 files").assertIsDisplayed()
                     }
                     tap("Choose output folder…")
                     deliver(picker, firstFolder)
@@ -1771,7 +1811,21 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertEquals(originalAlias.toString(), requireNotNull(uncertainTiff.currentAttempt).destination.uri)
                 assertArrayEquals(bytes, fixture.read(originalUri))
                 val pngBytes = fixture.read(pngUri)
-                assertNativeBatchPng16Delivery(pngBytes, displayP3 = true, bayerDng = false)
+                assertEquals(customPng, png.plan.settings.customSize)
+                assertEquals(customTiff, uncertainTiff.plan.settings.customSize)
+                if (customPng == null) assertNativeBatchPng16Delivery(pngBytes, displayP3 = true, bayerDng = false)
+                else {
+                    assertEquals(RegularBatchExport.StagePixelSize(customPng.width, customPng.height), png.stage?.pixelSize)
+                    val nativePng = PrecisionPng16.readManaged(pngBytes.inputStream()) {}
+                    assertEquals(customPng.width to customPng.height, nativePng.info.width to nativePng.info.height)
+                    assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, nativePng.info.colorSpace)
+                    assertTrue(nativePng.info.hasAlpha)
+                    val row = FloatArray(customPng.width * 4)
+                    nativePng.writeLinearSrgbRow(0, row)
+                    assertEquals(0f, row[3], 0f)
+                    nativePng.writeLinearSrgbRow(customPng.height / 2, row)
+                    assertTrue(row[3] in .49f..0.52f)
+                }
                 assertEquals(RegularBatchExport.Bytes(sha256(pngBytes), pngBytes.size.toLong()),
                     requireNotNull(png.publication).independentlyRead)
                 assertEquals(0, fixture.read(tiffUri).size)
@@ -1811,7 +1865,14 @@ class AndroidRegularBatchOwnerAtScaleTest {
                 assertArrayEquals(pngBytes, fixture.read(pngUri))
                 val tiffBytes = fixture.read(tiffUri)
                 assertEquals(Phase.VERIFIED, tiff.phase)
-                assertNativeBatchTiff16Delivery(tiffBytes, colorSpace = tiffProfile)
+                if (customTiff == null) assertNativeBatchTiff16Delivery(tiffBytes, colorSpace = tiffProfile)
+                else {
+                    assertEquals(RegularBatchExport.StagePixelSize(customTiff.width, customTiff.height), tiff.stage?.pixelSize)
+                    val nativeTiff = PrecisionTiff16Reader.read(tiffBytes.inputStream())
+                    assertEquals(customTiff.width to customTiff.height, nativeTiff.info.width to nativeTiff.info.height)
+                    assertEquals(tiffProfile, nativeTiff.info.colorSpace)
+                    assertFalse(nativeTiff.info.hasAlpha)
+                }
                 val verifiedTiff = requireNotNull(tiff.publication)
                 assertEquals(tiffUri.toString(), verifiedTiff.destination.uri)
                 assertEquals(RegularBatchExport.Bytes(sha256(tiffBytes), tiffBytes.size.toLong()), verifiedTiff.independentlyRead)
@@ -2548,6 +2609,14 @@ class AndroidRegularBatchOwnerAtScaleTest {
         }
         tap("Batch export…")
         compose.waitUntil(15_000) { compose.onNodeWithTag("regular-batch-panel").isDisplayed() }
+    }
+
+    private fun setBatchCustomSize(format: String, size: ExportPixelSize) {
+        touchTag("regular-batch-custom-size-$format")
+        compose.onNodeWithTag("regular-batch-custom-$format-width").performScrollTo()
+            .performTextReplacement(size.width.toString())
+        compose.onNodeWithTag("regular-batch-custom-$format-height").performScrollTo()
+            .performTextReplacement(size.height.toString())
     }
 
     private fun touchTag(tag: String) {

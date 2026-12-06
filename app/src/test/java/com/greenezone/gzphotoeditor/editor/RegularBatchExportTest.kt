@@ -69,10 +69,27 @@ class RegularBatchExportTest {
         val resized = request(201).copy(settings = ExportSettings(
             format = ImageExportFormat.PNG, customSize = ExportPixelSize(17, 13)
         ))
-        val error = assertThrows(IllegalArgumentException::class.java) {
-            RegularBatchExport.freeze(id(100), catalog, listOf(Selection(id(11), 1, id(12), listOf(resized))))
+        val job = RegularBatchExport.freeze(id(100), catalog,
+            listOf(Selection(id(11), 1, id(12), listOf(resized))))
+        val encoded = wire(job)
+        assertEquals(19, ByteBuffer.wrap(encoded.bytes).getShort(4).toInt())
+        assertEquals(job.snapshot, roundTrip(job).snapshot)
+        val downgraded = encoded.bytes.copyOf(encoded.bytes.size - 32).also { it[5] = 1 }
+        val resealed = downgraded + MessageDigest.getInstance("SHA-256").digest(downgraded)
+        assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+            RegularBatchExportCodec.read(resealed.inputStream())
         }
-        assertEquals("Batch export cannot preserve custom dimensions.", error.message)
+        val original = RegularBatchExport.freeze(id(100), catalog,
+            listOf(Selection(id(11), 1, id(12), listOf(request(201)))))
+        assertEquals(1, ByteBuffer.wrap(wire(original).bytes).getShort(4).toInt())
+
+        val incomplete = stage(301)
+        reject(Rejection.EVIDENCE_MISMATCH, job.stage(job.revision, id(201), incomplete))
+        reject(Rejection.EVIDENCE_MISMATCH, job.stage(job.revision, id(201),
+            incomplete.copy(pixelSize = RegularBatchExport.StagePixelSize(17, 14))))
+        val completed = accepted(job.stage(job.revision, id(201),
+            incomplete.copy(pixelSize = RegularBatchExport.StagePixelSize(17, 13))))
+        assertEquals(completed.snapshot, roundTrip(completed).snapshot)
     }
 
     @Test fun preparesAndRestoresOneHundredItemsWithTwoOutputsEach() {
