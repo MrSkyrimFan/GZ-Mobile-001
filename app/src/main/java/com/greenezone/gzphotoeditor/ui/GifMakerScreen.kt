@@ -971,11 +971,12 @@ private fun GifMakerRouteContent(
         openingProject = true
         scope.launch {
             try {
-                val saved = rootRecovery.confirmed()
-                if (saved.draft == null) {
-                    notice = if (rootRecovery.unableToKeep) "The current GIF could not be kept for recovery."
-                        else "No complete GIF project to recover."
-                } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { onRecoverRoot(saved) }
+                rootRecovery.recover { saved ->
+                    if (saved.draft == null) {
+                        notice = if (rootRecovery.unableToKeep) "The current GIF could not be kept for recovery."
+                            else "No complete GIF project to recover."
+                    } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { onRecoverRoot(saved) }
+                }
             } catch (canceled: CancellationException) { throw canceled }
             catch (_: Exception) {
                 notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
