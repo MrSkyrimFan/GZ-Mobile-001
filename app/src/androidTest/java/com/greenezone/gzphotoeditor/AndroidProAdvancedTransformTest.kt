@@ -96,6 +96,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProRaster
+import com.greenezone.gzphotoeditor.editor.ProPaintedMask
 import com.greenezone.gzphotoeditor.editor.ProPaintedMaskProjection
 import com.greenezone.gzphotoeditor.editor.ProPrecisionTransform
 import com.greenezone.gzphotoeditor.editor.ProSelection
@@ -517,6 +518,85 @@ class AndroidProAdvancedTransformTest {
 
     @Test fun ellipticalPhotoPerspectiveKeepsAnIndependentGroupMaskAndOwnedFeather() =
         verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, editFeather = true, ellipse = true)
+
+    @Test fun paintedPhotoMaskProjectsExistingCoverageAndInverseMapsANewStroke() = withWork { work, owned ->
+        val artboard = ProPixelSize(128, 128)
+        val bytesBefore = bytes(work.photo)
+        val opened = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
+        opened.bitmap.recycle()
+        val original = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Painted mask photo", layerId = "af161f00-0000-4000-8000-000000000001",
+                scale = .5f), opened.source.size, placementId = "af161f00-0000-4000-8000-000000000002")
+        val initialStroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+        val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000003", requireNotNull(original.layerId),
+            requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(listOf(initialStroke)))
+        val layer = original.copy(paintedMask = mask)
+        val initial = ProDocument(listOf(layer), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+        assertTrue(ProStore.save(work.context, work.name, initial))
+        fun openNamed(expected: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == expected }
+            waitForEditableCanvas()
+        }
+        fun at(png: IntArray, x: Int, y: Int) = png[y * artboard.width + x]
+        openNamed(initial)
+        val flat = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
+        assertEquals(Color.TRANSPARENT, at(flat, 45, 64))
+        assertEquals(RED, at(flat, 41, 64))
+
+        rule.openProTool("Transform")
+        tag("pro-advanced-transform-open")
+        setField("perspective-x", .25f)
+        val apply = "pro-advanced-transform-apply"
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1 }
+        tag(apply)
+        val projected = initial.copy(layers = listOf(layer.copy(advancedPrecision = ProPrecisionTransform(perspectiveX = .25))))
+        rule.waitUntil(15_000) { work.document.value == projected }
+        val beforeStroke = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+        // The original x=.1875 stroke center projects from x=44 to x=42.31.
+        assertEquals(Color.TRANSPARENT, at(beforeStroke, 41, 64))
+        assertEquals(RED, at(beforeStroke, 45, 64))
+        assertEquals(BLUE, at(beforeStroke, 77, 75))
+
+        rule.openProTool("Mask")
+        tag("pro-mask-target-mask")
+        tag("pro-mask-brush-mode-conceal")
+        rule.onNodeWithTag("pro-mask-brush-radius").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.03f)) }
+        waitForEditableCanvas()
+        val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        canvas.assertIsDisplayed().performTouchInput {
+            val side = minOf(width, height) * view.zoom
+            click(center + Offset((77.5f / 128f - view.x) * side, (75.5f / 128f - view.y) * side))
+        }
+        rule.waitUntil(15_000) { work.document.value.layers.single().paintedMask?.coverage?.strokes?.size == 2 }
+        val painted = work.document.value
+        val updated = requireNotNull(painted.layers.single().paintedMask)
+        val point = updated.coverage.strokes.last().points.single()
+        assertEquals(.7227f, point.x, .016f)
+        assertEquals(.6897f, point.y, .016f)
+        assertEquals(initialStroke, updated.coverage.strokes.first())
+        val png = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+        assertEquals(Color.TRANSPARENT, at(png, 77, 75))
+        assertEquals(BLUE, at(png, 71, 75))
+        assertEquals(Color.TRANSPARENT, at(png, 41, 64))
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == projected }
+        assertArrayEquals(beforeStroke, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == painted }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val wire = ProStore.encode(painted)
+        assertEquals(124, JSONObject(wire).getInt("version"))
+        assertEquals(painted, ProStore.decode(wire))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 123).toString()))
+        openNamed(painted)
+        assertArrayEquals(png, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+        assertArrayEquals(bytesBefore, bytes(work.photo))
+    }
 
     @Test fun photoPerspectiveRetainsTwoIndependentIsolatedGroupMasks() =
         verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, nested = true)
@@ -2619,10 +2699,15 @@ class AndroidProAdvancedTransformTest {
             tapText("PNG · Lossless")
         }
         tapText("Save PNG")
+        val journal = PendingExportJournal(work.context.filesDir)
         rule.waitUntil(15_000) {
-            val png = bytes(output)
-            png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END &&
-                PendingExportJournal(work.context.filesDir).read(ExportWorkspace.PRO) == null
+            if (journal.read(ExportWorkspace.PRO) != null) return@waitUntil false
+            val png = try {
+                bytes(output)
+            } catch (_: java.io.FileNotFoundException) {
+                return@waitUntil false
+            }
+            png.size > PNG_END.size && png.takeLast(PNG_END.size) == PNG_END
         }
         waitText("Exported ${expectedSize.width} × ${expectedSize.height}.", substring = true)
         val image = requireNotNull(resolver.openInputStream(output)?.use(BitmapFactory::decodeStream))

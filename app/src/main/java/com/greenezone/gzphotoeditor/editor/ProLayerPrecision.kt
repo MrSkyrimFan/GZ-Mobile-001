@@ -42,7 +42,11 @@ internal object ProLayerPrecision {
     private fun supportsPhotoPerspective(layer: ProLayer): Boolean =
         layer.kind == ProLayerKind.IMAGE && supports(layer) &&
             layer.mask?.let(::maskFitsPhoto) != false &&
-            layer.compoundMask == null && layer.paintedMask == null &&
+            layer.compoundMask == null &&
+            layer.paintedMask?.let { mask ->
+                mask.attachment == null && mask.linkedSelection == null && mask.importedPixelMask == null &&
+                    mask.subject == null && mask.colorRange == null
+            } != false &&
             layer.effectStack?.effects?.none { it.paintedMask != null } != false
 
     private fun maskFitsPhoto(mask: ProSelection): Boolean {
@@ -81,6 +85,15 @@ internal object ProLayerPrecision {
     fun supportsPerspective(document: ProDocument, layer: ProLayer): Boolean =
         supportsVectorPerspective(layer) ||
             supportsPhotoPerspective(layer) && photoPerspectiveFitsHierarchy(document.layerTree, layer)
+
+    fun supportsPerspectivePaintedMask(document: ProDocument, layer: ProLayer): Boolean {
+        if (!supportsPhotoPerspective(layer)) return false
+        val roots = document.layerTree?.roots ?: return true
+        val index = roots.indexOfFirst { it.id == layer.layerId }
+        val node = roots.getOrNull(index) as? ProLayerNode.Layer ?: return false
+        return node.clippingBase == null &&
+            (roots.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != node.id
+    }
 
     fun validPhotoPerspectiveHierarchy(document: ProDocument): Boolean =
         document.layers.all { !it.hasPhotoPerspective || photoPerspectiveFitsHierarchy(document.layerTree, it) }
@@ -172,6 +185,9 @@ internal object ProLayerPrecision {
                         val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
                         val clippingBase = node.clippingBase
                         val providesClip = next?.clippingBase == id
+                        if (layer.paintedMask != null && (!topLevel || clippingBase != null || providesClip)) {
+                            return false
+                        }
                         val supportedClip = if (clippingBase != null) {
                             topLevel && nodes.any { it is ProLayerNode.Layer && it.id == clippingBase }
                         } else {
