@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.net.Uri
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,12 +25,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifStore
+import com.greenezone.gzphotoeditor.editor.GifVerifiedVideo
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
 import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectSaveFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -62,7 +65,16 @@ internal fun GifProjectSaveDialog(
         retryIntent = intent
         scope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { GifStore.saveNamed(context, intent, capture.document) }
+                val result = withContext(Dispatchers.IO) {
+                    if (capture.createOnly) {
+                        val source = requireNotNull(capture.document.video)
+                        val job = coroutineContext
+                        GifVerifiedVideo.verify(context, Uri.parse(source.uri), requireNotNull(source.fingerprint)) {
+                            job.ensureActive()
+                        }
+                    }
+                    GifStore.saveNamed(context, intent, capture.document)
+                }
                 when (result) {
                     is ProjectSaveResult.Saved -> onSaved(result.project)
                     is ProjectSaveResult.Exists -> {
@@ -83,6 +95,9 @@ internal fun GifProjectSaveDialog(
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: GifVerifiedVideo.Changed) {
+                error = "The original source changed after preview. Restore it and retry, or cancel and compare again."
+            }
             catch (_: Exception) { error = "Could not save this GIF project. Retry or cancel; your edits remain here." }
             finally { saving = false }
         }

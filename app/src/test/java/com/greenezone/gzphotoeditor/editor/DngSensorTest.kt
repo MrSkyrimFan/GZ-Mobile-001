@@ -678,6 +678,29 @@ class DngSensorTest {
         assertEquals("DNG ForwardMatrix1 does not map camera white to D50.", error.message)
     }
 
+    @Test fun dngDefaultExposureAddsBothTagsInLinearRgbAndKeepsTheSensorOriginal() {
+        val baseline = DngSensor.decode(fixture().bytes)
+        val signed = DngSensor.decode(fixture(extraCalibration = listOf(
+            fractions(50_730, 10, 3, 2), fractions(51_109, 10, -1, 2)
+        )).bytes)
+        val unsigned = DngSensor.decode(fixture(extraCalibration = listOf(
+            fractions(50_730, 10, -3, 2), fractions(51_109, 5, 1, 2)
+        )).bytes)
+        assertEquals(2.0, signed.metadata.baselineExposureGain, 0.0)
+        assertEquals(.5, unsigned.metadata.baselineExposureGain, 0.0)
+        assertInspectable(signed)
+        assertInspectable(unsigned)
+        for (space in DngColorTransform.Space.entries) {
+            val expected = FloatArray(baseline.width * 3)
+            DngColorTransform.fromVerifiedFrame(baseline, space).writeLinearRgbRow(2, expected)
+            for ((source, factor) in listOf(signed to 2f, unsigned to .5f)) {
+                val actual = FloatArray(expected.size)
+                DngColorTransform.fromVerifiedFrame(source, space).writeLinearRgbRow(2, actual)
+                assertArrayEquals(FloatArray(expected.size) { expected[it] * factor }, actual, 0f)
+            }
+        }
+    }
+
     @Test fun meaningfulOptionalProfileTransformsRejectOnlyCalibratedColor() {
         val cases = listOf(
             "Output-referred" to listOf(shorts(50_879, 1)),
@@ -685,8 +708,8 @@ class DngSensorTest {
             "ForwardMatrix" to listOf(identityMatrix(52_532)),
             "More than one" to listOf(identityMatrix(50_722), shorts(50_779, 23)),
             "More than one" to listOf(identityMatrix(52_531), shorts(52_529, 24)),
-            "profile exposure" to listOf(fractions(50_730, 10, -3, 4)),
-            "profile exposure" to listOf(fractions(51_109, 5, 1, 3)),
+            "profile exposure" to listOf(fractions(50_730, 10, -200, 1)),
+            "profile exposure" to listOf(fractions(51_109, 5, 200, 1)),
             "Embedded or selected" to listOf(datum(50_934, 2, 9, "Portrait\u0000".toByteArray(Charsets.US_ASCII)))
         )
         for ((reason, tags) in cases) {
