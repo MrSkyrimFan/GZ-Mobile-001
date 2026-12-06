@@ -1,6 +1,6 @@
 # GZ Editor Pro — continuity / engineering custody
 
-> **Engineering paused at Lance’s request on December 6, 2026.** Resume on Lance’s direct instruction. The full pre-Video scope and scoped PR #68 v28 handset credit carry forward. [December 6 checkpoint](WORK_LEDGER.md#december-6-safe-halt) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
+> **Engineering active.** Lance resumed the pre-Video program on December 6. [Active batch](WORK_LEDGER.md#active-batch) · [Completion blueprint](PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
 ## Owner direction and resume
 
@@ -10,7 +10,7 @@ For the current program, use [AGENTS](../AGENTS.md), [latest directive](coordina
 
 The qualification record pins the exact application revisions, Android results and exercised APK. The supplied handset evidence belongs to PR #68 **9fbd563acd7b37bf78adcecf04a05c26e4c40b14**. [Current qualification](WORK_LEDGER.md#current-engineering-qualification).
 
-The December 4 clipping continuation is retained history. Engineering paused on December 6 at Lance’s request. The [current checkpoint](WORK_LEDGER.md#december-6-safe-halt) gives the exact revisions and first action after his direct resume. One integrated owner delivery follows the required engineering. All 77 families and every required child remain in scope.
+Lance resumed engineering on December 6. The [work ledger](WORK_LEDGER.md#active-batch) records exact progress toward one integrated owner delivery after the required engineering. All 77 families and every required child remain in scope. [Retained December 6 checkpoint](WORK_LEDGER.md#december-6-safe-halt).
 
 B2/F03 quantitative workload evidence, RV5, wider source/recovery/device requirements and formal gates remain. Four explicit locks precede Video; all-five acceptance precedes final English/Spanish onboarding; finished app and website precede Console; public publication needs explicit approval. Website work is not authorized here.
 

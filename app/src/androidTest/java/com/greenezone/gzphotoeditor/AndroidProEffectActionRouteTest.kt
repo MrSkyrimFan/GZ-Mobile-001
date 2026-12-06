@@ -250,7 +250,10 @@ class AndroidProEffectActionRouteTest {
                 )))
             val masked = invert.copy(maskId = mask.id, paintedMask = mask)
             val first = dark.copy(effectStack = ProEffectStack(requireNotNull(dark.effectOwner()), listOf(masked)))
-            val document = ProDocument(listOf(first, middle), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64))
+            val ranged = ProEffectInstance(id(33), ProPixelEffect.THRESHOLD, enabled = false,
+                brightnessRange = ProEffectBrightnessRange(16, 235))
+            val second = middle.copy(effectStack = ProEffectStack(requireNotNull(middle.effectOwner()), listOf(ranged)))
+            val document = ProDocument(listOf(first, second), background = ProBackground.TRANSPARENT, canvasSize = ProPixelSize(64, 64))
             val pattern = ProEffectActionPattern(ProEffectScope.LAYER_CONTENT,
                 listOf(ProPortableEffect(ProPixelEffect.THRESHOLD, .75f, 255, true)))
             val action = library.save("Add threshold", pattern)
@@ -267,6 +270,10 @@ class AndroidProEffectActionRouteTest {
                 waitText("Saved actions")
                 tag("pro-effect-action-${action.id}")
                 waitText("Masked photo has an owned effect mask. Its stack was kept.")
+                rule.onNodeWithText("Masked photo · Step 1 · ${masked.label}").performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText("Second photo · Step 1 · ${ranged.label}").performScrollTo().assertIsDisplayed()
+                rule.onNodeWithText("Second photo uses an effect brightness range. Its stack was kept.")
+                    .performScrollTo().assertIsDisplayed()
                 rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
                 tag("pro-effect-action-mode-append")
                 val mode = rule.onNodeWithTag("pro-effect-action-mode-append")
@@ -274,7 +281,7 @@ class AndroidProEffectActionRouteTest {
                 waitText("New effects run after existing effects. Existing effects and their masks are kept.")
                 waitText("Append ordered effects to 2 of 2 selected layers.")
                 waitText("Masked photo · 1 → 2 effects")
-                waitText("Second photo · 0 → 1 effects")
+                waitText("Second photo · 1 → 2 effects")
             }
 
             assertEquals(listOf(Color.rgb(17, 17, 17), Color.rgb(238, 238, 238), Color.rgb(127, 127, 127),
@@ -300,12 +307,13 @@ class AndroidProEffectActionRouteTest {
                 layer.copy(effectStack = document.layers[index].effectStack)
             })
             val firstEffects = requireNotNull(applied.layers[0].effectStack).effects
-            val secondEffect = requireNotNull(applied.layers[1].effectStack).effects.single()
+            val secondEffects = requireNotNull(applied.layers[1].effectStack).effects
+            assertSame(ranged, secondEffects.first())
             assertSame(masked, firstEffects.first())
             assertSame(mask, firstEffects.first().paintedMask)
             assertEquals(listOf(ProPixelEffect.INVERT, ProPixelEffect.THRESHOLD), firstEffects.map { it.kind })
-            assertEquals(pattern.effects.single(), ProPortableEffect.from(secondEffect))
-            assertEquals(4, setOf(invert.id, mask.id, firstEffects.last().id, secondEffect.id).size)
+            assertEquals(pattern.effects.single(), ProPortableEffect.from(secondEffects.last()))
+            assertEquals(5, setOf(invert.id, mask.id, ranged.id, firstEffects.last().id, secondEffects.last().id).size)
             // On the left, INVERT converts 17 to 238 outside the mask dab before THRESHOLD at 191,
             // making that sample white. On the right, 128 becomes 127 and remains below threshold.
             // Replacing INVERT would make both sides black; running THRESHOLD first makes both white.
