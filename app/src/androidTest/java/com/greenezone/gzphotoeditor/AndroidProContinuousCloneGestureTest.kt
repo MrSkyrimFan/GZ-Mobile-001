@@ -858,7 +858,7 @@ class AndroidProContinuousCloneGestureTest {
             rule.onNodeWithTag("pro-layer-1").assertIsSelected()
             rule.openProTool("Repair")
             tag("pro-sampled-heal")
-            rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsEnabled()
             tag("pro-clone-sample-current_and_below")
             rule.onNodeWithTag("pro-clone-sample-current_and_below").assertIsSelected()
             chooseDonor()
@@ -901,6 +901,39 @@ class AndroidProContinuousCloneGestureTest {
             reopenNamed(childAfter.document)
             assertEquals(childRecord, work.document.value.layers[1].authoredHeal)
             assertArrayEquals(afterChildPng, exportPng(work, owned, chooseFormat = true))
+
+            waitForEditableCanvas()
+            rule.openProTool("Layers")
+            tag("pro-layer-1")
+            rule.openProTool("Repair")
+            tag("pro-sampled-heal")
+            tag("pro-clone-sample-visible")
+            chooseDonor()
+            val beforeVisible = snapshot(work)
+            heal(38.5f, 49.5f)
+            waitText("2 heal strokes")
+            val visibleChild = snapshot(work)
+            val visibleLayer = visibleChild.document.layers[1]
+            val strokes = requireNotNull(visibleLayer.authoredHeal).recipe.operations
+            assertEquals(childStroke, strokes.first())
+            val visible = strokes.last()
+            assertEquals(ProCloneSampling.VISIBLE, visible.sampling)
+            assertEquals(beforeVisible.session.contentRevision, visible.donor.ref.contentRevision)
+            assertEquals(ProAuthoredClone.basisFor(target), visible.donor.ref.target)
+            assertGray(76, visible.donor.pixel(16, 32))
+            assertEquals(childAfter.document, visibleChild.document.copy(layers =
+                listOf(visibleChild.document.layers[0], childTarget, visibleChild.document.layers[2])))
+            assertEquals(beforeVisible.session.history.undo.size + 1, visibleChild.session.history.undo.size)
+            val finalPng = exportPng(work, owned, chooseFormat = false)
+            assertGray(183, finalPng[44 * EDGE + 48])
+            assertEquals(afterChildPng[21 * EDGE + 48], finalPng[21 * EDGE + 48])
+            assertNotEquals(afterChildPng[44 * EDGE + 48], finalPng[44 * EDGE + 48])
+            assertTrue(finalPng.indices.filter { finalPng[it] != afterChildPng[it] }
+                .all { it % EDGE in 45..51 && it / EDGE in 35..53 })
+            option("Save project")
+            waitText("Editable Pro project saved")
+            reopenNamed(visibleChild.document)
+            assertArrayEquals(finalPng, exportPng(work, owned, chooseFormat = true))
             originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
         }
 
@@ -1116,7 +1149,7 @@ class AndroidProContinuousCloneGestureTest {
             assertTrue(groupColor(at(groupedBefore, 16, 16), 153, 153, 255))
             assertTrue(groupColor(at(groupedBefore, 49, 20), 153, 255, 153))
             openTargetClone()
-            rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsEnabled()
             tag("pro-clone-sample-current_and_below")
             rule.onNodeWithTag("pro-clone-donor-aligned").assertIsEnabled()
             rule.onNodeWithTag("pro-clone-donor-fixed").assertIsSelected()
@@ -1220,7 +1253,12 @@ class AndroidProContinuousCloneGestureTest {
         assertTrue(donor.ownsGraph(nested, target))
         assertFalse(donor.ownsGraph(nested.copy(layerTree = tree(inner.copy(opacity = .75f))), target))
         assertEquals(sampling, donor.sampling)
-        assertNull(ProCloneStackSample.prepare(nested, target, ProCloneSampling.VISIBLE))
+        val visibleDonor = requireNotNull(ProCloneStackSample.prepare(nested, target, ProCloneSampling.VISIBLE))
+            .verify(work.context) {}
+        assertEquals(nested.layerTree, visibleDonor.document.layerTree)
+        assertEquals(layers.map { it.layerId }, visibleDonor.document.layers.map { it.layerId })
+        assertTrue(visibleDonor.ownsGraph(nested, target))
+        assertFalse(visibleDonor.ownsGraph(nested.copy(layerTree = tree(inner.copy(opacity = .75f))), target))
         val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, inner.id),
             listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)))
         val lowerBranch = ProLayerNode.Group(UUID.randomUUID().toString(), "Other nested group", listOf(node(innerLower)))
@@ -1230,7 +1268,9 @@ class AndroidProContinuousCloneGestureTest {
                 inner.copy(mask = ProGroupMask(UUID.randomUUID().toString(), inner.id, size)),
                 inner.copy(children = listOf(node(innerLower), clipped, node(innerUpper))),
                 inner.copy(children = listOf(lowerBranch, node(target), node(innerUpper))))) {
-            assertNull(ProCloneStackSample.prepare(nested.copy(layerTree = tree(unsupported)), target, sampling))
+            val unsupportedDocument = nested.copy(layerTree = tree(unsupported))
+            assertNull(ProCloneStackSample.prepare(unsupportedDocument, target, sampling))
+            assertNull(ProCloneStackSample.prepare(unsupportedDocument, target, ProCloneSampling.VISIBLE))
         }
         verifyNestedSamplingLimits(work.photo)
 
@@ -1247,7 +1287,7 @@ class AndroidProContinuousCloneGestureTest {
         fun tag(value: String) = rule.onNodeWithTag(value).performScrollTo()
             .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         tag("pro-continuous-clone")
-        rule.onNodeWithTag("pro-clone-sample-visible").assertIsNotEnabled()
+        rule.onNodeWithTag("pro-clone-sample-visible").assertIsEnabled()
         tag("pro-clone-sample-current_and_below")
         rule.onNodeWithTag("pro-clone-donor-aligned").assertIsEnabled()
         rule.onNodeWithTag("pro-clone-donor-fixed").assertIsSelected()
@@ -1296,6 +1336,42 @@ class AndroidProContinuousCloneGestureTest {
         assertEquals(captured.document, ProStore.decode(wire))
         reopen(captured.document)
         assertArrayEquals(painted, exportPng(work, owned, chooseFormat = true))
+
+        waitForEditableCanvas()
+        rule.selectProLayer(target.name)
+        rule.openProTool("Repair")
+        tag("pro-continuous-clone")
+        tag("pro-clone-sample-visible")
+        pickDonor(16.5f / EDGE, 16.5f / EDGE)
+        val beforeVisible = snapshot(work)
+        drawStroke(42.5f / EDGE, 44.5f / EDGE, 52.5f / EDGE, 44.5f / EDGE)
+        waitText("2 clone strokes")
+        val capturedVisible = snapshot(work)
+        val visibleTarget = capturedVisible.document.layers[3]
+        val operations = requireNotNull(visibleTarget.authoredClone).recipe.operations
+        assertEquals(operation, operations.first())
+        val visible = operations.last()
+        assertEquals(ProCloneSampling.VISIBLE, visible.sampling)
+        assertEquals(beforeVisible.session.contentRevision, visible.donor.ref.contentRevision)
+        assertEquals(ProAuthoredClone.basisFor(target), visible.donor.ref.target)
+        assertTrue(visible.donor.copyPixels().all { it == Color.CYAN })
+        assertEquals(captured.document, capturedVisible.document.copy(layers =
+            capturedVisible.document.layers.toMutableList().also { it[3] = editedTarget }))
+        assertEquals(beforeVisible.session.history.undo.size + 1, capturedVisible.session.history.undo.size)
+        assertEquals(captured.document, capturedVisible.session.history.undo.last().document)
+        val visiblePixels = exportPng(work, owned, chooseFormat = false)
+        assertTrue(groupColor(visiblePixels[44 * EDGE + 49], 127, 191, 128))
+        assertTrue(visiblePixels.indices.filter { visiblePixels[it] != painted[it] }
+            .all { it % EDGE in 39..58 && it / EDGE in 41..47 })
+        assertNotEquals(painted[44 * EDGE + 49], visiblePixels[44 * EDGE + 49])
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == captured.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == capturedVisible.document }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        reopen(capturedVisible.document)
+        assertArrayEquals(visiblePixels, exportPng(work, owned, chooseFormat = true))
         originals.forEach { (uri, payload) -> assertArrayEquals(payload, bytes(uri)) }
     }
 
@@ -1347,7 +1423,7 @@ class AndroidProContinuousCloneGestureTest {
                 .verify(work.context) {}
             assertTrue(armed.ownsGraph(baseline, target))
             assertFalse(armed.ownsGraph(baseline.copy(layerTree = tree(group.copy(opacity = .6f))), target))
-            assertNull(ProCloneStackSample.prepare(baseline, lower, ProCloneSampling.VISIBLE))
+            assertNotNull(ProCloneStackSample.prepare(baseline, lower, ProCloneSampling.VISIBLE))
             val passThrough = baseline.copy(layerTree = tree(group.copy(compositing = ProGroupCompositing.PASS_THROUGH)))
             assertNull(ProCloneStackSample.prepare(passThrough, target, ProCloneSampling.VISIBLE))
             assertTrue(ProStore.save(work.context, work.name, baseline))
