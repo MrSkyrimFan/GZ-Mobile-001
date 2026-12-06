@@ -488,13 +488,62 @@ class AndroidProContinuousCloneGestureTest {
             history("Redo")
             rule.waitUntil(15_000) { work.document.value == edited.document }
 
+            val selected = operations[1]
+            val firstPoint = selected.stroke.destination.points.first()
+            val previousDonor = ProMaskPoint(
+                (firstPoint.x + selected.stroke.offsetX).toFloat(),
+                (firstPoint.y + selected.stroke.offsetY).toFloat()
+            )
+            assertNull(ProCloneDonorResample.prepare(edited.record, selected, previousDonor, edited.record.donorPixels))
+            assertNull(ProCloneDonorResample.prepare(edited.record, selected,
+                ProMaskPoint(.01f, .25f), edited.record.donorPixels))
+            fun reviewAction(id: String) = rule.onNodeWithTag(id).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            reviewAction("pro-clone-resample-open")
+            rule.onNodeWithText("Repair 2 · aligned donor", substring = false).performScrollTo().assertIsDisplayed()
+            reviewAction("pro-clone-resample-row-${selected.id}")
+            waitText("Tap a replacement donor on the original photo.")
+            rule.waitUntil(15_000) { canvasPixel(.69f, .67f) == TARGET }
+            canvas.performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                click(center + Offset(-.30f * edge, -.25f * edge))
+            }
+            waitText("Previewing the replacement donor.")
+            rule.waitUntil(15_000) { canvasPixel(.69f, .67f) == Color.RED }
+            reviewAction("pro-clone-resample-apply")
+            rule.waitUntil(15_000) { work.document.value != edited.document }
+            val replaced = snapshot(work)
+            val replacement = replaced.record.recipe.operations[1]
+            assertEquals(selected.id, replacement.id)
+            assertEquals(selected.sampling, replacement.sampling)
+            assertEquals(selected.stroke.destination, replacement.stroke.destination)
+            assertEquals(selected.stroke.strength, replacement.stroke.strength)
+            assertEquals(firstPoint, replacement.stroke.alignedDestination)
+            assertEquals(.20f, replacement.stroke.donor.x, .01f)
+            assertEquals(.25f, replacement.stroke.donor.y, .01f)
+            assertNotEquals(selected.donor.ref.sha256, replacement.donor.ref.sha256)
+            assertTrue(replacement.donor.ref.contentRevision > selected.donor.ref.contentRevision)
+            assertSame(operations[0], replaced.record.recipe.operations[0])
+            assertSame(operations[2], replaced.record.recipe.operations[2])
+            assertEquals(edited.session.history.undo.size + 1, replaced.session.history.undo.size)
+            assertEquals(edited.document, replaced.session.history.undo.last().document)
+            val replacedPixels = exportPng(work, owned, chooseFormat = false)
+            assertEquals(Color.RED, replacedPixels[43 * EDGE + 44])
+            val changed = replacedPixels.indices.filter { replacedPixels[it] != pixels[it] }
+            assertTrue(changed.isNotEmpty())
+            assertTrue(changed.all { it % EDGE in 35..53 && it / EDGE in 39..47 })
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == edited.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == replaced.document }
+
             option("Save project")
             rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
             rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
                 .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
             val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
-            assertEquals(edited.document, saved.content.document)
+            assertEquals(replaced.document, saved.content.document)
             val native = ProStore.encode(saved.content.document)
             fun repair(root: JSONObject) = root.getJSONArray("layers").getJSONObject(0).getJSONObject("authoredClone")
             assertEquals(52, JSONObject(native).getInt("version"))
@@ -522,10 +571,10 @@ class AndroidProContinuousCloneGestureTest {
             option("Open project…")
             tapText(work.name, scroll = true)
             rule.waitUntil(15_000) {
-                work.document.value == edited.document && work.session.value.saveTarget.savedRef == saved.project
+                work.document.value == replaced.document && work.session.value.saveTarget.savedRef == saved.project
             }
-            assertEquals(operations, snapshot(work).record.recipe.operations)
-            assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true))
+            assertEquals(replaced.record.recipe.operations, snapshot(work).record.recipe.operations)
+            assertArrayEquals(replacedPixels, exportPng(work, owned, chooseFormat = true))
             assertArrayEquals(original, bytes(work.photo))
         }
 

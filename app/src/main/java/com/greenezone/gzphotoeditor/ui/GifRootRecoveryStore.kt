@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifMath
+import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
@@ -59,18 +60,20 @@ internal object GifRootRecoveryStore {
     ) : IOException("Locate the original file to recover this GIF project.")
 
     fun missingOriginal(snapshot: Snapshot, unavailable: SourceUnavailable): MissingOriginal? {
-        val capture = snapshot.draft?.capture ?: return null
+        val draft = snapshot.draft ?: return null
+        val capture = draft.capture
         val owner = capture.session.identity ?: return null
         val key = unavailable.source
         if (owner.project != null || key.ownerId != owner.ownerId) return null
+        val expected = draft.sources[key] ?: return null
         val clip = capture.document.video
         val photoFrame = capture.document.photoTrack?.frames?.indexOfFirst {
-            it.uri == key.uri && it.sourceIdentity != null
+            it.matchesOriginal(key.uri, expected)
         }?.takeIf { it >= 0 }?.plus(1)
         val picker = when {
             clip != null && clip.uri == key.uri && clip.fingerprint != null ->
                 if (clip.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO
-            photoFrame != null ->
+            clip == null && (photoFrame != null || hasRetainedPhoto(capture, owner, key.uri, expected)) ->
                 GifMediaPickKind.RELINK_PHOTO
             else -> return null
         }
@@ -108,12 +111,11 @@ internal object GifRootRecoveryStore {
         expected: Fingerprint, replacement: String, retained: List<GifDocument>
     ): Pair<GifDocument, GifDocumentIdentity> {
         val current = identity.keepingCurrentLocators(capture.document)
-        val source = current.readable(capture.document).photoTrack?.frames?.firstOrNull {
-            it.uri == key.uri && it.sourceIdentity?.let { ref ->
-                Fingerprint(ref.bytes, ref.sha256) == expected
-            } == true
-        }?.sourceIdentity ?: error("The remembered GIF photo changed.")
-        val matching = retained.flatMap { it.photoTrack?.frames.orEmpty() }.filter {
+        val retainedFrames = retained.flatMap { it.photoTrack?.frames.orEmpty() }
+        val source = retainedFrames.asSequence().map { current.photoRelinks[it.id]?.resolve(it) ?: it }
+            .firstOrNull { it.matchesOriginal(key.uri, expected) }?.sourceIdentity
+            ?: error("The remembered GIF photo changed.")
+        val matching = retainedFrames.filter {
             val resolved = current.photoRelinks[it.id]?.resolve(it) ?: it
             resolved.uri == key.uri && resolved.sourceIdentity == source
         }.groupBy { it.id }
@@ -123,10 +125,22 @@ internal object GifRootRecoveryStore {
             bindings[id] = GifPhotoRelink(replacement, source, replaced)
         }
         val rebound = current.copy(photoRelinks = bindings)
-        val document = rebound.readable(capture.document)
-        check(document != capture.document)
-        return document to rebound
+        return rebound.readable(capture.document) to rebound
     }
+
+    private fun hasRetainedPhoto(
+        capture: Capture, owner: GifDocumentIdentity, uri: String, expected: Fingerprint
+    ): Boolean {
+        val current = owner.keepingCurrentLocators(capture.document)
+        return documents(capture).any { (id, document) ->
+            id == owner.ownerId && current.readable(document).photoTrack?.frames.orEmpty().any {
+                it.matchesOriginal(uri, expected)
+            }
+        }
+    }
+
+    private fun GifPhotoFrame.matchesOriginal(uri: String, expected: Fingerprint): Boolean =
+        this.uri == uri && sourceIdentity?.let { Fingerprint(it.bytes, it.sha256) == expected } == true
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 

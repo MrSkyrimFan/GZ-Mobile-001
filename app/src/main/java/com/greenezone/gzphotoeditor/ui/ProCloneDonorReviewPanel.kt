@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.greenezone.gzphotoeditor.editor.ProCloneOperation
 import com.greenezone.gzphotoeditor.editor.ProCloneSampling
-import com.greenezone.gzphotoeditor.editor.canResampleFixedDonor
+import com.greenezone.gzphotoeditor.editor.canResampleDonor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -48,15 +48,21 @@ internal fun ProCloneDonorReviewPanel(
         issue?.let { Text(it, color = EditorMuted, fontSize = 13.sp) }
         if (selected == null) {
             val sampled = operations.any { it.sampling != ProCloneSampling.ORIGINAL }
-            Text(if (sampled) "Choose a fixed donor repair to sample again using its saved source scope."
-                else "Choose a fixed donor repair to change its sample from the original photo.",
+            Text(if (sampled) "Choose a donor repair to sample again using its saved source scope."
+                else "Choose a donor repair to change its sample from the original photo.",
                 color = EditorMuted, fontSize = 13.sp)
             operations.forEachIndexed { index, op ->
-                if (op.canResampleFixedDonor) {
+                if (op.canResampleDonor) {
                     TextButton(enabled = enabled && !working && canChoose(op), onClick = { onChoose(op) },
                         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-clone-resample-row-${op.id}")) {
-                        Text(if (op.sampling == ProCloneSampling.ORIGINAL) "Repair ${index + 1} · fixed donor"
-                            else "Repair ${index + 1} · ${op.sampling.label}")
+                        val aligned = op.stroke.alignedDestination != null
+                        val detail = when {
+                            aligned && op.sampling == ProCloneSampling.ORIGINAL -> "aligned donor"
+                            aligned -> "aligned donor · ${op.sampling.label}"
+                            op.sampling == ProCloneSampling.ORIGINAL -> "fixed donor"
+                            else -> op.sampling.label
+                        }
+                        Text("Repair ${index + 1} · $detail")
                     }
                 }
             }
