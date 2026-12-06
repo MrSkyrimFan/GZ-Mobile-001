@@ -117,6 +117,7 @@ internal object ProActionCodec {
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
         val version = when (pattern) {
+            is ProPhotoBlendActionPattern -> 9
             is ProPhotoOpacityActionPattern -> 5
             is ProGroupOpacityActionPattern -> 4
             is ProEffectActionPattern -> when {
@@ -129,6 +130,8 @@ internal object ProActionCodec {
             }
         }
         val step = when (pattern) {
+            is ProPhotoBlendActionPattern -> JSONObject().put("type", "setPhotoBlendMode")
+                .put("blend", pattern.blend.name)
             is ProPhotoOpacityActionPattern -> JSONObject().put("type", "setPhotoOpacity")
                 .put("opacityBits", pattern.opacity.toRawBits())
             is ProGroupOpacityActionPattern -> JSONObject().put("type", "setIsolatedGroupOpacity")
@@ -156,7 +159,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..8) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..9) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -164,6 +167,15 @@ internal object ProActionCodec {
         val steps = record.getJSONArray("steps")
         if (steps.length() != 1) throw UnsupportedProAction("This saved action contains an unsupported step sequence.")
         val step = steps.getJSONObject(0)
+        if (version == 9) {
+            if (step.opt("type") != "setPhotoBlendMode") {
+                throw UnsupportedProAction("This saved action contains an unsupported step.")
+            }
+            step.exactFields("type", "blend")
+            val blend = ProBlend.entries.firstOrNull { it.name == step.opt("blend") }
+                ?: throw UnsupportedProAction("This saved action uses an unsupported blend mode.")
+            return ProEffectAction(id, name, ProPhotoBlendActionPattern(blend))
+        }
         if (version == 4 || version == 5) {
             val expectedType = if (version == 4) "setIsolatedGroupOpacity" else "setPhotoOpacity"
             if (step.opt("type") != expectedType) {

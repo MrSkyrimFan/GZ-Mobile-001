@@ -1422,6 +1422,134 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-blend-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val donorUri = source(owned, Color.rgb(160, 160, 160))
+            val baseUri = source(owned, Color.rgb(128, 128, 128))
+            val leftUri = source(owned, Color.rgb(128, 128, 128))
+            val rightUri = source(owned, Color.rgb(64, 64, 64))
+            val originals = owned.associateWith(::bytes)
+            val size = ProPixelSize(64, 64)
+            val donor = image(930, "Blend reference", donorUri, .5f, 1f).copy(blend = ProBlend.MULTIPLY)
+            val backdrop = image(931, "Untouched backdrop", baseUri, .5f, 1f)
+            val left = image(932, "First photo", leftUri, .25f, .375f)
+            val right = image(933, "Second photo", rightUri, .75f, .375f)
+            val target = ProDocument(listOf(backdrop, left, right), canvasSize = size)
+            assertTrue(ProStore.save(storage, "Independent blend target", target))
+            val work = Work(ProDocument(listOf(donor), canvasSize = size))
+            route = work
+            mount(work, storage)
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-actions-open")
+            tag("pro-photo-blend-action-save-open")
+            waitText("Save photo blend action")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Multiply photos")
+            touch("Save action")
+            waitText("The selected photos already use this blend mode.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            assertEquals(ProPhotoBlendActionPattern(ProBlend.MULTIPLY), action.pattern)
+            val wire = ProActionCodec.encode(action)
+            assertEquals(9, wire.getInt("version"))
+            assertEquals(action, ProActionCodec.decode(wire, action.id))
+            assertTrue(runCatching {
+                ProActionCodec.decode(JSONObject(wire.toString()).put("version", 8), action.id)
+            }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch("Independent blend target", scroll = true)
+            rule.waitUntil(15_000) { work.document.value == target }
+            val beforeHistory = rule.runOnIdle { work.session.value.history }
+            val targetIds = setOf(requireNotNull(left.layerId), requireNotNull(right.layerId))
+            val oldReview = ProEffectActions.preflight(target, targetIds, action) as ProActionPreflight.Ready
+            assertTrue(ProEffectActions.apply(oldReview.plan, target.copy()) is ProActionApplication.Declined)
+            assertTrue(ProEffectActions.preflight(target, targetIds, action, ProEffectActionMode.APPEND)
+                is ProActionPreflight.Declined)
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-layer-1")
+            tag("pro-layer-2")
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            waitText("Set blend mode on 2 of 2 selected photos.")
+            waitText("First photo · Normal → Multiply")
+            waitText("Second photo · Normal → Multiply")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val applied = target.copy(layers = listOf(backdrop, left.copy(blend = ProBlend.MULTIPLY),
+                right.copy(blend = ProBlend.MULTIPLY)))
+            rule.waitUntil(15_000) { work.document.value == applied }
+            val history = rule.runOnIdle { work.session.value.history }
+            assertEquals(beforeHistory.undo.size + 1, history.undo.size)
+            assertEquals(target, history.undo.last().document)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == target }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+
+            val savedName = "Replayed photo blend"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == savedName }
+            val priorTarget = rule.runOnIdle { work.session.value.saveTarget }
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                val live = work.session.value.saveTarget
+                live.savedRef == priorTarget.savedRef && live.workId != priorTarget.workId &&
+                    work.document.value == applied
+            }
+            assertEquals(target, ProStore.loadNamed(storage, "Independent blend target")?.content?.document)
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+            val png = bytes(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(Color.rgb(64, 64, 64), decoded.getPixel(16, 32))
+                assertEquals(Color.rgb(32, 32, 32), decoded.getPixel(48, 32))
+                assertEquals(Color.rgb(128, 128, 128), decoded.getPixel(32, 10))
+            } finally {
+                decoded.recycle()
+            }
+            originals.forEach { (uri, source) -> assertArrayEquals(source, bytes(uri)) }
+        } finally {
+            route?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun source(owned: MutableList<Uri>, color: Int, rightColor: Int? = null): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-action-${System.nanoTime()}.png")
