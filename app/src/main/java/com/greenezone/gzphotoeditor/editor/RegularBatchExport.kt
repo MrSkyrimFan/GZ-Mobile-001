@@ -287,6 +287,12 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         const val MAX_RECIPE_BYTES = RegularCatalog.MAX_RECIPE_BYTES
         const val MAX_RECIPE_ITEM_BYTES = RegularCatalog.MAX_RECIPE_CHARS * 4
 
+        internal fun validNativeDelivery(settings: ExportSettings, format: ImageExportFormat): Boolean {
+            val original = ExportSettings(format = format)
+            return settings.format == format && settings.customSize == null && settings.quality == original.quality &&
+                (settings.preset != SocialPreset.ORIGINAL || settings == original)
+        }
+
         fun freeze(
             jobId: UUID, catalog: RegularCatalog, selections: List<Selection>, checkActive: () -> Unit = {}
         ): RegularBatchExport = freeze(jobId, catalog, selections, null, checkActive)
@@ -374,7 +380,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val expectedOutputs = if (pairedNative) 2 else 1
                     require(source.precisionIdentity() != null && compatibleRecipe &&
                         item.outputs.size == expectedOutputs) {
-                        "Choose the same compatible original-size outputs for each native photo."
+                        "Choose the same compatible output formats for each native photo."
                     }
                 }
             }
@@ -410,10 +416,10 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val nativeFormat = if (tiffProfile == null) ImageExportFormat.PNG else ImageExportFormat.TIFF
                     require(plan.nativePng16 == (nativePrecision && tiffProfile == null) &&
                         plan.nativeTiff16Profile == tiffProfile && (!nativePrecision ||
-                        (plan.settings == ExportSettings(format = nativeFormat) &&
+                        (validNativeDelivery(plan.settings, nativeFormat) &&
                             plan.displayP3Png == (tiffProfile == null && nativeDisplayP3) && credit == null &&
                             (precisionFormat != RegularPrecisionFormat.DNG || !plan.displayP3Png)))) {
-                        "Choose compatible original-size PNG16 or TIFF16 output for typed Catalog photos."
+                        "Choose compatible PNG16 or TIFF16 output for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
                     if (numberedStem != null) {

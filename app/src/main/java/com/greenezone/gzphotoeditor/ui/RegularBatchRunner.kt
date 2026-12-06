@@ -34,9 +34,11 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularDngSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
+import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import java.io.File
@@ -109,10 +111,11 @@ internal class RegularBatchRunner(
         val selectedSettings = settings.toList()
         val selectedFormats = selectedSettings.map { it.format }
         if (nativeTiff16Profile != null) {
-            val tiff = ExportSettings(format = ImageExportFormat.TIFF)
-            val expected = if (nativePng16) listOf(ExportSettings(format = ImageExportFormat.PNG), tiff) else listOf(tiff)
-            require(selectedSettings == expected && !embedCatalogCredit) {
-                "Choose original-size 16-bit TIFF or paired PNG and TIFF for compatible native Catalog photos."
+            val expected = if (nativePng16) listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF)
+                else listOf(ImageExportFormat.TIFF)
+            require(selectedFormats == expected && !embedCatalogCredit &&
+                selectedSettings.all { RegularBatchExport.validNativeDelivery(it, it.format) }) {
+                "Choose 16-bit TIFF or paired PNG and TIFF for compatible native Catalog photos."
             }
         } else {
             require(selectedFormats.distinct().size == selectedFormats.size &&
@@ -128,8 +131,9 @@ internal class RegularBatchRunner(
             "Choose supported batch delivery options."
         }
         if (nativePng16 && nativeTiff16Profile == null) {
-            require(selectedSettings == listOf(ExportSettings(format = ImageExportFormat.PNG)) &&
-                !embedCatalogCredit) { "Choose original-size 16-bit PNG for native photos." }
+            require(selectedSettings.size == 1 &&
+                RegularBatchExport.validNativeDelivery(selectedSettings.single(), ImageExportFormat.PNG) &&
+                !embedCatalogCredit) { "Choose 16-bit PNG for native photos." }
         }
         val selectedItems = items.toList()
         return serialized {
@@ -401,7 +405,13 @@ internal class RegularBatchRunner(
             files.createStage(output.plan, { requireNotNull(writtenSize) }, { active.ensureActive() }) { destination ->
                 val recipe = item.document()
                 val tiffProfile = output.plan.nativeTiff16Profile
-                writtenSize = if (tiffProfile != null) {
+                writtenSize = if (output.plan.settings.preset != SocialPreset.ORIGINAL) {
+                    val colorSpace = tiffProfile ?: if (output.plan.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
+                        else PrecisionTiff16.ColorSpace.SRGB
+                    val size = source.writeSizedNativeDelivery(destination, output.plan.settings, colorSpace,
+                        recipe, context.cacheDir) { active.ensureActive() }
+                    StagePixelSize(size.width, size.height)
+                } else if (tiffProfile != null) {
                     val info = source.writeDevelopedTiff(destination, tiffProfile, recipe, context.cacheDir) {
                         active.ensureActive()
                     }

@@ -112,8 +112,12 @@ internal class ProCloneStackSample private constructor(
             val index = document.layers.indexOfFirst { it === layer }
             if (index < 0) return null
             val sourceTree = document.layerTree
-            val scopedTree = sourceTree?.let {
-                sampledGroupTree(document, it, target.layerId, sampling) ?: return null
+            val scopedTree = sourceTree?.let { tree ->
+                if (tree.roots.all { it is ProLayerNode.Layer && it.clippingBase == null }) {
+                    // Edit locks leave a flat sibling stack with the same pixel composition.
+                    if (!tree.canEdit(target.layerId) || tree.paintOrder != document.layers.map { it.layerId }) return null
+                    null
+                } else sampledGroupTree(document, tree, target.layerId, sampling) ?: return null
             }
             val participants = if (scopedTree != null) {
                 scopedTree.paintOrder.map { id ->
