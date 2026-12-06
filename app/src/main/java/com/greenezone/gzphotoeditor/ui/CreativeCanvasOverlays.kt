@@ -238,8 +238,10 @@ fun DrawTouchOverlay(
     onMove: (BrushPoint) -> Unit,
     onFinish: () -> Unit,
     onTap: () -> Unit,
-    onCancel: () -> Unit = {}
+    onCancel: () -> Unit = {},
+    onPointTap: ((BrushPoint) -> Unit)? = null
 ) {
+    val pointTap by rememberUpdatedState(onPointTap)
     val start by rememberUpdatedState(onStart)
     val move by rememberUpdatedState(onMove)
     val finish by rememberUpdatedState(onFinish)
@@ -274,7 +276,7 @@ fun DrawTouchOverlay(
                             pointer.consume()
                         } while (pointer.pressed)
                         completed = true
-                        if (drawing) finish() else tap()
+                        if (drawing) finish() else pointTap?.invoke(first) ?: tap()
                     } finally {
                         // Pointer cancellation, another finger, a resize, or disposal
                         // rolls back the whole gesture, including a live vector erase.
