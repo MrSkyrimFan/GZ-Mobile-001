@@ -429,6 +429,109 @@ class AndroidRegularHdrMotionRouteTest {
         }
     }
 
+    @Test fun savedHdrAppliesOneLocalMotionPolicyAndKeepsEveryOutsidePixel() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = File(context.applicationContext.filesDir, "regular-hdr-v1")
+        val workspace = RegularDngWorkspace(context)
+        fun stages() = directory.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".gzhdr") }.toSet()
+        val initialFiles = stages()
+        fun touch(tag: String) = compose.onNodeWithTag(tag).assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        workspace.useOwnedHdrSources(context) { bracketDirectory ->
+            fun bracketUri(name: String, bytes: ByteArray): Uri {
+                val file = File(bracketDirectory, "$name.png").apply { writeBytes(bytes) }
+                return FileProvider.getUriForFile(context, "${context.packageName}.nativework", file)
+            }
+            val referenceBytes = bracket(false)
+            val shortBytes = bracket(true, shortMotion = .54f)
+            val reference = bracketUri("local-reference", referenceBytes)
+            val short = bracketUri("local-short", shortBytes)
+            try {
+                workspace.withEditor(compose) { editor ->
+                    enterBracket(editor, listOf(reference, short))
+                    compose.onNodeWithText("Strong", substring = false).performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    submit()
+                    val merged = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    editor.saveProject("HDR local motion original")
+                    val saved = editor.awaitRegular { it.ownerId == merged.ownerId && it.savedRef?.name == "HDR local motion original" }
+                    val originalBytes = workspace.read(saved.uri)
+                    val original = RegularHdrSource.open(originalBytes.inputStream(), saved.precision)
+                    assertEquals(null, original.recipe.motionRegion)
+                    assertSamples(original, .40f)
+                    val kept = stages()
+
+                    val region = RegularHdrMerge.MotionRegion(31, 26, 33, 28, RegularHdrMerge.MotionProtection.OFF)
+                    fun stageRegion() {
+                        touch("regular-hdr-motion-open")
+                        compose.onNodeWithTag("regular-hdr-motion-area").performScrollTo()
+                            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        fun edge(index: Int, value: Int) {
+                            compose.onNodeWithTag("regular-hdr-motion-edge-$index").performScrollTo()
+                                .performTextReplacement(value.toString())
+                        }
+                        edge(0, region.left)
+                        edge(1, region.top)
+                        edge(2, original.identity.width + 1)
+                        edge(3, region.bottom)
+                        compose.onNodeWithTag("regular-hdr-motion-preview-action").assertIsNotEnabled()
+                        edge(2, region.right)
+                        touch("regular-hdr-motion-preview-action")
+                        val preview = compose.onAllNodesWithTag("regular-hdr-motion-preview")
+                        compose.waitUntil(15_000) { preview.fetchSemanticsNodes().isNotEmpty() }
+                        compose.onNodeWithTag("regular-hdr-motion-preview").performScrollTo().assertIsDisplayed()
+                    }
+
+                    stageRegion()
+                    touch("regular-hdr-motion-cancel")
+                    compose.waitUntil(15_000) { stages() == kept }
+                    assertArrayEquals(originalBytes, workspace.read(saved.uri))
+                    stageRegion()
+                    val revisedBytes = (stages() - kept).single().readBytes()
+                    val wire = ByteBuffer.wrap(revisedBytes)
+                    assertEquals(5, wire.getShort(4).toInt())
+                    val revised = RegularHdrSource.open(revisedBytes.inputStream())
+                    assertEquals(region, revised.recipe.motionRegion)
+                    assertEquals(original.recipe.motionProtection, revised.recipe.motionProtection)
+                    assertEquals(original.recipe.crop, revised.recipe.crop)
+                    assertEquals(original.recipe.inputs, revised.recipe.inputs)
+                    val oldRow = FloatArray(original.identity.width * 3)
+                    val newRow = FloatArray(oldRow.size)
+                    for (y in 0 until original.identity.height) {
+                        original.readLinearRow(y, oldRow)
+                        revised.readLinearRow(y, newRow)
+                        for (x in 0 until original.identity.width) {
+                            for (channel in 0..2) {
+                                val index = x * 3 + channel
+                                if (y in region.top until region.bottom && x in region.left until region.right) {
+                                    assertEquals(.47f * floatArrayOf(1f, .85f, .70f)[channel], newRow[index], .00007f)
+                                } else assertEquals(oldRow[index], newRow[index], 0f)
+                            }
+                        }
+                    }
+                    val copied = ByteArrayOutputStream()
+                    revised.writeWithOriginalLocations(copied, revised.recipe.inputs.map { it.uri }) {}
+                    assertArrayEquals(revisedBytes, copied.toByteArray())
+
+                    touch("regular-hdr-motion-adopt")
+                    editor.waitText("Revised HDR copy opened. Previous HDR merge kept in working drafts.")
+                    val opened = editor.awaitRegular { it.ownerId != saved.ownerId && it.uri != saved.uri }
+                    assertArrayEquals(revisedBytes, workspace.read(opened.uri))
+                    assertArrayEquals(originalBytes, workspace.read(saved.uri))
+                    editor.saveProject("HDR local motion copy")
+                    val named = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef?.name == "HDR local motion copy" }
+                    editor.openProject("HDR local motion copy")
+                    val reopened = editor.awaitRegular { it.ownerId != named.ownerId && it.savedRef == named.savedRef }
+                    assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
+                    assertArrayEquals(referenceBytes, workspace.read(reference))
+                    assertArrayEquals(shortBytes, workspace.read(short))
+                }
+            } finally {
+                (stages() - initialFiles).forEach { it.delete() }
+            }
+        }
+    }
+
     private fun RegularDngWorkspace.useOwnedHdrSources(context: Context, test: (File) -> Unit) = use {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.isDirectory || root.mkdirs())
