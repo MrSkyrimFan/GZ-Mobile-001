@@ -177,6 +177,70 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogImportsOneHundredVerifiedOriginalsAndReopensTheWholeList() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val protectedBytes = png(8, 12)
+            val protected = fixture.createMedia(protectedBytes)
+            val originals = (0 until 100).map { png(8, 30 + it) }.associateBy(fixture::createMedia)
+            assertEquals(100, originals.size)
+            lateinit var dirty: NativeRegularState
+            lateinit var originalItems: List<RegularCatalog.Item>
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults()
+                mount(host, fixture, pickers)
+                tap("Options")
+                tap("New Photo")
+                deliver(pickers, ActivityResultContracts.PickVisualMedia::class.java, protected)
+                val initial = awaitNative(fixture) { it.uri == protected }
+                tap("Golden")
+                dirty = awaitNative(fixture) { it.ownerId == initial.ownerId && it.document != initial.document }
+                openCatalog()
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.IMPORT_MULTIPLE)
+                panelAction(Tags.IMPORT_MULTIPLE)
+                compose.waitUntil(15_000) {
+                    pickers.pendingContract == ActivityResultContracts.OpenMultipleDocuments::class.java
+                }
+                compose.runOnIdle { pickers.deliverMultiple(originals.keys.toList()) }
+                awaitText("100 photos added to the catalog.")
+                val catalog = fixture.catalog()
+                originalItems = catalog.query()
+                assertEquals(100, originalItems.size)
+                assertEquals(100, originalItems.map { it.sourceAssetId }.toSet().size)
+                assertTrue(originalItems.all {
+                    it.origin == RegularCatalog.ItemOrigin.Original && it.head.document() == EditDocument()
+                })
+                assertEquals(dirty, fixture.native())
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                awaitText("Golden")
+                assertEquals(dirty, fixture.native())
+                val restored = fixture.catalog()
+                assertEquals(originalItems, restored.query())
+                openCatalog()
+                val last = requireNotNull(originalItems.lastOrNull()).id
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(last))
+                compose.onNodeWithTag(Tags.item(last)).assertIsDisplayed()
+                select(last)
+                assertEquals(dirty, fixture.native())
+
+                val assets = restored.query().map { item -> requireNotNull(restored.sourceAsset(item.sourceAssetId)) }
+                    .associateBy { Uri.parse(it.uri) }
+                assertEquals(originals.keys, assets.keys)
+                for ((uri, bytes) in originals) {
+                    val asset = assets.getValue(uri)
+                    assertEquals(sha256(bytes), asset.sha256)
+                    assertEquals(bytes.size.toLong(), asset.byteLength)
+                    assertArrayEquals(bytes, fixture.read(uri))
+                }
+                assertArrayEquals(protectedBytes, fixture.read(protected))
+            }
+        }
+    }
+
     @Test fun catalogPreservesDirtyWorkAndReopensItsCopyAndOriginalThroughTheEditor() {
         routePhase("dirty-copy:fixture-start")
         val context = InstrumentationRegistry.getInstrumentation().targetContext
