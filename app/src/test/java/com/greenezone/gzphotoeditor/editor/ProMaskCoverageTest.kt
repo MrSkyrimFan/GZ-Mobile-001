@@ -5,9 +5,37 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProMaskCoverageTest {
+    @Test fun projectiveCoverageMatchesIndependentPixelCentersAcrossTileBoundaries() {
+        val source = ProProjectiveMap.projective(doubleArrayOf(.1, 0.0, .12, 0.0, .12, .15, .05, .02, 1.0))
+            ?: error("Invalid reference projection")
+        val center = ProMaskPoint(.40f, .36f)
+        val radius = .16f
+        val sampler = ProMaskCoverage(listOf(ProMaskStroke(listOf(center), radius, 0))).sampler(100, 100)
+        fun tile(left: Int, width: Int) = ProMaskRegion(width, 6, .12, .15, .1, 0.0, 0.0, .12,
+            columnOffset = left, projective = source)
+        val whole = IntArray(48).also { sampler.write(tile(0, 8), it) }
+        val left = IntArray(24).also { sampler.write(tile(0, 4), it) }
+        val right = IntArray(24).also { sampler.write(tile(4, 4), it) }
+        val expected = IntArray(48) { index ->
+            val x = index % 8
+            val y = index / 8
+            val w = 1.0 + .05 * x + .02 * y
+            val dx = (.1 * x + .12) / w - center.x
+            val dy = (.12 * y + .15) / w - center.y
+            if (dx * dx + dy * dy <= radius.toDouble() * radius) 0 else 255
+        }
+        assertTrue(0 in expected && 255 in expected)
+        assertArrayEquals(expected, whole)
+        for (row in 0 until 6) {
+            assertArrayEquals(expected.copyOfRange(row * 8, row * 8 + 4), left.copyOfRange(row * 4, row * 4 + 4))
+            assertArrayEquals(expected.copyOfRange(row * 8 + 4, row * 8 + 8), right.copyOfRange(row * 4, row * 4 + 4))
+        }
+    }
+
     private val center = ProMaskPoint(.5f, .5f)
 
     @Test fun emptyRecipeWritesNeutralCoverageOnlyInsideTheRequestedRegion() {
