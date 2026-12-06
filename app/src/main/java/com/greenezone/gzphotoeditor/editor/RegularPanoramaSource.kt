@@ -34,9 +34,15 @@ internal class RegularPanoramaSource private constructor(
 
     class Recipe(
         val direction: Direction, val overlapGuide: Int, val bounds: RegularPanoramaMerge.Bounds,
-        val feather: Int, inputs: List<Input>
+        val feather: Int, inputs: List<Input>, val seamPercent: Int? = null
     ) {
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
+
+        internal fun seam(): RegularPanoramaMerge.PairSeam? = seamPercent?.let {
+            require(inputs.size == 2 && it in 0..100)
+            RegularPanoramaMerge.PairSeam(direction == Direction.HORIZONTAL,
+                inputs[1].identity.sha256, it)
+        }
     }
 
     fun copyRow(y: Int, destination: FloatArray, checkActive: () -> Unit = {}) {
@@ -51,7 +57,7 @@ internal class RegularPanoramaSource private constructor(
         checkActive()
         require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
         val rebound = Recipe(recipe.direction, recipe.overlapGuide, recipe.bounds, recipe.feather,
-            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) })
+            recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) }, recipe.seamPercent)
         validate(rebound)
         val out = DataOutputStream(destination)
         writeHeader(out, rebound, checkActive)
@@ -127,6 +133,7 @@ internal class RegularPanoramaSource private constructor(
         const val MAX_PIXELS = 1_200_000L
         private const val MAGIC = 0x475A504E // GZPN
         private const val VERSION = 1
+        private const val MANUAL_SEAM_VERSION = 2
         private const val PIXEL_BYTES = 4 * Float.SIZE_BYTES
 
         fun measure(inputs: List<Input>): RegularPanoramaMerge.Bounds {
@@ -149,7 +156,7 @@ internal class RegularPanoramaSource private constructor(
             checkActive()
             val lineage = plan.lineage
             require(lineage.bounds == recipe.bounds && lineage.space == RegularPanoramaMerge.Space.LINEAR_SRGB &&
-                lineage.featherPixels == recipe.feather.toDouble())
+                lineage.featherPixels == recipe.feather.toDouble() && lineage.seam == recipe.seam())
             val intended = recipe.inputs.sortedBy { it.identity.sha256 }
             require(lineage.contributions.size == intended.size)
             lineage.contributions.zip(intended).forEach { (measured, input) ->
@@ -185,11 +192,12 @@ internal class RegularPanoramaSource private constructor(
 
         private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
             out.writeInt(MAGIC)
-            out.writeShort(VERSION)
+            out.writeShort(if (recipe.seamPercent == null) VERSION else MANUAL_SEAM_VERSION)
             out.writeByte(recipe.direction.code)
             out.writeByte(recipe.overlapGuide)
             out.writeByte(recipe.feather)
             out.writeByte(recipe.inputs.size)
+            recipe.seamPercent?.let(out::writeByte)
             val bounds = recipe.bounds
             out.writeInt(bounds.left)
             out.writeInt(bounds.top)
@@ -214,7 +222,9 @@ internal class RegularPanoramaSource private constructor(
             val measured = PanoramaInput(source, expected?.byteLength ?: PrecisionPng16.MAX_SOURCE_BYTES.toLong())
             val digest = MessageDigest.getInstance("SHA-256")
             val input = DataInputStream(DigestInputStream(measured, digest))
-            require(input.readInt() == MAGIC && input.readUnsignedShort() == VERSION) { "Unsupported native panorama." }
+            require(input.readInt() == MAGIC) { "Unsupported native panorama." }
+            val version = input.readUnsignedShort()
+            require(version in VERSION..MANUAL_SEAM_VERSION) { "Unsupported native panorama." }
             val directionCode = input.readUnsignedByte()
             val direction = Direction.entries.singleOrNull { it.code == directionCode }
                 ?: throw IOException("Unknown native panorama direction.")
@@ -222,6 +232,7 @@ internal class RegularPanoramaSource private constructor(
             val feather = input.readUnsignedByte()
             val sourceCount = input.readUnsignedByte()
             require(sourceCount in 2..MAX_INPUTS)
+            val seam = if (version == MANUAL_SEAM_VERSION) input.readUnsignedByte() else null
             val bounds = RegularPanoramaMerge.Bounds(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val inputs = List(sourceCount) {
                 checkActive()
@@ -231,7 +242,7 @@ internal class RegularPanoramaSource private constructor(
                 )
                 Input(uri, identity, Position(input.readInt(), input.readInt()))
             }
-            val recipe = Recipe(direction, overlapGuide, bounds, feather, inputs)
+            val recipe = Recipe(direction, overlapGuide, bounds, feather, inputs, seam)
             validate(recipe)
             if (expected != null && (expected.width != bounds.width || expected.height != bounds.height)) {
                 throw IOException("The native panorama has changed.")
@@ -286,6 +297,7 @@ internal class RegularPanoramaSource private constructor(
             val inputs = recipe.inputs
             require(inputs.size in 2..MAX_INPUTS && recipe.feather in 0..48 &&
                 recipe.overlapGuide in RegularPanoramaDevelop.MIN_OVERLAP..RegularPanoramaDevelop.MAX_OVERLAP)
+            recipe.seam()
             val first = inputs.first().identity
             require(first.width in RegularPanoramaDevelop.MIN_EDGE..MAX_INPUT_EDGE &&
                 first.height in RegularPanoramaDevelop.MIN_EDGE..MAX_INPUT_EDGE &&
