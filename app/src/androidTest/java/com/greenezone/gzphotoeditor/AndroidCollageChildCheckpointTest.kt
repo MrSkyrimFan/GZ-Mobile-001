@@ -384,7 +384,7 @@ class AndroidCollageChildCheckpointTest {
             assertEquals(child.copy(revision = 4L, uri = replacement), recovered.child)
             assertEquals(parent, CollageRootRecoveryStore.read(storage))
             assertNull(CollageTileRecoveryStore.read(storage).draft)
-            assertTrue(rule.onNodeWithContentDescription("Undo").isEnabled())
+            rule.onNodeWithContentDescription("Undo").assertIsEnabled()
 
             tap("Done")
             val expected = initial.copy(photos = listOf(initial.photos.first(), initial.photos[1].copy(
