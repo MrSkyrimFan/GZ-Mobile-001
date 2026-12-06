@@ -128,7 +128,8 @@ class AndroidProPsdRouteTest {
             assertEquals(listOf(lowerId, upperId), imported.layers.map { it.layerId })
             assertEquals(listOf("Lower", "Upper 🖌"), imported.layers.map { it.name })
             assertEquals(listOf(.25f, if (exclusion) .5f else .75f), imported.layers.map { it.x })
-            assertEquals(exclusion, requireNotNull(imported.layerTree).canEdit(upperId))
+            if (exclusion) assertNull(imported.layerTree)
+            else assertFalse(requireNotNull(imported.layerTree).canEdit(upperId))
             assertEquals(if (exclusion) ProBlend.EXCLUSION else ProBlend.NORMAL, imported.layers.last().blend)
             assertPixels(imported, exclusion)
             if (exclusion) {
@@ -162,6 +163,12 @@ class AndroidProPsdRouteTest {
                     work.document.value == imported && work.session.value.saveTarget.savedRef == saved.project
                 }
                 assertPixels(work.document.value, exclusion = true)
+                rule.openProTool("Layers")
+                touch("Upper 🖌", scroll = true)
+                rule.waitUntil(18_000) {
+                    work.session.value.selectedLayer == imported.indexOfLayerId(upperId)
+                }
+                assertEquals(imported, work.document.value)
             }
 
             rule.runOnIdle { work.destinationUri = imageUris.last() }
