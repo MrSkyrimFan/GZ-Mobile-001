@@ -23,6 +23,9 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.RegularJpegRights
+import com.greenezone.gzphotoeditor.editor.RegularJpegXmp
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
 import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
@@ -247,6 +250,59 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(finished.job.snapshot, reopened.run(started.job.jobId) {}.job.snapshot)
             assertEquals(2, docs.createCalls)
             assertEquals(2, docs.writeCalls)
+        }
+    }
+
+    @Test fun catalogJpegCopyrightIsOptInAndFrozenAcrossJournalReopen() = runBlocking {
+        Fixture().use { fixture ->
+            val notice = "© Zoë & Photo — 撮影\n\t" + "&".repeat(1800)
+            val credit = "Studio & team"
+            val input = fixture.catalog(1, copyright = notice, credit = credit)
+            val docs = MediaDocuments(fixture)
+            val runner = RegularBatchRunner(fixture.storage, docs)
+            val jpegSettings = ExportSettings(format = ImageExportFormat.JPEG)
+            val started = runner.startWithSettings(fixture.catalogStore, input.targets, tree,
+                listOf(ExportSettings(format = ImageExportFormat.PNG), jpegSettings),
+                embedCatalogCopyright = true, displayP3Png = true)
+            val (png, jpeg) = started.job.items.single().outputs
+            assertNull(png.plan.jpegCopyrightNotice)
+            assertTrue(png.plan.displayP3Png)
+            assertEquals(notice, jpeg.plan.jpegCopyrightNotice)
+            assertNull(jpeg.plan.jpegCreditLine)
+
+            val loaded = (fixture.catalogStore.load() as RegularCatalogStore.Result.Ok).value
+            val original = requireNotNull(loaded.catalog.item(input.targets.single().itemId))
+            val changed = (loaded.catalog.updateItem(original.id, original.version,
+                original.metadata.copy(copyrightNotice = "Replacement notice")) as RegularCatalog.Update.Accepted).catalog
+            val changedItem = requireNotNull(changed.item(original.id))
+            assertTrue(fixture.catalogStore.commit(loaded.identity, changed) is RegularCatalogStore.Result.Ok)
+
+            val reopened = RegularBatchRunner(fixture.storage, docs)
+            assertEquals(started.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
+            val completed = reopened.run(started.job.jobId) {}
+            assertTrue(RegularBatchRunner.complete(completed.job))
+            val jpegBytes = fixture.read(requireNotNull(docs.created[jpeg.plan.id]))
+            val jpegXmp = requireNotNull(RegularJpegXmp.read(jpegBytes.inputStream()))
+            assertEquals(RegularJpegRights(copyrightNotice = notice),
+                RegularCatalogXmp.readJpegRights(jpegXmp.inputStream(), includeCopyright = true))
+            assertEquals(notice, RegularCatalogXmp.read(jpegXmp.inputStream()).copyrightNotice)
+            val pngBytes = fixture.read(requireNotNull(docs.created[png.plan.id]))
+            assertFalse(pngBytes.toString(Charsets.ISO_8859_1).contains("dc:rights"))
+            assertArrayEquals(input.sourceBytes.single(), fixture.read(input.uris.single()))
+
+            val changedTarget = RegularCatalogItemTarget(changedItem.id, changedItem.version,
+                changedItem.sourceAssetId, changedItem.head.id)
+            val creditOnly = reopened.startWithSettings(fixture.catalogStore, listOf(changedTarget), tree,
+                listOf(jpegSettings), embedCatalogCredit = true)
+            val output = creditOnly.job.items.single().outputs.single()
+            assertNull(output.plan.jpegCopyrightNotice)
+            assertEquals(credit, output.plan.jpegCreditLine)
+            assertTrue(RegularBatchRunner.complete(reopened.run(creditOnly.job.jobId) {}.job))
+            val creditBytes = fixture.read(requireNotNull(docs.created[output.plan.id]))
+            val creditXmp = requireNotNull(RegularJpegXmp.read(creditBytes.inputStream()))
+            assertEquals(RegularJpegRights(creditLine = credit),
+                RegularCatalogXmp.readJpegRights(creditXmp.inputStream(), includeCopyright = true))
+            assertEquals(3, docs.writeCalls)
         }
     }
 
@@ -555,7 +611,7 @@ class AndroidRegularBatchRunnerTest {
         }
         val catalogStore = RegularCatalogStore(storage)
 
-        suspend fun catalog(count: Int): CatalogInputs {
+        suspend fun catalog(count: Int, copyright: String? = null, credit: String? = null): CatalogInputs {
             var catalog = RegularCatalog.empty()
             val bytes = ArrayList<ByteArray>()
             val uris = ArrayList<Uri>()
@@ -570,7 +626,12 @@ class AndroidRegularBatchRunnerTest {
                     EditDocument()) as RegularCatalog.Update.Accepted).catalog
                 bytes += image
                 uris += uri
-                targets += RegularCatalogItemTarget(itemId, 1, source.id, revisionId)
+                if (copyright != null || credit != null) {
+                    val item = requireNotNull(catalog.item(itemId))
+                    catalog = (catalog.updateItem(item.id, item.version,
+                        item.metadata.copy(copyrightNotice = copyright, creditLine = credit)) as RegularCatalog.Update.Accepted).catalog
+                }
+                targets += RegularCatalogItemTarget(itemId, requireNotNull(catalog.item(itemId)).version, source.id, revisionId)
             }
             val saved = catalogStore.commit(null, catalog)
             assertTrue(saved.toString(), saved is RegularCatalogStore.Result.Ok)

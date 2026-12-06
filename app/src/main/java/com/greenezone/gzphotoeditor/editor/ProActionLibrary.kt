@@ -120,6 +120,7 @@ internal object ProActionCodec {
             is ProPhotoOpacityActionPattern -> 5
             is ProGroupOpacityActionPattern -> 4
             is ProEffectActionPattern -> when {
+                pattern.hasTintedShadow -> 7
                 pattern.hasGroupShadow -> 6
                 pattern.scope == ProEffectScope.GROUP_OUTPUT -> 3
                 pattern.hasBrightnessRanges -> 2
@@ -138,6 +139,7 @@ internal object ProActionCodec {
                         .put("strength", effect.strength).put("enabled", effect.enabled)
                         .apply {
                             effect.shadowSoftness?.let { put("shadowSoftness", it) }
+                            if (effect.shadowColor != ProGroupStrokeColor.BLACK) put("shadowColor", effect.shadowColor.name)
                             effect.brightnessRange?.let { range ->
                                 put("range", JSONObject().put("channel", range.channel.name)
                                     .put("minimum", range.minimum).put("maximum", range.maximum)
@@ -152,7 +154,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..6) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..7) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -174,7 +176,7 @@ internal object ProActionCodec {
             throw UnsupportedProAction("This saved action contains an unsupported step.")
         }
         step.exactFields("type", "scope", "effects")
-        val scope = if (version == 3 || version == 6) {
+        val scope = if (version == 3 || version >= 6) {
             if (step.opt("scope") != ProEffectScope.GROUP_OUTPUT.name) {
                 throw UnsupportedProAction("This saved action needs an isolated group effect scope.")
             }
@@ -189,10 +191,16 @@ internal object ProActionCodec {
         val pattern = ProEffectActionPattern(scope, List(effects.length()) { index ->
             val row = effects.getJSONObject(index)
             val fields = arrayOf("kind", "amountBits", "strength", "enabled")
-            val shadow = if (version == 6 && row.has("shadowSoftness")) row.exactInt("shadowSoftness") else null
+            val shadow = if (version >= 6 && row.has("shadowSoftness")) row.exactInt("shadowSoftness") else null
+            val color = if (version == 7 && row.has("shadowColor")) {
+                val value = row.get("shadowColor") as? String ?: throw IOException("Invalid saved shadow color.")
+                ProGroupStrokeColor.entries.firstOrNull { it.name == value && it != ProGroupStrokeColor.BLACK }
+                    ?: throw IOException("Invalid saved shadow color.")
+            } else ProGroupStrokeColor.BLACK
             val range = if (version >= 2 && row.has("range")) row.getJSONObject("range").readRange() else null
             row.exactFields(*fields, *listOfNotNull("range".takeIf { range != null },
-                "shadowSoftness".takeIf { shadow != null }).toTypedArray())
+                "shadowSoftness".takeIf { shadow != null },
+                "shadowColor".takeIf { color != ProGroupStrokeColor.BLACK }).toTypedArray())
             val kind = ProPixelEffect.entries.firstOrNull {
                 it.name == row.opt("kind") && ((it == ProPixelEffect.NONE) == (shadow != null))
             } ?: throw UnsupportedProAction("This saved action references an unsupported effect.")
@@ -204,10 +212,11 @@ internal object ProActionCodec {
             val strength = row.exactInt("strength")
             val enabled = row.get("enabled") as? Boolean ?: throw IOException("Invalid action enable state.")
             if (bits < 0 || amount !in 0f..1f || strength !in 0..255) throw IOException("Invalid action effect settings.")
-            ProPortableEffect(kind, amount, strength, enabled, range, shadow)
+            ProPortableEffect(kind, amount, strength, enabled, range, shadow, color)
         })
         if (version == 2 && !pattern.hasBrightnessRanges) throw IOException("This action version requires an effect range.")
         if (version == 6 && !pattern.hasGroupShadow) throw IOException("This action version requires a group shadow.")
+        if (version == 7 && !pattern.hasTintedShadow) throw IOException("This action version requires a tinted group shadow.")
         return ProEffectAction(id, name, pattern)
     }
 

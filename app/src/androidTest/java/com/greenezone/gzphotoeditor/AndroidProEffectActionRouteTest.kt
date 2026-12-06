@@ -1081,7 +1081,7 @@ class AndroidProEffectActionRouteTest {
             val donor = image(880, "Donor source", donorUri, .25f, .25f)
             val target = image(881, "Target source", targetUri, .25f, .25f)
             val shadow = ProEffectInstance(id(882), ProPixelEffect.NONE, ProGroupShadow.amount(6), strength = 126,
-                groupShadow = true, groupShadowSoftness = 3)
+                groupShadow = true, groupShadowSoftness = 3, groupShadowColor = ProGroupStrokeColor.GOLD)
             val donorGroup = ProLayerNode.Group(id(883), "Shadow donor",
                 listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
                 effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(883)), listOf(shadow)))
@@ -1108,10 +1108,10 @@ class AndroidProEffectActionRouteTest {
             tag("pro-effect-action-save-open")
             rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Quiet shadow")
             touch("Save action")
-            waitText("Offset shadow · 6 px offset · 3 px softness")
+            waitText("Offset shadow · 6 px offset · 3 px softness · Gold")
             val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
             val wire = ProActionCodec.encode(action).toString()
-            assertEquals(6, JSONObject(wire).getInt("version"))
+            assertEquals(7, JSONObject(wire).getInt("version"))
             assertEquals(action, ProActionCodec.decode(JSONObject(wire), action.id))
             assertFalse(wire.contains(donorGroup.id) || wire.contains(shadow.id) || wire.contains(donorUri.toString()))
             assertTrue(runCatching { ProActionCodec.decode(JSONObject(wire).put("version", 3), action.id) }.isFailure)
@@ -1119,6 +1119,14 @@ class AndroidProEffectActionRouteTest {
             invalidRadius.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0).put("shadowSoftness", 17)
             assertTrue(runCatching { ProActionCodec.decode(invalidRadius, action.id) }.isFailure)
             val pattern = action.pattern as ProEffectActionPattern
+            val legacy = action.copy(pattern = ProEffectActionPattern(pattern.scope,
+                pattern.effects.map { it.copy(shadowColor = ProGroupStrokeColor.BLACK) }))
+            val legacyWire = ProActionCodec.encode(legacy)
+            assertEquals(6, legacyWire.getInt("version"))
+            assertFalse(legacyWire.toString().contains("shadowColor"))
+            assertEquals(legacy, ProActionCodec.decode(legacyWire, legacy.id))
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(wire).put("version", 6), action.id) }.isFailure)
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(legacyWire.toString()).put("version", 7), action.id) }.isFailure)
             val hard = action.copy(pattern = ProEffectActionPattern(pattern.scope,
                 pattern.effects.map { it.copy(shadowSoftness = 0) }))
             val large = destination.copy(canvasSize = ProPixelSize(3000, 3000))
@@ -1205,8 +1213,16 @@ class AndroidProEffectActionRouteTest {
                 assertEquals(64, decoded.height)
                 assertEquals(Color.GREEN, decoded.getPixel(16, 32))
                 // The shifted 7-column kernel overlaps 3 opaque columns at x=30, and 1 at x=32.
-                assertEquals(Color.argb(54, 0, 0, 0), decoded.getPixel(30, 38))
-                assertEquals(Color.argb(18, 0, 0, 0), decoded.getPixel(32, 38))
+                fun assertGoldShadow(alpha: Int, pixel: Int) {
+                    assertEquals(alpha, Color.alpha(pixel))
+                    // Android's decoded bitmap quantizes premultiplied channels at this alpha.
+                    for ((expected, observed) in listOf(248 to Color.red(pixel), 203 to Color.green(pixel),
+                        96 to Color.blue(pixel))) {
+                        assertTrue(kotlin.math.abs(expected - observed) <= 255 / alpha + 1)
+                    }
+                }
+                assertGoldShadow(54, decoded.getPixel(30, 38))
+                assertGoldShadow(18, decoded.getPixel(32, 38))
                 assertEquals(Color.TRANSPARENT, decoded.getPixel(33, 38))
             } finally { decoded.recycle() }
             assertEquals(destinationRecord, ProStore.loadNamed(storage, destinationName))

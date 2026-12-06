@@ -20,7 +20,8 @@ internal object RegularJpegXmp {
     private const val MAX_HEADER_BYTES = 8 * 1024 * 1024
     private const val MAX_HEADER_MARKERS = 512
     private const val MAX_COPY_BYTES = 120L * 1024 * 1024
-    internal const val MAX_WRITTEN_PACKET_BYTES = 8 * 1024
+    // Includes a full Catalog copyright notice after XML escaping, plus credit and usage terms.
+    internal const val MAX_WRITTEN_PACKET_BYTES = 20 * 1024
 
     /** Reads one bounded standard packet and stops after the first scan header. */
     fun read(source: InputStream, checkActive: () -> Unit = {}): ByteArray? {

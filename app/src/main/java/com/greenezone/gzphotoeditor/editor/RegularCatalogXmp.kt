@@ -151,16 +151,24 @@ internal object RegularCatalogXmp {
     }
 
     /** Interprets only the IPTC Core credit and x-default usage terms in an embedded packet. */
-    fun readJpegRights(source: InputStream, checkActive: () -> Unit = {}): RegularJpegRights? {
+    fun readJpegRights(source: InputStream, checkActive: () -> Unit = {}): RegularJpegRights? =
+        readJpegRights(source, includeCopyright = false, checkActive = checkActive)
+
+    fun readJpegRights(source: InputStream, includeCopyright: Boolean, checkActive: () -> Unit = {}): RegularJpegRights? {
         val rdf = findRdf(readRoot(source, checkActive))
         var capturedCredit: String? = null
         var capturedUsage: Element? = null
+        var capturedCopyright: Element? = null
         var resource: String? = null
         for (entry in rdf.children.filter { it.name == description }) {
             checkActive()
-            val nodes = entry.children.filter { it.name == credit || it.name == usageTerms }
+            val nodes = entry.children.filter {
+                it.name == credit || it.name == usageTerms || (includeCopyright && it.name == copyright)
+            }
             val compactCredit = entry.attributes[credit]
             if (usageTerms in entry.attributes) throw Malformed("Rights usage terms require language alternatives.")
+            if (includeCopyright && copyright in entry.attributes)
+                throw Malformed("XMP copyright notices require language alternatives.")
             if (compactCredit == null && nodes.isEmpty()) continue
             if (Name(RDF, "nodeID") in entry.attributes || Name(RDF, "ID") in entry.attributes)
                 throw Malformed("XMP metadata for RDF nodes is unsupported.")
@@ -176,9 +184,12 @@ internal object RegularCatalogXmp {
                 if (node.name == credit) {
                     if (capturedCredit != null) throw Malformed("The XMP credit line occurs more than once.")
                     capturedCredit = node.plainText()
-                } else {
+                } else if (node.name == usageTerms) {
                     if (capturedUsage != null) throw Malformed("XMP rights usage terms occur more than once.")
                     capturedUsage = node
+                } else {
+                    if (capturedCopyright != null) throw Malformed("The XMP copyright notice occurs more than once.")
+                    capturedCopyright = node
                 }
             }
         }
@@ -192,17 +203,24 @@ internal object RegularCatalogXmp {
                 }
             }
         }
+        val notice = capturedCopyright?.let { readDefaultAlternative(it, "copyright notice", ::safeCopyrightNotice) }
+            ?.takeIf(String::isNotEmpty)
         checkActive()
-        return if (line == null && terms == null) null else RegularJpegRights(line, terms)
+        return if (line == null && terms == null && notice == null) null else RegularJpegRights(line, terms, notice)
     }
 
     fun writeJpegRights(rights: RegularJpegRights): ByteArray = buildString {
         appendLine("<?xpacket begin=\"\uFEFF\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>")
         appendLine("<x:xmpmeta xmlns:x=\"$META\">")
         appendLine("  <rdf:RDF xmlns:rdf=\"$RDF\">")
-        appendLine("    <rdf:Description rdf:about=\"\" xmlns:photoshop=\"$PHOTOSHOP\" xmlns:xmpRights=\"$XMP_RIGHTS\">")
+        val copyrightNamespace = if (rights.copyrightNotice == null) "" else " xmlns:dc=\"$DC\""
+        appendLine("    <rdf:Description rdf:about=\"\" xmlns:photoshop=\"$PHOTOSHOP\" xmlns:xmpRights=\"$XMP_RIGHTS\"$copyrightNamespace>")
         rights.creditLine?.let {
             appendLine("      <photoshop:Credit>${xmlText(it)}</photoshop:Credit>")
+        }
+        rights.copyrightNotice?.let {
+            val notice = xmlText(it, allowNewline = true, allowTab = true)
+            appendLine("      <dc:rights><rdf:Alt><rdf:li xml:lang=\"x-default\">$notice</rdf:li></rdf:Alt></dc:rights>")
         }
         rights.usageTerms?.let {
             appendLine("      <xmpRights:UsageTerms><rdf:Alt><rdf:li xml:lang=\"x-default\">" +
