@@ -2436,6 +2436,91 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeDownsamplesAnEditablePhotoGroupWithoutChangingItsLayerTree() =
         verifyImageSizeDownsampling(grouped = true)
 
+    @Test fun imageSizeResamplesTheVisiblePhotoAndKeepsProjectedPaintEditable() = withWork { work, owned ->
+        val beforeSize = ProPixelSize(256, 256)
+        val afterSize = ProPixelSize(128, 128)
+        val sourceBytes = bytes(work.photo)
+        val field = media("image-size-full-photo") { output ->
+            val source = Bitmap.createBitmap(beforeSize.width, beforeSize.height, Bitmap.Config.ARGB_8888)
+            try {
+                source.eraseColor(Color.GREEN)
+                check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+            } finally { source.recycle() }
+        }.also { owned += it }
+        val fieldBytes = bytes(field)
+        val background = ProImageGeometry.recordImport(
+            ProLayer(field.toString(), name = "Full-size lower photo").withNewLayerId(), beforeSize)
+        val original = ProMaskSource.open(work.context, work.photo, EDGE, EDGE.toLong() * EDGE)
+        original.bitmap.recycle()
+        val imported = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Painted upper photo", scale = .5f).withNewLayerId(), original.source.size)
+        val stroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
+        val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000005", requireNotNull(imported.layerId),
+            requireNotNull(imported.nativePlacementId), original.source, ProMaskCoverage(listOf(stroke)))
+        val painted = imported.copy(paintedMask = mask, advancedPrecision = ProPrecisionTransform(perspectiveX = .25))
+        val base = ProDocument(canvasSize = beforeSize, background = ProBackground.TRANSPARENT)
+        val initial = base.copy(layers = listOf(background, painted), sourceCanvasSetup = ProCanvasSetup.from(base))
+        val reset = requireNotNull(ProImageGeometry.reset(initial))
+        val sourceName = "Image size paint source"
+        assertTrue(ProStore.save(work.context, sourceName, initial, reset))
+
+        fun openNamed(name: String, expected: ProDocument) {
+            option("Open project…")
+            rule.waitUntil(15_000) { rule.onAllNodes(hasText(name) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+            tapText(name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == name
+            }
+            waitForEditableCanvas()
+        }
+        fun decodedSamples(size: ProPixelSize): Long {
+            val (edge, pixels) = ProRaster.imageDecodeBudget(background, size.width, size.height, preview = false)
+            val (width, height) = ImagePipeline.decodeSize(beforeSize.width, beforeSize.height, edge, pixels)
+            return width.toLong() * height
+        }
+        openNamed(sourceName, initial)
+        exportPng(work, owned, chooseFormat = true, expectedSize = beforeSize)
+        val prior = snapshot(work)
+        rule.openProTool("Canvas")
+        tag("pro-image-size")
+        rule.onNodeWithTag("pro-image-size-width").performTextReplacement(afterSize.width.toString())
+        rule.onNodeWithTag("pro-image-size-height").performTextReplacement(afterSize.height.toString())
+        tapText("Apply image size")
+        rule.waitUntil(15_000) { work.document.value.canvasSize == afterSize }
+        val resized = snapshot(work)
+        assertEquals(initial.copy(canvasSize = afterSize), resized.document)
+        assertEquals(mask, resized.document.layers.last().paintedMask)
+        assertTrue(decodedSamples(afterSize) < decodedSamples(beforeSize))
+        assertEquals(prior.session.sourceRevision, resized.session.sourceRevision)
+        assertEquals(prior.session.history.undo.size + 1, resized.session.history.undo.size)
+        val png = exportPng(work, owned, chooseFormat = false, expectedSize = afterSize)
+        assertEquals(Color.GREEN, png[64 * 128 + 41])
+        assertEquals(RED, png[64 * 128 + 45])
+        assertEquals(BLUE, png[75 * 128 + 77])
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(resized.document, saved.content.document)
+        assertEquals(reset, saved.content.resetDocument)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(work.name, resized.document)
+        assertArrayEquals(png, exportPng(work, owned, chooseFormat = true, expectedSize = afterSize))
+        assertArrayEquals(fieldBytes, bytes(field))
+        assertArrayEquals(sourceBytes, bytes(work.photo))
+    }
+
     @Test fun imageSizeResamplesAnUnmaskedPerspectivePhotoWithoutChangingItsPose() =
         verifyImageSizeDownsampling(grouped = false, perspective = true)
 
