@@ -355,7 +355,7 @@ internal fun ProOrderedEffectsPanel(
                 if (canChangeStack()) onRemove(effect)
             }
         }
-        if (!current.isSpatial && onBrightnessRange != null) {
+        if (current.acceptsBrightnessRange && onBrightnessRange != null) {
             EffectBrightnessEditor(
                 owner = effect,
                 original = current.brightnessRange,
