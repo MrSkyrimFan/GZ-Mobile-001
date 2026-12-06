@@ -128,14 +128,15 @@ internal class RegularCatalog private constructor(private val state: State) {
         val favoritesOnly: Boolean = false,
         val colorLabel: ColorLabel? = null,
         val searchText: String = "",
-        val matchAnyTag: Boolean = false
+        val matchAnyTag: Boolean = false,
+        val searchMetadata: Boolean = false
     ) {
         internal fun matches(metadata: Metadata): Boolean {
             val tagsMatch = if (matchAnyTag) requiredTags.any { it in metadata.tags }
                 else metadata.tags.containsAll(requiredTags)
             return metadata.rating >= minimumRating && (flag == null || metadata.flag == flag) && tagsMatch &&
                 (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel) &&
-                metadata.matchesSearch(searchText)
+                metadata.matchesSearch(searchText, searchMetadata)
         }
     }
 
@@ -172,7 +173,8 @@ internal class RegularCatalog private constructor(private val state: State) {
         val favoritesOnly: Boolean = false,
         val colorLabel: ColorLabel? = null,
         val searchText: String = "",
-        val matchAnyTag: Boolean = false
+        val matchAnyTag: Boolean = false,
+        val searchMetadata: Boolean = false
     )
 
     enum class SortOrder(val label: String) {
@@ -217,7 +219,7 @@ internal class RegularCatalog private constructor(private val state: State) {
         val matches = state.items.values.filter { item ->
             val metadata = item.metadata
             if (!currentFilter.matches(metadata)) return@filter false
-            if (!metadata.matchesSearch(search)) return@filter false
+            if (!metadata.matchesSearch(search, filter.searchMetadata)) return@filter false
             selected?.rule?.matches(metadata) ?: (selected == null || item.id in selected.itemIds)
         }
         return when (sort) {
@@ -639,8 +641,10 @@ internal class RegularCatalog private constructor(private val state: State) {
             val search = rule.searchText
             if (search.isNotEmpty() && (search.length > MAX_NAME_CHARS || search.any(Char::isISOControl) ||
                     !Charsets.UTF_8.newEncoder().canEncode(search))) return null
-            return rule.copy(requiredTags = tags, searchText = search.trim(),
-                matchAnyTag = rule.matchAnyTag && tags.size > 1)
+            val normalizedSearch = search.trim()
+            return rule.copy(requiredTags = tags, searchText = normalizedSearch,
+                matchAnyTag = rule.matchAnyTag && tags.size > 1,
+                searchMetadata = rule.searchMetadata && normalizedSearch.isNotEmpty())
         }
 
         internal fun normalizeDescription(raw: String): String? = normalizeMultilineMetadata(raw, MAX_DESCRIPTION_CHARS)
@@ -706,5 +710,10 @@ internal class RegularCatalog private constructor(private val state: State) {
     }
 }
 
-private fun RegularCatalog.Metadata.matchesSearch(text: String): Boolean =
-    text.isEmpty() || name.contains(text, ignoreCase = true) || tags.any { it.contains(text, ignoreCase = true) }
+private fun RegularCatalog.Metadata.matchesSearch(text: String, includeMetadata: Boolean): Boolean {
+    fun String.matches() = contains(text, ignoreCase = true)
+    if (text.isEmpty() || name.matches() || tags.any { it.matches() }) return true
+    return includeMetadata && (description.matches() || headline?.matches() == true ||
+        creditLine?.matches() == true || copyrightNotice?.matches() == true ||
+        creators.orEmpty().any { it.matches() })
+}

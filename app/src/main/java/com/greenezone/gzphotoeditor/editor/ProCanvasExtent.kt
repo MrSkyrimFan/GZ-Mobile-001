@@ -17,7 +17,7 @@ internal object ProCanvasExtent {
                     layer.layerId != null &&
                     layer.mask?.let { it.anchor != null } != false &&
                     (layer.advancedPrecision == null ||
-                        (layer.mask == null && layer.compoundMask == null && layer.paintedMask == null)) &&
+                        (layer.compoundMask == null && layer.paintedMask == null && (layer.mask?.feather ?: 0f) == 0f)) &&
                     layer.paintedMask?.attachment == null && !layer.hasFixedEffectMaskBase
             }
 
