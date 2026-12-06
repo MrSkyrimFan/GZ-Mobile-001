@@ -99,7 +99,8 @@ internal object ProPrecisionBridge {
         recipe.grade.exposure in -2f..2f && bitmapEditsAfterDevelop(recipe) == EditDocument()
 
     fun supportsLinkedFinish(recipe: EditDocument): Boolean =
-        supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits()))
+        recipe.precisionDetail.luminanceNoise == 0f && recipe.precisionDetail.colorNoise == 0f &&
+            supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits(), precisionDetail = RegularDetailEdits()))
 
     fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
         finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
@@ -188,15 +189,18 @@ internal object ProPrecisionBridge {
     ): PrecisionPng16.DisplayProxy {
         val size = reference.source.size
         val rows = source.profiledRows(reference.profileEdits, checkActive)
-            .developPointwise(size, recipe, reference.profile, checkActive)
+            .developPrecisionRows(size, recipe, reference.profile, checkActive)
         val encoded = rows.quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
         return encoded.retarget(reference.profile.space, PrecisionTiff16.ColorSpace.SRGB, checkActive)
             .toPrecisionSdrProxy(size.width, size.height, maxEdge, 0f, checkActive)
     }
 
-    private fun RegularLinearRows.developPointwise(
-        size: ProPixelSize, recipe: EditDocument, profile: RegularWorkingProfile, checkActive: () -> Unit
+    private fun RegularLinearRows.developPrecisionRows(
+        size: ProPixelSize, recipe: EditDocument, profile: RegularWorkingProfile, checkActive: () -> Unit,
+        detail: RegularDetailEdits = RegularDetailEdits()
     ): RegularLinearRows = withPrecisionWhiteBalance(size.width, size.height, recipe, profile.space, checkActive)
+        .withPrecisionDetail(size.width, size.height, detail, profile.space,
+            RegularPrecisionFormat.PNG16, checkActive)
         .withPrecisionColorEdits(size.width, size.height, recipe, profile.space, checkActive)
 
     private fun RegularLinearRows.quantizeExposedRgb(
@@ -268,7 +272,7 @@ internal object ProPrecisionBridge {
         val source = open(context.contentResolver, Uri.parse(layer.uri), identity, reference.inputProfile,
             reference.sourceFormat, checkActive)
         val rows = source.profiledRows(reference.profileEdits, checkActive)
-            .developPointwise(size, layer.edits, profile, checkActive)
+            .developPrecisionRows(size, layer.edits, profile, checkActive)
             .withOpaqueAlpha(size.width)
         // Match the hard mask clipped by the Pro preview while retaining straight RGB16 samples.
         val visibleRegion = mask?.takeIf { it.feather == 0f }?.let {
@@ -317,7 +321,7 @@ internal object ProPrecisionBridge {
                     val profileEdits = recipe.precisionProfile
                     val working = profileEdits.working(inputProfile)
                     completed = completed.retarget(profileEdits.interpretation(inputProfile).space, working.space, checkActive)
-                        .developPointwise(size, recipe, working, checkActive)
+                        .developPrecisionRows(size, recipe, working, checkActive, detail = recipe.precisionDetail)
                         .quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
                     inputProfile = working
                 }
