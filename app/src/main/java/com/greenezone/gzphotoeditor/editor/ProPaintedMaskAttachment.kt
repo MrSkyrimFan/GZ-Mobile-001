@@ -38,7 +38,7 @@ data class ProPaintedMaskAttachment(
     val linked: Boolean get() = linkedPhoto != null
 
     internal fun belongsIn(layer: ProLayer, aspect: Float, allowHorizontalFlip: Boolean = false): Boolean =
-        artboardAspect == aspect && supports(layer, aspect, allowHorizontalFlip)
+        artboardAspect == aspect && supports(layer, aspect, allowHorizontalFlip, allowFixedPerspective = !linked)
 
     internal fun resolve(layer: ProLayer): ProMaskArtboardPose {
         val base = linkedPhoto ?: return mask
@@ -65,9 +65,12 @@ data class ProPaintedMaskAttachment(
         private const val MIN_ASPECT = 1f / 16f
         private const val MAX_ASPECT = 16f
 
-        fun supports(layer: ProLayer, aspect: Float, allowHorizontalFlip: Boolean = false): Boolean {
+        fun supports(
+            layer: ProLayer, aspect: Float, allowHorizontalFlip: Boolean = false, allowFixedPerspective: Boolean = false
+        ): Boolean {
             val size = layer.sourceSize ?: return false
-            if (layer.kind != ProLayerKind.IMAGE || layer.advancedPrecision != null ||
+            if (layer.kind != ProLayerKind.IMAGE ||
+                (layer.advancedPrecision != null && !(allowFixedPerspective && layer.hasPhotoPerspective)) ||
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect ||
                 aspect !in MIN_ASPECT..MAX_ASPECT) return false
             val geometry = PhotoGeometry.from(layer.edits)
