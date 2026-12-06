@@ -10,7 +10,7 @@ internal sealed interface ProCanvasExtentChange {
 internal object ProCanvasExtent {
     fun supportsPhotos(document: ProDocument): Boolean =
         document.canvasSize != null && document.sourceCanvasSetup != null && document.layers.isNotEmpty() &&
-            document.layerTree?.groupMasks.isNullOrEmpty() && document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
+            document.layerTree?.groupEffectStacks.isNullOrEmpty() &&
             document.linkedFinishes.isEmpty() && document.savedSelections.channels.isEmpty() &&
             document.layers.all { layer ->
                 layer.kind == ProLayerKind.IMAGE && layer.sourceSize != null && layer.sourcePlacement != null &&
@@ -27,7 +27,7 @@ internal object ProCanvasExtent {
         val before = document.canvasSize
         if (before == next) return ProCanvasExtentChange.Unchanged
         if (before == null || !supportsPhotos(document) || !ProMath.valid(document)) {
-            return ProCanvasExtentChange.Declined("This canvas size control needs native photo layers without canvas-bound masks or group effects.")
+            return ProCanvasExtentChange.Declined("This canvas size control needs native photo layers without unsupported canvas masks or group effects.")
         }
         val maxEdge = ProMath.MAX_EXPORT_EDGE
         if (!ProMath.validSourceAspect(next.aspect)) {
@@ -38,6 +38,11 @@ internal object ProCanvasExtent {
             return ProCanvasExtentChange.Declined("These dimensions would change the full-size export on this device.")
         }
 
+        val tree = document.layerTree
+        if (!tree?.groupMasks.isNullOrEmpty() &&
+            before.width.toLong() * next.height != next.width.toLong() * before.height) {
+            return ProCanvasExtentChange.Declined("Keep the canvas proportions to preserve its Group masks.")
+        }
         val layers = document.layers.map { layer ->
             val beforeFit = minOf(before.width.toFloat(), before.height * layer.aspect)
             val nextFit = minOf(next.width.toFloat(), next.height * layer.aspect)
@@ -59,7 +64,12 @@ internal object ProCanvasExtent {
             }
             placed
         }
-        val resized = document.copy(layers = layers, canvasSize = next)
+        val resizedTree = if (tree == null || tree.groupMasks.isEmpty()) tree else {
+            val roots = resizeGroupMasks(tree.roots, before, next)
+                ?: return ProCanvasExtentChange.Declined("These dimensions would move or resample a Group mask.")
+            ProLayerTree(roots)
+        }
+        val resized = document.copy(layers = layers, layerTree = resizedTree, canvasSize = next)
         if (!ProMath.valid(resized)) {
             return ProCanvasExtentChange.Declined("This size does not fit the current Pro project.")
         }
@@ -68,6 +78,45 @@ internal object ProCanvasExtent {
         }
         return ProCanvasExtentChange.Changed(resized)
     }
+
+    private fun resizeGroupMasks(
+        nodes: List<ProLayerNode>, before: ProPixelSize, next: ProPixelSize
+    ): List<ProLayerNode>? = nodes.map { node ->
+        when (node) {
+            is ProLayerNode.Layer -> node
+            is ProLayerNode.Group -> {
+                val mask = node.mask?.let { resizeGroupMask(it, before, next) ?: return null }
+                val children = resizeGroupMasks(node.children, before, next) ?: return null
+                node.copy(children = children, mask = mask)
+            }
+        }
+    }
+
+    private fun resizeGroupMask(mask: ProGroupMask, before: ProPixelSize, next: ProPixelSize): ProGroupMask? {
+        val original = mask.placement
+        val scaled = original.scalePercent * before.width
+        if (scaled % next.width != 0) return null
+        val scale = scaled / next.width
+        if (scale !in ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT) return null
+        val x = (.5 + original.x) * before.width / next.width - .5
+        val y = (.5 + original.y) * before.height / next.height - .5
+        if (x !in -1.0..1.0 || y !in -1.0..1.0) return null
+        val placed = original.copy(x = x, y = y, scalePercent = scale)
+        val projection = original.projection(mask.artboard, before.width.toDouble(), before.height.toDouble())
+            ?: return null
+        if (projection != placed.projection(mask.artboard, next.width.toDouble(), next.height.toDouble())) return null
+        if (!original.isRotated && (mask.pixelBase != null || mask.coverage.strokes.isNotEmpty()) &&
+            (!keepsAxisSamples(original.originX, original.scale, before.width, placed.originX, placed.scale, next.width) ||
+                !keepsAxisSamples(original.originY, original.scale, before.height, placed.originY, placed.scale, next.height))) {
+            return null
+        }
+        return mask.copy(placement = placed)
+    }
+
+    private fun keepsAxisSamples(
+        oldOrigin: Double, oldScale: Double, oldExtent: Int, newOrigin: Double, newScale: Double, newExtent: Int
+    ): Boolean = (.5 / oldExtent - oldOrigin) / oldScale == (.5 / newExtent - newOrigin) / newScale &&
+        (1.0 / oldExtent) / oldScale == (1.0 / newExtent) / newScale
 
     private fun keepsPreciseProjection(
         layer: ProLayer, placed: ProLayer, before: ProPixelSize, next: ProPixelSize

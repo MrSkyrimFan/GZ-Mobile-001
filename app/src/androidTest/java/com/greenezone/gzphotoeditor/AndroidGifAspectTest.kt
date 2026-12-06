@@ -130,7 +130,7 @@ class AndroidGifAspectTest {
             assertEquals(64 to 24, GifMath.dimensions(document))
             assertEquals(listOf(0L, 200L), clip.sourceTimesMs)
             assertEquals(document, GifStore.decode(GifStore.encode(document)))
-            EditedVideoPreviewReader.open(context, clip) {}.use { reader ->
+            VideoGifSource.open(context, clip).use { reader ->
                 assertEquals(Rect(6, 4, 14, 12), assertRaster(reader.frame(0, 480), 64 to 24))
                 assertEquals(Rect(30, 4, 38, 12), assertRaster(reader.frame(200, 480), 64 to 24))
             }
