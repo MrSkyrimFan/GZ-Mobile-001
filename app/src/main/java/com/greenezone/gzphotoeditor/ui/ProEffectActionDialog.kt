@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ProActionCapture
+import com.greenezone.gzphotoeditor.editor.ProActionIssue
 import com.greenezone.gzphotoeditor.editor.ProActionLibrary
 import com.greenezone.gzphotoeditor.editor.ProActionLibraryEntry
 import com.greenezone.gzphotoeditor.editor.ProActionPattern
@@ -139,7 +140,9 @@ internal fun ProEffectActionDialog(
                                     model.entries.size < ProActionLibrary.MAX_ACTIONS,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-action-save-open")
                             ) { Text("Save current stack…") }
-                            if (model.capture is ProActionCapture.Declined) Text(model.capture.message)
+                            if (model.capture is ProActionCapture.Declined) {
+                                ProActionIssues(model.capture.message, model.capture.issues)
+                            }
                         }
                         model.opacityCapture?.let { pattern ->
                             val target = if (pattern is ProGroupOpacityActionPattern) "group" else "photo"
@@ -255,7 +258,7 @@ private fun ProEffectActionReview(
         }
     }
     when (val preflight = model.preflight) {
-        is ProActionPreflight.Declined -> Text(preflight.message)
+        is ProActionPreflight.Declined -> ProActionIssues(preflight.message, preflight.issues)
         is ProActionPreflight.Ready -> {
             val plan = preflight.plan
             when (pattern) {
@@ -278,6 +281,17 @@ private fun ProEffectActionReview(
             }
         }
         null -> Unit
+    }
+}
+
+@Composable
+private fun ProActionIssues(message: String, issues: List<ProActionIssue>) {
+    Text(message)
+    for (issue in issues) {
+        issue.step?.let { step ->
+            Text("${step.targetName} · Step ${step.number} · ${step.effectName}")
+        }
+        if (issue.message != message) Text(issue.message)
     }
 }
 

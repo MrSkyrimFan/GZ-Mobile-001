@@ -111,9 +111,13 @@ internal data class ProEffectAction(val id: String, val name: String, val patter
     }
 }
 
+internal data class ProActionStep(val targetName: String, val number: Int, val effectName: String)
+
+internal data class ProActionIssue(val message: String, val step: ProActionStep? = null)
+
 internal sealed interface ProActionCapture {
     data class Ready(val pattern: ProEffectActionPattern) : ProActionCapture
-    data class Declined(val message: String) : ProActionCapture
+    data class Declined(val message: String, val issues: List<ProActionIssue> = emptyList()) : ProActionCapture
 }
 
 internal enum class ProEffectActionMode { REPLACE, APPEND }
@@ -154,7 +158,7 @@ internal class ProEffectActionPlan internal constructor(
 
 internal sealed interface ProActionPreflight {
     data class Ready(val plan: ProEffectActionPlan) : ProActionPreflight
-    data class Declined(val message: String) : ProActionPreflight
+    data class Declined(val message: String, val issues: List<ProActionIssue> = emptyList()) : ProActionPreflight
 }
 
 internal sealed interface ProActionApplication {
@@ -171,9 +175,10 @@ internal object ProEffectActions {
             groupProblem(tree, group)?.let { return ProActionCapture.Declined(it) }
             val stack = group.effectStack?.takeIf { it.effects.isNotEmpty() }
                 ?: return ProActionCapture.Declined("Add an effect to ${group.name} before saving its action.")
-            if (stack.effects.any { !portableGroupEffect(it) }) {
-                return ProActionCapture.Declined(unsupportedGroupStack(group))
+            val issues = stepIssues(group.name, stack.effects) { effect ->
+                if (portableGroupEffect(effect)) null else unsupportedGroupStack(group)
             }
+            if (issues.isNotEmpty()) return ProActionCapture.Declined(issues.first().message, issues)
             return ProActionCapture.Ready(ProEffectActionPattern(stack.owner.scope, stack.effects.map(ProPortableEffect::from)))
         }
         val layer = document.layers.singleOrNull { it.layerId == id }
@@ -184,15 +189,18 @@ internal object ProEffectActions {
         sourceProblem(layer)?.let { return ProActionCapture.Declined(it) }
         val stack = layer.effectStack?.takeIf { it.owner == owner && it.effects.isNotEmpty() }
             ?: return ProActionCapture.Declined("Add an effect to ${layer.name}'s ordered stack before saving an action.")
-        if (stack.effects.any { it.insetBevel != null }) {
-            return ProActionCapture.Declined("${layer.name} has an inset bevel tied to this source. Save a point-effect stack as an action.")
+        val issues = stepIssues(layer.name, stack.effects) { effect ->
+            when {
+                effect.insetBevel != null ->
+                    "${layer.name} has an inset bevel tied to this source. Save a point-effect stack as an action."
+                effect.displacement != null ->
+                    "${layer.name} has displacement tied to this source. Save a point-effect stack as an action."
+                hasOwnedMask(effect) ->
+                    "${layer.name} has an effect mask tied to this source. This action cannot capture it."
+                else -> null
+            }
         }
-        if (stack.effects.any { it.displacement != null }) {
-            return ProActionCapture.Declined("${layer.name} has displacement tied to this source. Save a point-effect stack as an action.")
-        }
-        if (stack.effects.any(::hasOwnedMask)) {
-            return ProActionCapture.Declined("${layer.name} has an effect mask tied to this source. This action cannot capture it.")
-        }
+        if (issues.isNotEmpty()) return ProActionCapture.Declined(issues.first().message, issues)
         return ProActionCapture.Ready(ProEffectActionPattern(owner.scope, stack.effects.map(ProPortableEffect::from)))
     }
 
@@ -235,39 +243,49 @@ internal object ProEffectActions {
         if (targeted.size != selectedIds.size) {
             return ProActionPreflight.Declined("This layer action needs an exact set of photo or adjustment layers.")
         }
-        val targets = targeted.map { layer ->
+        val append = mode == ProEffectActionMode.APPEND
+        val issues = mutableListOf<ProActionIssue>()
+        val targets = mutableListOf<ProEffectActionTarget>()
+        for (layer in targeted) {
             val id = requireNotNull(layer.layerId)
-            if (document.layerTree?.canEdit(id) == false) return ProActionPreflight.Declined("${layer.name} is locked.")
             val owner = layer.effectOwner()
-            if (owner == null || owner.scope != pattern.scope) {
-                return ProActionPreflight.Declined("${layer.name} is a different layer type from this action.")
-            }
-            sourceProblem(layer)?.let { return ProActionPreflight.Declined(it) }
             val stack = layer.effectStack
-            if (stack != null && stack.owner != owner) {
-                return ProActionPreflight.Declined("${layer.name}'s ordered effects belong to another layer.")
+            val problem = when {
+                document.layerTree?.canEdit(id) == false -> "${layer.name} is locked."
+                owner == null || owner.scope != pattern.scope ->
+                    "${layer.name} is a different layer type from this action."
+                stack != null && stack.owner != owner -> "${layer.name}'s ordered effects belong to another layer."
+                else -> sourceProblem(layer)
+            }
+            if (problem != null) {
+                issues += ProActionIssue(problem)
+                continue
             }
             val effects = stack?.effects.orEmpty()
-            val append = mode == ProEffectActionMode.APPEND
-            if (!append && effects.any { it.insetBevel != null }) {
-                return ProActionPreflight.Declined("${layer.name} has an inset bevel tied to this source. Its stack was kept.")
-            }
-            if (!append && effects.any { it.displacement != null }) {
-                return ProActionPreflight.Declined("${layer.name} has displacement tied to this source. Its stack was kept.")
-            }
-            if (!append && effects.any(::hasOwnedMask)) {
-                return ProActionPreflight.Declined("${layer.name} has an owned effect mask. Its stack was kept.")
-            }
-            if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
-                return ProActionPreflight.Declined("${layer.name} uses an effect brightness range. Its stack was kept.")
+            if (!append) {
+                issues += stepIssues(layer.name, effects) { effect ->
+                    when {
+                        effect.insetBevel != null ->
+                            "${layer.name} has an inset bevel tied to this source. Its stack was kept."
+                        effect.displacement != null ->
+                            "${layer.name} has displacement tied to this source. Its stack was kept."
+                        hasOwnedMask(effect) -> "${layer.name} has an owned effect mask. Its stack was kept."
+                        !pattern.hasBrightnessRanges && effect.brightnessRange != null ->
+                            "${layer.name} uses an effect brightness range. Its stack was kept."
+                        else -> null
+                    }
+                }
             }
             val resultingCount = pattern.effects.size + if (append) effects.size else 0
             if (resultingCount > ProEffectStack.MAX_EFFECTS) {
-                return ProActionPreflight.Declined("${layer.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one layer.")
+                issues += ProActionIssue(
+                    "${layer.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one layer.")
+            } else if (issues.isEmpty()) {
+                targets += ProEffectActionTarget(id, layer.name, effects.size, resultingCount,
+                    append || effects.map(ProPortableEffect::from) != pattern.effects)
             }
-            ProEffectActionTarget(id, layer.name, effects.size, resultingCount,
-                append || effects.map(ProPortableEffect::from) != pattern.effects)
         }
+        if (issues.isNotEmpty()) return ProActionPreflight.Declined(issues.first().message, issues)
         val existingTotal = document.effectInstanceCount()
         val proposedTotal = existingTotal + targets.filter { it.changes }.sumOf { it.resultingCount - it.existingCount }
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
@@ -333,29 +351,42 @@ internal object ProEffectActions {
         val incompatible = "This saved action needs isolated sibling groups. Select only groups at the same level."
         val siblings = tree?.owningSiblings(selectedIds) ?: return ProActionPreflight.Declined(incompatible)
         val append = mode == ProEffectActionMode.APPEND
-        val targets = siblings.filter { it.id in selectedIds }.map { node ->
-            val group = node as? ProLayerNode.Group ?: return ProActionPreflight.Declined(incompatible)
-            groupProblem(tree, group)?.let { return ProActionPreflight.Declined(it) }
+        val issues = mutableListOf<ProActionIssue>()
+        val targets = mutableListOf<ProEffectActionTarget>()
+        for (node in siblings.filter { it.id in selectedIds }) {
+            val group = node as? ProLayerNode.Group
+            if (group == null) {
+                issues += ProActionIssue(incompatible)
+                continue
+            }
+            val problem = groupProblem(tree, group)
+            if (problem != null) {
+                issues += ProActionIssue(problem)
+                continue
+            }
             val effects = group.effectStack?.effects.orEmpty()
-            if (!append && effects.any {
-                    !portableGroupEffect(it) || (it.groupShadow && !pattern.hasGroupShadow) ||
-                        (it.groupInsetBevel && !pattern.hasGroupBevel)
-                }) {
-                return ProActionPreflight.Declined(unsupportedGroupStack(group))
-            }
-            if (!append && !pattern.hasBrightnessRanges && effects.any { it.brightnessRange != null }) {
-                return ProActionPreflight.Declined("${group.name} uses an effect range. Its stack was kept.")
-            }
-            if (append && pattern.hasGroupShadow && effects.any { it.groupShadow }) {
-                return ProActionPreflight.Declined("${group.name} already has an offset shadow. Replace its stack to apply this shadow.")
+            issues += stepIssues(group.name, effects) { effect ->
+                when {
+                    !append && (!portableGroupEffect(effect) ||
+                        (effect.groupShadow && !pattern.hasGroupShadow) ||
+                        (effect.groupInsetBevel && !pattern.hasGroupBevel)) -> unsupportedGroupStack(group)
+                    !append && !pattern.hasBrightnessRanges && effect.brightnessRange != null ->
+                        "${group.name} uses an effect range. Its stack was kept."
+                    append && pattern.hasGroupShadow && effect.groupShadow ->
+                        "${group.name} already has an offset shadow. Replace its stack to apply this shadow."
+                    else -> null
+                }
             }
             val count = pattern.effects.size + if (append) effects.size else 0
             if (count > ProEffectStack.MAX_EFFECTS) {
-                return ProActionPreflight.Declined("${group.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one group.")
+                issues += ProActionIssue(
+                    "${group.name} would exceed the ${ProEffectStack.MAX_EFFECTS} effects allowed on one group.")
+            } else if (issues.isEmpty()) {
+                targets += ProEffectActionTarget(group.id, group.name, effects.size, count,
+                    append || effects.map(ProPortableEffect::from) != pattern.effects)
             }
-            ProEffectActionTarget(group.id, group.name, effects.size, count,
-                append || effects.map(ProPortableEffect::from) != pattern.effects)
         }
+        if (issues.isNotEmpty()) return ProActionPreflight.Declined(issues.first().message, issues)
         val proposedTotal = document.effectInstanceCount() + targets.sumOf { it.resultingCount - it.existingCount }
         if (proposedTotal > ProMath.MAX_EFFECT_INSTANCES) {
             return ProActionPreflight.Declined("These groups would exceed the project's ordered effects limit.")
@@ -476,6 +507,12 @@ internal object ProEffectActions {
         tree?.canEdit(group.id) != true -> "${group.name} is locked."
         group.compositing != ProGroupCompositing.ISOLATED -> "${group.name} must use Isolated compositing for saved actions."
         else -> null
+    }
+
+    private fun stepIssues(
+        name: String, effects: List<ProEffectInstance>, problem: (ProEffectInstance) -> String?
+    ): List<ProActionIssue> = effects.mapIndexedNotNull { index, effect ->
+        problem(effect)?.let { ProActionIssue(it, ProActionStep(name, index + 1, effect.label)) }
     }
 
     private fun portableGroupEffect(instance: ProEffectInstance): Boolean =

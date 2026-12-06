@@ -59,15 +59,28 @@ class ProEffectActionsTest {
         val target = photo(5, "Masked", "content://fixture/masked")
         val instance = ProEffectInstance(id(17), ProPixelEffect.INVERT)
         val mask = ProPaintedEffectMask(id(18), instance.id, id(5), requireNotNull(target.nativePlacementId), source)
-        val masked = withEffects(target, listOf(instance.copy(maskId = mask.id, paintedMask = mask)))
+        val threshold = ProEffectInstance(id(19), ProPixelEffect.THRESHOLD)
+        val thresholdMask = mask.copy(id = id(20), effectId = threshold.id)
+        val masked = withEffects(target, listOf(
+            instance.copy(maskId = mask.id, paintedMask = mask),
+            threshold.copy(maskId = thresholdMask.id, paintedMask = thresholdMask)
+        ))
         val plain = photo(6, "Plain", "content://fixture/plain")
         val action = ProEffectAction(id(99), "Invert",
             ProEffectActionPattern(ProEffectScope.LAYER_CONTENT, listOf(ProPortableEffect(ProPixelEffect.INVERT, .5f, 255, true))))
         val before = document(masked, plain)
         val capture = ProEffectActions.capture(before, id(5)) as ProActionCapture.Declined
         assertTrue(capture.message.contains("tied to this source"))
-        rejected(before, setOf(id(5), id(6)), action, "effect mask")
-        assertSame(mask, before.layers.first().effectStack?.effects?.single()?.paintedMask)
+        val expectedSteps = listOf(
+            ProActionStep("Masked", 1, instance.label), ProActionStep("Masked", 2, threshold.label)
+        )
+        assertEquals(expectedSteps, capture.issues.map { it.step })
+        assertTrue(capture.issues.all { it.message.contains("effect mask tied to this source") })
+        val decline = ProEffectActions.preflight(before, setOf(id(5), id(6)), action) as ProActionPreflight.Declined
+        assertEquals(expectedSteps, decline.issues.map { it.step })
+        assertTrue(decline.issues.all { it.message.contains("owned effect mask") })
+        assertSame(mask, before.layers.first().effectStack?.effects?.first()?.paintedMask)
+        assertSame(thresholdMask, before.layers.first().effectStack?.effects?.last()?.paintedMask)
         assertNull(plain.effectStack)
 
         val locked = document(plain).copy(layerTree = ProLayerTree(listOf(
