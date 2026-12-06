@@ -23,6 +23,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     private val populated = IntArray(countAndRed.size)
     private val partition = IntArray(countAndRed.size)
     private val bands = IntArray(32)
+    private val diffusion = if (options.diffusionDither) StableGifDiffusion(width) else null
 
     init { GifFixedColors.populate(options.style, colors) }
 
@@ -74,13 +75,13 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     private fun index(bitmap: Bitmap?, argb: IntArray?, height: Int, pixels: ByteArray) {
         transparent = reserveTransparency
         if (options.style != GifPaletteStyle.ADAPTIVE) {
+            diffusion?.reset()
             eachPixel(bitmap, argb, height) { position, pixel ->
-                if (pixel ushr 24 < 128) {
-                    transparent = true
-                    pixels[position] = 0
-                } else {
-                    pixels[position] = GifFixedColors.index(pixel, position, width, options).toByte()
-                }
+                val opaque = pixel ushr 24 >= 128
+                if (!opaque) transparent = true
+                val index = diffusion?.index(pixel, position % width, opaque)
+                    ?: if (opaque) GifFixedColors.index(pixel, position, width, options) else 0
+                pixels[position] = index.toByte()
             }
             return
         }
@@ -195,5 +196,45 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             fun average(sum: Long) = ((sum + weight / 2) / weight).toInt()
             colors[index++] = (average(rs) shl 16) or (average(gs) shl 8) or average(bs)
         }
+    }
+}
+
+/** Floyd–Steinberg errors in sixteenths of an RGB sample. Transparent pixels absorb error. */
+private class StableGifDiffusion(private val width: Int) {
+    private var current = IntArray((width + 2) * 3)
+    private var next = IntArray(current.size)
+
+    fun reset() {
+        current.fill(0)
+        next.fill(0)
+    }
+
+    fun index(pixel: Int, x: Int, opaque: Boolean): Int {
+        var cubeIndex = 0
+        if (opaque) {
+            for (channel in 0..2) {
+                val offset = (x + 1) * 3 + channel
+                val value = (pixel ushr (16 - channel * 8)) and 255
+                val sample = (value * 16 + current[offset]).coerceIn(0, 255 * 16)
+                val level = (sample + STEP / 2) / STEP
+                val error = sample - level * STEP
+                current[offset + 3] += error * 7 / 16
+                next[offset - 3] += error * 3 / 16
+                next[offset] += error * 5 / 16
+                next[offset + 3] += error / 16
+                cubeIndex = cubeIndex * 6 + level
+            }
+        }
+        if (x == width - 1) {
+            val spent = current
+            current = next
+            next = spent
+            next.fill(0)
+        }
+        return if (opaque) cubeIndex + 1 else 0
+    }
+
+    private companion object {
+        const val STEP = 51 * 16
     }
 }

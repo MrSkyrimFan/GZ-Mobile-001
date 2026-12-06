@@ -9,10 +9,12 @@ enum class GifPaletteStyle(val label: String) {
 data class GifEncodingPalette(
     val style: GifPaletteStyle = GifPaletteStyle.ADAPTIVE,
     val orderedDither: Boolean = false,
-    val sharedTable: Boolean = false
+    val sharedTable: Boolean = false,
+    val diffusionDither: Boolean = false
 ) {
     init {
-        require(!orderedDither || style == GifPaletteStyle.STABLE_RGB)
+        require(!(orderedDither && diffusionDither))
+        require(!(orderedDither || diffusionDither) || style == GifPaletteStyle.STABLE_RGB)
         require(!sharedTable || style != GifPaletteStyle.ADAPTIVE)
     }
 

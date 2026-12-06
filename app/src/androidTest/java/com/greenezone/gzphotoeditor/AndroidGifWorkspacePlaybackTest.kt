@@ -1902,6 +1902,133 @@ class AndroidGifWorkspacePlaybackTest {
         }
     }
 
+    @Test fun diffusionDitherSurvivesNamedReopenAndEncodesThePreviewBytes() {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val fixture = Files.createTempDirectory(root.toPath(), "gif-diffusion-").toFile()
+        fun uri(file: File) = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+        val sourceFile = File(fixture, "source.gif")
+        val source = uri(sourceFile)
+        val sentinel = byteArrayOf(11, 29, 47)
+        val destination = File(fixture, "destination.gif").apply { writeBytes(sentinel) }
+        val name = "GIF diffusion " + UUID.randomUUID().toString().take(10)
+        val journal = PendingExportJournal(context.filesDir)
+        fun tap(label: String) = rule.onNodeWithText(label, substring = false)
+            .performScrollTo().assertIsEnabled().performClick()
+
+        try {
+            val sourceRecipe = GifDocument(
+                video = GifVideoClip(uri = "content://fixture/gif-diffusion", durationMs = 400L,
+                    width = 64, height = 32, isGif = true),
+                size = GifSize.SOURCE, aspect = GifAspect.SOURCE, forever = false
+            )
+            sourceFile.outputStream().use { out ->
+                GifEncoder.writeFrames(out, sourceRecipe, 2, 200, loader = { index ->
+                    Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888).apply {
+                        val left = if (index == 0) 6 else 38
+                        val value = if (index == 0) 120 else 180
+                        for (y in 8 until 24) for (x in left until left + 16) {
+                            val shade = value + (x - left) / 4
+                            setPixel(x, y, Color.rgb(shade, shade, shade))
+                        }
+                    }
+                })
+            }
+            val sourceBytes = sourceFile.readBytes()
+            val initial = VideoGifSource.document(context, source)
+                .copy(size = GifSize.SOURCE, aspect = GifAspect.SOURCE)
+            var latest = initial
+            var publications = 0
+            show(initial, uri(destination)) { latest = it; publications++ }
+            waitFrame(1)
+            tap("Output colors")
+            tap("Stable colors")
+            tap("Shared · 256 entries")
+            val off = rule.runOnIdle { latest }
+            assertEquals(GifEncodingPalette(GifPaletteStyle.STABLE_RGB, sharedTable = true), off.encodingPalette)
+            val legacy = GifStore.encode(off)
+            assertEquals(15, JSONObject(legacy).getInt("version"))
+            tap("Ordered")
+            val ordered = rule.runOnIdle { latest }
+            assertEquals(off.encodingPalette.copy(orderedDither = true), ordered.encodingPalette)
+            assertEquals(ordered, GifStore.decode(GifStore.encode(ordered)))
+            tap("Off")
+            assertEquals(off, rule.runOnIdle { latest })
+            tap("Diffusion")
+            val expected = off.copy(encodingPalette = off.encodingPalette.copy(diffusionDither = true))
+            assertEquals(expected, rule.runOnIdle { latest })
+            val wire = GifStore.encode(expected)
+            assertEquals(24, JSONObject(wire).getInt("version"))
+            assertEquals(expected, GifStore.decode(wire))
+            assertEquals(expected, GifStore.decodeRecovery(GifStore.encodeRecovery(expected)))
+            assertNull(GifStore.decode(JSONObject(wire).put("version", 23).toString()))
+            assertNull(GifStore.decode(JSONObject(legacy).put("version", 24).toString()))
+            assertEquals(off, GifStore.decode(legacy))
+
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, name)?.content == expected &&
+                    rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            val beforeOpen = rule.runOnIdle { publications }
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Open project…", substring = false).performClick()
+            rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.runOnIdle { publications > beforeOpen && latest == expected } }
+
+            waitFrame(1)
+            tap("Output colors")
+            tap("Preview encoded GIF")
+            rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
+            assertArrayEquals(sentinel, destination.readBytes())
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+            val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+            val timing = GifSourceMetadata.read(staged.inputStream(), "content://fixture/diffusion-output")
+            assertEquals(listOf(200, 200), GifVideoMath.frameDelaysMs(timing))
+            assertEquals(64 to 32, timing.width to timing.height)
+            val movie = requireNotNull(Movie.decodeByteArray(staged, 0, staged.size))
+            val frame = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+            try {
+                val canvas = android.graphics.Canvas(frame)
+                fun verify(at: Int, left: Int, clearAt: Int, levels: Set<Int>) {
+                    frame.eraseColor(Color.TRANSPARENT)
+                    movie.setTime(at)
+                    movie.draw(canvas, 0f, 0f)
+                    assertEquals(0, Color.alpha(frame.getPixel(clearAt, 16)))
+                    val observed = mutableSetOf<Int>()
+                    for (y in 9 until 23) for (x in left + 1 until left + 15) {
+                        val pixel = frame.getPixel(x, y)
+                        assertEquals(255, Color.alpha(pixel))
+                        assertEquals(Color.red(pixel), Color.green(pixel))
+                        assertEquals(Color.red(pixel), Color.blue(pixel))
+                        observed += Color.red(pixel)
+                    }
+                    assertEquals(levels, observed)
+                }
+                verify(100, 6, 46, setOf(102, 153))
+                verify(300, 38, 14, setOf(153, 204))
+            } finally {
+                frame.recycle()
+            }
+            tapDialogAction("Save this GIF")
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
+            assertArrayEquals(staged, destination.readBytes())
+            assertArrayEquals(sourceBytes, sourceFile.readBytes())
+        } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
+            GifStore.deleteProject(context, name)
+            fixture.deleteRecursively()
+        }
+    }
+
     @Test fun liveReverseKeepsTheHeldPingPongFrameAndExportsTheExactReversedCycle() {
         val root = File(context.filesDir, "collage-package-sources-v1")
         check(root.mkdirs() || root.isDirectory)

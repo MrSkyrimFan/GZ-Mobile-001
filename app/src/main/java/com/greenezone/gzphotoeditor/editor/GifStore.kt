@@ -21,6 +21,7 @@ object GifStore {
     private const val TIMED_COLOR_BAR_SIZE_VERSION = 21
     private const val SHARED_GRAYSCALE_VERSION = 22
     private const val KEYED_COLOR_BAR_SIZE_VERSION = 23
+    private const val DIFFUSION_DITHER_VERSION = 24
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -44,6 +45,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.encodingPalette.diffusionDither -> DIFFUSION_DITHER_VERSION
                 doc.timedCaptions?.items?.any { caption ->
                     caption.appearanceKeys?.items.orEmpty().any { it.colorBarSize != null }
                 } == true -> KEYED_COLOR_BAR_SIZE_VERSION
@@ -76,6 +78,7 @@ object GifStore {
                 put("encodingPalette", JSONObject().put("style", doc.encodingPalette.style.name)
                     .put("orderedDither", doc.encodingPalette.orderedDither).apply {
                         if (doc.encodingPalette.sharedTable) put("sharedTable", true)
+                        if (doc.encodingPalette.diffusionDither) put("diffusionDither", true)
                     })
             }
             doc.repeatCount?.let { put("repeatCount", it) }
@@ -166,7 +169,7 @@ object GifStore {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
             val hasOverlayOrder = obj.has("timedOverlayOrder")
-            if (version !in 1..KEYED_COLOR_BAR_SIZE_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..DIFFUSION_DITHER_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version == TIMED_OVERLAY_ORDER_VERSION && !hasOverlayOrder) ||
                 (version < TIMED_OVERLAY_ORDER_VERSION && hasOverlayOrder) ||
                 (version < 7 && obj.has("timedCaptions")) ||
@@ -322,11 +325,14 @@ object GifStore {
             val encodingPalette = if (version == 9 || (version >= 10 && obj.has("encodingPalette"))) {
                 val values = obj.getJSONObject("encodingPalette")
                 val sharedTable = values.has("sharedTable")
-                require(values.length() == if (sharedTable) 3 else 2)
+                val diffusion = values.has("diffusionDither")
+                require(values.length() == 2 + (if (sharedTable) 1 else 0) + (if (diffusion) 1 else 0))
                 require(!sharedTable || (version >= SHARED_COLOR_TABLE_VERSION && values.get("sharedTable") == true))
+                require(!diffusion || (version >= DIFFUSION_DITHER_VERSION && values.get("diffusionDither") == true))
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
-                    values.get("orderedDither") as Boolean, sharedTable = sharedTable)
+                    values.get("orderedDither") as Boolean, sharedTable = sharedTable, diffusionDither = diffusion)
             } else GifEncodingPalette.DEFAULT
+            if ((version == DIFFUSION_DITHER_VERSION) != encodingPalette.diffusionDither) return null
             if (version <= SHARED_GRAYSCALE_VERSION &&
                 (version == SHARED_GRAYSCALE_VERSION) != encodingPalette.sharedGrayscale) return null
             if (version == SHARED_COLOR_TABLE_VERSION && !encodingPalette.sharedTable) return null

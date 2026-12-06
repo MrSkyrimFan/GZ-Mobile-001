@@ -2,7 +2,6 @@ package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,12 +38,16 @@ internal fun GifOutputColorDeck(
         }
         if (colors.style == GifPaletteStyle.STABLE_RGB) {
             Text("Dither", color = EditorWhite)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DockChip("Off", !colors.orderedDither, enabled) {
-                    if (colors.orderedDither) onColors(colors.copy(orderedDither = false))
+            GifOptions {
+                val off = !colors.orderedDither && !colors.diffusionDither
+                DockChip("Off", off, enabled) {
+                    if (!off) onColors(colors.copy(orderedDither = false, diffusionDither = false))
                 }
                 DockChip("Ordered", colors.orderedDither, enabled) {
-                    if (!colors.orderedDither) onColors(colors.copy(orderedDither = true))
+                    if (!colors.orderedDither) onColors(colors.copy(orderedDither = true, diffusionDither = false))
+                }
+                DockChip("Diffusion", colors.diffusionDither, enabled) {
+                    if (!colors.diffusionDither) onColors(colors.copy(orderedDither = false, diffusionDither = true))
                 }
             }
         }
