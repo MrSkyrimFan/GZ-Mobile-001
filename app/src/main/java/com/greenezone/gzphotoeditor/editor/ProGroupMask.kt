@@ -71,8 +71,8 @@ data class ProGroupMask(
             localX = inverse[0] * dx + inverse[1] * dy
             localY = inverse[2] * dx + inverse[3] * dy
         } else {
-            localX = (x - placement.originX) / placement.scale
-            localY = (y - placement.originY) / placement.scale
+            localX = (x / placement.referenceWidth(1.0) - placement.originX) / placement.scale
+            localY = (y / placement.referenceHeight(1.0) - placement.originY) / placement.scale
         }
         if (localX !in 0.0..1.0 || localY !in 0.0..1.0) return null
         return ProMaskPoint(localX.toFloat(), localY.toFloat())
@@ -93,11 +93,22 @@ data class ProGroupMask(
     }
 }
 
+/** Keeps a Group mask's existing pixel coordinates when only the canvas extent changes. */
+data class ProGroupMaskCanvasExtent(val reference: ProPixelSize, val canvas: ProPixelSize) {
+    init {
+        require(reference != canvas)
+        require(listOf(reference, canvas).all {
+            it.edge <= ProMath.MAX_EXPORT_EDGE && ProMath.validSourceAspect(it.aspect)
+        })
+    }
+}
+
 /** Uniform scale and clockwise rotation about the authored artboard center, followed by the offset. */
 data class ProGroupMaskPlacement(
     val x: Double = 0.0, val y: Double = 0.0, val linked: Boolean = false,
     val scalePercent: Int = DEFAULT_SCALE_PERCENT,
-    val rotationHundredths: Int = 0
+    val rotationHundredths: Int = 0,
+    val canvasExtent: ProGroupMaskCanvasExtent? = null
 ) {
     init {
         require(x in -1.0..1.0 && y in -1.0..1.0 && scalePercent in MIN_SCALE_PERCENT..MAX_SCALE_PERCENT)
@@ -106,14 +117,23 @@ data class ProGroupMaskPlacement(
 
     internal val isScaled: Boolean get() = scalePercent != DEFAULT_SCALE_PERCENT
     internal val isRotated: Boolean get() = rotationHundredths != 0
-    internal val isDefault: Boolean get() = x == 0.0 && y == 0.0 && !linked && !isScaled && !isRotated
+    internal val isDefault: Boolean
+        get() = x == 0.0 && y == 0.0 && !linked && !isScaled && !isRotated && canvasExtent == null
     internal val scale: Double get() = scalePercent / DEFAULT_SCALE_PERCENT.toDouble()
     internal val originX: Double get() = if (isScaled) x + (1.0 - scale) / 2.0 else x
     internal val originY: Double get() = if (isScaled) y + (1.0 - scale) / 2.0 else y
 
+    internal fun referenceWidth(outputWidth: Double): Double =
+        canvasExtent?.let { outputWidth / it.canvas.width * it.reference.width } ?: outputWidth
+
+    internal fun referenceHeight(outputHeight: Double): Double =
+        canvasExtent?.let { outputHeight / it.canvas.height * it.reference.height } ?: outputHeight
+
     internal fun projection(
         artboard: ProPixelSize, outputWidth: Double, outputHeight: Double
     ): ProSelectionProjection? {
+        val width = referenceWidth(outputWidth)
+        val height = referenceHeight(outputHeight)
         val radians = rotationHundredths * (Math.PI / 18_000)
         val cosine = when (rotationHundredths) {
             0 -> 1.0
@@ -133,21 +153,21 @@ data class ProGroupMaskPlacement(
         val yy = xx
         val xy = scale * sine * aspect
         val yx = -scale * sine / aspect
-        val left = (if (isRotated) .5 + x - (xx + yx) * .5 else originX) * outputWidth
-        val top = (if (isRotated) .5 + y - (xy + yy) * .5 else originY) * outputHeight
-        val xAxisX = outputWidth * xx
-        val xAxisY = if (isRotated) outputHeight * xy else 0.0
-        val yAxisX = if (isRotated) outputWidth * yx else 0.0
-        val yAxisY = outputHeight * yy
-        val extent = maxOf(outputWidth, outputHeight, outputWidth * scale, outputHeight * scale,
+        val left = (if (isRotated) .5 + x - (xx + yx) * .5 else originX) * width
+        val top = (if (isRotated) .5 + y - (xy + yy) * .5 else originY) * height
+        val xAxisX = width * xx
+        val xAxisY = if (isRotated) height * xy else 0.0
+        val yAxisX = if (isRotated) width * yx else 0.0
+        val yAxisY = height * yy
+        val extent = maxOf(outputWidth, outputHeight, width * scale, height * scale,
             abs(left), abs(top), abs(xAxisX), abs(xAxisY), abs(yAxisX), abs(yAxisY))
         if (extent > ProSelectionProjection.MAX_AFFINE_MAGNITUDE) return null
         return ProSelectionProjection(left, top, xAxisX, xAxisY, yAxisX, yAxisY)
     }
 
     internal fun translated(dx: Double, dy: Double): ProGroupMaskPlacement? {
-        val nextX = x + dx
-        val nextY = y + dy
+        val nextX = x + dx / referenceWidth(1.0)
+        val nextY = y + dy / referenceHeight(1.0)
         if (nextX !in -1.0..1.0 || nextY !in -1.0..1.0) return null
         return copy(x = nextX, y = nextY)
     }
@@ -250,8 +270,8 @@ internal class ProGroupMaskSampler(
                 columnOffset = tile.columnOffset, rowOffset = tile.rowOffset
             )
         }
-        val width = outputSize.width.toDouble()
-        val height = outputSize.height.toDouble()
+        val width = placement.referenceWidth(outputSize.width.toDouble())
+        val height = placement.referenceHeight(outputSize.height.toDouble())
         return ProMaskRegion(
             width = tile.width, height = tile.height,
             firstX = (.5 / width - placement.originX) / placement.scale,

@@ -359,6 +359,9 @@ object ProMath {
     private fun validHierarchy(document: ProDocument): Boolean {
         val tree = document.layerTree ?: return true
         if (tree.paintOrder != document.layers.map { it.layerId }) return false
+        if (tree.groupMasks.any { it.placement.canvasExtent?.canvas?.let { canvas -> canvas != document.canvasSize } == true }) {
+            return false
+        }
         val adjustments = document.layers.filter { it.kind == ProLayerKind.ADJUSTMENT }
             .mapNotNull { it.layerId }.toSet()
         fun valid(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
