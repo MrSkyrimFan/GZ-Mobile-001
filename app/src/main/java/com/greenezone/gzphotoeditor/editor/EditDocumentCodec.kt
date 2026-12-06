@@ -43,6 +43,7 @@ object EditDocumentCodec {
     private const val CALIBRATED_LENS_KEY = "precision.lensCalibration"
     private const val CALIBRATED_VIGNETTE_KEY = "precision.calibratedVignette"
     private const val CALIBRATED_FRINGE_KEY = "precision.calibratedFringe"
+    private const val CALIBRATED_DISTORTION_KEY = "precision.calibratedDistortion"
     private const val PRECISION_PERSPECTIVE_KEY = "precision.perspective"
     private const val FRAME_KEY = "creative.frame"
     private const val STICKER_PREFIX = "creative.sticker."
@@ -166,6 +167,7 @@ object EditDocumentCodec {
                 lensCalibration?.let { fields[CALIBRATED_LENS_KEY] = it.wire() }
                 if (document.precisionLens.useVignetteWithCalibration) fields[CALIBRATED_VIGNETTE_KEY] = "1"
                 if (document.precisionLens.useFringeWithCalibration) fields[CALIBRATED_FRINGE_KEY] = "1"
+                if (document.precisionLens.useDistortionWithCalibration) fields[CALIBRATED_DISTORTION_KEY] = "1"
                 if (!document.precisionLens.isManualNeutral) fields[PRECISION_LENS_KEY] = document.precisionLens.wire()
                 if (!document.precisionDetail.isNeutral) fields[PRECISION_DETAIL_KEY] = document.precisionDetail.wire()
                 if (!document.precisionProfile.isNeutral) fields[PRECISION_PROFILE_KEY] = document.precisionProfile.wire()
@@ -591,12 +593,14 @@ object EditDocumentCodec {
         if (calibratedVignette != null && (calibrationWire == null || calibratedVignette != "1")) return null
         val calibratedFringe = fields[CALIBRATED_FRINGE_KEY]
         if (calibratedFringe != null && (calibrationWire == null || calibratedFringe != "1")) return null
+        val calibratedDistortion = fields[CALIBRATED_DISTORTION_KEY]
+        if (calibratedDistortion != null && (calibrationWire == null || calibratedDistortion != "1")) return null
         if (!straightenVersion && !whiteBalanceVersion && !toneVersion && !curveVersion &&
             !saturationVersion && !componentCurvesVersion && !colorMixerVersion && calibratedLensVersion != (calibrationWire != null)) return null
         if (calibrationWire != null || straightenVersion || whiteBalanceVersion || toneVersion ||
             curveVersion || saturationVersion || componentCurvesVersion || colorMixerVersion) {
-            val keys = setOf("version", CALIBRATED_LENS_KEY, CALIBRATED_VIGNETTE_KEY, CALIBRATED_FRINGE_KEY, PRECISION_LENS_KEY,
-                PRECISION_DETAIL_KEY, PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY, PRECISION_WHITE_BALANCE_KEY, PRECISION_TONE_KEY,
+            val keys = setOf("version", CALIBRATED_LENS_KEY, CALIBRATED_VIGNETTE_KEY, CALIBRATED_FRINGE_KEY,
+                CALIBRATED_DISTORTION_KEY, PRECISION_LENS_KEY, PRECISION_DETAIL_KEY, PRECISION_PROFILE_KEY, PRECISION_PERSPECTIVE_KEY, PRECISION_WHITE_BALANCE_KEY, PRECISION_TONE_KEY,
                 PRECISION_CURVE_KEY, PRECISION_SATURATION_KEY, PRECISION_COMPONENT_CURVE_KEY, PRECISION_COLOR_MIXER_KEY)
             if (fields.keys.any { it.startsWith("precision.") && it !in keys } ||
                 countKeys(keys) != fields.keys.count { it in keys }) return null
@@ -656,7 +660,8 @@ object EditDocumentCodec {
         }
         val lens = if (calibration == null) manualLens else manualLens.copy(
             calibrationProfile = calibration, useVignetteWithCalibration = calibratedVignette != null,
-            useFringeWithCalibration = calibratedFringe != null
+            useFringeWithCalibration = calibratedFringe != null,
+            useDistortionWithCalibration = calibratedDistortion != null
         )
         fun numeric(key: String, default: Float, min: Float, max: Float): Float {
             val parsed = fields[key]?.toFloatOrNull()

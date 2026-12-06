@@ -905,7 +905,13 @@ class AndroidRegularPrecisionRouteTest {
         }
     }
 
-    @Test fun calibratedFringeKeepsProfileVignetteAndStraightAlphaThroughNamedReopenAndExport() {
+    @Test fun calibratedFringeKeepsProfileVignetteAndStraightAlphaThroughNamedReopenAndExport() =
+        verifyCalibratedOptics(manualDistortion = false)
+
+    @Test fun calibratedDistortionKeepsManualFringeVignetteAndExactNamedExport() =
+        verifyCalibratedOptics(manualDistortion = true)
+
+    private fun verifyCalibratedOptics(manualDistortion: Boolean) {
         WorkspaceFixture(target).use { fixture ->
             val original = perspectiveGridPng(horizontal = false, alpha = 32_769, blueBand = true)
             val source = fixture.createMedia("fringe-source", original)
@@ -929,9 +935,11 @@ class AndroidRegularPrecisionRouteTest {
                 setOptics("Red fringe", 1f)
                 setOptics("Blue fringe", -1f)
                 setOptics("Vignette", .5f)
+                if (manualDistortion) setOptics("Distortion", .5f)
                 val manual = awaitRegular(fixture.store) { it.ownerId == opened.ownerId &&
                     it.document.precisionLens.redShift == 1f && it.document.precisionLens.blueShift == -1f &&
-                    it.document.precisionLens.edgeLight == .5f }
+                    it.document.precisionLens.edgeLight == .5f &&
+                    it.document.precisionLens.distortion == (if (manualDistortion) .5f else 0f) }
 
                 developChoice("Lens calibration")
                 chooseCalibration(pickers, profile)
@@ -949,6 +957,11 @@ class AndroidRegularPrecisionRouteTest {
                 developChoice("Red fringe")
                 compose.onNodeWithContentDescription("Adjust Red fringe", substring = false).assertIsNotEnabled()
                 waitText("Enable Red/Blue fringe in Lens calibration.")
+                if (manualDistortion) {
+                    developChoice("Distortion")
+                    compose.onNodeWithContentDescription("Adjust Distortion", substring = false).assertIsNotEnabled()
+                    waitText("Enable Distortion in Lens calibration.")
+                }
 
                 val journal = PendingExportJournal(fixture.storage.filesDir)
                 fun export(state: NativeRegularState, destination: Uri, expectedPixels: IntArray) {
@@ -973,6 +986,12 @@ class AndroidRegularPrecisionRouteTest {
                             pending.copy(recipe = wire.copy(payload = missingProfile.toString()).encode())
                         ))
                     }
+                    if (state.document.precisionLens.useDistortionWithCalibration) {
+                        val wire = requireNotNull(PendingImageRecipe.decode(pending.recipe))
+                        val malformed = JSONObject(wire.payload).put("calibratedDistortion", false)
+                        assertNull(PhotoExportRequest.decode(pending.copy(
+                            recipe = wire.copy(payload = malformed.toString()).encode())))
+                    }
                     assertArrayEquals(SENTINEL, fixture.read(destination))
                     compose.runOnIdle { pickers.deliverDestination(destination) }
                     waitText("Saved 5 × 5 · 16-bit PNG", substring = true)
@@ -990,16 +1009,30 @@ class AndroidRegularPrecisionRouteTest {
 
                 developChoice("Lens calibration")
                 tap("Use Red/Blue fringe with calibration")
-                val expected = dormant.document.copy(precisionLens =
+                val withFringe = dormant.document.copy(precisionLens =
                     dormant.document.precisionLens.copy(useFringeWithCalibration = true))
-                val active = awaitRegular(fixture.store) { it.ownerId == dormant.ownerId && it.document == expected }
-                assertEquals(dormant.history.undo + dormant.document, active.history.undo)
+                val fringe = awaitRegular(fixture.store) { it.ownerId == dormant.ownerId && it.document == withFringe }
+                val previous = if (manualDistortion) fringe else dormant
+                val expected = withFringe.copy(precisionLens =
+                    withFringe.precisionLens.copy(useDistortionWithCalibration = manualDistortion))
+                val active = if (manualDistortion) {
+                    developChoice("Lens calibration")
+                    val distortion = compose.onNodeWithText("Use Distortion with calibration", substring = false)
+                    if (!distortion.isDisplayed()) distortion.performScrollTo()
+                    distortion.assertIsEnabled().performClick()
+                    awaitRegular(fixture.store) { it.ownerId == fringe.ownerId && it.document == expected }
+                } else fringe
+                assertEquals(previous.history.undo + previous.document, active.history.undo)
+                if (manualDistortion) {
+                    developChoice("Distortion")
+                    compose.onNodeWithContentDescription("Adjust Distortion", substring = false).assertIsEnabled()
+                }
                 developChoice("Red fringe")
                 compose.onNodeWithContentDescription("Adjust Red fringe", substring = false).assertIsEnabled()
                 developChoice("Blue fringe")
                 compose.onNodeWithContentDescription("Adjust Blue fringe", substring = false).assertIsEnabled()
                 compose.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
-                awaitRegular(fixture.store) { it.ownerId == active.ownerId && it.document == dormant.document }
+                awaitRegular(fixture.store) { it.ownerId == active.ownerId && it.document == previous.document }
                 compose.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
                 awaitRegular(fixture.store) { it.ownerId == active.ownerId && it.document == expected }
 
@@ -1018,7 +1051,13 @@ class AndroidRegularPrecisionRouteTest {
                 val field = "precision.calibratedFringe=1"
                 val encoded = EditDocumentCodec.encode(expected)
                 assertEquals(expected, EditDocumentCodec.decode(encoded))
-                assertEquals(dormant.document, EditDocumentCodec.decode(encoded.replace("$field\n", "")))
+                assertEquals(expected.copy(precisionLens = expected.precisionLens.copy(useFringeWithCalibration = false)),
+                    EditDocumentCodec.decode(encoded.replace("$field\n", "")))
+                if (manualDistortion) {
+                    val distortionField = "precision.calibratedDistortion=1"
+                    assertEquals(withFringe, EditDocumentCodec.decode(encoded.replace("$distortionField\n", "")))
+                    assertNull(EditDocumentCodec.decode(encoded.replace(distortionField, "precision.calibratedDistortion=0")))
+                }
                 assertNull(EditDocumentCodec.decode(encoded.replace(field, "precision.calibratedFringe=0")))
                 assertNull(EditDocumentCodec.decode(EditDocumentCodec.encode(EditDocument()) + "\n$field"))
 
@@ -1029,14 +1068,21 @@ class AndroidRegularPrecisionRouteTest {
                 val reopened = awaitRegular(fixture.store) { it.ownerId != saved.ownerId &&
                     it.savedRef == named.project && it.document == expected && it.precision == identity && it.uri == source }
                 awaitMountedExposure(reopened.ownerId)
-                // Red has +.012 and blue −.012 radial residual on top of the same map and Vignette.
-                export(reopened, activeDestination, intArrayOf(
+                // Independent pinhole render with manual radial and channel residuals, and straight alpha.
+                val expectedPixels = if (manualDistortion) intArrayOf(
+                    62989, 0, 0, 32769, 63766, 6259, 0, 32769, 1755, 64294, 0, 32769, 0, 9125, 63450, 32769, 0, 0, 62989, 32769,
+                    63963, 0, 0, 32769, 64977, 1964, 0, 32769, 202, 65394, 0, 32769, 0, 4996, 64822, 32769, 0, 0, 63963, 32769,
+                    63963, 0, 0, 32769, 65031, 0, 0, 32769, 202, 65394, 0, 32769, 0, 3008, 64914, 32769, 0, 0, 63963, 32769,
+                    62989, 0, 0, 32769, 64005, 205, 0, 32769, 1755, 64294, 0, 32769, 0, 5704, 63723, 32769, 0, 0, 62989, 32769,
+                    61176, 0, 0, 32769, 62051, 3672, 0, 32769, 4228, 62251, 0, 32769, 0, 9556, 61426, 32769, 0, 0, 61176, 32769
+                ) else intArrayOf(
                     62989, 0, 0, 32769, 63633, 8003, 0, 32769, 1755, 64294, 0, 32769, 0, 10408, 63315, 32769, 0, 0, 62989, 32769,
                     63963, 0, 0, 32769, 64934, 3180, 0, 32769, 202, 65394, 0, 32769, 0, 5742, 64779, 32769, 0, 0, 63963, 32769,
                     63963, 0, 0, 32769, 65025, 559, 0, 32769, 202, 65394, 0, 32769, 0, 4038, 64871, 32769, 0, 0, 63963, 32769,
                     62989, 0, 0, 32769, 63905, 3809, 0, 32769, 1755, 64294, 0, 32769, 0, 7567, 63589, 32769, 0, 0, 62989, 32769,
                     61176, 0, 0, 32769, 61745, 8186, 0, 32769, 4228, 62251, 0, 32769, 0, 12094, 61116, 32769, 0, 0, 61176, 32769
-                ))
+                )
+                export(reopened, activeDestination, expectedPixels)
             }
             assertArrayEquals(original, fixture.read(source))
             assertArrayEquals(profileBytes, fixture.read(profile))

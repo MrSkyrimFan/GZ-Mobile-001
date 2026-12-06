@@ -4908,7 +4908,9 @@ fun PhotoEditorScreen(
                                         precisionLens = lens.copy(
                                             calibrationProfile = profile,
                                             useVignetteWithCalibration = lens.useVignetteWithCalibration && profile == lens.calibrationProfile,
-                                            useFringeWithCalibration = lens.useFringeWithCalibration && profile == lens.calibrationProfile
+                                            useFringeWithCalibration = lens.useFringeWithCalibration && profile == lens.calibrationProfile,
+                                        useDistortionWithCalibration =
+                                            lens.useDistortionWithCalibration && profile == lens.calibrationProfile
                                         )
                                     ))
                                 },
@@ -4926,6 +4928,10 @@ fun PhotoEditorScreen(
                                         RegularCalibratedLensOption.FRINGE -> {
                                             if (enabled && !lens.calibratedFringeAvailable) return@setOption false
                                             lens.copy(useFringeWithCalibration = enabled)
+                                        }
+                                        RegularCalibratedLensOption.DISTORTION -> {
+                                            if (enabled && !lens.calibratedDistortionAvailable) return@setOption false
+                                            lens.copy(useDistortionWithCalibration = enabled)
                                         }
                                     }
                                     next != lens && commit(document.copy(precisionLens = next))
