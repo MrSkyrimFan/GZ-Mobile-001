@@ -158,7 +158,7 @@ object EditDocumentCodec {
                         componentCurvesEdited -> "RGB component curves require a high-bit recipe."
                         saturationEdited -> "Saturation requires a high-bit recipe."
                         curveEdited -> "The master curve requires a high-bit recipe."
-                        toneEdited -> "Highlights and shadows require a high-bit recipe."
+                        toneEdited -> "Contrast, highlights and shadows require a high-bit recipe."
                         whiteBalanced -> "White balance requires a high-bit recipe."
                         straightened -> "Straighten requires a high-bit recipe."
                         else -> "A lens calibration requires a high-bit recipe."

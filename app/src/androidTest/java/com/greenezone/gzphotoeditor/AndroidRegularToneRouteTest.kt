@@ -140,6 +140,64 @@ class AndroidRegularToneRouteTest {
         }
     }
 
+    @Test fun nativeContrastResetsAndExportsExactSamplesAfterNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photoRgba16()
+        val tone = RegularPrecisionToneEdits(contrast = 1f)
+        val name = "Native Contrast"
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("contrast-rgba16-original", original)
+            val output = fixture.png("contrast-rgba16-edited", byteArrayOf(28, 44, 13))
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(uri)
+                val before = editor.awaitRegular { it.uri == uri && it.precision != null }
+                editor.exposureValue("+0.00")
+                setControl("Contrast", 1f)
+                val edited = editor.awaitRegular { it.ownerId == before.ownerId && it.document.precisionTone == tone }
+                assertEquals(before.document.copy(precisionTone = tone), edited.document)
+                assertEquals(before.history.undo + before.document, edited.history.undo)
+
+                touchText("Reset")
+                editor.awaitRegular { it.ownerId == edited.ownerId && it.document == before.document }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == edited.ownerId && it.document == edited.document }
+                editor.saveProject(name)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(edited.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == edited.ownerId && it.savedRef == named.project }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
+                editor.exposureValue("+0.00")
+                editor.openProject(name)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == uri && it.precision == saved.precision && it.document == saved.document }
+                editor.exposureValue("+0.00")
+                touchText("Options")
+                touchText("Export image…", scroll = true)
+                compose.waitUntil(15_000) { journal.read(ExportWorkspace.PHOTO)?.phase == PendingExportPhase.PICKING }
+                val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                val request = requireNotNull(PhotoExportRequest.decode(pending))
+                assertEquals(reopened.document, request.edits)
+                assertEquals(reopened.precision, request.precision)
+                editor.deliverPngExport(output) {
+                    assertArrayEquals(byteArrayOf(28, 44, 13), fixture.read(output))
+                }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                // Independent sRGB transfer and 18% linear-luminance contrast calculation.
+                assertRows(fixture.read(output), intArrayOf(
+                    1794, 1794, 1794, 32768, 34047, 34047, 34047, 65535,
+                    65535, 65535, 65535, 50000, 65535, 65535, 65535, 65535,
+                    64000, 59000, 45000, 0, 65535, 57755, 26840, 12345
+                ))
+                assertArrayEquals(original, fixture.read(uri))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+            }
+        }
+    }
+
     private fun touchText(label: String, scroll: Boolean = false) {
         val node = compose.onNodeWithText(label, substring = false)
         if (scroll) node.performScrollTo()
