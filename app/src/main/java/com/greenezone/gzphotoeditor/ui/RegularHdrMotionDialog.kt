@@ -11,6 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -28,11 +29,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.RegularHdrAlignment
 import com.greenezone.gzphotoeditor.editor.RegularHdrDevelop
 import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionProtection
+import com.greenezone.gzphotoeditor.editor.RegularHdrMerge.MotionRegion
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -66,6 +69,19 @@ internal fun RegularHdrMotionDialog(
     val currentStops = remember(source.identity) { recipe.inputs.map { it.stops } }
     val currentOffsets = remember(source.identity) { recipe.inputs.map { it.offset } }
     var policy by remember(source.identity) { mutableStateOf(currentPolicy) }
+    val savedRegion = recipe.motionRegion
+    var hasLocalArea by remember(source.identity) { mutableStateOf(savedRegion != null) }
+    var localPolicy by remember(source.identity) {
+        mutableStateOf(savedRegion?.policy ?: if (currentPolicy == MotionProtection.STRONG) {
+            MotionProtection.OFF
+        } else MotionProtection.STRONG)
+    }
+    var areaText by remember(source.identity) {
+        val edges = if (savedRegion != null) {
+            listOf(savedRegion.left, savedRegion.top, savedRegion.right, savedRegion.bottom)
+        } else listOf(0, 0, maxOf(1, recipe.crop.width / 2), maxOf(1, recipe.crop.height / 2))
+        mutableStateOf(edges.map(Int::toString))
+    }
     var exposureText by remember(source.identity) { mutableStateOf(currentStops.map { it.toString() }) }
     var offsetText by remember(source.identity) {
         mutableStateOf(currentOffsets.map { HdrBracketOffsetText(it.dx.toString(), it.dy.toString()) })
@@ -107,8 +123,16 @@ internal fun RegularHdrMotionDialog(
 
     fun hasExposureEdits(stops: List<Double>) = stops.indices.any { stops[it] != currentStops[it] }
 
-    fun hasRevision(stops: List<Double>, offsets: List<RegularHdrAlignment.Offset>) =
-        policy != currentPolicy || hasExposureEdits(stops) || offsets != currentOffsets
+    fun approvedRegion(): MotionRegion? {
+        if (!hasLocalArea) return null
+        val (left, top, right, bottom) = areaText.map { it.toIntOrNull() ?: return null }
+        if (left !in 0 until right || top !in 0 until bottom ||
+            right > recipe.crop.width || bottom > recipe.crop.height) return null
+        return MotionRegion(left, top, right, bottom, localPolicy)
+    }
+
+    fun hasRevision(stops: List<Double>, offsets: List<RegularHdrAlignment.Offset>, region: MotionRegion?) =
+        policy != currentPolicy || hasExposureEdits(stops) || offsets != currentOffsets || region != savedRegion
 
     fun updateOffset(index: Int, value: HdrBracketOffsetText) {
         if (working || bracketPanel !== visibleBracketPanel || value.x.length > 3 || value.y.length > 3 ||
@@ -122,7 +146,9 @@ internal fun RegularHdrMotionDialog(
         if (working) return
         val stops = approvedStops() ?: return
         val offsets = approvedOffsets() ?: return
-        if (!hasRevision(stops, offsets) || !RegularHdrDevelop.coversRetainedCrop(recipe, offsets)) return
+        val region = approvedRegion()
+        if ((hasLocalArea && region == null) || !hasRevision(stops, offsets, region) ||
+            !RegularHdrDevelop.coversRetainedCrop(recipe, offsets)) return
         val requested = policy
         val approvedExposureText = exposureText
         val approvedOffsetText = offsetText
@@ -132,10 +158,11 @@ internal fun RegularHdrMotionDialog(
         scope.launch {
             var unsubmitted: HdrMotionPreview? = null
             try {
-                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets)
+                val revised = prepareHdrMotionRevision(context, source, requested, stops, offsets, region)
                 unsubmitted = revised
                 currentCoroutineContext().ensureActive()
-                if (policy == requested && exposureText === approvedExposureText && offsetText === approvedOffsetText) {
+                if (policy == requested && approvedRegion() == region && exposureText === approvedExposureText &&
+                    offsetText === approvedOffsetText) {
                     preview = revised
                     bracketPanel = null
                     unsubmitted = null
@@ -175,6 +202,59 @@ internal fun RegularHdrMotionDialog(
                 }
                 Text("Off blends usable exposures. Strong favors the reference sooner where exposures disagree.",
                     style = MaterialTheme.typography.bodySmall)
+                TextButton(
+                    enabled = !working, modifier = Modifier.testTag("regular-hdr-motion-area"),
+                    onClick = {
+                        if (!working) {
+                            discardPreview()
+                            status = null
+                            hasLocalArea = !hasLocalArea
+                        }
+                    }
+                ) { Text(if (hasLocalArea) "Remove local motion area" else "Add local motion area") }
+                if (hasLocalArea) {
+                    Text("Motion policy inside the area", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (option in MotionProtection.entries) {
+                            FilterChip(selected = localPolicy == option, onClick = {
+                                if (!working && hasLocalArea && localPolicy != option) {
+                                    discardPreview()
+                                    status = null
+                                    localPolicy = option
+                                }
+                            }, label = { Text(option.label) }, enabled = !working,
+                                modifier = Modifier.testTag("regular-hdr-local-policy-${option.name}"))
+                        }
+                    }
+                    Text("Set edges in output pixels from the top-left corner.",
+                        style = MaterialTheme.typography.bodySmall)
+                    val edges = listOf("Left", "Top", "Right", "Bottom")
+                    for (row in edges.indices.chunked(2)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (index in row) {
+                                OutlinedTextField(
+                                    value = areaText[index],
+                                    onValueChange = { value ->
+                                        if (!working && hasLocalArea && value.length <= 5 &&
+                                            value.all { it in '0'..'9' } && value != areaText[index]) {
+                                            discardPreview()
+                                            status = null
+                                            areaText = areaText.toMutableList().also { it[index] = value }
+                                        }
+                                    },
+                                    singleLine = true, enabled = !working,
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                    label = { Text("${edges[index]} (px)") },
+                                    modifier = Modifier.weight(1f).testTag("regular-hdr-motion-edge-$index")
+                                )
+                            }
+                        }
+                    }
+                    if (approvedRegion() == null) Text(
+                        "Use an area within the ${recipe.crop.width} × ${recipe.crop.height} output.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
                 TextButton(onClick = {
                     if (!working) bracketPanel = if (bracketPanel == null) Any() else null
                 }, enabled = !working, modifier = Modifier.testTag("regular-hdr-bracket-exposures")) {
@@ -257,8 +337,10 @@ internal fun RegularHdrMotionDialog(
             if (rendered == null) {
                 val stops = approvedStops()
                 val offsets = approvedOffsets()
+                val region = approvedRegion()
                 TextButton(onClick = ::render,
-                    enabled = !working && stops != null && offsets != null && hasRevision(stops, offsets) &&
+                    enabled = !working && stops != null && offsets != null && (!hasLocalArea || region != null) &&
+                        hasRevision(stops, offsets, region) &&
                         RegularHdrDevelop.coversRetainedCrop(recipe, offsets),
                     modifier = Modifier.testTag("regular-hdr-motion-preview-action")) {
                     val changedBrackets = stops?.let(::hasExposureEdits) == true ||
