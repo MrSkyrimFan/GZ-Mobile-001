@@ -1,13 +1,16 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,9 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
+import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 
 internal data class RegularBatchDeliverySize(
@@ -49,7 +55,7 @@ internal fun RegularBatchDeliverySizesDialog(
     onApply: (Map<ImageExportFormat, RegularBatchDeliverySize>) -> Unit
 ) {
     var draft by remember(formats, existing) { mutableStateOf(existing) }
-    var choosingPreset by remember { mutableStateOf<ImageExportFormat?>(null) }
+    val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
     val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
     DisposableEffect(choosingOption) {
         onDispose { choosingOption.value = null }
@@ -61,52 +67,8 @@ internal fun RegularBatchDeliverySizesDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 for (format in formats) {
-                    val size = draft[format]
-                    val presetLabel = (size?.preset ?: SocialPreset.ORIGINAL).label
-                    val label = batchDeliveryFormatName(format)
-                    Box(Modifier.fillMaxWidth()) {
-                        TextButton(onClick = { choosingPreset = format },
-                            modifier = Modifier.testTag("regular-batch-size-$label")) {
-                            Text("$label · $presetLabel")
-                        }
-                        DropdownMenu(
-                            expanded = choosingPreset == format, onDismissRequest = { choosingPreset = null }
-                        ) {
-                            for (preset in SocialPreset.entries) {
-                                val description = if (preset == SocialPreset.ORIGINAL) preset.label
-                                    else "${preset.label} · ${preset.width} × ${preset.height}"
-                                DropdownMenuItem(text = { Text(description) }, onClick = {
-                                    draft = if (preset == SocialPreset.ORIGINAL) {
-                                        draft - format
-                                    } else {
-                                        val next = draft[format]?.copy(preset = preset)
-                                            ?: RegularBatchDeliverySize(preset, ExportPlacement.FIT)
-                                        draft + (format to next)
-                                    }
-                                    choosingPreset = null
-                                }, modifier = Modifier.testTag("regular-batch-preset-${preset.name}"))
-                            }
-                        }
-                    }
-                    if (size != null) {
-                        BatchSizeChoice(
-                            format, SizeOption.PLACEMENT, "$label · ${size.placement.label}", choosingOption,
-                            ExportPlacement.entries, ExportPlacement::label
-                        ) { placement ->
-                            val current = draft[format] ?: return@BatchSizeChoice
-                            draft = draft + (format to current.copy(placement = placement))
-                        }
-
-                        val backgrounds = ExportBackground.entries.filter {
-                            format != ImageExportFormat.JPEG || it != ExportBackground.TRANSPARENT
-                        }
-                        BatchSizeChoice(
-                            format, SizeOption.BACKGROUND, "$label background · ${size.background.label}",
-                            choosingOption, backgrounds, ExportBackground::label
-                        ) { background ->
-                            val current = draft[format] ?: return@BatchSizeChoice
-                            draft = draft + (format to current.copy(background = background))
-                        }
+                    DeliverySizeFields(format, draft[format], choosingPreset, choosingOption) { size ->
+                        draft = if (size == null) draft - format else draft + (format to size)
                     }
                 }
                 Text("Fit uses the selected background for padding.")
@@ -115,6 +77,112 @@ internal fun RegularBatchDeliverySizesDialog(
         confirmButton = { TextButton(onClick = { onApply(draft) }) { Text("Apply sizes") } },
         dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
     )
+}
+
+@Composable
+internal fun RegularSizedNativeExportDialog(
+    initialColorSpace: PrecisionTiff16.ColorSpace,
+    onClose: () -> Unit,
+    onExport: (ExportSettings, PrecisionTiff16.ColorSpace) -> Unit
+) {
+    var format by remember { mutableStateOf(ImageExportFormat.PNG) }
+    var colorSpace by remember(initialColorSpace) { mutableStateOf(initialColorSpace) }
+    var size by remember { mutableStateOf(RegularBatchDeliverySize(
+        SocialPreset.INSTAGRAM_SQUARE, ExportPlacement.FIT, ExportBackground.TRANSPARENT
+    )) }
+    val choosingPreset = remember { mutableStateOf<ImageExportFormat?>(null) }
+    val choosingOption = remember { mutableStateOf<SizeOptionMenu?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Resize 16-bit export") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (choice in listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF)) {
+                        FilterChip(
+                            selected = choice == format,
+                            onClick = {
+                                format = choice
+                                choosingPreset.value = null
+                                choosingOption.value = null
+                            },
+                            label = { Text(batchDeliveryFormatName(choice)) },
+                            modifier = Modifier.testTag("regular-native-size-format-${choice.name}")
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (choice in PrecisionTiff16.ColorSpace.entries) {
+                        FilterChip(
+                            selected = choice == colorSpace,
+                            onClick = { colorSpace = choice },
+                            label = { Text(if (choice == PrecisionTiff16.ColorSpace.DISPLAY_P3) "Display P3" else "sRGB") }
+                        )
+                    }
+                }
+                DeliverySizeFields(format, size, choosingPreset, choosingOption, allowOriginal = false) {
+                    size = requireNotNull(it)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onExport(ExportSettings(format = format, preset = size.preset,
+                    placement = size.placement, background = size.background), colorSpace)
+            }, modifier = Modifier.testTag("regular-native-size-export")) { Text("Choose destination…") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun DeliverySizeFields(
+    format: ImageExportFormat,
+    size: RegularBatchDeliverySize?,
+    choosingPreset: MutableState<ImageExportFormat?>,
+    choosingOption: MutableState<SizeOptionMenu?>,
+    allowOriginal: Boolean = true,
+    onChange: (RegularBatchDeliverySize?) -> Unit
+) {
+    val label = batchDeliveryFormatName(format)
+    val presetLabel = (size?.preset ?: SocialPreset.ORIGINAL).label
+    Box(Modifier.fillMaxWidth()) {
+        TextButton(onClick = { choosingPreset.value = format },
+            modifier = Modifier.testTag("regular-batch-size-$label")) {
+            Text("$label · $presetLabel")
+        }
+        DropdownMenu(
+            expanded = choosingPreset.value == format, onDismissRequest = { choosingPreset.value = null }
+        ) {
+            for (preset in SocialPreset.entries) {
+                if (!allowOriginal && preset == SocialPreset.ORIGINAL) continue
+                val description = if (preset == SocialPreset.ORIGINAL) preset.label
+                    else "${preset.label} · ${preset.width} × ${preset.height}"
+                DropdownMenuItem(text = { Text(description) }, onClick = choosePreset@{
+                    if (choosingPreset.value != format) return@choosePreset
+                    val next = if (preset == SocialPreset.ORIGINAL) null
+                        else size?.copy(preset = preset) ?: RegularBatchDeliverySize(preset, ExportPlacement.FIT)
+                    onChange(next)
+                    choosingPreset.value = null
+                }, modifier = Modifier.testTag("regular-batch-preset-${preset.name}"))
+            }
+        }
+    }
+    if (size != null) {
+        BatchSizeChoice(
+            format, SizeOption.PLACEMENT, "$label · ${size.placement.label}", choosingOption,
+            ExportPlacement.entries, ExportPlacement::label
+        ) { onChange(size.copy(placement = it)) }
+
+        val backgrounds = ExportBackground.entries.filter {
+            format != ImageExportFormat.JPEG || it != ExportBackground.TRANSPARENT
+        }
+        BatchSizeChoice(
+            format, SizeOption.BACKGROUND, "$label background · ${size.background.label}",
+            choosingOption, backgrounds, ExportBackground::label
+        ) { onChange(size.copy(background = it)) }
+    }
 }
 
 @Composable
