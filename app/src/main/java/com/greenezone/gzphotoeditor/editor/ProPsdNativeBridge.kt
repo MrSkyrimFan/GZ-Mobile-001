@@ -107,15 +107,12 @@ internal object ProPsdNativeBridge {
             }
         }
         document.layerTree?.roots?.let(::verifyNodes)
-        document.layers.firstOrNull { it.blend == ProBlend.EXCLUSION }?.let { layer ->
-            throw ProPsdRejected("The shared Pro raster snapshot cannot export the Exclusion layer ${layer.name} yet.")
-        }
         val clipping = prepareClippingLeaves(context, document, clippingBases, checkActive)
         val editableMasks = ProPsdEditableMaskExport.prepare(context, document, checkActive)
         val isolatedSnapshots = try {
             ProOraInterop.prepareExport(context, document, name, selectedLayerId,
                 editableMasks.mapValues { it.value.sourceLayer } + clipping.mapValues { it.value.original },
-                clippingBases, groupMasks.keys, checkActive)
+                clippingBases, groupMasks.keys, ProLayeredFormat.PSD, checkActive)
         } catch (failure: ProOraRejected) {
             throw ProPsdRejected(bridgeMessage(failure))
         }
