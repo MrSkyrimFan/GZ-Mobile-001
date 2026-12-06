@@ -139,7 +139,8 @@ private suspend fun preparePanorama(
     retained: RegularPanoramaSource? = null,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
     secondPosition: RegularPanoramaSource.Position? = null,
-    seamPercent: Int? = retained?.recipe?.seamPercent
+    seamPercent: Int? = retained?.recipe?.seamPercent,
+    seamPair: Int? = retained?.recipe?.seamPair?.takeIf { seamPercent != null }
 ): PanoramaPreparation {
     var unsubmitted: PreparedPanorama? = null
     var transferred = false
@@ -188,7 +189,7 @@ private suspend fun preparePanorama(
                 }
                 val prepared = if (retained == null) {
                     RegularPanoramaDevelop.prepare(sources, direction, overlap, feather, secondPosition, ::ensureActive)
-                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, seamPercent, ::ensureActive)
+                } else RegularPanoramaDevelop.reblend(retained, sources, feather, placements, seamPercent, seamPair, ::ensureActive)
                 val stage = File.createTempFile("stage-", ".part", directory)
                 val final = File(directory, UUID.randomUUID().toString() + ".gzpano")
                 var ownsFinal = false
@@ -233,11 +234,12 @@ private suspend fun preparePanorama(
 internal suspend fun preparePanoramaReblend(
     context: Context, retained: RegularPanoramaSource, feather: Int,
     placements: List<RegularPanoramaDevelop.Placement> = emptyList(),
-    seamPercent: Int? = retained.recipe.seamPercent
+    seamPercent: Int? = retained.recipe.seamPercent,
+    seamPair: Int? = retained.recipe.seamPair?.takeIf { seamPercent != null }
 ): PanoramaPreparation = preparePanorama(
     context, retained.recipe.inputs.map { Uri.parse(it.uri) },
     retained.recipe.direction, retained.recipe.overlapGuide, feather, showPreview = true, retained = retained,
-    placements = placements, seamPercent = seamPercent
+    placements = placements, seamPercent = seamPercent, seamPair = seamPair
 )
 
 private fun keepPanoramaReadGrant(context: Context, uri: Uri) {
