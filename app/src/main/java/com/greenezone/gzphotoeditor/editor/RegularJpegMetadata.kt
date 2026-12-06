@@ -69,6 +69,7 @@ internal object RegularJpegMetadata {
                     put("rights", JSONObject().apply {
                         selected.creditLine?.let { put("creditLine", it) }
                         selected.usageTerms?.let { put("usageTerms", it) }
+                        selected.copyrightNotice?.let { put("copyrightNotice", it) }
                     })
                 }
             }
@@ -90,8 +91,9 @@ internal object RegularJpegMetadata {
                     val packet = json.getJSONObject("rights")
                     val credit = if (packet.has("creditLine")) packet.get("creditLine") as String else null
                     val terms = if (packet.has("usageTerms")) packet.get("usageTerms") as String else null
-                    require(packet.length() == listOfNotNull(credit, terms).size)
-                    RegularJpegRights(credit, terms)
+                    val copyright = if (packet.has("copyrightNotice")) packet.get("copyrightNotice") as String else null
+                    require(packet.length() == listOfNotNull(credit, terms, copyright).size)
+                    RegularJpegRights(credit, terms, copyright)
                 } else null
                 return Selection(source, values, rights)
             }
@@ -187,7 +189,8 @@ internal object RegularJpegMetadata {
                 }
                 val readback = result.inputStream().buffered().use { RegularJpegXmp.read(it, checkActive) }
                 if (readback == null || !readback.contentEquals(packet) ||
-                    RegularCatalogXmp.readJpegRights(readback.inputStream(), checkActive) != selectedRights) {
+                    RegularCatalogXmp.readJpegRights(readback.inputStream(),
+                        includeCopyright = selectedRights.copyrightNotice != null, checkActive = checkActive) != selectedRights) {
                     throw IOException("The staged JPEG credit and rights could not be verified.")
                 }
                 result

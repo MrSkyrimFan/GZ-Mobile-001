@@ -34,6 +34,7 @@ import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
+import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
@@ -184,6 +185,7 @@ class AndroidRegularPrecisionSaturationRouteTest {
         val incompatibleBytes = photoRgba16(displayP3 = true)
         val look = "Precision color study"
         val saturation = RegularPrecisionSaturationEdits(1f)
+        val detail = RegularDetailEdits(sharpen = if (tiffDonor) .5f else 0f)
         val journalOutput = byteArrayOf(48, 74, 91)
 
         fun tap(label: String) {
@@ -193,6 +195,10 @@ class AndroidRegularPrecisionSaturationRouteTest {
         }
 
         fun openLooks() = tap("Looks")
+        fun toggleScope(scope: Scope) {
+            compose.onNodeWithTag(RegularDevelopLookTags.scope(scope)).performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
         fun chooseLook() {
             val tag = RegularDevelopLookTags.look(look)
             compose.waitUntil(15_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
@@ -226,8 +232,15 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 val warmth = RegularWhiteBalanceEdits(warmth = .25f)
                 compose.onNodeWithContentDescription("Adjust Warmth")
                     .performSemanticsAction(SemanticsActions.SetProgress) { change -> assertTrue(change(.25f)) }
+                editor.awaitRegular { it.ownerId == original.ownerId && it.document.precisionWhiteBalance == warmth }
+                if (tiffDonor) {
+                    tap("Sharpen")
+                    compose.onNodeWithContentDescription("Adjust Sharpen")
+                        .performSemanticsAction(SemanticsActions.SetProgress) { change -> assertTrue(change(.5f)) }
+                }
                 val donor = editor.awaitRegular { it.ownerId == original.ownerId &&
-                    it.document.precisionWhiteBalance == warmth }
+                    it.document.precisionWhiteBalance == warmth &&
+                    it.document.precisionDetail == detail }
                 openLooks()
                 editor.waitText("Save my look")
                 tap("Save my look")
@@ -235,6 +248,8 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 compose.onNodeWithTag(RegularDevelopLookTags.SAVE).assertIsEnabled()
                     .performTouchInput { click(center) }
                 editor.waitText("Develop look saved.")
+                val lookBytes = fixture.storage.filesDir.resolve("regular-develop-looks.v1").readBytes()
+                assertEquals(if (tiffDonor) 2 else 1, lookBytes[5].toInt())
                 tap("Close")
                 assertEquals(donor, editor.awaitRegular { it.ownerId == donor.ownerId && it.document == donor.document })
                 editor.saveProject(donorProject, scrollToCommand = true)
@@ -256,6 +271,8 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 openLooks()
                 chooseLook()
                 val apply = compose.onNodeWithTag(RegularDevelopLookTags.APPLY)
+                if (tiffDonor) toggleScope(Scope.DETAIL)
+                else compose.onNodeWithTag(RegularDevelopLookTags.scope(Scope.DETAIL)).assertDoesNotExist()
                 apply.assertIsEnabled().performTouchInput { click(center) }
                 val applied = editor.awaitRegular { it.ownerId == baseline.ownerId &&
                     it.document.precisionSaturation == saturation }
@@ -276,14 +293,28 @@ class AndroidRegularPrecisionSaturationRouteTest {
                 editor.undo()
                 editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == baseline.document }
 
+                if (tiffDonor) {
+                    openLooks()
+                    chooseLook()
+                    toggleScope(Scope.LIGHT)
+                    toggleScope(Scope.CURVES)
+                    toggleScope(Scope.COLOR)
+                    apply.assertIsEnabled().performTouchInput { click(center) }
+                    val sharpened = editor.awaitRegular {
+                        it.ownerId == baseline.ownerId && it.document.precisionDetail == detail
+                    }
+                    assertEquals(baseline.document.copy(precisionDetail = detail), sharpened.document)
+                    assertEquals(baseline.history.undo + baseline.document, sharpened.history.undo)
+                    assertEquals(baseline.sourceId, sharpened.sourceId)
+                    editor.undo()
+                    editor.awaitRegular { it.ownerId == baseline.ownerId && it.document == baseline.document }
+                }
+
                 editor.setExposure(-1f, "-1.00")
                 val exposed = editor.awaitRegular { it.ownerId == baseline.ownerId && it.document.grade.exposure == -1f }
                 openLooks()
                 chooseLook()
-                fun toggleScope(scope: Scope) {
-                    compose.onNodeWithTag(RegularDevelopLookTags.scope(scope)).performScrollTo()
-                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                }
+                if (tiffDonor) toggleScope(Scope.DETAIL)
                 toggleScope(Scope.LIGHT)
                 toggleScope(Scope.CURVES)
                 toggleScope(Scope.COLOR)

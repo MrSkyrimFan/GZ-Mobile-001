@@ -101,7 +101,8 @@ internal class RegularBatchRunner(
         embedCatalogCredit: Boolean = false,
         displayP3Png: Boolean = false,
         nativePng16: Boolean = false,
-        nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null
+        nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null,
+        embedCatalogCopyright: Boolean = false
     ): State {
         require(items.size in 1..RegularBatchExport.MAX_ITEMS)
         require(settings.size in 1..2)
@@ -118,6 +119,9 @@ internal class RegularBatchRunner(
                 selectedFormats.all { it == ImageExportFormat.PNG || it == ImageExportFormat.JPEG }) {
                 "Choose PNG, JPEG, or both formats."
             }
+        }
+        require(!embedCatalogCopyright || ImageExportFormat.JPEG in selectedFormats) {
+            "Catalog copyright can be embedded in JPEG outputs."
         }
         require(!displayP3Png || ImageExportFormat.PNG in selectedFormats) { "Display P3 batch output requires PNG." }
         require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
@@ -150,7 +154,8 @@ internal class RegularBatchRunner(
                             embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG,
                             displayP3Png = displayP3Png && options.format == ImageExportFormat.PNG,
                             nativePng16 = nativePng16 && options.format == ImageExportFormat.PNG,
-                            nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF }
+                            nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF },
+                            embedCatalogCopyright = embedCatalogCopyright && options.format == ImageExportFormat.JPEG
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -341,18 +346,19 @@ internal class RegularBatchRunner(
             val expectedSize = StagePixelSize(laidOut.width, laidOut.height)
             files.createStage(output.plan, { expectedSize }, { coroutine.ensureActive() }) { stream ->
                 val credit = output.plan.jpegCreditLine
+                val copyright = output.plan.jpegCopyrightNotice
                 if (output.plan.displayP3Png) {
                     PrecisionPng16.writeDisplayP3Sdr8(laidOut.width, laidOut.height, stream, laidOut.hasAlpha(),
                         { coroutine.ensureActive() }) { y, row ->
                         laidOut.getPixels(row, 0, laidOut.width, 0, y, laidOut.width, 1)
                     }
                     true
-                } else if (credit == null) {
+                } else if (credit == null && copyright == null) {
                     ImageExportWriter.write(laidOut, output.plan.settings, stream)
                 } else {
                     val selection = RegularJpegMetadata.Selection(
                         RegularJpegMetadata.Source(expected.sha256, expected.byteLength),
-                        emptyMap(), RegularJpegRights(creditLine = credit)
+                        emptyMap(), RegularJpegRights(creditLine = credit, copyrightNotice = copyright)
                     )
                     RegularJpegMetadata.writeStaged(
                         context.cacheDir, laidOut, output.plan.settings, selection,

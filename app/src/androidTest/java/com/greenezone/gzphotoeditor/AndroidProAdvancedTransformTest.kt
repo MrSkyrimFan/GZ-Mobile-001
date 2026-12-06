@@ -74,6 +74,11 @@ import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.ProCompoundMask
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPixelBase
+import com.greenezone.gzphotoeditor.editor.ProImportedPixelMask
+import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
+import com.greenezone.gzphotoeditor.editor.ProMaskPoint
+import com.greenezone.gzphotoeditor.editor.ProMaskStroke
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerPrecision
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
@@ -504,8 +509,11 @@ class AndroidProAdvancedTransformTest {
     @Test fun photoPerspectiveFeatherRetainsIndependentGroupCoverageAndRejectsExcessScratch() =
         verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, editFeather = true)
 
+    @Test fun ellipticalPhotoPerspectiveKeepsAnIndependentGroupMaskAndOwnedFeather() =
+        verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, editFeather = true, ellipse = true)
+
     private fun verifyPhotoPerspectiveWithIndependentGroupMask(
-        ownedHardMask: Boolean, editFeather: Boolean = false
+        ownedHardMask: Boolean, editFeather: Boolean = false, ellipse: Boolean = false
     ) = withWork { work, owned ->
         fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
         val original = bytes(work.photo)
@@ -515,8 +523,9 @@ class AndroidProAdvancedTransformTest {
             ProPixelSize(EDGE, EDGE), placementId = id(102)
         )
         val ownedMask = if (ownedHardMask) {
-            // The rectangle stays inside the photo's authored aperture [32, 96] on both axes.
-            val contour = ProSelection(ProSelectionKind.RECTANGLE, width = .484375f, height = .25f)
+            // Both contours stay inside the photo's authored aperture [32, 96] on both axes.
+            val shape = if (ellipse) ProSelectionKind.ELLIPSE else ProSelectionKind.RECTANGLE
+            val contour = ProSelection(shape, width = .484375f, height = .25f)
             ProToolMath.applySelection(contour, originalPhoto, 1f)
         } else null
         val photo = originalPhoto.copy(mask = ownedMask)
@@ -543,7 +552,8 @@ class AndroidProAdvancedTransformTest {
         openNamed(initial)
         val flat = exportPng(work, owned, chooseFormat = true, expectedSize = artboard)
         fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * 128 + x]
-        assertEquals(0, Color.alpha(at(flat, 30, 76)))
+        val redPoint = if (ellipse) 32 to 67 else 30 to 76
+        assertEquals(0, Color.alpha(at(flat, redPoint.first, redPoint.second)))
         rule.openProTool("Layers")
         tag("pro-layer-0")
         rule.openProTool("Transform")
@@ -557,7 +567,13 @@ class AndroidProAdvancedTransformTest {
         tag(apply)
         rule.waitUntil(15_000) { work.document.value == expected }
         val projected = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
-        assertEquals(RED, at(projected, 30, 76))
+        assertEquals(RED, at(projected, redPoint.first, redPoint.second))
+        if (ellipse) {
+            // The inverse of this output pixel lands near (41.90, 50.37), inside the bounding box
+            // but outside the ellipse centered at (64, 64) with radii (31, 16).
+            assertEquals(Color.TRANSPARENT, at(projected, 40, 49))
+            assertEquals(121, JSONObject(ProStore.encode(expected)).getInt("version"))
+        }
         assertEquals(BLUE, at(projected, 80, 64))
         assertEquals(0, Color.alpha(at(projected, 89, 64)))
         // The parent admits this red source sample, which lies above the authored child rectangle.
@@ -582,12 +598,14 @@ class AndroidProAdvancedTransformTest {
             rule.waitUntil(15_000) { work.document.value == softened }
             assertEquals(beforeFeather.session.history.undo.size + 1, snapshot(work).session.history.undo.size)
             val softPixels = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
-            val coordinates = listOf(50 to 43, 80 to 43, 89 to 64)
-            val alphas = perspectiveFeatherReference(coordinates, RectF(33f, 48f, 95f, 80f))
-            assertEquals(alphas[0], Color.alpha(at(softPixels, 50, 43)).toDouble(), 7.0)
-            assertEquals(alphas[1], Color.alpha(at(softPixels, 80, 43)).toDouble(), 7.0)
-            assertTrue(Color.alpha(at(softPixels, 50, 43)) in 12..178)
-            assertTrue(Color.alpha(at(softPixels, 80, 43)) in 12..178)
+            val upperRight = if (ellipse) 79 to 46 else 80 to 43
+            val coordinates = listOf(50 to 43, upperRight, 89 to 64)
+            val alphas = perspectiveFeatherReference(coordinates, RectF(33f, 48f, 95f, 80f), ellipse)
+            for ((index, point) in coordinates.take(2).withIndex()) {
+                val actualAlpha = Color.alpha(at(softPixels, point.first, point.second))
+                assertEquals(alphas[index], actualAlpha.toDouble(), 7.0)
+                assertTrue(actualAlpha in 12..178)
+            }
             assertTrue(Color.red(at(softPixels, 62, 64)) >= 247)
             assertEquals(0, Color.alpha(at(softPixels, 89, 64)))
 
@@ -601,7 +619,8 @@ class AndroidProAdvancedTransformTest {
             assertEquals(at(softPixels, 50, 43), at(independent, 50, 43))
             assertEquals(alphas[2], Color.alpha(at(independent, 89, 64)).toDouble(), 7.0)
             assertTrue(Color.blue(at(independent, 89, 64)) >= 247)
-            assertEquals(115, JSONObject(ProStore.encode(removed)).getInt("version"))
+            val featherVersion = if (ellipse) 121 else 115
+            assertEquals(featherVersion, JSONObject(ProStore.encode(removed)).getInt("version"))
 
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == softened }
@@ -614,7 +633,8 @@ class AndroidProAdvancedTransformTest {
             val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
             assertEquals(softened, saved.content.document)
             val native = ProStore.encode(saved.content.document)
-            assertEquals(115, JSONObject(native).getInt("version"))
+            assertEquals(featherVersion, JSONObject(native).getInt("version"))
+            if (ellipse) assertNull(ProStore.decode(JSONObject(native).put("version", 115).toString()))
             assertEquals(native, ProStore.encode(requireNotNull(ProStore.decode(native))))
             assertNull(ProStore.decode(JSONObject(native).put("version", 114).toString()))
             assertNull(ProStore.decode(JSONObject(ProStore.encode(expected)).put("version", 115).toString()))
@@ -1160,12 +1180,14 @@ class AndroidProAdvancedTransformTest {
     }
 
     private fun perspectiveFeatherReference(
-        coordinates: List<Pair<Int, Int>>, bounds: RectF = RectF(40f, 40f, 88f, 88f)
+        coordinates: List<Pair<Int, Int>>, bounds: RectF = RectF(40f, 40f, 88f, 88f), ellipse: Boolean = false
     ): List<Double> {
         val flat = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
         return try {
-            val rectangle = Path().apply { addRect(bounds, Path.Direction.CW) }
-            Canvas(flat).drawPath(rectangle, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            val outline = Path().apply {
+                if (ellipse) addOval(bounds, Path.Direction.CW) else addRect(bounds, Path.Direction.CW)
+            }
+            Canvas(flat).drawPath(outline, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = Color.WHITE
                 maskFilter = BlurMaskFilter(6.4f, BlurMaskFilter.Blur.NORMAL)
             })
@@ -2000,6 +2022,118 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(pixels, exportPng(work, owned, chooseFormat = true, expectedSize = largeSize))
         assertArrayEquals(mainSource, bytes(work.photo))
         assertArrayEquals(smallBytes, bytes(smallSource))
+    }
+
+    @Test fun proportionalCanvasExtentPreservesEditableGroupMaskPixelsAndHistory() = withWork { work, owned ->
+        fun id(index: Int) = "8e200000-0000-4000-8000-" + index.toString().padStart(12, '0')
+        val originalSize = ProPixelSize(64, 64)
+        val largeSize = ProPixelSize(128, 128)
+        val source = bytes(work.photo)
+        val base = ProDocument(canvasSize = originalSize, background = ProBackground.TRANSPARENT)
+        val left = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Left", x = .25f, scale = .25f).withNewLayerId(), originalSize
+        )
+        val right = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Right", x = .75f, scale = .25f).withNewLayerId(), originalSize
+        )
+        val vector = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(.125, .25, .375, .75))))
+        val vectorMask = ProGroupMask(id(11), id(10), originalSize, selection = vector,
+            coverage = ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.25f, .5f)), .05f, 0))))
+            .withFeather(2)
+        val plane = ProImportedPixelMask(originalSize, outside = 0, samples = ByteArray(64 * 64) {
+            if (it % 64 < 48) 128.toByte() else 255.toByte()
+        })
+        val importedMask = ProGroupMask(id(21), id(20), originalSize,
+            pixelBase = ProGroupMaskPixelBase(0, 0, plane))
+        val groups = listOf(
+            ProLayerNode.Group(id(10), "Vector coverage", listOf(ProLayerNode.Layer(requireNotNull(left.layerId))),
+                mask = vectorMask),
+            ProLayerNode.Group(id(20), "Imported coverage", listOf(ProLayerNode.Layer(requireNotNull(right.layerId))),
+                mask = importedMask)
+        )
+        val initial = base.copy(layers = listOf(left, right), sourceCanvasSetup = ProCanvasSetup.from(base),
+            layerTree = ProLayerTree(groups))
+        val neutral = requireNotNull(ProImageGeometry.reset(initial))
+        val seed = "Masked extent source"
+        assertTrue(ProStore.save(work.context, seed, initial, neutral))
+        option("Open project…")
+        waitText(seed)
+        tapText(seed, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seed }
+        waitForEditableCanvas()
+        val pixels = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.TRANSPARENT, pixels[32 * 64 + 16])
+        assertEquals(RED, pixels[32 * 64 + 11])
+        assertEquals(Color.argb(128, 255, 0, 0), pixels[32 * 64 + 44])
+        assertEquals(BLUE, pixels[32 * 64 + 52])
+
+        rule.openProTool("Canvas")
+        rule.onNodeWithTag("pro-image-size").assertDoesNotExist()
+        val before = snapshot(work)
+        tag("pro-layered-canvas-size")
+        val width = rule.onNodeWithTag("pro-canvas-width")
+        val height = rule.onNodeWithTag("pro-canvas-height")
+        width.performTextReplacement("96")
+        height.performTextReplacement("80")
+        tapText("Apply canvas size")
+        waitText("Keep the canvas proportions to preserve its Group masks.")
+        assertEquals(initial, snapshot(work).document)
+        assertEquals(before.session.history, snapshot(work).session.history)
+
+        width.performTextReplacement("128")
+        height.performTextReplacement("128")
+        tapText("Apply canvas size")
+        rule.waitUntil(15_000) { work.document.value.canvasSize == largeSize }
+        val resized = snapshot(work)
+        assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
+        assertEquals(initial, resized.session.history.undo.last().document)
+        assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+        val initialMasks = listOf(vectorMask, importedMask)
+        val placedMasks = requireNotNull(resized.document.layerTree).groupMasks
+        assertEquals(initialMasks, placedMasks.mapIndexed { index, mask ->
+            mask.copy(placement = initialMasks[index].placement)
+        })
+        for (mask in placedMasks) {
+            assertEquals(50, mask.placement.scalePercent)
+            assertEquals(ProMaskPoint(.25f, .5f), mask.pointAt(.125, .25))
+        }
+
+        val expanded = exportPng(work, owned, chooseFormat = false, expectedSize = largeSize)
+        for (y in 0 until 128) for (x in 0 until 128) {
+            val expected = if (x < 64 && y < 64) pixels[y * 64 + x] else Color.TRANSPARENT
+            assertEquals("Physical pixel ($x, $y)", expected, expanded[y * 128 + x])
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == initial }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(resized.document, saved.content.document)
+        assertEquals(neutral, saved.content.resetDocument)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        option("Open project…")
+        waitText(work.name)
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == resized.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        option("Reset all edits")
+        rule.waitUntil(15_000) { work.document.value == neutral }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == resized.document }
+        assertArrayEquals(expanded, exportPng(work, owned, chooseFormat = true, expectedSize = largeSize))
+        assertArrayEquals(source, bytes(work.photo))
     }
 
     @Test fun imageSizeDownsamplesThePhotoCompositionWithOriginalsAndHistoryIntact() =
