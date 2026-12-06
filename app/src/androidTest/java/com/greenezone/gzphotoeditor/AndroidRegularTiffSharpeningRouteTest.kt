@@ -982,7 +982,8 @@ class AndroidRegularTiffSharpeningRouteTest {
         val baseRecipe = EditDocument(
             grade = Grade(exposure = .5f),
             precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .25f),
-            precisionSaturation = RegularPrecisionSaturationEdits(.30f)
+            precisionSaturation = RegularPrecisionSaturationEdits(.30f),
+            precisionDetail = RegularDetailEdits(sharpen = 1f, luminanceNoise = 1f, colorNoise = 1f)
         )
 
         fun tap(label: String) {
@@ -992,6 +993,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
 
         fun adjust(label: String, value: Float) {
+            compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText(label, substring = false))
             tap(label)
             compose.onNodeWithContentDescription("Adjust $label")
                 .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
@@ -1030,6 +1032,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                     editor.setExposure(.5f, "+0.50")
                     adjust("Warmth", .25f)
                     adjust("Saturation", .30f)
+                    adjust("Sharpen", 1f)
+                    adjust("Luminance noise", 1f)
+                    adjust("Color noise", 1f)
                     editor.awaitRegular { it.ownerId == opened.ownerId && it.document == baseRecipe }
                     val originalEdit = export(editor, "developed-opaque-original")
 
@@ -1327,7 +1332,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val working = RegularWorkingProfile.DISPLAY_P3
         val profile = PrecisionWorkingProfiles.bytes(working.space)
-        val original = fixturePng(23_000, profile, coloredPatch = true)
+        val original = fixturePng(26_000, profile, coloredPatch = true)
         val projectName = "Linked Pro color"
         val look = EditDocument(
             grade = Grade(exposure = .25f),
@@ -1340,7 +1345,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                 .withBand(ColorBand.RED, ColorMix(hue = .15f, saturation = .25f, luminance = .10f))
         )
         val pointwise = look.copy(precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .25f))
-        val finish = pointwise.copy(precisionDetail = RegularDetailEdits(sharpen = 1f))
+        val sharpened = pointwise.copy(precisionDetail = RegularDetailEdits(sharpen = 1f))
+        val luminance = sharpened.copy(precisionDetail = sharpened.precisionDetail.copy(luminanceNoise = 1f))
+        val finish = luminance.copy(precisionDetail = luminance.precisionDetail.copy(colorNoise = 1f))
 
         fun tap(label: String) {
             val node = compose.onNodeWithText(label, substring = false)
@@ -1364,6 +1371,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         RegularDngWorkspace.providerBacked(context).use { fixture ->
             val source = fixture.png("linked-color-source", original)
             val unsharpened = fixture.png("linked-color-unsharpened", SENTINEL)
+            val beforeDenoise = fixture.png("linked-color-before-denoise", SENTINEL)
             val delivery = fixture.png("linked-color-expected", SENTINEL)
             val lookName = "Linked color ${requireNotNull(source.lastPathSegment).takeLast(10)}"
             val savedLook = when (val result = runBlocking {
@@ -1416,6 +1424,25 @@ class AndroidRegularTiffSharpeningRouteTest {
                         tap("Sharpen")
                         compose.onNodeWithContentDescription("Adjust Sharpen")
                             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == sharpened }
+                        editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                        editor.deliverPngExport(beforeDenoise) { assertArrayEquals(SENTINEL, fixture.read(beforeDenoise)) }
+                        editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                        val sharpSamples = DeliveryPng(fixture.read(beforeDenoise), profile)
+                        assertNotEquals(beforeSharpen.channel(128, 32, 0), sharpSamples.channel(128, 32, 0))
+
+                        fun setNoise(label: String) {
+                            compose.onNodeWithTag("regular-develop-tools")
+                                .performScrollToNode(hasText(label, substring = false))
+                            tap(label)
+                            compose.onNodeWithContentDescription("Adjust $label", substring = false)
+                                .assertIsDisplayed().assertIsEnabled()
+                                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                        }
+
+                        setNoise("Luminance noise")
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == luminance }
+                        setNoise("Color noise")
                         editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == finish }
                         editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
                         editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
@@ -1426,7 +1453,8 @@ class AndroidRegularTiffSharpeningRouteTest {
                         }
                         val expected = fixture.read(delivery)
                         val samples = DeliveryPng(expected, profile)
-                        assertNotEquals(beforeSharpen.channel(128, 32, 0), samples.channel(128, 32, 0))
+                        assertNotEquals(sharpSamples.channel(0, 0, 0), samples.channel(0, 0, 0))
+                        assertNotEquals(sharpSamples.channel(128, 32, 0), samples.channel(128, 32, 0))
                         for (x in 127..130) assertEquals(beforeSharpen.channel(x, 32, 3), samples.channel(x, 32, 3))
                         assertEquals(16_384, samples.channel(128, 32, 3))
                         assertEquals(0, samples.channel(129, 32, 3))
