@@ -109,11 +109,12 @@ internal object RegularCatalogAdjustments {
         var next = target
         if (Scope.LIGHT in scopes) {
             next = next.copy(grade = next.grade.copy(exposure = source.grade.exposure),
-                precisionTone = source.precisionTone)
+                precisionTone = source.precisionTone.copy(colorGrade = next.precisionTone.colorGrade))
         }
         if (Scope.COLOR in scopes) {
             next = next.copy(precisionSaturation = source.precisionSaturation,
-                precisionColorMixer = source.precisionColorMixer)
+                precisionColorMixer = source.precisionColorMixer,
+                precisionTone = next.precisionTone.copy(colorGrade = source.precisionTone.colorGrade))
         }
         if (Scope.CURVES in scopes) {
             next = next.copy(precisionCurve = source.precisionCurve,

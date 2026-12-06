@@ -2059,7 +2059,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun canReviewDonor(layer: ProLayer, current: ProDocument, operation: ProCloneOperation): Boolean {
-        if (!operation.canResampleFixedDonor || current.linkedFinishes.isNotEmpty() ||
+        if (!operation.canResampleDonor || current.linkedFinishes.isNotEmpty() ||
             !layer.visible || layer.opacity <= 0f) return false
         return if (operation.sampling == ProCloneSampling.ORIGINAL) {
             current.layerTree == null && current.layers.singleOrNull() === layer
