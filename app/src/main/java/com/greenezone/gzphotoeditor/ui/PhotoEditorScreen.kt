@@ -543,6 +543,17 @@ private class CollageTileApplyCheck {
     var job: Job? = null
 }
 
+private class PhotoOperationState(private val tilePublishing: () -> Boolean) {
+    private var localBusy by mutableStateOf(false)
+
+    operator fun getValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>): Boolean =
+        localBusy || tilePublishing()
+
+    operator fun setValue(thisRef: Any?, property: kotlin.reflect.KProperty<*>, value: Boolean) {
+        localBusy = value
+    }
+}
+
 /**
  * Image-first editor. The image covers the entire canvas behind lightweight chrome.
  * One tap hides the controls; a second tap restores them. Do not show a vertical
@@ -561,7 +572,8 @@ fun PhotoEditorScreen(
     beforeNativeOpenPublication: suspend () -> Unit = {},
     restoredCollageChild: CollageChildPhotoState? = null,
     onCollageChildCheckpoint: ((CollageChildPhotoState?) -> Unit)? = null,
-    registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null
+    registerCollageChildCloseState: (((() -> CollageChildRevision?)?) -> Unit)? = null,
+    collageTilePublishing: () -> Boolean = { false }
 ) {
     val context = LocalContext.current
     val resolver = context.contentResolver
@@ -570,6 +582,7 @@ fun PhotoEditorScreen(
     // entry snapshot immutable while the nested editor loads/saves other media.
     val tileEntryBaseline = remember(initialCollagePhoto) { initialCollagePhoto }
     val liveCollageEntry by rememberUpdatedState(initialCollagePhoto)
+    val tilePublishing by rememberUpdatedState(collageTilePublishing)
 
     val startupJournal = remember(context) { PendingExportJournal(context.filesDir) }
     val nativeStore = remember(context) { NativeWorkStore(context) }
@@ -677,7 +690,7 @@ fun PhotoEditorScreen(
     var panY by remember { mutableFloatStateOf(0f) }
     var notice by remember { mutableStateOf("") }
     var exportNoticeVersion by remember { mutableIntStateOf(0) }
-    var busy by remember { mutableStateOf(false) }
+    var busy by remember { PhotoOperationState { tilePublishing() } }
     val photoExport = rememberPhotoExportController(startupJournal, restorePending = tileEntryBaseline == null) {
         exportNoticeVersion++
         notice = it
@@ -777,6 +790,7 @@ fun PhotoEditorScreen(
     }
 
     fun cancelDraft(): Boolean {
+        if (tilePublishing()) return false
         val start = gestureStart ?: return false
         document = start
         gestureEpoch += 1
@@ -801,7 +815,7 @@ fun PhotoEditorScreen(
     }
 
     fun commit(next: EditDocument): Boolean {
-        if (cancelDraft()) return false
+        if (tilePublishing() || cancelDraft()) return false
         val updated = PrivacyMath.retainAuthoringGeometry(document, next)
         history = history.checkpoint(document, updated)
         if (document != updated) contentRevision += 1
@@ -811,12 +825,14 @@ fun PhotoEditorScreen(
         return true
     }
     fun slide(next: EditDocument) {
+        if (tilePublishing()) return
         beginGesture()
         document = PrivacyMath.retainAuthoringGeometry(document, next)
         liveGesture = true
         activeLook = "custom"
     }
     fun finishSlide() {
+        if (tilePublishing()) return
         gestureStart?.let { beginning ->
             history = history.checkpoint(beginning, document)
             if (beginning != document) contentRevision += 1
@@ -1392,7 +1408,7 @@ fun PhotoEditorScreen(
     }
 
     fun startPaint(viewPoint: BrushPoint) {
-        if (selectedTab != EditTab.PRIVACY) return
+        if (tilePublishing() || selectedTab != EditTab.PRIVACY) return
         val mark = document.privacy.getOrNull(selectedPrivacy) ?: return
         if (!mark.kind.usesBrush) return
         val point = authoringPoint(mark, viewPoint)
@@ -1518,7 +1534,7 @@ fun PhotoEditorScreen(
     }
 
     fun startInk(point: BrushPoint) {
-        if (selectedTab != EditTab.DRAW) return
+        if (tilePublishing() || selectedTab != EditTab.DRAW) return
         if (creativeTools.moveInk) {
             val image = previewState.beforeImage ?: original
             val aspect = image?.let { it.width.toFloat() / it.height } ?: 1f
@@ -1689,6 +1705,7 @@ fun PhotoEditorScreen(
     }
 
     fun moveCrop(frame: CropFrame) {
+        if (tilePublishing()) return
         beginGesture()
         document = PrivacyMath.retainAuthoringGeometry(document, document.copy(
             crop = if (document.crop == CropRatio.ORIGINAL) CropRatio.FREE else document.crop,
@@ -1699,6 +1716,7 @@ fun PhotoEditorScreen(
     }
 
     fun cancelCrop() {
+        if (tilePublishing()) return
         gestureStart?.let { document = it }
         gestureStart = null
         liveGesture = false
@@ -4742,13 +4760,15 @@ fun PhotoEditorScreen(
                     add(WorkspaceCommand(WorkspaceCommandId.HELP, "Help", onInvoke = { showPhotoHelp = true }))
                 },
                 canUndo = history.undo.isNotEmpty(), canRedo = history.redo.isNotEmpty(),
-                onUndo = {
+                onUndo = undo@{
+                    if (tilePublishing()) return@undo
                     history.undo(document)?.let { (previous, changes) ->
                         document = previous; history = changes
                         contentRevision += 1; activeLook = "custom"
                     }
                 },
-                onRedo = {
+                onRedo = redo@{
+                    if (tilePublishing()) return@redo
                     history.redo(document)?.let { (next, changes) ->
                         document = next; history = changes
                         contentRevision += 1; activeLook = "custom"
