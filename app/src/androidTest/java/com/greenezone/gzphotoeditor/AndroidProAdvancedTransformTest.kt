@@ -518,8 +518,11 @@ class AndroidProAdvancedTransformTest {
     @Test fun ellipticalPhotoPerspectiveKeepsAnIndependentGroupMaskAndOwnedFeather() =
         verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, editFeather = true, ellipse = true)
 
+    @Test fun photoPerspectiveRetainsTwoIndependentIsolatedGroupMasks() =
+        verifyPhotoPerspectiveWithIndependentGroupMask(ownedHardMask = true, nested = true)
+
     private fun verifyPhotoPerspectiveWithIndependentGroupMask(
-        ownedHardMask: Boolean, editFeather: Boolean = false, ellipse: Boolean = false
+        ownedHardMask: Boolean, editFeather: Boolean = false, ellipse: Boolean = false, nested: Boolean = false
     ) = withWork { work, owned ->
         fun id(index: Int) = "53b89200-0000-4000-8000-" + index.toString().padStart(12, '0')
         val original = bytes(work.photo)
@@ -539,8 +542,14 @@ class AndroidProAdvancedTransformTest {
             ProSelectionShape.Rectangle(.1875, 0.0, .6875, 1.0))))
         val mask = ProGroupMask(id(103), id(104), artboard, selection = selection)
         val group = ProLayerNode.Group(id(104), "Photo aperture", listOf(ProLayerNode.Layer(id(101))), mask = mask)
+        val outer = if (nested) {
+            val strip = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                ProSelectionShape.Rectangle(0.0, .46875, 1.0, .8125))))
+            val outerMask = ProGroupMask(id(105), id(106), artboard, selection = strip)
+            ProLayerNode.Group(id(106), "Outer strip", listOf(group), mask = outerMask)
+        } else null
         val initial = ProDocument(listOf(photo), background = ProBackground.TRANSPARENT,
-            canvasSize = artboard, layerTree = ProLayerTree(listOf(group)))
+            canvasSize = artboard, layerTree = ProLayerTree(listOf(outer ?: group)))
         val pose = ProPrecisionTransform(perspectiveX = .25, perspectiveY = -.125)
         val expected = initial.copy(layers = listOf(photo.copy(advancedPrecision = pose)))
         assertTrue(ProLayerPrecision.supportsPerspective(initial, photo))
@@ -588,6 +597,47 @@ class AndroidProAdvancedTransformTest {
             val warped = expected.layers.single()
             assertTrue(ProLayerPrecision.canEditGroupMask(expected, group))
             assertTrue(ProLayerPrecision.canFeatherMask(expected, warped))
+        }
+
+        if (outer != null) {
+            val native = ProStore.encode(expected)
+            assertEquals(123, JSONObject(native).getInt("version"))
+            assertEquals(expected, ProStore.decode(native))
+            assertNull(ProStore.decode(JSONObject(native).put("version", 122).toString()))
+            assertEquals(Color.TRANSPARENT, at(projected, 50, 55))
+
+            rule.openProTool("Mask")
+            val warped = expected.layers.single()
+            val softened = expected.copy(layers = listOf(warped.copy(
+                mask = requireNotNull(warped.mask).copy(feather = .025f))))
+            rule.onNodeWithContentDescription("Adjust Feather").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.025f)) }
+            rule.waitUntil(15_000) { work.document.value == softened }
+            val feathered = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+            assertEquals(Color.TRANSPARENT, at(feathered, 50, 55))
+
+            rule.openProTool("Layers")
+            tag("pro-group-${outer.id}")
+            rule.openProTool("Mask")
+            tag("pro-group-mask-remove")
+            val removed = softened.withLayerTree(ProLayerTree(listOf(outer.copy(mask = null))))
+            rule.waitUntil(15_000) { work.document.value == removed }
+            val unmasked = exportPng(work, owned, chooseFormat = false, expectedSize = artboard)
+            assertEquals(RED, at(unmasked, 50, 55))
+            assertEquals(at(feathered, 80, 64), at(unmasked, 80, 64))
+            assertEquals(Color.TRANSPARENT, at(unmasked, 89, 64))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == softened }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == expected }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == softened }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            openNamed(softened)
+            assertArrayEquals(feathered, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
+            assertArrayEquals(original, bytes(work.photo))
+            return@withWork
         }
 
         if (editFeather) {

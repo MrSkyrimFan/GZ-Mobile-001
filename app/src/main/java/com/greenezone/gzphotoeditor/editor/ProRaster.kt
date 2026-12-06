@@ -1052,7 +1052,9 @@ object ProRaster {
 
     internal fun supportsProjectedGroupComposition(document: ProDocument, size: ProPixelSize): Boolean =
         !(ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(document) ||
-            ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(document)) || supportsGroupComposition(document, size)
+            ProLayerPrecision.hasFeatheredPhotoPerspectiveInGroup(document) ||
+            ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document)) ||
+            supportsGroupComposition(document, size)
 
     private fun groupScratchBytes(
         document: ProDocument,

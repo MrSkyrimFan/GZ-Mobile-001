@@ -142,6 +142,7 @@ object ProStore {
     private const val GROUP_SHADOW_COLOR_VERSION = 120
     private const val GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION = 121
     private const val GROUP_MASK_CANVAS_EXTENT_VERSION = 122
+    private const val NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION = 123
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -1329,6 +1330,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(document) ->
+                    NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION
                 document.layerTree?.groupMasks?.any { it.placement.canvasExtent != null } == true ->
                     GROUP_MASK_CANVAS_EXTENT_VERSION
                 ProLayerPrecision.hasGroupedEllipsePhotoPerspective(document) -> GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION
@@ -1661,7 +1664,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_MASK_CANVAS_EXTENT_VERSION) return null
+            if (version !in 1..NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1963,6 +1966,10 @@ object ProStore {
                         !it.hasPhotoPerspectiveUnderGroupMask(requirePhotoMask = true)) &&
                     (version != OWNED_AND_GROUP_MASK_PHOTO_PERSPECTIVE_VERSION ||
                         it.hasPhotoPerspectiveUnderGroupMask(requirePhotoMask = true)) &&
+                    (version >= NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
+                        !ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(it)) &&
+                    (version != NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
+                        ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(it)) &&
                     (version >= GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION ||
                         !ProLayerPrecision.hasGroupedEllipsePhotoPerspective(it)) &&
                     (version != GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION ||
@@ -2337,7 +2344,7 @@ object ProStore {
             GROUP_EFFECT_VERSION, GROUP_POINT_EFFECT_VERSION, GROUP_POINT_RANGE_VERSION, GROUP_CHANNEL_RANGE_VERSION,
             GROUP_INSET_BEVEL_VERSION, GROUP_BEVEL_LIGHT_VERSION, GROUP_SHADOW_VERSION, GROUP_PIXEL_BASE_VERSION,
             GROUP_OUTER_STROKE_VERSION, GROUP_SHADOW_SOFTNESS_VERSION, GROUP_SHADOW_COLOR_VERSION,
-            GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION, GROUP_MASK_CANVAS_EXTENT_VERSION)
+            GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION, GROUP_MASK_CANVAS_EXTENT_VERSION, NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
