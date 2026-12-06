@@ -188,7 +188,7 @@ internal fun VideoGifScreenContent(
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
     var framingOffer by remember { mutableStateOf<GifFramingOffer?>(null) }
     var mediaPick by remember { mutableStateOf<GifMediaPickRequest?>(null) }
-    var recoveryMedia by remember { mutableStateOf<GifRootRecoveryStore.MissingVideo?>(null) }
+    var recoveryMedia by remember { mutableStateOf<GifRootRecoveryStore.MissingOriginal?>(null) }
     var linkedTransfer by remember { mutableStateOf<LinkedGifFileTransfer?>(null) }
     var packageTransfer by remember { mutableStateOf<GifPackageTransfer?>(null) }
     var history by remember { mutableStateOf(session.history) }
@@ -437,12 +437,11 @@ internal fun VideoGifScreenContent(
                     } else departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
                 }
             } catch (canceled: CancellationException) { throw canceled }
-            catch (missing: GifRootRecoveryStore.MissingVideo) {
+            catch (missing: GifRootRecoveryStore.MissingOriginal) {
                 if (custody.current == GifDocument() && history.undo.isEmpty() && history.redo.isEmpty()) {
                     notice = missing.message.orEmpty()
                     recoveryMedia = missing
-                    mediaPick = GifMediaPickRequest(departure.saveToken(),
-                        if (missing.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO)
+                    mediaPick = GifMediaPickRequest(departure.saveToken(), missing.picker)
                 } else notice = "The recovery original is unavailable. Your current GIF is still open."
             } catch (_: Exception) {
                 notice = "The recovery copy, a named project or an original source changed. Your GIF is still open."
@@ -453,7 +452,7 @@ internal fun VideoGifScreenContent(
         }
     }
 
-    fun relinkRecovery(missing: GifRootRecoveryStore.MissingVideo, uri: Uri?) {
+    fun relinkRecovery(missing: GifRootRecoveryStore.MissingOriginal, uri: Uri?) {
         val recovery = checkNotNull(rootRecovery)
         val apply = checkNotNull(onRecoverRoot)
         if (uri == null) {
@@ -464,7 +463,7 @@ internal fun VideoGifScreenContent(
         busy = true
         sourceCheck = scope.launch {
             try {
-                recovery.relinkVideo(missing, uri) { saved ->
+                recovery.relinkOriginal(missing, uri) { saved ->
                     departure.complete({ discardWorking(keepRecoveryCopy = true) }) { apply(saved) }
                 }
             } catch (canceled: CancellationException) { throw canceled }

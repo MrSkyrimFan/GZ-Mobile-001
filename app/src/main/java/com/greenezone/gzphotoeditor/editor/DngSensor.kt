@@ -124,7 +124,8 @@ internal object DngSensor {
         val linearizationEntries: Int,
         maximumBlackLevels: DoubleArray,
         dualCalibration: DngColorTransform.CalibrationSet? = null,
-        internal val baselineExposureGain: Double = 1.0
+        internal val baselineExposureGain: Double = 1.0,
+        val orientation: Int = 1
     ) {
         val blackLevels: List<Double> = Collections.unmodifiableList(blackLevels.toList())
         val whiteLevels: List<Int> = Collections.unmodifiableList(whiteLevels.toList())
@@ -186,15 +187,24 @@ internal object DngSensor {
         // The output span does not move CFA phases or limit the neighbors used by demosaic.
         internal fun writeCameraRgbSpan(
             y: Int, left: Int, count: Int, destination: FloatArray, checkActive: () -> Unit = {}
+        ) = writeCameraRgbLine(left, y, count, 1, 0, destination, checkActive)
+
+        internal fun writeCameraRgbLine(
+            startX: Int, startY: Int, count: Int, stepX: Int, stepY: Int,
+            destination: FloatArray, checkActive: () -> Unit
         ) {
-            require(y in 0 until height && count in 1..width && left in 0..width - count &&
-                destination.size >= count * 3)
+            require(stepX in -1..1 && stepY in -1..1 && (stepX == 0) != (stepY == 0))
+            require(count in 1..maxOf(width, height) && destination.size >= count * 3)
+            require(startX in 0 until width && startY in 0 until height &&
+                startX + (count - 1) * stepX in 0 until width &&
+                startY + (count - 1) * stepY in 0 until height)
             checkActive()
             val row = FloatArray(count * 3)
+            val bayer = metadata.bayer
             for (column in 0 until count) {
                 if (column % 64 == 0) checkActive()
-                val x = left + column
-                val bayer = metadata.bayer
+                val x = startX + column * stepX
+                val y = startY + column * stepY
                 val native = bayer?.channelAt(x, y)
                 for (channel in 0..2) {
                     val sample = when {
@@ -253,7 +263,8 @@ internal object DngSensor {
                 valid(backward <= version, "DNG backward version exceeds its file version.")
                 supported(version ushr 24 == 1 && backward ushr 24 == 1 && version <= MAX_DNG_VERSION,
                     "This DNG version is unsupported.")
-                supported(ifd0.integer(274, SHORT) == 1L, "Only top-left DNG orientation is supported.")
+                val orientation = ifd0.integer(274, SHORT)
+                supported(orientation in 1L..8L, "The DNG orientation is unsupported.")
 
                 val rootColor = ifd0.integer(262, SHORT)
                 val raw = if (rootColor == CFA || rootColor == LINEAR_RAW) {
@@ -270,6 +281,8 @@ internal object DngSensor {
                     child
                 }
 
+                supported(raw === ifd0 || raw.integer(274, SHORT, default = orientation) == orientation,
+                    "The raw SubIFD and DNG image orientations disagree.")
                 valid(raw === ifd0 || !ifd0.has(LINEARIZATION_TABLE),
                     "DNG LinearizationTable belongs in the raw IFD.")
                 valid(raw === ifd0 || (!ifd0.has(BLACK_LEVEL_DELTA_H) && !ifd0.has(BLACK_LEVEL_DELTA_V)),
@@ -340,7 +353,7 @@ internal object DngSensor {
                     neutral, calibration.matrix, calibration.illuminant,
                     transforms.support, transforms.analogBalance, transforms.activeCameraCalibration,
                     transforms.forwardMatrix1, linearization?.size ?: 0, maximumBlack,
-                    transforms.dualCalibration?.matrices, transforms.baselineExposureGain
+                    transforms.dualCalibration?.matrices, transforms.baselineExposureGain, orientation.toInt()
                 )
                 checkActive()
                 val corrected = repairs?.estimate({ x, y -> samples.read(x, y, 0) }, checkActive)
@@ -451,10 +464,8 @@ internal object DngSensor {
             }
             else -> throw Unsupported("Unsupported DNG sensor compression: " + compression + ".")
         }
-        supported(raw.integer(274, SHORT, default = 1) == 1L &&
-            raw.integer(266, SHORT, default = 1) == 1L &&
-            raw.integer(317, SHORT, default = 1) == 1L,
-            "The DNG sample order or orientation is unsupported.")
+        supported(raw.integer(266, SHORT, default = 1) == 1L && raw.integer(317, SHORT, default = 1) == 1L,
+            "The DNG sample order is unsupported.")
         val deferred = intArrayOf(338, 51_022, 51_125)
         supported(deferred.none(raw::has), "DNG extra samples and these opcodes are unsupported.")
         val width = raw.integer(256, shortOrLong)
