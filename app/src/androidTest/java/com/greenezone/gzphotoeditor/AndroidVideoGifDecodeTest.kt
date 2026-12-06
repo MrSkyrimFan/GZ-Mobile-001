@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.graphics.Movie
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorSpace
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -20,6 +21,23 @@ import java.io.ByteArrayOutputStream
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidVideoGifDecodeTest {
+    @Test fun hdrGifFrameGuardRequiresEightBitSrgbPixels() {
+        val srgb = ColorSpace.get(ColorSpace.Named.SRGB)
+        val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)
+        val standard = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888, true, srgb)
+        val wide = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888, true, p3)
+        val float = Bitmap.createBitmap(2, 2, Bitmap.Config.RGBA_F16, true, srgb)
+        try {
+            assertTrue(VideoGifSource.isVerifiedSdrFrame(standard))
+            assertFalse(VideoGifSource.isVerifiedSdrFrame(wide))
+            assertFalse(VideoGifSource.isVerifiedSdrFrame(float))
+        } finally {
+            standard.recycle()
+            wide.recycle()
+            float.recycle()
+        }
+    }
+
     @Test fun actualNativeVideoUriDecodesTrimsAndExportsAnimatedGif() {
         val instrument = InstrumentationRegistry.getInstrumentation()
         val context = instrument.targetContext
