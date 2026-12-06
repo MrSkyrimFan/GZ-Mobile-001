@@ -62,7 +62,7 @@ data class ProEffectInstance(
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
 
     val label: String get() = when {
-        displacement != null -> "Displace horizontally"
+        displacement != null -> displacement.axis.label
         insetBevel != null || groupInsetBevel -> "Inset bevel"
         groupShadow -> "Offset shadow"
         groupOuterStroke != null -> "Outer stroke"
@@ -250,7 +250,7 @@ class ProEffectStackSampler internal constructor(private val stack: ProEffectSta
                 if (effect.displacement != null) {
                     val scale = displacementScale ?: return false
                     fillProDisplacedRgb(tile, original, working, colors,
-                        ProDisplacement.sourceDistance(effect.amount) * scale, checkActive)
+                        ProDisplacement.sourceDistance(effect.amount) * scale, effect.displacement.axis, checkActive)
                 } else if (effect.insetBevel != null || effect.groupInsetBevel) {
                     val halo = inset ?: return false
                     val radius = halo.radius(effect.amount)
