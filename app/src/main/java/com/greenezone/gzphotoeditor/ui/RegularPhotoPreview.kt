@@ -54,7 +54,7 @@ internal fun RenderRegularPhotoPreview(
     cropTab: Boolean,
     liveGesture: Boolean,
     painting: Boolean,
-    editingBlurBrush: Boolean,
+    renderWhilePainting: Boolean,
     currentDocument: () -> EditDocument,
     onError: (String) -> Unit
 ) {
@@ -74,9 +74,9 @@ internal fun RenderRegularPhotoPreview(
         state.quickSource = small
     }
 
-    LaunchedEffect(original, state.quickSource, painting, editingBlurBrush) {
+    LaunchedEffect(original, state.quickSource, painting, renderWhilePainting) {
         val fast = state.quickSource ?: return@LaunchedEffect
-        if (!painting || !editingBlurBrush) return@LaunchedEffect
+        if (!painting || !renderWhilePainting) return@LaunchedEffect
         try {
             // Complete the current frame, then render the newest pointer position.
             snapshotFlow { documentState.value() }.conflate().collect { edits ->

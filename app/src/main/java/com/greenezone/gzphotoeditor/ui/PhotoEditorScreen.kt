@@ -3682,7 +3682,7 @@ fun PhotoEditorScreen(
             cropTab = cropTab,
             liveGesture = liveGesture,
             painting = painting,
-            editingBlurBrush = editingBlurBrush,
+            renderWhilePainting = editingBlurBrush || inkMove != null,
             currentDocument = { document },
             onError = { notice = it }
         )

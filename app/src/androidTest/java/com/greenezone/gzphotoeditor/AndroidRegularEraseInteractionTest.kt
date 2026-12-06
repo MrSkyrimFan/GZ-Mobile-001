@@ -593,16 +593,28 @@ class AndroidRegularEraseInteractionTest {
                 rule.onNodeWithText("Touch a stroke and drag it to move.", substring = false).assertIsDisplayed()
                 val target = canvas()
                 val image = fitted(target)
+                fun waitForPosition(translated: Boolean) {
+                    rule.waitUntil(15_000) {
+                        val drawn = target.captureToImage().asAndroidBitmap()
+                        try {
+                            val before = image.at(.5f, .35f)
+                            val after = image.at(.5f, .6f)
+                            drawn.getPixel(before.x.toInt(), before.y.toInt()) ==
+                                (if (translated) baseColor else Color.WHITE) &&
+                                drawn.getPixel(after.x.toInt(), after.y.toInt()) ==
+                                (if (translated) Color.WHITE else baseColor)
+                        } finally {
+                            drawn.recycle()
+                        }
+                    }
+                }
                 target.performTouchInput {
                     down(image.at(.5f, .35f))
                     moveTo(image.at(.5f, .6f))
-                    if (!cancelGesture) up()
                 }
-                rule.waitForIdle()
-                if (cancelGesture) {
-                    target.performTouchInput { cancel() }
-                    rule.waitForIdle()
-                }
+                waitForPosition(translated = true)
+                target.performTouchInput { if (cancelGesture) cancel() else up() }
+                if (cancelGesture) waitForPosition(translated = false)
                 finishTile()
             }
 
