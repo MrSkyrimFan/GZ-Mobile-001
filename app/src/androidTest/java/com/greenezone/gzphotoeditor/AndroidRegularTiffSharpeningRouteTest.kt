@@ -1339,7 +1339,8 @@ class AndroidRegularTiffSharpeningRouteTest {
             precisionColorMixer = RegularPrecisionColorMixerEdits()
                 .withBand(ColorBand.RED, ColorMix(hue = .15f, saturation = .25f, luminance = .10f))
         )
-        val finish = look.copy(precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .25f))
+        val pointwise = look.copy(precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .25f))
+        val finish = pointwise.copy(precisionDetail = RegularDetailEdits(sharpen = 1f))
 
         fun tap(label: String) {
             val node = compose.onNodeWithText(label, substring = false)
@@ -1362,6 +1363,7 @@ class AndroidRegularTiffSharpeningRouteTest {
 
         RegularDngWorkspace.providerBacked(context).use { fixture ->
             val source = fixture.png("linked-color-source", original)
+            val unsharpened = fixture.png("linked-color-unsharpened", SENTINEL)
             val delivery = fixture.png("linked-color-expected", SENTINEL)
             val lookName = "Linked color ${requireNotNull(source.lastPathSegment).takeLast(10)}"
             val savedLook = when (val result = runBlocking {
@@ -1405,13 +1407,27 @@ class AndroidRegularTiffSharpeningRouteTest {
                         tap("Warmth")
                         compose.onNodeWithContentDescription("Adjust Warmth")
                             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
-                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == finish }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == pointwise }
+                        editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                        editor.deliverPngExport(unsharpened) { assertArrayEquals(SENTINEL, fixture.read(unsharpened)) }
+                        editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                        val beforeSharpen = DeliveryPng(fixture.read(unsharpened), profile)
 
+                        tap("Sharpen")
+                        compose.onNodeWithContentDescription("Adjust Sharpen")
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                        editor.awaitRegular { it.ownerId == derivative.ownerId && it.document == finish }
                         editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
                         editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
                         editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                        val journal = PendingExportJournal(fixture.storage.filesDir)
+                        compose.waitUntil(15_000) {
+                            journal.read(ExportWorkspace.PHOTO) == null && !fixture.read(delivery).contentEquals(SENTINEL)
+                        }
                         val expected = fixture.read(delivery)
                         val samples = DeliveryPng(expected, profile)
+                        assertNotEquals(beforeSharpen.channel(128, 32, 0), samples.channel(128, 32, 0))
+                        for (x in 127..130) assertEquals(beforeSharpen.channel(x, 32, 3), samples.channel(x, 32, 3))
                         assertEquals(16_384, samples.channel(128, 32, 3))
                         assertEquals(0, samples.channel(129, 32, 3))
 

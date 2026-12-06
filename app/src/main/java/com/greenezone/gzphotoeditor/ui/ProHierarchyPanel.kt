@@ -14,6 +14,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import com.greenezone.gzphotoeditor.editor.ProLayerArrangement
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Slider
@@ -94,6 +100,7 @@ internal fun ProHierarchyPanel(
     onUngroup: (ProHierarchyTarget.Group) -> Unit,
     onGroupCompositing: (ProHierarchyTarget.Group, ProGroupCompositing) -> Unit,
     onGroupMove: (ProHierarchyTarget.Group, Int) -> Unit,
+    onGroupOffset: (ProHierarchyTarget.Group) -> Unit,
     onLayerParentMove: (ProLayerParentMove) -> Unit,
     onVisibility: (ProHierarchyTarget.Leaf) -> Unit,
     groupOpacityDraft: Float? = null,
@@ -195,7 +202,10 @@ internal fun ProHierarchyPanel(
                 visibilityEnabled = groupOpacityDraft == null,
                 onUngroup = { onUngroup(selectedGroup) },
                 onCompositing = { onGroupCompositing(selectedGroup, it) },
-                onMove = { onGroupMove(selectedGroup, it) }
+                onMove = { onGroupMove(selectedGroup, it) },
+                onOffset = { onGroupOffset(selectedGroup) }.takeIf {
+                    groupOpacityDraft == null && ProLayerArrangement.canOffsetGroup(document, selectedGroup.id)
+                }
             )
         }
 
@@ -259,7 +269,8 @@ private fun ProGroupProperties(
     visibilityEnabled: Boolean,
     onUngroup: () -> Unit,
     onCompositing: (ProGroupCompositing) -> Unit,
-    onMove: (Int) -> Unit
+    onMove: (Int) -> Unit,
+    onOffset: (() -> Unit)?
 ) {
     val editable = enabled && !lockedByGroup && !group.locked
     val value = "${(opacity * 100).roundToInt()}%"
@@ -306,6 +317,12 @@ private fun ProGroupProperties(
                 .semantics { contentDescription = "Group opacity"; stateDescription = value },
             colors = SliderDefaults.colors(thumbColor = EditorMint, activeTrackColor = EditorMint)
         )
+        if (onOffset != null) {
+            TextButton(onClick = onOffset, enabled = editable,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-offset")) {
+                Text("Offset group")
+            }
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = { onMove(1) }, enabled = editable && canMoveForward,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-forward")) {
@@ -323,6 +340,46 @@ private fun ProGroupProperties(
         if (!group.visible) Text("Show this group before ungrouping.", color = EditorMuted, fontSize = 12.sp)
         if (lockedByGroup) Text("Locked by parent group", color = EditorMuted, fontSize = 12.sp)
     }
+}
+
+@Composable
+internal fun ProGroupOffsetDialog(
+    owner: Any, onApply: (Int, Int) -> String?, onDismiss: () -> Unit
+) {
+    var xInput by remember(owner) { mutableStateOf("0") }
+    var yInput by remember(owner) { mutableStateOf("0") }
+    var error by remember(owner) { mutableStateOf<String?>(null) }
+    val x = xInput.toIntOrNull()
+    val y = yInput.toIntOrNull()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Offset group") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(xInput, {
+                    xInput = it
+                    error = null
+                }, singleLine = true,
+                    label = { Text("Horizontal pixels") },
+                    modifier = Modifier.testTag("pro-group-offset-x"))
+                OutlinedTextField(yInput, {
+                    yInput = it
+                    error = null
+                }, singleLine = true,
+                    label = { Text("Vertical pixels") },
+                    modifier = Modifier.testTag("pro-group-offset-y"))
+                error?.let { Text(it) }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = x != null && y != null && (x != 0 || y != 0),
+                modifier = Modifier.testTag("pro-group-offset-apply"),
+                onClick = { if (x != null && y != null) error = onApply(x, y) }
+            ) { Text("Apply") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
 }
 
 @Composable

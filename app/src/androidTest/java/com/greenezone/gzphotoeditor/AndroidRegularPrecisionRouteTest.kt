@@ -321,7 +321,9 @@ class AndroidRegularPrecisionRouteTest {
                 assertNotEquals(detailed.ownerId, reopened.ownerId)
 
                 tap("Options")
-                tap("Export image…")
+                waitText("Export image…")
+                compose.onNodeWithText("Export image…", substring = false)
+                    .performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
                 compose.waitUntil(15_000) { pickers.destinationReady }
                 val journal = PendingExportJournal(fixture.storage.filesDir)
                 val frozen = requireNotNull(journal.read(ExportWorkspace.PHOTO))
