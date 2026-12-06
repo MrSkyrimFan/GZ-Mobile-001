@@ -499,6 +499,7 @@ class AndroidProContinuousCloneGestureTest {
                 ProMaskPoint(.01f, .25f), edited.record.donorPixels))
             fun reviewAction(id: String) = rule.onNodeWithTag(id).performScrollTo()
                 .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            reviewAction("pro-continuous-clone")
             reviewAction("pro-clone-resample-open")
             rule.onNodeWithText("Repair 2 · aligned donor", substring = false).performScrollTo().assertIsDisplayed()
             reviewAction("pro-clone-resample-row-${selected.id}")

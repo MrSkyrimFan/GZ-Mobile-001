@@ -81,6 +81,47 @@ class RegularPrecisionToneTest {
         assertEquals(.2647059f, reduced[12], .000002f)
     }
 
+    @Test fun colorGradeRetainsSignedRgbAndAlphaAcrossThreeLuminanceBands() {
+        val grade = RegularPrecisionColorGradeEdits(
+            shadows = RegularPrecisionGradeRgb(red = 1f),
+            midtones = RegularPrecisionGradeRgb(green = 1f),
+            highlights = RegularPrecisionGradeRgb(blue = 1f)
+        )
+        val input = floatArrayOf(
+            .045f, .045f, .045f, .5f,
+            .18f, .18f, .18f, 1f,
+            .9f, .9f, .9f, .75f,
+            -.25f, -.5f, -.1f, 1f,
+            .6f, -.3f, 1.5f, 0f
+        )
+        val expected = floatArrayOf(
+            .08296875f, .05203125f, .045f, .5f,
+            .18f, .36f, .18f, 1f,
+            .9f, .9f, 1.8f, .75f,
+            -.25f, -.5f, -.1f, 1f,
+            .6f, -.3f, 1.5f, 0f
+        )
+        val settings = RegularPrecisionToneEdits(colorGrade = grade)
+        for (space in PrecisionTiff16.ColorSpace.entries) {
+            assertArrayEquals(expected, render(settings, space, true, input), .000002f)
+        }
+        assertEquals(settings, RegularPrecisionToneEdits.read(settings.wire()))
+        assertNull(RegularPrecisionToneEdits.read("0,0~0,0,0,0,0,0,0,0,0"))
+        assertNull(RegularPrecisionToneEdits.read(settings.wire().replaceFirst("1065353216", "1065353217")))
+        assertEquals(tone.wire(), tone.copy(colorGrade = RegularPrecisionColorGradeEdits.NEUTRAL).wire())
+    }
+
+    @Test fun managedColorTransferKeepsTheTargetLightEditsAndLightTransferKeepsItsColorGrade() {
+        val grade = RegularPrecisionColorGradeEdits(shadows = RegularPrecisionGradeRgb(blue = .5f))
+        val source = EditDocument(precisionTone = tone.copy(colorGrade = grade))
+        val target = EditDocument(precisionTone = RegularPrecisionToneEdits(contrast = -.5f))
+        val transferred = RegularCatalogAdjustments.projectDevelop(source, target,
+            setOf(RegularCatalogAdjustments.Scope.COLOR))
+        assertEquals(target.copy(precisionTone = target.precisionTone.copy(colorGrade = grade)), transferred)
+        assertEquals(source, RegularCatalogAdjustments.projectDevelop(
+            source.copy(precisionTone = tone), transferred, setOf(RegularCatalogAdjustments.Scope.LIGHT)))
+    }
+
     @Test fun cancelledOrIncompleteRowsLeaveTheDestinationIntact() {
         val width = 130
         val input = RegularLinearRows(false) { _, row -> row.fill(.08f) }

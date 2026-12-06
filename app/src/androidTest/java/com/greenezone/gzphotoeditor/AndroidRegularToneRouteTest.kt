@@ -5,6 +5,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +24,8 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorGradeEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionGradeRgb
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
@@ -191,6 +197,87 @@ class AndroidRegularToneRouteTest {
                     1794, 1794, 1794, 32768, 34047, 34047, 34047, 65535,
                     65535, 65535, 65535, 50000, 65535, 65535, 65535, 65535,
                     64000, 59000, 45000, 0, 65535, 57755, 26840, 12345
+                ))
+                assertArrayEquals(original, fixture.read(uri))
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+            }
+        }
+    }
+
+    @Test fun nativeColorGradeKeepsAllThreeTonalBandsThroughResetNamedOpenAndPng16() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photoRgba16()
+        val shadow = RegularPrecisionColorGradeEdits(shadows = RegularPrecisionGradeRgb(red = 1f))
+        val midtone = shadow.copy(midtones = RegularPrecisionGradeRgb(green = 1f))
+        val highlights = midtone.copy(highlights = RegularPrecisionGradeRgb(blue = 1f))
+        val name = "Native Color grade"
+        fun select(tag: String, label: String) {
+            compose.onNode(hasText(label, substring = false) and hasClickAction() and hasAnyAncestor(hasTestTag(tag)))
+                .performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun raise(label: String) {
+            val slider = compose.onNodeWithContentDescription("Adjust $label", substring = false)
+                .assertIsDisplayed().assertIsEnabled()
+            slider.performTouchInput { swipe(center, Offset(width - 1f, center.y), durationMillis = 360) }
+            assertEquals(1f, slider.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
+        }
+
+        RegularDngWorkspace(context).use { fixture ->
+            val uri = fixture.png("native-color-grade-original", original)
+            val sentinel = byteArrayOf(29, 56, 87)
+            val output = fixture.png("native-color-grade-edited", sentinel)
+            val journal = PendingExportJournal(fixture.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(uri)
+                val originalState = editor.awaitRegular { it.uri == uri && it.precision != null }
+                editor.exposureValue("+0.00")
+                touchText("Color grade", scroll = true)
+                raise("Shadows red")
+                val afterShadow = editor.awaitRegular { it.ownerId == originalState.ownerId &&
+                    it.document.precisionTone.colorGrade == shadow }
+                assertEquals(originalState.history.undo + originalState.document, afterShadow.history.undo)
+                select("regular-color-grade-bands", "Midtones")
+                select("regular-color-grade-channels", "Green")
+                raise("Midtones green")
+                editor.awaitRegular { it.ownerId == originalState.ownerId && it.document.precisionTone.colorGrade == midtone }
+                select("regular-color-grade-bands", "Highlights")
+                select("regular-color-grade-channels", "Blue")
+                raise("Highlights blue")
+                val edited = editor.awaitRegular { it.ownerId == originalState.ownerId &&
+                    it.document.precisionTone.colorGrade == highlights }
+                assertEquals(originalState.history.undo.size + 3, edited.history.undo.size)
+                assertEquals(originalState.document.copy(precisionTone = RegularPrecisionToneEdits(colorGrade = highlights)),
+                    edited.document)
+                touchText("Reset")
+                editor.awaitRegular { it.ownerId == edited.ownerId && it.document.precisionTone.colorGrade == midtone }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == edited.ownerId && it.document == edited.document }
+                editor.saveProject(name)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(edited.document, named.content.document)
+                saved = editor.awaitRegular { it.ownerId == edited.ownerId && it.savedRef == named.project }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.awaitRegular { it.ownerId == saved.ownerId && it.savedRef == saved.savedRef }
+                editor.exposureValue("+0.00")
+                editor.openProject(name)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef &&
+                    it.uri == uri && it.precision == saved.precision && it.document == saved.document }
+                editor.exposureValue("+0.00")
+                touchText("Options")
+                touchText("Export image…", scroll = true)
+                compose.waitUntil(15_000) { journal.read(ExportWorkspace.PHOTO)?.phase == PendingExportPhase.PICKING }
+                val request = requireNotNull(PhotoExportRequest.decode(requireNotNull(journal.read(ExportWorkspace.PHOTO))))
+                assertEquals(reopened.document, request.edits)
+                assertEquals(reopened.precision, request.precision)
+                editor.deliverPngExport(output) { assertArrayEquals(sentinel, fixture.read(output)) }
+                editor.waitText("Saved 6 × 4 · 16-bit PNG", substring = true)
+                assertRows(fixture.read(output), intArrayOf(
+                    12083, 8280, 8192, 32768, 32769, 44860, 32901, 65535,
+                    55555, 57630, 65535, 50000, 65000, 65000, 65535, 65535,
+                    64000, 59000, 45000, 0, 64000, 54469, 28118, 12345
                 ))
                 assertArrayEquals(original, fixture.read(uri))
                 assertNull(journal.read(ExportWorkspace.PHOTO))
