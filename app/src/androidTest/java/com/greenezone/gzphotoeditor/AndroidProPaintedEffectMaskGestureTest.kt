@@ -1409,6 +1409,47 @@ class AndroidProPaintedEffectMaskGestureTest {
             val anchored = flipped.copy(layers = listOf(flippedLayer.copy(effectStack = refixedStack)))
             assertEquals(anchored, work.document.value)
             assertArrayEquals(linkedPixels, exportPng(work, owned, chooseFormat = false))
+            assertEquals(fixed.copy(fixedAttachment = null),
+                refixed.linkKeepingPosition(anchored.layers.single(), 1f))
+
+            tag("$position-open")
+            rule.onNodeWithTag("$position-x").assertIsDisplayed().performTextReplacement("62.5")
+            rule.onNodeWithTag("$position-rotation").performScrollTo().assertIsDisplayed().performTextReplacement("90")
+            rule.onNodeWithTag("$position-apply").performScrollTo().assertIsDisplayed().assertIsEnabled().performClick()
+            waitText("Filter mask base fixed on the artboard.")
+            val offset = snapshot(work)
+            val offsetRange = requireNotNull(offset.effects.first().paintedMask?.refinedRange)
+            val offsetFixed = requireNotNull(offsetRange.fixedAttachment)
+            assertTrue(offsetRange.fixedBaseMirrored)
+            assertEquals(ProMaskArtboardPose(.625f, .5f, 1f, 90f), offsetFixed.mask)
+            val offsetPixels = exportPng(work, owned, chooseFormat = false)
+
+            tag("$position-open")
+            rule.onNodeWithTag("$position-keep-position").performScrollTo()
+                .assertIsDisplayed().assertIsEnabled().performClick()
+            waitText("Filter mask base linked without moving.")
+            val relinked = snapshot(work)
+            assertCheckpoint(offset, relinked)
+            val linkedRange = requireNotNull(relinked.effects.first().paintedMask?.refinedRange)
+            val linkedAttachment = requireNotNull(linkedRange.fixedAttachment)
+            assertFalse(linkedRange.fixedBaseMirrored)
+            assertTrue(linkedAttachment.linked)
+            assertEquals(ProMaskArtboardPose(.375f, .5f, 1f, -90f), linkedAttachment.mask)
+            assertEquals(offsetFixed.mask, linkedAttachment.resolve(relinked.layer))
+            assertEquals(mask.coverage, relinked.effects.first().paintedMask?.coverage)
+            assertArrayEquals(offsetPixels, exportPng(work, owned, chooseFormat = false))
+            val relinkedWire = ProStore.encode(relinked.document)
+            assertEquals(118, JSONObject(relinkedWire).getInt("version"))
+            assertEquals(relinked.document, ProStore.decode(relinkedWire))
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == offset.document }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == relinked.document }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == offset.document }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == anchored }
 
             rule.openProTool("Transform")
             val beforeReturn = snapshot(work)
