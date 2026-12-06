@@ -1002,7 +1002,12 @@ class AndroidProContinuousCloneGestureTest {
             val authored = snapshot(work).document
             val stroke = requireNotNull(authored.layers[0].authoredClone).recipe.operations.single()
             assertEquals(ProCloneSampling.VISIBLE, stroke.sampling)
-            assertTrue(stroke.donor.copyPixels().all { it == Color.CYAN })
+            val region = stroke.donor.ref.region
+            val expectedDonor = IntArray(region.width * region.height) { index ->
+                at(baseline, region.left + index % region.width, region.top + index / region.width)
+            }
+            assertTrue(expectedDonor.any { it == Color.CYAN })
+            assertArrayEquals(expectedDonor, stroke.donor.copyPixels())
             assertEquals(upper, authored.layers[1])
             val output = exportPng(work, owned, chooseFormat = false)
             assertEquals(Color.CYAN, at(output, 49, 32))
