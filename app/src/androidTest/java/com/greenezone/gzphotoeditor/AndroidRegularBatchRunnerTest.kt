@@ -24,9 +24,12 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularWorkingProfile
+import com.greenezone.gzphotoeditor.ui.NativeBatchFileIdentity
 import com.greenezone.gzphotoeditor.ui.RegularBatchDocuments
 import com.greenezone.gzphotoeditor.ui.RegularBatchRunner
 import com.greenezone.gzphotoeditor.ui.RegularCatalogItemTarget
+import com.greenezone.gzphotoeditor.ui.openDistinctNativeBatchReadback
+import com.greenezone.gzphotoeditor.ui.openEmptyNativePng16BatchDestination
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.DataOutputStream
@@ -112,18 +115,40 @@ class AndroidRegularBatchRunnerTest {
                 "TIFF16 source", recipe) as RegularCatalog.Update.Accepted).catalog
             assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
             val docs = MediaDocuments(fixture)
-            val runner = RegularBatchRunner(fixture.storage, docs)
+            var protectedWrites = 0
+            var protectedReads = 0
+            val protected = object : RegularBatchDocuments by docs {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): OutputStream {
+                    val destination = Uri.parse(target.uri)
+                    check(destination in docs.created.values)
+                    protectedWrites++
+                    return openEmptyNativePng16BatchDestination(fixture.resolver, destination, originals)
+                }
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): InputStream {
+                    val destination = Uri.parse(target.uri)
+                    check(destination in docs.created.values)
+                    protectedReads++
+                    return openDistinctNativeBatchReadback(fixture.resolver, destination, originals)
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, protected)
             val start = runner.startWithSettings(fixture.catalogStore,
                 listOf(RegularCatalogItemTarget(itemId, 1, source.id, revisionId)), tree,
                 listOf(ExportSettings(format = ImageExportFormat.PNG), ExportSettings(format = ImageExportFormat.TIFF)),
                 nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
             assertEquals(0, docs.createCalls)
 
-            val reopened = RegularBatchRunner(fixture.storage, docs)
+            val reopened = RegularBatchRunner(fixture.storage, protected)
             assertEquals(start.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
             val complete = reopened.run(start.job.jobId) {}
-            assertTrue(complete.warning, RegularBatchRunner.complete(complete.job))
             val retained = complete.job.items.single()
+            assertTrue("Output phases: ${retained.outputs.map { it.phase }}. ${complete.warning.orEmpty()}",
+                RegularBatchRunner.complete(complete.job))
             assertEquals(source, retained.source)
             assertEquals(recipe, retained.document())
             val (png, tiff) = retained.outputs
@@ -141,7 +166,8 @@ class AndroidRegularBatchRunnerTest {
             assertArrayEquals(bytes, fixture.read(uri))
             assertEquals(complete.job.snapshot, reopened.run(complete.job.jobId) {}.job.snapshot)
             assertEquals(2, docs.createCalls)
-            assertEquals(2, docs.writeCalls)
+            assertEquals(2, protectedWrites)
+            assertEquals(2, protectedReads)
         }
     }
 
