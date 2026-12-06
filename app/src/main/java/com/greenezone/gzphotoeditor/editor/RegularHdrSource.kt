@@ -37,7 +37,8 @@ internal class RegularHdrSource private constructor(
         val referenceSha256: String,
         inputs: List<Input>,
         val motionProtection: RegularHdrMerge.MotionProtection = RegularHdrMerge.MotionProtection.BALANCED,
-        val motionRegion: RegularHdrMerge.MotionRegion? = null
+        val motionRegion: RegularHdrMerge.MotionRegion? = null,
+        val secondaryMotionRegion: RegularHdrMerge.MotionRegion? = null
     ) {
         val inputs: List<Input> = Collections.unmodifiableList(inputs.toList())
     }
@@ -67,7 +68,7 @@ internal class RegularHdrSource private constructor(
         require(locations.size == recipe.inputs.size && locations.distinct().size == locations.size)
         val rebound = Recipe(recipe.crop, recipe.referenceSha256,
             recipe.inputs.zip(locations) { input, location -> input.copy(uri = location) },
-            recipe.motionProtection, recipe.motionRegion)
+            recipe.motionProtection, recipe.motionRegion, recipe.secondaryMotionRegion)
         val retainedCrop = validate(rebound)
         val out = DataOutputStream(destination)
         writeHeader(out, rebound, retainedCrop, checkActive)
@@ -131,6 +132,7 @@ internal class RegularHdrSource private constructor(
         private const val MOTION_DISABLED_VERSION = 3
         private const val RETAINED_CROP_VERSION = 4
         private const val LOCAL_MOTION_VERSION = 5
+        private const val TWO_LOCAL_MOTION_VERSION = 6
         private const val BALANCED_POLICY = 0
         private const val STRONG_POLICY = 1
         private const val OFF_POLICY = 2
@@ -146,7 +148,8 @@ internal class RegularHdrSource private constructor(
             val retainedCrop = validate(recipe)
             val crop = recipe.crop
             val lineage = plan.lineage
-            require(plan.motionProtection == recipe.motionProtection && plan.motionRegion == recipe.motionRegion)
+            require(plan.motionProtection == recipe.motionProtection && plan.motionRegion == recipe.motionRegion &&
+                plan.secondaryMotionRegion == recipe.secondaryMotionRegion)
             require(lineage.grid == RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB))
             require(lineage.sources[lineage.referenceIndex].identity.sha256 == recipe.referenceSha256)
             require(lineage.sources.map { it.identity } == recipe.inputs.map { it.identity })
@@ -175,13 +178,18 @@ internal class RegularHdrSource private constructor(
             out.writeInt(MAGIC)
             val region = recipe.motionRegion
             if (region != null) {
-                out.writeShort(LOCAL_MOTION_VERSION)
+                val secondary = recipe.secondaryMotionRegion
+                out.writeShort(if (secondary == null) LOCAL_MOTION_VERSION else TWO_LOCAL_MOTION_VERSION)
                 out.writeByte(policyCode(recipe.motionProtection))
-                out.writeInt(region.left)
-                out.writeInt(region.top)
-                out.writeInt(region.right)
-                out.writeInt(region.bottom)
-                out.writeByte(policyCode(region.policy))
+                fun writeRegion(area: RegularHdrMerge.MotionRegion) {
+                    out.writeInt(area.left)
+                    out.writeInt(area.top)
+                    out.writeInt(area.right)
+                    out.writeInt(area.bottom)
+                    out.writeByte(policyCode(area.policy))
+                }
+                writeRegion(region)
+                secondary?.let(::writeRegion)
             } else if (retainedCrop) {
                 out.writeShort(RETAINED_CROP_VERSION)
                 out.writeByte(policyCode(recipe.motionProtection))
@@ -257,12 +265,14 @@ internal class RegularHdrSource private constructor(
                     RegularHdrMerge.MotionProtection.STRONG
                 }
                 MOTION_DISABLED_VERSION -> RegularHdrMerge.MotionProtection.OFF
-                RETAINED_CROP_VERSION, LOCAL_MOTION_VERSION -> readPolicy(input)
+                RETAINED_CROP_VERSION, LOCAL_MOTION_VERSION, TWO_LOCAL_MOTION_VERSION -> readPolicy(input)
                 else -> throw IOException("Unsupported HDR merge version.")
             }
-            val region = if (version == LOCAL_MOTION_VERSION) RegularHdrMerge.MotionRegion(
+            fun readRegion() = RegularHdrMerge.MotionRegion(
                 input.readInt(), input.readInt(), input.readInt(), input.readInt(), readPolicy(input)
-            ) else null
+            )
+            val region = if (version >= LOCAL_MOTION_VERSION) readRegion() else null
+            val secondary = if (version == TWO_LOCAL_MOTION_VERSION) readRegion() else null
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUTF()
             val count = input.readUnsignedByte()
@@ -275,9 +285,9 @@ internal class RegularHdrSource private constructor(
                 )
                 Input(uri, identity, input.readDouble(),
                     RegularHdrAlignment.Offset(input.readByte().toInt(), input.readByte().toInt()))
-            }, motionProtection, region)
+            }, motionProtection, region, secondary)
             val retainedCrop = validate(recipe)
-            require(version == LOCAL_MOTION_VERSION || (version == RETAINED_CROP_VERSION) == retainedCrop) {
+            require(version >= LOCAL_MOTION_VERSION || (version == RETAINED_CROP_VERSION) == retainedCrop) {
                 "Invalid HDR merge crop."
             }
             if (expected != null && (expected.width != crop.width || expected.height != crop.height)) {
@@ -333,7 +343,8 @@ internal class RegularHdrSource private constructor(
             val offsets = inputs.map { it.offset }
             val maximalCrop = RegularHdrAlignment.commonCrop(first.width, first.height, offsets)
             val retainedCrop = recipe.crop != maximalCrop
-            require(recipe.motionRegion?.fits(recipe.crop.width, recipe.crop.height) != false) {
+            require(RegularHdrMerge.motionRegionsFit(recipe.motionRegion, recipe.secondaryMotionRegion,
+                recipe.crop.width, recipe.crop.height)) {
                 "HDR motion area exceeds the output."
             }
             require(!retainedCrop || RegularHdrAlignment.coversCrop(first.width, first.height, recipe.crop, offsets)) {
