@@ -35,11 +35,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
+import com.greenezone.gzphotoeditor.ui.LocalGifPausedFramePresentationGate
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CompletableDeferred
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -53,7 +56,12 @@ class AndroidGifWorkspacePlaybackTest {
     private val context = instrument.targetContext
     private val resolver = context.contentResolver
 
-    private fun show(initial: GifDocument, destination: Uri? = null, changed: (GifDocument) -> Unit = {}) {
+    private fun show(
+        initial: GifDocument,
+        destination: Uri? = null,
+        pausedPresentation: (suspend (Int) -> Unit)? = null,
+        changed: (GifDocument) -> Unit = {}
+    ) {
         val owner = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = object : ActivityResultRegistry() {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
@@ -67,7 +75,10 @@ class AndroidGifWorkspacePlaybackTest {
         }
         rule.setContent {
             var doc by remember { mutableStateOf(initial) }
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+            CompositionLocalProvider(
+                LocalActivityResultRegistryOwner provides owner,
+                LocalGifPausedFramePresentationGate provides pausedPresentation
+            ) {
                 VideoGifScreen(doc, { doc = it; changed(it) }, {}, {}, {})
             }
         }
@@ -2419,7 +2430,15 @@ class AndroidGifWorkspacePlaybackTest {
             val sourceBytes = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
             val doc = VideoGifSource.document(context, uri)
             var latest = doc
-            show(doc, destination) { latest = it }
+            val holdUndoFirstFrame = AtomicBoolean(false)
+            val undoFirstFrame = CompletableDeferred<Unit>()
+            val releaseUndoFirstFrame = CompletableDeferred<Unit>()
+            show(doc, destination, pausedPresentation = { frame ->
+                if (frame == 0 && holdUndoFirstFrame.compareAndSet(true, false)) {
+                    undoFirstFrame.complete(Unit)
+                    releaseUndoFirstFrame.await()
+                }
+            }) { latest = it }
             waitFrame(1)
             val startedAt = SystemClock.elapsedRealtime()
             rule.onNodeWithText("Play").performClick()
@@ -2439,18 +2458,32 @@ class AndroidGifWorkspacePlaybackTest {
             waitFrame(GifVideoMath.frameCount(doc.video!!))
 
             val removedIndex = 7
-            fun tapMiddleFrameAction(expected: GifDocument, label: String) {
+            fun tapMiddleFrameAction(expected: GifDocument, label: String, afterSeek: () -> Unit = {}) {
                 val scrub = rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
                 val target = removedIndex.toFloat()
                 fun progress() = scrub.fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
                 if (progress() != target) {
                     scrub.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(target)) }
                 }
+                afterSeek()
                 val preview = hasContentDescription("GIF preview, frame ${removedIndex + 1}", substring = false)
                 val action = hasText(label, substring = false) and isEnabled()
-                rule.waitUntil(15_000) {
-                    rule.onAllNodes(preview).fetchSemanticsNodes().size == 1 &&
-                        rule.onAllNodes(action).fetchSemanticsNodes().size == 1
+                try {
+                    rule.waitUntil(15_000) {
+                        rule.onAllNodes(preview).fetchSemanticsNodes().size == 1 &&
+                            rule.onAllNodes(action).fetchSemanticsNodes().size == 1
+                    }
+                } catch (timeout: ComposeTimeoutException) {
+                    val shown = rule.onAllNodesWithTag("gif-frame").fetchSemanticsNodes().map {
+                        it.config.getOrNull(SemanticsProperties.ContentDescription)
+                    }
+                    val controlStates = rule.onAllNodesWithText(label, substring = false).fetchSemanticsNodes()
+                        .map { isEnabled().matches(it) }
+                    val trace = GifPreviewDiagnostics.snapshot().takeLast(18).joinToString {
+                        "${it.generation}/${it.kind}/${it.frameIndex}"
+                    }
+                    throw AssertionError("$label at ${progress()} expected $target. Displayed $shown, " +
+                        "enabled controls $controlStates. Preview events $trace", timeout)
                 }
                 assertEquals(target, progress(), 0f)
                 rule.onNode(preview).assertIsDisplayed()
@@ -2509,11 +2542,18 @@ class AndroidGifWorkspacePlaybackTest {
                     .fetchSemanticsNodes().isNotEmpty()
             }
             assertSame(captioned, rule.runOnIdle { latest })
+            holdUndoFirstFrame.set(true)
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             val restored = rule.runOnIdle { latest }
             assertEquals(slowed, restored)
-
-            tapMiddleFrameAction(restored, "Duplicate frame")
+            try {
+                rule.waitUntil(15_000) { undoFirstFrame.isCompleted }
+                tapMiddleFrameAction(restored, "Duplicate frame") {
+                    assertTrue(releaseUndoFirstFrame.complete(Unit))
+                }
+            } finally {
+                releaseUndoFirstFrame.complete(Unit)
+            }
             val duplicateIndex = removedIndex + 1
             val duplicatedTimes = nativeTimes.toMutableList().apply { add(duplicateIndex, 875L) }
             rule.waitUntil(15_000) { rule.runOnIdle { latest.video?.schedule?.times == duplicatedTimes } }
