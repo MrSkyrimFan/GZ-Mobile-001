@@ -38,6 +38,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val jpegCopyrightNotice: String? = null
     ) {
         val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
+        internal val requiresSizeReceipt: Boolean get() = nativePrecision || settings.customSize != null
         val fileName: String get() {
             val name = if (numbered) stem else stem + "-" + id.toString().replace("-", "")
             return name + "." + settings.format.extension
@@ -62,11 +63,15 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                 width.toLong() * height <= ExportPixelSize.MAX_PIXELS) { "Invalid batch output dimensions." }
         }
 
-        internal fun matches(plan: OutputPlan): Boolean =
-            (plan.settings.format == ImageExportFormat.PNG || plan.settings.format == ImageExportFormat.JPEG ||
-                plan.nativeTiff16Profile != null) &&
-                (plan.settings.preset == SocialPreset.ORIGINAL ||
-                    (width == plan.settings.preset.width && height == plan.settings.preset.height))
+        internal fun matches(plan: OutputPlan): Boolean {
+            val settings = plan.settings
+            if (settings.format != ImageExportFormat.PNG && settings.format != ImageExportFormat.JPEG &&
+                plan.nativeTiff16Profile == null) return false
+            val explicit = settings.customSize
+            if (explicit != null) return width == explicit.width && height == explicit.height
+            return settings.preset == SocialPreset.ORIGINAL ||
+                (width == settings.preset.width && height == settings.preset.height)
+        }
     }
 
     data class Stage(val id: UUID, val bytes: Bytes, val pixelSize: StagePixelSize? = null) {
@@ -139,7 +144,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             need(status == JobStatus.ACTIVE && output.phase == Phase.PLANNED, Rejection.WRONG_PHASE)
             need(newId(stage.id), Rejection.ID_COLLISION)
             need(stage.pixelSize?.matches(output.plan) != false, Rejection.EVIDENCE_MISMATCH)
-            need(!output.plan.nativePrecision || stage.pixelSize != null, Rejection.EVIDENCE_MISMATCH)
+            need(!output.plan.requiresSizeReceipt || stage.pixelSize != null, Rejection.EVIDENCE_MISMATCH)
             output.copy(phase = Phase.STAGED, stage = stage)
         }
 
@@ -289,8 +294,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         internal fun validNativeDelivery(settings: ExportSettings, format: ImageExportFormat): Boolean {
             val original = ExportSettings(format = format)
-            return settings.format == format && settings.customSize == null && settings.quality == original.quality &&
-                (settings.preset != SocialPreset.ORIGINAL || settings == original)
+            return settings.format == format && settings.quality == original.quality &&
+                (settings == original || settings.nativeDeliverySize() != null)
         }
 
         fun freeze(
@@ -402,7 +407,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     checkActive()
                     val plan = output.plan
                     claim(plan.id)
-                    require(plan.settings.customSize == null) { "Batch export cannot preserve custom dimensions." }
+                    require(plan.settings.customSize == null || plan.settings.preset == SocialPreset.ORIGINAL) {
+                        "Choose one set of dimensions for each batch output."
+                    }
                     require(validStem(plan.stem) && canonicalUri(plan.scopeUri) == plan.scopeUri &&
                         plan.settings.quality in 1..100) { "Invalid frozen export options." }
                     val credit = plan.jpegCreditLine
@@ -473,11 +480,11 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
 
         private fun validateOutput(output: Output) {
             val stage = output.stage
-            require(!output.plan.nativePrecision || stage == null || stage.pixelSize != null) {
-                "The native 16-bit stage must retain its independently checked dimensions."
+            require(!output.plan.requiresSizeReceipt || stage == null || stage.pixelSize != null) {
+                "This batch output must retain its independently checked dimensions."
             }
             require(stage?.pixelSize?.matches(output.plan) != false) {
-                "The staged output dimensions differ from the frozen delivery preset."
+                "The staged output dimensions differ from the frozen delivery size."
             }
             val attempt = output.currentAttempt
             val receipt = output.publication

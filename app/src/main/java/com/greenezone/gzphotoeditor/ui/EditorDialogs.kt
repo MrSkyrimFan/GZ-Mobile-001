@@ -66,6 +66,32 @@ private fun <T> PickerLine(
     }
 }
 
+internal fun exportCustomDimensions(width: String, height: String, maxEdge: Int, maxPixels: Long): ExportPixelSize? {
+    val w = width.toIntOrNull() ?: return null
+    val h = height.toIntOrNull() ?: return null
+    return if (w in 1..maxEdge && h in 1..maxEdge &&
+        w.toLong() * h <= minOf(maxPixels, ExportPixelSize.MAX_PIXELS)) ExportPixelSize(w, h) else null
+}
+
+@Composable
+internal fun ExportCustomDimensionFields(
+    width: String,
+    height: String,
+    onWidth: (String) -> Unit,
+    onHeight: (String) -> Unit,
+    tagPrefix: String
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
+        TextField(width, { if (it.length <= 5 && it.all { ch -> ch in '0'..'9' }) onWidth(it) },
+            label = { Text("Width (px)") }, singleLine = true, keyboardOptions = numbers,
+            modifier = Modifier.weight(1f).testTag("$tagPrefix-width"))
+        TextField(height, { if (it.length <= 5 && it.all { ch -> ch in '0'..'9' }) onHeight(it) },
+            label = { Text("Height (px)") }, singleLine = true, keyboardOptions = numbers,
+            modifier = Modifier.weight(1f).testTag("$tagPrefix-height"))
+    }
+}
+
 @Composable
 fun ExportDialog(
     settings: ExportSettings,
@@ -84,11 +110,9 @@ fun ExportDialog(
     }
     var width by remember { mutableStateOf(settings.customSize?.width?.toString().orEmpty()) }
     var height by remember { mutableStateOf(settings.customSize?.height?.toString().orEmpty()) }
-    val w = width.toIntOrNull()
-    val h = height.toIntOrNull()
-    val customSize = if (custom && customPixelLimit != null && w != null && h != null &&
-        w in 1..ExportPixelSize.MAX_EDGE && h in 1..ExportPixelSize.MAX_EDGE &&
-        w.toLong() * h <= minOf(customPixelLimit, ExportPixelSize.MAX_PIXELS)) ExportPixelSize(w, h) else null
+    val customSize = if (custom && customPixelLimit != null) {
+        exportCustomDimensions(width, height, ExportPixelSize.MAX_EDGE, customPixelLimit)
+    } else null
     val dimensions: List<SocialPreset?> = if (customPixelLimit == null) SocialPreset.entries
         else listOf(SocialPreset.ORIGINAL, null) + SocialPreset.entries.drop(1)
     val scroll = rememberScrollState()
@@ -115,17 +139,8 @@ fun ExportDialog(
                         }
                     )
                     if (custom) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val numbers = KeyboardOptions(keyboardType = KeyboardType.Number)
-                            TextField(width,
-                                { if (ownsControls() && it.length <= 5 && it.all { ch -> ch in '0'..'9' }) width = it },
-                                label = { Text("Width (px)") }, singleLine = true, keyboardOptions = numbers,
-                                modifier = Modifier.weight(1f).testTag("export-custom-width"))
-                            TextField(height,
-                                { if (ownsControls() && it.length <= 5 && it.all { ch -> ch in '0'..'9' }) height = it },
-                                label = { Text("Height (px)") }, singleLine = true, keyboardOptions = numbers,
-                                modifier = Modifier.weight(1f).testTag("export-custom-height"))
-                        }
+                        ExportCustomDimensionFields(width, height,
+                            { if (ownsControls()) width = it }, { if (ownsControls()) height = it }, "export-custom")
                         if (customSize == null && width.isNotEmpty() && height.isNotEmpty()) {
                             Text("Enter 1–5000 pixels per side within this device's export limit.",
                                 color = EditorMuted, fontSize = 12.sp)

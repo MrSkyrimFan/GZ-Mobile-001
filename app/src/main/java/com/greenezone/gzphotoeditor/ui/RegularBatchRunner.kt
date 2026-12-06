@@ -1,11 +1,14 @@
 package com.greenezone.gzphotoeditor.ui
 
+import android.app.ActivityManager
 import android.content.Context
 import android.net.Uri
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.ExportSettings
+import com.greenezone.gzphotoeditor.editor.GeometryMath
 import com.greenezone.gzphotoeditor.editor.ExportSizing
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
@@ -38,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
+import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
@@ -72,6 +76,10 @@ internal class RegularBatchRunner(
         val unresolvedCreations: Set<UUID>,
         val warning: String? = null
     )
+
+    val customDeliveryPixelLimit = minOf(ExportPixelSize.MAX_PIXELS, GeometryMath.safeExportPixels(
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).memoryClass
+    ))
 
     suspend fun active(): State? = withContext(Dispatchers.IO) {
         val id = activeId() ?: return@withContext null
@@ -127,7 +135,11 @@ internal class RegularBatchRunner(
             "Catalog copyright can be embedded in JPEG outputs."
         }
         require(!displayP3Png || ImageExportFormat.PNG in selectedFormats) { "Display P3 batch output requires PNG." }
-        require(selectedSettings.all { it.customSize == null && it.quality in 1..100 }) {
+        require(selectedSettings.all { settings ->
+            val explicit = settings.customSize
+            settings.quality in 1..100 && (explicit == null ||
+                (settings.preset == SocialPreset.ORIGINAL && explicit.pixels <= customDeliveryPixelLimit))
+        }) {
             "Choose supported batch delivery options."
         }
         if (nativePng16 && nativeTiff16Profile == null) {
@@ -311,6 +323,11 @@ internal class RegularBatchRunner(
     private suspend fun prepare(
         store: RegularBatchExportStore, files: StageFiles, item: RegularBatchExport.FrozenItem, output: Output
     ) {
+        val explicit = output.plan.settings.customSize
+        if (explicit != null && explicit.pixels > customDeliveryPixelLimit) {
+            change(store, allowCanceled = true) { it.failPreparation(it.revision, output.plan.id, Failure.ENCODE_FAILED) }
+            return
+        }
         if (output.plan.nativePrecision) {
             prepareNativePrecision(store, files, item, output)
             return
@@ -405,7 +422,7 @@ internal class RegularBatchRunner(
             files.createStage(output.plan, { requireNotNull(writtenSize) }, { active.ensureActive() }) { destination ->
                 val recipe = item.document()
                 val tiffProfile = output.plan.nativeTiff16Profile
-                writtenSize = if (output.plan.settings.preset != SocialPreset.ORIGINAL) {
+                writtenSize = if (output.plan.settings.nativeDeliverySize() != null) {
                     val colorSpace = tiffProfile ?: if (output.plan.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
                         else PrecisionTiff16.ColorSpace.SRGB
                     val size = source.writeSizedNativeDelivery(destination, output.plan.settings, colorSpace,

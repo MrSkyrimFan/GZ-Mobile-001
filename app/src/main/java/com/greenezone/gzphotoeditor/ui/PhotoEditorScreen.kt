@@ -5326,6 +5326,7 @@ fun PhotoEditorScreen(
                 if (precision != null && uri != null && profile != null) {
                     RegularSizedNativeExportDialog(
                         initialColorSpace = document.precisionProfile.working(profile).space,
+                        customPixelLimit = photoExport.customExportPixelLimit,
                         onClose = { if (sizedPrecisionExportToken == token) sizedPrecisionExportToken = null }
                     ) { settings, colorSpace ->
                         if (sizedPrecisionExportToken == token) {

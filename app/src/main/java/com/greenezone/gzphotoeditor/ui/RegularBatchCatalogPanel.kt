@@ -60,6 +60,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExport.JobStatus
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
 import com.greenezone.gzphotoeditor.editor.SocialPreset
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -305,6 +306,8 @@ internal fun RegularBatchCatalogPanel(
         key(opened) {
             RegularBatchDeliverySizesDialog(
                 opened.format.formats, deliverySizes,
+                nativePrecision = opened.format.nativePng16 || opened.format.nativeTiff16Profile != null,
+                customPixelLimit = runner.customDeliveryPixelLimit,
                 onClose = { if (sizeDialog === opened) sizeDialog = null }
             ) {
                 if (mountedView.value && !isBusy() && sizeDialog === opened && format == opened.format) {
@@ -423,20 +426,30 @@ internal fun RegularBatchCatalogPanel(
                         format = outputFormat,
                         preset = size?.preset ?: SocialPreset.ORIGINAL,
                         placement = size?.placement ?: ExportPlacement.FIT,
-                        background = size?.background ?: ExportBackground.BLACK
+                        background = size?.background ?: ExportBackground.BLACK,
+                        customSize = size?.customSize
                     )
                     if (outputFormat == ImageExportFormat.JPEG) defaults.copy(quality = displayedJpegQuality)
                     else defaults
                 }
-                val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL }) "Original size"
-                    else outputSettings.joinToString(" · ") {
-                        val name = batchDeliveryFormatName(it.format)
-                        if (it.preset == SocialPreset.ORIGINAL) "$name Original"
-                        else {
-                            val placement = if (it.placement == ExportPlacement.FILL) " · Fill" else ""
-                            "$name ${it.preset.width} × ${it.preset.height}$placement"
-                        }
+                val validDimensions = outputSettings.all { settings ->
+                    val explicit = settings.customSize
+                    explicit == null || (explicit.pixels <= runner.customDeliveryPixelLimit &&
+                        (!nativePrecision || settings.nativeDeliverySize() != null))
+                }
+                val sizes = if (outputSettings.all { it.preset == SocialPreset.ORIGINAL && it.customSize == null }) {
+                    "Original size"
+                } else outputSettings.joinToString(" · ") { settings ->
+                    val name = batchDeliveryFormatName(settings.format)
+                    val explicit = settings.customSize
+                    if (explicit == null && settings.preset == SocialPreset.ORIGINAL) "$name Original"
+                    else {
+                        val width = explicit?.width ?: settings.preset.width
+                        val height = explicit?.height ?: settings.preset.height
+                        val placement = if (settings.placement == ExportPlacement.FILL) " · Fill" else ""
+                        "$name $width × $height$placement"
                     }
+                }
                 Text("$sizes · ${selectedShown} selected$fileCount", style = MaterialTheme.typography.bodyMedium)
                 if (visible.isNotEmpty()) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -481,10 +494,11 @@ internal fun RegularBatchCatalogPanel(
                         else -> "Choose a 16-bit output profile for native Catalog photos."
                     })
                 }
+                if (!validDimensions) Text("Adjust the custom output dimensions for this format in Output sizes.")
                 // Keep retained button actions bound to the output settings they displayed.
                 key(outputSettings) {
                     Button(
-                        enabled = !busy && selectedShown > 0 && compatible,
+                        enabled = !busy && selectedShown > 0 && compatible && validDimensions,
                         onClick = chooseOutputFolder@{
                             if (!mountedView.value || isBusy() || showNames || sizeDialog != null ||
                                 jpegQualityMenu != null || current !== displayed || (displayed != null && !newPlan) ||
@@ -493,7 +507,7 @@ internal fun RegularBatchCatalogPanel(
                                 numberedNames != displayedNames ||
                                 embedCatalogCredit != displayedCredit || embedCatalogCopyright != displayedCopyright ||
                                 displayP3Png != displayedP3 ||
-                                selectedItems.isEmpty() || !compatible) return@chooseOutputFolder
+                                selectedItems.isEmpty() || !compatible || !validDimensions) return@chooseOutputFolder
                             val targets = selectedItems.map {
                                 RegularCatalogItemTarget(it.id, it.version, it.sourceAssetId, it.head.id)
                             }
@@ -591,7 +605,9 @@ internal fun RegularBatchCatalogPanel(
                             if (settings.format == ImageExportFormat.JPEG) {
                                 Text("JPEG quality · ${settings.quality}", style = MaterialTheme.typography.bodySmall)
                             }
-                            if (settings.preset != SocialPreset.ORIGINAL) {
+                            if (settings.customSize != null || settings.preset != SocialPreset.ORIGINAL) {
+                                settings.customSize?.let { Text("Output: ${it.width} × ${it.height}",
+                                    style = MaterialTheme.typography.bodySmall) }
                                 Text(settings.placement.label, style = MaterialTheme.typography.bodySmall)
                                 if (settings.background != ExportBackground.BLACK) {
                                     Text("Background · ${settings.background.label}",
@@ -670,8 +686,9 @@ private fun batchOutputStatus(output: RegularBatchExport.Output, unresolvedCreat
             RegularBatchExport.Failure.SOURCE_CHANGED -> "Source changed since it was cataloged"
             RegularBatchExport.Failure.LOW_STORAGE -> "Not enough private staging space"
             RegularBatchExport.Failure.ENCODE_FAILED, null ->
-                if (output.plan.settings.preset == SocialPreset.ORIGINAL) "Could not prepare the original-size output"
-                else "Could not prepare the selected output size"
+                if (output.plan.settings.preset == SocialPreset.ORIGINAL && output.plan.settings.customSize == null) {
+                    "Could not prepare the original-size output"
+                } else "Could not prepare the selected output size"
         }
         Phase.CANCELED -> "Canceled"
     }

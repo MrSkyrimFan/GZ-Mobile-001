@@ -7,6 +7,16 @@ import java.io.OutputStream
 import kotlin.math.floor
 import kotlin.math.pow
 
+internal fun ExportSettings.nativeDeliverySize(): ProPixelSize? {
+    val explicit = customSize
+    if (explicit != null) {
+        if (preset != SocialPreset.ORIGINAL ||
+            !PrecisionPng16.supportsStandardDimensions(explicit.width, explicit.height)) return null
+        return ProPixelSize(explicit.width, explicit.height)
+    }
+    return if (preset == SocialPreset.ORIGINAL) null else ProPixelSize(preset.width, preset.height)
+}
+
 /** Resizes a developed straight-alpha source in linear light before the 16-bit encoder. */
 internal fun RegularDevelopSource.writeSizedNativeDelivery(
     destination: OutputStream,
@@ -16,9 +26,8 @@ internal fun RegularDevelopSource.writeSizedNativeDelivery(
     scratchDirectory: File,
     checkActive: () -> Unit
 ): ProPixelSize {
-    require(settings.preset != SocialPreset.ORIGINAL && settings.customSize == null)
     require(settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.TIFF)
-    val output = ProPixelSize(settings.preset.width, settings.preset.height)
+    val output = requireNotNull(settings.nativeDeliverySize()) { "Choose a supported 16-bit output size." }
     val exposure = document.grade.exposure
     require(exposure.isFinite() && exposure in -2f..2f)
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { source, sourceWidth, sourceHeight ->
