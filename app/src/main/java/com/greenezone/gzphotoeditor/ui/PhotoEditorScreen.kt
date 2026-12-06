@@ -221,6 +221,13 @@ private data class PrecisionSourceProfileChoice(
     val untagged: RegularPrecisionSource.OpenResult.AssignmentRequired
 )
 
+private class RegularDraftOriginalRequest(
+    val ref: NativeWorkRef,
+    val format: RegularPrecisionFormat,
+    val departure: PhotoDeparture,
+    val ownsEditor: () -> Boolean
+)
+
 private data class CatalogPickerRequest(val id: UUID, val bayerDng: Boolean)
 
 internal fun regularDngPickerMimeTypes(): Array<String> =
@@ -553,6 +560,8 @@ fun PhotoEditorScreen(
     var stagedNamedPro by remember(context) { mutableStateOf<PreparedNamedWorkspace?>(null) }
     var inlineProSaveAcknowledgement by remember(context) { mutableStateOf<ProInlineSaveAcknowledgement?>(null) }
     var nativeOpenError by remember(context) { mutableStateOf<String?>(null) }
+    var draftOriginalRequest by remember(context) { mutableStateOf<RegularDraftOriginalRequest?>(null) }
+    var draftOriginalPicker by remember(context) { mutableStateOf<Any?>(null) }
     val latestNamedPreparation by rememberUpdatedState(stagedNamedPro)
     DisposableEffect(context) {
         onDispose { latestNamedPreparation?.photo?.discard() }
@@ -1630,7 +1639,15 @@ fun PhotoEditorScreen(
     }
 
 
+    fun dismissDraftOriginal(request: RegularDraftOriginalRequest) {
+        if (draftOriginalRequest !== request) return
+        draftOriginalRequest = null
+        draftOriginalPicker = null
+        nativeOpenError = null
+    }
+
     fun cancelDeparture() {
+        draftOriginalRequest?.let(::dismissDraftOriginal)
         pendingDeparture?.replacement?.packagedPhoto?.close()
         photoPackageTransfer = null
         photoPackageChoice = null
@@ -2832,10 +2849,17 @@ fun PhotoEditorScreen(
         }
     }
 
-    fun openWorkingDraft(id: String, mode: NativeWorkMode, pending: PhotoDeparture? = null) {
+    fun ownsDraftOriginal(request: RegularDraftOriginalRequest): Boolean =
+        draftOriginalRequest === request && request.ownsEditor() &&
+            nativeCatalog?.drafts?.any { it.ref == request.ref } == true
+
+    fun openWorkingDraft(id: String, mode: NativeWorkMode, pending: PhotoDeparture? = null, alias: Uri? = null) {
         if (busy || switchBusy || switchRequest != null) return
         val selected = nativeCatalog?.drafts?.firstOrNull { it.ref.id == id && mode in it.recoverableModes }
             ?: return
+        val originalRequest = alias?.let {
+            draftOriginalRequest?.takeIf { it.ref == selected.ref && ownsDraftOriginal(it) } ?: return
+        }
         val current = captureNativeWork(mode)
         val previousOwner = photoOwnerId
         val previousRevision = contentRevision
@@ -2850,7 +2874,8 @@ fun PhotoEditorScreen(
                     previousOwner == photoOwnerId && previousRevision == contentRevision &&
                     previousPro.ownerId == proSession.ownerId &&
                     previousPro.contentRevision == proSession.contentRevision &&
-                    (pending == null || pendingDeparture == pending && departureOwned(pending))
+                    (pending == null || pendingDeparture == pending && departureOwned(pending)) &&
+                    (originalRequest == null || ownsDraftOriginal(originalRequest))
                 val loaded = when (val result = nativeStore.load(selected.ref)) {
                     is NativeWorkResult.Ok -> result.value
                     is NativeWorkResult.Failed -> {
@@ -2858,14 +2883,48 @@ fun PhotoEditorScreen(
                         return@launch
                     }
                 }
-                val prepared = when (val result = nativeStore.prepare(loaded.state.copy(mode = mode))) {
+                val state = loaded.state.copy(mode = mode)
+                val recoverable = state.regular?.takeIf {
+                    isStandaloneRegular(state) && it.precision != null &&
+                        it.precisionFormat.supportsWorkingProfile() &&
+                        !it.sourceId.startsWith(CATALOG_SOURCE_PREFIX) &&
+                        it.uri.authority != context.packageName + ".nativework"
+                }
+                val sourceState = if (alias == null) state else {
+                    if (recoverable == null || originalRequest?.format != recoverable.precisionFormat ||
+                        !ownsRequest()) return@launch
+                    val uri = alias.normalizeScheme()
+                    withContext(Dispatchers.IO) {
+                        try {
+                            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: SecurityException) {
+                            // An app-owned URI may already be readable without an additional grant.
+                        }
+                    }
+                    if (!ownsRequest()) return@launch
+                    state.copy(regular = recoverable.copy(uri = uri))
+                }
+                val prepared = when (val result = nativeStore.prepare(sourceState)) {
                     is NativeWorkResult.Ok -> result.value.also { activeLease = it }
                     is NativeWorkResult.Failed -> {
                         nativeOpenError = nativeWorkMessage(result.reason)
                         return@launch
                     }
                 }
-                photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
+                try {
+                    photo = prepareNativePhoto(prepared.state, recoveredOwner = true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (!ownsRequest()) return@launch
+                    if (alias == null && pending != null && recoverable != null) {
+                        draftOriginalRequest = RegularDraftOriginalRequest(selected.ref, recoverable.precisionFormat,
+                            pending, ::ownsRequest)
+                    }
+                    nativeOpenError = if (alias == null) "A source for this working draft is unavailable."
+                    else "The file could not be verified as the exact original. The draft is still saved."
+                    return@launch
+                }
                 val displaced = if (pending?.discard == true || current.id == selected.ref.id ||
                     current.regular == null && current.pro == null) null
                 else when (val result = nativeStore.prepare(current)) {
@@ -2878,6 +2937,7 @@ fun PhotoEditorScreen(
                 if (publishPreparedWork(prepared, photo, mode, ::ownsRequest, displaced, selected.ref)) {
                     photo = null
                     cancelDeparture()
+                    if (alias != null) notice = "Original relinked. Working draft restored."
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -3680,7 +3740,29 @@ fun PhotoEditorScreen(
         }
     }
 
-    nativeOpenError?.let { message ->
+    val draftOriginal = draftOriginalRequest
+    if (draftOriginal != null) {
+        RegularDraftOriginalDialog(
+            request = draftOriginal, pickerAttempt = draftOriginalPicker, busy = busy,
+            message = nativeOpenError ?: "Choose the original file used by this working draft.",
+            ownsRequest = { ownsDraftOriginal(draftOriginal) },
+            onChoose = {
+                if (ownsDraftOriginal(draftOriginal) && !busy && draftOriginalPicker == null) {
+                    draftOriginalPicker = Any()
+                }
+            },
+            onResult = { attempt, uri ->
+                if (draftOriginalPicker === attempt && ownsDraftOriginal(draftOriginal)) {
+                    draftOriginalPicker = null
+                    if (uri != null && !busy) {
+                        nativeOpenError = null
+                        openWorkingDraft(draftOriginal.ref.id, NativeWorkMode.REGULAR, draftOriginal.departure, uri)
+                    }
+                }
+            },
+            onDismiss = { if (!busy) dismissDraftOriginal(draftOriginal) }
+        )
+    } else nativeOpenError?.let { message ->
         AlertDialog(onDismissRequest = { nativeOpenError = null },
             title = { Text("Could not open the work") },
             text = { Text(message) },
@@ -5328,4 +5410,44 @@ fun PhotoEditorScreen(
             }
         }
     )
+}
+
+@Composable
+private fun RegularDraftOriginalDialog(
+    request: RegularDraftOriginalRequest,
+    pickerAttempt: Any?,
+    busy: Boolean,
+    message: String,
+    ownsRequest: () -> Boolean,
+    onChoose: () -> Unit,
+    onResult: (Any, Uri?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val ownsDialog = ownsRequest()
+    LaunchedEffect(request, ownsDialog, busy) {
+        if (!ownsDialog && !busy) onDismiss()
+    }
+    key(request) {
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            title = { Text("Working draft needs its original") },
+            text = { Text(if (busy) "Verifying the original…" else message) },
+            confirmButton = {
+                TextButton(onClick = onChoose, enabled = !busy && pickerAttempt == null) {
+                    Text("Choose exact original")
+                }
+            },
+            dismissButton = { TextButton(onClick = onDismiss, enabled = !busy) { Text("Cancel") } }
+        )
+        if (pickerAttempt != null) key(pickerAttempt) {
+            val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+                onResult(pickerAttempt, uri)
+            }
+            LaunchedEffect(pickerAttempt) {
+                picker.launch(if (request.format == RegularPrecisionFormat.TIFF16) {
+                    arrayOf("image/tiff", "image/x-tiff", "application/octet-stream")
+                } else arrayOf("image/png", "application/octet-stream"))
+            }
+        }
+    }
 }
