@@ -30,8 +30,12 @@ internal class RegularPanoramaSource private constructor(
     data class Position(val x: Int, val y: Int)
     data class Input(
         val uri: String, val identity: RegularPrecisionSource.Identity, val position: Position,
-        val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
-    )
+        val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16,
+        val sourceColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+    ) {
+        fun matches(source: RegularDevelopSource): Boolean =
+            identity == source.identity && format == source.format && sourceColorSpace == source.inputWorkingProfile()?.space
+    }
 
     class Recipe(
         val direction: Direction, val overlapGuide: Int, val bounds: RegularPanoramaMerge.Bounds,
@@ -144,10 +148,16 @@ internal class RegularPanoramaSource private constructor(
         private const val MANUAL_SEAM_VERSION = 2
         private const val SELECTED_SEAM_PAIR_VERSION = 3
         private const val TYPED_INPUT_VERSION = 4
+        private const val PROFILED_INPUT_VERSION = 5
         private const val UNSET_SEAM = 255
         private const val INPUT_PNG16 = 0
         private const val INPUT_TIFF16 = 1
+        private const val INPUT_SRGB = 0
+        private const val INPUT_DISPLAY_P3 = 1
         private const val PIXEL_BYTES = 4 * Float.SIZE_BYTES
+        private val sRgbSamples = 0f..1f
+        // Every positive-weight blend stays inside the outward-rounded transformed RGB cube.
+        private val wideSamples = -.225f..1.225f
 
         fun measure(inputs: List<Input>): RegularPanoramaMerge.Bounds {
             val left = inputs.minOf { it.position.x }
@@ -182,14 +192,20 @@ internal class RegularPanoramaSource private constructor(
             val bounds = recipe.bounds
             val bytes = ByteArray(bounds.width * PIXEL_BYTES)
             val bits = ByteBuffer.wrap(bytes)
-            val result = plan.compositeRows(checkActive) { _, row, _, count ->
+            val p3Inputs = recipe.inputs.filter(::isDisplayP3)
+            val p3Plane = IntArray(bounds.width + 1)
+            val result = plan.compositeRows(checkActive) { y, row, _, count ->
                 bits.clear()
+                measureCoverage(p3Inputs, bounds, y, p3Plane)
+                var p3Contributors = 0
                 for (x in 0 until bounds.width) {
+                    p3Contributors += p3Plane[x]
+                    val range = if (p3Contributors > 0) wideSamples else sRgbSamples
                     val expectedAlpha = if (count[x] == 0) 0f else 1f
                     val at = x * 4
                     for (channel in 0..2) {
                         val value = row[at + channel]
-                        require(value in 0f..1f && (expectedAlpha == 1f || value == 0f)) { "Invalid native panorama color." }
+                        require(value in range && (expectedAlpha == 1f || value == 0f)) { "Invalid native panorama color." }
                         bits.putInt(value.toRawBits())
                     }
                     require(row[at + 3] == expectedAlpha) { "Invalid native panorama coverage." }
@@ -204,15 +220,16 @@ internal class RegularPanoramaSource private constructor(
         }
 
         private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
-            // PNG-only recipes retain their original seam-specific wire version.
-            val typedInputs = recipe.inputs.any { it.format == RegularPrecisionFormat.TIFF16 }
-            out.writeInt(MAGIC)
-            out.writeShort(when {
-                typedInputs -> TYPED_INPUT_VERSION
+            val version = when {
+                recipe.inputs.any(::isDisplayP3) -> PROFILED_INPUT_VERSION
+                recipe.inputs.any { it.format == RegularPrecisionFormat.TIFF16 } -> TYPED_INPUT_VERSION
                 recipe.seamPair != null -> SELECTED_SEAM_PAIR_VERSION
                 recipe.seamPercent != null -> MANUAL_SEAM_VERSION
                 else -> VERSION
-            })
+            }
+            val typedInputs = version >= TYPED_INPUT_VERSION
+            out.writeInt(MAGIC)
+            out.writeShort(version)
             out.writeByte(recipe.direction.code)
             out.writeByte(recipe.overlapGuide)
             out.writeByte(recipe.feather)
@@ -241,6 +258,9 @@ internal class RegularPanoramaSource private constructor(
                 if (typedInputs) {
                     out.writeByte(if (input.format == RegularPrecisionFormat.TIFF16) INPUT_TIFF16 else INPUT_PNG16)
                 }
+                if (version == PROFILED_INPUT_VERSION) {
+                    out.writeByte(if (isDisplayP3(input)) INPUT_DISPLAY_P3 else INPUT_SRGB)
+                }
             }
         }
 
@@ -254,8 +274,8 @@ internal class RegularPanoramaSource private constructor(
             val input = DataInputStream(DigestInputStream(measured, digest))
             require(input.readInt() == MAGIC) { "Unsupported native panorama." }
             val version = input.readUnsignedShort()
-            require(version in VERSION..TYPED_INPUT_VERSION) { "Unsupported native panorama." }
-            val typedInputs = version == TYPED_INPUT_VERSION
+            require(version in VERSION..PROFILED_INPUT_VERSION) { "Unsupported native panorama." }
+            val typedInputs = version >= TYPED_INPUT_VERSION
             val directionCode = input.readUnsignedByte()
             val direction = Direction.entries.singleOrNull { it.code == directionCode }
                 ?: throw IOException("Unknown native panorama direction.")
@@ -282,7 +302,17 @@ internal class RegularPanoramaSource private constructor(
                     INPUT_TIFF16 -> RegularPrecisionFormat.TIFF16
                     else -> throw IOException("Unknown panorama shot format.")
                 }
-                Input(uri, identity, position, format)
+                val colorSpace = if (version < PROFILED_INPUT_VERSION) PrecisionTiff16.ColorSpace.SRGB
+                else when (input.readUnsignedByte()) {
+                    INPUT_SRGB -> PrecisionTiff16.ColorSpace.SRGB
+                    INPUT_DISPLAY_P3 -> PrecisionTiff16.ColorSpace.DISPLAY_P3
+                    else -> throw IOException("Unknown panorama shot profile.")
+                }
+                Input(uri, identity, position, format, colorSpace)
+            }
+            val p3Inputs = inputs.filter(::isDisplayP3)
+            require(version != PROFILED_INPUT_VERSION || p3Inputs.isNotEmpty()) {
+                "A profiled panorama must retain a Display P3 original."
             }
             val recipe = Recipe(direction, overlapGuide, bounds, feather, inputs, seam, pair)
             validate(recipe)
@@ -294,30 +324,26 @@ internal class RegularPanoramaSource private constructor(
             val bytes = ByteArray(bounds.width * PIXEL_BYTES)
             val bits = ByteBuffer.wrap(bytes)
             val plane = IntArray(bounds.width + 1)
+            val p3Plane = IntArray(bounds.width + 1)
             var uncovered = 0
             var overlap = 0
             for (y in 0 until bounds.height) {
                 checkActive()
                 input.readFully(bytes)
                 bits.clear()
-                plane.fill(0)
-                val worldY = y + bounds.top
-                for (sourcePlacement in inputs) {
-                    val (left, top) = sourcePlacement.position
-                    val (width, height) = sourcePlacement.identity.width to sourcePlacement.identity.height
-                    if (worldY >= top && worldY < top + height) {
-                        plane[left - bounds.left]++
-                        plane[left - bounds.left + width]--
-                    }
-                }
+                measureCoverage(inputs, bounds, y, plane)
+                measureCoverage(p3Inputs, bounds, y, p3Plane)
                 var contributions = 0
+                var p3Contributors = 0
                 for (x in 0 until bounds.width) {
                     contributions += plane[x]
+                    p3Contributors += p3Plane[x]
+                    val range = if (p3Contributors > 0) wideSamples else sRgbSamples
                     if (contributions == 0) uncovered++ else if (contributions > 1) overlap++
                     val at = y * samplesPerRow + x * 4
                     for (channel in 0..2) {
                         val value = Float.fromBits(bits.int)
-                        require(value in 0f..1f && (contributions > 0 || value == 0f)) { "Invalid native panorama color." }
+                        require(value in range && (contributions > 0 || value == 0f)) { "Invalid native panorama color." }
                         rgba[at + channel] = value
                     }
                     val alpha = Float.fromBits(bits.int)
@@ -333,6 +359,22 @@ internal class RegularPanoramaSource private constructor(
             if (expected != null && actual != expected) throw IOException("The native panorama has changed.")
             checkActive()
             return RegularPanoramaSource(actual, recipe, uncovered, overlap, rgba)
+        }
+
+        private fun isDisplayP3(input: Input): Boolean =
+            input.sourceColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+
+        private fun measureCoverage(inputs: List<Input>, bounds: RegularPanoramaMerge.Bounds, y: Int, plane: IntArray) {
+            plane.fill(0)
+            val worldY = y + bounds.top
+            for (input in inputs) {
+                val (left, top) = input.position
+                if (worldY >= top && worldY < top + input.identity.height) {
+                    val start = left - bounds.left
+                    plane[start]++
+                    plane[start + input.identity.width]--
+                }
+            }
         }
 
         private fun validate(recipe: Recipe) {

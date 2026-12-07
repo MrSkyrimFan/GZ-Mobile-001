@@ -176,8 +176,7 @@ private suspend fun preparePanorama(
                         RegularPanoramaDevelop.openShot(input, RegularPanoramaSource.MAX_INPUT_BYTES - total, ::ensureActive)
                     } ?: throw IOException("A selected panorama shot is unavailable.")
                     val recorded = retained?.recipe?.inputs?.get(index)
-                    if (recorded != null && (recorded.uri != uri.toString() || recorded.identity != source.identity ||
-                            recorded.format != source.format)) {
+                    if (recorded != null && (recorded.uri != uri.toString() || !recorded.matches(source))) {
                         throw IOException("A retained panorama shot changed.")
                     }
                     total += source.identity.byteLength
@@ -449,8 +448,8 @@ internal fun RegularPanoramaStitchPanel(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Use two to five same-size, opaque 16-bit sRGB PNG or uncompressed TIFF shots " +
-                    "with consistent exposure and white balance.")
+                Text("Use two to five same-size, opaque 16-bit PNG or uncompressed TIFF shots tagged sRGB or Display P3. " +
+                    "Match exposure and white balance.")
                 Text("Order adjacent shots along one row or column. Use this planar stitch for scenes that match by translation.")
                 Text("The stitched image supports up to a 1,400-pixel edge and 1.2 megapixels.")
                 TextButton(enabled = !working && !pickPending, onClick = {

@@ -1004,7 +1004,7 @@ internal class RegularDngEditor(
         beforeDelivery: () -> Unit
     ) {
         expectTiffDestination()
-        option("Export 16-bit TIFF…")
+        openMountedPhotoOption("Export 16-bit TIFF…")
         val choice = hasText(profile, substring = false) and hasClickAction() and hasAnyAncestor(isDialog())
         compose.waitUntil(15_000) { compose.onAllNodes(choice).fetchSemanticsNodes().isNotEmpty() }
         configure()

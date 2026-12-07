@@ -61,6 +61,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
@@ -73,6 +74,7 @@ import kotlin.math.sin
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -99,8 +101,14 @@ class AndroidRegularFocusRouteTest {
     @Test fun linkedMixedFocusPackageRetainsTypedOriginalsAndOutput() =
         verifyPortableFocusPackage(linked = true, mixedTiff = true)
 
-    private fun verifyPortableFocusPackage(linked: Boolean, mixedTiff: Boolean = false) {
+    @Test fun linkedMixedProfileFocusKeepsSignedColorsAndBothP3Formats() =
+        verifyPortableFocusPackage(linked = true, mixedTiff = true, mixedProfiles = true)
+
+    private fun verifyPortableFocusPackage(
+        linked: Boolean, mixedTiff: Boolean = false, mixedProfiles: Boolean = false
+    ) {
         val projectTitle = when {
+            mixedProfiles -> "Mixed Profile Focus"
             mixedTiff -> "Mixed Focus Stack"
             linked -> "Linked native focus stack"
             else -> "Portable native focus stack"
@@ -109,67 +117,101 @@ class AndroidRegularFocusRouteTest {
         var native: Uri? = null
         var imported: Uri? = null
         val firstBytes = source(true, 0, 0)
-        val secondBytes = source(false, 2, -1, tiff = mixedTiff)
-        val originalBytes = mapOf(sha(firstBytes) to firstBytes, sha(secondBytes) to secondBytes)
+        val secondBytes = if (mixedProfiles) source(false, 0, 0, tiff = true, patch = P3_RED)
+            else source(false, 2, -1, tiff = mixedTiff)
+        val thirdBytes = if (mixedProfiles) source(true, 0, 0, patch = P3_GREEN) else null
+        val originals = listOfNotNull(firstBytes, secondBytes, thirdBytes)
+        val originalBytes = originals.associateBy(::sha)
         try {
             RegularDngWorkspace(target).use { sender ->
                 val first = sender.png("focus-package-near", firstBytes)
                 val second = if (mixedTiff) sender.tiff("focus-far", secondBytes)
                     else sender.png("focus-package-far", secondBytes)
+                val third = thirdBytes?.let { sender.png("focus-p3-png", it) }
+                val sourceUris = listOfNotNull(first, second, third)
                 val archive = sender.photoPackage("complete-focus-stack")
-                val beforeExport = sender.png("focus-package-before", byteArrayOf(9, 31, 41))
+                val beforeExport = if (mixedProfiles) sender.tiff("focus-p3-before", byteArrayOf(9, 31, 41))
+                    else sender.png("focus-package-before", byteArrayOf(9, 31, 41))
                 lateinit var captured: NativeRegularState
                 lateinit var master: RegularFocusSource
                 sender.withEditor(compose) { editor ->
-                    editor.chooseFocusPhotos(listOf(first, second))
-                    val ready = hasTestTag("regular-focus-stack-submit") and isEnabled()
-                    compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
-                    compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
+                    if (mixedProfiles) {
+                        val alphaBytes = source(true, 0, 0, patch = P3_GREEN, hasAlpha = true)
+                        val alpha = sender.png("focus-p3-alpha", alphaBytes)
+                        editor.chooseFocusPhotos(listOf(first, alpha))
+                        submitFocusStack()
+                        editor.waitText("Use opaque 16-bit RGB PNG or TIFF focus photos with a verified sRGB or Display P3 profile.")
+                        compose.onNodeWithTag("regular-focus-stack-panel").assertIsDisplayed()
+                        assertArrayEquals(alphaBytes, sender.read(alpha))
+                        tap("Cancel")
+                    }
+                    editor.chooseFocusPhotos(sourceUris)
+                    if (mixedProfiles) {
+                        applyManualRegion("regular-focus-region", donor = 1, left = 0, right = 45)
+                        applyManualRegion("regular-focus-region-2", donor = 2, left = 55, right = 100)
+                    }
+                    submitFocusStack()
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
                     native = opened.uri
                     val nativeBytes = sender.read(opened.uri)
                     master = nativeBytes.inputStream().use { RegularFocusSource.open(it, opened.precision) }
-                    assertEquals(if (mixedTiff) 6 else 1, nativeBytes[5].toInt())
+                    assertEquals(when {
+                        mixedProfiles -> 7
+                        mixedTiff -> 6
+                        else -> 1
+                    }, nativeBytes[5].toInt())
                     val orderedFormats = master.recipe.inputs.associate { it.identity.sha256 to it.format }
                     assertEquals(RegularPrecisionFormat.PNG16, orderedFormats[sha(firstBytes)])
                     assertEquals(if (mixedTiff) RegularPrecisionFormat.TIFF16 else RegularPrecisionFormat.PNG16,
                         orderedFormats[sha(secondBytes)])
+                    if (mixedProfiles) {
+                        val pngHash = sha(requireNotNull(thirdBytes))
+                        assertEquals(RegularPrecisionFormat.PNG16, orderedFormats[pngHash])
+                        val profiles = master.recipe.inputs.associate { it.identity.sha256 to it.sourceColorSpace }
+                        assertEquals(PrecisionTiff16.ColorSpace.SRGB, profiles[sha(firstBytes)])
+                        assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, profiles[sha(secondBytes)])
+                        assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, profiles[pngHash])
+                    }
                     editor.setExposure(-.5f, "-0.50")
                     captured = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f }
-                    editor.sendExport(beforeExport) {}
-                    editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · 16-bit PNG",
-                            substring = true)
+                    if (mixedProfiles) editor.sendTiff("Display P3", beforeExport) {}
+                    else editor.sendExport(beforeExport) {}
+                    val delivery = if (mixedProfiles) "16-bit TIFF · Display P3" else "16-bit PNG"
+                    editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · $delivery",
+                        substring = true)
                     editor.sendPhotoPackage(archive, withOriginal = !linked)
                     editor.waitText("Photo package saved")
-                    assertArrayEquals(firstBytes, sender.read(first))
-                    assertArrayEquals(secondBytes, sender.read(second))
+                    for ((uri, original) in sourceUris.zip(originals)) {
+                        assertArrayEquals(original, sender.read(uri))
+                    }
                 }
                 val bytes = sender.read(archive)
                 val magic = (if (linked) "GZREGULAR-PHOTO-7\n" else "GZREGULAR-PHOTO-5\n").toByteArray(Charsets.US_ASCII)
                 assertArrayEquals(magic, bytes.copyOfRange(0, magic.size))
                 if (linked) {
                     val wire = bytes.toString(Charsets.ISO_8859_1)
-                    for (originalBytes in listOf(firstBytes, secondBytes)) {
-                        org.junit.Assert.assertFalse(wire.contains(originalBytes.toString(Charsets.ISO_8859_1)))
-                    }
+                    for (original in originals) assertFalse(wire.contains(original.toString(Charsets.ISO_8859_1)))
                 }
-                for (old in listOf(first, second, requireNotNull(native))) {
-                    org.junit.Assert.assertFalse(bytes.toString(Charsets.UTF_8).contains(old.toString()))
+                for (old in sourceUris + requireNotNull(native)) {
+                    assertFalse(bytes.toString(Charsets.UTF_8).contains(old.toString()))
                 }
-                val expectedPng = sender.read(beforeExport)
-                if (mixedTiff) {
-                    val samples = independentPng16Pixels(expectedPng, 62, 63, 21, listOf(26, 46))
+                val expectedOutput = sender.read(beforeExport)
+                if (mixedProfiles) {
+                    assertMixedFocusColor(master, expectedOutput, sha(secondBytes), sha(requireNotNull(thirdBytes)))
+                } else if (mixedTiff) {
+                    val samples = independentPng16Pixels(expectedOutput, 62, 63, 21, listOf(26, 46))
                     for ((index, x) in listOf(26, 46).withIndex()) {
                         val linear = (scene(x, 22) + .07f).toDouble() * 2.0.pow(-.5)
                         val code = ((1.055 * linear.pow(1.0 / 2.4) - .055) * 65535).roundToInt()
                         for (channel in samples[index]) assertEquals(code.toDouble(), channel.toDouble(), 2.0)
                     }
                 }
-                sender.removeOwned(first)
-                sender.removeOwned(second)
+                sourceUris.forEach(sender::removeOwned)
                 RegularDngWorkspace(target).use { receiver ->
-                    val destination = receiver.png("focus-package-after", byteArrayOf(4, 49, 18))
-                    val candidates = if (linked) listOf(
+                    val destination = if (mixedProfiles) receiver.tiff("focus-p3-after", byteArrayOf(4, 49, 18))
+                        else receiver.png("focus-package-after", byteArrayOf(4, 49, 18))
+                    val candidates = if (linked) listOfNotNull(
+                        thirdBytes?.let { receiver.png("supplied-p3-png", it) },
                         if (mixedTiff) receiver.tiff("replacement-far", secondBytes)
                         else receiver.png("supplied-second-photo", secondBytes),
                         receiver.png("supplied-first-photo", firstBytes)
@@ -205,7 +247,7 @@ class AndroidRegularFocusRouteTest {
                         assertEquals(master.recipe.crop, restored.recipe.crop)
                         assertEquals(master.recipe.inputs.map { it.format }, restored.recipe.inputs.map { it.format })
                         assertEquals(master.recipe.referenceSha256, restored.recipe.referenceSha256)
-                        assertEquals(master.recipe.manualRegion, restored.recipe.manualRegion)
+                        assertEquals(master.recipe.manualRegions, restored.recipe.manualRegions)
                         assertEquals(master.recipe.inputs, restored.recipe.inputs.zip(master.recipe.inputs).map { (after, before) ->
                             after.copy(uri = before.uri)
                         })
@@ -223,10 +265,12 @@ class AndroidRegularFocusRouteTest {
                                 assertEquals(master.contribution(x, y).source.identity, restored.contribution(x, y).source.identity)
                             }
                         }
-                        editor.sendExport(destination) {}
-                        editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · 16-bit PNG",
+                        if (mixedProfiles) editor.sendTiff("Display P3", destination) {}
+                        else editor.sendExport(destination) {}
+                        val delivery = if (mixedProfiles) "16-bit TIFF · Display P3" else "16-bit PNG"
+                        editor.waitText("Saved ${requireNotNull(captured.precision).width} × ${requireNotNull(captured.precision).height} · $delivery",
                             substring = true)
-                        assertArrayEquals(expectedPng, receiver.read(destination))
+                        assertArrayEquals(expectedOutput, receiver.read(destination))
                         assertArrayEquals(bytes, sender.read(archive))
                     }
                 }
@@ -247,6 +291,67 @@ class AndroidRegularFocusRouteTest {
                 assertEquals(expected, files.map { it.name }.toSet())
                 files.forEach { assertTrue(it.delete()) }
                 assertTrue(dir.delete())
+            }
+        }
+    }
+
+    private fun submitFocusStack() {
+        val ready = hasTestTag("regular-focus-stack-submit") and isEnabled()
+        compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
+    }
+
+    private fun applyManualRegion(control: String, donor: Int, left: Int, right: Int) {
+        val ready = hasTestTag(control) and isEnabled()
+        compose.waitUntil(15_000) { compose.onAllNodes(ready).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNode(ready).performScrollTo().assertIsDisplayed().performTouchInput { click(center) }
+        compose.onNodeWithTag("regular-focus-region-source-$donor").performScrollTo()
+            .assertIsDisplayed().performTouchInput { click(center) }
+        for ((index, value) in listOf(left, 0, right, 100).withIndex()) {
+            compose.onNodeWithTag("regular-focus-region-edge-$index").performScrollTo()
+                .performTextReplacement(value.toString())
+        }
+        compose.onNodeWithTag("regular-focus-region-apply").assertIsDisplayed().assertIsEnabled()
+            .performTouchInput { click(center) }
+        compose.onNodeWithTag("regular-focus-region-dialog").assertDoesNotExist()
+    }
+
+    private fun assertMixedFocusColor(master: RegularFocusSource, tiff: ByteArray, redHash: String, greenHash: String) {
+        val width = master.identity.width
+        val height = master.identity.height
+        val data = ByteBuffer.wrap(tiff).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x002a4949, data.getInt(0))
+        val ifd = data.getInt(4)
+        val entries = (0 until data.getShort(ifd).toInt()).map { ifd + 2 + 12 * it }
+            .associateBy { data.getShort(it).toInt() and 0xffff }
+        fun value(tag: Int): Int = data.getInt(requireNotNull(entries[tag]) + 8)
+        assertEquals(width, value(256))
+        assertEquals(height, value(257))
+        assertEquals(3, value(277))
+        assertFalse(entries.containsKey(338))
+        repeat(3) { channel -> assertEquals(16, data.getShort(value(258) + channel * 2).toInt()) }
+        assertEquals(1, data.getInt(requireNotNull(entries[273]) + 4))
+        val iccLength = data.getInt(requireNotNull(entries[34_675]) + 4)
+        assertArrayEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3),
+            tiff.copyOfRange(value(34_675), value(34_675) + iccLength))
+
+        val encodedPrimary = ((1.055 * 2.0.pow(-.5 / 2.4) - .055) * 65535).roundToInt()
+        for ((patch, hash) in listOf(P3_RED to redHash, P3_GREEN to greenHash)) {
+            val input = master.recipe.inputs.single { it.identity.sha256 == hash }
+            val x = patch.x - master.recipe.crop.left - input.offset.dx
+            val y = patch.y - master.recipe.crop.top - input.offset.dy
+            val assigned = master.contribution(x, y)
+            assertEquals(input, assigned.source)
+            assertEquals(RegularFocusStack.Decision.MANUAL, assigned.decision)
+            val row = FloatArray(width * 3)
+            master.copyRow(y, row)
+            val expected = if (patch.channel == 0) doubleArrayOf(1.22494018, -.04205695, -.01963755)
+                else doubleArrayOf(-.22494018, 1.04205695, -.07863605)
+            for (channel in 0..2) {
+                assertEquals(expected[channel], row[x * 3 + channel].toDouble(), .000001)
+                val at = value(273) + (y * width + x) * 6 + channel * 2
+                val code = data.getShort(at).toInt() and 0xffff
+                assertEquals(if (patch.channel == channel) encodedPrimary.toDouble() else 0.0, code.toDouble(), 2.0)
             }
         }
     }
@@ -672,29 +777,45 @@ class AndroidRegularFocusRouteTest {
         }
     }
 
+    private data class P3Patch(val x: Int, val y: Int, val channel: Int)
+
     private companion object {
         const val PROJECT = "Native focus stack fixture"
+        val P3_RED = P3Patch(20, 24, 0)
+        val P3_GREEN = P3Patch(44, 24, 1)
 
         fun scene(x: Int, y: Int): Float =
             (.48 + .12 * sin(.43 * x + .07 * y) + .09 * cos(.35 * y + .07 * x) +
                 .055 * sin(.22 * x - .12 * y)).toFloat()
 
-        fun source(sharpLeft: Boolean, dx: Int, dy: Int, exposure: Float = 1f, tiff: Boolean = false): ByteArray {
+        fun source(
+            sharpLeft: Boolean, dx: Int, dy: Int, exposure: Float = 1f, tiff: Boolean = false,
+            patch: P3Patch? = null, hasAlpha: Boolean = false
+        ): ByteArray {
             val bytes = ByteArrayOutputStream()
+            val channels = if (hasAlpha) 4 else 3
             val fillRow: (Int, FloatArray) -> Unit = { y, row ->
                 for (x in 0 until 64) {
                     val sx = x - dx
                     val sy = y - dy
                     val detail = if ((sx < 32) != sharpLeft) 0f else if ((sx + sy) % 2 == 0) .07f else -.07f
-                    repeat(3) { row[x * 3 + it] = (scene(sx, sy) + detail) * exposure }
+                    val at = x * channels
+                    val inPatch = patch != null && sx in patch.x - 1..patch.x + 1 && sy in patch.y - 1..patch.y + 1
+                    repeat(3) { channel ->
+                        row[at + channel] = if (inPatch) {
+                            if (channel == patch?.channel) 1f else 0f
+                        } else (scene(sx, sy) + detail) * exposure
+                    }
+                    if (hasAlpha) row[at + 3] = .5f
                 }
             }
+            val colorSpace = if (patch == null) PrecisionTiff16.ColorSpace.SRGB else PrecisionTiff16.ColorSpace.DISPLAY_P3
             if (tiff) {
-                val colorSpace = PrecisionTiff16.ColorSpace.SRGB
                 PrecisionTiff16.writeLinearRgb(64, 64, bytes, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
-                    fillRow = fillRow)
+                    hasAlpha = hasAlpha, fillRow = fillRow)
             } else {
-                PrecisionPng16.writeLinearSrgb(64, 64, bytes, fillRow = fillRow)
+                PrecisionPng16.writeLinearRgb(64, 64, bytes, hasAlpha, colorSpace, exposureEv = 0f,
+                    cancelCheck = {}, sourceFormat = RegularPrecisionFormat.PNG16, fillRow = fillRow)
             }
             return bytes.toByteArray()
         }
