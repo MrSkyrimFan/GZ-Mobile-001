@@ -2294,7 +2294,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 val hasPhotos = document.photos.isNotEmpty()
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(EditorSurface)
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(
+                    .testTag("collage-control-dock").windowInsetsPadding(WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (hasPhotos && toolsExpanded) {

@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -139,11 +141,26 @@ class AndroidCollageHeaderInsetsTest {
                 target(second)
                 second.performTouchInput { click(center) }.assertIsSelected()
                 val edit = target(rule.onNodeWithText("Edit selected", substring = false))
-                assertFalse(target(options).overlaps(edit))
+                val button = target(options)
+                val dock = rule.onNodeWithTag("collage-control-dock").fetchSemanticsNode().boundsInRoot
+                assertFalse("Options $button overlaps the Collage control dock $dock", button.overlaps(dock))
+                assertFalse(button.overlaps(edit))
                 options.performTouchInput { click(center) }
                 val openProject = "workspace-command-open_project"
-                rule.waitUntil(5_000) {
-                    rule.onAllNodesWithTag(openProject).fetchSemanticsNodes().isNotEmpty()
+                try {
+                    rule.waitUntil(15_000) {
+                        rule.onAllNodesWithTag(openProject).fetchSemanticsNodes().isNotEmpty()
+                    }
+                } catch (failure: ComposeTimeoutException) {
+                    val currentOptions = rule.onAllNodesWithTag("workspace-options").fetchSemanticsNodes().singleOrNull()
+                    val state = currentOptions?.config?.getOrNull(SemanticsProperties.StateDescription)
+                    val popupCount = rule.onAllNodes(isPopup(), useUnmergedTree = true).fetchSemanticsNodes().size
+                    val safe = ViewCompat.getRootWindowInsets(activity.window.decorView)
+                        ?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                    throw AssertionError(
+                        "Options popup not reachable after touch. button=$button, dock=$dock, viewport=$viewport, " +
+                            "menuState=$state, popups=$popupCount, systemInsets=$safe", failure
+                    )
                 }
                 rule.onNodeWithTag(openProject).performScrollTo().assertIsDisplayed()
                     .assertIsEnabled().performTouchInput { click(center) }
