@@ -260,6 +260,70 @@ class AndroidPrivacyCoverTest {
         } finally { CollageStore.delete(context, name) }
     }
 
+    @Test fun sameSourcePrivacyTilesReopenWithBlurAndPixelationInDecodedPng() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val width = 256
+        val height = 128
+        val light = Color.rgb(246, 201, 79)
+        val dark = Color.rgb(22, 37, 68)
+        fun checkerboard(x: Int, y: Int) = if ((x + y) % 2 == 0) light else dark
+        val sourcePixels = IntArray(width * height) { checkerboard(it % width, it / width) }
+        val sharedOriginal = "content://audit/privacy-photo"
+        val kinds = listOf(PrivacyKind.BLUR, PrivacyKind.PIXELATE)
+        val edited = kinds.map { kind ->
+            val before = EditDocument(privacy = listOf(PrivacyEdit(kind = kind, centerX = .25f, centerY = .5f,
+                width = .25f, height = .5f, strength = 1f, feather = 0f)))
+            CollagePhoto(sharedOriginal, transition(before, before.copy(mirrored = true)))
+        }
+        val sibling = CollagePhoto(sharedOriginal)
+        val project = CollageDocument(
+            photos = edited + sibling,
+            layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, margin = 0f, gap = 0f,
+                cornerRadius = 0f, border = 0f)
+        )
+        val name = "Privacy tiles " + System.nanoTime().toString().takeLast(10)
+        try {
+            assertTrue(CollageStore.save(context, name, project))
+            val reopened = requireNotNull(CollageStore.load(context, name))
+            assertEquals(project, reopened)
+            assertEquals(3, reopened.photos.map { it.id }.distinct().size)
+            assertTrue(reopened.photos.all { it.uri == sharedOriginal })
+            val rendered = CollageRaster.renderWithLoader(reopened, width * 3, height, preview = false) { photo, _, _ ->
+                assertEquals(sharedOriginal, photo.uri)
+                Bitmap.createBitmap(sourcePixels, width, height, Bitmap.Config.ARGB_8888)
+            }
+            val png = try {
+                ByteArrayOutputStream().use { output ->
+                    assertTrue(rendered.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    output.toByteArray()
+                }
+            } finally { rendered.recycle() }
+            val actual = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(width * 3, actual.width)
+                assertEquals(height, actual.height)
+                for ((index, kind) in kinds.withIndex()) {
+                    val origin = index * width
+                    val concealed = actual.getPixel(origin + 192, 64)
+                    assertEquals(255, Color.alpha(concealed))
+                    assertNotEquals(light, concealed)
+                    assertNotEquals(dark, concealed)
+                    // The original x=32..95 aperture mirrors into x=160..223 in this tile.
+                    for (y in 0 until height) for (x in 0 until width) {
+                        val expected = if (x in 160..223 && y in 32..95) concealed else checkerboard(width - 1 - x, y)
+                        assertEquals("$kind at ($x, $y)", expected, actual.getPixel(origin + x, y))
+                    }
+                }
+                for (y in 0 until height) for (x in 0 until width) {
+                    assertEquals("Unedited sibling at ($x, $y)", checkerboard(x, y), actual.getPixel(2 * width + x, y))
+                }
+            } finally { actual.recycle() }
+            assertEquals(project, CollageStore.load(context, name))
+        } finally {
+            CollageStore.delete(context, name)
+        }
+    }
+
     private fun assertMapping(actual: Bitmap, width: Int, height: Int, source: (Int, Int) -> Pair<Int, Int>) {
         assertEquals(width, actual.width)
         assertEquals(height, actual.height)

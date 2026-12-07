@@ -360,6 +360,7 @@ internal fun ProOrderedEffectsPanel(
                 owner = effect,
                 original = current.brightnessRange,
                 enabled = available && groupSettings == null,
+                outerStroke = current.groupOuterStroke != null,
                 groupDraft = groupRange.takeIf { groupOutput },
                 ownsGroupSelection = { ownsGroupSelection() && groupSettings == null }
             ) { onBrightnessRange(effect, it) }
@@ -377,6 +378,7 @@ private fun EffectBrightnessEditor(
     owner: ProOrderedEffectTarget,
     original: ProEffectBrightnessRange?,
     enabled: Boolean,
+    outerStroke: Boolean,
     groupDraft: MutableState<EffectBrightnessDraft?>?,
     ownsGroupSelection: () -> Boolean,
     apply: (ProEffectBrightnessRange?) -> Unit
@@ -415,7 +417,9 @@ private fun EffectBrightnessEditor(
     fun changeRange(edit: (ProEffectBrightnessRange) -> ProEffectBrightnessRange) {
         if (ownsOpenDraft()) draft?.let { it.range = edit(it.range) }
     }
-    Text("Uses the color entering this effect. Both limits are included.", color = EditorMuted, fontSize = 13.sp)
+    val rangeHelp = if (outerStroke) "Uses incoming group colors to choose which pixels generate the stroke."
+        else "Uses the color entering this effect."
+    Text("$rangeHelp Both limits are included.", color = EditorMuted, fontSize = 13.sp)
     val channelLabel = editing.channel.label.lowercase()
     EffectSlider("Minimum $channelLabel", editing.minimum.toString(), "brightness-min",
         editing.minimum.toFloat(), 0f..254f, steps = 0, enabled = enabled, onChange = { value ->
