@@ -816,25 +816,28 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) { work.document.value == moved.document }
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == painted.document }
-        option("Save project")
-        waitText("Editable Pro project saved")
-        assertTrue(work.name.length <= 28)
-        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
-        assertEquals(work.name, saved.project.name)
-        assertEquals(painted.document, saved.content.document)
-        rule.runOnIdle {
-            work.document.value = ProDocument()
-            work.session.value = ProWorkspaceSession()
-            work.generation.intValue++
+        fun saveAndReopen(expected: ProDocument, pixels: IntArray) {
+            option("Save project")
+            waitText("Editable Pro project saved")
+            assertTrue(work.name.length <= 28)
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(work.name, saved.project.name)
+            assertEquals(expected, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+            }
+            waitForEditableCanvas()
+            assertArrayEquals(pixels, png(chooseFormat = true))
         }
-        waitText("Open a photo or create a canvas from Options.")
-        option("Open project…")
-        tapText(work.name, scroll = true)
-        rule.waitUntil(15_000) {
-            work.document.value == painted.document && work.session.value.saveTarget.savedRef == saved.project
-        }
-        waitForEditableCanvas()
-        assertArrayEquals(output, png(chooseFormat = true))
+        saveAndReopen(painted.document, output)
         if (masked) {
             val selectedGroup = requireNotNull(group)
             rule.openProTool("Layers")
@@ -852,6 +855,30 @@ class AndroidProAdvancedTransformTest {
             history("Undo")
             rule.waitUntil(15_000) { work.document.value == painted.document }
             assertArrayEquals(output, png())
+
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.openProTool("Transform")
+            tag("pro-advanced-transform-open")
+            tag("pro-advanced-transform-reset")
+            val apply = "pro-advanced-transform-apply"
+            rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1 }
+            tag(apply)
+            val resetLayer = painted.layer.copy(advancedPrecision = null)
+            val reset = painted.document.copy(layers = listOf(resetLayer))
+            rule.waitUntil(15_000) { work.document.value == reset }
+            assertEquals(paintedMask, resetLayer.paintedMask)
+            assertEquals(selectedGroup.mask, (reset.layerTree?.roots?.single() as? ProLayerNode.Group)?.mask)
+            val resetWire = ProStore.encode(reset)
+            assertEquals(135, JSONObject(resetWire).getInt("version"))
+            assertEquals(reset, ProStore.decode(resetWire))
+            for (older in listOf(132, 134)) {
+                assertNull(ProStore.decode(JSONObject(resetWire).put("version", older).toString()))
+            }
+            val resetOutput = png()
+            assertEquals(Color.TRANSPARENT, pixel(resetOutput, 77, 75))
+            assertEquals(0, Color.alpha(pixel(resetOutput, 88, 80)))
+            saveAndReopen(reset, resetOutput)
         }
         assertArrayEquals(originalBytes, bytes(work.photo))
     }
