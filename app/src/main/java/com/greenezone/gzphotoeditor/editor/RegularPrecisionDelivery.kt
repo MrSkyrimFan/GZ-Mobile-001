@@ -25,6 +25,16 @@ internal fun RegularDevelopSource.writeSizedNativeDelivery(
     document: EditDocument,
     scratchDirectory: File,
     checkActive: () -> Unit
+): ProPixelSize = writeSizedNativeDelivery(destination, settings, colorSpace, document, scratchDirectory, null, checkActive)
+
+internal fun RegularDevelopSource.writeSizedNativeDelivery(
+    destination: OutputStream,
+    settings: ExportSettings,
+    colorSpace: PrecisionTiff16.ColorSpace,
+    document: EditDocument,
+    scratchDirectory: File,
+    xmpPacket: ByteArray?,
+    checkActive: () -> Unit
 ): ProPixelSize {
     require(settings.format == ImageExportFormat.PNG || settings.format == ImageExportFormat.TIFF)
     val output = requireNotNull(settings.nativeDeliverySize()) { "Choose a supported 16-bit output size." }
@@ -36,12 +46,30 @@ internal fun RegularDevelopSource.writeSizedNativeDelivery(
             colorSpace, settings.background, 2.0.pow(exposure.toDouble()), checkActive)
         if (settings.format == ImageExportFormat.TIFF) {
             PrecisionTiff16.writeLinearRgb(output.width, output.height, destination, colorSpace,
-                PrecisionWorkingProfiles.bytes(colorSpace), rows.hasAlpha, 0f, checkActive, format, rows::read)
+                PrecisionWorkingProfiles.bytes(colorSpace), rows.hasAlpha, 0f, checkActive, format, xmpPacket, rows::read)
         } else {
             PrecisionPng16.writeLinearRgb(output.width, output.height, destination, rows.hasAlpha,
-                colorSpace, 0f, checkActive, format, rows::read)
+                colorSpace, 0f, checkActive, format, xmpPacket, rows::read)
         }
         output
+    }
+}
+
+internal fun RegularDevelopSource.writeDevelopedNativeWithXmp(
+    destination: OutputStream, outputFormat: ImageExportFormat, colorSpace: PrecisionTiff16.ColorSpace,
+    document: EditDocument, scratchDirectory: File, packet: ByteArray, checkActive: () -> Unit
+): ProPixelSize {
+    require(outputFormat == ImageExportFormat.PNG || outputFormat == ImageExportFormat.TIFF)
+    val exposure = document.grade.exposure
+    return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { rows, width, height ->
+        if (outputFormat == ImageExportFormat.TIFF) {
+            PrecisionTiff16.writeLinearRgb(width, height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
+                rows.hasAlpha, exposure, checkActive, format, packet, rows.read)
+        } else {
+            PrecisionPng16.writeLinearRgb(width, height, destination, rows.hasAlpha, colorSpace, exposure,
+                checkActive, format, packet, rows.read)
+        }
+        ProPixelSize(width, height)
     }
 }
 

@@ -375,6 +375,13 @@ internal object PrecisionPng16 {
         width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
         colorSpace: PrecisionTiff16.ColorSpace, exposureEv: Float, cancelCheck: () -> Unit,
         sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearRgb(width, height, destination, hasAlpha, colorSpace, exposureEv, cancelCheck,
+        sourceFormat, null, fillRow)
+
+    internal fun writeLinearRgb(
+        width: Int, height: Int, destination: OutputStream, hasAlpha: Boolean,
+        colorSpace: PrecisionTiff16.ColorSpace, exposureEv: Float, cancelCheck: () -> Unit,
+        sourceFormat: RegularPrecisionFormat, xmpPacket: ByteArray?, fillRow: (Int, FloatArray) -> Unit
     ): Info {
         require(supportsOutputDimensions(width, height, sourceFormat))
         requireExposure(exposureEv)
@@ -383,7 +390,7 @@ internal object PrecisionPng16 {
         val channels = if (hasAlpha) 4 else 3
         val linear = FloatArray(width * channels)
         val factor = 2.0.pow(exposureEv.toDouble())
-        encode(info, destination, cancelCheck) { index, row ->
+        encode(info, destination, cancelCheck, xmpPacket = xmpPacket) { index, row ->
             linear.fill(Float.NaN)
             fillRow(index, linear)
             var offset = 1
@@ -897,8 +904,10 @@ internal object PrecisionPng16 {
         cancelCheck: () -> Unit,
         rec2020Pq: Boolean = false,
         bitDepth: Int = 16,
+        xmpPacket: ByteArray? = null,
         fillRow: (Int, ByteArray) -> Unit
     ) {
+        require(xmpPacket == null || xmpPacket.size in 1..RegularCatalogXmp.MAX_BYTES)
         val output = DataOutputStream(destination)
         output.write(signature)
         val colorType = if (info.hasAlpha) RGBA else RGB
@@ -919,6 +928,7 @@ internal object PrecisionPng16 {
             writeChunk(output, SRGB, byteArrayOf(info.renderingIntent.toByte()))
             writeChunk(output, GAMA, ByteBuffer.allocate(4).putInt(SRGB_GAMMA).array())
         }
+        if (xmpPacket != null) writeChunk(output, ITXT, xmpHeader + xmpPacket)
 
         val channels = if (info.hasAlpha) 4 else 3
         val row = ByteArray(1 + info.width * channels * (bitDepth / 8))
