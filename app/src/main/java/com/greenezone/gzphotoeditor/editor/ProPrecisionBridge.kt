@@ -256,21 +256,21 @@ internal object ProPrecisionBridge {
     }
 
     fun isLayeredPrecision(document: ProDocument): Boolean =
-        document.layers.size == 2 && document.layers.all { it.precisionPng16 != null }
+        document.layers.size in 2..ProMath.MAX_LAYERS && document.layers.all { it.precisionPng16 != null }
 
     /** Both photos occupy the original artboard on the same pixel grid in paint order. */
     fun layeredBridgeSize(document: ProDocument, profile: RegularWorkingProfile): ProPixelSize {
-        val message = "Use two full-frame 16-bit photos in the same working profile for this linked finish."
+        val message = "Use full-frame 16-bit photos in the same working profile for this linked finish."
         require(isLayeredPrecision(document) && document.background == ProBackground.TRANSPARENT) { message }
         val size = requireNotNull(document.canvasSize) { message }
         NativeWorkCodec.checkBridgeSize(size)
         val layerIds = document.layers.map { requireNotNull(it.layerId) { message } }
-        require(layerIds.distinct().size == 2) { message }
+        require(layerIds.distinct().size == layerIds.size) { message }
         val tree = document.layerTree
         require(tree == null || (tree.roots.all { it is ProLayerNode.Layer && it.clippingBase == null } &&
             tree.paintOrder == layerIds)) { message }
         val placements = document.layers.map { requireNotNull(it.nativePlacementId) { message } }
-        require(placements.distinct().size == 2) { message }
+        require(placements.distinct().size == placements.size) { message }
         for ((index, layer) in document.layers.withIndex()) {
             val reference = requireNotNull(layer.precisionPng16)
             require(reference.profile == profile && reference.source.size == size &&
@@ -295,7 +295,9 @@ internal object ProPrecisionBridge {
             "A layered 16-bit finish supports pointwise color, Exposure and working-profile conversion."
         }
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-        if (size.pixelCount * 2 > GeometryMath.safeExportPixels(manager.memoryClass)) throw NativeWorkLimit()
+        if (size.pixelCount * document.layers.size > GeometryMath.safeExportPixels(manager.memoryClass)) {
+            throw NativeWorkLimit()
+        }
 
         val sources = document.layers.map { layer ->
             val reference = requireNotNull(layer.precisionPng16)
@@ -305,27 +307,35 @@ internal object ProPrecisionBridge {
             val exposure = layer.edits.grade.exposure
             if (exposure == 0f) rows else rows.quantizeExposedRgb(size.width, exposure, checkActive)
         }
-        val lowerOpacity = document.layers[0].opacity.toDouble()
-        val upperOpacity = document.layers[1].opacity.toDouble()
-        val upper = FloatArray(size.width * 4)
+        val opacities = document.layers.map { it.opacity.toDouble() }
+        val sourceRows = List(sources.size) { FloatArray(size.width * 4) }
+        val weights = DoubleArray(sources.size)
+        val topToBottom = sourceRows.indices.reversed()
         val usesColorFinishes = finishes.any { !supportsExposure(it) }
         val gains = if (usesColorFinishes) emptyList()
             else finishes.map { it.grade.exposure }.filter { it != 0f }.map { 2.0.pow(it.toDouble()) }
 
         val output = RegularLinearRows(hasAlpha = true) { y, row ->
             checkActive()
-            sources[0].read(y, row)
-            sources[1].read(y, upper)
+            sources.forEachIndexed { index, source -> source.read(y, sourceRows[index]) }
             for (x in 0 until size.width) {
                 if (x % 64 == 0) checkActive()
                 val start = x * 4
-                val above = upper[start + 3].toDouble() * upperOpacity
-                val below = row[start + 3].toDouble() * lowerOpacity * (1.0 - above)
-                val alpha = above + below
+                var alpha = 0.0
+                // Work from the uppermost photo so each contribution sees the remaining aperture.
+                for (index in topToBottom) {
+                    val visible = sourceRows[index][start + 3].toDouble() * opacities[index] * (1.0 - alpha)
+                    weights[index] = visible
+                    alpha += visible
+                }
                 for (channel in 0..2) {
                     val index = start + channel
                     var color = if (alpha > 0.0) {
-                        ((upper[index] * above + row[index] * below) / alpha).toFloat()
+                        var accumulated = 0.0
+                        for (sourceIndex in topToBottom) {
+                            accumulated += sourceRows[sourceIndex][index] * weights[sourceIndex]
+                        }
+                        (accumulated / alpha).toFloat()
                     } else 0f
                     if (gains.isNotEmpty()) {
                         // Replay Exposure from the same RGB16 boundary delivered to Regular.
