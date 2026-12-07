@@ -34,6 +34,10 @@ internal object RegularBundledTypeface {
         else -> regular
     }
 
+    fun verifyNotoNaskhArabic(isBold: Boolean, isItalic: Boolean) {
+        notoNaskhArabic(isBold, isItalic)
+    }
+
     private fun face(weight: Int, slant: Int): Typeface = Typeface.CustomFallbackBuilder(family)
         .setStyle(FontStyle(weight, slant))
         .setSystemFallback("sans-serif")

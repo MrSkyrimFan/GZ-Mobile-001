@@ -51,6 +51,7 @@ internal fun LinkedCollageFileFlow(
     val currentOwner by rememberUpdatedState(ownsRequest)
     val finish by rememberUpdatedState(onFinished)
     val openDocument by rememberUpdatedState(onOpened)
+    val verifyTypeface = LocalPhotoPackageFontVerifier.current
     var payload by remember { mutableStateOf<ByteArray?>(null) }
     var archive by remember { mutableStateOf<LinkedCollageFile.Opened?>(null) }
     var sources by remember { mutableStateOf<Map<String, Uri>>(emptyMap()) }
@@ -68,7 +69,11 @@ internal fun LinkedCollageFileFlow(
                 val decoded = withContext(Dispatchers.IO) {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: throw IOException("The linked collage file could not be opened.")
-                    stream.use { LinkedCollageFile.open(context, it) { ensureActive() } }
+                    stream.use {
+                        LinkedCollageFile.readRecipe(context, it, includesArtwork = false, verifyTypeface = verifyTypeface) {
+                            ensureActive()
+                        }
+                    }
                 }
                 if (currentOwner()) archive = decoded
             } catch (cancelled: CancellationException) {

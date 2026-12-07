@@ -37,12 +37,16 @@ import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.TextFont
+import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.EmbeddedCollageFile
 import com.greenezone.gzphotoeditor.editor.LinkedCollageFile
+import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.NativeWorkUnavailable
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreen
+import com.greenezone.gzphotoeditor.ui.LocalPhotoPackageFontVerifier
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -260,7 +264,9 @@ class AndroidLinkedCollageWorkflowTest {
                 LinkedCollageFile.MIME, occupiedBytes)
             val original = CollageDocument(
                 photos = listOf(CollagePhoto(red.toString(), id = "package-a"),
-                    CollagePhoto(red.toString(), EditDocument(flipVertical = true), id = "package-b"),
+                    CollagePhoto(red.toString(), EditDocument(flipVertical = true,
+                        creative = CreativeDocument(text = listOf(TextOverlay("سلام", y = .75f, size = .05f,
+                            font = TextFont.NOTO_NASKH_ARABIC_2_021)))), id = "package-b"),
                     CollagePhoto(blue.toString(), id = "package-c")),
                 layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = .03f,
                     cellMode = CollageCellMode.FIT)
@@ -313,9 +319,17 @@ class AndroidLinkedCollageWorkflowTest {
             assertEquals(beforeBatches, batches())
 
             val restored = Picker()
+            val fontUnavailable = mutableStateOf(false)
             current = CollageDocument()
             rule.activityRule.scenario.recreate()
-            rule.activityRule.scenario.onActivity { it.setContent { mount(CollageDocument(), restored) } }
+            rule.activityRule.scenario.onActivity { activity ->
+                activity.setContent {
+                    CompositionLocalProvider(LocalPhotoPackageFontVerifier provides { bold, italic ->
+                        if (fontUnavailable.value) throw IOException("Injected unavailable bundled font")
+                        RegularBundledTypeface.verifyNotoNaskhArabic(bold, italic)
+                    }) { mount(CollageDocument(), restored) }
+                }
+            }
             fun openPackage(uri: Uri, count: Int) {
                 physicalOption("Open project…")
                 rule.onNodeWithText("Open collage with originals…").performScrollTo()
@@ -327,12 +341,20 @@ class AndroidLinkedCollageWorkflowTest {
             waitFor("A collage original does not match the recipe.")
             assertTrue(current.photos.isEmpty())
             assertEquals(beforeBatches, batches())
+            rule.runOnIdle { fontUnavailable.value = true }
+            openPackage(archive, 2)
+            waitFor("Noto Naskh Arabic 2.021 could not be verified. " +
+                "Use an app installation with the verified bundled font. Your current edits are unchanged.")
+            assertTrue(current.photos.isEmpty())
+            assertEquals(beforeBatches, batches())
+            assertArrayEquals(encoded, read(archive))
+            rule.runOnIdle { fontUnavailable.value = false }
             for (uri in listOf(red, blue)) {
                 assertEquals(1, resolver.delete(uri, null, null))
                 media.remove(uri)
             }
 
-            openPackage(archive, 2)
+            openPackage(archive, 3)
             waitFor("Collage package opened")
             val adopted = current
             assertEquals(original.layout, adopted.layout)
