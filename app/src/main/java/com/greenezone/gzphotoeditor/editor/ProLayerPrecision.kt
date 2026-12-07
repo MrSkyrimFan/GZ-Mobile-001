@@ -103,7 +103,7 @@ internal object ProLayerPrecision {
     private fun fitsDirectFrozenMaskGroup(tree: ProLayerTree, layerId: String?): Boolean =
         tree.roots.withIndex().any { (index, node) ->
             val group = node as? ProLayerNode.Group ?: return@any false
-            if (!independentIsolatedGroup(tree.roots, index, group) || group.mask != null || group.effectStack != null) {
+            if (!independentIsolatedGroup(tree.roots, index, group) || group.effectStack != null) {
                 return@any false
             }
             val at = group.children.indexOfFirst { it.id == layerId }
@@ -163,6 +163,9 @@ internal object ProLayerPrecision {
     fun hasFrozenPaintedPerspectiveInGroup(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { _, layer -> layer.hasFrozenPaintedPerspective }
 
+    fun hasFrozenPaintedPerspectiveUnderGroupMask(document: ProDocument): Boolean =
+        hasDirectGroupPhoto(document) { group, layer -> group.mask != null && layer.hasFrozenPaintedPerspective }
+
     fun hasExtendedGroupPaintedPhotoPerspective(document: ProDocument): Boolean {
         val roots = document.layerTree?.roots ?: return false
         fun contains(nodes: List<ProLayerNode>, depth: Int, masked: Boolean): Boolean = nodes.any { node ->
@@ -186,10 +189,16 @@ internal object ProLayerPrecision {
 
     private fun hasDirectProjectedGroupPhoto(
         document: ProDocument, matches: (ProLayerNode.Group, ProLayer) -> Boolean
+    ): Boolean = hasDirectGroupPhoto(document) { group, layer ->
+        layer.hasPhotoPerspective && matches(group, layer)
+    }
+
+    private fun hasDirectGroupPhoto(
+        document: ProDocument, matches: (ProLayerNode.Group, ProLayer) -> Boolean
     ): Boolean = document.layerTree?.roots?.any { group ->
         group is ProLayerNode.Group && group.children.any { child ->
             child is ProLayerNode.Layer && document.layers.getOrNull(document.indexOfLayerId(child.id))
-                ?.let { it.hasPhotoPerspective && matches(group, it) } == true
+                ?.let { matches(group, it) } == true
         }
     } == true
 
@@ -229,7 +238,7 @@ internal object ProLayerPrecision {
                         val clippingBase = node.clippingBase
                         val providesClip = next?.clippingBase == id
                         val groupedAttachmentSupported = layer.paintedMask?.attachment == null ||
-                            layer.hasFrozenPaintedPerspective && !ancestorMasked && fitsDirectFrozenMaskGroup(tree, id)
+                            layer.hasFrozenPaintedPerspective && fitsDirectFrozenMaskGroup(tree, id)
                         if (withPhotoPaint && (clippingBase != null || providesClip ||
                                 (!topLevel && (depth > 2 || !isolatedChain || !groupedAttachmentSupported)))) return false
                         val supportedClip = if (clippingBase != null) {

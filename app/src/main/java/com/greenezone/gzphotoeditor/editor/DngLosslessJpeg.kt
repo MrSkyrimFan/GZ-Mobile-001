@@ -20,7 +20,7 @@ internal object DngLosslessJpeg {
 
     data class ScanLayout(
         val width: Int, val height: Int, val components: Int, val precision: Int,
-        val predictor: Int?, val pointTransform: Int
+        val predictor: Int?, val pointTransform: Int?
     )
 
     /**
@@ -61,8 +61,8 @@ internal object DngLosslessJpeg {
         supported(byteCount <= DngSensor.MAX_SOURCE_BYTES &&
             width in 1..DngSensor.MAX_EDGE && rows in 1..DngSensor.MAX_EDGE &&
             width.toLong() * rows <= DngSensor.MAX_PIXELS, "Lossless JPEG exceeds the supported LinearRaw block range.")
-        // The scan parser validates all standard predictors. Camera-specific layouts still pin one.
-        val layout = ScanLayout(width, rows, components = 3, precision = 16, predictor = null, pointTransform = 0)
+        // The scan parser validates the standard predictor and point transform. Camera layouts can pin both.
+        val layout = ScanLayout(width, rows, components = 3, precision = 16, predictor = null, pointTransform = null)
         return decodeBlock(source, offset, byteCount, width * rows * layout.components, layout.precision, layout, checkActive)
     }
 
@@ -81,7 +81,7 @@ internal object DngLosslessJpeg {
         val scan = readScan(input, count, bitsPerSample, expectedLayout, checkActive)
         expectedLayout?.let { exact ->
             supported((exact.predictor == null || scan.predictor == exact.predictor) &&
-                scan.pointTransform == exact.pointTransform,
+                (exact.pointTransform == null || scan.pointTransform == exact.pointTransform),
                 "Lossless JPEG scan does not match the registered sensor layout.")
         }
         return readSamples(input, scan, count, checkActive)
