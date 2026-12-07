@@ -271,6 +271,31 @@ class DngSensorTest {
         }
     }
 
+    @Test fun stageTwoMapTableRoundsNormalizedInputAndUsesUnsignedEntries() {
+        fun list(count: Int, value: (Int) -> Int): ByteArray = ByteBuffer.allocate(56 + count * 2).apply {
+            putInt(1).putInt(7).putInt(0x01030000).putInt(0).putInt(36 + count * 2)
+            putInt(1).putInt(1).putInt(5).putInt(5)
+            putInt(1).putInt(1).putInt(2).putInt(2)
+            putInt(count)
+            repeat(count) { index -> putShort(value(index).toShort()) }
+        }.array()
+        fun read(bytes: ByteArray) = DngGainMap.read(bytes, 0x01030000, 5, 5, 3) {}.single()
+        val short = list(3) { index -> intArrayOf(19, 40_000, 50_000)[index] }
+        val selective = read(short)
+        assertEquals(19 / 65_535.0, selective.apply(3, 3, 1, .49 / 65_535), 0.0)
+        assertEquals(40_000 / 65_535.0, selective.apply(3, 3, 1, .5 / 65_535), 0.0)
+        assertEquals(50_000 / 65_535.0, selective.apply(3, 3, 1, 1.0), 0.0)
+        assertEquals(.5, selective.apply(3, 3, 2, .5), 0.0)
+        assertEquals(.5, selective.apply(3, 2, 1, .5), 0.0)
+        val full = read(list(65_536) { index -> 65_535 - index })
+        assertEquals(32_767 / 65_535.0, full.apply(1, 1, 1, .5), 0.0)
+        assertEquals(0.0, full.apply(3, 3, 1, 1.0), 0.0)
+        val invalid = short.copyOf().also { ByteBuffer.wrap(it).putInt(20 + 32, 65_537) }
+        for (bytes in listOf(invalid, short.copyOf(short.size - 1), short + byteArrayOf(0))) {
+            assertThrows(DngSensor.Malformed::class.java) { read(bytes) }
+        }
+    }
+
     @Test fun gainMapsRefuseUnknownOperationsAndInvalidPayloadsWithoutChangingLegacySamples() {
         val map = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
         val payload = gainMapList(map)

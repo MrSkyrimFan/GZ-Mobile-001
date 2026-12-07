@@ -253,6 +253,38 @@ class AndroidRegularDngRouteTest {
         )
     }
 
+    @Test fun actualLinearRawTableKeepsUnsignedLookupThroughNamedDevelopment() {
+        val entries = 16_385
+        val table = ByteBuffer.allocate(52 + entries * 2).apply {
+            putInt(7).putInt(0x01030000).putInt(0).putInt(36 + entries * 2)
+            putInt(0).putInt(0).putInt(0).putInt(0)
+            putInt(0).putInt(3).putInt(1).putInt(1)
+            putInt(entries)
+            repeat(entries) { index ->
+                val value = when (index) {
+                    4_096 -> 8_192
+                    8_192 -> 16_384
+                    16_384 -> 32_768
+                    else -> index
+                }
+                putShort(value.toShort())
+            }
+        }.array()
+        val source = linearRawWithStageTwoOps(table)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularDngTestBytes.gainMappedLinearRawIdentity.copy(
+            sha256 = digest, byteLength = source.size.toLong())
+        val invalid = table.copyOf().also { ByteBuffer.wrap(it).putInt(48, entries - 1) }
+        verifyCalibratedDngRoute(
+            source, identity,
+            // The three exact LUT indices restore the calibrated neutral at 16384 / 65535 before -1 EV.
+            minusOneEv = intArrayOf(25_465, 25_465, 25_465),
+            malformedReplacement = linearRawWithStageTwoOps(invalid),
+            reexportNamed = true
+        )
+    }
+
     private fun linearRawWithPolynomial(invalidCoefficient: Boolean = false): ByteArray {
         val polynomial = ByteBuffer.allocate(76).apply {
             putInt(8).putInt(0x01030000).putInt(0).putInt(60)
