@@ -882,7 +882,7 @@ internal class RegularDngEditor(
         option("Stitch panorama…")
         compose.onNodeWithText("Choose panorama shots…", substring = false).performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { pickers.bracketReady }
-        compose.runOnIdle { pickers.deliverBracket(photos) }
+        compose.runOnIdle { pickers.deliverBracket(photos, panorama = true) }
     }
 
     private fun openInput(
@@ -1177,14 +1177,15 @@ internal class RegularDngEditor(
 
 internal class RegularDngPickers : ActivityResultRegistryOwner {
     private data class PendingInput(val code: Int, val kind: RegularFixtureInput)
+    private data class PendingBracket(val code: Int, val mimeTypes: List<*>)
 
     @Volatile private var input: PendingInput? = null
     @Volatile private var destinationCode: Int? = null
-    @Volatile private var bracketCode: Int? = null
+    @Volatile private var bracket: PendingBracket? = null
     @Volatile private var packageOriginalsCode: Int? = null
     @Volatile private var packageDestinationCode: Int? = null
     val packageDestinationReady get() = packageDestinationCode != null
-    val bracketReady get() = bracketCode != null
+    val bracketReady get() = bracket != null
     val inputReady get() = input != null
     val destinationReady get() = destinationCode != null
     var expectTiffDestination = false
@@ -1244,9 +1245,8 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
                         check(packageOriginalsCode == null)
                         packageOriginalsCode = requestCode
                     } else {
-                        check(bracketCode == null)
-                        assertEquals(listOf("image/png"), types)
-                        bracketCode = requestCode
+                        check(bracket == null)
+                        bracket = PendingBracket(requestCode, types)
                     }
                 }
                 is ActivityResultContracts.CreateDocument -> {
@@ -1310,12 +1310,14 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         })
     }
 
-    fun deliverBracket(photos: List<Uri>) {
-        val code = requireNotNull(bracketCode)
-        bracketCode = null
+    fun deliverBracket(photos: List<Uri>, panorama: Boolean = false) {
+        val launch = requireNotNull(bracket)
+        val expected = if (panorama) listOf("image/png", "image/tiff", "image/x-tiff") else listOf("image/png")
+        assertEquals(expected, launch.mimeTypes)
+        bracket = null
         val clip = ClipData.newRawUri("Exposure bracket", photos.first())
         photos.drop(1).forEach { clip.addItem(ClipData.Item(it)) }
-        activityResultRegistry.dispatchResult(code, Activity.RESULT_OK,
+        activityResultRegistry.dispatchResult(launch.code, Activity.RESULT_OK,
             Intent().apply {
                 clipData = clip
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
