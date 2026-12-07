@@ -5,6 +5,7 @@ import android.graphics.Movie
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorSpace
+import android.media.MediaFormat
 import android.provider.MediaStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -21,6 +22,20 @@ import java.io.ByteArrayOutputStream
  */
 @RunWith(AndroidJUnit4::class)
 class AndroidVideoGifDecodeTest {
+    @Test fun hdrGifTransferGuardUsesEitherAndroidMetadataSource() {
+        val pq = MediaFormat.COLOR_TRANSFER_ST2084
+        val hlg = MediaFormat.COLOR_TRANSFER_HLG
+        val sdr = MediaFormat.COLOR_TRANSFER_SDR_VIDEO
+        assertEquals(pq, VideoGifSource.hdrTransfer(pq, sdr))
+        assertEquals(hlg, VideoGifSource.hdrTransfer(sdr, hlg))
+        assertEquals(pq, VideoGifSource.hdrTransfer(null, pq))
+        assertEquals(hlg, VideoGifSource.hdrTransfer(hlg, null))
+        assertEquals(pq, VideoGifSource.hdrTransfer(pq, hlg))
+        assertNull(VideoGifSource.hdrTransfer(sdr, sdr))
+        assertNull(VideoGifSource.hdrTransfer(null, sdr))
+        assertNull(VideoGifSource.hdrTransfer(null, null))
+    }
+
     @Test fun hdrGifFrameGuardRequiresEightBitSrgbPixels() {
         val srgb = ColorSpace.get(ColorSpace.Named.SRGB)
         val p3 = ColorSpace.get(ColorSpace.Named.DISPLAY_P3)

@@ -233,7 +233,7 @@ internal object RegularDevelopLooks {
                 val extraScopes = if (version == EXPLICIT_SCOPES_VERSION) {
                     val flags = input.readUnsignedByte()
                     require(flags in 0..(INCLUDE_DETAIL or INCLUDE_WHITE_BALANCE))
-                    buildSet {
+                    buildSet<Scope> {
                         if (flags and INCLUDE_DETAIL != 0) add(Scope.DETAIL)
                         if (flags and INCLUDE_WHITE_BALANCE != 0) add(Scope.WHITE_BALANCE)
                     }
