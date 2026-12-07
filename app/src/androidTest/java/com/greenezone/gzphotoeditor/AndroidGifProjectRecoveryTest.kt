@@ -514,8 +514,13 @@ class AndroidGifProjectRecoveryTest {
     @Test fun coldNamedGifDraftRelinksWithoutChangingItsNamedPhotoSequence() =
         verifyColdPhotoSequenceRelink(secondMissing = false, namedProject = true)
 
+    @Test fun coldGifRecoversAnUnavailableNamedPhotoOriginalInAnotherUndoOwner() =
+        verifyColdPhotoSequenceRelink(secondMissing = false, historyOnly = true, namedProject = true,
+            independentHistoryOwner = true)
+
     private fun verifyColdPhotoSequenceRelink(
-        secondMissing: Boolean, historyOnly: Boolean = false, namedProject: Boolean = false
+        secondMissing: Boolean, historyOnly: Boolean = false, namedProject: Boolean = false,
+        independentHistoryOwner: Boolean = false
     ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-cold-photo-sequence-").toFile()
@@ -582,11 +587,15 @@ class AndroidGifProjectRecoveryTest {
                 requireNotNull(GifStore.loadNamed(storage, name))
             } else null
             val name = named?.project?.name
-            val identity = GifDocumentIdentity(entryDocument = if (historyOnly) edited else entry,
+            val historyIdentity = GifDocumentIdentity(
+                entryDocument = if (historyOnly && !independentHistoryOwner) edited else entry,
                 project = named?.project, savedDocument = named?.content)
-            val earlier = GifProjectSnapshot(entry, name, GifWorkspaceRoute.PHOTOS, identity, first.id)
-            val state = GifWorkspaceSession(route = GifWorkspaceRoute.PHOTOS, identity = identity, savedName = name,
-                identities = mapOf(identity.ownerId to identity), photoIndex = 1, photoTool = GifTool.TIMING,
+            val identity = if (independentHistoryOwner) GifDocumentIdentity(entryDocument = edited) else historyIdentity
+            val earlier = GifProjectSnapshot(entry, name, GifWorkspaceRoute.PHOTOS, historyIdentity, first.id)
+            val state = GifWorkspaceSession(route = GifWorkspaceRoute.PHOTOS, identity = identity,
+                savedName = identity.project?.name,
+                identities = listOf(identity, historyIdentity).associateBy { it.ownerId },
+                photoIndex = 1, photoTool = GifTool.TIMING,
                 history = GifUndoStack(undo = listOf(earlier)), contentRevision = 1L)
             val frozen = recovery.bind(storage, GifRootRecoveryStore.Capture(edited, state, 1L), null) {}
             val before = recovery.publish(storage, recovery.read(storage), frozen) {}
@@ -649,14 +658,21 @@ class AndroidGifProjectRecoveryTest {
             val receipt = requireNotNull(recovery.read(storage).draft)
             assertEquals(rebound, receipt.capture.document.photoTrack?.frames)
             if (named != null) {
-                val retained = requireNotNull(receipt.capture.session.identity)
+                val retained = receipt.capture.session.identities.getValue(historyIdentity.ownerId)
                 assertEquals(named.project, retained.project)
                 assertEquals(entry, retained.entryDocument)
                 assertEquals(entry, retained.savedDocument)
                 assertEquals(setOf(first.id, repeated.id), retained.photoRelinks.keys)
                 assertEquals(named, GifStore.loadNamed(storage, named.project.name))
+                if (independentHistoryOwner) {
+                    assertEquals(identity, receipt.capture.session.identity)
+                    assertEquals(edited, receipt.capture.document)
+                    val ownersByUri = receipt.sources.keys.groupBy({ it.uri }, { it.ownerId })
+                    assertEquals(listOf(historyIdentity.ownerId), ownersByUri[newUri.toString()])
+                    assertEquals(setOf(identity.ownerId, historyIdentity.ownerId), ownersByUri[independent.uri]?.toSet())
+                }
             }
-            if (historyOnly) {
+            if (historyOnly && !independentHistoryOwner) {
                 assertEquals(edited, receipt.capture.document)
                 assertEquals(edited, receipt.capture.session.identity?.entryDocument)
                 assertEquals(setOf(first.id, repeated.id), receipt.capture.session.identity?.photoRelinks?.keys)
@@ -678,15 +694,27 @@ class AndroidGifProjectRecoveryTest {
                 assertEquals(1, sessionView.value.photoIndex)
             }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
-            rule.runOnIdle { assertEquals(earlierRebound, displayed.value.photoTrack?.frames) }
+            rule.runOnIdle {
+                assertEquals(earlierRebound, displayed.value.photoTrack?.frames)
+                if (independentHistoryOwner) {
+                    assertEquals(name, sessionView.value.savedName)
+                    assertEquals(historyIdentity.ownerId, sessionView.value.identity?.ownerId)
+                }
+            }
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
-            rule.runOnIdle { assertEquals(rebound, displayed.value.photoTrack?.frames) }
+            rule.runOnIdle {
+                assertEquals(rebound, displayed.value.photoTrack?.frames)
+                if (independentHistoryOwner) {
+                    assertNull(sessionView.value.savedName)
+                    assertEquals(identity.ownerId, sessionView.value.identity?.ownerId)
+                }
+            }
             assertArrayEquals(red, replacement.readBytes())
             assertArrayEquals(red, unrelated.readBytes())
             assertArrayEquals(blue, changed.readBytes())
             if (secondMissing) assertArrayEquals(green, secondReplacement.readBytes())
             if (named != null) {
-                assertEquals(named.project.name, sessionView.value.savedName)
+                assertEquals(identity.project?.name, sessionView.value.savedName)
                 assertEquals(named, GifStore.loadNamed(storage, named.project.name))
                 assertFalse(original.exists())
             }
