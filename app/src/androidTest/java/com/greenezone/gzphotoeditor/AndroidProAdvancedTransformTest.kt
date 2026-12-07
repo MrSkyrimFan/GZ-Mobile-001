@@ -2661,7 +2661,12 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeResamplesPhotosAndPreservesEditableCubicVectors() =
         verifyImageSizeDownsampling(grouped = true, includeVector = true)
 
-    private fun verifyImageSizeDownsampling(grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false) =
+    @Test fun imageSizeResamplesPhotosThroughEditableGroupMasks() =
+        verifyImageSizeDownsampling(grouped = true, groupMasks = true)
+
+    private fun verifyImageSizeDownsampling(
+        grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false, groupMasks: Boolean = false
+    ) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
             val sourceSize = ProPixelSize(256, 256)
@@ -2698,8 +2703,18 @@ class AndroidProAdvancedTransformTest {
                 val mainNode = ProLayerNode.Layer(requireNotNull(main.layerId))
                 val neighborNode = ProLayerNode.Layer(requireNotNull(neighbor.layerId))
                 val group = ProLayerNode.Group("d08a1200-6a2f-47a4-9864-b0378cbe5f7f", "Photo group", listOf(mainNode))
+                val photoRoot = if (groupMasks) {
+                    val outerId = "d08a1200-6a2f-47a4-9864-b0378cbe5f80"
+                    val aperture = ProGroupMask("d08a1200-6a2f-47a4-9864-b0378cbe5f81", outerId, sourceSize,
+                        selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                            ProSelectionShape.Rectangle(.125, .25, .6875, .875)))))
+                    val paint = ProGroupMask("d08a1200-6a2f-47a4-9864-b0378cbe5f82", group.id, sourceSize,
+                        coverage = ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.375f, .5f)), .08f, 0))),
+                        placement = ProGroupMaskPlacement(linked = true))
+                    ProLayerNode.Group(outerId, "Outer mask", listOf(group.copy(mask = paint)), mask = aperture)
+                } else group
                 val vectorNode = vector?.let { ProLayerNode.Layer(requireNotNull(it.layerId)) }
-                ProLayerTree(listOfNotNull(group, neighborNode, vectorNode))
+                ProLayerTree(listOfNotNull(photoRoot, neighborNode, vectorNode))
             } else null
             val initial = base.copy(
                 layers = listOfNotNull(main, neighbor, vector),
@@ -2716,9 +2731,16 @@ class AndroidProAdvancedTransformTest {
             val testExportBudget = 1_000_000L
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(64, 64)), testExportBudget))
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(257, 256)), testExportBudget))
+            if (groupMasks) {
+                val tree = requireNotNull(roots)
+                val outer = tree.roots.first() as ProLayerNode.Group
+                val mask = requireNotNull(outer.mask)
+                val concealed = requireNotNull(tree.groupMask(outer.id, mask.copy(selection = null, inverted = true)))
+                assertFalse(ProImageSize.canDownsample(initial.copy(layerTree = concealed), testExportBudget))
+            }
 
             val neutral = requireNotNull(ProImageGeometry.reset(initial))
-            val seedName = "${work.name} source"
+            val seedName = "${work.name} seed"
             assertTrue(ProStore.save(work.context, seedName, initial, neutral))
             option("Open project…")
             tapText(seedName, scroll = true)
@@ -2767,7 +2789,13 @@ class AndroidProAdvancedTransformTest {
             assertEquals(mapOf(main.uri to reducedSamples, neighbor.uri to neighborSize), sourceSamples(expected))
 
             val pixels = exportPng(work, owned, chooseFormat = true, expectedSize = targetSize)
-            assertEquals(RED, pixels[64 * 128 + 12])
+            if (groupMasks) {
+                assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
+                assertEquals(RED, pixels[64 * 128 + 32])
+                assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 48])
+            } else {
+                assertEquals(RED, pixels[64 * 128 + 12])
+            }
             assertEquals(BLUE, pixels[64 * 128 + 80])
             assertEquals(Color.GREEN, pixels[96 * 128 + 99])
             assertEquals(Color.YELLOW, pixels[96 * 128 + 108])
@@ -2806,7 +2834,9 @@ class AndroidProAdvancedTransformTest {
             assertEquals(targetSize, snapshot(work).document.canvasSize)
             assertArrayEquals(mainBytes, bytes(work.photo))
             assertArrayEquals(neighborBytes, bytes(neighborUri))
-            if (grouped && !includeVector) verifyFadedGroupImageSize(work, owned, initial, ::sourceSamples)
+            if (grouped && !includeVector && !groupMasks) {
+                verifyFadedGroupImageSize(work, owned, initial, ::sourceSamples)
+            }
         }
 
     private fun verifyFadedGroupImageSize(

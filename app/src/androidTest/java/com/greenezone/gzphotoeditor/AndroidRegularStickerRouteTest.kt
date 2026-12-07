@@ -87,6 +87,7 @@ import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
@@ -620,7 +621,7 @@ class AndroidRegularStickerRouteTest {
                 expected = placed.document
             }
 
-            val cold = Pickers(source)
+            val cold = Pickers(source, imported)
             val chosen = requireNotNull(expected)
             withActivity(fixture, cold) {
                 val resumed = awaitRegular(fixture) { it.uri == source && it.savedRef != null && it.document == chosen }
@@ -664,6 +665,41 @@ class AndroidRegularStickerRouteTest {
                 assertArrayEquals(artwork, customStore.portable(digest) {}.source().use { it.readBytes() })
                 assertArrayEquals(substitute, fixture.read(imported))
                 assertEquals(opened, awaitRegular(fixture) { it.ownerId == opened.ownerId })
+
+                val libraryBeforeRepair = customStore.listing()
+                val retainedFile = File(fixture.storage.filesDir, "regular-custom-stickers-v1/$digest.art")
+                val damaged = artwork.copyOf()
+                damaged[damaged.lastIndex] = (damaged.last().toInt() xor 1).toByte()
+                assertArrayEquals(artwork, retainedFile.readBytes())
+                retainedFile.writeBytes(damaged)
+                assertArrayEquals(damaged, retainedFile.readBytes())
+                assertThrows(IOException::class.java) { customStore.portable(digest) {} }
+
+                fixture.write(imported, artwork)
+                tap("+ Add sticker")
+                tap("Import PNG or WebP…")
+                val repaired = awaitRegular(fixture) {
+                    it.ownerId == opened.ownerId && it.document.creative.stickers.size == 2
+                }
+                val originalLayer = chosen.creative.stickers.single()
+                val (existingLayer, addedLayer) = repaired.document.creative.stickers
+                assertEquals(originalLayer, existingLayer)
+                assertNotEquals(existingLayer.id, addedLayer.id)
+                assertEquals(existingLayer, addedLayer.copy(id = existingLayer.id))
+                assertEquals(opened.savedRef, repaired.savedRef)
+                assertEquals(opened.history.undo + chosen, repaired.history.undo)
+                val saved = requireNotNull(ProjectStore.loadNamed(fixture.storage, CUSTOM_PROJECT))
+                assertEquals(CUSTOM_PROJECT, saved.project.name)
+                assertEquals(opened.savedRef, saved.project)
+                assertEquals(chosen, saved.content.document)
+                assertEquals(libraryBeforeRepair, customStore.listing())
+                assertArrayEquals(artwork, retainedFile.readBytes())
+                assertArrayEquals(artwork, customStore.portable(digest) {}.source().use { it.readBytes() })
+                assertArrayEquals(artwork, fixture.read(imported))
+
+                pressHistory("Undo")
+                awaitRegular(fixture) { it.ownerId == opened.ownerId && it.document == chosen }
+                fixture.write(imported, substitute)
                 option("Export image…")
                 tap("JPEG · JPG  ▾")
                 tap("PNG · Lossless")
@@ -679,6 +715,7 @@ class AndroidRegularStickerRouteTest {
                     val center = bitmap.getPixel(160, 160)
                     assertTrue(Color.red(center) > Color.blue(center) + 80)
                 } finally { bitmap.recycle() }
+                assertArrayEquals(substitute, fixture.read(imported))
             }
             assertArrayEquals(original, fixture.read(source))
         }

@@ -6,6 +6,7 @@ import android.graphics.ColorSpace
 import android.graphics.ImageDecoder
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.system.Os
 import android.util.LruCache
 import androidx.core.util.AtomicFile
 import java.io.Closeable
@@ -16,7 +17,8 @@ import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.LinkOption
-import java.nio.file.StandardCopyOption
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.Locale
 import org.json.JSONObject
@@ -32,6 +34,7 @@ internal class RegularCustomStickerStore(private val context: Context) {
     }
 
     private data class Record(val choice: RegularStickerChoice, val bytes: Long, val active: Boolean)
+    private class ArtworkMismatch(message: String) : IOException(message)
 
     data class Listing(val active: List<RegularStickerChoice>, val retired: List<RegularStickerChoice>)
 
@@ -126,24 +129,33 @@ internal class RegularCustomStickerStore(private val context: Context) {
         }
     }
 
-    /** Immutable bytes can be published before the picker commits its exact receiving owner. */
+    /** Publish exact bytes before the picker commits its receiving owner. */
     fun retain(prepared: Prepared, checkActive: () -> Unit) = synchronized(guard) {
         checkActive()
         val sha = prepared.choice.sha256
         val file = original(sha)
-        if (file.exists()) {
-            verify(file, sha, prepared.bytes, checkActive)
-            return@synchronized
+        val existing = try {
+            Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            null
         }
-        val known = directory.listFiles()?.filter { it.name.endsWith(".art") && isFile(it) }
+        if (existing != null) {
+            if (!existing.isRegularFile) throw IOException("The exact custom sticker is unavailable.")
+            try {
+                verify(file, sha, prepared.bytes, checkActive)
+                return@synchronized
+            } catch (_: ArtworkMismatch) {
+                // The staged copy must independently match this slot before atomic replacement.
+            }
+        }
+        val otherOriginals = directory.listFiles()?.filter { it != file && it.name.endsWith(".art") && isFile(it) }
             ?: throw IOException("Custom sticker storage is unavailable.")
-        if (known.size >= MAX_COUNT || known.sumOf { it.length() } > MAX_STORED - prepared.bytes) {
+        if (otherOriginals.size >= MAX_COUNT || otherOriginals.sumOf { it.length() } > MAX_STORED - prepared.bytes) {
             throw IOException("The private custom sticker storage limit has been reached.")
         }
         verify(prepared.stage, sha, prepared.bytes, checkActive)
         checkActive()
-        Files.move(prepared.stage.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
-        // After publication, even a later error preserves this original for any referenced work.
+        Os.rename(prepared.stage.path, file.path)
         NativeWorkFiles.syncDirectory(directory)
     }
 
@@ -344,8 +356,10 @@ internal class RegularCustomStickerStore(private val context: Context) {
     }
 
     private fun verify(file: File, digest: String, length: Long?, checkActive: () -> Unit) {
-        if (!isFile(file) || file.length() !in 1..MAX_ENCODED || (length != null && file.length() != length)) {
-            throw IOException("The exact custom sticker is unavailable.")
+        if (!isFile(file)) throw IOException("The exact custom sticker is unavailable.")
+        val fileLength = Files.size(file.toPath())
+        if (fileLength !in 1..MAX_ENCODED || (length != null && fileLength != length)) {
+            throw ArtworkMismatch("The exact custom sticker is unavailable.")
         }
         val md = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -360,9 +374,11 @@ internal class RegularCustomStickerStore(private val context: Context) {
                 if (total > MAX_ENCODED) throw IOException("The custom sticker exceeds its exact byte limit.")
                 md.update(buffer, 0, count)
             }
-            if (total != file.length()) throw IOException("The custom sticker changed.")
+            if (total != fileLength || total != Files.size(file.toPath())) {
+                throw IOException("The custom sticker changed.")
+            }
         }
-        if (hex(md.digest()) != digest) throw IOException("The custom sticker failed its exact digest.")
+        if (hex(md.digest()) != digest) throw ArtworkMismatch("The custom sticker failed its exact digest.")
     }
 
     private fun isFile(file: File) = Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)

@@ -22,7 +22,6 @@ internal object ProImageSize {
     private fun supportsComposition(document: ProDocument): Boolean {
         val neutral = EditDocument()
         return ProCanvasExtent.supportsLayers(document) && document.layers.any { it.kind == ProLayerKind.IMAGE } &&
-            document.layerTree?.groupMasks.isNullOrEmpty() &&
             document.layerTree?.roots?.let(::supportsSamplingGroups) != false &&
             document.savedColorRanges.ranges.isEmpty() &&
             document.layers.all { layer ->
@@ -41,6 +40,9 @@ internal object ProImageSize {
         when (node) {
             is ProLayerNode.Layer -> node.clippingBase == null
             is ProLayerNode.Group -> node.visible &&
+                (node.mask?.let {
+                    node.compositing == ProGroupCompositing.ISOLATED && it.placement.canvasExtent == null
+                } != false) &&
                 (node.opacity == 1f ||
                     node.compositing == ProGroupCompositing.ISOLATED && opacityByte(node.opacity) > 0) &&
                 supportsSamplingGroups(node.children)
@@ -53,8 +55,8 @@ internal object ProImageSize {
         val before = document.canvasSize
         if (before == null || !supportsComposition(document) || !ProMath.valid(document)) {
             return ProCanvasExtentChange.Declined(
-                "Image size needs an eligible native photo composition. Source-following paint and editable vectors " +
-                    "can stay editable. Pass-through groups need full opacity."
+                "Image size needs an eligible native photo composition. Group masks need an isolated group " +
+                    "with no separate canvas extent. Pass-through groups need full opacity."
             )
         }
         if (before == next) return ProCanvasExtentChange.Unchanged
@@ -73,6 +75,9 @@ internal object ProImageSize {
             return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
         }
         val resized = document.copy(canvasSize = next)
+        if (!ProMath.valid(resized)) {
+            return ProCanvasExtentChange.Declined("This size does not fit the current Pro project.")
+        }
         if (!ProRaster.supportsGroupComposition(resized, next)) {
             return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
@@ -82,15 +87,20 @@ internal object ProImageSize {
     private fun opacityByte(opacity: Float): Int = (opacity * 255).roundToInt()
 
     private fun reducesVisiblePhoto(document: ProDocument, next: ProPixelSize, previous: ProPixelSize): Boolean {
-        fun reducedAlpha(layer: ProLayer): Int {
-            val alpha = opacityByte(layer.opacity)
-            if (layer.kind != ProLayerKind.IMAGE || !layer.visible || alpha == 0) return 0
-            val previousSample = exportSampleSize(layer, previous)
-            if (exportSampleSize(layer, next).pixelCount >= previousSample.pixelCount) return 0
-            val mask = layer.paintedMask ?: return alpha
-            return if (hasVisiblePaintedSample(layer, mask, alpha, previous, previousSample)) alpha else 0
+        val tree = document.layerTree
+        if (tree != null && tree.groupMasks.isNotEmpty()) {
+            return hasMaskedGroupContributor(document, tree.roots, next, previous)
         }
-        val tree = document.layerTree ?: return document.layers.any { reducedAlpha(it) > 0 }
+        fun reducedAlpha(layer: ProLayer): Int {
+            val previousSample = sampleBeforeReduction(layer, next, previous) ?: return 0
+            val alpha = opacityByte(layer.opacity)
+            if (layer.paintedMask == null) return alpha
+            val visible = hasVisibleSample(layer, previous, previousSample) { _, _, coverage ->
+                scaleAlpha(coverage, alpha) > 0
+            }
+            return if (visible) alpha else 0
+        }
+        if (tree == null) return document.layers.any { reducedAlpha(it) > 0 }
         val layerIndex = tree.paintOrder.withIndex().associate { (index, id) -> id to index }
         val alphas = document.layers.map(::reducedAlpha)
         fun individual(node: ProLayerNode): Int = when (node) {
@@ -136,19 +146,61 @@ internal object ProImageSize {
 
     private fun over(source: Int, backdrop: Int): Int = source + scaleAlpha(backdrop, 255 - source)
 
-    private fun hasVisiblePaintedSample(
-        layer: ProLayer, mask: ProPaintedMask, opacity: Int, output: ProPixelSize, decoded: ProPixelSize
+    private fun sampleBeforeReduction(
+        layer: ProLayer, next: ProPixelSize, previous: ProPixelSize
+    ): ProPixelSize? {
+        if (layer.kind != ProLayerKind.IMAGE || !layer.visible || opacityByte(layer.opacity) == 0) return null
+        val sample = exportSampleSize(layer, previous)
+        return sample.takeIf { exportSampleSize(layer, next).pixelCount < it.pixelCount }
+    }
+
+    private fun hasMaskedGroupContributor(
+        document: ProDocument, roots: List<ProLayerNode>, next: ProPixelSize, previous: ProPixelSize
+    ): Boolean {
+        val coverage = ByteArray(1)
+        // A single reducing photo must survive its own mask and every enclosing group at
+        // the same output pixel. Overlap alone cannot prove coverage through these masks.
+        fun visit(nodes: List<ProLayerNode>, contributes: (Int, Int, Int) -> Boolean): Boolean = nodes.any { node ->
+            when (node) {
+                is ProLayerNode.Layer -> {
+                    val layer = document.layers[document.indexOfLayerId(node.id)]
+                    val sample = sampleBeforeReduction(layer, next, previous) ?: return@any false
+                    val opacity = opacityByte(layer.opacity)
+                    hasVisibleSample(layer, previous, sample) { x, y, alpha ->
+                        contributes(x, y, scaleAlpha(alpha, opacity))
+                    }
+                }
+                is ProLayerNode.Group -> {
+                    val sampler = node.mask?.samplerFor(node.id, previous)
+                    if (node.mask != null && sampler == null) return@any false
+                    val opacity = opacityByte(node.opacity)
+                    visit(node.children) groupSample@{ x, y, alpha ->
+                        if (alpha == 0) return@groupSample false
+                        val masked = if (sampler == null) alpha else {
+                            sampler.fill(ProSelectionTile(1, 1, x, y), coverage)
+                            scaleAlpha(alpha, coverage[0].toInt() and 255)
+                        }
+                        contributes(x, y, scaleAlpha(masked, opacity))
+                    }
+                }
+            }
+        }
+        return visit(roots) { _, _, alpha -> alpha > 0 }
+    }
+
+    private fun hasVisibleSample(
+        layer: ProLayer, output: ProPixelSize, decoded: ProPixelSize,
+        contributes: (Int, Int, Int) -> Boolean
     ): Boolean {
         val content = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
         val bounds = content.canvasBounds()
         if (bounds.isEmpty) return false
-        val maskProjection = mask.attachment?.resolve(layer)?.let { pose ->
+        val mask = layer.paintedMask?.takeIf { it.enabled && it.density > 0 }
+        val maskProjection = mask?.attachment?.resolve(layer)?.let { pose ->
             ProPaintedMaskProjection(layer, output.width, output.height, decoded, pose)
         } ?: content
-        val write = if (mask.enabled && mask.density > 0) {
-            ProPaintedMaskRaster.coverageWriter(maskProjection, mask, 1, {}, null)
-        } else null
-        val coverage = IntArray(1)
+        val write = mask?.let { ProPaintedMaskRaster.coverageWriter(maskProjection, it, 1, {}, null) }
+        val coverage = intArrayOf(255)
         // Test actual pixel centers in the current output's aperture. Keep deck eligibility
         // bounded even for a large artboard or a fully concealed layer.
         val fractions = listOf(.5, .25, .75, .0625, .9375)
@@ -157,9 +209,8 @@ internal object ProImageSize {
         for (y in rows) for (x in columns) {
             val point = content.pointAt(x + .5f, y + .5f) ?: continue
             if (point.x >= 1f || point.y >= 1f) continue
-            if (write == null) return true
-            write(maskProjection.region(x, y, 1, 1), coverage)
-            if (scaleAlpha(coverage[0], opacity) > 0) return true
+            write?.invoke(maskProjection.region(x, y, 1, 1), coverage)
+            if (contributes(x, y, coverage[0])) return true
         }
         return false
     }
