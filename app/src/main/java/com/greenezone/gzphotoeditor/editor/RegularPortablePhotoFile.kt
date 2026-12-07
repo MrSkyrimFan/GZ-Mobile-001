@@ -267,10 +267,15 @@ internal object RegularPortablePhotoFile {
         }
     }
 
-    fun open(context: Context, source: Uri, checkActive: () -> Unit): Imported {
+    fun open(context: Context, source: Uri, checkActive: () -> Unit): Imported =
+        open(context, source, RegularBundledTypeface::verifyNotoNaskhArabic, checkActive)
+
+    internal fun open(
+        context: Context, source: Uri, verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit
+    ): Imported {
         require(source.scheme == "content")
         return requireNotNull(context.contentResolver.openInputStream(source)).use { stream ->
-            open(context, stream, checkActive)
+            read(context, stream, null, null, null, checkActive, verifyTypeface)
         }
     }
 
@@ -300,7 +305,8 @@ internal object RegularPortablePhotoFile {
 
     private fun read(
         context: Context, stream: InputStream, linkedUri: Uri?, expectedLink: LinkedOriginal?,
-        managedRelink: ManagedRelink?, checkActive: () -> Unit
+        managedRelink: ManagedRelink?, checkActive: () -> Unit,
+        verifyTypeface: (Boolean, Boolean) -> Unit = RegularBundledTypeface::verifyNotoNaskhArabic
     ): Imported {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
@@ -317,7 +323,7 @@ internal object RegularPortablePhotoFile {
         }
         if (managed != null) {
             if (expectedLink != null) throw LinkedPackageChanged()
-            return readManaged(context, input, managed, linkedManaged, managedRelink, checkActive)
+            return readManaged(context, input, managed, linkedManaged, managedRelink, checkActive, verifyTypeface)
         }
         val linked = header.contentEquals(linkedMagic)
         val containsArtwork = header.contentEquals(artworkMagic)
@@ -348,11 +354,10 @@ internal object RegularPortablePhotoFile {
         } else if (artworkIds.isNotEmpty()) throw NativeWorkUnavailable()
         val mediaBytes = bytes + artwork.values.sum()
         if (mediaBytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
-        if (linked) {
-            val link = LinkedOriginal(recipeHash, Fingerprint(expected, bytes), artwork.toMap())
-            if (linkedUri == null) throw LinkedOriginalRequired(link)
-            if (link != expectedLink) throw LinkedPackageChanged()
-        }
+        val link = if (linked) LinkedOriginal(recipeHash, Fingerprint(expected, bytes), artwork.toMap()) else null
+        if (link != null && linkedUri != null && link != expectedLink) throw LinkedPackageChanged()
+        recipe.verifyBundledFonts(verifyTypeface, checkActive)
+        if (link != null && linkedUri == null) throw LinkedOriginalRequired(link)
         val app = context.applicationContext
         val root = File(app.filesDir, FOLDER)
         val staging = reserve(root, mediaBytes, checkActive)
@@ -522,7 +527,7 @@ internal object RegularPortablePhotoFile {
 
     private fun readManaged(
         context: Context, input: DataInputStream, managed: ManagedPhoto, linked: Boolean,
-        relink: ManagedRelink?, checkActive: () -> Unit
+        relink: ManagedRelink?, checkActive: () -> Unit, verifyTypeface: (Boolean, Boolean) -> Unit
     ): Imported {
         val (recipe, recipeSha) = readRecipe(input, checkActive)
         requireManagedRecipe(recipe, managed)
@@ -539,11 +544,10 @@ internal object RegularPortablePhotoFile {
         if (originals.map(Fingerprint::sha).distinct().size != originals.size ||
             originalsBytes > managed.maxOriginalBytes ||
             originalsBytes + portableProof.bytes > MAX_TOTAL_MEDIA_BYTES) throw NativeWorkLimit()
-        if (linked) {
-            val expected = LinkedManagedOriginals(recipeSha, managed.format, portableProof, originals)
-            if (relink == null) throw LinkedManagedOriginalsRequired(expected)
-            if (relink.expected != expected) throw LinkedPackageChanged()
-        }
+        val link = if (linked) LinkedManagedOriginals(recipeSha, managed.format, portableProof, originals) else null
+        if (link != null && relink != null && relink.expected != link) throw LinkedPackageChanged()
+        recipe.verifyBundledFonts(verifyTypeface, checkActive)
+        if (link != null && relink == null) throw LinkedManagedOriginalsRequired(link)
 
         val app = context.applicationContext
         val root = File(app.filesDir, FOLDER)

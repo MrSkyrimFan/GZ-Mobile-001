@@ -42,6 +42,7 @@ internal fun EmbeddedCollageFileFlow(
     val owner by rememberUpdatedState(ownsRequest)
     val openDocument by rememberUpdatedState(onOpened)
     val finish by rememberUpdatedState(onFinished)
+    val verifyTypeface = LocalPhotoPackageFontVerifier.current
     val scope = rememberCoroutineScope()
     val prepared = remember { mutableStateOf<EmbeddedCollageFile.Export?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
@@ -60,7 +61,7 @@ internal fun EmbeddedCollageFileFlow(
                 withContext(Dispatchers.IO) {
                     val stream = context.contentResolver.openInputStream(uri)
                         ?: throw IOException("The collage package could not be opened.")
-                    opened = stream.use { EmbeddedCollageFile.open(context, it) { ensureActive() } }
+                    opened = stream.use { EmbeddedCollageFile.open(context, it, verifyTypeface) { ensureActive() } }
                 }
                 if (owner() && openDocument(checkNotNull(opened))) opened = null
             } catch (cancelled: CancellationException) {

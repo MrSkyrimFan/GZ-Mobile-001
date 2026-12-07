@@ -17,7 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import kotlinx.coroutines.CancellationException
@@ -45,6 +47,10 @@ private sealed interface RegularPackageRelink {
     data class Managed(override val archive: Uri, val expected: RegularPortablePhotoFile.LinkedManagedOriginals) : RegularPackageRelink
 }
 
+internal val LocalPhotoPackageFontVerifier = staticCompositionLocalOf<(Boolean, Boolean) -> Unit> {
+    RegularBundledTypeface::verifyNotoNaskhArabic
+}
+
 @Composable
 internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPackageAction,
     owns: () -> Boolean, onOpen: (RegularPortablePhotoFile.Imported) -> Boolean, onFinish: (String?) -> Unit) {
@@ -52,6 +58,7 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
     val isCurrent by rememberUpdatedState(owns)
     val accept by rememberUpdatedState(onOpen)
     val finish by rememberUpdatedState(onFinish)
+    val verifyTypeface = LocalPhotoPackageFontVerifier.current
     var staged by remember { mutableStateOf<RegularPortablePhotoFile.Export?>(null) }
     var pendingPicker by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
@@ -68,7 +75,7 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
             try {
                 withContext(Dispatchers.IO) {
                     ownership = when (target) {
-                        null -> RegularPortablePhotoFile.open(context, archive) { ensureActive() }
+                        null -> RegularPortablePhotoFile.open(context, archive, verifyTypeface) { ensureActive() }
                         is RegularPackageRelink.Single ->
                             RegularPortablePhotoFile.openLinked(context, archive, selection.single(), target.expected) {
                                 ensureActive()
@@ -87,6 +94,8 @@ internal fun RegularPhotoPackageFlow(context: Context, action: RegularPhotoPacka
                 if (isCurrent()) relink = RegularPackageRelink.Single(archive, needed.link)
             } catch (needed: RegularPortablePhotoFile.LinkedManagedOriginalsRequired) {
                 if (isCurrent()) relink = RegularPackageRelink.Managed(archive, needed.link)
+            } catch (unavailable: RegularPortablePhotoRecipe.UnavailableBundledFont) {
+                if (isCurrent()) finish(unavailable.message)
             } catch (_: RegularPortablePhotoFile.LinkedPackageChanged) {
                 if (isCurrent()) finish("The photo package changed. Open it again.")
             } catch (_: RegularPortablePhotoFile.LinkedOriginalMismatch) {

@@ -44,7 +44,13 @@ internal object LinkedCollageFile {
     fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Opened =
         open(context, stream, includesArtwork = false, checkActive = checkActive)
 
-    fun open(context: Context, stream: InputStream, includesArtwork: Boolean, checkActive: () -> Unit): Opened {
+    fun open(context: Context, stream: InputStream, includesArtwork: Boolean, checkActive: () -> Unit): Opened =
+        readRecipe(context, stream, includesArtwork, RegularBundledTypeface::verifyNotoNaskhArabic, checkActive)
+
+    internal fun readRecipe(
+        context: Context, stream: InputStream, includesArtwork: Boolean,
+        verifyTypeface: ((Boolean, Boolean) -> Unit)?, checkActive: () -> Unit
+    ): Opened {
         val bytes = java.io.ByteArrayOutputStream()
         val buffer = ByteArray(32_768)
         while (true) {
@@ -77,6 +83,9 @@ internal object LinkedCollageFile {
         }
         if (links.map { it.expected }.toSet().size != links.size) {
             throw IOException("The linked collage contains duplicate source identities.")
+        }
+        if (verifyTypeface != null) {
+            verifyPortableFonts(document.photos.asSequence().map { it.edits }, verifyTypeface, checkActive)
         }
         return Opened(document, links)
     }
