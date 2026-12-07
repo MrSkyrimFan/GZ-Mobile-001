@@ -138,9 +138,15 @@ class AndroidCollageHeaderInsetsTest {
                 val second = rule.onNodeWithText("Photo 2", substring = false)
                 target(second)
                 second.performTouchInput { click(center) }.assertIsSelected()
-                target(rule.onNodeWithText("Edit selected", substring = false))
+                val edit = target(rule.onNodeWithText("Edit selected", substring = false))
+                assertFalse(target(options).overlaps(edit))
                 options.performTouchInput { click(center) }
-                rule.onNodeWithText("Open project…", substring = false).assertIsDisplayed().performTouchInput { click(center) }
+                val openProject = "workspace-command-open_project"
+                rule.waitUntil(5_000) {
+                    rule.onAllNodesWithTag(openProject).fetchSemanticsNodes().isNotEmpty()
+                }
+                rule.onNodeWithTag(openProject).performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().performTouchInput { click(center) }
                 waitForSavedCollages()
                 rule.onNodeWithText("Cancel", substring = false).assertIsDisplayed().performTouchInput { click(center) }
                 second.assertIsSelected()
