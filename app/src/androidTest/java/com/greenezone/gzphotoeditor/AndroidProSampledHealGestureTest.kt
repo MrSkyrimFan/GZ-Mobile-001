@@ -33,14 +33,23 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProAuthoredClone
+import com.greenezone.gzphotoeditor.editor.ProBackground
+import com.greenezone.gzphotoeditor.editor.ProCloneSampling
 import com.greenezone.gzphotoeditor.editor.ProDocument
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
+import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProLayerNode
+import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.editor.withNewLayerId
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.UUID
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -152,6 +161,119 @@ class AndroidProSampledHealGestureTest {
         assertArrayEquals(source, bytes(work.photo))
     }
 
+    @Test fun sampledHealUsesARotatedIsolatedGroupDonorThroughNamedReopen() =
+        withWork(inputPixels = IntArray(EDGE * EDGE) { gray(TARGET) }) { work, owned ->
+            val donorSize = ProPixelSize(16, 32)
+            val donorPixels = IntArray(donorSize.width * donorSize.height) { index ->
+                gray(if (index / donorSize.width in 14..16) 160 else 60)
+            }
+            val donor = pngPhoto("rotated-donor", donorSize.width, donorSize.height, donorPixels).also { owned += it }
+            val originals = listOf(work.photo, donor).associateWith(::bytes)
+            val artboard = ProPixelSize(EDGE, EDGE)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Heal target").withNewLayerId(), artboard
+            )
+            val donorLayer = ProImageGeometry.recordImport(
+                ProLayer(donor.toString(), name = "Rotated donor", x = .25f, scale = .5f,
+                    rotationDegrees = 90f).withNewLayerId(), donorSize
+            )
+            val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Heal donor group",
+                listOf(ProLayerNode.Layer(requireNotNull(donorLayer.layerId))), opacity = .5f)
+            val baseline = ProDocument(listOf(target, donorLayer), background = ProBackground.TRANSPARENT,
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(
+                    ProLayerNode.Layer(requireNotNull(target.layerId)), group)))
+
+            fun openNamed(expected: ProDocument) {
+                val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+                assertEquals(expected, saved.content.document)
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+                }
+                waitForEditableCanvas()
+            }
+
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+
+            fun assertGray(expected: Int, actual: Int) {
+                assertEquals(255, Color.alpha(actual))
+                for (channel in listOf(Color.red(actual), Color.green(actual), Color.blue(actual))) {
+                    assertEquals(expected.toDouble(), channel.toDouble(), 1.0)
+                }
+            }
+
+            assertTrue(ProStore.save(work.context, work.name, baseline))
+            openNamed(baseline)
+            val beforePixels = exportPng(work, owned, chooseFormat = true)
+            // The 90-degree turn puts source rows 14..16 in artboard columns 15..17.
+            // At half group opacity, the 60/160 donor levels become 118/168 over the target's 176.
+            assertGray(118, beforePixels[32 * EDGE + 14])
+            assertGray(168, beforePixels[32 * EDGE + 16])
+            assertGray(118, beforePixels[32 * EDGE + 18])
+            assertEquals(gray(TARGET), beforePixels[22 * EDGE + 16])
+            assertEquals(gray(TARGET), beforePixels[32 * EDGE + 48])
+
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.openProTool("Repair")
+            tag("pro-sampled-heal")
+            tag("pro-clone-sample-visible")
+            rule.onNodeWithTag("pro-clone-sample-visible").assertIsSelected()
+            canvas.performTouchInput {
+                val edge = minOf(width, height).toFloat()
+                click(center + Offset((16.5f / EDGE - .5f) * edge, (26.5f / EDGE - .5f) * edge))
+            }
+            waitText("Drag on the photo to heal with this texture donor.")
+            val before = snapshot(work)
+            drawStroke(48.5f / EDGE, 26.5f / EDGE, 48.5f / EDGE, 37.5f / EDGE)
+            waitText("1 heal stroke")
+            val after = snapshot(work)
+            val repaired = after.document.layers.first()
+            val record = requireNotNull(repaired.authoredHeal)
+            val operation = record.recipe.operations.single()
+            assertEquals(ProCloneSampling.VISIBLE, operation.sampling)
+            assertEquals(ProAuthoredClone.basisFor(target), record.target)
+            assertEquals(before.session.contentRevision, operation.donor.ref.contentRevision)
+            assertEquals(baseline, after.document.copy(layers = listOf(repaired.copy(authoredHeal = null),
+                after.document.layers.last())))
+            assertEquals(before.session.history.undo.size + 1, after.session.history.undo.size)
+            assertEquals(baseline, after.session.history.undo.last().document)
+            assertEquals(before.session.contentRevision + 1L, after.session.contentRevision)
+            assertEquals(before.session.sourceRevision, after.session.sourceRevision)
+
+            // The center's 5-pixel mean is 148, so Heal adds the residual 168 - 148 to 176.
+            // At column 14 the mean is 138 and the residual is 118 - 138.
+            assertGray(196, operation.donor.pixel(16, 32))
+            assertGray(156, operation.donor.pixel(14, 32))
+            val afterPixels = exportPng(work, owned, chooseFormat = false)
+            assertGray(196, afterPixels[32 * EDGE + 48])
+            for (index in afterPixels.indices) {
+                val x = index % EDGE
+                val y = index / EDGE
+                if (x !in 45..51 || y !in 23..40) {
+                    assertEquals("Outside the heal stroke at $x,$y", beforePixels[index], afterPixels[index])
+                }
+            }
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == baseline }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == after.document }
+            option("Save project")
+            waitText("Editable Pro project saved")
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            openNamed(after.document)
+            assertEquals(record, snapshot(work).document.layers.first().authoredHeal)
+            assertArrayEquals(afterPixels, exportPng(work, owned, chooseFormat = true))
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        }
 
     @Test fun matchedPatchRepairsASmallMarkWithoutChangingItsSourceOrSurroundings() {
         val markX = 43
@@ -309,19 +431,11 @@ class AndroidProSampledHealGestureTest {
         val owned = mutableListOf<Uri>()
         var fixture: Work? = null
         try {
-            val photo = media("source") { out ->
-                val bitmap = Bitmap.createBitmap(EDGE, EDGE, Bitmap.Config.ARGB_8888)
-                try {
-                    val pixels = inputPixels ?: IntArray(EDGE * EDGE) { index ->
-                        val column = index % EDGE
-                        gray(if (column < EDGE / 2) donorStripe(column) else TARGET)
-                    }
-                    bitmap.setPixels(pixels, 0, EDGE, 0, 0, EDGE, EDGE)
-                    check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
-                } finally {
-                    bitmap.recycle()
-                }
-            }.also { owned += it }
+            val pixels = inputPixels ?: IntArray(EDGE * EDGE) { index ->
+                val column = index % EDGE
+                gray(if (column < EDGE / 2) donorStripe(column) else TARGET)
+            }
+            val photo = pngPhoto("source", EDGE, EDGE, pixels).also { owned += it }
             val current = Work(context, photo, "Sampled heal " + System.nanoTime().toString().takeLast(10))
             val picker = picker(current)
             fixture = current
@@ -347,6 +461,16 @@ class AndroidProSampledHealGestureTest {
             }
             owned.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
+        }
+    }
+
+    private fun pngPhoto(role: String, width: Int, height: Int, pixels: IntArray): Uri = media(role) { out ->
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.setPixels(pixels, 0, width, 0, 0, width, height)
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+        } finally {
+            bitmap.recycle()
         }
     }
 
