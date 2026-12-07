@@ -255,6 +255,47 @@ private fun ProAddPhotoPicker(
     }
 }
 
+private class ProSelectionInteraction(session: ProWorkspaceSession) {
+    val maskTarget = mutableStateOf(ProEditableMaskTarget.CONTENT)
+    val maskView = mutableStateOf(ProEditableMaskView.COMPOSITE)
+    val maskBrush = mutableStateOf(ProEditableMaskBrush())
+    val maskPreparation = mutableStateOf<ProLayerEditOwner?>(null)
+    val maskStroke = mutableStateOf<ProMaskStrokeDraft?>(null)
+    val colorRangeRefinementReview = mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
+    val colorRangeRefinementApply = mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
+    val maskCorrectionReview = mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy())
+    val maskCorrectionApply = mutableStateOf<ProMaskCorrectionApply?>(null)
+    val selectionKind = mutableStateOf(session.selectionKind)
+    val selectionStart = mutableStateOf<BrushPoint?>(null)
+    val draftSelection = mutableStateOf<ProSelection?>(null)
+    val compoundSelection = mutableStateOf<ProCompoundSelection?>(null)
+    val polygonSelection = mutableStateOf<ProPolygonAuthoring?>(null)
+    val selectionCombine = mutableStateOf(ProSelectionCombine.REPLACE)
+    val showSavedSelections = mutableStateOf(false)
+    val showSavedColorRanges = mutableStateOf(false)
+    val colorRangeNameEdit = mutableStateOf<ProColorRangeNameEdit?>(null)
+    val colorRangeRecall = mutableStateOf<ProColorRangeRecall?>(null)
+    val colorRangeOwner = mutableStateOf<ProLayerEditOwner?>(null)
+    val colorRangeFrame = mutableStateOf<ProColorRangeFrame?>(null)
+    val colorRangePreview = mutableStateOf<ProColorRangePreview?>(null)
+    val colorRangeApplying = mutableStateOf<ProColorRangePreview?>(null)
+    val colorRangePicks = mutableStateOf<List<ProColorRangePick>>(emptyList())
+    val colorRangeSettings = mutableStateOf(ProColorRangeSettings())
+    val colorRangeOperation = mutableStateOf(ProColorRangeOperation.ADD)
+    val colorRangeOverlay = mutableStateOf(true)
+    val colorRangeMessage = mutableStateOf<String?>(null)
+    val showRefinement = mutableStateOf(false)
+    val refinementEpoch = mutableLongStateOf(0L)
+    val refinementSpec = mutableStateOf(ProSelectionRefinementSpec())
+    val refinementPreview = mutableStateOf<ProRefinementPreview?>(null)
+    val channelEdit = mutableStateOf<ProSavedSelectionEdit?>(null)
+    val selectionBeforeDrag = mutableStateOf<ProSelection?>(null)
+}
+
+@Composable
+private fun rememberProSelectionInteraction(session: ProWorkspaceSession): ProSelectionInteraction =
+    remember { ProSelectionInteraction(session) }
+
 private class ProLiquifyInteraction {
     var showLiquify by mutableStateOf(false)
     var liquifyOpening by mutableStateOf<ProLayerEditOwner?>(null)
@@ -1147,19 +1188,16 @@ internal fun ProWorkspaceScreenContent(
     var departureStage by remember { mutableStateOf(ProDepartureStage.PROMPT) }
     var retrySave by remember { mutableStateOf<ProSaveRequest?>(null) }
     var layerEditDraft by remember { mutableStateOf<ProLayerEditDraft?>(null) }
-    var maskTarget by remember { mutableStateOf(ProEditableMaskTarget.CONTENT) }
-    var maskView by remember { mutableStateOf(ProEditableMaskView.COMPOSITE) }
-    var maskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
-    var maskPreparation by remember { mutableStateOf<ProLayerEditOwner?>(null) }
-    var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
-    var colorRangeRefinementReview by remember {
-        mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
-    }
-    var colorRangeRefinementApply by remember {
-        mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
-    }
-    var maskCorrectionReview by remember { mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy()) }
-    var maskCorrectionApply by remember { mutableStateOf<ProMaskCorrectionApply?>(null) }
+    val selectionInteraction = rememberProSelectionInteraction(session)
+    var maskTarget by selectionInteraction.maskTarget
+    var maskView by selectionInteraction.maskView
+    var maskBrush by selectionInteraction.maskBrush
+    var maskPreparation by selectionInteraction.maskPreparation
+    var maskStroke by selectionInteraction.maskStroke
+    var colorRangeRefinementReview by selectionInteraction.colorRangeRefinementReview
+    var colorRangeRefinementApply by selectionInteraction.colorRangeRefinementApply
+    var maskCorrectionReview by selectionInteraction.maskCorrectionReview
+    var maskCorrectionApply by selectionInteraction.maskCorrectionApply
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
     var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var advancedTransformOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
@@ -1176,31 +1214,31 @@ internal fun ProWorkspaceScreenContent(
     var moveGuideSnap by remember { mutableStateOf(session.moveGuideSnap) }
     var artboardRulers by remember { mutableStateOf(session.artboardRulers) }
     var eraserMode by remember { mutableStateOf(session.eraserMode) }
-    var selectionKind by remember { mutableStateOf(session.selectionKind) }
-    var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
-    var draftSelection by remember { mutableStateOf<ProSelection?>(null) }
-    var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
-    var polygonSelection by remember { mutableStateOf<ProPolygonAuthoring?>(null) }
-    var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
-    var showSavedSelections by remember { mutableStateOf(false) }
-    var showSavedColorRanges by remember { mutableStateOf(false) }
-    var colorRangeNameEdit by remember { mutableStateOf<ProColorRangeNameEdit?>(null) }
-    var colorRangeRecall by remember { mutableStateOf<ProColorRangeRecall?>(null) }
-    var colorRangeOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
-    var colorRangeFrame by remember { mutableStateOf<ProColorRangeFrame?>(null) }
-    var colorRangePreview by remember { mutableStateOf<ProColorRangePreview?>(null) }
-    var colorRangeApplying by remember { mutableStateOf<ProColorRangePreview?>(null) }
-    var colorRangePicks by remember { mutableStateOf<List<ProColorRangePick>>(emptyList()) }
-    var colorRangeSettings by remember { mutableStateOf(ProColorRangeSettings()) }
-    var colorRangeOperation by remember { mutableStateOf(ProColorRangeOperation.ADD) }
-    var colorRangeOverlay by remember { mutableStateOf(true) }
-    var colorRangeMessage by remember { mutableStateOf<String?>(null) }
-    var showRefinement by remember { mutableStateOf(false) }
-    var refinementEpoch by remember { mutableLongStateOf(0L) }
-    var refinementSpec by remember { mutableStateOf(ProSelectionRefinementSpec()) }
-    var refinementPreview by remember { mutableStateOf<ProRefinementPreview?>(null) }
-    var channelEdit by remember { mutableStateOf<ProSavedSelectionEdit?>(null) }
-    var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
+    var selectionKind by selectionInteraction.selectionKind
+    var selectionStart by selectionInteraction.selectionStart
+    var draftSelection by selectionInteraction.draftSelection
+    var compoundSelection by selectionInteraction.compoundSelection
+    var polygonSelection by selectionInteraction.polygonSelection
+    var selectionCombine by selectionInteraction.selectionCombine
+    var showSavedSelections by selectionInteraction.showSavedSelections
+    var showSavedColorRanges by selectionInteraction.showSavedColorRanges
+    var colorRangeNameEdit by selectionInteraction.colorRangeNameEdit
+    var colorRangeRecall by selectionInteraction.colorRangeRecall
+    var colorRangeOwner by selectionInteraction.colorRangeOwner
+    var colorRangeFrame by selectionInteraction.colorRangeFrame
+    var colorRangePreview by selectionInteraction.colorRangePreview
+    var colorRangeApplying by selectionInteraction.colorRangeApplying
+    var colorRangePicks by selectionInteraction.colorRangePicks
+    var colorRangeSettings by selectionInteraction.colorRangeSettings
+    var colorRangeOperation by selectionInteraction.colorRangeOperation
+    var colorRangeOverlay by selectionInteraction.colorRangeOverlay
+    var colorRangeMessage by selectionInteraction.colorRangeMessage
+    var showRefinement by selectionInteraction.showRefinement
+    var refinementEpoch by selectionInteraction.refinementEpoch
+    var refinementSpec by selectionInteraction.refinementSpec
+    var refinementPreview by selectionInteraction.refinementPreview
+    var channelEdit by selectionInteraction.channelEdit
+    var selectionBeforeDrag by selectionInteraction.selectionBeforeDrag
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
     var retouchSourceImage by remember { mutableStateOf<BrushPoint?>(null) }
     val localTone = remember { ProLocalToneWorkflow() }
