@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **GPT-6 Pro handoff active.** Lance paused new Codex engineering for the temporary transfer. [Handoff and exact checkpoint](handoff-2026-12-07/README.md) · [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
+> **GPT-6 Pro return checkpoint.** The temporary repair pass is complete. [Exact return and Sol continuation](handoff-2026-12-07/RETURN.md) · [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). Codex resumes when Lance relays the return prompt. The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -10,6 +10,18 @@
 
 When engineering is active, the December 3 owner directive keeps the entire pre-Video build and replaces automatic duplicate qualification. Close required workflows in grouped changes with affected checks before wider integration. Fix shared fixture readiness or isolation defects at their source. Use one bounded subagent at most and preserve relevant test, custody and timing evidence. At merge, compare application, test and relevant build inputs with the tested candidate. Promote its exact signed bytes when they match, retaining the actual build-source identity. Run affected checks for material changes. Documentation-only changes require neither APK builds nor Android sweeps. The owner price is US $3.99 as a one-time purchase. The integrated APK, additions list and phone script follow the complete required pre-Video engineering work. [Project rules](../AGENTS.md#engineering-behavior).
 
+
+### PR #228 scoped compiler repair and S06/R10 integration
+
+The compiler blocker is cleared and the staged two-layer precision/Catalog batch is integrated through [PR #228](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/228), exact application merge `c4a8767362f7fc77363b73798418af8810ad327d`. Final candidate `de51f0e0595ab4938fcddfb93dfb218a167952f0` shares the identical whole repository tree `f1dbd14d4c24ea5f24ec01f52209a03e608aca0a` with the merge. [Return checkpoint](handoff-2026-12-07/RETURN.md).
+
+Built at the verification wrapper with the candidate's identical app/test/build inputs, the immutable signed pair passed JVM, app/test builds, signing and all nine affected mounted methods on each of API29 and API35 in [run 47797465527](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47797465527). Exact candidate standard CI: [47798128156](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47798128156). App APK SHA-256 `970e64189f315d89cd0440b96e8f6e9ff39248ac9bb6b07150d32a48ad82a957`; test APK SHA-256 `3cf56f42eaff1329dfe24d8fa267549651827909584dc984799b27c95eb48e0f`. [API29 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47797465527/artifacts/16050945858) · [API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47797465527/artifacts/16048954796). This is scoped qualification; no full ordinary/recovery union or handset acceptance is claimed.
+
+Ordinary Add Photo work now lives in the existing picker composable. Selection/Mask remember initializers and the unchanged dialog region were extracted without altering their state values, equality policies, handlers or layout. Existing geometry, painted-mask and saved-selection regressions passed alongside the six handoff methods.
+
+The bounded S06 route verifies two matching-profile full-frame PNG16/TIFF16 layers, independent opacity, Exposure through Regular, named reopen, independently decoded RGB16/alpha and both originals protected through export/retry. The bounded R10 route verifies reviewed embedded JPEG XMP, stale selected-item actions, Cancel, changed-original refusal, selective Apply and catalog reopen without changing sibling/current work or original bytes. Broader S06 and R10 requirements remain open.
+
+The return checkpoint preserves all three compile-blocked revisions and the first compiling run's 8/9-per-tier result. The shared XMP setup failure was an invalid internal URI used for its opened sibling. One fixture line now uses the existing external-provider helper; all assertions, the 15-second budget and production ownership guards remain intact. Independent review checked that diagnosis and the mechanical source extractions.
 
 ### PR #143 integrated qualification and provenance
 
@@ -2120,7 +2132,7 @@ The current broad successful qualification remains PR #143. The final integrated
 
 ### Active batch
 
-**December 7 review transfer.** The latest qualified software is [PR #226](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/226), `39ecf396410a684f3bf0d92cbe03992357e419cf`. The unmerged Pro/Regular candidate `8f661cd0319bf6a8136106a2a4f106109f293ff3` stopped at `ProWorkspaceScreenContent` compilation in [run 47787679594](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47787679594). The [current checkpoint](handoff-2026-12-07/README.md) has the complete issue list, exact refs, affected Android methods and resume action. The rows below preserve the earlier engineering evidence.
+**December 7 GPT-6 Pro return.** [PR #228](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/228) at `c4a8767362f7fc77363b73798418af8810ad327d` integrates the compiler repair and scoped S06/R10 batch. Candidate `de51f0e0595ab4938fcddfb93dfb218a167952f0` passed the nine affected mounted methods per API plus JVM/build/signing and standard CI; tested and merged application, test and build inputs match. [Exact return checkpoint](handoff-2026-12-07/RETURN.md). **Next finite action:** extend the existing two-layer precision bridge to the already-supported pointwise Regular color finishes while retaining editable layers and original bytes. Reuse existing renderer/codec predicates and grouped affected checks; continue the remaining pre-Video program without routine relays. The full integrated ordinary/recovery union and handset package remain pending. The rows below preserve earlier engineering evidence.
 
 | Item | Current record |
 | --- | --- |
