@@ -206,17 +206,20 @@ class ProCubicPath(
         editNode(target) { nodes, index -> nodes.removeAt(index) }
 
     internal fun canRemoveContour(contourId: String): Boolean {
+        if (contours.size <= 1 || contours.none { it.id == contourId }) return false
         val operation = booleanOperation
-        val minimum = if (operation == null) 1 else 2
-        if (contours.size <= minimum || contours.none { it.id == contourId }) return false
-        if (operation?.kind == ProCubicBooleanKind.DIFFERENCE && operation.firstContourId == contourId) return false
+        if (contours.size > 2 && operation?.kind == ProCubicBooleanKind.DIFFERENCE &&
+            operation.firstContourId == contourId) return false
         return !style.hasFill || contours.any { it.id != contourId && it.closed }
     }
 
     internal fun removeContour(contourId: String): ProCubicPath? {
         if (!canRemoveContour(contourId)) return null
         val survivors = contours.filterNot { it.id == contourId }
-        val operation = booleanOperation ?: return construct(survivors, style)
+        val operation = booleanOperation
+        if (operation == null || survivors.size == 1) {
+            return construct(survivors, style, booleanOperation = null)
+        }
         return combineContours(survivors, operation.kind, operation.firstContourId)
     }
 

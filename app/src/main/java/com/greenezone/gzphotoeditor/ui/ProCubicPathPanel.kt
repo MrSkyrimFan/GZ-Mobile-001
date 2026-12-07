@@ -357,6 +357,10 @@ internal fun ProCubicPathPanel(
                 onClick = { if (mounted.get() && canRemove && styleTool == null) onRemoveContour(current) }) {
                 Text("Remove outline")
             }
+            if (path.booleanOperation != null && path.contours.size == 2) {
+                Text("This ends the Boolean operation and keeps the other outline.",
+                    color = EditorMuted, fontSize = 12.sp)
+            }
         }
     }
 }
