@@ -427,15 +427,21 @@ class AndroidRegularPanoramaRouteTest {
     @Test fun embeddedMixedPanoramaPackageReopensTheExactTiffOriginal() =
         verifyPortablePanoramaPackage(linked = false, mixedTiff = true)
 
-    private fun verifyPortablePanoramaPackage(linked: Boolean, mixedTiff: Boolean = false) {
+    @Test fun linkedMixedProfilePanoramaKeepsSignedOverlapAndNativeShots() =
+        verifyPortablePanoramaPackage(linked = true, mixedTiff = true, mixedProfile = true)
+
+    private fun verifyPortablePanoramaPackage(
+        linked: Boolean, mixedTiff: Boolean = false, mixedProfile: Boolean = false
+    ) {
         val projectTitle = when {
+            mixedProfile -> "Mixed Profile Panorama"
             mixedTiff -> "Mixed panorama package"
             linked -> "Linked panorama shots"
             else -> "Portable panorama shots"
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val leftBytes = source(0, 0)
-        val rightBytes = source(42, -3, tiff = mixedTiff)
+        val rightBytes = source(42, -3, tiff = mixedTiff, displayP3 = mixedProfile)
         val originals = mapOf(sha(leftBytes) to leftBytes, sha(rightBytes) to rightBytes)
         var native: Uri? = null
         var imported: Uri? = null
@@ -445,7 +451,8 @@ class AndroidRegularPanoramaRouteTest {
                 val right = if (mixedTiff) sender.tiff("portable-panorama-right", rightBytes)
                     else sender.png("portable-panorama-right", rightBytes)
                 val archive = sender.photoPackage("complete-native-panorama")
-                val before = sender.png("panorama-before-package", byteArrayOf(17, 12, 91))
+                val before = if (mixedProfile) sender.tiff("panorama-p3-before", byteArrayOf(17, 12, 91))
+                    else sender.png("panorama-before-package", byteArrayOf(17, 12, 91))
                 lateinit var state: NativeRegularState
                 lateinit var original: RegularPanoramaSource
                 sender.withEditor(compose) { editor ->
@@ -457,16 +464,27 @@ class AndroidRegularPanoramaRouteTest {
                     compose.onNodeWithTag("regular-panorama-stitch-submit").assertIsDisplayed().performTouchInput { click(center) }
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
                     native = opened.uri
-                    original = sender.read(opened.uri).inputStream().use { RegularPanoramaSource.open(it, opened.precision) }
+                    val nativeBytes = sender.read(opened.uri)
+                    original = nativeBytes.inputStream().use { RegularPanoramaSource.open(it, opened.precision) }
                     assertEquals(RegularPanoramaMerge.Bounds(0, -3, 114, 63), original.recipe.bounds)
+                    if (mixedProfile) {
+                        assertEquals(5, nativeBytes[5].toInt())
+                        assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(42, -3)),
+                            original.recipe.inputs.map { it.position })
+                        assertEquals(listOf(PrecisionTiff16.ColorSpace.SRGB, PrecisionTiff16.ColorSpace.DISPLAY_P3),
+                            original.recipe.inputs.map { it.sourceColorSpace })
+                        assertEquals(30 * 57, original.overlapPixels)
+                        assertEquals(42 * 6, original.uncoveredPixels)
+                    }
                     if (mixedTiff) {
                         assertEquals(listOf(RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16),
                             original.recipe.inputs.map { it.format })
                     }
                     editor.setExposure(-.5f, "-0.50")
                     state = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f }
-                    editor.sendExport(before) {}
-                    editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
+                    if (mixedProfile) editor.sendTiff("Display P3", before) {} else editor.sendExport(before) {}
+                    val delivery = if (mixedProfile) "16-bit TIFF · Display P3" else "16-bit PNG"
+                    editor.waitText("Saved 114 × 63 · $delivery", substring = true)
                     editor.sendPhotoPackage(archive, withOriginal = !linked)
                     editor.waitText("Photo package saved")
                     assertArrayEquals(leftBytes, sender.read(left))
@@ -484,18 +502,27 @@ class AndroidRegularPanoramaRouteTest {
                 for (uri in listOf(left, right, requireNotNull(native))) {
                     org.junit.Assert.assertFalse(portable.toString(Charsets.UTF_8).contains(uri.toString()))
                 }
-                val expectedPng = independentRgba16(sender.read(before), 114, 63)
-                assertEquals(0.toByte(), expectedPng[7])
-                assertEquals(0.toByte(), expectedPng[8])
-                assertEquals(0xff.toByte(), expectedPng[7 + 50 * 8])
-                assertEquals(0xff.toByte(), expectedPng[8 + 50 * 8])
+                val expectedOutput = sender.read(before)
+                val expectedPng = if (mixedProfile) {
+                    assertMixedPanoramaColor(original, expectedOutput)
+                    null
+                } else {
+                    independentRgba16(expectedOutput, 114, 63).also { rgba ->
+                        assertEquals(0.toByte(), rgba[7])
+                        assertEquals(0.toByte(), rgba[8])
+                        assertEquals(0xff.toByte(), rgba[7 + 50 * 8])
+                        assertEquals(0xff.toByte(), rgba[8 + 50 * 8])
+                    }
+                }
                 sender.removeOwned(left)
                 sender.removeOwned(right)
 
                 RegularDngWorkspace(context).use { receiver ->
-                    val destination = receiver.png("panorama-after-package", byteArrayOf(1, 6, 12))
+                    val destination = if (mixedProfile) receiver.tiff("panorama-p3-after", byteArrayOf(1, 6, 12))
+                        else receiver.png("panorama-after-package", byteArrayOf(1, 6, 12))
                     val candidates = if (linked) listOf(
-                        receiver.png("supplied-second-photo", rightBytes),
+                        if (mixedTiff) receiver.tiff("supplied-second-shot", rightBytes)
+                        else receiver.png("supplied-second-photo", rightBytes),
                         receiver.png("supplied-first-photo", leftBytes)
                     ) else emptyList()
                     lateinit var mounted: NativeRegularState
@@ -543,10 +570,15 @@ class AndroidRegularPanoramaRouteTest {
                             actual.copyRow(y, restoredRow)
                             assertArrayEquals(masterRow, restoredRow, 0f)
                         }
-                        editor.sendExport(destination) {}
-                        editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
-                        val actualPng = independentRgba16(receiver.read(destination), 114, 63)
-                        assertArrayEquals(expectedPng, actualPng)
+                        if (mixedProfile) {
+                            editor.sendTiff("Display P3", destination) {}
+                            editor.waitText("Saved 114 × 63 · 16-bit TIFF · Display P3", substring = true)
+                            assertArrayEquals(expectedOutput, receiver.read(destination))
+                        } else {
+                            editor.sendExport(destination) {}
+                            editor.waitText("Saved 114 × 63 · 16-bit PNG", substring = true)
+                            assertArrayEquals(requireNotNull(expectedPng), independentRgba16(receiver.read(destination), 114, 63))
+                        }
                         assertArrayEquals(portable, sender.read(archive))
                     }
                 }
@@ -569,6 +601,66 @@ class AndroidRegularPanoramaRouteTest {
                 assertTrue(directory.delete())
             }
         }
+    }
+
+    private fun assertMixedPanoramaColor(master: RegularPanoramaSource, tiff: ByteArray) {
+        val data = ByteBuffer.wrap(tiff).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(0x002a4949, data.getInt(0))
+        val ifd = data.getInt(4)
+        val entries = (0 until data.getShort(ifd).toInt()).map { ifd + 2 + it * 12 }
+            .associateBy { data.getShort(it).toInt() and 0xffff }
+        fun tag(id: Int): Int = data.getInt(requireNotNull(entries[id]) + 8)
+        val width = tag(256)
+        val height = tag(257)
+        assertEquals(114, width)
+        assertEquals(63, height)
+        assertEquals(4, tag(277))
+        assertEquals(2, tag(338))
+        repeat(4) { channel -> assertEquals(16, data.getShort(tag(258) + channel * 2).toInt()) }
+        assertEquals(1, data.getInt(requireNotNull(entries[273]) + 4))
+        val icc = tag(34_675)
+        val iccSize = data.getInt(requireNotNull(entries[34_675]) + 4)
+        assertArrayEquals(PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.DISPLAY_P3),
+            tiff.copyOfRange(icc, icc + iccSize))
+        fun sample(x: Int, y: Int, c: Int): Int =
+            data.getShort(tag(273) + (y * width + x) * 8 + c * 2).toInt() and 0xffff
+        assertEquals(0, sample(0, 0, 3))
+        assertEquals(65_535, sample(50, 0, 3))
+
+        val y = 28
+        val row = FloatArray(width * 4)
+        master.copyRow(y, row)
+        val primary = doubleArrayOf(1.224940176, -.042056955, -.019637555)
+        for (channel in primary.indices) assertEquals(primary[channel], row[90 * 4 + channel].toDouble(), 1e-6)
+        assertEquals(65_535, sample(90, y, 3))
+
+        fun encode(linear: Double): Int {
+            val c = linear.coerceIn(0.0, 1.0)
+            val code = if (c <= .0031308) c * 12.92 else 1.055 * c.pow(1.0 / 2.4) - .055
+            return (code * 65_535).roundToInt()
+        }
+        fun decodedSource(linear: Double): Double {
+            val code = encode(linear) / 65_535.0
+            return if (code <= .04045) code / 12.92 else ((code + .055) / 1.055).pow(2.4)
+        }
+        val left = scene(55, 25)
+        val r = decodedSource(left.toDouble())
+        val g = decodedSource((left * .8f).toDouble())
+        val b = decodedSource((left * .65f).toDouble())
+        val weight = 27.0 / 59.0 // 13.5 px feather distance on the right, full priority on the left.
+        val srgb = doubleArrayOf(r, g, b)
+        val p3 = doubleArrayOf(.822461969 * r + .177538031 * g, .033194199 * r + .966805801 * g,
+            .017082631 * r + .072397441 * g + .910519929 * b)
+        val exposure = 2.0.pow(-.5)
+        for (channel in primary.indices) {
+            assertEquals(srgb[channel] * (1 - weight) + primary[channel] * weight,
+                row[55 * 4 + channel].toDouble(), 1e-6)
+            val pure = if (channel == 0) 1.0 else 0.0
+            assertEquals(encode(pure * exposure).toDouble(), sample(90, y, channel).toDouble(), 2.0)
+            val blended = p3[channel] * (1 - weight) + pure * weight
+            assertEquals(encode(blended * exposure).toDouble(), sample(55, y, channel).toDouble(), 2.0)
+        }
+        assertEquals(65_535, sample(55, y, 3))
     }
 
     @Test fun panoramaSeamPreviewFencesChangedInputsAndReopensItsExactNativeResult() {
@@ -1866,18 +1958,21 @@ class AndroidRegularPanoramaRouteTest {
             return .12f + (hash and 127) * .0055f
         }
 
-        fun source(originX: Int, originY: Int, redOffset: Float = 0f, tiff: Boolean = false): ByteArray {
+        fun source(
+            originX: Int, originY: Int, redOffset: Float = 0f, tiff: Boolean = false, displayP3: Boolean = false
+        ): ByteArray {
             val bytes = ByteArrayOutputStream()
             val fillRow: (Int, FloatArray) -> Unit = { y, row ->
                 for (x in 0 until 72) {
                     val value = scene(x + originX, y + originY)
-                    row[x * 3] = value + redOffset
-                    row[x * 3 + 1] = value * .8f
-                    row[x * 3 + 2] = value * .65f
+                    val redPrimary = displayP3 && y == 28 && (x == 13 || x == 48)
+                    row[x * 3] = if (redPrimary) 1f else value + redOffset
+                    row[x * 3 + 1] = if (redPrimary) 0f else value * .8f
+                    row[x * 3 + 2] = if (redPrimary) 0f else value * .65f
                 }
             }
             if (tiff) {
-                val space = PrecisionTiff16.ColorSpace.SRGB
+                val space = if (displayP3) PrecisionTiff16.ColorSpace.DISPLAY_P3 else PrecisionTiff16.ColorSpace.SRGB
                 PrecisionTiff16.writeLinearRgb(72, 60, bytes, space, PrecisionWorkingProfiles.bytes(space), fillRow = fillRow)
             } else {
                 PrecisionPng16.writeLinearSrgb(72, 60, bytes, fillRow = fillRow)

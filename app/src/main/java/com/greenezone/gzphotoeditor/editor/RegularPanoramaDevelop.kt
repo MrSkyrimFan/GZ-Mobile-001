@@ -4,7 +4,7 @@ import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Guided planar stitching of ordered, same-exposure opaque sRGB16 photos. */
+/** Guided planar stitching of ordered, same-exposure opaque tagged RGB16 photos. */
 internal object RegularPanoramaDevelop {
     data class Shot(val uri: String, val source: RegularDevelopSource)
     data class Prepared(val recipe: RegularPanoramaSource.Recipe, val plan: RegularPanoramaMerge.Plan)
@@ -18,20 +18,32 @@ internal object RegularPanoramaDevelop {
     const val DEFAULT_FEATHER_PIXELS = 16
     const val MAX_FEATHER_PIXELS = 48
     private const val CROSS_SEARCH = 10
-    private const val SHOT_FORMAT_ERROR = "Use opaque 16-bit RGB PNG or TIFF shots with a verified sRGB profile."
+    private const val SHOT_FORMAT_ERROR = "Use opaque 16-bit RGB PNG or TIFF shots with a verified sRGB or Display P3 profile."
 
     fun openShot(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularDevelopSource {
         require(remainingBytes in 24..RegularPanoramaSource.MAX_INPUT_BYTES) {
             "These shots exceed the panorama source-byte budget."
         }
-        val opened = openOpaqueMergePhoto(source, remainingBytes, "The panorama shot", SHOT_FORMAT_ERROR, checkActive)
-        val identity = opened.identity
-        require(identity.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
-            identity.height in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
-            identity.width.toLong() * identity.height <= RegularPanoramaSource.MAX_INPUT_PIXELS) {
+        val opened = openManagedMergePhoto(source, remainingBytes, "The panorama shot", SHOT_FORMAT_ERROR, checkActive,
+            ::requireShotDimensions)
+        opened.opaqueRows(checkActive)
+        requireShotDimensions(opened.identity.width, opened.identity.height)
+        return opened
+    }
+
+    private fun requireShotDimensions(width: Int, height: Int) {
+        require(width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
+            height in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
+            width.toLong() * height <= RegularPanoramaSource.MAX_INPUT_PIXELS) {
             "These sources exceed the panorama input dimensions."
         }
-        return opened
+    }
+
+    private fun RegularDevelopSource.opaqueRows(checkActive: () -> Unit): RegularLinearRows {
+        require(inputWorkingProfile() != null && identity.assignedSourceProfile == null) { SHOT_FORMAT_ERROR }
+        return linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive).also {
+            require(!it.hasAlpha) { SHOT_FORMAT_ERROR }
+        }
     }
 
     fun prepare(
@@ -86,7 +98,8 @@ internal object RegularPanoramaDevelop {
             }
         }
         val inputs = shots.zip(positions).map { (shot, position) ->
-            RegularPanoramaSource.Input(shot.uri, shot.source.identity, position, shot.source.format)
+            RegularPanoramaSource.Input(shot.uri, shot.source.identity, position, shot.source.format,
+                requireNotNull(shot.source.inputWorkingProfile()).space)
         }
         val bounds = RegularPanoramaSource.measure(inputs)
         val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, featherPixels, inputs)
@@ -120,8 +133,7 @@ internal object RegularPanoramaDevelop {
             "Change a shot position or seam setting before previewing."
         }
         require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
-            shot.uri == recorded.uri && shot.source.identity == recorded.identity &&
-                shot.source.format == recorded.format
+            shot.uri == recorded.uri && recorded.matches(shot.source)
         }) { "A retained panorama shot no longer matches its recorded source." }
         val rasters = shots.map { unpack(it.source, checkActive, estimateAlignment = false) }
         checkActive()
@@ -181,7 +193,7 @@ internal object RegularPanoramaDevelop {
     private fun unpack(
         source: RegularDevelopSource, checkActive: () -> Unit, estimateAlignment: Boolean = true
     ): Raster {
-        val rows = source.opaqueSrgbMergeRows(SHOT_FORMAT_ERROR, checkActive)
+        val rows = source.opaqueRows(checkActive)
         val width = source.identity.width
         val height = source.identity.height
         val rgb = FloatArray(width * height * 3)

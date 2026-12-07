@@ -280,9 +280,8 @@ internal object ProPrecisionBridge {
                     edits = layer.edits, precisionPng16 = reference),
                 size, placementId = placements[index]
             )
-            val mask = layer.mask
-            require(mask == null || ProToolMath.valid(mask)) { message }
-            require(layer.copy(mask = null) == neutral) { message }
+            requireValidAperture(layer, reference)
+            require(layer.copy(mask = null, compoundMask = null, paintedMask = null) == neutral) { message }
         }
         return size
     }
@@ -311,8 +310,10 @@ internal object ProPrecisionBridge {
         }
         val opacities = document.layers.map { it.opacity.toDouble() }
         val apertures = document.layers.map { hardSelectionRegion(it, size) }
-        val feathered = document.layers.map { layer ->
-            layer.mask?.takeIf { it.feather > 0f }?.let { LayerFeatherAperture(layer, size) }
+        val sampled = document.layers.map { layer ->
+            if (layer.compoundMask != null || layer.paintedMask != null || (layer.mask?.feather ?: 0f) > 0f)
+                LayerMaskAperture(layer, size, checkActive)
+            else null
         }
         val sourceRows = List(sources.size) { FloatArray(size.width * 4) }
         val weights = DoubleArray(sources.size)
@@ -325,7 +326,7 @@ internal object ProPrecisionBridge {
             checkActive()
             sources.forEachIndexed { index, source ->
                 source.read(y, sourceRows[index])
-                feathered[index]?.read(y)
+                sampled[index]?.read(y)
             }
             for (x in 0 until size.width) {
                 if (x % 64 == 0) checkActive()
@@ -333,7 +334,7 @@ internal object ProPrecisionBridge {
                 var alpha = 0.0
                 // Work from the uppermost photo so each contribution sees the remaining aperture.
                 for (index in topToBottom) {
-                    val coverage = feathered[index]?.coverage(x)
+                    val coverage = sampled[index]?.coverage(x)
                         ?: if (apertures[index]?.contains(x, y) == false) 0.0 else 1.0
                     val visible = sourceRows[index][start + 3].toDouble() *
                         opacities[index] * coverage * (1.0 - alpha)
@@ -368,7 +369,7 @@ internal object ProPrecisionBridge {
             val composited = output.quantizeExposedRgb(size.width, 0f, checkActive)
             return render(size, composited.applyPrecisionFinishes(size, profile, finishes, checkActive))
         } finally {
-            feathered.forEach { it?.close() }
+            sampled.forEach { it?.close() }
         }
     }
 
@@ -401,12 +402,7 @@ internal object ProPrecisionBridge {
         require(profile == reference.profile)
         val size = reference.source.size
         val mask = layer.mask
-        require(mask == null || ProToolMath.valid(mask))
-        require(listOfNotNull(mask, layer.compoundMask, layer.paintedMask).size <= 1)
-        layer.paintedMask?.let {
-            require(it.layerId == layer.layerId && it.placementId == layer.nativePlacementId &&
-                it.source == reference.source) { "The editable mask no longer matches its source photo." }
-        }
+        requireValidAperture(layer, reference)
         val neutralLayer = ProImageGeometry.recordImport(
             ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
                 edits = layer.edits, precisionPng16 = reference),
@@ -464,15 +460,35 @@ internal object ProPrecisionBridge {
         }
     }
 
-    private class LayerFeatherAperture(layer: ProLayer, size: ProPixelSize) : java.io.Closeable {
-        private val rows = lazy(LazyThreadSafetyMode.NONE) { ProRaster.FeatherCoverage(layer, size.width, size.height) }
-        private val coverage = IntArray(size.width)
+    private fun requireValidAperture(layer: ProLayer, reference: ProPrecisionPngRef) {
+        val mask = layer.mask
+        require(mask == null || ProToolMath.valid(mask))
+        require(listOfNotNull(mask, layer.compoundMask, layer.paintedMask).size <= 1)
+        layer.paintedMask?.let {
+            require(it.layerId == layer.layerId && it.placementId == layer.nativePlacementId &&
+                it.source == reference.source) { "The editable mask no longer matches its source photo." }
+        }
+    }
 
-        fun read(y: Int) = rows.value.readRow(y, coverage)
-        fun coverage(x: Int): Double = coverage[x] / 255.0
+    private class LayerMaskAperture(
+        layer: ProLayer, size: ProPixelSize, checkActive: () -> Unit
+    ) : java.io.Closeable {
+        private val owned = editableMaskRows(layer, size, checkActive)
+        private val feather = layer.mask?.takeIf { it.feather > 0f }?.let {
+            lazy(LazyThreadSafetyMode.NONE) { ProRaster.FeatherCoverage(layer, size.width, size.height) }
+        }
+        private val row = if (owned != null || feather != null) IntArray(size.width) else null
+
+        fun read(y: Int) {
+            val coverage = row ?: return
+            if (owned != null) owned.readRow(y, coverage)
+            else requireNotNull(feather).value.readRow(y, coverage)
+        }
+
+        fun coverage(x: Int): Double = row?.get(x)?.div(255.0) ?: 1.0
 
         override fun close() {
-            if (rows.isInitialized()) rows.value.close()
+            feather?.takeIf { it.isInitialized() }?.value?.close()
         }
     }
 

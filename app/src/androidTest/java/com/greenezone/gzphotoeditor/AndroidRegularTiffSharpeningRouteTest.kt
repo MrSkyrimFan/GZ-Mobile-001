@@ -1598,7 +1598,15 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun layeredPrecisionKeepsEditableFeatheredMask() =
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, LayerAperture.FEATHERED)
 
-    private enum class LayerAperture { NONE, HARD, FEATHERED }
+    @Test fun layeredPrecisionKeepsEditableCompoundMask() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, LayerAperture.COMPOUND)
+
+    @Test fun layeredPrecisionKeepsEditablePaintedMask() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, LayerAperture.PAINTED)
+
+    private enum class LayerAperture(val sampled: Boolean) {
+        NONE(false), HARD(false), FEATHERED(true), COMPOUND(true), PAINTED(true)
+    }
 
     private fun verifyThreeLayerPrecisionReopens(
         topProfile: RegularWorkingProfile, aperture: LayerAperture = LayerAperture.NONE
@@ -1651,7 +1659,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val middle = DeliveryPng(middleBytes, profileBytes)
         val top = Tiff(topBytes)
         val samples = mutableListOf(10 to 0, 128 to 32, 129 to 32, 130 to 32)
-        val featherCoverage = mutableMapOf<Pair<Int, Int>, Int>()
+        val sampledCoverage = mutableMapOf<Pair<Int, Int>, Int>()
         val feather = .08f
 
         fun linear(code: Int): Double {
@@ -1680,13 +1688,14 @@ class AndroidRegularTiffSharpeningRouteTest {
             ).map { it.toFloat().toDouble() }.toDoubleArray()
         }
 
-        fun expected(x: Int, y: Int, featherDelta: Int = 0): IntArray {
+        fun expected(x: Int, y: Int, coverageDelta: Int = 0): IntArray {
             val ellipseX = ((x + .5) / WIDTH - .5) / .30
             val ellipseY = ((y + .5) / HEIGHT - .605) / .385
             val coverage = when (aperture) {
                 LayerAperture.NONE -> 1.0
                 LayerAperture.HARD -> if (ellipseX * ellipseX + ellipseY * ellipseY > 1) 0.0 else 1.0
-                LayerAperture.FEATHERED -> (featherCoverage.getValue(x to y) + featherDelta).coerceIn(0, 255) / 255.0
+                LayerAperture.FEATHERED, LayerAperture.COMPOUND, LayerAperture.PAINTED ->
+                    (sampledCoverage.getValue(x to y) + coverageDelta).coerceIn(0, 255) / 255.0
             }
             val topWeight = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity * coverage
             val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity
@@ -1794,35 +1803,73 @@ class AndroidRegularTiffSharpeningRouteTest {
                         inserted.document.layers.last().precisionPng16)
                     if (topProfile != profile) editor.waitText("Photo added in the project’s Display P3 working profile.")
                     if (aperture != LayerAperture.NONE) {
+                        fun gesture(start: Offset, end: Offset? = null) {
+                            val canvas = compose.onNodeWithTag("pro-canvas")
+                            compose.waitUntil(15_000) {
+                                compose.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                                    .fetchSemanticsNodes().isNotEmpty()
+                            }
+                            val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                            canvas.performTouchInput {
+                                val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / HEIGHT) * view.zoom
+                                fun point(offset: Offset) = center + Offset(
+                                    (offset.x - view.x) * WIDTH * scale, (offset.y - view.y) * HEIGHT * scale)
+                                if (end == null) click(point(start))
+                                else swipe(point(start), point(end), durationMillis = 350)
+                            }
+                        }
                         compose.openProTool("Select")
-                        tap("Ellipse")
-                        val canvas = compose.onNodeWithTag("pro-canvas")
-                        compose.waitUntil(15_000) {
-                            compose.onAllNodesWithContentDescription("Pro editable composition", substring = false)
-                                .fetchSemanticsNodes().isNotEmpty()
-                        }
-                        val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
-                        canvas.performTouchInput {
-                            val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / HEIGHT) * view.zoom
-                            val canvasWidth = WIDTH * scale
-                            val canvasHeight = HEIGHT * scale
-                            fun point(x: Float, y: Float) =
-                                center + Offset((x - view.x) * canvasWidth, (y - view.y) * canvasHeight)
-                            swipe(point(.20f, .22f), point(.80f, .99f), durationMillis = 350)
-                        }
-                        tap("Apply layer mask")
-                        val masked = editor.awaitPro { it.document.layers.last().mask != null }.document
-                        val initialMask = requireNotNull(masked.layers.last().mask)
-                        assertEquals("Ellipse", initialMask.kind.label)
-                        assertEquals(0f, initialMask.feather, 0f)
-                        assertFalse(initialMask.inverted)
-                        assertEquals(seedLayers, masked.layers.take(2))
-                        if (aperture == LayerAperture.FEATHERED) {
-                            val slider = compose.onNodeWithContentDescription("Adjust Feather", substring = false)
-                            if (!slider.isDisplayed()) slider.performScrollTo()
-                            slider.assertIsDisplayed().assertIsEnabled()
-                                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(feather)) }
-                            editor.awaitPro { it.document.layers.last().mask?.feather == feather }
+                        if (aperture == LayerAperture.COMPOUND || aperture == LayerAperture.PAINTED) {
+                            tap("Combine shapes")
+                            gesture(Offset(.20f, .22f), Offset(.80f, .99f))
+                            tap("Subtract")
+                            gesture(Offset(.42f, .40f), Offset(.58f, .80f))
+                            tap("Apply linked mask")
+                            val selected = editor.awaitPro { it.document.layers.last().compoundMask != null }.document
+                            val linked = requireNotNull(selected.layers.last().compoundMask)
+                            assertEquals(seedLayers, selected.layers.take(2))
+                            if (aperture == LayerAperture.PAINTED) {
+                                fun slider(tag: String, value: Float) {
+                                    val control = compose.onNodeWithTag(tag)
+                                    if (!control.isDisplayed()) control.performScrollTo()
+                                    control.assertIsEnabled()
+                                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+                                }
+                                fun maskChoice(tag: String) {
+                                    val node = compose.onNodeWithTag(tag)
+                                    node.onParent().performScrollTo()
+                                    node.assertIsEnabled().performTouchInput { click(center) }
+                                }
+                                compose.openProTool("Mask")
+                                tap("Paint mask")
+                                editor.awaitPro { it.document.layers.last().paintedMask?.linkedSelection == linked }
+                                slider("pro-mask-brush-radius", .075f)
+                                maskChoice("pro-mask-adjust-softness")
+                                slider("pro-mask-brush-softness", 0f)
+                                maskChoice("pro-mask-brush-mode-conceal")
+                                gesture(Offset(80.5f / WIDTH, 20.5f / HEIGHT))
+                                editor.awaitPro { it.document.layers.last().paintedMask?.coverage?.strokes?.size == 1 }
+                                maskChoice("pro-mask-density-open")
+                                slider("pro-mask-density", 128f)
+                                editor.awaitPro { it.document.layers.last().paintedMask?.density == 128 }
+                            }
+                        } else {
+                            tap("Ellipse")
+                            gesture(Offset(.20f, .22f), Offset(.80f, .99f))
+                            tap("Apply layer mask")
+                            val masked = editor.awaitPro { it.document.layers.last().mask != null }.document
+                            val initial = requireNotNull(masked.layers.last().mask)
+                            assertEquals("Ellipse", initial.kind.label)
+                            assertEquals(0f, initial.feather, 0f)
+                            assertFalse(initial.inverted)
+                            assertEquals(seedLayers, masked.layers.take(2))
+                            if (aperture == LayerAperture.FEATHERED) {
+                                val slider = compose.onNodeWithContentDescription("Adjust Feather", substring = false)
+                                if (!slider.isDisplayed()) slider.performScrollTo()
+                                slider.assertIsDisplayed().assertIsEnabled()
+                                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(feather)) }
+                                editor.awaitPro { it.document.layers.last().mask?.feather == feather }
+                            }
                         }
                     }
                     compose.openProTool("Blend")
@@ -1834,7 +1881,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val layers = stack.layers
                     assertEquals(layers.map { it.layerId }, stack.layerTree?.paintOrder)
                     assertEquals(3, layers.map { requireNotNull(it.nativePlacementId) }.toSet().size)
-                    if (aperture == LayerAperture.FEATHERED) {
+                    if (aperture.sampled) {
                         val maskOnly = ProDocument(layers = listOf(layers.last().copy(opacity = 1f)),
                             canvasSize = size, background = ProBackground.TRANSPARENT)
                         // Reference the ordinary Pro compositor with a solid, fully opaque photo.
@@ -1842,13 +1889,22 @@ class AndroidRegularTiffSharpeningRouteTest {
                             Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
                         }
                         try {
-                            val partial = requireNotNull((1 until WIDTH - 1).firstOrNull { x ->
-                                (visual.getPixel(x, HEIGHT / 2) ushr 24) in 1..254 &&
-                                    top.channel(x, HEIGHT / 2, 3) > 0
-                            })
-                            samples += partial to (HEIGHT / 2)
-                            for ((x, y) in samples) featherCoverage[x to y] = visual.getPixel(x, y) ushr 24
-                            assertTrue(featherCoverage.values.any { it in 1..254 })
+                            if (aperture == LayerAperture.FEATHERED) {
+                                val partial = requireNotNull((1 until WIDTH - 1).firstOrNull { x ->
+                                    (visual.getPixel(x, HEIGHT / 2) ushr 24) in 1..254 &&
+                                        top.channel(x, HEIGHT / 2, 3) > 0
+                                })
+                                samples += partial to (HEIGHT / 2)
+                            } else {
+                                samples += listOf(80 to 20, 128 to 20)
+                            }
+                            for ((x, y) in samples) sampledCoverage[x to y] = visual.getPixel(x, y) ushr 24
+                            if (aperture == LayerAperture.COMPOUND) {
+                                assertEquals(255, sampledCoverage[80 to 20])
+                                assertEquals(0, sampledCoverage[128 to 20])
+                            } else {
+                                assertTrue(sampledCoverage.values.any { it in 1..254 })
+                            }
                         } finally {
                             visual.recycle()
                         }
@@ -1863,13 +1919,13 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val base = DeliveryPng(fixture.read(regular.uri), profileBytes)
                     for ((x, y) in samples) {
                         val rgba = expected(x, y)
-                        if (aperture == LayerAperture.FEATHERED) {
+                        if (aperture.sampled) {
                             val lower = expected(x, y, -1)
                             val upper = expected(x, y, 1)
                             for (channel in 0..3) {
                                 val first = minOf(lower[channel], upper[channel]) - 1
                                 val last = maxOf(lower[channel], upper[channel]) + 1
-                                assertTrue("Feather sample ($x,$y), channel $channel",
+                                assertTrue("Mask sample ($x,$y), channel $channel",
                                     base.channel(x, y, channel) in first..last)
                             }
                         } else if (topProfile == profile) {
@@ -1910,7 +1966,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     for ((x, y) in samples) {
                         val rgba = expected(x, y)
                         val rgb = IntArray(3) { channel ->
-                            val baseSample = if (topProfile == profile && aperture != LayerAperture.FEATHERED)
+                            val baseSample = if (topProfile == profile && !aperture.sampled)
                                 rgba[channel] else base.channel(x, y, channel)
                             encoded(linear(baseSample) * gain)
                         }
@@ -1936,6 +1992,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                         LayerAperture.NONE -> 29
                         LayerAperture.HARD -> 31
                         LayerAperture.FEATHERED -> 32
+                        LayerAperture.COMPOUND, LayerAperture.PAINTED -> 33
                     }
                     assertEquals(format, native.open(manifest).getInt("version"))
                     val savedWork = native.decode(manifest)
@@ -1950,7 +2007,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val olderVersion = when (aperture) {
                         LayerAperture.NONE -> 27
                         LayerAperture.HARD -> 29
-                        LayerAperture.FEATHERED -> 31
+                        LayerAperture.FEATHERED, LayerAperture.COMPOUND, LayerAperture.PAINTED -> 31
                     }
                     val older = native.open(manifest).put("version", olderVersion).toString().toByteArray(Charsets.UTF_8)
                     val wrong = NativeManifestRef(NativeWorkFiles.digest(older))

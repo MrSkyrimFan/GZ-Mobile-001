@@ -40,26 +40,11 @@ internal object RegularFocusDevelop {
         require(remainingBytes in 24..RegularFocusSource.MAX_TOTAL_INPUT_BYTES) {
             "The focus stack exceeds the total source-byte budget."
         }
-        val opened = openMergePhoto(source, remainingBytes, "The focus photo", FORMAT_ERROR, checkActive) { input ->
-            openManagedPngSlice(input, remainingBytes, checkActive)
-        }
+        val opened = openManagedMergePhoto(source, remainingBytes, "The focus photo", FORMAT_ERROR, checkActive,
+            ::requireFocusDimensions)
         requireFocusDimensions(opened.identity.width, opened.identity.height)
         opened.opaqueFocusRows(checkActive)
         return opened
-    }
-
-    private fun openManagedPngSlice(
-        source: InputStream, remainingBytes: Long, checkActive: () -> Unit
-    ): RegularPrecisionSource {
-        val bounded = RegularPanoramaSource.BoundedInput(source, remainingBytes, "The focus photo")
-        val input = BufferedInputStream(bounded)
-        val header = DataInputStream(input)
-        input.mark(24)
-        require(header.readLong() == 0x89504E470D0A1A0AuL.toLong() &&
-            header.readInt() == 13 && header.readInt() == 0x49484452) { FORMAT_ERROR }
-        requireFocusDimensions(header.readInt(), header.readInt())
-        input.reset()
-        return RegularPrecisionSource.openManaged(input, expected = null, cancelCheck = checkActive)
     }
 
     private fun requireFocusDimensions(width: Int, height: Int) {
@@ -74,16 +59,6 @@ internal object RegularFocusDevelop {
         require(focusSourceColorSpace() != null && identity.assignedSourceProfile == null) { FORMAT_ERROR }
         return linearRows(PrecisionTiff16.ColorSpace.SRGB, checkActive).also { require(!it.hasAlpha) { FORMAT_ERROR } }
     }
-
-    internal fun openPngSlice(source: InputStream, remainingBytes: Long, checkActive: () -> Unit): RegularPrecisionSource =
-        try {
-            RegularHdrDevelop.openBracket(source, remainingBytes, checkActive)
-        } catch (invalid: IllegalArgumentException) {
-            if (invalid.message == "These photos exceed the supported HDR bracket dimensions.") {
-                throw IllegalArgumentException("These photos exceed the supported focus stack dimensions.", invalid)
-            }
-            throw invalid
-        }
 
     fun prepare(slices: List<Slice>, referenceIndex: Int, checkActive: () -> Unit = {}): Prepared =
         prepare(slices, referenceIndex, manualSelection = null, checkActive = checkActive)
@@ -308,45 +283,31 @@ internal fun RegularDevelopSource.focusSourceColorSpace(): PrecisionTiff16.Color
     else -> null
 }
 
-/** The Panorama route retains its bounded, tagged, opaque sRGB16 admission. */
-internal fun openOpaqueMergePhoto(
-    source: InputStream, remainingBytes: Long, label: String, invalidPhoto: String, checkActive: () -> Unit
-): RegularDevelopSource {
-    val opened = openMergePhoto(source, remainingBytes, label, invalidPhoto, checkActive) { input ->
-        RegularFocusDevelop.openPngSlice(input, remainingBytes, checkActive)
-    }
-    opened.opaqueSrgbMergeRows(invalidPhoto, checkActive)
-    return opened
-}
-
-private fun openMergePhoto(
+/** Decode the tagged source within the caller's byte and PNG allocation limits. */
+internal fun openManagedMergePhoto(
     source: InputStream, remainingBytes: Long, label: String, invalidPhoto: String, checkActive: () -> Unit,
-    openPng: (InputStream) -> RegularPrecisionSource
+    requirePngDimensions: (Int, Int) -> Unit
 ): RegularDevelopSource {
     checkActive()
     val input = BufferedInputStream(source, Int.SIZE_BYTES)
     input.mark(Int.SIZE_BYTES)
     val signature = DataInputStream(input).readInt()
     input.reset()
+    val bounded = RegularPanoramaSource.BoundedInput(input, remainingBytes, label)
     return when (signature) {
-        0x89504e47.toInt() -> openPng(input)
-        0x49492a00, 0x4d4d002a -> RegularTiffSource.open(
-            RegularPanoramaSource.BoundedInput(input, remainingBytes, label), cancelCheck = checkActive
-        )
+        0x89504e47.toInt() -> {
+            val png = BufferedInputStream(bounded)
+            val header = DataInputStream(png)
+            png.mark(24)
+            require(header.readLong() == 0x89504E470D0A1A0AuL.toLong() &&
+                header.readInt() == 13 && header.readInt() == 0x49484452) { invalidPhoto }
+            requirePngDimensions(header.readInt(), header.readInt())
+            png.reset()
+            RegularPrecisionSource.openManaged(png, expected = null, cancelCheck = checkActive)
+        }
+        0x49492a00, 0x4d4d002a -> RegularTiffSource.open(bounded, cancelCheck = checkActive)
         else -> throw IOException(invalidPhoto)
     }
-}
-
-internal fun RegularDevelopSource.opaqueSrgbMergeRows(
-    invalidPhoto: String, checkActive: () -> Unit
-): RegularLinearRows {
-    val colorSpace = when (this) {
-        is RegularPrecisionSource -> this.colorSpace
-        is RegularTiffSource -> this.colorSpace
-        else -> throw IllegalArgumentException(invalidPhoto)
-    }
-    require(colorSpace == PrecisionTiff16.ColorSpace.SRGB && identity.assignedSourceProfile == null) { invalidPhoto }
-    return linearRows(colorSpace, checkActive).also { rows -> require(!rows.hasAlpha) { invalidPhoto } }
 }
 
 internal fun RegularPrecisionSource.Identity.focusIdentity() =
