@@ -306,13 +306,17 @@ class AndroidPrivacyCoverTest {
                     val origin = index * width
                     val concealed = actual.getPixel(origin + 192, 64)
                     assertEquals(255, Color.alpha(concealed))
-                    assertNotEquals(light, concealed)
-                    assertNotEquals(dark, concealed)
+                    var changedInside = 0
                     // The original x=32..95 aperture mirrors into x=160..223 in this tile.
                     for (y in 0 until height) for (x in 0 until width) {
-                        val expected = if (x in 160..223 && y in 32..95) concealed else checkerboard(width - 1 - x, y)
-                        assertEquals("$kind at ($x, $y)", expected, actual.getPixel(origin + x, y))
+                        val original = checkerboard(width - 1 - x, y)
+                        val protected = x in 160..223 && y in 32..95
+                        val decoded = actual.getPixel(origin + x, y)
+                        if (protected && decoded != original) changedInside++
+                        assertEquals("$kind at ($x, $y)", if (protected) concealed else original, decoded)
                     }
+                    // Pixelate may retain a color from the source. The checkerboard pattern must disappear.
+                    assertTrue("$kind kept the checkerboard at $changedInside changed pixels", changedInside >= 2_048)
                 }
                 for (y in 0 until height) for (x in 0 until width) {
                     assertEquals("Unedited sibling at ($x, $y)", checkerboard(x, y), actual.getPixel(2 * width + x, y))
