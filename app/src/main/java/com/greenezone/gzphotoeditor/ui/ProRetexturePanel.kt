@@ -22,14 +22,14 @@ import com.greenezone.gzphotoeditor.editor.ProMaterialRetexture
 import kotlin.math.roundToInt
 
 internal enum class ProRetextureAction { CANCEL, APPLY, COMPARE, CLEAR, FILL_AREA }
-internal enum class ProRetextureSetting { SCALE, RELIEF }
+internal enum class ProRetextureSetting { SCALE, RELIEF, FOLLOW_WARP }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ProRetexturePanel(
     name: String, material: ProMaterialRetexture, radius: Float, paints: Boolean,
     before: Boolean, dirty: Boolean, previewReady: Boolean, working: Boolean, editable: Boolean,
-    areaAvailable: Boolean, message: String?,
+    areaAvailable: Boolean, warpAvailable: Boolean, message: String?,
     onAction: (ProRetextureAction) -> Unit,
     onBrush: (Boolean, Float) -> Unit,
     onMaterial: (ProRetextureSetting, Int) -> Unit
@@ -65,6 +65,12 @@ internal fun ProRetexturePanel(
             FilterChip(selected = !paints, onClick = { onBrush(false, radius) }, enabled = editable && !before,
                 label = { Text("Erase texture") }, modifier = Modifier.heightIn(min = 48.dp)
                     .testTag("pro-retexture-erase"))
+        }
+        if (warpAvailable || material.followsWarp) {
+            FilterChip(selected = material.followsWarp, enabled = editable && !before,
+                onClick = { onMaterial(ProRetextureSetting.FOLLOW_WARP, if (material.followsWarp) 0 else 1) },
+                label = { Text("Follow Liquify") }, modifier = Modifier.heightIn(min = 48.dp)
+                    .testTag("pro-retexture-follow-liquify"))
         }
         RetextureSlider("Brush radius", (radius * 100).roundToInt().toString() + "%", "radius", radius,
             ProLiquifyStroke.MIN_RADIUS..ProLiquifyStroke.MAX_RADIUS, editable && !before) { onBrush(paints, it) }

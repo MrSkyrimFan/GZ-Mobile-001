@@ -364,8 +364,9 @@ internal object ProPrecisionBridge {
 
         val painted = layer.paintedMask?.takeIf { it.enabled && it.density != 0 && it.hasRasterCoverage }
             ?: return null
+        val attachment = painted.attachment
         val projection = ProPaintedMaskProjection(layer, size.width, size.height,
-            attachedPose = painted.attachment?.resolve(layer))
+            attachedPose = attachment?.resolve(layer), fixedPerspective = attachment?.fixedPerspective)
         val refined = ProPaintedMaskRaster.resolveColorRange(painted, checkActive)
         val write = ProPaintedMaskRaster.coverageWriter(
             projection, painted, MASK_TILE_WIDTH * MASK_BAND_ROWS, checkActive, refined

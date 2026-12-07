@@ -9,7 +9,8 @@ internal data class ProMaterialRetexture(
     val period: Int = 12,
     val relief: Int = 45,
     val coverage: ProMaskCoverage = ProMaskCoverage(),
-    val baseRegion: ProLiquifyRegion? = null
+    val baseRegion: ProLiquifyRegion? = null,
+    val followsWarp: Boolean = false
 ) {
     init {
         require(period in MIN_PERIOD..MAX_PERIOD && relief in 1..100)
@@ -53,12 +54,19 @@ internal class ProMaterialWeave(
     // Taper subpixel relief in smaller previews. Keep its phase tied to the native layer grid.
     private val gain = (.35 * material.relief / 100) * (2.0 - footprint * 4 / material.period).coerceIn(0.0, 1.0)
 
-    fun shade(argb: Int, coverage: Int, column: Int, row: Int): Int {
+    fun shade(argb: Int, coverage: Int, column: Int, row: Int, sourcePoint: DoubleArray? = null): Int {
         if (coverage == 0 || gain == 0.0 || argb ushr 24 == 0) return argb
-        val x = columns[column]
-        val y = rows[row]
-        val tone = if ((x.strip + y.strip) % 2 == 0) .75 * x.wave + .25 * y.wave
-            else .25 * x.wave + .75 * y.wave
+        val tone = if (sourcePoint == null) {
+            val x = columns[column]
+            val y = rows[row]
+            mix(x.strip, y.strip, x.wave, y.wave)
+        } else {
+            val x = sourcePoint[0] * native.width / material.period
+            val y = sourcePoint[1] * native.height / material.period
+            val xStrip = floor(x).toInt()
+            val yStrip = floor(y).toInt()
+            mix(xStrip, yStrip, wave(x, xStrip), wave(y, yStrip))
+        }
         val amount = gain * tone * coverage / 255
         fun shadeChannel(shift: Int): Int {
             val channel = (argb ushr shift) and 255
@@ -71,6 +79,11 @@ internal class ProMaterialWeave(
     private fun lane(center: Double): Lane {
         val position = center / material.period
         val strip = floor(position).toInt()
-        return Lane(strip, 1.0 - 4.0 * abs(position - strip - .5))
+        return Lane(strip, wave(position, strip))
     }
+
+    private fun wave(position: Double, strip: Int): Double = 1.0 - 4.0 * abs(position - strip - .5)
+
+    private fun mix(xStrip: Int, yStrip: Int, xWave: Double, yWave: Double): Double =
+        if ((xStrip + yStrip) % 2 == 0) .75 * xWave + .25 * yWave else .25 * xWave + .75 * yWave
 }

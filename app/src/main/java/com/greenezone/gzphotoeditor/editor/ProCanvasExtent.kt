@@ -125,6 +125,14 @@ internal object ProCanvasExtent {
         )
         if (!moved.isSerializable() ||
             original.bounds(aspect, before.width, before.height) != moved.bounds(aspect, next.width, next.height)) return null
+        val precision = attachment.fixedPerspective
+        if (precision != null) {
+            if (!moved.isPhotoPose() || !ProPaintedMaskAttachment.supportsArtboardAspect(next.aspect)) return null
+            if (!sameProjection(
+                    original.projection(aspect, before.width, before.height, precision),
+                    moved.projection(aspect, next.width, next.height, precision)
+                )) return null
+        }
         return attachment.copy(artboardAspect = next.aspect, mask = moved)
     }
 

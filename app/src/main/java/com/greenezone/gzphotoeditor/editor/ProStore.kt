@@ -150,6 +150,8 @@ object ProStore {
     private const val EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION = 128
     private const val BEVEL_REFINED_MASK_RANGE_VERSION = 129
     private const val GROUP_STROKE_RANGE_VERSION = 130
+    private const val LIQUIFY_MATERIAL_PHASE_VERSION = 131
+    private const val FROZEN_PAINTED_PERSPECTIVE_VERSION = 132
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -230,7 +232,10 @@ object ProStore {
             subject?.let { put(ProSubjectMatteCodec.FIELD, ProSubjectMatteCodec.encode(it, checkActive)) }
             colorRange?.let { put(ProColorRangeCodec.FIELD, ProColorRangeCodec.encode(it)) }
             importedPixelMask?.let { put(ProImportedPixelMaskCodec.FIELD, ProImportedPixelMaskCodec.encode(it)) }
-            attachment?.let { put(ProPaintedMaskAttachmentCodec.FIELD, ProPaintedMaskAttachmentCodec.encode(it)) }
+            attachment?.let {
+                put(ProPaintedMaskAttachmentCodec.FIELD,
+                    ProPaintedMaskAttachmentCodec.encode(it, allowFixedPerspective = true))
+            }
             linkedSelection?.let { put(LINKED_SELECTION, ProCompoundMaskCodec.encode(it)) }
             if (density != 255) put("density", density)
             colorRangeRefinement?.let { put(COLOR_RANGE_REFINEMENT, it.toJson()) }
@@ -349,7 +354,7 @@ object ProStore {
                 }
                 if (mask.has(ProPaintedMaskAttachmentCodec.FIELD)) {
                     require(version >= PAINTED_ATTACHMENT_VERSION && layer.get("kind") == ProLayerKind.IMAGE.name)
-                    ProPaintedMaskAttachmentCodec.decode(mask.getJSONObject(ProPaintedMaskAttachmentCodec.FIELD))
+                    mask.readPaintedMaskAttachment(version)
                     hasAttachment = true
                 }
                 if (mask.has(LINKED_SELECTION)) {
@@ -851,7 +856,8 @@ object ProStore {
                 allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial,
                 allowPull = version >= LIQUIFY_PULL_VERSION,
                 allowRegion = version >= LIQUIFY_REGION_VERSION,
-                allowMaterialRegion = version >= MATERIAL_REGION_VERSION)
+                allowMaterialRegion = version >= MATERIAL_REGION_VERSION,
+                allowWarpedMaterialPhase = version >= LIQUIFY_MATERIAL_PHASE_VERSION)
             remainingMaterial -= record.material?.pointCount ?: 0
             require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
@@ -867,6 +873,7 @@ object ProStore {
         if (version == LIQUIFY_PULL_VERSION) require(records.values.any { it.usesPull })
         if (version == LIQUIFY_REGION_VERSION) require(records.values.any { it.usesRegions })
         if (version == MATERIAL_REGION_VERSION) require(records.values.any { it.material?.baseRegion != null })
+        if (version == LIQUIFY_MATERIAL_PHASE_VERSION) require(records.values.any { it.material?.followsWarp == true })
         return records
     }
 
@@ -971,6 +978,12 @@ object ProStore {
         return exactInteger(value, 0L..254L).toInt()
     }
 
+    private fun JSONObject.readPaintedMaskAttachment(version: Int): ProPaintedMaskAttachment? =
+        if (has(ProPaintedMaskAttachmentCodec.FIELD)) {
+            ProPaintedMaskAttachmentCodec.decode(getJSONObject(ProPaintedMaskAttachmentCodec.FIELD),
+                allowFixedPerspective = version >= FROZEN_PAINTED_PERSPECTIVE_VERSION)
+        } else null
+
     private fun JSONObject.readPaintedMask(version: Int): ProPaintedMask {
         val source = readPaintedSource()
         val layer = get("layer") as String
@@ -988,7 +1001,7 @@ object ProStore {
         val imported = if (has(ProImportedPixelMaskCodec.FIELD)) {
             ProImportedPixelMaskCodec.decodeAfterPreflight(getJSONObject(ProImportedPixelMaskCodec.FIELD), source.size)
         } else null
-        val attachment = optJSONObject(ProPaintedMaskAttachmentCodec.FIELD)?.let(ProPaintedMaskAttachmentCodec::decode)
+        val attachment = readPaintedMaskAttachment(version)
         val colorRangeRefinement = if (has(COLOR_RANGE_REFINEMENT)) {
             getJSONObject(COLOR_RANGE_REFINEMENT).readColorRangeRefinement()
         } else null
@@ -1348,6 +1361,8 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.hasFrozenPaintedPerspective() -> FROZEN_PAINTED_PERSPECTIVE_VERSION
+                document.layers.any { it.liquify?.material?.followsWarp == true } -> LIQUIFY_MATERIAL_PHASE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupStrokeRange } == true -> GROUP_STROKE_RANGE_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.insetBevel != null && it.paintedMask?.refinedRange != null } == true
@@ -1581,6 +1596,9 @@ object ProStore {
     private fun ProDocument.hasFixedPaintedPhotoPerspective(): Boolean =
         layers.any { it.hasPhotoPerspective && it.paintedMask?.attachment?.linked == false }
 
+    private fun ProDocument.hasFrozenPaintedPerspective(): Boolean =
+        layers.any { it.hasFrozenPaintedPerspective }
+
     private fun ProDocument.hasPhotoPerspectiveUnderGroupMask(requirePhotoMask: Boolean = false): Boolean =
         ProLayerPrecision.hasPhotoPerspectiveUnderGroupMask(this, requirePhotoMask)
 
@@ -1698,7 +1716,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_STROKE_RANGE_VERSION) return null
+            if (version !in 1..FROZEN_PAINTED_PERSPECTIVE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2016,6 +2034,7 @@ object ProStore {
                     (version != PAINTED_PHOTO_PERSPECTIVE_VERSION || it.hasPaintedPhotoPerspective()) &&
                     (version >= FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION || !it.hasFixedPaintedPhotoPerspective()) &&
                     (version != FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION || it.hasFixedPaintedPhotoPerspective()) &&
+                    (version != FROZEN_PAINTED_PERSPECTIVE_VERSION || it.hasFrozenPaintedPerspective()) &&
                     (version >= NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
                         !ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(it)) &&
                     (version != NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
@@ -2481,7 +2500,8 @@ object ProStore {
     }
 
     private fun JSONObject.usesMaskAttachmentWire(): Boolean {
-        if (optInt("version", -1) == PAINTED_ATTACHMENT_VERSION) return true
+        val version = optInt("version", -1)
+        if (version == PAINTED_ATTACHMENT_VERSION || version == FROZEN_PAINTED_PERSPECTIVE_VERSION) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index ->
             layers.optJSONObject(index)?.optJSONObject(PAINTED_MASK)?.has(ProPaintedMaskAttachmentCodec.FIELD) == true
@@ -2532,7 +2552,7 @@ object ProStore {
     private fun JSONObject.usesLiquifyWire(): Boolean {
         if (optInt("version", -1) in setOf(
                 LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION,
-                LIQUIFY_REGION_VERSION, MATERIAL_REGION_VERSION
+                LIQUIFY_REGION_VERSION, MATERIAL_REGION_VERSION, LIQUIFY_MATERIAL_PHASE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }
