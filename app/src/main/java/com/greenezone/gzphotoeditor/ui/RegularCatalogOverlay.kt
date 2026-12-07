@@ -32,6 +32,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogDuplicates
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -116,6 +117,8 @@ internal fun RegularCatalogOverlay(
     val selectedItem = selectedItemId?.let { snapshot?.catalog?.item(it) }
     val selectedSource = selectedItem?.sourceAssetId?.let { snapshot?.catalog?.sourceAsset(it) }
     val canReadOriginalJpeg = selectedSource != null && selectedSource.precisionFormat == null
+    val originalXmpFormat = selectedSource?.precisionFormat
+    val canReadOriginalXmp = canReadOriginalJpeg || originalXmpFormat == RegularPrecisionFormat.TIFF16
     val mayOpenExif by rememberUpdatedState(canReadOriginalJpeg && !operationInProgress &&
         backupRequest == null && xmpSelection == null && duplicateReport == null && !showBatch)
     val shownExif = originalExif?.takeIf {
@@ -247,9 +250,10 @@ internal fun RegularCatalogOverlay(
                 onReadOriginalIptc = if (canReadOriginalJpeg) {
                     { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_IPTC) }
                 } else null,
-                onReadOriginalXmp = if (canReadOriginalJpeg) {
+                onReadOriginalXmp = if (canReadOriginalXmp) {
                     { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_XMP) }
                 } else null,
+                originalXmpLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_XMP.titleFor(originalXmpFormat)}…",
                 onReadOriginalExif = if (canReadOriginalJpeg) {
                     { target ->
                         if (mayOpenExif && originalExif == null && target.matches(selectedItem)) originalExif = target

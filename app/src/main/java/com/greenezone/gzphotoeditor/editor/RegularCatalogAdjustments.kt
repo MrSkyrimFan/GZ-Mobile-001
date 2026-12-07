@@ -4,7 +4,9 @@ import java.util.UUID
 
 /** Copies compatible adjustment groups between saved Catalog revisions. */
 internal object RegularCatalogAdjustments {
-    enum class Scope(val label: String) { LIGHT("Light"), COLOR("Color"), CURVES("Curves"), DETAIL("Detail") }
+    enum class Scope(val label: String) {
+        LIGHT("Light"), COLOR("Color"), CURVES("Curves"), DETAIL("Detail"), WHITE_BALANCE("White balance")
+    }
 
     val lookScopes = listOf(Scope.LIGHT, Scope.COLOR, Scope.CURVES)
 
@@ -121,6 +123,7 @@ internal object RegularCatalogAdjustments {
                 precisionComponentCurves = source.precisionComponentCurves)
         }
         if (Scope.DETAIL in scopes) next = next.copy(precisionDetail = source.precisionDetail)
+        if (Scope.WHITE_BALANCE in scopes) next = next.copy(precisionWhiteBalance = source.precisionWhiteBalance)
         return next
     }
 

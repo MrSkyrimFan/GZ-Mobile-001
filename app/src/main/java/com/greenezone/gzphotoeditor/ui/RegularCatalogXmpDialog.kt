@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDocumentWriter
 import com.greenezone.gzphotoeditor.editor.RegularCatalogSourceBytes
@@ -40,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegIptc
 import com.greenezone.gzphotoeditor.editor.RegularJpegXmp
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionFormat
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
@@ -63,7 +65,10 @@ internal enum class CatalogMetadataOrigin(val title: String, val description: St
     ORIGINAL_IPTC("IPTC from original JPEG",
         "Read the caption, headline, credit and keywords embedded in the original JPEG."),
     ORIGINAL_XMP("XMP from original JPEG",
-        "Review supported metadata embedded in the original JPEG before applying any fields.")
+        "Review supported metadata embedded in the original before applying any fields.");
+
+    fun titleFor(format: RegularPrecisionFormat?): String =
+        if (this == ORIGINAL_XMP && format == RegularPrecisionFormat.TIFF16) "XMP from original TIFF" else title
 }
 
 internal class RegularCatalogXmpSelection(
@@ -148,13 +153,18 @@ internal fun RegularCatalogXmpDialog(
     val busy = selection.isWorking
     fun ownsReview(): Boolean = scope.isActive && ownsSelection()
     val original = selection.snapshot.catalog.sourceAsset(selection.item.sourceAssetId)
+    val title = selection.origin.titleFor(original?.precisionFormat)
 
     LaunchedEffect(selection) {
         if (!selection.fromOriginal) return@LaunchedEffect
-        val readFailure = "Could not read ${selection.origin.title}."
+        val readFailure = "Could not read $title."
         try {
             val source = original ?: throw IOException("The catalog original is unavailable.")
-            if (source.precisionFormat != null) throw IOException("Metadata import requires a JPEG original.")
+            val tiffXmp = source.precisionFormat == RegularPrecisionFormat.TIFF16 &&
+                selection.origin == CatalogMetadataOrigin.ORIGINAL_XMP
+            if (source.precisionFormat != null && !tiffXmp) {
+                throw IOException("Metadata import requires a JPEG original.")
+            }
             val (patch, notice) = readVerifiedCatalogBytes(context, Uri.parse(source.uri),
                 CatalogMediaIdentity(source.sha256, source.byteLength)) { stage, _, check ->
                 when (selection.origin) {
@@ -169,11 +179,13 @@ internal fun RegularCatalogXmpDialog(
                         }
                     }
                     CatalogMetadataOrigin.ORIGINAL_XMP -> {
-                        val packet = stage.inputStream().use { RegularJpegXmp.read(it, check) }
+                        val packet = if (tiffXmp) PrecisionTiff16Reader.readEmbeddedXmp(stage, check)
+                            else stage.inputStream().use { RegularJpegXmp.read(it, check) }
+                        val format = if (tiffXmp) "TIFF" else "JPEG"
                         packet?.inputStream()?.use { RegularCatalogXmp.read(it, check) } to
-                            if (packet == null) "No standard XMP packet was found in this JPEG." else null
+                            if (packet == null) "No standard XMP packet was found in this $format." else null
                     }
-                    CatalogMetadataOrigin.SIDECAR -> error("Original JPEG metadata input required.")
+                    CatalogMetadataOrigin.SIDECAR -> error("Original metadata input required.")
                 }
             }
             if (ownsReview()) {
@@ -297,7 +309,7 @@ internal fun RegularCatalogXmpDialog(
     val preview = draft
     AlertDialog(
         onDismissRequest = ::closeDialog,
-        title = { Text(selection.origin.title) },
+        title = { Text(title) },
         text = {
             Column(Modifier.fillMaxWidth().heightIn(max = 340.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
