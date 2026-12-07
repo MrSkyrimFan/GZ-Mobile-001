@@ -216,12 +216,15 @@ private fun ProAddPhotoPicker(
                                 ?: throw IllegalArgumentException(
                                     "Assign a profile in Regular before adding this untagged photo.")
                         }
-                        val profile = source.inputWorkingProfile()
-                        require(profile == reference.profile && source.identity.width == size.width &&
-                            source.identity.height == size.height) {
-                            "Choose a 16-bit photo with the same canvas dimensions and working profile."
+                        require(source.identity.width == size.width && source.identity.height == size.height) {
+                            "Choose a 16-bit photo with the same canvas dimensions."
                         }
-                        val captured = ProPrecisionBridge.photoRef(source.identity, profile, sourceFormat = source.format)
+                        val input = requireNotNull(source.inputWorkingProfile()) {
+                            "Choose a tagged sRGB or Display P3 photo."
+                        }
+                        val conversion = reference.profile.takeUnless { it == input }
+                        val captured = ProPrecisionBridge.photoRef(source.identity, input,
+                            RegularProfileEdits(convertedTo = conversion), source.format)
                         ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Image $layerNumber",
                             precisionPng16 = captured).withNewLayerId(), size)
                     }
@@ -5085,6 +5088,9 @@ internal fun ProWorkspaceScreenContent(
             selectLayer(owner.document.layers.size)
             section = ProSection.LAYERS
             showAdd = false
+            next.layers.last().precisionPng16?.profileEdits?.convertedTo?.let { working ->
+                notice = "Photo added in the project’s ${working.label} working profile."
+            }
         } else if (notice.isBlank()) {
             notice = "The selected 16-bit photo could not be added."
         }

@@ -116,7 +116,7 @@ internal object ProPrecisionBridge {
         supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits()))
 
     fun supportsLayeredFinish(recipe: EditDocument): Boolean =
-        recipe.precisionProfile.assignedSource == null && recipe.precisionDetail.isNeutral && supportsLinkedFinish(recipe)
+        recipe.precisionProfile.assignedSource == null && supportsLinkedFinish(recipe)
 
     fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
         finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
@@ -292,7 +292,7 @@ internal object ProPrecisionBridge {
     ): T {
         val size = layeredBridgeSize(document, profile)
         require(finishes.all(::supportsLayeredFinish)) {
-            "A layered 16-bit finish supports pointwise color, Exposure and working-profile conversion."
+            "A layered 16-bit finish supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion."
         }
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         if (size.pixelCount * document.layers.size > GeometryMath.safeExportPixels(manager.memoryClass)) {

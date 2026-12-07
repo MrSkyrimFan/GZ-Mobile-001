@@ -1216,6 +1216,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val masterName = "Color master $suffix"
         val finishName = "Color finish $suffix"
         val convertedName = "Profile finish $suffix"
+        val sharpenedName = "Sharp finish $suffix"
         val lowerOpacity = .75f
         val upperOpacity = .625f
         val warmth = .25f
@@ -1334,6 +1335,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             val highSource = fixture.png("color-upper", upperBytes)
             val delivery = fixture.png("color-before-reopen", SENTINEL)
             val convertedDelivery = fixture.png("color-converted", SENTINEL)
+            val sharpenedDelivery = fixture.png("color-sharpened", SENTINEL)
             val layers = listOf(
                 imageLayer(lowSource, "Lower TIFF", lowerBytes, RegularPrecisionFormat.TIFF16, lowerOpacity),
                 imageLayer(highSource, "Upper PNG", upperBytes, RegularPrecisionFormat.PNG16, upperOpacity)
@@ -1354,8 +1356,10 @@ class AndroidRegularTiffSharpeningRouteTest {
             }
 
             Closeable {
-                for (name in listOf(convertedName, finishName, masterName)) ProStore.deletionTarget(fixture.storage, name)?.let {
-                    assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                for (name in listOf(sharpenedName, convertedName, finishName, masterName)) {
+                    ProStore.deletionTarget(fixture.storage, name)?.let {
+                        assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                    }
                 }
             }.use {
                 assertTrue(ProStore.save(fixture.storage, masterName, master, master))
@@ -1385,13 +1389,17 @@ class AndroidRegularTiffSharpeningRouteTest {
                     adjust("Warmth", warmth)
                     adjust("Saturation", saturation)
                     editor.awaitRegular { it.ownerId == first.ownerId && it.document == recipe }
-                    adjust("Sharpen", .5f)
-                    val sharpened = recipe.copy(precisionDetail = RegularDetailEdits(sharpen = .5f))
-                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == sharpened }
+                    val profileTools = compose.onNodeWithTag("regular-develop-tools")
+                    profileTools.performScrollToNode(hasText("Color profile", substring = false))
+                    tap("Color profile")
+                    compose.onNodeWithTag("regular-working-profile-targets").performScrollToNode(hasText("Assign sRGB"))
+                    tap("Assign sRGB")
+                    val assigned = recipe.copy(precisionProfile = RegularProfileEdits(assignedSource = RegularWorkingProfile.SRGB))
+                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == assigned }
                     val beforeRefusal = activeWork()
                     assertEquals(master, beforeRefusal.pro?.document)
                     requestBring(editor, "Photo editing Pro")
-                    editor.waitText("Bring supports Exposure, White Balance, Tone, Curves, Color and working-profile conversion for this layered 16-bit composition.")
+                    editor.waitText("Bring supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion for this layered 16-bit composition.")
                     compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
                         .assertIsEnabled().performTouchInput { click(center) }
                     assertEquals(beforeRefusal, activeWork())
@@ -1448,7 +1456,6 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(returned.precision?.sha256, returnedRender.sha)
                     graded.assertSameSamples(DeliveryPng(fixture.read(returned.uri), profileBytes))
 
-                    val profileTools = compose.onNodeWithTag("regular-develop-tools")
                     profileTools.performScrollToNode(hasText("Color profile", substring = false))
                     tap("Color profile")
                     tap("Convert working")
@@ -1515,6 +1522,64 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(convertedPro, native.pro(srgbRender.parent))
                     assertEquals(srgb.precision?.sha256, srgbRender.sha)
                     converted.assertSameSamples(DeliveryPng(fixture.read(srgb.uri)))
+
+                    adjust("Sharpen", .75f)
+                    val detail = EditDocument(precisionDetail = RegularDetailEdits(sharpen = .75f))
+                    editor.awaitRegular { it.ownerId == srgb.ownerId && it.document == detail }
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(sharpenedDelivery) {
+                        assertArrayEquals(SENTINEL, fixture.read(sharpenedDelivery))
+                    }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    val sharpened = DeliveryPng(fixture.read(sharpenedDelivery))
+                    assertTrue(samples.any { (x, y) ->
+                        (0..2).any { channel -> converted.channel(x, y, channel) != sharpened.channel(x, y, channel) }
+                    })
+                    for (y in 0 until HEIGHT) for (x in 0 until WIDTH) {
+                        assertEquals(converted.channel(x, y, 3), sharpened.channel(x, y, 3))
+                    }
+
+                    requestBring(editor, "Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    val withDetail = editor.awaitPro { it.document.linkedFinishes.size == 3 }.document
+                    assertEquals(convertedPro, withDetail.copy(linkedFinishes = withDetail.linkedFinishes.take(2)))
+                    val detailFinish = withDetail.linkedFinishes.last()
+                    assertEquals(detail, native.finishRecipe(detailFinish))
+                    assertEquals(srgbRender.parent.sha, detailFinish.proParentSha)
+                    assertEquals(srgbRender.sha, detailFinish.derivativeSha)
+
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Save project as…")
+                    editor.waitText("Save Pro project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(sharpenedName)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved", substring = true)
+                    val savedSharp = requireNotNull(ProStore.loadNamed(fixture.storage, sharpenedName))
+                    val detailManifest = requireNotNull(savedSharp.content.linkedWork)
+                    assertEquals(30, native.open(detailManifest).getInt("version"))
+                    assertEquals(withDetail, native.decode(detailManifest).pro?.document)
+                    val wrongBytes = native.open(detailManifest).put("version", 28).toString().toByteArray(Charsets.UTF_8)
+                    val wrongVersion = NativeManifestRef(NativeWorkFiles.digest(wrongBytes))
+                    val files = NativeWorkFiles(fixture.storage)
+                    val wrongFile = files.manifest(wrongVersion.sha)
+                    files.put(wrongFile, wrongBytes, NativeWorkFiles.MAX_INDEX_BYTES)
+                    try {
+                        assertThrows(IllegalArgumentException::class.java) { native.decode(wrongVersion) }
+                    } finally {
+                        wrongFile.delete()
+                    }
+
+                    openPro(editor, convertedName)
+                    assertEquals(convertedPro, editor.awaitPro { it.saveTarget.savedRef == savedConverted.project }.document)
+                    openPro(editor, sharpenedName)
+                    assertEquals(withDetail, editor.awaitPro { it.saveTarget.savedRef == savedSharp.project }.document)
+                    requestBring(editor, "Photo editing")
+                    editor.waitText("Photo ▾")
+                    val returnedSharp = editor.awaitRegular {
+                        it.uri != srgb.uri && it.precision != null && it.document == EditDocument()
+                    }
+                    sharpened.assertSameSamples(DeliveryPng(fixture.read(returnedSharp.uri)))
                     assertArrayEquals(lowerBytes, fixture.read(lowSource))
                     assertArrayEquals(upperBytes, fixture.read(highSource))
                     assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
@@ -1523,7 +1588,11 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
-    @Test fun threeLayerPrecisionReopens() {
+    @Test fun threeLayerPrecisionReopens() = verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3)
+
+    @Test fun mixedProfilePrecisionReopens() = verifyThreeLayerPrecisionReopens(RegularWorkingProfile.SRGB)
+
+    private fun verifyThreeLayerPrecisionReopens(topProfile: RegularWorkingProfile) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = RegularWorkingProfile.DISPLAY_P3
         val profileBytes = PrecisionWorkingProfiles.bytes(profile.space)
@@ -1537,8 +1606,11 @@ class AndroidRegularTiffSharpeningRouteTest {
         val exposure = .5f
         val recipe = EditDocument(grade = Grade(exposure = exposure))
 
-        fun makeTiff(fill: (Int, Int, FloatArray, Int) -> Unit): ByteArray = ByteArrayOutputStream().also { output ->
-            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, profile.space, profileBytes, hasAlpha = true) { y, row ->
+        fun makeTiff(
+            input: RegularWorkingProfile = profile, fill: (Int, Int, FloatArray, Int) -> Unit
+        ): ByteArray = ByteArrayOutputStream().also { output ->
+            val tag = PrecisionWorkingProfiles.bytes(input.space)
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, input.space, tag, hasAlpha = true) { y, row ->
                 for (x in 0 until WIDTH) fill(x, y, row, x * 4)
             }
         }.toByteArray()
@@ -1554,7 +1626,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             }
         }
         val middleBytes = fixturePng(28_000, profileBytes, patchRed = 47_000)
-        val topBytes = makeTiff { x, y, row, at ->
+        val topBytes = makeTiff(topProfile) { x, y, row, at ->
             row[at] = .41f - x * .0005f
             row[at + 1] = .16f + y * .0003f
             row[at + 2] = .32f + x * .0002f
@@ -1581,6 +1653,20 @@ class AndroidRegularTiffSharpeningRouteTest {
             return (rgb * 65_535).roundToInt()
         }
 
+        fun topLinear(x: Int, y: Int): DoubleArray {
+            val red = linear(top.channel(x, y, 0))
+            val green = linear(top.channel(x, y, 1))
+            val blue = linear(top.channel(x, y, 2))
+            if (topProfile == profile) return doubleArrayOf(red, green, blue)
+            // CSS Color 4 D65 sRGB-to-XYZ and XYZ-to-P3 matrices, multiplied independently.
+            // https://www.w3.org/TR/css-color-4/#color-conversion-code
+            return doubleArrayOf(
+                .82246196871436 * red + .17753803128564 * green,
+                .03319419885096 * red + .96680580114904 * green,
+                .01708263072112 * red + .07239744066396 * green + .91051992861492 * blue
+            ).map { it.toFloat().toDouble() }.toDoubleArray()
+        }
+
         fun expected(x: Int, y: Int): IntArray {
             val topWeight = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity
             val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity
@@ -1588,9 +1674,10 @@ class AndroidRegularTiffSharpeningRouteTest {
             val lowerAlpha = (lower.channel(x, y, 3) / 65_535f).toDouble() * lowerOpacity
             val lowerWeight = lowerAlpha * (1 - middleAlpha) * (1 - topWeight)
             val alpha = topWeight + middleWeight + lowerWeight
+            val upper = topLinear(x, y)
             val rgb = IntArray(3) { channel ->
                 if (alpha == 0.0) 0 else {
-                    val premultiplied = linear(top.channel(x, y, channel)) * topWeight +
+                    val premultiplied = upper[channel] * topWeight +
                         linear(middle.channel(x, y, channel)) * middleWeight +
                         linear(lower.channel(x, y, channel)) * lowerWeight
                     encoded((premultiplied / alpha).toFloat().toDouble())
@@ -1630,9 +1717,11 @@ class AndroidRegularTiffSharpeningRouteTest {
             tap(name)
         }
 
-        fun typedRef(bytes: ByteArray, format: RegularPrecisionFormat) = ProPrecisionBridge.photoRef(
+        fun typedRef(
+            bytes: ByteArray, format: RegularPrecisionFormat, input: RegularWorkingProfile = profile
+        ) = ProPrecisionBridge.photoRef(
             RegularPrecisionSource.Identity(NativeWorkFiles.digest(bytes), bytes.size.toLong(), WIDTH, HEIGHT),
-            profile, sourceFormat = format
+            input, RegularProfileEdits(convertedTo = profile.takeUnless { it == input }), format
         )
 
         fun typedLayer(uri: Uri, name: String, bytes: ByteArray, format: RegularPrecisionFormat, opacity: Float): ProLayer =
@@ -1679,7 +1768,9 @@ class AndroidRegularTiffSharpeningRouteTest {
                     }
                     assertEquals(2, inserted.selectedLayer)
                     assertEquals(seedLayers, inserted.document.layers.take(2))
-                    assertEquals(typedRef(topBytes, RegularPrecisionFormat.TIFF16), inserted.document.layers.last().precisionPng16)
+                    assertEquals(typedRef(topBytes, RegularPrecisionFormat.TIFF16, topProfile),
+                        inserted.document.layers.last().precisionPng16)
+                    if (topProfile != profile) editor.waitText("Photo added in the project’s Display P3 working profile.")
                     compose.openProTool("Blend")
                     compose.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsEnabled()
                         .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(topOpacity)) }
@@ -1699,7 +1790,14 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val base = DeliveryPng(fixture.read(regular.uri), profileBytes)
                     for ((x, y) in samples) {
                         val rgba = expected(x, y)
-                        base.expect(x, y, rgba[0], rgba[1], rgba[2], rgba[3])
+                        if (topProfile == profile) {
+                            base.expect(x, y, rgba[0], rgba[1], rgba[2], rgba[3])
+                        } else {
+                            for (channel in 0..2) {
+                                assertTrue(kotlin.math.abs(base.channel(x, y, channel) - rgba[channel]) <= 1)
+                            }
+                            assertEquals(rgba[3], base.channel(x, y, 3))
+                        }
                     }
 
                     val exposureControl = hasText("Exposure", substring = false) and hasClickAction()
@@ -1729,7 +1827,10 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val gain = Math.pow(2.0, exposure.toDouble())
                     for ((x, y) in samples) {
                         val rgba = expected(x, y)
-                        val rgb = IntArray(3) { encoded(linear(rgba[it]) * gain) }
+                        val rgb = IntArray(3) { channel ->
+                            val baseSample = if (topProfile == profile) rgba[channel] else base.channel(x, y, channel)
+                            encoded(linear(baseSample) * gain)
+                        }
                         exposed.expect(x, y, rgb[0], rgb[1], rgb[2], rgba[3])
                     }
 
@@ -2540,6 +2641,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val profile = PrecisionWorkingProfiles.bytes(working.space)
         val original = fixturePng(26_000, profile, coloredPatch = true)
         val projectName = "Linked Pro color"
+        val layeredName = "Linked detail pair"
         val look = EditDocument(
             grade = Grade(exposure = .25f),
             precisionTone = RegularPrecisionToneEdits(highlightsEv = .4f, shadowsEv = -.3f,
@@ -2595,8 +2697,10 @@ class AndroidRegularTiffSharpeningRouteTest {
                 }
             }.use {
                 Closeable {
-                    ProStore.deletionTarget(fixture.storage, projectName)?.let {
-                        assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                    for (name in listOf(layeredName, projectName)) {
+                        ProStore.deletionTarget(fixture.storage, name)?.let {
+                            assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                        }
                     }
                 }.use {
                     fixture.withProviderEditor(compose, source) { editor ->
@@ -2715,6 +2819,62 @@ class AndroidRegularTiffSharpeningRouteTest {
                         bring("Photo editing", "Photo ▾", editor)
                         assertEquals(delivered, editor.awaitRegular { it.ownerId == delivered.ownerId })
                         assertArrayEquals(expected, fixture.read(delivered.uri))
+
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        compose.openProTool("Layers")
+                        tap("Duplicate")
+                        val pair = editor.awaitPro { it.document.layers.size == 2 }.document
+                        assertEquals(reopened.document.linkedFinishes, pair.linkedFinishes)
+                        assertEquals(2, pair.layers.map { requireNotNull(it.nativePlacementId) }.distinct().size)
+                        assertTrue(pair.layers.all { it.uri == source.toString() && it.opacity == .5f })
+                        bring("Photo editing", "Photo ▾", editor)
+                        val pairDelivery = editor.awaitRegular {
+                            it.uri != delivered.uri && it.precision != null && it.document == EditDocument()
+                        }
+                        val pairBytes = fixture.read(pairDelivery.uri)
+                        val input = DeliveryPng(original, profile)
+                        val pairPixels = DeliveryPng(pairBytes, profile)
+                        val alpha = input.channel(128, 32, 3) / 65_535.0 * .5
+                        assertEquals(((alpha + alpha * (1.0 - alpha)) * 65_535).roundToInt(),
+                            pairPixels.channel(128, 32, 3))
+                        assertEquals(0, pairPixels.channel(129, 32, 3))
+
+                        bring("Photo editing Pro", "Photo Pro ▾", editor)
+                        compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                        tap("Save project as…")
+                        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(layeredName)
+                        compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                            .assertIsEnabled().performTouchInput { click(center) }
+                        editor.waitText("Editable Pro project saved")
+                        val layeredProject = requireNotNull(ProStore.loadNamed(fixture.storage, layeredName))
+                        val files = NativeWorkFiles(fixture.storage)
+                        val native = NativeWorkCodec(files)
+                        val manifest = requireNotNull(layeredProject.content.linkedWork)
+                        assertEquals(30, native.open(manifest).getInt("version"))
+                        val layered = native.decode(manifest)
+                        val parent = requireNotNull(layered.link?.derivative).parent
+                        assertEquals(pair, native.pro(parent))
+                        assertEquals(pair, layered.pro?.document)
+                        val older = native.open(manifest).put("version", 27).toString().toByteArray(Charsets.UTF_8)
+                        val wrong = NativeManifestRef(NativeWorkFiles.digest(older))
+                        val wrongFile = files.manifest(wrong.sha)
+                        files.put(wrongFile, older, NativeWorkFiles.MAX_INDEX_BYTES)
+                        try {
+                            assertThrows(IllegalArgumentException::class.java) { native.decode(wrong) }
+                        } finally {
+                            wrongFile.delete()
+                        }
+
+                        compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                        tap("Open project…")
+                        editor.waitText(layeredName)
+                        tap(layeredName)
+                        assertEquals(pair, editor.awaitPro { it.saveTarget.savedRef == layeredProject.project }.document)
+                        bring("Photo editing", "Photo ▾", editor)
+                        val returnedPair = editor.awaitRegular {
+                            it.precision?.sha256 == pairDelivery.precision?.sha256 && it.document == EditDocument()
+                        }
+                        assertArrayEquals(pairBytes, fixture.read(returnedPair.uri))
                         assertArrayEquals(original, fixture.read(source))
                     }
                 }
