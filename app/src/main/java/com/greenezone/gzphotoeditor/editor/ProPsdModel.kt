@@ -285,8 +285,10 @@ internal class ProPsdDocument(
         for (id in participants) {
             checkActive()
             val layer = layersById.getValue(id)
-            requirePsd(layer.visible && layer.blend == ProBlend.NORMAL && layer.userMask == null,
-                "Layer ${layer.name} needs visible Normal clipping with no pixel mask.", layer.id)
+            requirePsd(layer.visible && layer.blend == ProBlend.NORMAL,
+                "Layer ${layer.name} needs visible Normal clipping.", layer.id)
+            requirePsd(id !in bases || layer.userMask == null,
+                "Layer ${layer.name} cannot keep a pixel mask on a raster clipping base.", layer.id)
             requirePsd(layer.x >= 0 && layer.y >= 0 &&
                 layer.x + layer.pixels.size.width <= size.width && layer.y + layer.pixels.size.height <= size.height,
                 "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas.", layer.id)
@@ -299,15 +301,17 @@ internal class ProPsdDocument(
 
         val canvasBytes = size.pixelCount * 4L
         // A native clipping run uses one full canvas for its base and one for
-        // the current member. Every enclosing isolated folder adds a canvas.
-        // Reserve the same capacity for hidden or zero-opacity folders so the
-        // imported hierarchy remains editable if the owner enables them.
+        // the current member. An editable member mask can add a layer surface.
+        // Every enclosing isolated folder adds a canvas. Reserve the same
+        // capacity for disabled masks and hidden or zero-opacity folders.
         fun validateScratch(nodes: List<ProPsdNode>, enclosingIsolatedFolders: Int) {
             for (node in nodes) {
                 checkActive()
                 when (node) {
                     is ProPsdLayer -> if (node.clippingBase != null) {
-                        requirePsd((enclosingIsolatedFolders + 2) * canvasBytes <= ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
+                        val memberPlanes = if (node.userMask == null) 2 else 3
+                        requirePsd((enclosingIsolatedFolders + memberPlanes) * canvasBytes <=
+                            ProPsdLimits.MAX_NATIVE_GROUP_SCRATCH_BYTES,
                             "Layer ${node.name} exceeds the native clipping scratch budget at this canvas size.", node.id)
                     }
                     is ProPsdFolder -> {

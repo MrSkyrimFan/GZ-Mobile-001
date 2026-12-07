@@ -237,6 +237,68 @@ class AndroidProSubjectDefringeTest {
         }
     }
 
+    @Test
+    fun sourceMaskStrokeInClippedGroupRefreshesDefringePixels() {
+        val context = rule.activity
+        val source = media("cache") { out ->
+            sourceBitmap().useBitmap { check(it.compress(Bitmap.CompressFormat.PNG, 100, out)) }
+        }
+        try {
+            val verified = ProMaskSource.open(context, source, size.edge, size.pixelCount)
+            verified.bitmap.recycle()
+            val initial = document(source.toString(), verified.source)
+            val photo = initial.layers.single()
+            val originalMask = requireNotNull(photo.paintedMask)
+            val subject = requireNotNull(originalMask.subject).copy(defringe = ProSubjectDefringe(1, 100))
+            val mask = originalMask.copy(subject = subject)
+            val ownedPhoto = photo.copy(paintedMask = mask)
+            val clipId = id(4)
+            val clip = ProImageGeometry.recordImport(
+                ProLayer(source.toString(), name = "Color clip", opacity = .25f, layerId = clipId), size
+            )
+            val group = ProLayerNode.Group(id(5), "Subject group",
+                listOf(ProLayerNode.Layer(requireNotNull(ownedPhoto.layerId))))
+            val scene = initial.copy(
+                layers = listOf(ownedPhoto, clip),
+                layerTree = ProLayerTree(listOf(group, ProLayerNode.Layer(clipId, clippingBase = group.id)))
+            )
+            fun draft(points: List<ProMaskPoint>): ProLayer {
+                val stroke = ProMaskStroke(points, radius = .01f, target = 0)
+                return ownedPhoto.copy(paintedMask = mask.copy(coverage = ProMaskCoverage(listOf(stroke))))
+            }
+            fun readPixels(bitmap: Bitmap): IntArray = bitmap.useBitmap { image ->
+                IntArray(size.pixelCount.toInt()).also { image.getPixels(it, 0, size.width, 0, 0, size.width, size.height) }
+            }
+
+            val start = ProMaskPoint(30.5f / size.width, 16.5f / size.height)
+            val donor = ProMaskPoint(30.5f / size.width, 32.5f / size.height)
+            val lastDraft = draft(listOf(start, donor))
+            val latestDraftPixels = ProRaster.MaskStrokePreview(context, scene, 0, size.width, size.height).use { renderer ->
+                val firstEdge = renderer.render(draft(listOf(start)), inspection = null) {}.useBitmap {
+                    it.getPixel(31, 32)
+                }
+                // The green donor is still present. The quarter-opacity magenta clip mixes on top.
+                assertEquals(128, Color.alpha(firstEdge))
+                assertEquals(64.0, Color.red(firstEdge).toDouble(), 2.0)
+                assertEquals(191.0, Color.green(firstEdge).toDouble(), 2.0)
+                assertEquals(64.0, Color.blue(firstEdge).toDouble(), 2.0)
+                readPixels(renderer.render(lastDraft, inspection = null) {})
+            }
+            val committed = scene.copy(layers = listOf(lastDraft, clip))
+            val previewPixels = readPixels(ProRaster.renderBoundSources(context, committed, size.width, size.height,
+                preview = true))
+            val finalPixels = readPixels(ProRaster.renderOutput(context, committed, size, preview = false))
+
+            // The extended stroke removed the only donor in range without touching the edge pixel.
+            assertEquals(Color.argb(128, 255, 0, 255), finalPixels[32 * size.width + 31])
+            assertEquals(Color.TRANSPARENT, finalPixels[32 * size.width + 30])
+            assertArrayEquals("Ordinary preview and final render", finalPixels, previewPixels)
+            assertArrayEquals("Latest frame of the same mask gesture", finalPixels, latestDraftPixels)
+        } finally {
+            resolver.delete(source, null, null)
+        }
+    }
+
     @Test fun translucentDetailKeepsRawMatteAndReopensTheActualEditableAlpha() {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-translucent-detail-").toFile()

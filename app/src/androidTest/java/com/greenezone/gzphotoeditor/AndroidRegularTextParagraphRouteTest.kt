@@ -142,7 +142,7 @@ class AndroidRegularTextParagraphRouteTest {
     @Test fun captionLimitKeepsCompleteUnicodeThroughHistoryAndNamedReopen() {
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         val original = ByteArrayOutputStream().also { bytes ->
-            val bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+            val bitmap = Bitmap.createBitmap(640, 960, Bitmap.Config.ARGB_8888)
             try {
                 bitmap.eraseColor(Color.rgb(22, 39, 66))
                 assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
@@ -150,8 +150,11 @@ class AndroidRegularTextParagraphRouteTest {
         }.toByteArray()
         val joinedEmoji = "👩‍🚀"
         val combiningLetter = "e\u0301"
-        val suffix = "\n" + CAPTION + " " + joinedEmoji + " " + combiningLetter
-        val accepted = "A".repeat(500 - suffix.length) + suffix
+        val narrowLine = "I" + " ".repeat(10) + "\n"
+        val firstLines = narrowLine.repeat(35)
+        val suffix = "\nWWWWWWWW\n$CAPTION $joinedEmoji $combiningLetter"
+        val lastNarrowLine = "I" + " ".repeat(500 - firstLines.length - 1 - suffix.length)
+        val accepted = firstLines + lastNarrowLine + suffix
         val rejected = listOf(
             "A".repeat(499) + "😀",
             "A".repeat(497) + joinedEmoji,
@@ -162,6 +165,8 @@ class AndroidRegularTextParagraphRouteTest {
 
         RegularDngWorkspace(target).use { fixture ->
             val input = fixture.png("caption-limit", original)
+            val sentinel = byteArrayOf(12, 35, 48, 91)
+            val destination = fixture.png("caption-limit-output", sentinel)
             lateinit var savedState: NativeRegularState
             fixture.withEditor(compose) { editor ->
                 editor.openOrdinary(input)
@@ -186,12 +191,15 @@ class AndroidRegularTextParagraphRouteTest {
                 tap("Apply")
                 val edited = editor.awaitRegular { it.ownerId == entry.ownerId &&
                     it.document.creative.text.singleOrNull()?.content == accepted }
+                assertNull(edited.document.creative.text.single().paragraph)
                 editor.undo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == entry.document }
                 editor.redo()
                 editor.awaitRegular { it.ownerId == entry.ownerId && it.document == edited.document }
                 editor.saveProject(name)
                 val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(name, named.project.name)
+                assertEquals(input, named.content.image)
                 assertEquals(edited.document, named.content.document)
                 savedState = editor.awaitRegular { it.ownerId == entry.ownerId && it.savedRef == named.project &&
                     it.document == edited.document && it.clean == edited.document }
@@ -201,6 +209,25 @@ class AndroidRegularTextParagraphRouteTest {
                 val reopened = editor.awaitRegular { it.ownerId != savedState.ownerId && it.uri == input &&
                     it.savedRef == savedState.savedRef && it.document == savedState.document }
                 assertEquals(accepted, reopened.document.creative.text.single().content)
+                editor.sendOrdinaryPng(destination) { assertArrayEquals(sentinel, fixture.read(destination)) }
+                editor.waitText("Saved 640 × 960", substring = true)
+            }
+            val bytes = fixture.read(destination)
+            val image = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(640, image.width)
+                assertEquals(960, image.height)
+                // The first 36 lines are narrow. Only the later lines extend into this region.
+                val x = image.width / 2 + 8
+                val y = image.height / 2
+                val regionWidth = image.width - x
+                val regionHeight = image.height - y
+                val tail = IntArray(regionWidth * regionHeight)
+                image.getPixels(tail, 0, regionWidth, x, y, regionWidth, regionHeight)
+                assertTrue("The PNG must show ink from beyond the first 36 caption lines.",
+                    tail.any { Color.red(it) > 170 })
+            } finally {
+                image.recycle()
             }
             assertArrayEquals(original, fixture.read(input))
         }
