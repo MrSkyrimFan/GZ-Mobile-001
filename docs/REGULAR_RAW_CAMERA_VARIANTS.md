@@ -189,3 +189,13 @@ Independent bilinear interpolation, Bradford adaptation and SDR transfer at +0.5
 | 0, 0 | 35266, 27257, 21728 | 34016, 27571, 22498 |
 | 1714, 1150 | 16581, 15571, 17232 | 16407, 15606, 17107 |
 | 3503, 2335 | 17589, 12978, 16775 | 16875, 13161, 16548 |
+
+## Sony A7S III uncompressed 14-bit ARW
+
+Choose **Options → Open Sony A7S III ARW…**. The registered route accepts the tagged ILCE-7SM3 full-frame uncompressed variant at normal orientation. Its little-endian 14-bit samples occupy 16-bit words in a single 4288 × 2848 strip. The active crop starts at (12, 8) and delivers 4240 × 2832.
+
+Regular reads the plain RGGB black-level and as-shot gain records and the declared TIFF WhiteLevel. Sample #5417 has black 512, as-shot gains 2554 / 1024 / 1024 / 1472 and declared white 16383. The color conversion uses the Sony ILCE-7SM3 numeric XYZ-to-camera reference in the pinned LibRaw table. The decoder uses the tagged native sensor strip.
+
+The camera original is 26,533,888 bytes with SHA-256 `876c7b74c957b6d8c7f9a1c285806d4a3f62269c1a3af070965bcc02fcf903f1`. Raw PIXLS licenses record #5417 CC0 1.0. The fixture is provisioned only for tests. [Raw PIXLS camera original](https://raw.pixls.us/getfile.php/5417/nice/Sony%20-%20ILCE-7SM3%20-%2014bit%2014bit%20uncompressed%20%283%3A2%29.ARW) · [Pinned LibRaw calibration table](https://github.com/LibRaw/LibRaw/blob/db16f5e6c681b37225c7ab5c1f6fa987a0b630ad/src/tables/colordata.cpp).
+
+The signed proof checks normal import, unsupported compressed encoding refusal, named v26 reopen, independent RGB16 samples in sRGB PNG and Display P3 TIFF, and the original digest after delivery. Other Sony encodings and camera models remain outside this registered variant. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47719224567/artifacts/16016853618) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47719224567/artifacts/16017615488).

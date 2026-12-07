@@ -4956,7 +4956,7 @@ class AndroidRegularCatalogRouteTest {
                             expectBayerDng -> assertEquals(listOf("image/x-adobe-dng", "image/dng", "image/tiff",
                                 "application/octet-stream"), types)
                             expectCameraRaw -> assertEquals(listOf("image/x-nikon-nef", "image/nef",
-                                "image/x-canon-cr2", "image/cr2", "application/octet-stream"), types)
+                                "image/x-canon-cr2", "image/cr2", "image/x-sony-arw", "image/arw", "application/octet-stream"), types)
                             else -> assertEquals(listOf("image/jpeg", "image/png", "image/tiff"), types)
                         }
                     }

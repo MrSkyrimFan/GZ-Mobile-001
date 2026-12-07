@@ -77,8 +77,6 @@ private enum class BatchFormatChoice(
     PNG("PNG", listOf(ImageExportFormat.PNG)),
     JPEG("JPEG", listOf(ImageExportFormat.JPEG)),
     BOTH("PNG + JPEG", listOf(ImageExportFormat.PNG, ImageExportFormat.JPEG)),
-    WEBP("WebP", listOf(ImageExportFormat.WEBP)),
-    WEBP_LOSSLESS("Lossless WebP", listOf(ImageExportFormat.WEBP_LOSSLESS)),
     PNG16("16-bit sRGB PNG", listOf(ImageExportFormat.PNG), nativePng16 = true),
     PNG16_P3("16-bit Display P3 PNG", listOf(ImageExportFormat.PNG), nativePng16 = true, nativeP3Png16 = true),
     TIFF16("16-bit sRGB TIFF", listOf(ImageExportFormat.TIFF), nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB),
@@ -91,7 +89,9 @@ private enum class BatchFormatChoice(
     PAIRED16_P3_PNG("16-bit Display P3 PNG + sRGB TIFF", listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF),
         nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB, nativeP3Png16 = true),
     PAIRED16_P3_TIFF("16-bit sRGB PNG + Display P3 TIFF", listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF),
-        nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+        nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3),
+    WEBP("WebP", listOf(ImageExportFormat.WEBP)),
+    WEBP_LOSSLESS("Lossless WebP", listOf(ImageExportFormat.WEBP_LOSSLESS))
 }
 
 private class BatchSizeDialog(val format: BatchFormatChoice)
