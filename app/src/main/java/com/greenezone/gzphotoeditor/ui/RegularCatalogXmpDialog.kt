@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogDocumentWriter
@@ -67,8 +68,14 @@ internal enum class CatalogMetadataOrigin(val title: String, val description: St
     ORIGINAL_XMP("XMP from original JPEG",
         "Review supported metadata embedded in the original before applying any fields.");
 
-    fun titleFor(format: RegularPrecisionFormat?): String =
-        if (this == ORIGINAL_XMP && format == RegularPrecisionFormat.TIFF16) "XMP from original TIFF" else title
+    fun titleFor(format: RegularPrecisionFormat?): String {
+        if (this != ORIGINAL_XMP) return title
+        return when (format) {
+            RegularPrecisionFormat.TIFF16 -> "XMP from original TIFF"
+            RegularPrecisionFormat.PNG16 -> "XMP from original PNG"
+            else -> title
+        }
+    }
 }
 
 internal class RegularCatalogXmpSelection(
@@ -160,9 +167,9 @@ internal fun RegularCatalogXmpDialog(
         val readFailure = "Could not read $title."
         try {
             val source = original ?: throw IOException("The catalog original is unavailable.")
-            val tiffXmp = source.precisionFormat == RegularPrecisionFormat.TIFF16 &&
-                selection.origin == CatalogMetadataOrigin.ORIGINAL_XMP
-            if (source.precisionFormat != null && !tiffXmp) {
+            val typedXmp = selection.origin == CatalogMetadataOrigin.ORIGINAL_XMP &&
+                (source.precisionFormat == RegularPrecisionFormat.TIFF16 || source.precisionFormat == RegularPrecisionFormat.PNG16)
+            if (source.precisionFormat != null && !typedXmp) {
                 throw IOException("Metadata import requires a JPEG original.")
             }
             val (patch, notice) = readVerifiedCatalogBytes(context, Uri.parse(source.uri),
@@ -179,9 +186,12 @@ internal fun RegularCatalogXmpDialog(
                         }
                     }
                     CatalogMetadataOrigin.ORIGINAL_XMP -> {
-                        val packet = if (tiffXmp) PrecisionTiff16Reader.readEmbeddedXmp(stage, check)
-                            else stage.inputStream().use { RegularJpegXmp.read(it, check) }
-                        val format = if (tiffXmp) "TIFF" else "JPEG"
+                        val (packet, format) = when (source.precisionFormat) {
+                            RegularPrecisionFormat.TIFF16 -> PrecisionTiff16Reader.readEmbeddedXmp(stage, check) to "TIFF"
+                            RegularPrecisionFormat.PNG16 ->
+                                stage.inputStream().use { PrecisionPng16.readEmbeddedXmp(it, check) } to "PNG"
+                            else -> stage.inputStream().use { RegularJpegXmp.read(it, check) } to "JPEG"
+                        }
                         packet?.inputStream()?.use { RegularCatalogXmp.read(it, check) } to
                             if (packet == null) "No standard XMP packet was found in this $format." else null
                     }
