@@ -2,8 +2,10 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.zip.CRC32
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -94,6 +96,72 @@ class RegularHdrPqSourceTest {
             }
             assertTrue(error.message.orEmpty().contains("full-range Rec.2020 PQ"))
         }
+    }
+
+    @Test fun optionalPqMetadataIsSourceOwnedAndRequiresValidPngFraming() {
+        val bare = fixture(PQ)
+        val header = bare.copyOfRange(0, 33)
+        val color = bare.copyOfRange(33, 49)
+        val data = bare.copyOfRange(49, bare.size - 12)
+        val end = bare.takeLast(12).toByteArray()
+        val mastering = ByteBuffer.allocate(24).apply {
+            for (xy in intArrayOf(34_000, 16_000, 13_250, 34_500, 7_500, 3_000, 15_635, 16_450)) {
+                putShort(xy.toShort())
+            }
+            putInt(10_000_000)
+            putInt(50)
+        }.array()
+        // A zero MaxFALL is allowed when the average is unknown.
+        val light = ByteBuffer.allocate(8).putInt(2_500_000).putInt(0).array()
+        val mdcv = chunk("mDCV", mastering)
+        val clli = chunk("cLLI", light)
+        val tagged = header + mdcv + color + clli + data + end
+        val format = RegularPrecisionFormat.REC2020_PQ_PNG16
+        fun open(bytes: ByteArray, expected: RegularPrecisionSource.Identity? = null) =
+            RegularDevelopSource.open(bytes.inputStream(), format, expected) {}
+        val plain = open(bare)
+        val reference = FloatArray(12)
+        plain.linearRows(PrecisionTiff16.ColorSpace.SRGB) {}.read(1, reference)
+        for (withMetadata in listOf(tagged, header + color + mdcv + data + end, header + clli + color + data + end)) {
+            val source = open(withMetadata)
+            val row = FloatArray(12)
+            source.linearRows(PrecisionTiff16.ColorSpace.SRGB) {}.read(1, row)
+            assertArrayEquals(reference, row, 0f)
+            assertEquals(withMetadata.size.toLong(), source.identity.byteLength)
+            assertEquals(source.identity, open(withMetadata, source.identity).identity)
+            assertThrows(RegularPrecisionSource.SourceChanged::class.java) { open(bare, source.identity) }
+        }
+        assertThrows(PrecisionPng16.UnsupportedOpenColorSignal::class.java) {
+            PrecisionPng16.requireOrdinarySdrColor(tagged.inputStream()) {}
+        }
+
+        fun assertRefused(bytes: ByteArray, message: String) {
+            val error = assertThrows(IOException::class.java) { open(bytes) }
+            assertTrue(error.message.orEmpty(), error.message.orEmpty().contains(message))
+        }
+        assertRefused(header + mdcv + clli + data + end, "explicit full-range Rec.2020 PQ")
+        for ((name, payload) in listOf("mDCV" to mastering, "cLLI" to light)) {
+            val valid = chunk(name, payload)
+            val misplaced = "Duplicate or misplaced $name chunk."
+            assertRefused(header + color + valid + valid + data + end, misplaced)
+            assertRefused(header + color + data + valid + end, misplaced)
+            assertRefused(header + color + chunk(name, payload.copyOf(payload.size - 1)) + data + end,
+                "Invalid length for PNG $name.")
+            val corrupt = valid.copyOf().apply { this[lastIndex] = (this[lastIndex].toInt() xor 1).toByte() }
+            assertRefused(header + color + corrupt + data + end, "PNG $name CRC mismatch.")
+            val oversized = payload.copyOf().also { ByteBuffer.wrap(it).putInt(it.size - 4, Int.MIN_VALUE) }
+            assertRefused(header + color + chunk(name, oversized) + data + end, "Invalid luminance value in PNG $name.")
+        }
+    }
+
+    private fun chunk(name: String, payload: ByteArray): ByteArray {
+        val type = name.toByteArray(Charsets.US_ASCII)
+        val crc = CRC32().apply {
+            update(type)
+            update(payload)
+        }
+        return ByteBuffer.allocate(12 + payload.size).putInt(payload.size).put(type)
+            .put(payload).putInt(crc.value.toInt()).array()
     }
 
     private fun fixture(base64: String): ByteArray = Base64.getDecoder().decode(base64)

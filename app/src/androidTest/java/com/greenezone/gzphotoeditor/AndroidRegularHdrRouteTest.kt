@@ -765,6 +765,87 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
+    @Test fun pqStaticMetadataOpensEditsAndReopensForToneMappedSrgbDelivery() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        // Rec.2020 PQ RGBA16 with a 1,000-nit P3 mastering display and 250-nit MaxCLL.
+        // The mDCV chunk precedes cICP and the cLLI chunk follows it.
+        val originalBytes = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAYAAADN5LpZAAAAGG1EQ1aE0D6AM8KGxB1MC7g9E0BCAJiWgAAAADLyzFvwAAAABGNJ" +
+            "Q1AJEAABTSMj/gAAAAhjTExJACYloAAPQkA6GI1SAAAAPUlEQVR4AQEyAM3/AIP4SV010lpNg/hJXTXSAACUp5SnlKf//wCD+Eld" +
+            "NdJaTYP4SV010gAAlKeUp5Sn//9gCBlNonwFBQAAAABJRU5ErkJggg=="
+        )
+        val format = RegularPrecisionFormat.REC2020_PQ_PNG16
+        val identity = RegularPrecisionSource.Identity(sha(originalBytes), originalBytes.size.toLong(), 3, 2)
+        val project = "HDR mastering metadata"
+        RegularDngWorkspace(context).use { workspace ->
+            val original = workspace.png("pq-static-metadata", originalBytes)
+            val sentinel = byteArrayOf(19, 29, 39, 49)
+            val output = workspace.png("pq-static-metadata-sdr", sentinel)
+            val journal = PendingExportJournal(workspace.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            workspace.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                editor.openHdrPq(original)
+                val opened = editor.awaitRegular { it.precisionFormat == format }
+                assertEquals(identity, opened.precision)
+                assertEquals(original, opened.uri)
+                editor.waitText("HDR PQ source · SDR preview")
+                editor.setExposure(1f, "+1.00")
+                editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == 1f }
+                editor.saveProject(project, scrollToCommand = true)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef != null &&
+                    it.clean.grade.exposure == 1f }
+            }, afterRecreate = { editor ->
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                assertEquals(project, requireNotNull(saved.savedRef).name)
+                editor.openProject(project, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
+                assertEquals(saved.document, reopened.document)
+                assertEquals(saved.history, reopened.history)
+                assertEquals(format, reopened.precisionFormat)
+                assertEquals(identity, reopened.precision)
+                assertEquals(original, reopened.uri)
+                editor.waitText("HDR PQ source · SDR preview")
+
+                openToneDialog(editor)
+                editor.waitText("SDR proof · 4× white")
+                editor.expectHdrSdrPngDestination()
+                compose.onNodeWithTag("regular-hdr-sdr-export").assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                editor.deliverPngExport(output) {
+                    val record = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val request = requireNotNull(PhotoExportRequest.decode(record))
+                    assertEquals(reopened.ownerId, record.nativeOwnerId)
+                    assertEquals(record.recipe, request.encode())
+                    assertEquals(original, request.source)
+                    assertEquals(identity, request.precision)
+                    assertEquals(format, request.precisionFormat)
+                    assertEquals(reopened.document, request.edits)
+                    assertEquals(RegularHdrWhitePoint.FOUR, request.hdrWhitePoint)
+                    assertEquals(PrecisionTiff16.ColorSpace.SRGB, request.hdrSdrColorSpace)
+                    assertArrayEquals(sentinel, workspace.read(output))
+                }
+                editor.waitText("Saved 3 × 2 · Tone-mapped SDR · 16-bit PNG", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                val samples = independentlyReadProfilePng16(workspace.read(output))
+                // Independent BT.2100 EOTF, D65 Rec.2020-to-sRGB transform and 4× white curve at +1 EV.
+                val rgb = listOf(intArrayOf(65_535, 20_070, 20_339), intArrayOf(65_535, 20_070, 20_339),
+                    intArrayOf(57_724, 57_724, 57_724))
+                val alpha = intArrayOf(23_117, 0, 65_535)
+                repeat(2) { y ->
+                    for (x in rgb.indices) {
+                        val offset = y * 12 + x * 4
+                        for (channel in 0..2) {
+                            assertEquals(rgb[x][channel].toDouble(), samples[offset + channel].toDouble(), 1.0)
+                        }
+                        assertEquals(alpha[x], samples[offset + 3])
+                    }
+                }
+                assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+            })
+            assertArrayEquals(originalBytes, workspace.read(original))
+        }
+    }
+
     @Test fun toneMappedDisplayP3PngRetainsStraightAlphaAndColdRetryFromTheNamedHdrSource() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val provider = File(context.filesDir, "regular-focus-v1")
