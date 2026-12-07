@@ -51,7 +51,10 @@ internal object CatalogBackupTags {
     fun link(id: UUID) = "regular-catalog-backup-link-$id"
 }
 
-internal class RegularCatalogBackupRequest(val targeted: RegularCatalogTargetedRepair? = null)
+internal class RegularCatalogBackupRequest(
+    val targeted: RegularCatalogTargetedRepair? = null,
+    val unreadable: RegularCatalogStore.UnreadableIdentity? = null
+)
 
 internal data class RegularCatalogTargetedRepair(
     val expected: RegularCatalogStore.Snapshot,
@@ -61,7 +64,8 @@ internal data class RegularCatalogTargetedRepair(
 private data class CatalogLinkReview(
     val expected: RegularCatalogStore.Snapshot,
     val archive: RegularCatalogCodec.Decoded?,
-    val links: List<RegularCatalogBackupIo.Link>
+    val links: List<RegularCatalogBackupIo.Link>,
+    val archiveUri: Uri? = null
 ) {
     val repair: Boolean get() = archive == null
     val canApply: Boolean get() = if (repair) links.any { it.uri != null } else links.all { it.uri != null }
@@ -78,7 +82,8 @@ internal fun RegularCatalogBackupDialog(
     onSnapshot: (RegularCatalogStore.Snapshot) -> Unit,
     onClose: () -> Unit,
     targetedRepair: RegularCatalogTargetedRepair?,
-    ownsTargetedRepair: () -> Boolean
+    ownsBackupTarget: () -> Boolean,
+    unreadable: RegularCatalogStore.UnreadableIdentity? = null
 ) {
     val context = LocalContext.current
     val io = remember(context, sourceLimit) { RegularCatalogBackupIo(context, sourceLimit) }
@@ -91,14 +96,14 @@ internal fun RegularCatalogBackupDialog(
     var review by remember { mutableStateOf<CatalogLinkReview?>(null) }
     var mounted by remember { mutableStateOf(true) }
     val latestSnapshot by rememberUpdatedState(snapshot)
-    val liveTargetOwnership by rememberUpdatedState(ownsTargetedRepair)
-    fun targetIsCurrent() = targetedRepair == null || liveTargetOwnership()
+    val liveTargetOwnership by rememberUpdatedState(ownsBackupTarget)
+    fun targetIsCurrent() = (targetedRepair == null && unreadable == null) || liveTargetOwnership()
     DisposableEffect(Unit) {
         onDispose { mounted = false }
     }
 
     fun operationPending() = preparing || writeRequest != null || readRequest != null || relinkRequest != null
-    fun canStart() = mounted && !operationPending() && review == null && latestSnapshot === snapshot
+    fun canStart() = mounted && !operationPending() && review == null && latestSnapshot === snapshot && targetIsCurrent()
     fun close() {
         if (mounted && !operationPending()) {
             mounted = false
@@ -140,12 +145,12 @@ internal fun RegularCatalogBackupDialog(
     val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         val request = readRequest
         readRequest = null
-        if (mounted && request != null && uri != null) {
+        if (mounted && request != null && uri != null && targetIsCurrent()) {
             preparing = true
             scope.launch {
                 try {
                     val inspected = io.inspect(uri, request.catalog)
-                    review = CatalogLinkReview(request, inspected.archive, inspected.links)
+                    review = CatalogLinkReview(request, inspected.archive, inspected.links, archiveUri = uri)
                     status = null
                 } catch (canceled: CancellationException) { throw canceled }
                 catch (_: Exception) {
@@ -239,12 +244,51 @@ internal fun RegularCatalogBackupDialog(
         status = if (request.links.size - remaining.size == 1) "Photo link repaired." else "Photo links repaired."
     }
 
+    suspend fun recover(request: CatalogLinkReview, expected: RegularCatalogStore.UnreadableIdentity) {
+        val archive = requireNotNull(request.archive)
+        val uri = requireNotNull(request.archiveUri)
+        val next = io.prepareRestore(request.expected.catalog, RegularCatalogBackupIo.Restore(archive, request.links))
+        if (!mounted || review !== request || !targetIsCurrent()) return
+        val result = store.recoverUnreadable(expected, next, verifyBackup = {
+            io.verifyArchive(uri, archive.identity)
+        }, checkActive = {
+            if (!mounted || review !== request || !targetIsCurrent()) {
+                throw CancellationException("Catalog recovery review closed.")
+            }
+        })
+        val restored = when (result) {
+            is RegularCatalogStore.Result.Ok -> result.value
+            is RegularCatalogStore.Result.Failed -> {
+                val attempted = result.attemptedIdentity
+                if (attempted == null) null
+                else (store.load() as? RegularCatalogStore.Result.Ok)?.value?.takeIf { it.identity == attempted }
+            }
+        }
+        if (!mounted || review !== request || !targetIsCurrent()) return
+        review = null
+        if (restored != null) {
+            onSnapshot(restored)
+        } else {
+            status = when ((result as RegularCatalogStore.Result.Failed).reason) {
+                RegularCatalogStore.Failure.STALE ->
+                    "The backup or unreadable catalog changed. Reopen Catalog and review the backup again."
+                RegularCatalogStore.Failure.PUBLICATION_UNVERIFIED ->
+                    "Catalog recovery could not be confirmed. Reopen Catalog before retrying."
+                else -> "Could not recover the catalog from this backup."
+            }
+        }
+    }
+
     fun adopt(request: CatalogLinkReview) {
         if (!mounted || operationPending() || review !== request || !request.canApply || !targetIsCurrent()) return
         preparing = true
         status = null
         scope.launch {
             try {
+                if (unreadable != null) {
+                    recover(request, unreadable)
+                    return@launch
+                }
                 val changedMessage = when {
                     targetedRepair != null -> "The catalog changed. Open this photo’s link repair again."
                     request.repair -> "The catalog changed. Check its photo links again."
@@ -322,7 +366,11 @@ internal fun RegularCatalogBackupDialog(
             } catch (conflict: RegularCatalogBackup.Conflict) {
                 status = if (request.repair) "The selected photo links conflict with the current catalog." else conflict.message
             } catch (_: Exception) {
-                status = if (request.repair) "Could not repair the photo links." else "Could not restore the catalog backup."
+                status = when {
+                    unreadable != null -> "Could not recover the catalog from this backup."
+                    request.repair -> "Could not repair the photo links."
+                    else -> "Could not restore the catalog backup."
+                }
             } finally { preparing = false }
         }
     }
@@ -330,7 +378,11 @@ internal fun RegularCatalogBackupDialog(
     val candidate = review
     AlertDialog(
         onDismissRequest = ::close,
-        title = { Text(if (targetedRepair == null) "Catalog backup" else "Repair original link") },
+        title = { Text(when {
+            unreadable != null -> "Recover unreadable catalog"
+            targetedRepair != null -> "Repair original link"
+            else -> "Catalog backup"
+        }) },
         text = {
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = 360.dp).testTag(CatalogBackupTags.LIST),
                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -338,13 +390,14 @@ internal fun RegularCatalogBackupDialog(
                     Text(status ?: when {
                         targetedRepair != null -> "Choose a file that matches the original photo."
                         busy -> "Checking catalog backup…"
+                        unreadable != null -> "Recover from a verified backup. A private copy of the unreadable catalog is kept on this device."
                         else -> "Backups contain catalog details, edits and photo links. Keep the original photo files."
                     },
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 }
                 if (candidate == null && targetedRepair == null) {
-                    item(key = CatalogBackupTags.WRITE) {
+                    if (unreadable == null) item(key = CatalogBackupTags.WRITE) {
                         TextButton(onClick = {
                             if (!canStart()) return@TextButton
                             writeRequest = snapshot
@@ -365,7 +418,7 @@ internal fun RegularCatalogBackupDialog(
                             Text("Choose catalog backup…")
                         }
                     }
-                    item(key = CatalogBackupTags.REPAIR) {
+                    if (unreadable == null) item(key = CatalogBackupTags.REPAIR) {
                         TextButton(onClick = ::scanCurrentLinks, enabled = !busy && snapshot.catalog.sourceCount > 0,
                             modifier = Modifier.testTag(CatalogBackupTags.REPAIR).heightIn(min = 48.dp)) {
                             Text("Repair photo links…")
@@ -423,7 +476,13 @@ internal fun RegularCatalogBackupDialog(
                 val tag = if (candidate.repair) CatalogBackupTags.APPLY_REPAIR else CatalogBackupTags.RESTORE
                 TextButton(onClick = { adopt(candidate) },
                     enabled = !busy && candidate.canApply && targetIsCurrent(),
-                    modifier = Modifier.testTag(tag)) { Text(if (candidate.repair) "Repair links" else "Restore catalog") }
+                    modifier = Modifier.testTag(tag)) {
+                    Text(when {
+                        unreadable != null -> "Recover catalog"
+                        candidate.repair -> "Repair links"
+                        else -> "Restore catalog"
+                    })
+                }
             }
         },
         dismissButton = {

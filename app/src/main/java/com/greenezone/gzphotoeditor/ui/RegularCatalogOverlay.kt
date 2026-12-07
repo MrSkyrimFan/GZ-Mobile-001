@@ -55,6 +55,7 @@ internal data class RegularCatalogMutation(
 @Composable
 internal fun RegularCatalogOverlay(
     snapshot: RegularCatalogStore.Snapshot?,
+    unreadable: RegularCatalogStore.UnreadableIdentity?,
     catalogStore: RegularCatalogStore,
     editorSource: Uri?,
     sourceLimit: Long,
@@ -85,7 +86,7 @@ internal fun RegularCatalogOverlay(
     onOpenBackup: () -> Unit,
     onRepairOriginal: (RegularCatalogItemTarget) -> Unit,
     onCloseBackup: (RegularCatalogBackupRequest) -> Unit,
-    ownsTargetedRepair: (RegularCatalogBackupRequest) -> Boolean,
+    ownsBackupTarget: (RegularCatalogBackupRequest) -> Boolean,
     onRestoreSnapshot: (RegularCatalogStore.Snapshot) -> Unit,
     ownsXmp: (RegularCatalogXmpSelection) -> Boolean,
     onSelectXmp: (RegularCatalogXmpSelection) -> Unit,
@@ -144,6 +145,11 @@ internal fun RegularCatalogOverlay(
     if (snapshot == null) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp)) {
             Text(status ?: "Reading catalog…", color = EditorWhite)
+            if (unreadable != null) {
+                TextButton(onClick = onOpenBackup, enabled = !operationInProgress && backupRequest == null) {
+                    Text("Recover catalog from backup…")
+                }
+            }
             TextButton(onClick = onClose, enabled = !operationInProgress) {
                 Text("Close catalog")
             }
@@ -302,20 +308,30 @@ internal fun RegularCatalogOverlay(
                 if (originalExif == shownExif) originalExif = null
             }
         }
-        backupRequest?.let { request ->
-            key(request) {
+    }
+    backupRequest?.takeUnless { showBatch }?.let { request ->
+        key(request) {
+            val recovery = request.unreadable
+            val reviewedCatalog = if (recovery == null) snapshot
+                else if (snapshot == null && unreadable == recovery) remember {
+                    RegularCatalogStore.Snapshot(RegularCatalog.empty(), identity = null)
+                } else null
+            if (reviewedCatalog != null) {
                 RegularCatalogBackupDialog(
-                    snapshot = snapshot,
+                    snapshot = reviewedCatalog,
                     editorSource = editorSource,
                     store = catalogStore,
                     sourceLimit = sourceLimit,
                     onSnapshot = onRestoreSnapshot,
                     onClose = { onCloseBackup(request) },
                     targetedRepair = request.targeted,
-                    ownsTargetedRepair = { ownsTargetedRepair(request) }
+                    ownsBackupTarget = { ownsBackupTarget(request) },
+                    unreadable = recovery
                 )
             }
         }
+    }
+    if (snapshot != null && !showBatch) {
         xmpSelection?.let { selection ->
             key(selection) {
                 RegularCatalogXmpDialog(

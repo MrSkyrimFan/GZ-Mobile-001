@@ -608,6 +608,7 @@ fun PhotoEditorScreen(
     var catalogFilters by remember(context) { mutableStateOf(RegularCatalogFilters()) }
     var catalogSort by remember(context) { mutableStateOf(RegularCatalog.SortOrder.ADDED) }
     var catalogSnapshot by remember(context) { mutableStateOf<RegularCatalogStore.Snapshot?>(null) }
+    var catalogUnreadable by remember(context) { mutableStateOf<RegularCatalogStore.UnreadableIdentity?>(null) }
     var catalogDuplicateReport by remember(context) { mutableStateOf<RegularCatalogDuplicates.Report?>(null) }
     var catalogDuplicateJob by remember(context) { mutableStateOf<Job?>(null) }
     var catalogDuplicateCancelling by remember(context) { mutableStateOf(false) }
@@ -2180,10 +2181,11 @@ fun PhotoEditorScreen(
         catalogBusy = true
         catalogStatus = null
         catalogSnapshot = null
+        catalogUnreadable = null
         catalogDuplicateReport = null
         scope.launch {
             try {
-                when (val result = regularCatalogStore.load()) {
+                when (val result = regularCatalogStore.loadForRecovery()) {
                     is RegularCatalogStore.Result.Ok -> {
                         catalogSnapshot = result.value
                         if (catalogSelectedItem?.let(result.value.catalog::item) == null) catalogSelectedItem = null
@@ -2191,8 +2193,12 @@ fun PhotoEditorScreen(
                             selectRegularCatalogCollection(null)
                         }
                     }
-                    is RegularCatalogStore.Result.Failed ->
-                        catalogStatus = "Could not read the catalog. Your photo is unchanged."
+                    is RegularCatalogStore.Result.Failed -> {
+                        catalogUnreadable = result.unreadable
+                        catalogStatus = if (result.unreadable != null) {
+                            "The local catalog could not be read. Recover it from a verified backup."
+                        } else "Could not read the catalog. Your photo is unchanged."
+                    }
                 }
             } finally {
                 catalogBusy = false
@@ -4260,8 +4266,10 @@ fun PhotoEditorScreen(
                 !showRegularBatch && !catalogBusy && catalogXmpSelection == null && catalogPickerRequest == null &&
                 catalogDuplicateJob == null && catalogDuplicateReport == null && !busy && !exporting &&
                 catalogSelectedItem == target.itemId && target.matches(catalogSnapshot?.catalog?.item(target.itemId))
+        val mountedUnreadable = catalogUnreadable
         RegularCatalogOverlay(
             snapshot = catalogSnapshot,
+            unreadable = mountedUnreadable,
             catalogStore = regularCatalogStore,
             editorSource = sourceUri,
             sourceLimit = CATALOG_MEDIA_LIMIT,
@@ -4306,7 +4314,14 @@ fun PhotoEditorScreen(
             onOpenBatch = { if (regularCatalogBackup?.targeted == null) showRegularBatch = true },
             onCloseBatch = { showRegularBatch = false },
             onOpenBackup = {
-                if (regularCatalogBackup == null) regularCatalogBackup = RegularCatalogBackupRequest()
+                if (regularCatalogBackup == null && showCatalog && !catalogBusy) {
+                    if (mountedUnreadable == null && catalogSnapshot != null) {
+                        regularCatalogBackup = RegularCatalogBackupRequest()
+                    } else if (mountedUnreadable != null && catalogSnapshot == null &&
+                        catalogUnreadable == mountedUnreadable) {
+                        regularCatalogBackup = RegularCatalogBackupRequest(unreadable = mountedUnreadable)
+                    }
+                }
             },
             onRepairOriginal = repair@{ target ->
                 val expected = mountedCatalog ?: return@repair
@@ -4316,14 +4331,22 @@ fun PhotoEditorScreen(
                 regularCatalogBackup = RegularCatalogBackupRequest(RegularCatalogTargetedRepair(expected, target))
             },
             onCloseBackup = { request -> if (regularCatalogBackup === request) regularCatalogBackup = null },
-            ownsTargetedRepair = { request ->
-                regularCatalogBackup === request && request.targeted?.let { ownsCatalogRepairTarget(it.target) } == true
+            ownsBackupTarget = { request ->
+                regularCatalogBackup === request && when {
+                    request.unreadable != null -> showCatalog && catalogSnapshot == null &&
+                        catalogUnreadable == request.unreadable && pendingDeparture == null &&
+                        workspaceNavigation.current == WorkspaceMode.PHOTO
+                    else -> request.targeted?.let { ownsCatalogRepairTarget(it.target) } == true
+                }
             },
             onRestoreSnapshot = { latest ->
+                val recovered = regularCatalogBackup?.unreadable != null
                 catalogSnapshot = latest
+                catalogUnreadable = null
                 if (catalogSelectedItem?.let(latest.catalog::item) == null) catalogSelectedItem = null
                 if (catalogSelectedCollection?.let(latest.catalog::collection) == null) selectRegularCatalogCollection(null)
-                catalogStatus = null
+                if (recovered) regularCatalogBackup = null
+                catalogStatus = if (recovered) "Catalog recovered. The unreadable file was kept on this device." else null
             },
             ownsXmp = { catalogXmpSelection === it },
             onSelectXmp = selectMetadata@{ selection ->

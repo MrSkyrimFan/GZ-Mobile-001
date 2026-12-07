@@ -531,6 +531,9 @@ class AndroidProAdvancedTransformTest {
     @Test fun paintedMaskFreezesItsCurrentProjectionAndPaintsAfterThePhotoMoves() =
         verifyPaintedMaskPerspective(fixed = false, freeze = true)
 
+    @Test fun groupedPaintedMaskCanFreezeAndRetainItsCanvasCoverage() =
+        verifyPaintedMaskPerspective(fixed = false, grouped = true, freeze = true)
+
     @Test fun groupedPaintedPhotoMaskProjectsCoverageAndInverseMapsANewStroke() =
         verifyPaintedMaskPerspective(fixed = false, grouped = true)
 
@@ -710,8 +713,9 @@ class AndroidProAdvancedTransformTest {
             tag("pro-mask-target-mask")
         }
 
+        val grouped = projected.layerTree != null
         val linkedWire = ProStore.encode(projected)
-        assertEquals(124, JSONObject(linkedWire).getInt("version"))
+        assertEquals(if (grouped) 127 else 124, JSONObject(linkedWire).getInt("version"))
         maskDeck()
         waitText("Mask follows photo")
         tag(toggle)
@@ -722,6 +726,11 @@ class AndroidProAdvancedTransformTest {
         assertEquals(ProPaintedMaskAttachment(artboard.aspect, ProMaskArtboardPose.photo(originalLayer),
             fixedPerspective = originalLayer.advancedPrecision), frozenMask.attachment)
         assertEquals(originalLayer, frozen.layer.copy(paintedMask = originalMask))
+        assertEquals(projected.layerTree, frozen.document.layerTree)
+        if (grouped) {
+            val group = requireNotNull(projected.layerTree?.roots?.single() as? ProLayerNode.Group)
+            assertFalse(ProLayerPrecision.canEditGroupMask(frozen.document, group))
+        }
         assertEquals(baseline.session.history.undo.size + 1, frozen.session.history.undo.size)
         assertEquals(baseline.session.sourceRevision, frozen.session.sourceRevision)
         assertArrayEquals(before, png())
@@ -787,10 +796,12 @@ class AndroidProAdvancedTransformTest {
         assertEquals(BLUE, pixel(output, 71, 75))
 
         val wire = ProStore.encode(painted.document)
-        assertEquals(132, JSONObject(wire).getInt("version"))
+        val version = if (grouped) 134 else 132
+        assertEquals(projected.layerTree, painted.document.layerTree)
+        assertEquals(version, JSONObject(wire).getInt("version"))
         assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
-        assertNull(ProStore.decode(JSONObject(wire).put("version", 125).toString()))
-        assertNull(ProStore.decode(JSONObject(linkedWire).put("version", 132).toString()))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", version - 1).toString()))
+        assertNull(ProStore.decode(JSONObject(linkedWire).put("version", version).toString()))
         history("Undo")
         rule.waitUntil(15_000) { work.document.value == moved.document }
         history("Redo")

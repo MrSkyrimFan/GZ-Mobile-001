@@ -5,11 +5,15 @@ import android.system.ErrnoException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.OutputStream
+import java.nio.channels.Channels
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -22,6 +26,7 @@ import kotlinx.coroutines.withContext
 /** App-private catalog custody. Only the atomically published file is authoritative. */
 internal class RegularCatalogStore(context: Context) {
     data class Snapshot(val catalog: RegularCatalog, val identity: RegularCatalogCodec.Identity?)
+    data class UnreadableIdentity(val byteLength: Long, val sha256: String)
 
     enum class Failure { STALE, CORRUPT, STORAGE, PUBLICATION_UNVERIFIED }
 
@@ -29,7 +34,8 @@ internal class RegularCatalogStore(context: Context) {
         data class Ok(val value: Snapshot) : Result
         data class Failed(
             val reason: Failure,
-            val attemptedIdentity: RegularCatalogCodec.Identity? = null
+            val attemptedIdentity: RegularCatalogCodec.Identity? = null,
+            val unreadable: UnreadableIdentity? = null
         ) : Result
     }
 
@@ -40,20 +46,28 @@ internal class RegularCatalogStore(context: Context) {
 
     suspend fun load(): Result = readWithLock {}
 
+    /** Reads the raw identity only when the Catalog offers an explicit recovery. */
+    suspend fun loadForRecovery(): Result = readWithLock(includeUnreadable = true) {}
+
     /**
      * Verifies the published snapshot and excludes catalog writers until the caller's
      * adoption returns. The callback runs on IO. Keep it to the durable write and
      * avoid catalog re-entry, UI dispatch, or display state installation under the lease.
      */
-    suspend fun withVerifiedSnapshot(adopt: suspend (Snapshot) -> Unit): Result = readWithLock(adopt)
+    suspend fun withVerifiedSnapshot(adopt: suspend (Snapshot) -> Unit): Result = readWithLock(adopt = adopt)
 
-    private suspend fun readWithLock(adopt: suspend (Snapshot) -> Unit): Result = locked {
+    private suspend fun readWithLock(
+        includeUnreadable: Boolean = false, adopt: suspend (Snapshot) -> Unit
+    ): Result = locked {
         val context = currentCoroutineContext()
         cleanupStage()
         val snapshot = try {
             readPublished(checkActive = { context.ensureActive() })
         } catch (_: RegularCatalogCodec.Malformed) {
-            return@locked Result.Failed(Failure.CORRUPT)
+            if (!includeUnreadable) return@locked Result.Failed(Failure.CORRUPT)
+            val unreadable = rawPublishedIdentity { context.ensureActive() }
+                ?: return@locked Result.Failed(Failure.STORAGE)
+            return@locked Result.Failed(Failure.CORRUPT, unreadable = unreadable)
         }
         adopt(snapshot)
         Result.Ok(snapshot)
@@ -69,12 +83,7 @@ internal class RegularCatalogStore(context: Context) {
         catalog: RegularCatalog,
         checkActive: () -> Unit = {}
     ): Result = locked {
-        val context = currentCoroutineContext()
-        val check = {
-            context.ensureActive()
-            checkActive()
-            context.ensureActive()
-        }
+        val check = publicationCheck(checkActive)
         check()
         val current = try {
             readPublished(checkActive = check).identity
@@ -82,11 +91,49 @@ internal class RegularCatalogStore(context: Context) {
             return@locked Result.Failed(Failure.CORRUPT)
         }
         if (current != expected) return@locked Result.Failed(Failure.STALE)
+        publish(catalog, check)
+    }
 
+    /** Replaces only the reviewed unreadable file after retaining a distinct durable copy of its bytes. */
+    suspend fun recoverUnreadable(
+        expected: UnreadableIdentity,
+        catalog: RegularCatalog,
+        verifyBackup: suspend () -> Boolean,
+        checkActive: () -> Unit
+    ): Result = locked {
+        val check = publicationCheck(checkActive)
+        try {
+            readPublished(checkActive = check)
+            return@locked Result.Failed(Failure.STALE)
+        } catch (_: RegularCatalogCodec.Malformed) {
+            val current = try { rawPublishedIdentity(check) } catch (_: RegularCatalogCodec.Stale) { null }
+            if (current != expected) return@locked Result.Failed(Failure.STALE)
+        }
+        publish(catalog, check) {
+            check()
+            preserveUnreadable(expected, check)
+            if (!verifyBackup() || rawPublishedIdentity(check) != expected) throw RegularCatalogCodec.Stale()
+        }
+    }
+
+    private suspend fun publicationCheck(checkActive: () -> Unit): () -> Unit {
+        val context = currentCoroutineContext()
+        return {
+            context.ensureActive()
+            checkActive()
+            context.ensureActive()
+        }
+    }
+
+    private suspend fun publish(
+        catalog: RegularCatalog,
+        check: () -> Unit,
+        beforeReplace: suspend () -> Unit = {}
+    ): Result {
         var identity: RegularCatalogCodec.Identity? = null
         var moved = false
         var stageCreated = false
-        try {
+        return try {
             // A previous owner may have stopped after staging, before publication.
             if (Files.isRegularFile(stage, LinkOption.NOFOLLOW_LINKS)) Files.delete(stage)
             Files.createFile(stage)
@@ -100,6 +147,11 @@ internal class RegularCatalogStore(context: Context) {
 
             // Make the private catalog directory entry durable before its first publication.
             NativeWorkFiles.syncDirectory(requireNotNull(root.parentFile))
+            try {
+                beforeReplace()
+            } catch (_: RegularCatalogCodec.Stale) {
+                return Result.Failed(Failure.STALE)
+            }
             withContext(NonCancellable) {
                 check()
                 Files.move(stage, base, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
@@ -117,6 +169,52 @@ internal class RegularCatalogStore(context: Context) {
             publicationFailure(moved, identity)
         } finally {
             if (stageCreated) cleanupStage()
+        }
+    }
+
+    private fun rawPublishedIdentity(check: () -> Unit): UnreadableIdentity? =
+        if (Files.notExists(base, LinkOption.NOFOLLOW_LINKS)) null else transferRaw(base, check)
+
+    private fun transferRaw(path: Path, check: () -> Unit, output: OutputStream? = null): UnreadableIdentity {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+            throw IOException("The catalog bytes are not in an app-private file.")
+        }
+        return FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS).use { file ->
+            val input = Channels.newInputStream(file)
+            val expectedLength = file.size()
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(16 * 1024)
+            var length = 0L
+            while (true) {
+                check()
+                val count = input.read(buffer)
+                if (count < 0) break
+                length += count
+                if (length > expectedLength) throw RegularCatalogCodec.Stale()
+                digest.update(buffer, 0, count)
+                output?.write(buffer, 0, count)
+            }
+            if (length != expectedLength || file.size() != expectedLength) throw RegularCatalogCodec.Stale()
+            UnreadableIdentity(length, digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) })
+        }
+    }
+
+    private fun preserveUnreadable(expected: UnreadableIdentity, check: () -> Unit) {
+        val directory = Files.createTempDirectory(root.toPath(), UNREADABLE_DIR_PREFIX).toFile()
+        val copyStage = File(directory, STAGE_FILE_NAME).toPath()
+        val retained = File(directory, PUBLISHED_FILE_NAME).toPath()
+        try {
+            FileOutputStream(copyStage.toFile()).use { output ->
+                if (transferRaw(base, check, output) != expected) throw RegularCatalogCodec.Stale()
+                output.fd.sync()
+            }
+            if (transferRaw(copyStage, check) != expected) throw IOException("The unreadable copy failed verification.")
+            check()
+            Files.move(copyStage, retained, StandardCopyOption.ATOMIC_MOVE)
+            NativeWorkFiles.syncDirectory(directory)
+            NativeWorkFiles.syncDirectory(root)
+        } finally {
+            Files.deleteIfExists(copyStage)
         }
     }
 
@@ -197,6 +295,7 @@ internal class RegularCatalogStore(context: Context) {
         const val DIRECTORY_NAME = "regular-catalog"
         const val PUBLISHED_FILE_NAME = "catalog.bin"
         const val STAGE_FILE_NAME = "catalog.stage"
+        const val UNREADABLE_DIR_PREFIX = "unread-"
         private const val LOCK_FILE_NAME = "catalog.lock"
         private val processLock = Mutex()
     }

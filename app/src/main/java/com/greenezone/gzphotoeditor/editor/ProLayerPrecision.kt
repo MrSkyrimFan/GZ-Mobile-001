@@ -90,15 +90,27 @@ internal object ProLayerPrecision {
         document: ProDocument, layer: ProLayer, includeIsolatedGroup: Boolean = false
     ): Boolean {
         if (!supportsPhotoPerspective(layer)) return false
-        if (includeIsolatedGroup) {
-            return photoPerspectiveFitsHierarchy(document.layerTree, layer, withPhotoPaint = true)
-        }
-        val roots = document.layerTree?.roots ?: return true
+        val tree = document.layerTree ?: return true
+        if (includeIsolatedGroup) return photoPerspectiveFitsHierarchy(tree, layer, withPhotoPaint = true)
+        val roots = tree.roots
         val index = roots.indexOfFirst { it.id == layer.layerId }
-        val node = roots.getOrNull(index) as? ProLayerNode.Layer ?: return false
+        val node = roots.getOrNull(index) as? ProLayerNode.Layer
+            ?: return fitsDirectFrozenMaskGroup(tree, layer.layerId)
         return node.clippingBase == null &&
             (roots.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase != node.id
     }
+
+    private fun fitsDirectFrozenMaskGroup(tree: ProLayerTree, layerId: String?): Boolean =
+        tree.roots.withIndex().any { (index, node) ->
+            val group = node as? ProLayerNode.Group ?: return@any false
+            if (!independentIsolatedGroup(tree.roots, index, group) || group.mask != null || group.effectStack != null) {
+                return@any false
+            }
+            val at = group.children.indexOfFirst { it.id == layerId }
+            val child = group.children.getOrNull(at) as? ProLayerNode.Layer ?: return@any false
+            child.clippingBase == null &&
+                (group.children.getOrNull(at + 1) as? ProLayerNode.Layer)?.clippingBase != child.id
+        }
 
     fun validPhotoPerspectiveHierarchy(document: ProDocument): Boolean =
         document.layers.all { layer ->
@@ -147,6 +159,9 @@ internal object ProLayerPrecision {
 
     fun hasPaintedPhotoPerspectiveInGroup(document: ProDocument): Boolean =
         hasDirectProjectedGroupPhoto(document) { _, layer -> layer.paintedMask != null }
+
+    fun hasFrozenPaintedPerspectiveInGroup(document: ProDocument): Boolean =
+        hasDirectProjectedGroupPhoto(document) { _, layer -> layer.hasFrozenPaintedPerspective }
 
     fun hasExtendedGroupPaintedPhotoPerspective(document: ProDocument): Boolean {
         val roots = document.layerTree?.roots ?: return false
@@ -213,9 +228,10 @@ internal object ProLayerPrecision {
                         val next = nodes.getOrNull(index + 1) as? ProLayerNode.Layer
                         val clippingBase = node.clippingBase
                         val providesClip = next?.clippingBase == id
+                        val groupedAttachmentSupported = layer.paintedMask?.attachment == null ||
+                            layer.hasFrozenPaintedPerspective && !ancestorMasked && fitsDirectFrozenMaskGroup(tree, id)
                         if (withPhotoPaint && (clippingBase != null || providesClip ||
-                                (!topLevel && (depth > 2 || !isolatedChain ||
-                                    layer.paintedMask?.attachment != null)))) return false
+                                (!topLevel && (depth > 2 || !isolatedChain || !groupedAttachmentSupported)))) return false
                         val supportedClip = if (clippingBase != null) {
                             topLevel && nodes.any { it is ProLayerNode.Layer && it.id == clippingBase }
                         } else {
