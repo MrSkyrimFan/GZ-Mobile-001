@@ -122,7 +122,7 @@ internal fun ProEffectActionDialog(
                             is ProPhotoBlendActionPattern -> "Photo blend mode · ${pattern.blend.label}"
                             is ProPhotoAppearanceActionPattern -> "Save the ordered effects, blend mode and opacity together."
                             is ProEffectActionPattern -> if (model.groupTarget)
-                                "Save the group's ordered point effects for use in other isolated groups."
+                                "Save the group's ordered effects for use in other isolated groups."
                             else "Save the ordered effect settings for use in other compatible Pro documents."
                         })
                         OutlinedTextField(
@@ -199,6 +199,11 @@ internal fun ProEffectActionDialog(
                                                 val color = effect.shadowColor.takeUnless { it == ProGroupStrokeColor.BLACK }
                                                 val description = "Offset shadow · $shadowDistance px offset · ${effect.shadowSoftness} px softness"
                                                 Text(if (color == null) description else "$description · ${color.label}")
+                                            }
+                                            val strokeWidth = effect.strokeWidth
+                                            if (strokeWidth != null) {
+                                                val color = requireNotNull(effect.strokeColor)
+                                                Text("Outer stroke · $strokeWidth px · ${color.label}")
                                             }
                                             val range = effect.brightnessRange ?: continue
                                             val softness = if (range.softness == 0) "" else ", softness ${range.softness}"

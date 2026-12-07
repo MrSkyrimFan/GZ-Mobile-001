@@ -1423,6 +1423,162 @@ class AndroidProEffectActionRouteTest {
     }
 
     @Test
+    fun savedRangedOuterStrokeReplaysWithExactPixelsAndKeepsTheNamedSource() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-stroke-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val eligible = Color.rgb(191, 191, 100)
+            val excluded = Color.rgb(140, 198, 240)
+            val cyan = Color.rgb(120, 225, 238)
+            val donorUri = source(owned, eligible)
+            val targetUri = source(owned, Color.TRANSPARENT, eligible, excluded)
+            val originals = owned.associateWith(::bytes)
+            val size = ProPixelSize(64, 64)
+            val donor = image(910, "Stroke reference", donorUri, .5f, 1f)
+            val target = image(911, "Independent photo", targetUri, .5f, 1f)
+            val range = ProEffectBrightnessRange(180, 200, channel = ProEffectRangeChannel.RED)
+            val stroke = ProEffectInstance(id(912), ProPixelEffect.NONE, amount = ProGroupStroke.amount(5),
+                brightnessRange = range, groupOuterStroke = ProGroupStrokeColor.CYAN)
+            val donorGroup = ProLayerNode.Group(id(913), "Stroke donor",
+                listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(913)), listOf(stroke)))
+            val targetGroup = ProLayerNode.Group(id(914), "Stroke target",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))))
+            val initial = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
+                canvasSize = size, layerTree = ProLayerTree(listOf(donorGroup)))
+            val destination = initial.copy(layers = listOf(target), layerTree = ProLayerTree(listOf(targetGroup)))
+            val destinationName = "Independent stroke target"
+            assertTrue(ProStore.save(storage, destinationName, destination))
+            val existing = requireNotNull(ProStore.loadNamed(storage, destinationName))
+            val work = Work(initial).also { route = it }
+            mount(work, storage)
+
+            fun openActions(id: String) {
+                rule.openProTool("Layers")
+                tag("pro-group-$id")
+                rule.openProTool("Effects")
+                tag("pro-effect-actions-open")
+                waitText("Saved actions")
+            }
+
+            openActions(donorGroup.id)
+            tag("pro-effect-action-save-open")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Ranged cyan stroke")
+            touch("Save action")
+            waitText("Ranged cyan stroke")
+            val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            val wire = ProActionCodec.encode(action)
+            assertEquals(11, wire.getInt("version"))
+            assertEquals(action, ProActionCodec.decode(wire, action.id))
+            val oversized = ProPixelSize(4096, 4096)
+            assertTrue(ProRaster.supportsGroupStroke(size))
+            assertFalse(ProRaster.supportsGroupStroke(oversized))
+            val rejected = ProEffectActions.preflight(destination, setOf(targetGroup.id), action, exportSize = oversized)
+                as ProActionPreflight.Declined
+            assertEquals("The resulting strokes exceed the group rendering budget.", rejected.message)
+            val packet = wire.toString()
+            assertFalse(packet.contains(donorUri.toString()) || packet.contains(donorGroup.id) || packet.contains(stroke.id))
+            assertTrue(runCatching { ProActionCodec.decode(JSONObject(packet).put("version", 8), action.id) }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch(destinationName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == destination }
+            openActions(targetGroup.id)
+            tag("pro-effect-action-${action.id}")
+            waitText("Outer stroke · 5 px · Cyan")
+            waitText("Stroke target · 0 → 1 effects")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to Stroke target.")
+            val applied = rule.runOnIdle { work.document.value }
+            val result = applied.layerTree?.node(targetGroup.id) as ProLayerNode.Group
+            val replayed = requireNotNull(result.effectStack).effects.single()
+            assertNotEquals(stroke.id, replayed.id)
+            assertEquals(stroke.copy(id = replayed.id), replayed)
+            assertEquals(targetGroup, result.copy(effectStack = null))
+            assertEquals(destination.layers, applied.layers)
+
+            openActions(targetGroup.id)
+            tag("pro-effect-action-${action.id}")
+            tag("pro-effect-action-mode-append")
+            waitText("Stroke target already has an outer stroke. Replace its stack to apply this stroke.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            assertEquals(applied, rule.runOnIdle { work.document.value })
+            touch("Close")
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+
+            val savedName = "Ranged stroke replay"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, savedName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+            val png = bytes(output)
+            val image = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(Color.TRANSPARENT, image.getPixel(34, 20))
+                assertEquals(cyan, image.getPixel(35, 20))
+                assertEquals(cyan, image.getPixel(39, 20))
+                assertEquals(eligible, image.getPixel(40, 20))
+                assertEquals(Color.TRANSPARENT, image.getPixel(39, 48))
+                assertEquals(excluded, image.getPixel(40, 48))
+            } finally {
+                image.recycle()
+            }
+            assertEquals(existing, ProStore.loadNamed(storage, destinationName))
+            for ((uri, expected) in originals) assertArrayEquals(expected, bytes(uri))
+        } finally {
+            route?.let { rule.runOnIdle { it.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test
     fun savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples() {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-blend-action-").toFile()
         val storage = object : ContextWrapper(context) {
@@ -1694,7 +1850,9 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
-    private fun source(owned: MutableList<Uri>, color: Int, rightColor: Int? = null): Uri {
+    private fun source(
+        owned: MutableList<Uri>, color: Int, rightColor: Int? = null, lowerRightColor: Int? = null
+    ): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-action-${System.nanoTime()}.png")
             put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
@@ -1706,7 +1864,8 @@ class AndroidProEffectActionRouteTest {
             image.eraseColor(color)
             if (rightColor != null) {
                 for (y in 0 until image.height) {
-                    for (x in 40 until image.width) image.setPixel(x, y, rightColor)
+                    val band = if (y >= image.height / 2) lowerRightColor ?: rightColor else rightColor
+                    for (x in 40 until image.width) image.setPixel(x, y, band)
                 }
             }
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { stream ->
