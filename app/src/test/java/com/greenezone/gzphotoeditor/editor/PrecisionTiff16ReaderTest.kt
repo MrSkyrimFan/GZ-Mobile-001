@@ -6,6 +6,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
+import java.util.zip.DeflaterOutputStream
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -88,6 +89,33 @@ class PrecisionTiff16ReaderTest {
             assertArrayEquals(floatArrayOf(.2140482068f, .2140623331f, 1f), row.copyOfRange(0, 3), 1e-8f)
             if (alpha) assertEquals(0f, row[3], 0f)
             assertEquals(-1f, row.last(), 0f)
+        }
+    }
+
+    @Test fun deflateAndHorizontalPredictionPreserveEveryUnsignedSampleAndOriginalIdentity() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            for ((compression, predictor) in listOf(8 to 2, 32_946 to 1)) {
+                val wire = deflatedFixture(order, compression, predictor)
+                val frame = PrecisionTiff16Reader.read(wire.bytes.inputStream())
+                assertEquals(RegularPrecisionSource.Identity(sha256(wire.bytes), wire.bytes.size.toLong(), 2, 5),
+                    frame.identity)
+                for (y in 0..4) for (x in 0..1) for (channel in 0..3) {
+                    assertEquals(wire.samples[(y * 2 + x) * 4 + channel], frame.sample(x, y, channel))
+                }
+            }
+        }
+        val trailing = deflatedFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, trailing = true)
+        assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+            PrecisionTiff16Reader.read(trailing.bytes.inputStream())
+        }
+        val untagged = deflatedFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, includeProfile = false)
+        val assignment = assertThrows(PrecisionTiff16Reader.AssignmentRequired::class.java) {
+            PrecisionTiff16Reader.Frame.read(untagged.bytes.inputStream(), {}, inspectUntagged = true)
+        }
+        assertEquals(sha256(untagged.bytes), assignment.identity.sha256)
+        val brokenUntagged = deflatedFixture(ByteOrder.LITTLE_ENDIAN, 8, 2, trailing = true, includeProfile = false)
+        assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+            PrecisionTiff16Reader.Frame.read(brokenUntagged.bytes.inputStream(), {}, inspectUntagged = true)
         }
     }
 
@@ -200,7 +228,7 @@ class PrecisionTiff16ReaderTest {
             wire.mutate { putInt(wire.nextIfd, 176) },
             wire.mutate { putInt(wire.entry(256) + 8, 1_401) },
             wire.mutate { putShort(wire.data(258), 8) },
-            wire.mutate { putShort(wire.entry(259) + 8, 8) }, // Deflate.
+            wire.mutate { putShort(wire.entry(259) + 8, 5) }, // LZW.
             wire.mutate { putShort(wire.entry(262) + 8, 5) }, // CMYK.
             wire.mutate { putShort(wire.entry(266) + 8, 2) },
             wire.mutate { putShort(wire.entry(274) + 8, 9) },
@@ -282,13 +310,53 @@ class PrecisionTiff16ReaderTest {
             bytes.copyOf().also { ByteBuffer.wrap(it).order(order).apply(edit) }
     }
 
+    private fun deflatedFixture(
+        order: ByteOrder, compression: Int, predictor: Int,
+        trailing: Boolean = false, includeProfile: Boolean = true
+    ): Fixture {
+        val raw = fixture(order, includeProfile = includeProfile, predictor = predictor)
+        val strips = List(3) { strip ->
+            val first = strip * 2
+            val rows = minOf(2, 5 - first)
+            val payload = ByteBuffer.allocate(rows * 2 * 4 * 2).order(order)
+            for (y in first until first + rows) {
+                val start = y * 8
+                for (sample in 0 until 8) {
+                    val current = raw.samples[start + sample]
+                    val previous = if (predictor == 2 && sample >= 4) raw.samples[start + sample - 4] else 0
+                    payload.putShort((current - previous).toShort())
+                }
+            }
+            val bytes = ByteArrayOutputStream()
+            DeflaterOutputStream(bytes).use { it.write(payload.array()) }
+            if (trailing && strip == 2) bytes.write(0x0a)
+            bytes.toByteArray()
+        }
+        val encoded = raw.bytes.copyOf(raw.bytes.size + strips.sumOf { it.size })
+        val out = ByteBuffer.wrap(encoded).order(order)
+        out.putShort(raw.data(259), compression.toShort())
+        fun value(tag: Int, index: Int, sample: Int) {
+            if (order == ByteOrder.BIG_ENDIAN) out.putShort(raw.data(tag) + index * 2, sample.toShort())
+            else out.putInt(raw.data(tag) + index * 4, sample)
+        }
+        var cursor = raw.bytes.size
+        for ((index, data) in strips.withIndex()) {
+            value(273, index, cursor)
+            value(279, index, data.size)
+            data.copyInto(encoded, cursor)
+            cursor += data.size
+        }
+        return raw.copy(bytes = encoded)
+    }
+
     // Hand-encoded TIFF with IFD after image, physical strip order 1, 0, 2 and odd last strip offset.
     private fun fixture(
         order: ByteOrder = ByteOrder.LITTLE_ENDIAN,
         alpha: Boolean = true,
         space: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
         includeProfile: Boolean = true,
-        xmp: Tag? = null
+        xmp: Tag? = null,
+        predictor: Int? = null
     ): Fixture {
         val width = 2
         val height = 5
@@ -323,6 +391,7 @@ class PrecisionTiff16ReaderTest {
             Tag(339, 3, channels, shorts(*IntArray(channels) { 1 }))
         ) + listOfNotNull(
             if (alpha) short(338, 2) else null,
+            predictor?.let { short(317, it) },
             if (includeProfile) Tag(34_675, 7, profile.size, profile) else null,
             xmp
         )).sortedBy { it.id }

@@ -4,11 +4,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -18,12 +26,16 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingImageRecipe
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
+import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
 import com.greenezone.gzphotoeditor.ui.PhotoExportRequest
+import com.greenezone.gzphotoeditor.ui.RegularDevelopLookTags
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.zip.CRC32
 import java.util.zip.DeflaterOutputStream
@@ -113,6 +125,101 @@ class AndroidRegularWhiteBalanceRouteTest {
                 ))
                 assertNull(journal.read(ExportWorkspace.PHOTO))
                 assertArrayEquals(original, fixture.read(uri))
+            }
+        }
+    }
+
+    @Test fun savedNeutralDevelopLookResetsOnlyChosenWhiteBalanceAndDetail() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = photoRgba16()
+        val name = "Neutral detail and WB"
+        val extraScopes = listOf(Scope.DETAIL, Scope.WHITE_BALANCE)
+        fun tap(label: String) {
+            val action = compose.onNodeWithText(label, substring = false)
+            if (label == "Looks") action.performScrollTo()
+            action.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+        fun scrollTo(tag: String) {
+            compose.onNodeWithTag(RegularDevelopLookTags.LIST).performScrollToNode(hasTestTag(tag))
+        }
+        RegularDngWorkspace(context).use { fixture ->
+            val donorUri = fixture.png("neutral-look-source", original)
+            val targetUri = fixture.png("neutral-look-target", original)
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(donorUri)
+                val donor = editor.awaitRegular { it.uri == donorUri && it.precision != null }
+                editor.exposureValue("+0.00")
+                tap("Looks")
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithText("Save my look", substring = false)
+                        .fetchSemanticsNodes().any { SemanticsProperties.Disabled !in it.config }
+                }
+                tap("Save my look")
+                for (scope in extraScopes) {
+                    val tag = RegularDevelopLookTags.include(scope)
+                    scrollTo(tag)
+                    compose.onNodeWithTag(tag).assertIsNotSelected()
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithTag(tag).assertIsSelected()
+                }
+                scrollTo(RegularDevelopLookTags.NAME)
+                compose.onNodeWithTag(RegularDevelopLookTags.NAME).performTextInput(name)
+                scrollTo(RegularDevelopLookTags.SAVE)
+                compose.onNodeWithTag(RegularDevelopLookTags.SAVE)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("Develop look saved.")
+                DataInputStream(File(fixture.storage.filesDir, "regular-develop-looks.v1").inputStream()).use { input ->
+                    assertEquals(0x475a444c, input.readInt())
+                    assertEquals(4, input.readUnsignedShort())
+                    assertEquals(1, input.readUnsignedShort())
+                    assertEquals(name, input.readUTF())
+                    repeat(3) { input.readUnsignedByte() }
+                    assertEquals(3, input.readUnsignedByte())
+                }
+                tap("Close")
+                assertEquals(donor.document, editor.awaitRegular { it.ownerId == donor.ownerId }.document)
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.openPrecisionPng(targetUri)
+                val target = editor.awaitRegular { it.uri == targetUri && it.precision != null }
+                assertEquals(RegularWhiteBalanceEdits(), target.document.precisionWhiteBalance)
+                assertEquals(RegularDetailEdits(), target.document.precisionDetail)
+                editor.setExposure(-1f, "-1.00")
+                setControlToMaximum("Warmth")
+                setControlToMaximum("Sharpen")
+                val edited = editor.awaitRegular { it.ownerId == target.ownerId &&
+                    it.document.precisionWhiteBalance == RegularWhiteBalanceEdits(warmth = 1f) &&
+                    it.document.precisionDetail == RegularDetailEdits(sharpen = 1f) }
+                tap("Looks")
+                val lookTag = RegularDevelopLookTags.look(name)
+                compose.waitUntil(15_000) {
+                    compose.onNodeWithTag(lookTag).isDisplayed()
+                }
+                compose.onNodeWithTag(lookTag).assertIsEnabled().performTouchInput { click(center) }
+                for (scope in listOf(Scope.LIGHT, Scope.COLOR, Scope.CURVES)) {
+                    val tag = RegularDevelopLookTags.scope(scope)
+                    scrollTo(tag)
+                    compose.onNodeWithTag(tag).assertIsSelected()
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    compose.onNodeWithTag(tag).assertIsNotSelected()
+                }
+                for (scope in extraScopes) {
+                    val tag = RegularDevelopLookTags.scope(scope)
+                    scrollTo(tag)
+                    compose.onNodeWithTag(tag).assertIsSelected()
+                }
+                compose.onNodeWithTag(RegularDevelopLookTags.APPLY)
+                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                val expected = edited.document.copy(precisionWhiteBalance = target.document.precisionWhiteBalance,
+                    precisionDetail = target.document.precisionDetail)
+                val applied = editor.awaitRegular { it.ownerId == target.ownerId && it.document == expected }
+                assertEquals(edited.history.undo + edited.document, applied.history.undo)
+                assertEquals(target.precision, applied.precision)
+                assertEquals(-1f, applied.document.grade.exposure, 0f)
+                editor.undo()
+                editor.awaitRegular { it.ownerId == target.ownerId && it.document == edited.document }
+                assertArrayEquals(original, fixture.read(donorUri))
+                assertArrayEquals(original, fixture.read(targetUri))
             }
         }
     }

@@ -405,12 +405,21 @@ object VideoGifSource {
     private fun isHdrTransfer(transfer: Int?): Boolean =
         transfer == MediaFormat.COLOR_TRANSFER_ST2084 || transfer == MediaFormat.COLOR_TRANSFER_HLG
 
+    internal fun hdrTransfer(track: Int?, retriever: Int?): Int? =
+        track?.takeIf(::isHdrTransfer) ?: retriever?.takeIf(::isHdrTransfer)
+
+    private fun retrieverColorTransfer(reader: MediaMetadataRetriever): Int? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull() }
+                .getOrNull()
+        } else null
+
     internal fun isVerifiedSdrFrame(bitmap: Bitmap): Boolean =
         bitmap.config == Bitmap.Config.ARGB_8888 && bitmap.colorSpace?.isSrgb == true
 
     private fun requireHdrDecode(format: MediaFormat, reader: MediaMetadataRetriever, width: Int, height: Int) {
-        val transfer = format.integer(MediaFormat.KEY_COLOR_TRANSFER)
-        if (!isHdrTransfer(transfer)) return
+        val trackTransfer = format.integer(MediaFormat.KEY_COLOR_TRANSFER)
+        val transfer = hdrTransfer(trackTransfer, retrieverColorTransfer(reader)) ?: return
 
         // The GIF renderer consumes device-decoded SDR bitmaps. The presence of a video
         // track or advertised HEVC support does not make a Main 10 frame readable.
@@ -442,11 +451,9 @@ object VideoGifSource {
     }
 
     private fun requiresHdrFrameValidation(context: Context, uri: Uri, reader: MediaMetadataRetriever): Boolean {
-        val transfer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { reader.extractMetadata(MediaMetadataRetriever.METADATA_KEY_COLOR_TRANSFER)?.toIntOrNull() }
-                .getOrNull()?.takeIf { it > 0 }
-        } else null
-        return isHdrTransfer(transfer ?: runCatching {
+        if (isHdrTransfer(retrieverColorTransfer(reader))) return true
+        // A missing or SDR retriever label does not clear an HDR declaration in the video track.
+        return isHdrTransfer(runCatching {
             withVideoTrack(context, uri) { _, format -> format.integer(MediaFormat.KEY_COLOR_TRANSFER) }
         }.getOrNull())
     }
