@@ -1488,6 +1488,258 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
+    @Test fun threeLayerPrecisionReopens() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = RegularWorkingProfile.DISPLAY_P3
+        val profileBytes = PrecisionWorkingProfiles.bytes(profile.space)
+        val size = ProPixelSize(WIDTH, HEIGHT)
+        val suffix = java.util.UUID.randomUUID().toString().take(8)
+        val seedName = "Typed pair $suffix"
+        val finishName = "Typed three $suffix"
+        val lowerOpacity = .75f
+        val middleOpacity = .625f
+        val topOpacity = .5f
+        val exposure = .5f
+        val recipe = EditDocument(grade = Grade(exposure = exposure))
+
+        fun makeTiff(fill: (Int, Int, FloatArray, Int) -> Unit): ByteArray = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, profile.space, profileBytes, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) fill(x, y, row, x * 4)
+            }
+        }.toByteArray()
+
+        val lowerBytes = makeTiff { x, y, row, at ->
+            row[at] = .10f + x * .0004f
+            row[at + 1] = .42f - y * .0005f
+            row[at + 2] = .13f
+            row[at + 3] = when {
+                y == 32 && x == 128 -> .4f
+                y == 32 && x in 129..130 -> 0f
+                else -> .8f
+            }
+        }
+        val middleBytes = fixturePng(28_000, profileBytes, patchRed = 47_000)
+        val topBytes = makeTiff { x, y, row, at ->
+            row[at] = .41f - x * .0005f
+            row[at + 1] = .16f + y * .0003f
+            row[at + 2] = .32f + x * .0002f
+            row[at + 3] = when {
+                y == 32 && x == 128 -> .35f
+                y == 32 && x == 129 -> 0f
+                else -> .68f
+            }
+        }
+        val lower = Tiff(lowerBytes)
+        val middle = DeliveryPng(middleBytes, profileBytes)
+        val top = Tiff(topBytes)
+        val samples = listOf(10 to 0, 128 to 32, 129 to 32, 130 to 32)
+
+        fun linear(code: Int): Double {
+            val value = code / 65_535.0
+            return (if (value <= .04045) value / 12.92 else Math.pow((value + .055) / 1.055, 2.4))
+                .toFloat().toDouble()
+        }
+
+        fun encoded(linear: Double): Int {
+            val value = linear.coerceIn(0.0, 1.0)
+            val rgb = if (value <= .0031308) 12.92 * value else 1.055 * Math.pow(value, 1.0 / 2.4) - .055
+            return (rgb * 65_535).roundToInt()
+        }
+
+        fun expected(x: Int, y: Int): IntArray {
+            val topWeight = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity
+            val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity
+            val middleWeight = middleAlpha * (1 - topWeight)
+            val lowerAlpha = (lower.channel(x, y, 3) / 65_535f).toDouble() * lowerOpacity
+            val lowerWeight = lowerAlpha * (1 - middleAlpha) * (1 - topWeight)
+            val alpha = topWeight + middleWeight + lowerWeight
+            val rgb = IntArray(3) { channel ->
+                if (alpha == 0.0) 0 else {
+                    val premultiplied = linear(top.channel(x, y, channel)) * topWeight +
+                        linear(middle.channel(x, y, channel)) * middleWeight +
+                        linear(lower.channel(x, y, channel)) * lowerWeight
+                    encoded((premultiplied / alpha).toFloat().toDouble())
+                }
+            }
+            return rgb + (alpha.toFloat().toDouble() * 65_535).roundToInt()
+        }
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun chooseWorkspace(label: String) {
+            val picker = compose.onNode(hasContentDescription("Choose editing workspace", substring = false) and isEnabled())
+            compose.waitUntil(15_000) { picker.isDisplayed() }
+            picker.performTouchInput { click(center) }
+            tap(label)
+        }
+
+        fun bring(editor: RegularDngEditor, workspace: String, header: String) {
+            chooseWorkspace(workspace)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+            editor.waitText(header)
+        }
+
+        fun proOption(label: String) {
+            compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+            tap(label)
+        }
+
+        fun openPro(editor: RegularDngEditor, name: String) {
+            proOption("Open project…")
+            editor.waitText(name)
+            tap(name)
+        }
+
+        fun typedRef(bytes: ByteArray, format: RegularPrecisionFormat) = ProPrecisionBridge.photoRef(
+            RegularPrecisionSource.Identity(NativeWorkFiles.digest(bytes), bytes.size.toLong(), WIDTH, HEIGHT),
+            profile, sourceFormat = format
+        )
+
+        fun typedLayer(uri: Uri, name: String, bytes: ByteArray, format: RegularPrecisionFormat, opacity: Float): ProLayer =
+            ProImageGeometry.recordImport(
+                ProLayer(uri.toString(), name = name, opacity = opacity, layerId = java.util.UUID.randomUUID().toString(),
+                    precisionPng16 = typedRef(bytes, format)),
+                size
+            )
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val lowerUri = fixture.tiff("typed-three-lower", lowerBytes)
+            val middleUri = fixture.png("typed-three-middle", middleBytes)
+            val topUri = fixture.tiff("typed-three-top", topBytes)
+            val delivery = fixture.png("typed-three-delivery", SENTINEL)
+            val originals = listOf(lowerUri to lowerBytes, middleUri to middleBytes, topUri to topBytes)
+            val seedLayers = listOf(
+                typedLayer(lowerUri, "Lower TIFF", lowerBytes, RegularPrecisionFormat.TIFF16, lowerOpacity),
+                typedLayer(middleUri, "Middle PNG", middleBytes, RegularPrecisionFormat.PNG16, middleOpacity)
+            )
+            val canvas = ProDocument(layers = seedLayers, background = ProBackground.TRANSPARENT,
+                sourceAspectRatio = size.aspect, canvasSize = size,
+                layerTree = ProLayerTree(seedLayers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }))
+            val seed = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            val native = NativeWorkCodec(NativeWorkFiles(fixture.storage))
+            Closeable {
+                for (name in listOf(finishName, seedName)) ProStore.deletionTarget(fixture.storage, name)?.let {
+                    assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                }
+            }.use {
+                assertTrue(ProStore.save(fixture.storage, seedName, seed, seed))
+                val seedProject = requireNotNull(ProStore.loadNamed(fixture.storage, seedName))
+                assertNull(seedProject.content.linkedWork)
+                fixture.withProviderEditor(compose, lowerUri, aliases = setOf(middleUri, topUri)) { editor ->
+                    chooseWorkspace("Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    openPro(editor, seedName)
+                    assertEquals(seed, editor.awaitPro { it.saveTarget.savedRef == seedProject.project }.document)
+                    compose.openProTool("Layers")
+                    tap("+ Add layer")
+                    tap("Add 16-bit photo")
+                    editor.deliverTiffRelink(topUri)
+                    val inserted = editor.awaitPro {
+                        it.document.layers.size == 3 && it.document.layers.last().uri == topUri.toString()
+                    }
+                    assertEquals(2, inserted.selectedLayer)
+                    assertEquals(seedLayers, inserted.document.layers.take(2))
+                    assertEquals(typedRef(topBytes, RegularPrecisionFormat.TIFF16), inserted.document.layers.last().precisionPng16)
+                    compose.openProTool("Blend")
+                    compose.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsEnabled()
+                        .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(topOpacity)) }
+                    val stack = editor.awaitPro {
+                        it.document.layers.size == 3 && it.document.layers.last().opacity == topOpacity
+                    }.document
+                    val layers = stack.layers
+                    assertEquals(layers.map { it.layerId }, stack.layerTree?.paintOrder)
+                    assertEquals(3, layers.map { requireNotNull(it.nativePlacementId) }.toSet().size)
+
+                    bring(editor, "Photo editing", "Photo ▾")
+                    val regular = editor.awaitRegular { state ->
+                        state.precision != null && originals.none { (uri, _) -> state.uri == uri }
+                    }
+                    assertEquals(RegularPrecisionFormat.PNG16, regular.precisionFormat)
+                    assertEquals(EditDocument(), regular.document)
+                    val base = DeliveryPng(fixture.read(regular.uri), profileBytes)
+                    for ((x, y) in samples) {
+                        val rgba = expected(x, y)
+                        base.expect(x, y, rgba[0], rgba[1], rgba[2], rgba[3])
+                    }
+
+                    val exposureControl = hasText("Exposure", substring = false) and hasClickAction()
+                    compose.onNodeWithTag("regular-develop-tools").performScrollToNode(exposureControl)
+                    compose.onNode(exposureControl and hasAnyAncestor(hasTestTag("regular-develop-tools")))
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    editor.setExposure(exposure, "+0.50")
+                    editor.awaitRegular { it.ownerId == regular.ownerId && it.document == recipe }
+                    editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                    val journal = PendingExportJournal(fixture.storage.filesDir)
+                    val frozen = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    val parent = requireNotNull(PhotoExportRequest.decode(frozen)?.layeredPrecisionParent)
+                    assertEquals(stack, native.pro(parent))
+                    editor.deliverPngExport(sameProviderFileAlias(context, topUri)) {
+                        assertArrayEquals(topBytes, fixture.read(topUri))
+                    }
+                    editor.waitText("Export destination cannot overwrite an original layer.", substring = true)
+                    val refused = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                    assertEquals(PendingExportPhase.RETRY, refused.phase)
+                    assertEquals(frozen.recipe, refused.recipe)
+                    assertArrayEquals(topBytes, fixture.read(topUri))
+                    editor.waitText("Retry export")
+                    tap("Retry export")
+                    editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                    val exposed = DeliveryPng(fixture.read(delivery), profileBytes)
+                    val gain = Math.pow(2.0, exposure.toDouble())
+                    for ((x, y) in samples) {
+                        val rgba = expected(x, y)
+                        val rgb = IntArray(3) { encoded(linear(rgba[it]) * gain) }
+                        exposed.expect(x, y, rgb[0], rgb[1], rgb[2], rgba[3])
+                    }
+
+                    bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                    val finished = editor.awaitPro { it.document.linkedFinishes.size == 1 }.document
+                    assertEquals(stack, finished.copy(linkedFinishes = emptyList()))
+                    val finish = finished.linkedFinishes.single()
+                    assertEquals(recipe, native.finishRecipe(finish))
+                    assertEquals(parent.sha, finish.proParentSha)
+                    assertEquals(regular.precision?.sha256, finish.derivativeSha)
+                    proOption("Save project as…")
+                    editor.waitText("Save Pro project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(finishName)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved", substring = true)
+                    val saved = requireNotNull(ProStore.loadNamed(fixture.storage, finishName))
+                    val manifest = requireNotNull(saved.content.linkedWork)
+                    assertEquals(29, native.open(manifest).getInt("version"))
+                    val savedWork = native.decode(manifest)
+                    assertEquals(finished, savedWork.pro?.document)
+                    val link = requireNotNull(savedWork.link)
+                    assertTrue(link.isLayeredPrecision)
+                    val derivative = requireNotNull(link.derivative)
+                    assertEquals(parent, derivative.parent)
+                    assertEquals(regular.uri, derivative.uri)
+                    assertEquals(finish.derivativeSha, derivative.sha)
+
+                    openPro(editor, seedName)
+                    assertEquals(seed, editor.awaitPro { it.saveTarget.savedRef == seedProject.project }.document)
+                    openPro(editor, finishName)
+                    assertEquals(finished, editor.awaitPro { it.saveTarget.savedRef == saved.project }.document)
+                    bring(editor, "Photo editing", "Photo ▾")
+                    val returned = editor.awaitRegular {
+                        it.uri != regular.uri && it.precision != null && it.document == EditDocument()
+                    }
+                    assertEquals(RegularPrecisionFormat.PNG16, returned.precisionFormat)
+                    exposed.assertSameSamples(DeliveryPng(fixture.read(returned.uri), profileBytes))
+                    for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
+                    assertEquals(seedProject, ProStore.loadNamed(fixture.storage, seedName))
+                }
+            }
+        }
+    }
+
     @Test fun tiff16BringKeepsTypedOriginalAndEditableProfileThroughNamedReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val space = PrecisionTiff16.ColorSpace.DISPLAY_P3

@@ -101,14 +101,15 @@ private data class ProAddPhotoRequest(
 private fun rememberProAddPhotoRequest() = remember { mutableStateOf<ProAddPhotoRequest?>(null) }
 
 private fun canAddPrecisionPhoto(work: ProDocument): Boolean {
-    val layer = work.layers.singleOrNull() ?: return false
+    if (work.layers.size >= ProMath.MAX_LAYERS || work.linkedFinishes.isNotEmpty()) return false
+    val layer = work.layers.firstOrNull() ?: return false
     val photo = layer.precisionPng16 ?: return false
+    if (work.layers.size > 1) return runCatching { ProPrecisionBridge.layeredBridgeSize(work, photo.profile) }.isSuccess
     val roots = work.layerTree?.roots
     val flat = roots == null || (roots.singleOrNull() as? ProLayerNode.Layer)?.let {
         it.id == layer.layerId && it.clippingBase == null
     } == true
-    return work.canvasSize == photo.source.size && work.background == ProBackground.TRANSPARENT &&
-        flat && work.linkedFinishes.isEmpty()
+    return work.canvasSize == photo.source.size && work.background == ProBackground.TRANSPARENT && flat
 }
 
 @Composable
@@ -190,8 +191,9 @@ private fun ProAddPhotoPicker(
             scope.launch {
                 setBusy(true)
                 try {
-                    val reference = requireNotNull(owner.document.layers.single().precisionPng16)
+                    val reference = requireNotNull(owner.document.layers.first().precisionPng16)
                     val size = reference.source.size
+                    val layerNumber = owner.document.layers.size + 1
                     val layer = withContext(Dispatchers.IO) {
                         val job = currentCoroutineContext()
                         val checkActive = { job.ensureActive() }
@@ -220,7 +222,7 @@ private fun ProAddPhotoPicker(
                             "Choose a 16-bit photo with the same canvas dimensions and working profile."
                         }
                         val captured = ProPrecisionBridge.photoRef(source.identity, profile, sourceFormat = source.format)
-                        ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Image 2",
+                        ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Image $layerNumber",
                             precisionPng16 = captured).withNewLayerId(), size)
                     }
                     if (!isCurrent(owner)) {
@@ -5111,7 +5113,7 @@ internal fun ProWorkspaceScreenContent(
             if (cancelGesture() || hasUnresolvedToolDraft()) return
             addPickerOwner = ProAddPhotoRequest(operationToken(), document, precision)
         } else if (precision) {
-            notice = "Open one full-frame 16-bit photo before adding a second."
+            notice = "Open an eligible full-frame 16-bit photo or layer stack before adding a 16-bit photo."
         } else notice = "Maximum of 12 layers reached."
     }
     fun ownsSubjectBackgroundRequest(request: ProSubjectBackgroundRequest): Boolean {
