@@ -115,6 +115,9 @@ internal object ProPrecisionBridge {
     fun supportsLinkedFinish(recipe: EditDocument): Boolean =
         supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits()))
 
+    fun supportsLayeredFinish(recipe: EditDocument): Boolean =
+        recipe.precisionProfile.isNeutral && recipe.precisionDetail.isNeutral && supportsLinkedFinish(recipe)
+
     fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
         finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
 
@@ -288,7 +291,9 @@ internal object ProPrecisionBridge {
         render: (ProPixelSize, RegularLinearRows) -> T
     ): T {
         val size = layeredBridgeSize(document, profile)
-        require(finishes.all(::supportsExposure)) { "This layered 16-bit finish supports Exposure." }
+        require(finishes.all(::supportsLayeredFinish)) {
+            "A layered 16-bit finish supports pointwise color and Exposure."
+        }
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         if (size.pixelCount * 2 > GeometryMath.safeExportPixels(manager.memoryClass)) throw NativeWorkLimit()
 
@@ -303,7 +308,9 @@ internal object ProPrecisionBridge {
         val lowerOpacity = document.layers[0].opacity.toDouble()
         val upperOpacity = document.layers[1].opacity.toDouble()
         val upper = FloatArray(size.width * 4)
-        val gains = finishes.map { it.grade.exposure }.filter { it != 0f }.map { 2.0.pow(it.toDouble()) }
+        val usesColorFinishes = finishes.any { !supportsExposure(it) }
+        val gains = if (usesColorFinishes) emptyList()
+            else finishes.map { it.grade.exposure }.filter { it != 0f }.map { 2.0.pow(it.toDouble()) }
 
         val output = RegularLinearRows(hasAlpha = true) { y, row ->
             checkActive()
@@ -327,10 +334,21 @@ internal object ProPrecisionBridge {
                     }
                     row[index] = color
                 }
-                row[start + 3] = alpha.toFloat()
+                val coverage = alpha.toFloat()
+                row[start + 3] = if (usesColorFinishes) (coverage.toDouble() * 65_535).roundToInt() / 65_535f
+                    else coverage
             }
         }
-        return render(size, output)
+        if (!usesColorFinishes) return render(size, output)
+
+        // Regular reads straight RGB and alpha from the composited PNG16. Each
+        // subsequent linked finish starts at its own delivered sample boundary.
+        val composited = output.quantizeExposedRgb(size.width, 0f, checkActive)
+        val finished = finishes.fold(composited) { rows, recipe ->
+            rows.developPrecisionRows(size, recipe, profile, checkActive)
+                .quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
+        }
+        return render(size, finished)
     }
 
     private fun <T> renderRows(

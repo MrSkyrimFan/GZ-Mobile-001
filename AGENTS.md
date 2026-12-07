@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-> **GPT-6 Pro return checkpoint.** The temporary compiler repair and scoped S06/R10 integration are complete. [Exact return for Sol](docs/handoff-2026-12-07/RETURN.md) · [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification). Codex resumes when Lance relays the return prompt; the integrated handset APK remains held.
+> **Engineering active.** Lance relayed the GPT-6 Pro return checkpoint. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Exact return checkpoint](docs/handoff-2026-12-07/RETURN.md) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification). The integrated handset APK remains held.
 
 ## Current owner contract
 
