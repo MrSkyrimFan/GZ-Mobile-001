@@ -654,8 +654,11 @@ object ProRaster {
     ): Bitmap {
         val codec = NativeWorkCodec(NativeWorkFiles(context))
         val finishes = document.linkedFinishes.map(codec::finishRecipe)
-        if (finishes.any(ProPrecisionBridge::needsPrecisionFinishPreview)) {
-            val precision = requireNotNull(document.layers.singleOrNull()?.precisionPng16) {
+        val layeredFinish = finishes.isNotEmpty() && ProPrecisionBridge.isLayeredPrecision(document)
+        if (layeredFinish || finishes.any(ProPrecisionBridge::needsPrecisionFinishPreview)) {
+            val reference = if (layeredFinish) document.layers.first().precisionPng16
+                else document.layers.singleOrNull()?.precisionPng16
+            val precision = requireNotNull(reference) {
                 "Restore the full-frame 16-bit photo to preview its linked color finish."
             }
             return ProPrecisionBridge.preview(

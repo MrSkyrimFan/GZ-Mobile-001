@@ -2751,8 +2751,12 @@ fun PhotoEditorScreen(
         if (switchBusy || switchBecameStale(request)) return
         if (bring && request.source.mode == NativeWorkMode.REGULAR &&
             !request.source.supportsPrecisionBring()) {
-            switchError = "Bring supports exposure, color profiles, white balance, tone, curves and color adjustments " +
-                "on supported 16-bit PNG and TIFF photos."
+            switchError = if (request.source.link?.isLayeredPrecision == true) {
+                "Bring supports Exposure for this layered 16-bit composition."
+            } else {
+                "Bring supports exposure, color profiles, white balance, tone, curves and color adjustments " +
+                    "on supported 16-bit PNG and TIFF photos."
+            }
             return
         }
         switchBusy = true
