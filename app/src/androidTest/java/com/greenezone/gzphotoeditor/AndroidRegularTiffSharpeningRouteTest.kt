@@ -1600,6 +1600,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val suffix = java.util.UUID.randomUUID().toString().take(8)
         val seedName = "Typed pair $suffix"
         val finishName = "Typed three $suffix"
+        val relocatedName = "Relinked mix $suffix"
         val lowerOpacity = .75f
         val middleOpacity = .625f
         val topOpacity = .5f
@@ -1735,6 +1736,8 @@ class AndroidRegularTiffSharpeningRouteTest {
             val lowerUri = fixture.tiff("typed-three-lower", lowerBytes)
             val middleUri = fixture.png("typed-three-middle", middleBytes)
             val topUri = fixture.tiff("typed-three-top", topBytes)
+            val alternate = if (topProfile != profile) fixture.tiff("typed-three-relocated", topBytes) else null
+            val secondAlias = if (topProfile != profile) fixture.tiff("typed-three-other", topBytes) else null
             val delivery = fixture.png("typed-three-delivery", SENTINEL)
             val originals = listOf(lowerUri to lowerBytes, middleUri to middleBytes, topUri to topBytes)
             val seedLayers = listOf(
@@ -1747,14 +1750,14 @@ class AndroidRegularTiffSharpeningRouteTest {
             val seed = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
             val native = NativeWorkCodec(NativeWorkFiles(fixture.storage))
             Closeable {
-                for (name in listOf(finishName, seedName)) ProStore.deletionTarget(fixture.storage, name)?.let {
+                for (name in listOf(relocatedName, finishName, seedName)) ProStore.deletionTarget(fixture.storage, name)?.let {
                     assertTrue(ProStore.deleteNamed(fixture.storage, it))
                 }
             }.use {
                 assertTrue(ProStore.save(fixture.storage, seedName, seed, seed))
                 val seedProject = requireNotNull(ProStore.loadNamed(fixture.storage, seedName))
                 assertNull(seedProject.content.linkedWork)
-                fixture.withProviderEditor(compose, lowerUri, aliases = setOf(middleUri, topUri)) { editor ->
+                fixture.withProviderEditor(compose, lowerUri, aliases = setOfNotNull(middleUri, topUri, alternate, secondAlias)) { editor ->
                     chooseWorkspace("Photo editing Pro")
                     editor.waitText("Photo Pro ▾")
                     openPro(editor, seedName)
@@ -1882,6 +1885,85 @@ class AndroidRegularTiffSharpeningRouteTest {
                     exposed.assertSameSamples(DeliveryPng(fixture.read(returned.uri), profileBytes))
                     for ((uri, bytes) in originals) assertArrayEquals(bytes, fixture.read(uri))
                     assertEquals(seedProject, ProStore.loadNamed(fixture.storage, seedName))
+
+                    if (alternate != null && secondAlias != null) {
+                        fun selectPhoto(index: Int) {
+                            compose.openProTool("Layers")
+                            compose.onNodeWithTag("pro-layer-$index").performScrollTo().assertIsEnabled()
+                                .performTouchInput { click(center) }
+                        }
+                        fun liveWork() = runBlocking {
+                            val catalog = fixture.store.recover()
+                            check(catalog is NativeWorkResult.Ok)
+                            val loaded = fixture.store.load(requireNotNull(catalog.value.active).ref)
+                            check(loaded is NativeWorkResult.Ok)
+                            loaded.value.state
+                        }
+                        bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                        selectPhoto(2)
+                        tap("Duplicate")
+                        val four = editor.awaitPro { it.document.layers.size == 4 }.document
+                        assertTrue(four.layers.takeLast(2).all { it.uri == topUri.toString() })
+                        assertEquals(2, four.layers.takeLast(2).map { it.nativePlacementId }.distinct().size)
+                        bring(editor, "Photo editing", "Photo ▾")
+                        val fourOutput = editor.awaitRegular {
+                            it.uri != returned.uri && it.precision != null && it.document == EditDocument()
+                        }
+                        val fourBytes = fixture.read(fourOutput.uri)
+                        bring(editor, "Photo editing Pro", "Photo Pro ▾")
+                        assertEquals(four, editor.awaitPro { it.document.layers.size == 4 }.document)
+                        val retained = requireNotNull(liveWork().link?.derivative)
+
+                        fixture.removeOwned(topUri)
+                        assertTrue(runCatching { fixture.read(topUri) }.isFailure)
+                        selectPhoto(2)
+                        tap("Relink original…")
+                        editor.deliverTiffRelink(lowerUri)
+                        editor.waitText("Could not verify and relink the original. Current work kept.")
+                        assertEquals(four, editor.awaitPro { it.document.layers[2].uri == topUri.toString() }.document)
+                        tap("Relink original…")
+                        editor.deliverTiffRelink(alternate)
+                        val first = four.copy(layers = four.layers.mapIndexed { index, layer ->
+                            if (index == 2) layer.copy(uri = alternate.toString()) else layer
+                        })
+                        assertEquals(first, editor.awaitPro { it.document.layers[2].uri == alternate.toString() }.document)
+                        val reboundOne = requireNotNull(liveWork().link?.derivative)
+                        assertEquals(retained, reboundOne.copy(parent = retained.parent))
+                        assertEquals(first, native.pro(reboundOne.parent))
+                        assertTrue(runCatching { fixture.read(topUri) }.isFailure)
+
+                        selectPhoto(3)
+                        tap("Relink original…")
+                        editor.deliverTiffRelink(secondAlias)
+                        val both = first.copy(layers = first.layers.mapIndexed { index, layer ->
+                            if (index == 3) layer.copy(uri = secondAlias.toString()) else layer
+                        })
+                        assertEquals(both, editor.awaitPro { it.document.layers[3].uri == secondAlias.toString() }.document)
+                        val reboundBoth = requireNotNull(liveWork().link?.derivative)
+                        assertEquals(retained, reboundBoth.copy(parent = retained.parent))
+                        assertEquals(both, native.pro(reboundBoth.parent))
+                        assertArrayEquals(fourBytes, fixture.read(reboundBoth.uri))
+                        assertArrayEquals(topBytes, fixture.read(alternate))
+                        assertArrayEquals(topBytes, fixture.read(secondAlias))
+
+                        proOption("Save project as…")
+                        editor.waitText("Save Pro project")
+                        compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(relocatedName)
+                        compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                            .assertIsEnabled().performTouchInput { click(center) }
+                        editor.waitText("Editable Pro project saved", substring = true)
+                        val relocatedProject = requireNotNull(ProStore.loadNamed(fixture.storage, relocatedName))
+                        assertEquals(saved, ProStore.loadNamed(fixture.storage, finishName))
+                        openPro(editor, relocatedName)
+                        assertEquals(both, editor.awaitPro { it.saveTarget.savedRef == relocatedProject.project }.document)
+                        bring(editor, "Photo editing", "Photo ▾")
+                        val reopened = editor.awaitRegular {
+                            it.precision?.sha256 == fourOutput.precision?.sha256 && it.document == EditDocument()
+                        }
+                        assertArrayEquals(fourBytes, fixture.read(reopened.uri))
+                        assertArrayEquals(lowerBytes, fixture.read(lowerUri))
+                        assertArrayEquals(middleBytes, fixture.read(middleUri))
+                    }
                 }
             }
         }

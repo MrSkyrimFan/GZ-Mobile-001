@@ -335,6 +335,30 @@ internal class NativeWorkStore(context: Context) {
             }
         }
 
+    /** Keep the authenticated rendition while replacing only one exact typed locator. */
+    suspend fun stageLayeredRelinkedDerivative(
+        derivative: NativeDerivativeRef, original: ProLayer, replacement: Uri
+    ): NativeWorkResult<NativeDerivativeRef> = withContext(Dispatchers.IO) {
+        guarded {
+            val reference = requireNotNull(original.precisionPng16)
+            val job = currentCoroutineContext()
+            ProPrecisionBridge.open(context.contentResolver, replacement, ProPrecisionBridge.typedIdentity(reference),
+                reference.inputProfile, reference.sourceFormat) { job.ensureActive() }
+            mutex.withLock {
+                val codec = NativeWorkCodec(files)
+                codec.verifyDerivative(derivative)
+                codec.layeredExportSources(derivative.parent, derivative.sha)
+                val parent = codec.pro(derivative.parent)
+                val relocated = ProPrecisionBridge.rebindTypedPhoto(parent, original, replacement)
+                if (relocated === parent) return@withLock derivative
+                val updated = derivative.copy(parent = codec.pro(relocated))
+                val binding = codec.recordLayeredDerivative(updated)
+                protect(updated, "d:" + updated.sha, "r:" + updated.parent.sha, "r:" + binding)
+                updated
+            }
+        }
+    }
+
     /** Render the retained parent again with the verified locator and keep only identical output. */
     suspend fun stageRelinkedDerivative(
         derivative: NativeDerivativeRef, original: ProLayer, replacement: Uri,
@@ -370,7 +394,7 @@ internal class NativeWorkStore(context: Context) {
         if (codec.pro(parent) != derivative.parent) throw StaleWork()
         if (ProPrecisionBridge.isLayeredPrecision(parent)) {
             require(ProPrecisionBridge.supportsLayeredFinish(recipe)) {
-                "A layered 16-bit finish supports pointwise color, Exposure and working-profile conversion."
+                "A layered 16-bit finish supports Exposure, White Balance, Tone, Curves, Color, Detail and working-profile conversion."
             }
         }
         codec.verifyDerivative(derivative)

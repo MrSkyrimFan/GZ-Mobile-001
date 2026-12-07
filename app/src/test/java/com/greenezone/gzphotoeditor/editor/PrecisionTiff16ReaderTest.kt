@@ -7,9 +7,58 @@ import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.concurrent.CancellationException
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class PrecisionTiff16ReaderTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
+    @Test fun embeddedXmpUsesThePrimaryDirectoryAndBoundsThePacket() {
+        val file = temporaryFolder.newFile("embedded-xmp.tiff")
+        fun read(bytes: ByteArray): ByteArray? {
+            file.writeBytes(bytes)
+            return PrecisionTiff16Reader.readEmbeddedXmp(file)
+        }
+
+        assertNull(read(fixture().bytes))
+        for ((order, type) in listOf(ByteOrder.LITTLE_ENDIAN to 1, ByteOrder.BIG_ENDIAN to 7)) {
+            for (packet in listOf("XMP!".encodeToByteArray(), "<packet>Embedded XMP</packet>".encodeToByteArray())) {
+                val wire = fixture(order, xmp = Tag(700, type, packet.size, packet))
+                assertArrayEquals(packet, read(wire.bytes))
+                val frame = PrecisionTiff16Reader.read(wire.bytes.inputStream())
+                assertEquals(sha256(wire.bytes), frame.identity.sha256)
+                assertEquals(32_769, frame.sample(0, 0, 1))
+            }
+        }
+
+        val count = RegularCatalogXmp.MAX_BYTES
+        val maximumPacket = ByteArray(count) { ' '.code.toByte() }
+        assertArrayEquals(maximumPacket, read(fixture(xmp = Tag(700, 1, count, maximumPacket)).bytes))
+        val oversized = ByteArray(count + 1)
+        val oversizedTiff = fixture(xmp = Tag(700, 1, oversized.size, oversized)).bytes
+        assertThrows(PrecisionTiff16Reader.Unsupported::class.java) { read(oversizedTiff) }
+
+        val packet = "<packet>Embedded XMP</packet>".encodeToByteArray()
+        val wire = fixture(xmp = Tag(700, 7, packet.size, packet))
+        val xmp = wire.entry(700)
+        val malformed = listOf(
+            wire.mutate { putShort(wire.entry(34_675), 700) },
+            wire.mutate { putShort(xmp + 2, 2) },
+            wire.mutate { putInt(xmp + 4, 0) },
+            wire.mutate { putInt(xmp + 4, -1) },
+            wire.mutate { putInt(xmp + 8, -1) },
+            wire.mutate { putInt(xmp + 8, 177) },
+            wire.mutate { putInt(xmp + 8, 176) },
+            wire.mutate { putInt(xmp + 8, 76) },
+            wire.mutate { putInt(xmp + 8, wire.data(34_675)) },
+            wire.bytes.copyOf(wire.data(700) + packet.size - 1)
+        )
+        for (bytes in malformed) {
+            assertThrows(PrecisionTiff16Reader.Malformed::class.java) { read(bytes) }
+        }
+    }
+
     @Test fun bigAndLittleEndianKeepEveryUnsignedSampleAcrossReversedStripOffsets() {
         val layouts = listOf(
             Triple(ByteOrder.LITTLE_ENDIAN, false, PrecisionTiff16.ColorSpace.SRGB),
@@ -207,14 +256,15 @@ class PrecisionTiff16ReaderTest {
         order: ByteOrder = ByteOrder.LITTLE_ENDIAN,
         alpha: Boolean = true,
         space: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
-        includeProfile: Boolean = true
+        includeProfile: Boolean = true,
+        xmp: Tag? = null
     ): Fixture {
         val width = 2
         val height = 5
         val channels = if (alpha) 4 else 3
         val stripOffsets = intArrayOf(76, 24, 119)
         val rowBytes = width * channels * 2
-        val output = ByteBuffer.allocate(2048).order(order)
+        val output = ByteBuffer.allocate(2048 + (xmp?.bytes?.size ?: 0)).order(order)
         val marker = if (order == ByteOrder.LITTLE_ENDIAN) 0x49.toByte() else 0x4d.toByte()
         output.put(marker).put(marker).putShort(42).putInt(176)
         val samples = IntArray(width * height * channels) { (it * 9973) and 65_535 }
@@ -242,7 +292,8 @@ class PrecisionTiff16ReaderTest {
             Tag(339, 3, channels, shorts(*IntArray(channels) { 1 }))
         ) + listOfNotNull(
             if (alpha) short(338, 2) else null,
-            if (includeProfile) Tag(34_675, 7, profile.size, profile) else null
+            if (includeProfile) Tag(34_675, 7, profile.size, profile) else null,
+            xmp
         )).sortedBy { it.id }
         output.putShort(176, tags.size.toShort())
         val nextIfd = 178 + tags.size * 12

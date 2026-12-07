@@ -1,7 +1,9 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
@@ -14,7 +16,9 @@ internal object PrecisionTiff16Reader {
     private const val MAX_IFD_ENTRIES = 64
     private const val READ_BLOCK_BYTES = 16 * 1024
     private const val MAX_TEXT_BYTES = 4 * 1024
+    private const val XMP_PACKET = 700
     private const val ICC_PROFILE = 34_675
+    private const val BYTE = 1
     private const val ASCII = 2
     private const val SHORT = 3
     private const val LONG = 4
@@ -25,7 +29,7 @@ internal object PrecisionTiff16Reader {
     private val textFields = setOf(269, 270, 271, 272, 305, 306, 315, 33_432)
     private val fields = setOf(
         254, 255, 256, 257, 258, 259, 262, 266, 273, 274, 277, 278, 279, 282, 283, 284, 296,
-        317, 338, 339, ICC_PROFILE
+        317, 338, 339, XMP_PACKET, ICC_PROFILE
     ) + textFields
 
     class Malformed(message: String) : IOException(message)
@@ -94,7 +98,7 @@ internal object PrecisionTiff16Reader {
                 assignment: RegularWorkingProfile? = null, inspectUntagged: Boolean = false
             ): Frame {
                 val bytes = capture(source, cancelCheck)
-                val file = Directory(bytes)
+                val file = Directory(bytes.size) { start, length -> bytes.copyOfRange(start, start + length) }
                 val layout = file.readLayout(cancelCheck)
                 val embedded = layout.embeddedProfile
                 if (embedded != null && assignment != null) {
@@ -119,7 +123,8 @@ internal object PrecisionTiff16Reader {
                 )
                 val color = embedded ?: assignment?.space ?: throw AssignmentRequired(identity)
                 val info = Info(layout.width, layout.height, layout.hasAlpha, color)
-                return Frame(info, identity, file.input, layout.rowsPerStrip, layout.stripOffsets)
+                val input = ByteBuffer.wrap(bytes).order(file.order)
+                return Frame(info, identity, input, layout.rowsPerStrip, layout.stripOffsets)
             }
         }
     }
@@ -129,6 +134,19 @@ internal object PrecisionTiff16Reader {
      * identity. Referenced metadata and strip ranges must be valid and cannot overlap.
      */
     fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame = Frame.read(source, cancelCheck)
+
+    /** Reads an Adobe XMP packet from the primary IFD of a verified classic TIFF16 original. */
+    fun readEmbeddedXmp(source: File, cancelCheck: () -> Unit = {}): ByteArray? =
+        RandomAccessFile(source, "r").use { input ->
+            cancelCheck()
+            val length = input.length()
+            supported(length <= MAX_SOURCE_BYTES, "TIFF exceeds the supported input byte limit.")
+            val directory = Directory(length.toInt()) { start, count ->
+                input.seek(start.toLong())
+                ByteArray(count).also(input::readFully)
+            }
+            directory.readXmp(cancelCheck)
+        }
 
     private fun capture(source: InputStream, cancelCheck: () -> Unit): ByteArray {
         cancelCheck()
@@ -161,28 +179,41 @@ internal object PrecisionTiff16Reader {
 
     private data class Layout(
         val width: Int, val height: Int, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
-        val rowsPerStrip: Int, val stripOffsets: IntArray
+        val rowsPerStrip: Int, val stripOffsets: IntArray, val xmp: Field?
     )
 
     private data class Field(val type: Int, val count: Int, val offset: Int)
 
     private data class Range(val end: Int, val resolution: Boolean)
 
-    private class Directory(private val bytes: ByteArray) {
-        val input: ByteBuffer
+    private class Directory(
+        private val byteLength: Int,
+        private val readAt: (Int, Int) -> ByteArray
+    ) {
+        val order: ByteOrder
+        private val ifdOffset: Long
         private val ranges = TreeMap<Int, Range>().apply { put(0, Range(8, false)) }
 
         init {
-            valid(bytes.size >= 8, "Truncated TIFF header.")
-            val order = when {
-                bytes[0] == 0x49.toByte() && bytes[1] == 0x49.toByte() -> ByteOrder.LITTLE_ENDIAN
-                bytes[0] == 0x4d.toByte() && bytes[1] == 0x4d.toByte() -> ByteOrder.BIG_ENDIAN
+            valid(byteLength >= 8, "Truncated TIFF header.")
+            val header = readAt(0, 8)
+            order = when {
+                header[0] == 0x49.toByte() && header[1] == 0x49.toByte() -> ByteOrder.LITTLE_ENDIAN
+                header[0] == 0x4d.toByte() && header[1] == 0x4d.toByte() -> ByteOrder.BIG_ENDIAN
                 else -> throw Malformed("Invalid TIFF byte order.")
             }
-            input = ByteBuffer.wrap(bytes).order(order)
+            val input = ByteBuffer.wrap(header).order(order)
             val version = input.u16(2)
             supported(version != 43, "BigTIFF is unsupported.")
             valid(version == 42, "Invalid classic TIFF header.")
+            ifdOffset = input.u32(4)
+        }
+
+        fun readXmp(cancelCheck: () -> Unit): ByteArray? {
+            val field = readLayout(cancelCheck).xmp ?: return null
+            supported(field.count <= RegularCatalogXmp.MAX_BYTES, "TIFF XMP exceeds the supported packet size.")
+            cancelCheck()
+            return readAt(field.offset, field.count).also { cancelCheck() }
         }
 
         fun readLayout(cancelCheck: () -> Unit): Layout {
@@ -228,29 +259,32 @@ internal object PrecisionTiff16Reader {
                 valid(lengths[index] == actualRows * width * channels * 2, "Incorrect uncompressed TIFF strip byte count.")
                 reserve(offsets[index], lengths[index], "image strip")
             }
-            return Layout(width.toInt(), height.toInt(), hasAlpha, readProfile(directory), rows, strips)
+            return Layout(width.toInt(), height.toInt(), hasAlpha, readProfile(directory), rows, strips, directory[XMP_PACKET])
         }
 
         private fun readDirectory(cancelCheck: () -> Unit): Map<Int, Field> {
-            val offset = input.u32(4)
-            valid(offset >= 8 && offset % 2L == 0L, "Invalid TIFF IFD offset.")
-            val start = position(offset, 2, "IFD header")
-            val count = input.u16(start)
+            valid(ifdOffset >= 8 && ifdOffset % 2L == 0L, "Invalid TIFF IFD offset.")
+            val start = position(ifdOffset, 2, "IFD header")
+            val count = buffer(start, 2).u16(0)
             valid(count > 0, "Empty TIFF directory.")
             supported(count <= MAX_IFD_ENTRIES, "TIFF exceeds the supported directory field count.")
-            reserve(offset, 2 + count * 12L + 4, "IFD")
-            supported(input.u32(start + 2 + count * 12) == 0L, "Additional TIFF images are unsupported.")
+            reserve(ifdOffset, 2 + count * 12L + 4, "IFD")
+            val input = buffer(start + 2, count * 12 + 4)
+            supported(input.u32(count * 12) == 0L, "Additional TIFF images are unsupported.")
             var previous = 0
             return buildMap {
                 repeat(count) { index ->
                     cancelCheck()
-                    val entry = start + 2 + index * 12
+                    val entry = index * 12
                     val tag = input.u16(entry)
                     valid(tag > previous, "TIFF tags are duplicated or not sorted.")
                     previous = tag
                     supported(tag in fields, "Unsupported TIFF field " + tag + ".")
                     val type = input.u16(entry + 2)
-                    val size = when (type) {
+                    val size = if (tag == XMP_PACKET) {
+                        valid(type == BYTE || type == UNDEFINED, "The TIFF XMP field must use BYTE or UNDEFINED.")
+                        1
+                    } else when (type) {
                         ASCII, UNDEFINED -> 1
                         SHORT -> 2
                         LONG -> 4
@@ -259,8 +293,8 @@ internal object PrecisionTiff16Reader {
                     }
                     val values = input.u32(entry + 4)
                     val length = values * size
-                    valid(values > 0 && length <= bytes.size, "Invalid TIFF field count.")
-                    val valueOffset = if (length <= 4) entry + 8 else {
+                    valid(values > 0 && length <= byteLength, "Invalid TIFF field count.")
+                    val valueOffset = if (length <= 4) start + 2 + entry + 8 else {
                         val address = input.u32(entry + 8)
                         valid(address % 2L == 0L, "Unaligned TIFF field value.")
                         reserve(address, length, "field " + tag, resolution = tag == 282 || tag == 283)
@@ -273,16 +307,15 @@ internal object PrecisionTiff16Reader {
         private fun verifyMetadata(directory: Map<Int, Field>) {
             for (tag in textFields) {
                 val field = directory[tag] ?: continue
-                valid(field.type == ASCII && field.count <= MAX_TEXT_BYTES &&
-                    bytes[field.offset + field.count - 1] == 0.toByte() &&
-                    (field.offset until field.offset + field.count).all { bytes[it] >= 0 },
-                    "Invalid TIFF ASCII field.")
+                valid(field.type == ASCII && field.count <= MAX_TEXT_BYTES, "Invalid TIFF ASCII field.")
+                val text = readAt(field.offset, field.count)
+                valid(text.last() == 0.toByte() && text.all { it >= 0 }, "Invalid TIFF ASCII field.")
             }
             for (tag in listOf(282, 283)) {
                 val field = directory[tag] ?: continue
-                valid(field.type == RATIONAL && field.count == 1 &&
-                    input.u32(field.offset) != 0L && input.u32(field.offset + 4) != 0L,
-                    "Invalid TIFF resolution.")
+                valid(field.type == RATIONAL && field.count == 1, "Invalid TIFF resolution.")
+                val rational = buffer(field.offset, 8)
+                valid(rational.u32(0) != 0L && rational.u32(4) != 0L, "Invalid TIFF resolution.")
             }
             valid(number(directory, 296, default = 2) in 1L..3L, "Invalid TIFF resolution unit.")
         }
@@ -292,7 +325,7 @@ internal object PrecisionTiff16Reader {
             valid(profile.type == UNDEFINED, "The TIFF ICC field must use type UNDEFINED.")
             supported(profile.count in 132..PrecisionTiff16.MAX_PROFILE_BYTES, "Unsupported TIFF ICC profile size.")
             return try {
-                PrecisionTiff16.workingProfileColorSpace(bytes.copyOfRange(profile.offset, profile.offset + profile.count))
+                PrecisionTiff16.workingProfileColorSpace(readAt(profile.offset, profile.count))
             } catch (error: IllegalArgumentException) {
                 throw Unsupported("The TIFF ICC profile is outside the supported working RGB subset.")
                     .also { it.initCause(error) }
@@ -309,11 +342,15 @@ internal object PrecisionTiff16Reader {
             val field = directory[tag] ?: throw Malformed("Missing TIFF field " + tag + ".")
             valid(field.count == count && (field.type == SHORT || shortOrLong && field.type == LONG),
                 "Invalid TIFF field type or count for tag " + tag + ".")
+            val width = if (field.type == SHORT) 2 else 4
+            val input = buffer(field.offset, count * width)
             return LongArray(count) { i ->
-                if (field.type == SHORT) input.u16(field.offset + i * 2).toLong()
-                else input.u32(field.offset + i * 4)
+                if (width == 2) input.u16(i * width).toLong() else input.u32(i * width)
             }
         }
+
+        private fun buffer(offset: Int, length: Int): ByteBuffer =
+            ByteBuffer.wrap(readAt(offset, length)).order(order)
 
         private fun reserve(offset: Long, length: Long, name: String, resolution: Boolean = false): Int {
             val start = position(offset, length, name)
@@ -322,13 +359,13 @@ internal object PrecisionTiff16Reader {
             // XResolution and YResolution may intentionally reference the same RATIONAL.
             if (resolution && existing?.resolution == true && existing.end == end) return start
             valid((ranges.floorEntry(start)?.value?.end ?: 0) <= start &&
-                (ranges.ceilingKey(start) ?: bytes.size) >= end, "Overlapping TIFF range in " + name + ".")
+                (ranges.ceilingKey(start) ?: byteLength) >= end, "Overlapping TIFF range in " + name + ".")
             ranges[start] = Range(end, resolution)
             return start
         }
 
         private fun position(offset: Long, length: Long, name: String): Int {
-            valid(offset >= 0 && length > 0 && offset <= bytes.size.toLong() - length,
+            valid(offset >= 0 && length > 0 && offset <= byteLength.toLong() - length,
                 "TIFF range exceeds the source in " + name + ".")
             return offset.toInt()
         }

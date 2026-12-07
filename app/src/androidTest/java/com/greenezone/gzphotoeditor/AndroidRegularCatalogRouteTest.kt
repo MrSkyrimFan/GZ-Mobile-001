@@ -99,6 +99,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
@@ -4583,6 +4584,139 @@ class AndroidRegularCatalogRouteTest {
                 assertArrayEquals(original, fixture.read(jpeg))
                 assertArrayEquals(siblingBytes, fixture.read(siblingUri))
             }
+        }
+    }
+
+    @Test fun originalTiffXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val project = "Named TIFF XMP"
+        val packet = """
+            <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+                xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:p="http://ns.adobe.com/photoshop/1.0/">
+                <rdf:Description rdf:about="" p:Credit="Embedded TIFF credit">
+                    <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Embedded TIFF title</rdf:li></rdf:Alt></dc:title>
+                </rdf:Description>
+            </rdf:RDF>
+        """.trimIndent().encodeToByteArray()
+        val original = catalogTiffWithXmp(packet)
+        Fixture(context).use { fixture ->
+            val uri = fixture.createPrivateCatalogDocument("catalog-xmp.tiff", original)
+            val siblingBytes = png(8, 61)
+            val siblingUri = fixture.createPrivateCatalogDocument("xmp-sibling.png", siblingBytes)
+            val siblingSource = RegularCatalog.SourceAsset(UUID.randomUUID(), siblingUri.toString(),
+                sha256(siblingBytes), siblingBytes.size.toLong())
+            val siblingId = UUID.randomUUID()
+            fixture.changeCatalog {
+                it.importOriginal(siblingSource, siblingId, UUID.randomUUID(), "Separate photo", EditDocument())
+            }
+            val sibling = requireNotNull(fixture.catalog().item(siblingId))
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults()
+                mount(host, fixture, pickers)
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, uri)
+                awaitText("Photo added to the catalog.")
+                val catalog = fixture.catalog()
+                val item = catalog.query().single { catalog.sourceAsset(it.sourceAssetId)?.uri == uri.toString() }
+                val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
+                assertEquals(identity, source.precisionIdentity())
+                assertEquals(RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB), source.tiff16)
+                assertNull(item.metadata.creditLine)
+
+                select(item.id)
+                compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
+                fun review() {
+                    panelAction(Tags.XMP_ORIGINAL)
+                    awaitText("XMP from original TIFF")
+                    awaitText("Title · Embedded TIFF title")
+                    awaitText("Credit · Embedded TIFF credit")
+                    assertEquals(item, fixture.catalog().item(item.id))
+                }
+                review()
+                panelAction(CatalogXmpTags.CANCEL)
+                assertEquals(item, fixture.catalog().item(item.id))
+
+                review()
+                val changed = original.copyOf().apply { this[lastIndex] = ' '.code.toByte() }
+                try {
+                    fixture.replace(uri, changed)
+                    panelAction(CatalogXmpTags.APPLY)
+                    awaitText("The catalog original changed or became unavailable.")
+                    assertEquals(item, fixture.catalog().item(item.id))
+                    assertArrayEquals(changed, fixture.read(uri))
+                } finally {
+                    fixture.replace(uri, original)
+                }
+                panelAction(CatalogXmpTags.CANCEL)
+
+                review()
+                val title = compose.onNodeWithTag("regular-catalog-xmp-field-title")
+                title.assertIsOn().performClick().assertIsOff()
+                panelAction(CatalogXmpTags.APPLY)
+                awaitText("Original XMP metadata imported.")
+                val updated = item.copy(version = item.version + 1,
+                    metadata = item.metadata.copy(creditLine = "Embedded TIFF credit"))
+                assertEquals(updated, fixture.catalog().item(item.id))
+                assertEquals(sibling, fixture.catalog().item(siblingId))
+
+                select(item.id)
+                panelAction(Tags.OPEN_EDITS)
+                val opened = awaitNative(fixture) { it.uri == uri && it.precision == identity }
+                assertEquals(RegularPrecisionFormat.TIFF16, opened.precisionFormat)
+                assertEquals("regular-catalog:${source.id}", opened.sourceId)
+                tap("Options")
+                panelAction("workspace-command-save")
+                awaitText("Save editable project")
+                compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(project)
+                tap("Save")
+                awaitText("Project saved on your phone")
+                val named = awaitNative(fixture) { it.ownerId == opened.ownerId && it.savedRef?.name == project }
+
+                host.recreate()
+                mount(host, fixture, PickerResults())
+                tap("Options")
+                panelAction("workspace-command-open_project")
+                awaitText(project)
+                compose.onNodeWithText(project, substring = false).performScrollTo().assertIsDisplayed().performClick()
+                tap("Open project")
+                val reopened = awaitNative(fixture) {
+                    it.ownerId != named.ownerId && it.savedRef == named.savedRef && it.precision == identity
+                }
+                assertEquals(opened.document, reopened.document)
+                assertEquals(opened.sourceId, reopened.sourceId)
+                assertEquals(RegularPrecisionFormat.TIFF16, reopened.precisionFormat)
+                assertEquals(uri, reopened.uri)
+                val reopenedCatalog = fixture.catalog()
+                assertEquals(updated, reopenedCatalog.item(item.id))
+                assertEquals(sibling, reopenedCatalog.item(siblingId))
+                assertEquals(source, reopenedCatalog.sourceAsset(source.id))
+                assertArrayEquals(original, fixture.read(uri))
+                assertArrayEquals(siblingBytes, fixture.read(siblingUri))
+            }
+        }
+    }
+
+    private fun catalogTiffWithXmp(packet: ByteArray): ByteArray {
+        val original = catalogSrgbTiff16(.5f)
+        val header = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val oldIfd = header.getInt(4)
+        val count = header.getShort(oldIfd).toInt()
+        val firstEntry = oldIfd + 2
+        val insertion = (0 until count).first { header.getShort(firstEntry + it * 12).toInt() and 65_535 > 700 }
+        val newIfd = (original.size + 1) and -2
+        val packetOffset = newIfd + 2 + (count + 1) * 12 + 4
+        return original.copyOf(packetOffset + packet.size).also { bytes ->
+            val tiff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            tiff.putInt(4, newIfd)
+            tiff.position(newIfd)
+            tiff.putShort((count + 1).toShort())
+            tiff.put(original, firstEntry, insertion * 12)
+            tiff.putShort(700).putShort(1).putInt(packet.size).putInt(packetOffset)
+            tiff.put(original, firstEntry + insertion * 12, (count - insertion) * 12).putInt(0)
+            tiff.put(packet)
         }
     }
 
