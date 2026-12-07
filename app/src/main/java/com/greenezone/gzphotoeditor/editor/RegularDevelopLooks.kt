@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.content.Context
 import android.system.ErrnoException
+import com.greenezone.gzphotoeditor.editor.RegularCatalogAdjustments.Scope
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -26,16 +27,19 @@ internal data class RegularDevelopLook(
     val profileEdits: RegularProfileEdits,
     private val adjustments: EditDocument
 ) {
-    val scopes: List<RegularCatalogAdjustments.Scope>
-        get() = if (adjustments.precisionDetail.isNeutral) RegularCatalogAdjustments.lookScopes
-        else RegularCatalogAdjustments.Scope.entries
+    val scopes: List<Scope>
+        get() = buildList {
+            addAll(RegularCatalogAdjustments.lookScopes)
+            if (!adjustments.precisionDetail.isNeutral) add(Scope.DETAIL)
+            if (!adjustments.precisionWhiteBalance.isNeutral) add(Scope.WHITE_BALANCE)
+        }
 
     fun matches(input: RegularWorkingProfile, target: EditDocument): Boolean =
         inputProfile == input && profileEdits == target.precisionProfile
 
     fun applyTo(
         target: EditDocument,
-        scopes: Set<RegularCatalogAdjustments.Scope> = this.scopes.toSet()
+        scopes: Set<Scope> = this.scopes.toSet()
     ): EditDocument = RegularCatalogAdjustments.projectDevelop(adjustments, target, scopes.intersect(this.scopes))
 
     internal fun recipe(): String {
@@ -46,7 +50,7 @@ internal data class RegularDevelopLook(
     companion object {
         fun capture(name: String, input: RegularWorkingProfile, document: EditDocument): RegularDevelopLook =
             RegularDevelopLook(name, input, document.precisionProfile,
-                RegularCatalogAdjustments.projectDevelop(document, EditDocument(), RegularCatalogAdjustments.Scope.entries.toSet()))
+                RegularCatalogAdjustments.projectDevelop(document, EditDocument(), Scope.entries.toSet()))
     }
 }
 
@@ -56,12 +60,14 @@ internal object RegularDevelopLooks {
     private const val MAGIC = 0x475a444c
     private const val LEGACY_VERSION = 1
     private const val DETAIL_VERSION = 2
+    private const val WHITE_BALANCE_VERSION = 3
     private const val DIGEST_BYTES = 32
     private const val MAX_RECORDS = 20
     private const val LEGACY_MAX_RECIPE_BYTES = 2304
-    // The canonical Detail field fits within the extra space, including twenty maximum-length records.
     private const val DETAIL_MAX_RECIPE_BYTES = 2350
-    private const val MAX_FILE_BYTES = 48 * 1024
+    // A canonical White Balance field and version can add up to 48 ASCII bytes.
+    private const val WHITE_BALANCE_MAX_RECIPE_BYTES = DETAIL_MAX_RECIPE_BYTES + 48
+    private const val MAX_FILE_BYTES = 49 * 1024
     private val lock = Mutex()
 
     sealed interface Result {
@@ -155,8 +161,12 @@ internal object RegularDevelopLooks {
     private fun encode(looks: List<RegularDevelopLook>): ByteArray {
         require(looks.size <= MAX_RECORDS)
         require(looks.map { RegularLookFile.nameKey(it.name) }.distinct().size == looks.size)
-        val version = if (looks.any { RegularCatalogAdjustments.Scope.DETAIL in it.scopes }) DETAIL_VERSION else LEGACY_VERSION
-        val recipeLimit = if (version == DETAIL_VERSION) DETAIL_MAX_RECIPE_BYTES else LEGACY_MAX_RECIPE_BYTES
+        val version = when {
+            looks.any { Scope.WHITE_BALANCE in it.scopes } -> WHITE_BALANCE_VERSION
+            looks.any { Scope.DETAIL in it.scopes } -> DETAIL_VERSION
+            else -> LEGACY_VERSION
+        }
+        val recipeLimit = recipeLimit(version)
         val payload = ByteArrayOutputStream()
         DataOutputStream(payload).use { out ->
             out.writeInt(MAGIC)
@@ -184,8 +194,7 @@ internal object RegularDevelopLooks {
         val looks = DataInputStream(ByteArrayInputStream(body)).use { input ->
             require(input.readInt() == MAGIC)
             val version = input.readUnsignedShort()
-            require(version in LEGACY_VERSION..DETAIL_VERSION)
-            val recipeLimit = if (version == DETAIL_VERSION) DETAIL_MAX_RECIPE_BYTES else LEGACY_MAX_RECIPE_BYTES
+            val recipeLimit = recipeLimit(version)
             val count = input.readUnsignedShort()
             require(count <= MAX_RECORDS)
             List(count) {
@@ -199,8 +208,16 @@ internal object RegularDevelopLooks {
                 RegularDevelopLook(name, original, working, adjustments)
             }.also { require(input.read() == -1) }
         }
+        // The canonical version follows the fields actually carried by the library.
         require(encode(looks).contentEquals(bytes))
         return looks
+    }
+
+    private fun recipeLimit(version: Int): Int = when (version) {
+        LEGACY_VERSION -> LEGACY_MAX_RECIPE_BYTES
+        DETAIL_VERSION -> DETAIL_MAX_RECIPE_BYTES
+        WHITE_BALANCE_VERSION -> WHITE_BALANCE_MAX_RECIPE_BYTES
+        else -> throw IOException("Unsupported Develop look version.")
     }
 
     private fun profileCode(profile: RegularWorkingProfile?): Int = when (profile) {

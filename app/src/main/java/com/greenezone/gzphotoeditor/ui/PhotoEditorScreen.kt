@@ -4011,6 +4011,7 @@ fun PhotoEditorScreen(
                     if (busy || switchBusy || switchRequest != null || !stillOwned())
                         return@relink NativeWorkFailure.STALE
                     val reference = layer.precisionPng16 ?: return@relink NativeWorkFailure.INVALID
+                    val link = captured.link
                     operationBusy = true
                     var prepared: NativeWorkPrepared? = null
                     var photo: PreparedRegularPhoto? = null
@@ -4021,24 +4022,33 @@ fun PhotoEditorScreen(
                             try {
                                 resolver.takePersistableUriPermission(alias, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             } catch (_: SecurityException) {}
-                            ProPrecisionBridge.open(resolver, alias, ProPrecisionBridge.typedIdentity(reference),
-                                reference.inputProfile, reference.sourceFormat) { job.ensureActive() }
+                            if (link?.isLayeredPrecision != true || alias.toString() == layer.uri) {
+                                ProPrecisionBridge.open(resolver, alias, ProPrecisionBridge.typedIdentity(reference),
+                                    reference.inputProfile, reference.sourceFormat) { job.ensureActive() }
+                            }
                         }
                         if (!stillOwned()) return@relink NativeWorkFailure.STALE
                         var relinked = captured.relinkTypedOriginal(layer, alias)
                         if (relinked == captured) return@relink null
-                        val link = captured.link
-                        val derivative = link?.derivative?.takeIf { link?.ownedPlacementId == layer.nativePlacementId }
+                        val derivative = link?.takeIf {
+                            it.isLayeredPrecision || it.ownedPlacementId == layer.nativePlacementId
+                        }?.derivative
                         if (derivative != null) {
-                            val result = nativeStore.stageRelinkedDerivative(
-                                derivative, layer, alias, requireNotNull(link?.precisionProfile)
-                            )
+                            val result = if (link?.isLayeredPrecision == true) {
+                                nativeStore.stageLayeredRelinkedDerivative(derivative, layer, alias)
+                            } else {
+                                nativeStore.stageRelinkedDerivative(
+                                    derivative, layer, alias, requireNotNull(link?.precisionProfile)
+                                )
+                            }
                             val replacement = when (result) {
                                 is NativeWorkResult.Ok -> result.value
                                 is NativeWorkResult.Failed -> return@relink result.reason
                             }
-                            rebound = replacement
-                            relinked = relinked.copy(link = requireNotNull(link).copy(derivative = replacement))
+                            if (replacement !== derivative) {
+                                rebound = replacement
+                                relinked = relinked.copy(link = requireNotNull(link).copy(derivative = replacement))
+                            }
                         }
                         if (!stillOwned()) return@relink NativeWorkFailure.STALE
                         if (relinked.regular?.uri != captured.regular?.uri) photo = prepareNativePhoto(relinked)

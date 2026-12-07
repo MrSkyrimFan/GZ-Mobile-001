@@ -280,7 +280,9 @@ internal object ProPrecisionBridge {
                     edits = layer.edits, precisionPng16 = reference),
                 size, placementId = placements[index]
             )
-            require(layer == neutral) { message }
+            val mask = layer.mask
+            require(mask == null || (mask.feather == 0f && ProToolMath.valid(mask))) { message }
+            require(layer.copy(mask = null) == neutral) { message }
         }
         return size
     }
@@ -308,6 +310,7 @@ internal object ProPrecisionBridge {
             if (exposure == 0f) rows else rows.quantizeExposedRgb(size.width, exposure, checkActive)
         }
         val opacities = document.layers.map { it.opacity.toDouble() }
+        val apertures = document.layers.map { hardSelectionRegion(it, size) }
         val sourceRows = List(sources.size) { FloatArray(size.width * 4) }
         val weights = DoubleArray(sources.size)
         val topToBottom = sourceRows.indices.reversed()
@@ -324,7 +327,8 @@ internal object ProPrecisionBridge {
                 var alpha = 0.0
                 // Work from the uppermost photo so each contribution sees the remaining aperture.
                 for (index in topToBottom) {
-                    val visible = sourceRows[index][start + 3].toDouble() * opacities[index] * (1.0 - alpha)
+                    val visible = if (apertures[index]?.contains(x, y) == false) 0.0
+                        else sourceRows[index][start + 3].toDouble() * opacities[index] * (1.0 - alpha)
                     weights[index] = visible
                     alpha += visible
                 }
@@ -410,14 +414,7 @@ internal object ProPrecisionBridge {
         val rows = source.profiledRows(reference.profileEdits, checkActive)
             .developPrecisionRows(size, layer.edits, profile, checkActive, reference.sourceFormat)
             .withOpaqueAlpha(size.width)
-        // Match the hard mask clipped by the Pro preview while retaining straight RGB16 samples.
-        val visibleRegion = mask?.takeIf { it.feather == 0f }?.let {
-            val artboard = Region(0, 0, size.width, size.height)
-            val selected = Region().apply {
-                setPath(ProToolMath.projectedPath(it, layer, size.width, size.height), artboard)
-            }
-            if (it.inverted) artboard.apply { op(selected, Region.Op.DIFFERENCE) } else selected
-        }
+        val visibleRegion = hardSelectionRegion(layer, size)
         val owned = editableMaskRows(layer, size, checkActive)
         val feather = mask?.takeIf { it.feather > 0f }?.let {
             ProRaster.FeatherCoverage(layer, size.width, size.height)
@@ -454,6 +451,15 @@ internal object ProPrecisionBridge {
                 else base
             render(size, completed)
         }
+    }
+
+    private fun hardSelectionRegion(layer: ProLayer, size: ProPixelSize): Region? {
+        val mask = layer.mask?.takeIf { it.feather == 0f } ?: return null
+        val artboard = Region(0, 0, size.width, size.height)
+        val selected = Region().apply {
+            setPath(ProToolMath.projectedPath(mask, layer, size.width, size.height), artboard)
+        }
+        return if (mask.inverted) artboard.apply { op(selected, Region.Op.DIFFERENCE) } else selected
     }
 
     private const val MASK_TILE_WIDTH = 128

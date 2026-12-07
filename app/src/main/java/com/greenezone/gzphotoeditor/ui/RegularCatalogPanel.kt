@@ -92,7 +92,8 @@ internal data class RegularCatalogPanelActions(
     val onReadOriginalExif: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
     val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null,
-    val onImportMultiplePhotos: (() -> Unit)? = null
+    val onImportMultiplePhotos: (() -> Unit)? = null,
+    val originalXmpLabel: String = "Read XMP from original JPEG…"
 )
 
 internal object RegularCatalogPanelTags {
@@ -881,7 +882,7 @@ private fun CatalogItem(
                     })
                 }
                 actions.onReadOriginalXmp?.let { read ->
-                    CatalogAction("Read XMP from original JPEG…", RegularCatalogPanelTags.XMP_ORIGINAL, !busy, {
+                    CatalogAction(actions.originalXmpLabel, RegularCatalogPanelTags.XMP_ORIGINAL, !busy, {
                         if (ownsOriginalAction()) read(target)
                     })
                 }
