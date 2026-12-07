@@ -1,0 +1,269 @@
+----- Message 0227 | assistant commentary | 2026-11-29T01:17:35.808Z | source line 39123 -----
+PR #74 is now fully engineering-qualified on merged `main`. Both Android APIs passed all 356 cases and all three process-recovery routes, and the exact tested APK passed independent signature verification. That qualifies editable Pro image masks, native Regular PNG16, and confirmed GIF stage recovery. The rest of the pre-Video program continues before the integrated handset handoff. [Merged qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46208065496)
+
+----- Message 0228 | assistant commentary | 2026-11-29T01:23:43.518Z | source line 39455 -----
+PR #76 merged after the candidate passed all 384 cases on both Android APIs, all three process-recovery routes, and APK signature verification. The exact merged revision is now running through the same checks. I’m using the separate focused runs to resolve specific failures in the next set of Regular and Pro workflows while the merged build qualifies. [PR #76](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/76)
+
+----- Message 0229 | assistant commentary | 2026-11-29T01:31:27.548Z | source line 40009 -----
+I found and fixed why the Focus Stack map and Panorama placement dialogs never opened. Each check was comparing a stored request with a newly generated ID, so it could never match. The fixtures still verify the actual dialogs, pixels, and named reopen. Separately, the rolling audit independently confirmed that PR #78 retains all 384 inherited test identities and adds 73. [PR #78](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/78)
+
+----- Message 0230 | assistant commentary | 2026-11-29T01:40:44.066Z | source line 40538 -----
+The Android 15 benchmark brought median GIF preparation from 7.33 seconds to 3.84 seconds across three matched pairs. All six exports produced identical bytes at the same resolution and frame timing. Two start acknowledgements still exceeded the 250 ms target, and the benchmark leaves the handset performance gate open. [Benchmark run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46211424766)
+
+----- Message 0231 | assistant commentary | 2026-11-29T01:51:06.635Z | source line 41082 -----
+The PR #78 candidate passed all 457 cases on both Android APIs, including every inherited case, and all three process-recovery routes. Its tested APK also passed independent signature verification. The focused runs separately confirmed editable sticker placement and export, and the Regular composite dialogs now pass through named reopen. [PR #78](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/78) · [Sticker verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46211853771)
+
+----- Message 0232 | assistant final_answer | 2026-11-29T01:57:30.404Z | source line 41394 -----
+PR #78’s candidate passed **457/457 cases on both Android APIs**, retained all 384 inherited cases, and passed all three process-recovery routes. I independently verified the signature and contents of the exact APK used for those tests. PR #78 is ready, and the exact merged PR #76 revision is still running its own qualification. [PR #78](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/78) · [Merged PR #76 verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46210979377)
+
+The focused Android runs also confirmed editable offline stickers through Regular and Collage, Focus Stack and Panorama through named reopen, and saving the exact bytes shown in the encoded GIF preview. The matched GIF benchmark stayed below 10 seconds on both emulators with identical output bytes. Android 15 still missed the 250 ms start-acknowledgement target, and handset performance remains open. [Sticker verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46211853771) · [GIF benchmark](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46212447244)
+
+The full pre-Video task is **still in progress**. Pro layer arrangement still has a failing owner-route test. The focused run for brush dynamics, layered interchange, custom stickers, and the new Regular creative workflows is underway. The integrated handset APK and GPT‑6 Pro handoff remain pending. [Arrangement diagnostic](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46213087726) · [Focused verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46213260800)
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[Preserved the distinction between engineering evidence and handset acceptance]
+MEMORY.md:67-67|note=[Confirmed the project continuity and repository workflow]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+----- Message 0233 | user | 2026-11-29T02:00:59.375Z | source line 41402 -----
+**Codex is making progress across both Regular and Pro, and it should keep working under the existing handoff. No new blueprint or approval cycle is needed.**
+
+
+
+I checked GitHub. Two results have changed since that update:
+
+| Item                           | Current result                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **PR #78 candidate**           | Both Android qualification jobs and the verification job completed successfully. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46211039101)                                                                                                                                                                           |
+| **Exact PR #76 merge**         | Android qualification was still running when I checked. [Merged run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46210979377)                                                                                                                                                                                                       |
+| **Pro arrangement diagnostic** | **Failed.** The tested UI action did not move the photo. The diagnostic’s direct engine call calculated a different position, but the actual document position and revision stayed unchanged. The specific cause still needs investigation. [Failure log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46213087726/job/141190944809) |
+| **New focused verification**   | **Failed during compilation, before its tests could run.** `FrameControl` is declared in both `CollageWorkspaceScreen.kt:129` and `RegularFrameDeck.kt:21`, producing a declaration conflict. [Compiler log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46213260800/job/141191484773)                                              |
+
+Those two failures belong to **separate working revisions**; they do not erase the successful PR #78 candidate results.
+
+
+
+The next steps are ordinary engineering: resolve the declaration conflict, diagnose and repair the arrangement workflow, complete the affected tests and exact merged qualification, then continue the remaining completion program. The GIF responsiveness miss and physical-device performance still need their own evidence.
+
+
+
+**There is no phone-testing task for you at this checkpoint.** The integrated handset package remains pending.
+
+
+
+If Codex stopped after sending that update, paste this:
+```vbnet
+Continue the existing complete pre-Video program under PR #72.
+No new planning or owner-approval cycle is needed.
+
+The latest live results show:
+- PR #78 candidate qualification succeeded.
+- Exact PR #76 merged qualification is still running.
+- Arrangement diagnostic 46213087726 failed: the UI action left the
+  photo position and revision unchanged, while the direct engine probe
+  calculated a different position. Establish the actual cause and repair
+  the owner-facing workflow.
+- Focused run 46213260800 failed before tests ran because FrameControl
+  is redeclared in CollageWorkspaceScreen.kt and RegularFrameDeck.kt.
+  Resolve the declaration ownership conflict and resulting compile errors.
+
+Preserve these failures, correct the causes, run the necessary affected
+checks, and complete exact qualification. Do not retry unchanged failures
+until green or weaken assertions.
+
+Then continue the remaining Regular, Pro, Collage, GIF and shared work
+without stopping for another routine relay. Keep the GIF responsiveness
+and handset-performance gaps explicit. Deliver the integrated qualified
+package and complete review handoff when the authorized work is ready.
+```
+
+
+----- Message 0234 | assistant commentary | 2026-11-29T02:01:03.444Z | source line 41405 -----
+I’ll resume from the two recorded failures. I’ll fix the frame declaration conflict, trace why the arrangement action failed to publish the engine’s result, and verify the exact PR #76 merge while that work proceeds.
+
+----- Message 0235 | assistant commentary | 2026-11-29T02:07:04.906Z | source line 41783 -----
+The frame fix is committed in its verification branch. The compiler log showed one naming collision and its downstream errors, so the fix simply renames the Regular control type. The arrangement run now checks a callback bound to the current Pro selection, while a separate Android 15 run measures when GIF progress actually draws. Both are still running. [Merged PR #76 verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46210979377)
+
+----- Message 0236 | assistant commentary | 2026-11-29T02:12:14.924Z | source line 42024 -----
+The Pro arrangement repair passed the same touch test that previously failed. The test confirms the photos move, the exported pixels reflect the new gaps, and Undo, Redo, and reopen preserve the change. A separate integrated run stopped at a compile error in the new Match Patch test. I fixed the test variable that shadowed the touch target and restarted those checks with the assertions unchanged. [Arrangement verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46213896721) · [Integrated compile failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46214066311)
+
+----- Message 0237 | assistant commentary | 2026-11-29T02:17:48.564Z | source line 42519 -----
+The GIF trace puts the delay before the encoder starts. On Android 15, progress drew at 491–559 ms across three runs, while journal publication took 59–72 ms and all six GIFs were byte-identical. I’m testing whether switching directly to the progress screen removes enough of that delay. The 250 ms target remains open. [Android 15 timing receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46214217707/artifacts/15291561777)
+
+----- Message 0238 | assistant commentary | 2026-11-29T02:22:49.517Z | source line 42895 -----
+PR #76’s exact merge passed all 384 Android 10 tests, including the three separate process-recovery checks. Android 15 is still running. The focused repair run also passed the five layered-format checks and three repair checks. I’m following up on the remaining brush gesture failure with checkpoints around the actual touch and save steps. [PR #76 verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46210979377) · [Focused repair run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46214691049)
+
+----- Message 0239 | assistant commentary | 2026-11-29T02:26:26.826Z | source line 43141 -----
+Both API levels passed all 384 tests and the three process-recovery checks on the exact PR #76 merge. The exercised APK’s signature and content digest also verified. I then merged the already-qualified PR #78 candidate, confirmed the merge has the identical file tree, and started qualification on the exact merge. [PR #76 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46210979377) · [PR #78 merged qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46215789867)
+
+----- Message 0240 | assistant commentary | 2026-11-29T02:30:46.856Z | source line 43431 -----
+All eight focused Collage checks passed, including the test that selects all seven layouts and verifies spacing, borders, rotation, and transparency in an exported PNG. The compact GIF progress screen reduced the median draw time from 556 ms to 392 ms with identical output. It still misses 250 ms. The calibrated DNG case returned a different pixel than expected, so I’m checking the source and color path before accepting the result. [Collage and DNG run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46215368342) · [Paired GIF timing receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46215165144/artifacts/15291792481)
+
+----- Message 0241 | assistant commentary | 2026-11-29T02:38:33.043Z | source line 43789 -----
+The five focused DNG checks now pass, including exact PNG16 pixels for both AnalogBalance and ForwardMatrix through named reopen. Recomputing from the encoded TIFF tags identified and corrected the test’s reference values. Both brush checks also pass, including a real finger stroke, Undo and Redo, and exact named-save readback. [DNG and brush verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46216271085)
+
+----- Message 0242 | user | 2026-11-29T02:43:07.568Z | source line 44025 -----
+USE ALL OF THE SUBAGENTS. I WANT FULL WORK BEING DONE LIKE WE WERE BFORE. YOU PLUS 3 AGENTS. EVERYONE HAS THEIR OWN JOB AND ONE AGENT VERFIES EVERYONE ELSE IS DOING THERE JOB CORRECTLY AND IF NOT, THAT AGENT CORRECTS THE OTHER AGENTS! PLS AND THX
+
+
+----- Message 0243 | assistant commentary | 2026-11-29T02:43:11.985Z | source line 44028 -----
+I’ll keep three subagents on distinct jobs alongside mine. One handles Pro, one handles Regular and shared reliability, and the third audits all three workstreams, including mine. I’ll have the auditor send corrections directly to the agent responsible and verify the fix before I integrate it.
+
+----- Message 0244 | assistant commentary | 2026-11-29T02:50:07.162Z | source line 44396 -----
+The rolling audit caught a Pro bug where a photo with a readable header but corrupt pixels could replace a good backdrop. The Pro agent added a bounded decode before replacement and a test that checks the existing backdrop and history survive rejection. Separately, the two- and five-minute GIF inputs now pass open, playback, and late-scrub checks on both emulator APIs. Long-export timing and handset performance remain open. [Long-source GIF results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46216831609)
+
+----- Message 0245 | assistant commentary | 2026-11-29T02:57:10.404Z | source line 44752 -----
+Horizontal Upright now passes the actual named-reopen and PNG16 export test. The fix supplies the private scratch directory that the reopen path was missing. In a separate matched Android 15 test, GIF preparation status drew in 11–26 ms with byte-identical output. Android 10 verification and full-length export measurements are running. [Upright verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46217335809) · [GIF progress measurements](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46217018120)
+
+----- Message 0246 | assistant commentary | 2026-11-29T03:02:58.958Z | source line 45089 -----
+PR #78’s exact merge passed all 457 tests on both Android versions, plus the three separate process-recovery checks. The exercised APK’s signature and content digest verified. I’m starting full qualification of the next integrated revision while the three subagents continue their assigned work. The integrated handset package remains pending. [PR #78 exact qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46215789867)
+
+----- Message 0247 | assistant commentary | 2026-11-29T03:10:41.198Z | source line 45519 -----
+The focused Android run passed all 19 cases for Pro subject editing, Regular batch recovery, and Collage recovery. The auditor also caught that GIF export hid the shared header and tools. I restored both controls and started a matched test on both Android APIs to check their positions, cancellation, and byte-identical output. [Focused Android run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46217960526) · [GIF verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46219028522)
+
+----- Message 0248 | assistant commentary | 2026-11-29T03:18:01.672Z | source line 46081 -----
+Both Android APIs passed the GIF checks for fixed header and tool positions, cancellation, and identical output bytes. Median time to the first visible progress indicator fell from 194 to 8 ms on Android 10 and from 413 to 28 ms on Android 15. Total export time was slightly higher in both comparisons. The auditor also caught a PSD integration error: three files contained patch text. I applied the patches to the actual Kotlin files, verified the readback, and started the round-trip test. [GIF measurements](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46219028522)
+
+----- Message 0249 | assistant commentary | 2026-11-29T03:24:21.522Z | source line 46531 -----
+The five-minute widescreen GIF exported all 9,000 frames on both emulators. On Android 10, reaching the destination picker took 711 seconds, with 409 seconds spent reading decoded frames. I’ve started an exact-pixel test of a row-conversion change aimed at that bottleneck. Android 15 produced the same GIF bytes, and its independent widescreen decode receipt is still incomplete. [Long-export measurements](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46218092691)
+
+----- Message 0250 | assistant commentary | 2026-11-29T03:32:49.761Z | source line 47028 -----
+The focused run passed PSD mask import and export, Catalog Sync and backup, DNG linearization, and Pro compositor seam tests. It also found that the Catalog copy submit button was out of view in the expanded layout. The Regular engineer and auditor are fixing that route together. The revised GIF decoder passed all nine Android regression cases on both APIs with exact pixel parity. [Focused feature run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46220129942) · [GIF parity run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46220179043)
+
+----- Message 0251 | assistant commentary | 2026-11-29T03:38:20.730Z | source line 47458 -----
+Across three matched five-second widescreen exports per API, median time to the destination picker fell from 13.9 to 9.5 seconds on Android 10 and from 16.5 to 9.9 seconds on Android 15. All 12 exports were byte-identical. The full 300-second comparison is running. The Collage test also passed byte-for-byte retry after a provider failure and Activity recreation. The separate process-stop test is running. [Matched GIF exports](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46220256329) · [Collage retry verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46220741930)
+
+----- Message 0252 | assistant commentary | 2026-11-29T03:44:34.930Z | source line 47778 -----
+Collage’s separate process-stop test passed. A new Android process reopened the verified stage and copied the same bytes through a fresh picker. The GIF caption test also passed through a physical touch, named reopen, preview pixels, and encoded timing. The Regular engineer moved Catalog presentation into its own composable to address the compiler limit. The corrected build is running. [Collage process test](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46221053377) · [GIF caption test](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46221211513)
+
+----- Message 0253 | assistant commentary | 2026-11-29T03:50:28.429Z | source line 48138 -----
+Both emulators completed the optimized five-minute widescreen GIF export with the same 9,000 frames and the exact same output digest as the prior run. Time to the picker was 327 seconds on Android 10 and 463 seconds on Android 15, down from 711 and 997 seconds in the earlier full-length runs. The direct host transfer returned extra bytes on both jobs. The device hashes match the earlier file that was independently decoded. [Optimized full-length runs](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46221046025)
+
+----- Message 0254 | assistant commentary | 2026-11-29T03:58:24.770Z | source line 48587 -----
+The GIF fidelity run passed the new transparent-frame disposal and malformed-frame checks alongside the existing color and timing tests. Pro now compiles after the workspace split. Two new test fixtures had compiler errors, so I corrected those and restarted the focused checks with the assertions intact. Regular’s larger workspace split is also building. [GIF fidelity results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46222146688) · [Pro compile receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46222222526)
+
+----- Message 0255 | assistant commentary | 2026-11-29T04:03:54.297Z | source line 48887 -----
+The full PR #79 Android 15 run passed 566 of 568 cases. One Collage test checked for the parent screen before the durable tile write had finished. The Catalog test found a submit button clipped below the visible form. I updated the Collage test to verify the completed checkpoint and moved the Catalog confirmation into a dialog. Both fixes are now running on Android 10 and 15. [Full Android 15 run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46219837316)
+
+----- Message 0256 | assistant commentary | 2026-11-29T04:10:24.434Z | source line 49173 -----
+I’ll keep three agents active: one on Pro, one on Regular, and one auditing all three engineering lanes, including mine. The auditor will send corrections directly to whoever owns the work. I’ll handle integration, Collage and GIF, and exact-build qualification.
+
+----- Message 0257 | assistant commentary | 2026-11-29T04:13:23.221Z | source line 49487 -----
+The corrected Collage and Catalog paths passed their focused Android 15 checks, and the broader Regular controls run passed too. Android 10 and both full PR #79 suites are still running. The Pro translucent-detail and Regular sticker-handle changes are now in separate two-API test runs, with the auditor checking what goes into the next integrated candidate.
+
+----- Message 0258 | assistant commentary | 2026-11-29T04:21:07.723Z | source line 50053 -----
+Pro’s translucent-detail tests passed on Android 10 and 15, and the 100-photo batch test passed its 200-output storage-recovery scenario. The sticker suite hit the same preview failure on both APIs. The Regular engineer is tracing it with the auditor before we carry that change into the next candidate. The Collage package and manual focus-region changes are in focused testing. [Pro run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46223796306) · [Batch run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46223188877) · [Sticker run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46223797838)
+
+----- Message 0259 | assistant commentary | 2026-11-29T04:26:53.255Z | source line 50597 -----
+Manual focus-region correction passed on both Android versions. The test replaced a chosen source behind the same URI, verified that the app rejected it without changing the project, then restored the exact original and completed the stack and PNG16 export. I also corrected two Collage package custody issues the auditor found. The separate package test is still running. [Focus-region run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46224215101)
+
+----- Message 0260 | assistant commentary | 2026-11-29T04:33:43.423Z | source line 51004 -----
+The Collage package passed on both Android versions. It reopened the editable collage with pixel-identical output after the original provider files were removed. The GIF comparison also produced byte-identical output in all 12 runs, with median time to the picker down from 9.3 to 7.1 seconds on Android 10 and from 10.3 to 8.4 seconds on Android 15. The sticker traces confirmed that the dock covers part of the active canvas. The Regular engineer is correcting the layout so the image and handles share the visible space. [Collage run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46224879536) · [GIF comparison](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46224404397)
+
+----- Message 0261 | assistant commentary | 2026-11-29T04:40:06.583Z | source line 51452 -----
+Regular’s paragraph justification passed on both Android versions, including PNG export and named reopen. The new Pro mask attachment tests also passed, but adding the placement controls pushed an existing brush control out of view. The Pro engineer moved the placement controls below the primary brush controls and kept the original visibility test intact. That correction is now running. [Regular run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46224766572) · [Pro mask run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46225018882)
+
+----- Message 0262 | assistant commentary | 2026-11-29T04:46:27.876Z | source line 51856 -----
+The full Android 10 candidate suite passed 567 of 568 cases. The Catalog test tried to scroll the new fixed dialog’s submit button, which is already visible outside the scroll container. I’m updating the test to check visibility before scrolling and keeping its submit and lineage assertions. Android 15 is still finishing. [Full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46223376302)
+
+----- Message 0263 | assistant commentary | 2026-11-29T04:52:04.629Z | source line 52195 -----
+The next integration passed 42 focused Android cases on each API and 48 JVM tests on each runner. That run exercised Pro edits, Regular focus and typography, Collage packages, and GIF timing together in one build. PR #79 still needs its full suite on the corrected revision before it can merge. [Integration run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46225542865)
+
+----- Message 0264 | assistant commentary | 2026-11-29T04:58:39.972Z | source line 52586 -----
+The matched full-size portrait GIF study met the emulator timing targets on both APIs. Median time to the picker fell from 15.1 to 5.6 seconds on Android 10 and from 26.0 to 5.7 seconds on Android 15 after clearing app data. Retained-data runs also met the targets. All 24 exports were byte-identical. Handset timing remains open. Both focused Catalog runs passed, and I’ve started full qualification of the corrected PR #79 candidate. [Matched GIF study](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46226148759) · [Catalog verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46226290143)
+
+----- Message 0265 | assistant commentary | 2026-11-29T05:05:04.726Z | source line 52946 -----
+The corrected PR #79 build and JVM checks passed. Its two full Android suites are still running. Separately, the focused runs passed ordered catalog stacks, camera-matched lens calibration, and JPEG credit and usage terms. The tested paths include named reopen and source-preservation checks. [PR #79 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46227106000) · [Catalog](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46226574763) · [Lens](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46226430631) · [JPEG metadata](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46226978725)
+
+----- Message 0266 | assistant commentary | 2026-11-29T05:11:28.549Z | source line 53245 -----
+All three subagents are active. Two are advancing Pro and Regular in parallel. The third is auditing their work and mine, and sends corrections directly to whoever owns the change. I’m handling Collage, GIF, and integration.
+
+----- Message 0267 | assistant commentary | 2026-11-29T05:14:21.857Z | source line 53455 -----
+The Collage package checks passed on both APIs, including refusal to overwrite an original through a file alias and recovery of verified artwork from the package when the local copy was damaged. I’m now adding whole-collage recovery so completed layout edits and Undo/Redo can survive a restart alongside the existing last-tile recovery. [Collage verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46227366286)
+
+----- Message 0268 | assistant commentary | 2026-11-29T05:20:10.169Z | source line 53914 -----
+The team verified linked photo GIFs on both APIs. The test relinked the original photos, reopened the named project, and decoded the exported GIF to confirm frame order and exact hold times. The Regular integration also passed 37 Android cases and 18 JVM tests per API, including catalog, optics, DNG, and stickers. [GIF verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46227857260) · [Regular integration](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46227356716)
+
+----- Message 0269 | assistant commentary | 2026-11-29T05:29:23.172Z | source line 54520 -----
+I found and corrected an integration mistake. I had carried over the verified linked-photo GIF test without its three production files, so the combined build stopped before testing. Those files are now included and the corrected build is running. A separate test also reproduced an HDR preview failure on Android 10 with verified PQ and HLG inputs. I’m tracing where decoding fails. [Corrected integration](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46229011761) · [HDR source test](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46228836952)
+
+----- Message 0270 | assistant commentary | 2026-11-29T05:37:44.188Z | source line 55071 -----
+The Collage recovery test restored the named baseline and edit history, and rejected a changed original. It also exposed an accessibility gap. The active photo chip looked selected but didn’t announce that state to assistive technology. I added the selection state and corrected the cold-start harness to recognize the installed test app’s exact Activity name. The new run is checking both. [Collage recovery run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46229112348)
+
+----- Message 0271 | assistant commentary | 2026-11-29T05:41:49.388Z | source line 55254 -----
+PR #79’s corrected Android 10 build passed all 568 cases, with all inherited test IDs present and all three process-recovery checks passing. The separate Collage test also recovered the same named baseline, selected photo, and edit history after an external process stop. I’m holding the merge until Android 15 finishes and its raw results are verified. [PR #79 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46227106000) · [Collage cold recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46229702066)
+
+----- Message 0272 | assistant commentary | 2026-11-29T05:43:58.941Z | source line 55408 -----
+PR #79 merged after both API suites passed all 568 cases. I verified that `main` has the same file tree as the tested candidate. Qualification is now running on the exact merge commit while the team continues the remaining work. The integrated handset package is still pending. [Merged PR](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/79) · [Merge qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230381673)
+
+----- Message 0273 | assistant commentary | 2026-11-29T05:49:39.172Z | source line 55760 -----
+The corrected media integration passed 24 Android cases and 39 JVM tests on each API. It exercised linked-photo GIF import from the empty workspace, Collage package reopening, JPEG rights metadata, and RAW development. The same-package upgrade checks also completed for linked editing, standalone Regular, Pro, and pending GIF export. [Media integration](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46229841530) · [Android 10 upgrade follow-up](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46229786386)
+
+----- Message 0274 | assistant commentary | 2026-11-29T05:56:47.784Z | source line 56107 -----
+I opened PR #80 with the verified media, Regular precision, and Collage recovery changes. Its full qualification is running. Separately, editable PSD groups and pixel masks passed all eight Android checks on each API. The team is keeping Pro transform, selection, and retouch changes in focused verification before adding them to the next integration. [PR #80](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/80) · [PSD verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230393849)
+
+----- Message 0275 | assistant commentary | 2026-11-29T06:01:42.832Z | source line 56329 -----
+Both APIs passed the new Regular HDR-to-SDR export, read-only DNG preview, and focus-stack exposure correction. The GIF recovery checks also reopened photo and animated-source timelines after external process stops. I’m extending that verification to the case where a user removes the last photo and still needs Undo to recover the sequence. [HDR export](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230607383) · [DNG preview](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230527797) · [Focus stack](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230608991) · [GIF recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230979259)
+
+----- Message 0276 | assistant commentary | 2026-11-29T06:07:46.656Z | source line 56558 -----
+The combined Pro run passed 23 Android cases and 15 JVM tests on each API. It covered reordering groups with their clipping layers, keeping the result selected after a Shape Boolean, repeated Subject matte edits, and Liquify Pull. I’m also adding recovery for unfinished Collage tile edits so a restart can reopen the child editor without applying those edits to the parent collage. [Pro verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46231080581)
+
+----- Message 0277 | assistant commentary | 2026-11-29T06:13:40.840Z | source line 56800 -----
+Both APIs passed the vector perspective checks, including editable nodes after reopen and safe refusal of incompatible mask operations. Numbered Batch export also passed its collision and resume checks. The latest cold GIF run preserved Undo after the photo sequence was emptied. The tile-draft audit found a write-order gap that could lose the only copy during a process stop, and I’m correcting it before qualification. [Perspective](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46231556952) · [Batch](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46231780591) · [GIF recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46231675396)
+
+----- Message 0278 | assistant commentary | 2026-11-29T06:18:39.393Z | source line 56984 -----
+Pro’s local Sharpen brush passed on both APIs, including alpha preservation, editing after named reopen, and matching source pixels in Before and After. The bundled Noto Naskh Arabic font also passed installed-byte, license, and export checks on both APIs. I’ve put the verified changes through a combined integration run while PR #80’s full suite continues. [Sharpen](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46232202138) · [Arabic font](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46232203758) · [PR #80 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230844856)
+
+----- Message 0279 | assistant commentary | 2026-11-29T06:20:49.697Z | source line 57026 -----
+I’ll keep three agents assigned to distinct jobs. One will verify the evidence across all lanes and send corrections directly to whoever owns the work, including me. I’ll resolve the Collage recovery issue the auditor found and own integration and qualification.
+
+----- Message 0280 | assistant commentary | 2026-11-29T06:25:36.181Z | source line 57352 -----
+The Collage fix now gives the resumed tile’s parent its own recovery copy when another collage already has one. The Android run checks that both remain recoverable and that a failed Done leaves the tile draft intact. The caption background run is also queued. The Pro effect run failed at a control the test couldn’t reach, so that workflow still needs a passing check. [Collage run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46233385125) · [Caption run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46233417856) · [Pro effect run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46232877147)
+
+----- Message 0281 | assistant commentary | 2026-11-29T06:28:08.323Z | source line 57514 -----
+The exact PR #79 merge passed all 568 Android 10 cases. Android 15 passed 560, with eight failures in GIF codec and playback paths. I’m tracing those failures in the raw logs before making a repair. Qualification and handset delivery remain pending. [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230381673)
+
+----- Message 0282 | assistant commentary | 2026-11-29T06:33:38.242Z | source line 57947 -----
+The combined integration passed 68 Android checks and 49 JVM tests on each API. The separate 16-bit TIFF sharpening run also passed on both APIs, including cold retry and preservation of the master and original. I corrected a CI setup error I introduced that stopped the Collage and Pro effect checks before testing. The corrected runs are underway. [Integration](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46232474011) · [TIFF verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46232881079)
+
+----- Message 0283 | assistant commentary | 2026-11-29T06:39:19.419Z | source line 58366 -----
+The GIF diagnostic passed all 13 inherited checks and matched the two decoders’ pixels at 12 sampled timestamps. The earlier stall didn’t recur in that run. I’ve started testing a bounded recovery path that uses the verified software decoder if the normal route stalls. Both APIs also passed the new Pro photo-mask opacity and caption background checks. [GIF diagnostic](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46233762480) · [Mask opacity](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46233609916) · [Caption backgrounds](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46233417856)
+
+----- Message 0284 | assistant commentary | 2026-11-29T06:45:58.586Z | source line 58809 -----
+PR #80’s Android 10 suite passed 633 of 637 cases. Four Collage erase or export checks timed out, while all three separate process-recovery checks passed. The full Android 15 run is still active. I’m tracing what each timed-out test was waiting for before changing code or rerunning it. [PR #80 qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46230844856)
+
+----- Message 0285 | assistant commentary | 2026-11-29T06:51:19.653Z | source line 59129 -----
+The four Collage timeouts shared one path. Android 10 can create a destination that becomes readable only after its first write. Collage checked readability before writing, so it skipped verification afterward. The repair now checks the written bytes and is in Android testing. The GIF recovery run separately passed all 14 checks on both APIs. [Collage verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46235084556) · [GIF recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46234451006)
+
+----- Message 0286 | assistant commentary | 2026-11-29T06:55:15.284Z | source line 59359 -----
+Both APIs passed the Pro package checks, including a process restart and reopening the editable project after its external originals were removed. Both also passed Collage parent and tile recovery through a process restart, plus Catalog Favorites reopen and filtering. These are scoped results. The full PR #80 qualification is still open. [Pro packages](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46234668906) · [Collage recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46234485924) · [Favorites](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46234666783)
+
+----- Message 0287 | assistant commentary | 2026-11-29T06:59:38.014Z | source line 59666 -----
+The corrected build passed all 27 targeted Android checks on both APIs, including all four Collage regressions. I found a separate error in my test wrapper. It expected three borrowed-frame checks, and the suite ran all four successfully. PR #80 remains a draft, and the corrected candidate is now running all 638 cases. [Targeted results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46235131241) · [Full qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46235877135)
+
+----- Message 0288 | assistant commentary | 2026-11-29T07:03:49.209Z | source line 59880 -----
+Both APIs passed the camera-produced Nikon D1H NEF route at its native 2,000 × 1,312 size. The checks used independently calculated 16-bit output values, verified named reopen, and rejected an export destination that pointed back to the original. I’ve started the combined check with the existing TIFF delivery and shared workspace code. [Nikon verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46235262988)
+
+----- Message 0289 | assistant commentary | 2026-11-29T07:09:58.547Z | source line 60089 -----
+Group Mask inspection passed on both APIs. The checks verified Overlay and Mask only against known pixels, then confirmed that inspection stayed out of the exported PNG. Batch also passed the PNG and JPEG delivery-size checks on both APIs. A separate recovery check is exercising what happens when the recorded dimensions disagree with the staged bytes. [Group Mask](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46235739502) · [Batch](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46235707537)
+
+----- Message 0290 | assistant commentary | 2026-11-29T07:15:08.245Z | source line 60386 -----
+The combined Nikon, TIFF, and Collage recovery run passed all 21 Android checks on each API. I also fixed a callback type mismatch in the new GIF package code. Its next run covers the existing linked-file routes and checks that an editable package can reopen and export after a real process stop. [Combined verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46236252645)
+
+----- Message 0291 | assistant commentary | 2026-11-29T07:19:25.909Z | source line 60631 -----
+Pro’s capacity checks passed on all three emulator configurations. The 384 MiB Android 15 run exported a full 4,000 × 3,000 PNG, then verified a 12-layer edit from a 6,000 × 4,000 original and a 4,096 × 2,730 export. The standard runs also passed at their disclosed output sizes. Handset capacity remains open. [Capacity measurements](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46236580083)
+
+----- Message 0292 | assistant commentary | 2026-11-29T07:22:56.153Z | source line 60833 -----
+Pro’s link-only project checks passed on both Android APIs. The independent audit also confirmed the caption stacking results on both APIs. I’m preparing the longer GIF export measurements, with separate timings for opening the clip, preparing the GIF, and writing it to the destination.
+
+----- Message 0293 | assistant commentary | 2026-11-29T07:22:57.513Z | source line 60837 -----
+One clarification on caption stacking. Both Android jobs passed. The independent raw-artifact check for that run is still pending.
+
+----- Message 0294 | assistant commentary | 2026-11-29T07:28:40.081Z | source line 61210 -----
+The audit verified Batch recovery on both APIs, including refusal when recorded dimensions disagreed with the staged file. I corrected two GIF test-harness errors that blocked the cold-reopen check and started both runs. The full-length GIF measurements are also running with an independent decoder scheduled to check every saved frame and delay. [Batch recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46236142679) · [Full-length GIF checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46237984572)
+

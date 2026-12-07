@@ -1,0 +1,114 @@
+Pasted attachment 12
+Attached to chat source line 176832
+Original SHA-256 2ae4effedd4e314bf233b992e90c629615800f5db522cfa8244f954af31a571e
+
+**Yes. This should keep Codex engineering toward the complete pre-Video build while replacing the rules that are creating redundant work.** It also explicitly changes the repeated candidate/merge verification policy, so this is more than another request to “be efficient.”
+
+Paste this into Codex:
+
+Continue completing GZ Editor Pro in `MrSkyrimFan/GZ-Mobile-001`.
+
+This is an owner-directed correction to how you execute the project. The assignment remains completion of the entire authorized pre-Video build. Keep engineering moving. Do not switch to intermediate APK delivery, stop for another planning phase, or reduce the required features.
+
+We are building a polished, professional Android editing application. Our process must be proportionate to that product and my time and usage budget.
+
+## 1. Make this an actual instruction change
+
+Update the existing project `AGENTS.md`, applicable accessible project-local instructions, and active ledger to reflect this directive. Change the relevant sections in place. Do not create another blueprint, review framework, evidence system or competing roadmap.
+
+This direction supersedes conflicting older project-level instructions about engineering cadence, repetitive review and automatic duplicate qualification. Preserve product requirements, meaningful regression protection and final acceptance/publication gates.
+
+Read the current checkpoint and the sections needed for the work. Do not restart the historical audit or reread the complete conversation archive.
+
+## 2. Finish the existing scope
+
+Use the approved roadmap and existing child requirements as the finite completion list.
+
+- Finish complete user workflows across UI, editing, history, persistence and output.
+- Group related changes before verification.
+- Close completed requirements using evidence already available.
+- Distinguish actual missing implementation from stale documentation.
+- Keep later Video and release work in their established sequence.
+- Do not expand the scope through additional competitor research, speculative features or optional architectural improvements.
+
+Choose the simplest maintainable implementation that satisfies the requirement. Introduce an abstraction, framework or processing subsystem only when the required functionality demonstrably needs it.
+
+Professional quality means the required features work reliably, preserve user work, perform acceptably and present a coherent interface.
+
+## 3. Use proportionate verification
+
+While implementing, run the checks relevant to the changed behavior and its real dependencies. Use broader regression testing at coherent integration checkpoints and for the final delivery candidate.
+
+Do not run the complete Android matrix after every small change, isolated feature, documentation update or internal commit.
+
+Keep meaningful existing tests and assertions. Add tests for substantive new behavior and demonstrated regressions. Do not create redundant tests merely to document every implementation detail or increase a test count.
+
+Protect the important outcomes: original files, named projects, recovery, target ownership, Undo/Redo, numerical/rendering correctness, exports, responsiveness and supported-device compatibility.
+
+Do not delete coverage, inflate timeouts, lower fidelity or quietly relax product performance requirements to obtain green results.
+
+## 4. Stop automatically qualifying the same integration twice
+
+An unchanged merge must not automatically trigger another rebuild and complete regression matrix.
+
+When the merge preserves the tested source and relevant build inputs, verify that provenance and promote the already-tested immutable artifact where the workflow permits. Record its actual build source accurately.
+
+If application code, dependencies, build settings or packaging materially change, run the verification justified by that change. Keep the final delivered artifact tied to its exact test and signing evidence.
+
+Do not present results from one APK as results for different APK bytes.
+
+Make CI path-aware where needed so documentation-only changes do not launch application builds and Android sweeps. Use existing workflows; do not turn this into a new CI-platform project.
+
+## 5. Fix shared causes instead of repeating local investigations
+
+When tests fail, first distinguish:
+
+- A production defect.
+- A test synchronization or isolation defect.
+- An infrastructure/setup failure.
+
+Check shared fixtures, cleanup, readiness and ownership before changing several unrelated application features.
+
+Repair a demonstrated shared harness problem once and verify the affected group together. Do not rewrite working application behavior to accommodate a faulty test.
+
+Before freezing a full candidate, check changed callers, affected inherited assertions, shared fixtures and app/test compilation. Catch inexpensive integration mistakes before starting expensive sweeps.
+
+Preserve failed receipts. Each additional diagnostic must answer a specific unresolved question. Repeating the same investigation without new information is not progress.
+
+## 6. Bound investigations without abandoning problems
+
+Use available evidence to make an engineering decision, implement it, verify it and continue.
+
+Do not create an open-ended forensic project around every intermittent failure. A historical failure does not require endless reconstruction after its affected current behavior has a justified disposition and adequate verification.
+
+Actual unresolved correctness or required performance failures remain visible and must be addressed. Do not invent their cause or silently close them.
+
+If an approach repeatedly produces no useful information, change the approach. Do not stop engineering or send me through another routine approval relay.
+
+## 7. Spend model work deliberately
+
+Work directly by default. Use at most one active subagent for a bounded task that replaces work or addresses a specific material risk.
+
+- Reuse verified findings for unchanged code.
+- Avoid repeatedly reviewing the same diff.
+- Read relevant files and changed sections instead of repeatedly loading large historical documents.
+- Check CI at meaningful milestones.
+- Continue independent required implementation while useful checks run.
+- Do not launch duplicate runs or repeatedly freeze new full candidates while closely related changes are already nearly ready.
+- Keep documentation to concise decisions, current status and links to decisive receipts.
+
+Do not create another audit just to demonstrate compliance with this directive. Apply it in the work.
+
+## 8. Keep the finish line and owner requirements intact
+
+Continue autonomously through implementation, correction, review and integration. Routine technical decisions and failures do not require another owner relay.
+
+Treat my short delivery window and usage budget as real constraints. Prioritize closing the remaining required workflows. If a concrete dependency threatens that window, state the specific limitation and the practical route forward without inventing an ETA or silently cutting scope.
+
+Preserve the full approved feature scope, shared UI requirements, previous handset credit, offline operation, no runtime AI, no ads, no subscriptions, no microtransactions and no watermark.
+
+The current owner price is **$3.99 as a one-time purchase**. Reconcile active pricing instructions accordingly; preserve historical records as history.
+
+When the required pre-Video engineering work is complete, deliver the integrated tested APK, a concise additions list and a practical phone-test script. Owner workspace acceptance, subsequent Video work and final release/publication remain in their established sequence.
+
+Apply these changes to the existing instructions, give me a brief confirmation of the actual changes, and immediately continue engineering. I need completed product workflows and steady progress toward completion, with verification that supports that goal.

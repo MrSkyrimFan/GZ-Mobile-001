@@ -1,0 +1,270 @@
+----- Message 1122 | assistant commentary | 2026-12-06T06:11:09.720Z | source line 201968 -----
+Visible sampling for Clone and Heal inside isolated groups passed on both APIs and is in PR #176. The GIF relink test also passed across distinct Android processes on both APIs, using the signed APKs from the broader run. That run is still in progress. [PR #176](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/176) · [GIF fresh-process results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47616118258)
+
+----- Message 1123 | assistant commentary | 2026-12-06T06:18:34.219Z | source line 202139 -----
+PR #176 merged with the verified Clone and Heal changes. I’m checking that Catalog can import multiple photos in one transaction. The review caught a source-verification ordering issue, so the corrected version acquires all grants before checking the selected files and committing the batch. [PR #176](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/176)
+
+----- Message 1124 | assistant commentary | 2026-12-06T06:21:07.570Z | source line 202240 -----
+The first Catalog check stopped at compilation. The test picker returned `Unit` where Android’s result registry expects an `Intent`. I’ve identified the fixture correction and will check it alongside the grant-order fix and the mounted Liquify-and-texture workflow. [Compiler log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47616970363/job/145979210472)
+
+----- Message 1125 | assistant commentary | 2026-12-06T06:24:00.130Z | source line 202294 -----
+The broader run hit an Android 10 test failure. I’m checking the exact assertion while the other lanes finish so I can address any related failures together. [Android 10 shard log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47615342039/job/145975388101)
+
+----- Message 1126 | assistant commentary | 2026-12-06T06:28:47.334Z | source line 202471 -----
+The run confirmed the Text cancellation bug on both APIs. The toolbar guard was rejecting the current Duplicate command before it could cancel the held drag. Android 15 also missed a GIF seek after Undo. I’ve corrected the Text guard and added a controlled test for an overlapping GIF seek, with the same timing limit. [Android 15 shard log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47615342039/job/145975388077)
+
+----- Message 1127 | assistant commentary | 2026-12-06T06:42:55.891Z | source line 202691 -----
+All seven checks passed on API 29 and API 35, including Text drag cancellation, atomic Catalog import, Liquify with texture, and the controlled GIF seek after Undo. PR #177 is open. The earlier full run remains failed, and the original GIF timeout still needs attribution under the wider workload. [PR #177](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/177) · [Two-API results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47618130594)
+
+----- Message 1128 | assistant commentary | 2026-12-06T06:51:28.057Z | source line 202895 -----
+PR #177 is merged after verification, with all seven targeted checks green on both Android versions. The two broader test lanes that previously failed are still running. Those results are the next checkpoint for the handset build. [PR #177](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/177) [Android recheck](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47619394417)
+
+----- Message 1129 | assistant commentary | 2026-12-06T07:03:05.673Z | source line 203324 -----
+Saved Pro shadow actions now replay the chosen color on both Android versions. The Catalog copyright, GIF pixel aspect, and Pro canvas mask changes are in targeted CI. The handset APK is still held for integrated qualification. [Pro action results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47619655435)
+
+----- Message 1130 | assistant commentary | 2026-12-06T07:11:19.324Z | source line 203591 -----
+Catalog copyright passed on API 29 and 35, and the broader Android 10 recheck passed. The GIF test stopped at the source-size assertion because its fixture encoded 480 × 480 instead of 32 × 24. I corrected the fixture and will check it alongside the Develop Look changes in one run. [Catalog results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47620425671) [GIF failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47620641265)
+
+----- Message 1131 | assistant commentary | 2026-12-06T07:17:45.752Z | source line 203808 -----
+Both previously failing Android lanes passed on PR #177. The recheck covered 155 methods on Android 10 and 158 on Android 15, including the Text cancellation and GIF seek cases. That clears those two lanes. The separate qualification for the integrated handset APK is still ahead. [Exact recheck](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47619394417)
+
+----- Message 1132 | assistant commentary | 2026-12-06T07:23:05.058Z | source line 203924 -----
+Both Develop Look tests passed on both Android versions. The GIF test reached the corrected source geometry, then called a decoder that only handles video. I switched the fixture to the same animated GIF reader the app uses and will check it with the Pro canvas and perspective changes in one run. [Per-test results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47621644375)
+
+----- Message 1133 | assistant commentary | 2026-12-06T07:35:59.995Z | source line 204147 -----
+The combined checks passed on Android 10 and 15. Animated GIF preview and export passed, as did Pro Canvas resize with editable Group masks and perspective with a feathered ellipse. I’m putting those exact inputs into one PR for the standard verification. [Combined Android results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47622623882)
+
+----- Message 1134 | assistant commentary | 2026-12-06T07:42:28.643Z | source line 204218 -----
+PR #178 is merged at `030cfced` after standard verification. The merged application and tests match the inputs that passed the Android checks. I’m moving on to the remaining pre-Video work. [PR #178](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/178) [Standard verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47623658969)
+
+----- Message 1135 | assistant commentary | 2026-12-06T07:51:17.692Z | source line 204484 -----
+Native Catalog batch resizing is in Android verification. I also found that locking a donor layer disabled both Clone sampling modes in an otherwise eligible flat stack. The repair keeps the donor locked and restores sampling for the unlocked target. [Batch verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47624601609)
+
+----- Message 1136 | assistant commentary | 2026-12-06T08:02:09.788Z | source line 204722 -----
+Native Batch Fit and Fill and the locked-donor Clone workflows passed on both Android versions. The 10-bit DNG run stopped at a JVM test that still expected 10-bit input to be rejected. I’m moving that rejection check to unsupported 11-bit input and keeping both new 10-bit file tests. [Batch results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47624601609) [Clone results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47624892098) [DNG check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47625223074)
+
+----- Message 1137 | assistant commentary | 2026-12-06T08:07:58.890Z | source line 204931 -----
+I found a Collage race that could let a retained edit action change the tile draft after Done had captured it. The repair holds that draft through the parent’s write. I’m testing both a failed write that leaves the draft open for retry and a successful retry that applies the exact Done revision.
+
+----- Message 1138 | assistant commentary | 2026-12-06T08:11:38.889Z | source line 205010 -----
+The Collage check stopped at compilation before the tests ran. I’ve replaced the busy-state adapter with Compose’s existing state pattern and am rerunning the failed-write and retry check on that corrected revision. [Build result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47626281979)
+
+----- Message 1139 | assistant commentary | 2026-12-06T08:18:07.429Z | source line 205097 -----
+Both packed 10-bit DNG cases passed on Android 10 and 15, including named reopen and rejection of truncated strips. The corrected Collage build also passed compilation and JVM checks. Its Android tests are running now. [DNG results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47625818010) [Collage run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47626620238)
+
+----- Message 1140 | assistant commentary | 2026-12-06T08:23:30.880Z | source line 205210 -----
+All three Collage tests passed on both Android versions. The Android 15 emulator went offline before the harness could collect its required terminal receipt. I’m rechecking only Android 15 with the same signed app and test APKs. [Android 15 run log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47626620238/job/146010828994)
+
+----- Message 1141 | assistant commentary | 2026-12-06T08:29:36.585Z | source line 205335 -----
+The Android 15 recheck recovered the required receipt using the original signed APK pair. The Collage failed-write and retry test is now verified on both Android versions. I’m grouping that fix with the Batch, Clone, and DNG changes for standard verification. [Android 15 recheck](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47627689066)
+
+----- Message 1142 | assistant commentary | 2026-12-06T08:37:49.255Z | source line 205553 -----
+PR #179 is merged at `52edd7a`, including the Collage Done fix. I’m verifying the same protection for the tile draft while the parent asks whether to save before switching workspaces. [PR #179](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/179) [Standard verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47628158997)
+
+----- Message 1143 | assistant commentary | 2026-12-06T08:45:30.287Z | source line 205704 -----
+The Collage workspace-switch tests passed on both Android versions. I missed an older JVM fixture that still rejects an empty Stage 2 opcode list for LinearRaw. I’m changing that fixture to check an unsupported opcode and rerunning the Lens Shading checks with the verified Collage change. [Collage results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47628316494) [DNG build result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47628895825)
+
+----- Message 1144 | assistant commentary | 2026-12-06T08:58:32.929Z | source line 206001 -----
+The LinearRaw lens-shading and Collage transition checks passed on both Android versions. PR #180 is open for standard verification. Standalone 16-bit PNG and TIFF resizing is also in testing, including whether a cold retry keeps the chosen size and protects the original file. [PR #180](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/180)
+
+----- Message 1145 | assistant commentary | 2026-12-06T09:06:47.628Z | source line 206296 -----
+PR #180 is merged, and its checked candidate matches the merge tree exactly. The standalone 16-bit export checks are still running. I’m also working through Pro Canvas resizing with Group masks, where changing the aspect ratio currently gets refused to protect mask placement. [PR #180](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/180)
+
+----- Message 1146 | assistant commentary | 2026-12-06T09:12:47.642Z | source line 206634 -----
+Standalone 16-bit resizing passed both mounted Android checks, including cold retry and original-file protection. PR #181 is in standard CI. The Pro Canvas fixture missed an import and stopped at compilation. I found the exact error and am correcting the fixture. [PR #181](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/181) · [Canvas compiler log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47631457824/job/146024728797)
+
+----- Message 1147 | assistant commentary | 2026-12-06T09:20:27.626Z | source line 206773 -----
+PR #181 is merged. Standalone 16-bit Fit and Fill passed on Android 10 and 15, and the merge matches the checked candidate. The corrected Canvas checks are running. I also added a way to relink an already mirrored filter mask while keeping its coverage in place. That change is in testing. [PR #181](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/181)
+
+----- Message 1148 | assistant commentary | 2026-12-06T09:26:22.337Z | source line 207091 -----
+The Pro Canvas fix passed both mounted checks on Android 10 and 15. The tests compared overlapping PNG pixels exactly and verified that the added canvas area stayed transparent. PR #182 is in standard CI, and the DNG baseline-exposure change is in its mounted checks. [PR #182](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/182)
+
+----- Message 1149 | assistant commentary | 2026-12-06T09:32:14.743Z | source line 207335 -----
+PR #182 is merged with the exact checked tree. I found a separate GIF issue where a provider could swap the source after a legacy framing preview. The fix uses one verified copy for both previews and rechecks the source before saving the corrected project. That check is running now. [PR #182](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/182)
+
+----- Message 1150 | assistant commentary | 2026-12-06T09:42:50.414Z | source line 207659 -----
+The DNG exposure, mirrored filter-mask, and legacy GIF framing checks passed on Android 10 and 15. I grouped the verified changes in PR #183 for one standard CI run. The GIF check confirmed that Save refuses a swapped source and succeeds after the exact original is restored. [PR #183](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/183)
+
+----- Message 1151 | assistant commentary | 2026-12-06T09:51:35.000Z | source line 207937 -----
+PR #183 is merged with the same tree that passed standard CI. The next checks cover two owner-facing changes. Pro Canvas sizing should preserve a hard mask on a perspective-warped photo, and Regular Catalog’s opt-in metadata search should leave existing saved rules unchanged. [PR #183](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/183)
+
+----- Message 1152 | assistant commentary | 2026-12-06T10:02:05.555Z | source line 208175 -----
+The perspective-mask and Catalog metadata-search checks passed on both Android versions. PR #184 groups them for standard CI. I also started the roadmap’s 100-original Catalog check, which imports all 100 through the picker, reopens the Catalog in a new Activity, and checks every saved source identity. [PR #184](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/184)
+
+----- Message 1153 | assistant commentary | 2026-12-06T10:09:07.576Z | source line 208354 -----
+PR #184 is merged with the checked tree. I also confirmed a GIF recovery race where a queued save could land between verification and reopening the project. The fix makes recovery and checkpoint publication take turns, and the regression check holds a real source read to exercise that order. [PR #184](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/184)
+
+----- Message 1154 | assistant commentary | 2026-12-06T10:19:04.131Z | source line 208595 -----
+Both Android versions passed the 100-original Catalog check. All source bytes and the separate dirty photo survived reopening. The GIF recovery fix also passed the held-source check and the existing photo and video relink checks. PR #185 groups those results for standard CI. [PR #185](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/185)
+
+----- Message 1155 | assistant commentary | 2026-12-06T10:26:03.689Z | source line 208799 -----
+PR #185 is merged with the exact checked tree. The next run exercises LinearRaw DNG through Catalog import, named reopen, relink, and the Batch journal. It also runs the existing Bayer DNG route to check compatibility. [PR #185](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/185)
+
+----- Message 1156 | assistant commentary | 2026-12-06T10:36:03.163Z | source line 208998 -----
+LinearRaw Catalog is through compilation and running on both Android versions. The privacy geometry fixture stopped at compilation because I missed two JUnit imports. I added them and restarted that focused check. [LinearRaw run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47638416169) · [Privacy compiler log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47638683014/job/146047795936)
+
+----- Message 1157 | assistant commentary | 2026-12-06T10:42:22.590Z | source line 209115 -----
+Regular’s histogram and clipping checks passed on both Android versions. The LinearRaw test reached backup relink and exposed that it still opened the ordinary-image picker. I corrected that route to use the DNG picker. LinearRaw and Bayer relink are in the focused recheck. [Regular proof run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47638564357) · [LinearRaw failure](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47638416169/job/146048564230)
+
+----- Message 1158 | assistant commentary | 2026-12-06T10:49:33.603Z | source line 209265 -----
+The privacy checks passed on Android 10 and 15. The decoded PNGs showed blur and pixelation in the intended region after mirror, crop, and rotation, with every exterior pixel preserved exactly. The LinearRaw backup recheck is still running. [Privacy run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47639308003)
+
+----- Message 1159 | assistant commentary | 2026-12-06T10:58:35.394Z | source line 209448 -----
+LinearRaw and Bayer DNG both passed the backup-relink recheck. Pro Canvas sizing also passed with editable vectors and photos in the same Group. PR #186 brings those changes together with the verified Regular clipping and privacy checks for one standard CI run. [PR #186](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/186)
+
+----- Message 1160 | assistant commentary | 2026-12-06T11:05:50.447Z | source line 209572 -----
+PR #186 is merged with the exact checked tree. Two Pro checks are running now. One resamples the photos while keeping vectors editable, and the other checks that the size fields and validation messages stay reachable with large text in a compact dialog. [PR #186](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/186)
+
+----- Message 1161 | assistant commentary | 2026-12-06T11:15:04.555Z | source line 209799 -----
+Both focused Pro checks passed on Android 10 and 15. PR #187 is open, and its standard CI is running. The integrated handset APK is still held while the remaining pre-Video work and qualification are open. [PR #187](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/187)
+
+----- Message 1162 | assistant commentary | 2026-12-06T11:20:47.601Z | source line 210003 -----
+PR #187 merged with the exact checked tree. I confirmed another handset-facing gap: an unsaved GIF could get stuck at recovery if its original file moved. The fix and its affected checks are ready. GitHub dropped the request before creating a test branch, so I’m retrying that submission. [PR #187](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/187)
+
+----- Message 1163 | assistant commentary | 2026-12-06T11:27:48.494Z | source line 210243 -----
+The Pro repair check caught a compile error in my change to source cancellation. An existing caller uses a trailing lambda, so I’ve restored its original function signature before rerunning the affected checks. The GIF recovery run is separate and is still underway. [Pro compiler result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47643733181/job/146063755690)
+
+----- Message 1164 | assistant commentary | 2026-12-06T11:31:28.409Z | source line 210428 -----
+The GIF check rejected changed bytes and restored the edit with the exact replacement on both Android versions. It then failed an assertion that expected Undo to keep pointing at the deleted file. I’m updating the check to require the replacement URI while comparing every other history field, and making recovery write that state in one publication. [GIF check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47643338385)
+
+----- Message 1165 | assistant commentary | 2026-12-06T11:37:27.427Z | source line 210652 -----
+The Pro repair checks passed on Android 10 and 15. Cancel stopped a blocked source read, released the temporary file, and left Undo untouched. A feathered retry then applied normally. The corrected GIF check is running, and I’ve submitted the camera RAW Catalog and Batch changes for their affected checks. [Pro repair result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47643964397)
+
+----- Message 1166 | assistant commentary | 2026-12-06T11:41:29.678Z | source line 210787 -----
+Both Android versions passed the corrected GIF recovery check, including reopening the recovered draft a second time and using Undo and Redo. I grouped that fix with Pro repair cancellation in PR #188. The RAW review also caught a path where an export destination could point at the Catalog original. I’ve added the checked writer and an export-retry test to the RAW revision. [PR #188](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/188)
+
+----- Message 1167 | assistant commentary | 2026-12-06T11:48:08.110Z | source line 210945 -----
+PR #188 merged with the exact checked tree. I found the same cold-recovery gap in Collage and added a route that keeps duplicate tiles’ edits separate when their shared original moves. I’m grouping that check with the RAW export protection check. The handset build is still pending integrated qualification. [PR #188](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/188)
+
+----- Message 1168 | assistant commentary | 2026-12-06T11:53:49.573Z | source line 210994 -----
+The first combined CI submission contained only the Collage changes. I caught that in the submitted file count and am correcting the input before relying on the run. The earlier RAW Catalog checks passed on both Android versions. The combined revision still needs to prove the new export protection. [RAW Catalog result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47644767745)
+
+----- Message 1169 | assistant commentary | 2026-12-06T12:00:05.077Z | source line 211180 -----
+The earlier CI attempt exposed a Collage fixture mistake: I set template and aspect on the document instead of its layout. The combined submission carried the same mistake. I’ve corrected the fixture and will run the same four checks on the corrected revision. [Compiler result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47646022262/job/146071027622)
+
+----- Message 1170 | assistant commentary | 2026-12-06T12:10:48.437Z | source line 211514 -----
+Android 10 and 15 passed the Pro perspective check with two independently masked groups. The check covered Feather, mask removal, Undo and Redo, named reopen, and exported pixels. The corrected RAW and Collage checks are still running. [Pro perspective result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47646704088)
+
+----- Message 1171 | assistant commentary | 2026-12-06T12:12:36.023Z | source line 211617 -----
+PR #189 is open. Both Android versions passed the RAW export check that refused an alias to the original and then saved a 16-bit PNG on retry. They also passed cold Collage recovery with duplicate tiles, independent edits, and Undo and Redo preserved. These fixes and the nested Pro perspective change are now in one candidate for standard CI. [PR #189](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/189)
+
+----- Message 1172 | assistant commentary | 2026-12-06T12:19:22.737Z | source line 211753 -----
+PR #189 merged with the exact checked tree. The new Panorama check passed on Android 15. On Android 10 it timed out after numeric entry, before the preview appeared. I’ll exercise the fields’ existing keyboard Done action before the Preview tap and keep the same pixel and reopen assertions. [PR #189](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/189) · [Panorama result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47647412089)
+
+----- Message 1173 | assistant commentary | 2026-12-06T12:28:21.961Z | source line 211940 -----
+The DNG orientation checks passed. The JVM test exercised all eight TIFF orientations. Android 10 and 15 both reopened the rotated RAW and exported the expected 16-bit pixels without changing the original. The Panorama retry and cold GIF photo-sequence checks are still running. [DNG qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47648366486)
+
+----- Message 1174 | assistant commentary | 2026-12-06T12:32:42.286Z | source line 212009 -----
+The Panorama rerun still failed. Its test waited for the preview to be visible before scrolling down to it. I’ve corrected that order and replaced the new manual seam fields with sliders for position and feather. The next check will still use a physical Preview tap and verify which shot supplies the exported pixels on each side. [Panorama rerun](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47648643998)
+
+----- Message 1175 | assistant commentary | 2026-12-06T12:49:13.727Z | source line 212304 -----
+PR #190 merged with the exact checked tree, including calibrated DNG orientation and cold GIF photo-sequence recovery. The Panorama sliders and Preview check also passed on both Android versions, with the expected PNG16 pixels on each side of the seam and both named projects reopening. [PR #190](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/190) · [Panorama qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47649895521)
+
+----- Message 1176 | assistant commentary | 2026-12-06T12:58:30.750Z | source line 212486 -----
+Panorama seam editing is merged. API 29 and 35 both passed the Preview and saved-project checks. The Pro painted-mask perspective check is running while I work on the next export gap. [PR #191](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/191) · [Mask qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47651462470)
+
+----- Message 1177 | assistant commentary | 2026-12-06T13:04:44.858Z | source line 212649 -----
+The painted-mask check stopped on both Android versions before it reached brush painting. The fixture requested 0.75 perspective, but the control caps it at 0.25. I’m correcting the fixture and recalculating the pixel and brush assertions for the supported value. [First mask run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47651462470)
+
+----- Message 1178 | assistant commentary | 2026-12-06T13:18:28.201Z | source line 212791 -----
+The corrected perspective moved the existing mask to the expected pixels on both Android versions. The new-stroke assertion then failed because the fixture tapped relative to the full canvas container. I’ll use the fitted artboard bounds for the tap and keep the original pixel assertions. [Second mask run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47652964199)
+
+----- Message 1179 | assistant commentary | 2026-12-06T13:31:53.645Z | source line 213114 -----
+Custom PNG16 and TIFF16 export passed on API 29 and 35, including exact dimensions and cold retry. The painted-mask workflow also passed on both. The same run hit a missing destination file during an inherited Android 15 export check. I’m fixing that check’s readiness wait while the grouped Batch export run proceeds. [16-bit export run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47654127242) · [Mask run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47654253778)
+
+----- Message 1180 | assistant commentary | 2026-12-06T13:34:31.964Z | source line 213208 -----
+The grouped Batch build reached the JVM tests. One inherited assertion still required custom sizes to be rejected outright. I’m updating it to verify that custom sizes use the new journal version, legacy jobs keep their original format, and a staged file with the wrong dimensions is rejected. [Batch JVM run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47655247214)
+
+----- Message 1181 | assistant commentary | 2026-12-06T13:50:57.355Z | source line 213319 -----
+The painted-mask and nested-mask checks passed on both Android versions. The Batch rerun got past the earlier JVM assertion and then stopped at a missing `assertFalse` import in the Android fixture. I missed that import. The next Batch run changes only the fixture import. [Mask qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47655605925) · [Batch compiler result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47656055729)
+
+----- Message 1182 | assistant commentary | 2026-12-06T13:59:42.309Z | source line 213588 -----
+PR #192 merged with the exact checked tree. Pro now keeps source-following painted masks editable through perspective, and Regular exports managed PNG16 and TIFF16 at custom sizes. Both passed mounted checks on API 29 and 35. The integrated handset build still needs the remaining pre-Video engineering and full qualification, so I don’t have a reliable delivery time yet. [PR #192](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/192) · [Standard CI](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47657458762)
+
+----- Message 1183 | assistant commentary | 2026-12-06T14:01:50.077Z | source line 213636 -----
+Four of the five Batch checks passed on both Android versions. The native pair reached export, then the fixture tried to open its Display P3 PNG with the sRGB-only reader. I’ll use the managed-color reader and rerun that one check. [Batch results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47657375471)
+
+----- Message 1184 | assistant commentary | 2026-12-06T14:08:59.496Z | source line 213760 -----
+The managed-color check stopped at compilation. The fixture call needs an explicit cancellation callback, which I missed. I’m adding it and rerunning only the native Batch check. [Compiler result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47658419832)
+
+----- Message 1185 | assistant commentary | 2026-12-06T14:15:28.190Z | source line 213854 -----
+GIF recovery passed on API 29 and 35 with two missing photo originals. Canceling or choosing the wrong second file left the saved checkpoint intact. Supplying both exact replacements restored the timeline, holds, selection, and Undo/Redo. [GIF recovery qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47658560169)
+
+----- Message 1186 | assistant commentary | 2026-12-06T14:34:58.905Z | source line 214029 -----
+The corrected native Batch check passed on both Android versions. The Display P3 PNG16 and TIFF16 kept their independent sizes and profiles, and retry preserved the already-verified PNG. Batch and GIF recovery are together in PR #193 for standard CI. [Batch qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47659129146) · [PR #193](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/193)
+
+----- Message 1187 | assistant commentary | 2026-12-06T14:41:10.507Z | source line 214193 -----
+PR #193 merged with the exact checked tree. Custom Batch sizing and recovery for two missing GIF originals are now on `main`. The next scoped check covers recovering two Collage originals while keeping the separate stored collage intact. [PR #193](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/193) · [Collage qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47662160220)
+
+----- Message 1188 | assistant commentary | 2026-12-06T14:49:49.479Z | source line 214372 -----
+The Collage check passed on both Android versions. It recovered two missing originals in the selected copy, preserved the separate recovery slot, and kept tile edits, selection, and Undo/Redo. The fixed-mask perspective check is running alongside it. [Collage qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47662160220) · [Pro mask qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47662905134)
+
+----- Message 1189 | assistant commentary | 2026-12-06T14:57:18.762Z | source line 214472 -----
+The fixed-mask check found a real UI gap. The Transform menu still hid Advanced transform whenever a mask had a fixed position. I’ll expose the supported perspective controls for that case. Collage recovery has already qualified and can proceed independently. [Fixed-mask result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47662905134)
+
+----- Message 1190 | assistant commentary | 2026-12-06T15:07:49.758Z | source line 214756 -----
+PR #194 merged with the exact Collage tree that passed CI. Two Pro checks are running now. One verifies that a fixed mask stays in place during photo perspective edits. The other verifies that Clone can sample a rotated donor as it appears on the canvas. [PR #194](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/194) · [Fixed-mask check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47664098771) · [Clone donor check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47664706461)
+
+----- Message 1191 | assistant commentary | 2026-12-06T15:19:03.064Z | source line 214941 -----
+The fixed-mask check is green on both Android versions. The rotated Clone check committed a stroke, but its fixture assumed the entire donor patch was one color. I’ll compare every stored donor pixel with the matching region of the pre-stroke PNG. The inherited Clone and Heal checks passed on both versions. [Fixed-mask qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47664098771) · [Clone result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47664706461)
+
+----- Message 1192 | assistant commentary | 2026-12-06T15:28:47.742Z | source line 215110 -----
+PR #195 merged with the exact checked tree. Pro now has sliders and exact values for adjusting photo perspective while keeping an existing fixed mask in place. The rotated-donor check and the new HDR local-motion check are both running on API 29 and 35. [PR #195](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/195) · [Clone check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47666188197) · [HDR check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47666442703)
+
+----- Message 1193 | assistant commentary | 2026-12-06T15:36:07.364Z | source line 215289 -----
+Both scoped checks passed on API 29 and 35. Clone stored the exact rotated donor pixels from the pre-edit canvas and rejected changed source bytes. HDR applied the local motion policy while preserving every pixel outside the selected area. Both changes are in PR #196 for standard CI. [Clone qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47666188197) · [HDR qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47666442703) · [PR #196](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/196)
+
+----- Message 1194 | assistant commentary | 2026-12-06T15:46:07.709Z | source line 215438 -----
+PR #196 merged with the exact checked tree. Rotated Clone donor sampling and local HDR motion protection are now on `main`. The next check verifies that enlarging the canvas preserves every existing pixel and the editable paint on a perspective photo. [PR #196](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/196) · [Canvas size check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47668139072)
+
+----- Message 1195 | assistant commentary | 2026-12-06T15:53:51.640Z | source line 215653 -----
+Canvas size passed on both Android versions. The 128 × 128 to 256 × 128 expansion preserved every existing pixel, kept the added area transparent, and retained editable paint through save and reopen. PR #197 is in standard CI. A separate Image size check now exercises resampling with a painted layer in the composition. [Canvas qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47668139072) · [PR #197](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/197) · [Image size check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47669676711)
+
+----- Message 1196 | assistant commentary | 2026-12-06T15:57:52.525Z | source line 215701 -----
+PR #197 merged with the exact tree that passed Android CI. Canvas size now preserves the editable painted mask and existing pixels when extending an eligible perspective photo. The separate Image size check is still running. [PR #197](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/197) · [Image size check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47669676711)
+
+----- Message 1197 | assistant commentary | 2026-12-06T16:10:16.579Z | source line 215892 -----
+Image size passed on both Android versions. It reduced the lower photo’s decoded sample count, kept the projected paint editable, and reproduced the same result after reopening the saved project. The related fixed-mask Canvas size check is running. [Image size qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47669676711) · [Fixed-mask Canvas check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47670805665)
+
+----- Message 1198 | assistant commentary | 2026-12-06T16:19:52.849Z | source line 216079 -----
+The combined sizing check passed on API 29 and 35. Canvas size kept fixed paint at the same pixels, and Image size resampled the lower photo while preserving the editable painted layer. Both changes are in PR #198 for standard CI. [Sizing qualification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47670805665) · [PR #198](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/198)
+
+----- Message 1199 | assistant commentary | 2026-12-06T16:29:56.587Z | source line 216317 -----
+PR #198 passed standard CI and is merged. Canvas and Image resizing now preserve editable paint in the tested cases. The next check is running on API 29 and 35 for resuming a Collage tile draft after its original file goes missing. I still don’t have a reliable date for the integrated phone build. [PR #198](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/198) · [Collage check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47673014081)
+
+----- Message 1200 | assistant commentary | 2026-12-06T16:35:55.482Z | source line 216607 -----
+The Collage check stopped at compilation because I used the wrong Compose assertion in the test. I corrected it and restarted the two affected cases. The Pro sizing check is also running. It covers a single painted photo and verifies that a fully concealed photo can’t qualify for resampling on its own. [Collage compile result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47673014081) · [Pro sizing check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47673910268)
+
+----- Message 1201 | assistant commentary | 2026-12-06T16:44:35.629Z | source line 216841 -----
+The single-photo resizing check passed all three tests on both Android versions. It verified reduced source sampling, editable paint after reopening, and refusal when the only photo is fully concealed. The Collage recovery retest and the selected-stroke rotate and resize checks are still running. [Pro sizing results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47673910268) · [Collage recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47674008799) · [Draw checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47674497928)
+
+----- Message 1202 | assistant commentary | 2026-12-06T16:51:27.176Z | source line 216961 -----
+The Collage retest passed on API 29 and 35. Canceling or choosing different bytes preserved the saved draft, and the matching file restored it before Done applied the selected tile. I’m grouping that fix with the verified Pro sizing change. The Draw test reached the transform dialog but matched the parent’s Cancel button as well. I narrowed the test to the dialog and reran that case. [Collage results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47674008799) · [Draw test result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47674497928)
+
+----- Message 1203 | assistant commentary | 2026-12-06T16:59:08.669Z | source line 217170 -----
+PR #199 passed standard CI and is merged. It includes both the single painted photo resizing change and the Collage tile draft relink. While checking Draw recovery, I found that the checkpoint could omit the selected stroke tool. I’m adding a check that the edit and tool survive in the saved draft before Done. [PR #199](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/199) · [Standard CI](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47675614926)
+
+----- Message 1204 | assistant commentary | 2026-12-06T17:06:10.678Z | source line 217294 -----
+Pro’s Clone check passed all three tests on API 29 and 35. The new test compared every saved donor pixel against the rendered composition and verified that changing the donor file canceled the stroke. The Draw retest now checks the correct geometry for the 2:1 source and requires the edited stroke to reach the saved tile draft before Done. [Clone results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47675857012) · [Draw retest](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47676771314)
+
+----- Message 1205 | assistant commentary | 2026-12-06T17:15:58.841Z | source line 217549 -----
+The Draw retest passed on both Android versions. It verified that the selected stroke’s rotation and size reached the saved tile draft before Done, then survived parent Undo, Redo, and named reopen. I grouped it with the verified Clone change in PR #200, which is now in standard CI. [Draw results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47676771314) · [PR #200](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/200)
+
+----- Message 1206 | assistant commentary | 2026-12-06T17:24:15.567Z | source line 217691 -----
+PR #200 passed standard CI and is merged. The GIF caption checks also passed on both Android versions. They verified starting size, held size changes, and reset to 100%, with identical encoded preview and saved GIF bytes. I’m holding that change for the next batch while the recovery check runs for a Collage and tile draft that share the same missing original. [PR #200](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/200) · [GIF results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47677555287) · [Shared-original recovery](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47678433146)
+
+----- Message 1207 | assistant commentary | 2026-12-06T17:31:20.683Z | source line 217852 -----
+The shared-original Collage checks passed on API 29 and 35. They covered cancel, wrong-file refusal, and resuming after the child checkpoint was saved but before the parent update finished. The unrelated recovery slot stayed intact. The change is grouped with the verified GIF caption work in PR #201. [Collage results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47678433146) · [PR #201](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/201)
+
+----- Message 1208 | assistant commentary | 2026-12-06T17:37:49.027Z | source line 218022 -----
+PR #201 passed standard CI and is merged. The next Android run checks a three-shot Panorama edit that changes one selected seam and compares every pixel outside that overlap. The integrated phone build is still pending. [PR #201](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/201) · [Panorama check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47680082464)
+
+----- Message 1209 | assistant commentary | 2026-12-06T17:47:24.946Z | source line 218245 -----
+The Panorama check passed on API 29 and 35. The selected seam changed the expected pixels, every decoded pixel outside the overlap stayed exact, and both named panoramas reopened correctly. The named Collage tile recovery check is still running. [Panorama results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47680082464) · [Collage check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47680384423)
+
+----- Message 1210 | assistant commentary | 2026-12-06T17:52:30.738Z | source line 218389 -----
+The named Collage tile recovery check passed on both Android versions. It restored the tile through a second mount, preserved Undo and Redo, and kept the named photo unchanged. That fix and the Panorama seam change are together in PR #202 for standard CI. [Collage results](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47680384423) · [PR #202](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/202)
+
+----- Message 1211 | assistant commentary | 2026-12-06T17:58:17.177Z | source line 218486 -----
+PR #202 passed standard CI and is merged. The two Android checks underway cover manual Distortion alongside a lens calibration, and recovery when a named tile draft shares its missing original with the parent Collage. [PR #202](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/202) · [Lens check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47681748968) · [Collage check](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47681856480)
+

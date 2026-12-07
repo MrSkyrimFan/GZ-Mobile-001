@@ -1,0 +1,320 @@
+Pasted attachment 11
+Attached to chat source line 171330
+Original SHA-256 57261924a591c9d54ce1581223e5faeee44e73435b6dbc376738aa26b5d5b6bd
+
+## Verdict: **CHANGES REQUIRED before delivering the integrated APK**
+
+**The scope is intact, the recent repairs have meaningful evidence, and Codex can move forward with one grouped batch.** The immediate Android 10 failure exposes a test synchronization gap; the evidence does **not** establish that Exposure remains permanently disabled. GIF’s isolated acknowledgement target and genuinely linked group masks remain separate, unfinished requirements.
+
+I kept this review read-only. Live `main` still points to **`a4b9e4807f2828b955f16cc8dea7f14f77a866fd`**. I verified the published transcript hashes and 886-entry count, reviewed the relevant source and raw receipts, and counted **all 77 families and 238 child requirements**. Several child dispositions are stale and can be corrected using existing passing evidence. [Reviewed handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b9e4807f2828b955f16cc8dea7f14f77a866fd/docs/coordination/gpt6pro-live-review-2026-12-03/START_HERE.md)
+
+## 1. First priority: fix the Regular Open test’s readiness boundary
+
+**Severity: qualification blocker. A persistent application defect is unproven.**
+
+The failed test follows this sequence:
+
+1. Open the named Regular project.
+2. Wait until the durable store contains the replacement working owner and expected recipe.
+3. Find the existing `+0.00` exposure text.
+4. Immediately assert that **Adjust Exposure** is enabled.
+
+The third step does not establish that the reopened editor is ready: the old and new documents both display `+0.00`. The raw receipt shows the slider was displayed but disabled at that immediate assertion. It does not show whether the slider subsequently became enabled. [Exact failing call and surrounding workflow](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPrecisionRouteTest.kt#L395-L404) · [Assertion helper](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPrecisionRouteTest.kt#L1035-L1072) · [Failed raw receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47179461028/artifacts/15767190376)
+
+### Why that can happen
+
+The production ordering explains the gap:
+
+- `publishPreparedWork` acknowledges the new durable work **before** applying it to the visible editor.
+- The named-Open operation keeps `busy` true through its final resource release.
+- The Develop dock receives `enabled = !busy && !exporting`.
+
+Consequently, the durable-owner predicate can succeed while the displayed control remains correctly disabled during Open completion. [Publication ordering](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L2747-L2774) · [Named Open and final busy-state release](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L5034-L5072) · [Develop enablement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/main/java/com/greenezone/gzphotoeditor/ui/PhotoEditorScreen.kt#L4445-L4464)
+
+**There is already a suitable readiness pattern elsewhere in the repository.** The photo-package test explicitly recognizes this publication-before-lease-release ordering. After checking the new durable owner, it waits for the Open dialog to disappear and the mounted workspace header to become enabled, within the existing 15-second limit. [Existing mounted-readiness check](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidRegularPhotoPackageRouteTest.kt#L123-L136)
+
+### One decisive mounted check
+
+Extend the existing failing perspective workflow:
+
+- Keep the exact source, named Open, replacement-owner predicate and existing deadlines.
+- Reuse the mounted-readiness check, then require the actual Exposure control to be displayed and enabled.
+- Make a small real Exposure adjustment. Verify that it updates **the reopened owner**, then Undo it.
+- Continue the original perspective export, independently decoded output and original-byte checks.
+
+If readiness times out, capture the mounted owner, `busy`, `exporting` and Open-dialog state. That distinguishes an unfinished application transition from a premature assertion.
+
+**Do not remove the enabled assertion, add a sleep, or rewrite production Open speculatively.**
+
+### The SDK failure is separate
+
+API29 shard 5 failed while downloading `system-images;android-29;google_apis;x86_64`. It ran **zero instrumented cases**. The later emulator connection refusal followed that setup failure. It supplies no evidence about Exposure or application correctness. [SDK job log](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47179461028/job/144522819813)
+
+Because another integrated build is needed for the pending changes, there is little value in launching a complete historical qualification merely to replace this infrastructure failure.
+
+## 2. GIF: investigate the acknowledgement handoff, keeping the existing target
+
+**Severity: unmet performance gate. The paired evidence does not identify a production cause.**
+
+The downloaded comparison confirms:
+
+| Measurement | Isolated | Same-process predecessors | Gate |
+|---|---:|---:|---:|
+| Progress draw signal | 57 ms | 24 ms | Diagnostic |
+| **Application UI acknowledgement** | **512 ms** | **247 ms** | **250 ms** |
+| Destination-picker request | 9,475 ms | 10,208 ms | 15,000 ms |
+
+Both arms retained the fixed input, 192 MiB heap, 80 frames, 2,670 ms duration and identical staged/provider GIF SHA-256. The isolated acknowledgement still fails. Neither passing picker result explains the historical 17,837 ms miss. [Paired raw evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47031986012/artifacts/15685110227)
+
+### The specific next investigation
+
+The source exposes two different paths:
+
+- `GifExportOperation.start` immediately activates the early progress view and increments `uiAcknowledgement`.
+- `VideoGifScreen` acknowledges through a `LaunchedEffect`, **after another `withFrameNanos` callback**.
+
+Thus the early draw signal and the gated acknowledgement are different events. The diagnostic gap between them was approximately **455 ms isolated versus 223 ms with predecessors**. That identifies where to investigate; it does not establish why the delay occurred. [Start/publication path](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/main/java/com/greenezone/gzphotoeditor/ui/GifExportRecovery.kt#L294-L351) · [Acknowledgement callback](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/78102b5c881f07289e1e219c1c3fd09850cbf3a1/app/src/main/java/com/greenezone/gzphotoeditor/ui/VideoGifScreen.kt#L130-L145)
+
+**Instrument that precise handoff**, using one operation identity and synchronized monotonic timestamps for:
+
+1. The app’s actual start request.
+2. The progress draw callback, including whether it came from the native view or Compose fallback.
+3. Entry into the acknowledgement `LaunchedEffect`.
+4. Resumption of its existing frame callback.
+
+Correlate those boundaries with the saved platform trace’s main-thread and rendering activity. Where the old trace lacks those boundaries, add only the missing markers to the existing paired workflow.
+
+This separates delayed recomposition/effect entry from delayed frame-clock resumption or scheduling. Codex can then correct the demonstrated cost and verify the unchanged witness.
+
+**Do not substitute the 57 ms draw for the 512 ms acknowledgement, move the timer, remove the frame wait to obtain green, or change the workload.** Preserve the 250 ms and 15-second targets, historical failures, output checks and physical B2/F03 requirements. The next investigation should answer this narrower question rather than restarting a broad host-scheduling study.
+
+## 3. Pro masks: accept the filter repair at its demonstrated scope; finish whole-group linking
+
+### Filter rotation and v103 relinking
+
+**I found no substantiated blocking mask-owner defect in the inspected v103 renderer and export paths.**
+
+The corrected effect-mask renderer resolves the owning photo’s attachment once and uses the resulting projection for the filter base. Painted strokes retain their photo-source coordinates. That is a coherent distinction between a positioned filter base and source-bound painting. [Shared projection and coverage sampler](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f4b834d39f0685fc1f1694e1ab33bb28e7f2667/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPaintedEffectMask.kt#L130-L193)
+
+The raw focused archives confirm **3/3 on both APIs**, bound to the stated v103 application, tree and signed APK pair. The checks cover retained-position relinking, the inherited mirror workflow, and selected-group mask ownership. [API29 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47182854399/artifacts/15763802107) · [API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47182854399/artifacts/15763552445)
+
+OpenRaster uses the shared native raster path, and PSD uses that snapshot route for eligible layers. This supports rendering consistency. **Those three focused methods do not constitute a new mounted v103 OpenRaster/PSD round trip.** Include an affected interchange check in the grouped mask verification. [OpenRaster rendering](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f4b834d39f0685fc1f1694e1ab33bb28e7f2667/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt#L164-L175) · [PSD snapshot path](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f4b834d39f0685fc1f1694e1ab33bb28e7f2667/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProPsdNativeBridge.kt#L111-L118)
+
+### The genuinely unfinished dependency
+
+A group mask currently has no whole-mask placement/link state. Its coordinates are artboard-based. Group arrangement moves descendant layers and explicitly leaves group masks fixed to the artboard.
+
+That is **unfinished required functionality**, rather than evidence that the new filter repair is corrupting masks. [Group-mask model](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f4b834d39f0685fc1f1694e1ab33bb28e7f2667/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProGroupMask.kt#L3-L26) · [Current group movement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f4b834d39f0685fc1f1694e1ab33bb28e7f2667/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProLayerArrangement.kt#L125-L140)
+
+### Smallest coherent contract
+
+Start with **whole-mask translation and linking**, using the existing Mask/Transform interface:
+
+- One versioned group-owned placement applies to the entire mask: vector coverage, brush strokes and imported alpha.
+- Linking or unlinking preserves the current image.
+- Moving the group moves its linked masks exactly once. Moving an individual child does not drag the group mask.
+- An unlinked mask stays fixed when group content moves.
+- Independent mask movement leaves group content unchanged.
+- Legacy records preserve their current appearance.
+- Unsupported nested, locked or format combinations receive an explicit refusal before mutation or destination writing.
+
+Moving only the imported alpha rectangle would not satisfy this contract. Neither would attaching a group mask to whichever child photo happens to be selected.
+
+**Decisive witness:** one parameterized mounted workflow, with a vector-base-plus-brush variant and an imported-alpha-plus-brush variant. Exercise link, group move, child-only move, unlink, independent mask move, Undo/Redo and named reopen. Compare the complete decoded alpha plane with an independent translated reference and verify unrelated content and original bytes.
+
+Keep wider rotation/scale and interchange requirements tracked. Baseline OpenRaster currently refuses effective group masks; preserve that honest boundary unless support is deliberately implemented. [Existing refusal](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4f4b834d39f0685fc1f1694e1ab33bb28e7f2667/app/src/main/java/com/greenezone/gzphotoeditor/editor/ProOraInterop.kt#L118-L125)
+
+## 4. Correct stale completion tracking using evidence already earned
+
+The exact **PR #117 merge** passed these workflows on **both APIs**. These are specific method witnesses from the raw shard inventories, rather than an inference from the total “970.”
+
+| Child requirement | Existing merged evidence | Correct disposition |
+|---|---|---|
+| P05 combined Rectangle/Ellipse/Freehand and concave Polygon | `AndroidProSavedSelectionGestureTest` combined-coverage methods | Credit the exercised merged workflows. |
+| P05 transformed linked-mask inspection | `inspectsTransformedLinkedMaskWithoutChangingNamedOutput` | Credit inspection and named-output preservation. |
+| P05 linked saved-channel mask painting | `paintsARecalledBooleanLinkedMaskAndReopensItsExactPixels` | Credit the linked painting workflow. |
+| P05 refined range on the selected filter | `refinedPhotoRangeCopiesToTheSelectedFilterAndSurvivesNamedReopen` | Credit the earlier integrated implementation; v103 remains a later qualification item. |
+| P13 linked-outline backdrop | `linkedSubjectOutlineOwnsItsBackgroundThroughUndoAndNamedReopen` | Credit the outline route without implying every selection route was separately exercised. |
+| P14 Defringe Save | `ownedDefringePreviewsCancelsExportsAndSurvivesNamedReopen` | Close the stale integrated-Save qualification item. |
+| P15 earlier Fill strength editing | `earlierFillStrengthCanBeEditedAndReopenedWithoutChangingTheLaterFill` | Credit the earlier-fill revision workflow. |
+| P12 near-3 MP guided extraction | `nativeGuidedStrandNearThreeMegapixelsReopensAndExportsTheAuthoredMask` | Credit the actual **1728 × 1728** witness; retain real-photo and physical-performance requirements. |
+| Q01 Save with a visible keyboard | `ProNamedSaveTest` checks an actual settled IME, touchscreen Save and acknowledgement | Close this scoped automated evidence gap. |
+
+Sources: [PR #117 aggregate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47124815896/artifacts/15736265785), [selection/Save API29 shard](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47124815896/artifacts/15735102359), [selection/Save API35 shard](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47124815896/artifacts/15733978474), [near-3 MP source and output checks](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/5b537afa727f899d1a8e9a4dcd50b7cc22cdd175/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidProSubjectOutlineRouteTest.kt#L514-L666), [visible-keyboard Save acknowledgement](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/5b537afa727f899d1a8e9a4dcd50b7cc22cdd175/app/src/androidTest/java/com/greenezone/gzphotoeditor/ProNamedSaveTest.kt#L309-L318).
+
+**Canvas-only process recovery remains open.** The passing Pro recovery route starts from a real photo and adds a shape. A zero-layer departure test does not establish recovery of a canvas-only document after process loss. [Existing recovery phases and photo-based seed](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/5b537afa727f899d1a8e9a4dcd50b7cc22cdd175/app/src/androidTest/java/com/greenezone/gzphotoeditor/AndroidU1ProcessRecoveryTest.kt#L52-L102)
+
+Updating these rows should be a documentation reconciliation, with no new runs solely to reproduce their existing credit.
+
+## 5. Fastest defensible continuation
+
+### Qualification status
+
+| Checkpoint | Disposition |
+|---|---|
+| **PR #117 merge — `5b537afa…`** | Latest fully qualified actual application merge. |
+| **PR #118 merge — `8010c84a…`** | API29 passed; exact API35 qualification retained the Close preview fixture failure. Later repairs do not retroactively change that receipt. |
+| **Candidate `ea5071a2…`** | Fully qualified candidate: 970/970 and eight external recovery phases per API. |
+| **Candidate `78102b5c…`** | API35 passed 970/970; API29 remains incomplete because of Exposure and the unexecuted SDK-failed shard. Eight external phases passed per API. |
+| **Filter candidate `4f4b834d…`** | Three focused methods passed per API; full integration remains pending. |
+
+I checked the candidate/merge aggregate archives and their recorded application, tree, wrapper and APK bindings. [Qualified candidate](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47169260145/artifacts/15762086398) · [Current consolidated result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47179461028/artifacts/15767705019) · [PR #118 result](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47155554275/artifacts/15754852651)
+
+### One grouped next batch
+
+Collect these into one issue list and one integration boundary:
+
+1. **Regular mounted readiness:** adjudicate Exposure with the existing readiness pattern and a real edit of the reopened owner.
+2. **Pro mask ownership:** integrate the verified v103 changes and implement the bounded whole-group mask contract, including persistence and affected interchange checks.
+3. **GIF acknowledgement:** finish the specific UI handoff investigation and make any correction supported by its evidence.
+4. **Evidence reconciliation:** credit the stale rows and retain every genuine remaining exit.
+
+Run affected checks together before freezing the final candidate. Then perform the required complete candidate and exact-merge qualification on their respective signed pairs. Preserve all 970 inherited identities and substantive assertions, adding meaningful cases where necessary.
+
+**Codex should own routine failures through correction and verification.** A focused failure should not automatically trigger another owner relay. Equally, a newly available small feature should not automatically trigger another immediately superseded full qualification.
+
+### The larger work still includes Regular
+
+After this batch, the highest-leverage remaining clusters are:
+
+| Cluster | First implementation surfaces | Completion witness |
+|---|---|---|
+| **Pro mask/composition/repair combinations** | `ProGroupMask`, `ProLayerArrangement`, shared raster and repair ownership | Connected editable workflow through history, named reopen and independently decoded output. |
+| **Regular precision, RAW/color and compatible Collage inheritance** | `RegularPrecisionSource`, `RegularDngSource`, `RegularRawCameraSource`, Develop/export routes | Each remaining declared source/profile/edit/export combination retains numerical correctness, original custody and the selected Collage owner. |
+| **Cross-workspace custody and remaining GIF assembly/recovery** | `NativeWorkStore`, catalog/package stores, GIF recovery and timeline owners | Acknowledged edits survive the required interruption/relink routes; stale commands cannot mutate replacement work; actual output matches the retained document. |
+
+The current child table remains the scope authority. Already demonstrated subsets should retain their credit while the remaining combinations are completed. [All 238 dispositions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b9e4807f2828b955f16cc8dea7f14f77a866fd/docs/PRE_VIDEO_CHILD_EVIDENCE.md)
+
+The eventual owner delivery should be **one integrated APK**, an additions-focused phone script and four separate workspace acceptance records. Your earlier phone passes remain credited. Physical workloads, four explicit locks before Video, all-five acceptance before final bilingual onboarding, website-before-Console and explicit publication approval remain intact.
+
+**No owner clarification is needed to start this next batch.**
+
+## Copy this to Codex when you want engineering to resume
+
+```text
+Resume GZ Editor Pro’s authorized pre-Video engineering in
+MrSkyrimFan/GZ-Mobile-001. This is Lance’s direct resume instruction.
+
+Use the completed read-only review and the pinned handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/a4b9e4807f2828b955f16cc8dea7f14f77a866fd/docs/coordination/gpt6pro-live-review-2026-12-03/START_HERE.md
+
+Compare live state and preserve newer authorized work. Follow current
+AGENTS.md: one issue list, grouped verification, evidence reuse and at
+most one active subagent. Do not restart the blueprint or create a new
+questionnaire.
+
+BASELINES
+- Reviewed main/documentation:
+  a4b9e4807f2828b955f16cc8dea7f14f77a866fd
+- Last fully qualified actual app merge, PR117:
+  5b537afa727f899d1a8e9a4dcd50b7cc22cdd175
+- Current main application, PR118:
+  8010c84a18b0e17f5d4e8d819b293065e0b7f1b6
+- Fully qualified candidate:
+  ea5071a2d046030e5bb2d51e611e329e4fa3e3b5
+- Consolidated candidate:
+  78102b5c881f07289e1e219c1c3fd09850cbf3a1
+- Focused v103 filter candidate:
+  4f4b834d39f0685fc1f1694e1ab33bb28e7f2667
+
+Reconcile these committed changes before freezing one grouped candidate.
+Do not reset to the older qualified merge or discard later verified work.
+
+GROUPED NEXT BATCH
+
+1. Regular named-Open readiness
+The API29 perspective test at AndroidRegularPrecisionRouteTest.kt:404
+waits for durable ownership, then immediately asserts Exposure enabled.
+PhotoEditorScreen acknowledges durable work before applying the visible
+editor and finishing the named-Open lease release.
+
+Reuse the mounted readiness pattern already present in
+AndroidRegularPhotoPackageRouteTest.kt:123–136. Retain the new-owner
+predicate, require the Open dialog closed and mounted controls ready,
+then require Exposure displayed/enabled within the existing bound.
+
+Make a real Exposure edit on the reopened owner, verify its durable
+recipe, Undo it, and retain the original perspective/source/decoded PNG
+assertions. If readiness fails, capture the exact mounted owner,
+busy/exporting and dialog state and repair the demonstrated cause.
+No arbitrary sleep, weakened enabled assertion or speculative Open rewrite.
+
+API29 shard 5 failed downloading the SDK image and executed no methods.
+Keep that infrastructure failure separate. Do not perform a redundant
+full historical run merely to replace it while this new batch is forming.
+
+2. Pro filter and whole-group masks
+Retain the v103 fixed-filter rotation and retained-position relink repairs;
+their three focused methods passed both APIs. Full integration is pending.
+
+Implement the smallest coherent group-owned whole-mask translation/link
+contract through the existing Mask/Transform controls:
+- One versioned placement for vector coverage, brush and imported alpha.
+- Link/Unlink preserves current pixels.
+- Group movement moves applicable linked masks exactly once.
+- Child-only movement does not move the group mask.
+- Unlinked masks stay fixed; independent mask movement preserves content.
+- Preserve legacy appearance, ownership, cancellation and atomic refusal.
+- Keep wider transform and interchange requirements explicitly tracked.
+
+Verify vector-plus-brush and imported-alpha-plus-brush variants through
+actual controls, complete decoded-alpha comparison, Undo/Redo, named
+reopen, stale targets and source custody. Include affected ORA/PSD paths:
+use the shared resolved sampler or refuse unsupported representations
+before destination writing. Do not silently flatten or reinterpret masks.
+
+3. GIF acknowledgement
+Preserve the 512 ms isolated failure against 250 ms and the 247 ms prefix
+pass. Preserve the 15-second picker gate, historical misses and B2/F03.
+
+Investigate the existing app-start → progress draw → acknowledgement
+LaunchedEffect entry → existing frame-callback handoff. Use an operation
+identity and synchronized monotonic markers, distinguishing native and
+Compose draw signals. Reuse the saved platform traces; capture only the
+missing boundaries where necessary.
+
+Determine whether delay lies before effect entry or during frame-clock/
+rendering/scheduling handoff. Correct demonstrated cost and verify the
+same workload and witness. Do not replace acknowledgement with the
+earlier draw timestamp, move the timer, weaken limits, change heap/source/
+output requirements or repeat unchanged runs just to get green.
+
+4. Reconcile existing evidence
+PR117 run 47124815896 already gives actual-merge credit on both APIs for:
+combined selections and Polygon; transformed linked inspection; linked
+channel painting; the earlier refined-filter range; linked-outline
+backdrop; Defringe Save; earlier Fill strength; near-3MP guided extraction;
+and the actual visible-keyboard Save workflow.
+
+Update PRE_VIDEO_CHILD_EVIDENCE.md and WORK_LEDGER.md with exact method/
+receipt mappings and narrow scope. Preserve historical failures.
+Do not rerun these solely to replace stale pending labels.
+Do not use those old receipts to qualify later v103 changes.
+Canvas-only external process recovery remains a separate unclosed exit.
+
+EXECUTION AND COMPLETION
+
+Own diagnosis, implementation, focused verification, review and integration
+without asking Lance to relay routine failures or technical decisions.
+
+Group affected checks, preserve the 970 inherited identities and assertions,
+then qualify the frozen final candidate and exact application merge with
+JVM/build/signing, both APIs and all required external recovery phases.
+Never combine results from different APK pairs. Keep unsuccessful receipts.
+
+Each further diagnostic must resolve a named uncertainty. There is no
+arbitrary one-attempt stop rule. An actual external blocker should remain
+explicit while independent authorized work continues.
+
+After this batch, continue the remaining pre-Video child requirements:
+Pro, Regular, Collage, GIF and shared custody. Preserve all 77 families
+and 238 children, approved UI contracts and earlier handset credit.
+A passing suite is not owner acceptance or full professional completion.
+
+Keep the integrated handset package held until its required engineering
+gates pass. Deliver one coherent APK with exact provenance, additions,
+focused phone tasks and four acceptance records when ready.
+
+Preserve offline/no-runtime-AI product requirements and all workspace,
+handset, Video, bilingual, website, Play Console and publication gates.
+```
