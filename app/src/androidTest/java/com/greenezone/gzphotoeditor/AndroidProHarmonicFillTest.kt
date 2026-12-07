@@ -39,7 +39,16 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.OutputStream
 import java.nio.file.Files
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
@@ -392,6 +401,50 @@ class AndroidProHarmonicFillTest {
             }
             check(folder.deleteRecursively())
         }
+    }
+
+    @Test
+    fun cancelDuringHarmonicRelaxationRetiresTheCaptureWorker() = runBlocking {
+        val width = 5
+        val even = 2 * width + 2
+        val odd = even - 1
+        val low = 8 shl 8
+        val high = 24 shl 8
+        val initial = (5 * low + high) / 6
+        val started = CompletableDeferred<Unit>()
+        val continueSweep = CountDownLatch(1)
+        val unwound = AtomicBoolean(false)
+        val solved = AtomicBoolean(false)
+        val capture = launch {
+            ProMaskSource.ReadCancellation().run {
+                val job = currentCoroutineContext()
+                val values = IntArray(width * width) { index -> if (index % width < 3) low else high }
+                values[even] = initial
+                values[odd] = initial
+                try {
+                    relaxRepairHarmonicPlane(values, width, intArrayOf(even), 1, intArrayOf(odd), 1, maxSweeps = 4) {
+                        // Wait at a sweep boundary only after both cells change in the actual solver scratch.
+                        if (values[even] != initial && values[odd] != initial && started.complete(Unit)) {
+                            check(continueSweep.await(15, TimeUnit.SECONDS)) { "Timed out waiting to cancel the fill" }
+                        }
+                        job.ensureActive()
+                    }
+                    solved.set(true)
+                } finally {
+                    unwound.set(true)
+                }
+            }
+        }
+        try {
+            withTimeout(15_000) { started.await() }
+            capture.cancel()
+        } finally {
+            continueSweep.countDown()
+        }
+        withTimeout(15_000) { capture.join() }
+        assertTrue("The capture job should be canceled", capture.isCancelled)
+        assertTrue("The worker must unwind before its canceled capture completes", unwound.get())
+        assertFalse("A canceled solver must not return a completed plane", solved.get())
     }
 
     @Test

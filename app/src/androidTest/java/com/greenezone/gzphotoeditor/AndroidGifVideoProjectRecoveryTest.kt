@@ -725,6 +725,15 @@ class AndroidGifVideoProjectRecoveryTest {
         val sessionView = mutableStateOf(GifWorkspaceSession())
         var mediaFolder: File? = null
         var contentSet = false
+        val holdNextPresentation = AtomicBoolean(false)
+        val presentationWaiting = CompletableDeferred<Unit>()
+        val releasePresentation = CompletableDeferred<Unit>()
+        val gate: suspend (Int) -> Unit = { frame ->
+            if (frame == 1 && holdNextPresentation.compareAndSet(true, false)) {
+                presentationWaiting.complete(Unit)
+                releasePresentation.await()
+            }
+        }
         fun gif(name: String, write: (java.io.OutputStream) -> Unit): Uri {
             val file = File(requireNotNull(mediaFolder), "$name.gif")
             file.outputStream().use(write)
@@ -755,6 +764,14 @@ class AndroidGifVideoProjectRecoveryTest {
             }
             assertPreviewColor(color)
         }
+        fun waitHoldAction(label: String) = rule.waitUntil(24_000) {
+            rule.onAllNodes(hasText(label, substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
+        }
+        fun tapHoldAction(label: String) {
+            waitHoldAction(label)
+            rule.onNode(hasText(label, substring = false) and isEnabled()).performScrollTo()
+                .assertIsDisplayed().performTouchInput { click() }
+        }
         val sourceName = "Frame hold source"
         val otherName = "Different animation owner"
         val savedName = "Named frame holds"
@@ -766,6 +783,7 @@ class AndroidGifVideoProjectRecoveryTest {
                     mediaFolder?.let { check(it.deleteRecursively()) { "Could not remove the owned GIF fixtures." } }
                 }.use {
                     if (contentSet) {
+                        releasePresentation.complete(Unit)
                         rule.runOnIdle { mounted.value = false }
                         rule.waitForIdle()
                     }
@@ -808,7 +826,9 @@ class AndroidGifVideoProjectRecoveryTest {
                 if (mounted.value) key(epoch.intValue) {
                     val work = remember { mutableStateOf(GifDocument()) }
                     val session = remember { mutableStateOf(GifWorkspaceSession()) }
-                    CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides picker) {
+                    CompositionLocalProvider(LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides picker,
+                        LocalGifPausedFramePresentationGate provides gate) {
                         GifMakerScreenContent(work.value, {
                             work.value = it
                             displayed.value = it
@@ -823,7 +843,21 @@ class AndroidGifVideoProjectRecoveryTest {
             contentSet = true
 
             open(sourceName)
+            verifiedPreviewColor(0, Color.RED)
+            val beforePresentation = rule.runOnIdle { sessionView.value }
+            holdNextPresentation.set(true)
             scrub(1)
+            rule.waitUntil(24_000) { presentationWaiting.isCompleted }
+            rule.onNodeWithText("Hold frame +250 ms", substring = false).assertIsNotEnabled()
+            rule.runOnIdle {
+                val current = sessionView.value
+                assertEquals(source, displayed.value)
+                assertEquals(beforePresentation.contentRevision, current.contentRevision)
+                assertEquals(beforePresentation.history, current.history)
+            }
+            releasePresentation.complete(Unit)
+            verifiedPreviewColor(1, Color.GREEN)
+            waitHoldAction("Hold frame +250 ms")
             val capturedClip = requireNotNull(displayed.value.video)
             assertNull(capturedClip.segments)
             assertEquals(350L, GifVideoMath.frameTimesMs(capturedClip)[1])
@@ -835,12 +869,12 @@ class AndroidGifVideoProjectRecoveryTest {
             val otherClip = requireNotNull(displayed.value.video)
             assertNull(otherClip.segments)
             assertEquals(350L, GifVideoMath.frameTimesMs(otherClip)[1])
-            rule.onNodeWithText("Hold frame +250 ms").assertIsEnabled()
+            waitHoldAction("Hold frame +250 ms")
             rule.runOnIdle { stale() }
             assertEquals(other, displayed.value)
             open(sourceName)
             scrub(1)
-            tap("Hold frame +250 ms")
+            tapHoldAction("Hold frame +250 ms")
             waitText("Clear frame hold")
             verifiedPreviewColor(1, Color.GREEN)
             val authored = displayed.value
@@ -889,13 +923,13 @@ class AndroidGifVideoProjectRecoveryTest {
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             assertEquals(authored, displayed.value)
             scrub(1)
-            tap("Clear frame hold")
+            tapHoldAction("Clear frame hold")
             assertEquals(source, displayed.value)
             assertEquals(originalWire, GifStore.encode(displayed.value))
             waitText("Frame 2 of 3")
             val retainedPlayhead = rule.onNodeWithContentDescription("Scrub GIF frames").fetchSemanticsNode()
             assertEquals(1f, retainedPlayhead.config[SemanticsProperties.ProgressBarRangeInfo].current, 0f)
-            tap("Hold frame +250 ms")
+            tapHoldAction("Hold frame +250 ms")
             assertEquals(authored, displayed.value)
 
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
