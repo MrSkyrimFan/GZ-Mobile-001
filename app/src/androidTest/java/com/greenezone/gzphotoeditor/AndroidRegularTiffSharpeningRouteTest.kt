@@ -50,6 +50,14 @@ import com.greenezone.gzphotoeditor.editor.ProCanvasSetup
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProGroupMask
+import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
+import com.greenezone.gzphotoeditor.editor.ProMaskCoverage
+import com.greenezone.gzphotoeditor.editor.ProMaskPoint
+import com.greenezone.gzphotoeditor.editor.ProMaskStroke
+import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
+import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
+import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -1705,12 +1713,19 @@ class AndroidRegularTiffSharpeningRouteTest {
     @Test fun layeredPrecisionKeepsEditablePaintedMask() =
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, LayerAperture.PAINTED)
 
+    @Test fun isolatedPrecisionGroupKeepsItsOpacityAndPhotosThroughBring() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, isolatedGroup = true)
+
+    @Test fun isolatedPrecisionGroupKeepsItsEditableMaskThroughBring() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, isolatedGroup = true, maskedGroup = true)
+
     private enum class LayerAperture(val sampled: Boolean) {
         NONE(false), HARD(false), FEATHERED(true), COMPOUND(true), PAINTED(true)
     }
 
     private fun verifyThreeLayerPrecisionReopens(
-        topProfile: RegularWorkingProfile, aperture: LayerAperture = LayerAperture.NONE
+        topProfile: RegularWorkingProfile, aperture: LayerAperture = LayerAperture.NONE,
+        isolatedGroup: Boolean = false, maskedGroup: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = RegularWorkingProfile.DISPLAY_P3
@@ -1723,6 +1738,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val lowerOpacity = .75f
         val middleOpacity = .625f
         val topOpacity = .5f
+        val groupOpacity = if (isolatedGroup) .5f else 1f
         val exposure = .5f
         val recipe = EditDocument(grade = Grade(exposure = exposure))
 
@@ -1759,7 +1775,8 @@ class AndroidRegularTiffSharpeningRouteTest {
         val lower = Tiff(lowerBytes)
         val middle = DeliveryPng(middleBytes, profileBytes)
         val top = Tiff(topBytes)
-        val samples = mutableListOf(10 to 0, 128 to 32, 129 to 32, 130 to 32)
+        val samples = if (maskedGroup) mutableListOf(10 to 0, 80 to 20, 127 to 32)
+            else mutableListOf(10 to 0, 128 to 32, 129 to 32, 130 to 32)
         val sampledCoverage = mutableMapOf<Pair<Int, Int>, Int>()
         val feather = .08f
 
@@ -1789,7 +1806,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             ).map { it.toFloat().toDouble() }.toDoubleArray()
         }
 
-        fun expected(x: Int, y: Int, coverageDelta: Int = 0): IntArray {
+        fun expected(x: Int, y: Int, coverageDelta: Int = 0, applyGroupPaint: Boolean = true): IntArray {
             val ellipseX = ((x + .5) / WIDTH - .5) / .30
             val ellipseY = ((y + .5) / HEIGHT - .605) / .385
             val coverage = when (aperture) {
@@ -1800,9 +1817,13 @@ class AndroidRegularTiffSharpeningRouteTest {
             }
             val topWeight = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity * coverage
             val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity
-            val middleWeight = middleAlpha * (1 - topWeight)
+            val groupErased = applyGroupPaint && x == 127 && y == 32
+            val groupCoverage = if (maskedGroup && (x < WIDTH / 4 || x >= WIDTH * 3 / 4 || groupErased))
+                0.0 else 1.0
+            val visibleGroup = groupOpacity * groupCoverage
+            val middleWeight = middleAlpha * (1 - topWeight) * visibleGroup
             val lowerAlpha = (lower.channel(x, y, 3) / 65_535f).toDouble() * lowerOpacity
-            val lowerWeight = lowerAlpha * (1 - middleAlpha) * (1 - topWeight)
+            val lowerWeight = lowerAlpha * (1 - middleAlpha) * (1 - topWeight) * visibleGroup
             val alpha = topWeight + middleWeight + lowerWeight
             val upper = topLinear(x, y)
             val rgb = IntArray(3) { channel ->
@@ -1873,9 +1894,19 @@ class AndroidRegularTiffSharpeningRouteTest {
                 typedLayer(lowerUri, "Lower TIFF", lowerBytes, RegularPrecisionFormat.TIFF16, lowerOpacity),
                 typedLayer(middleUri, "Middle PNG", middleBytes, RegularPrecisionFormat.PNG16, middleOpacity)
             )
+            val seedNodes = seedLayers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }
+            val groupId = java.util.UUID.randomUUID().toString()
+            val groupMask = if (maskedGroup) ProGroupMask(
+                java.util.UUID.randomUUID().toString(), groupId, size,
+                selection = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(.25, 0.0, .75, 1.0)))),
+                coverage = ProMaskCoverage(listOf(ProMaskStroke(
+                    listOf(ProMaskPoint(127.5f / WIDTH, 32.5f / HEIGHT)), .08f, 0)))
+            ) else null
+            val roots = if (isolatedGroup) listOf(ProLayerNode.Group(groupId, "Typed group", seedNodes, mask = groupMask))
+                else seedNodes
             val canvas = ProDocument(layers = seedLayers, background = ProBackground.TRANSPARENT,
-                sourceAspectRatio = size.aspect, canvasSize = size,
-                layerTree = ProLayerTree(seedLayers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }))
+                sourceAspectRatio = size.aspect, canvasSize = size, layerTree = ProLayerTree(roots))
             val seed = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
             val native = NativeWorkCodec(NativeWorkFiles(fixture.storage))
             Closeable {
@@ -1976,12 +2007,35 @@ class AndroidRegularTiffSharpeningRouteTest {
                     compose.openProTool("Blend")
                     compose.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsEnabled()
                         .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(topOpacity)) }
-                    val stack = editor.awaitPro {
+                    val edited = editor.awaitPro {
                         it.document.layers.size == 3 && it.document.layers.last().opacity == topOpacity
-                    }.document
+                    }
+                    val stack = if (isolatedGroup) {
+                        compose.openProTool("Layers")
+                        val group = compose.onNodeWithTag("pro-group-$groupId")
+                        if (!group.isDisplayed()) group.performScrollTo()
+                        group.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                        compose.onNodeWithTag("pro-group-opacity").performScrollTo()
+                            .assertIsDisplayed().assertIsEnabled()
+                            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(groupOpacity)) }
+                        val grouped = editor.awaitPro {
+                            (it.document.layerTree?.node(groupId) as? ProLayerNode.Group)?.opacity == groupOpacity
+                        }
+                        assertEquals(edited.history.undo.size + 1, grouped.history.undo.size)
+                        assertEquals(edited.history.undo, grouped.history.undo.dropLast(1))
+                        assertEquals(edited.document, grouped.history.undo.last().document)
+                        val originalGroup = edited.document.layerTree?.node(groupId) as ProLayerNode.Group
+                        assertEquals(originalGroup.copy(opacity = groupOpacity), grouped.document.layerTree?.node(groupId))
+                        assertEquals(edited.document.layers, grouped.document.layers)
+                        grouped.document
+                    } else edited.document
                     val layers = stack.layers
                     assertEquals(layers.map { it.layerId }, stack.layerTree?.paintOrder)
                     assertEquals(3, layers.map { requireNotNull(it.nativePlacementId) }.toSet().size)
+                    if (maskedGroup) {
+                        assertTrue("The painted witness must remove a visible group contribution",
+                            expected(127, 32, applyGroupPaint = false)[3] > expected(127, 32)[3])
+                    }
                     if (aperture.sampled) {
                         val maskOnly = ProDocument(layers = listOf(layers.last().copy(opacity = 1f)),
                             canvasSize = size, background = ProBackground.TRANSPARENT)
@@ -2089,7 +2143,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     editor.waitText("Editable Pro project saved", substring = true)
                     val saved = requireNotNull(ProStore.loadNamed(fixture.storage, finishName))
                     val manifest = requireNotNull(saved.content.linkedWork)
-                    val format = when (aperture) {
+                    val format = if (maskedGroup) 35 else if (isolatedGroup) 34 else when (aperture) {
                         LayerAperture.NONE -> 29
                         LayerAperture.HARD -> 31
                         LayerAperture.FEATHERED -> 32
@@ -2105,7 +2159,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(regular.uri, derivative.uri)
                     assertEquals(finish.derivativeSha, derivative.sha)
 
-                    val olderVersion = when (aperture) {
+                    val olderVersion = if (maskedGroup) 34 else if (isolatedGroup) 29 else when (aperture) {
                         LayerAperture.NONE -> 27
                         LayerAperture.HARD -> 29
                         LayerAperture.FEATHERED, LayerAperture.COMPOUND, LayerAperture.PAINTED -> 31
