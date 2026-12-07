@@ -116,7 +116,7 @@ internal object ProPrecisionBridge {
         supportsLayerDevelop(recipe.copy(precisionProfile = RegularProfileEdits()))
 
     fun supportsLayeredFinish(recipe: EditDocument): Boolean =
-        recipe.precisionProfile.isNeutral && recipe.precisionDetail.isNeutral && supportsLinkedFinish(recipe)
+        recipe.precisionProfile.assignedSource == null && recipe.precisionDetail.isNeutral && supportsLinkedFinish(recipe)
 
     fun outputProfile(input: RegularWorkingProfile, finishes: List<EditDocument>): RegularWorkingProfile =
         finishes.fold(input) { profile, recipe -> recipe.precisionProfile.working(profile) }
@@ -292,7 +292,7 @@ internal object ProPrecisionBridge {
     ): T {
         val size = layeredBridgeSize(document, profile)
         require(finishes.all(::supportsLayeredFinish)) {
-            "A layered 16-bit finish supports pointwise color and Exposure."
+            "A layered 16-bit finish supports pointwise color, Exposure and working-profile conversion."
         }
         val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         if (size.pixelCount * 2 > GeometryMath.safeExportPixels(manager.memoryClass)) throw NativeWorkLimit()
@@ -344,11 +344,23 @@ internal object ProPrecisionBridge {
         // Regular reads straight RGB and alpha from the composited PNG16. Each
         // subsequent linked finish starts at its own delivered sample boundary.
         val composited = output.quantizeExposedRgb(size.width, 0f, checkActive)
-        val finished = finishes.fold(composited) { rows, recipe ->
-            rows.developPrecisionRows(size, recipe, profile, checkActive)
+        return render(size, composited.applyPrecisionFinishes(size, profile, finishes, checkActive))
+    }
+
+    private fun RegularLinearRows.applyPrecisionFinishes(
+        size: ProPixelSize, profile: RegularWorkingProfile, finishes: List<EditDocument>, checkActive: () -> Unit
+    ): RegularLinearRows {
+        var inputProfile = profile
+        var completed = this
+        for (recipe in finishes) {
+            val profileEdits = recipe.precisionProfile
+            val working = profileEdits.working(inputProfile)
+            completed = completed.retarget(profileEdits.interpretation(inputProfile).space, working.space, checkActive)
+                .developPrecisionRows(size, recipe, working, checkActive)
                 .quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
+            inputProfile = working
         }
-        return render(size, finished)
+        return completed
     }
 
     private fun <T> renderRows(
@@ -428,18 +440,8 @@ internal object ProPrecisionBridge {
                     row[start + 3] = if (usesColorFinishes) (alpha.toDouble() * 65_535).roundToInt() / 65_535f else alpha
                 }
             }
-            var completed = base
-            if (usesColorFinishes) {
-                var inputProfile = profile
-                for (recipe in finishes) {
-                    val profileEdits = recipe.precisionProfile
-                    val working = profileEdits.working(inputProfile)
-                    completed = completed.retarget(profileEdits.interpretation(inputProfile).space, working.space, checkActive)
-                        .developPrecisionRows(size, recipe, working, checkActive)
-                        .quantizeExposedRgb(size.width, recipe.grade.exposure, checkActive)
-                    inputProfile = working
-                }
-            }
+            val completed = if (usesColorFinishes) base.applyPrecisionFinishes(size, profile, finishes, checkActive)
+                else base
             render(size, completed)
         }
     }

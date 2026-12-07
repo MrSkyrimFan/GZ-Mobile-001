@@ -1180,6 +1180,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val suffix = java.util.UUID.randomUUID().toString().take(8)
         val masterName = "Color master $suffix"
         val finishName = "Color finish $suffix"
+        val convertedName = "Profile finish $suffix"
         val lowerOpacity = .75f
         val upperOpacity = .625f
         val warmth = .25f
@@ -1297,6 +1298,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             val lowSource = fixture.tiff("color-lower", lowerBytes)
             val highSource = fixture.png("color-upper", upperBytes)
             val delivery = fixture.png("color-before-reopen", SENTINEL)
+            val convertedDelivery = fixture.png("color-converted", SENTINEL)
             val layers = listOf(
                 imageLayer(lowSource, "Lower TIFF", lowerBytes, RegularPrecisionFormat.TIFF16, lowerOpacity),
                 imageLayer(highSource, "Upper PNG", upperBytes, RegularPrecisionFormat.PNG16, upperOpacity)
@@ -1317,7 +1319,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             }
 
             Closeable {
-                for (name in listOf(finishName, masterName)) ProStore.deletionTarget(fixture.storage, name)?.let {
+                for (name in listOf(convertedName, finishName, masterName)) ProStore.deletionTarget(fixture.storage, name)?.let {
                     assertTrue(ProStore.deleteNamed(fixture.storage, it))
                 }
             }.use {
@@ -1354,7 +1356,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val beforeRefusal = activeWork()
                     assertEquals(master, beforeRefusal.pro?.document)
                     requestBring(editor, "Photo editing Pro")
-                    editor.waitText("Bring supports Exposure, White Balance, Tone, Curves and Color for this layered 16-bit composition.")
+                    editor.waitText("Bring supports Exposure, White Balance, Tone, Curves, Color and working-profile conversion for this layered 16-bit composition.")
                     compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
                         .assertIsEnabled().performTouchInput { click(center) }
                     assertEquals(beforeRefusal, activeWork())
@@ -1410,6 +1412,74 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(finished, native.pro(returnedRender.parent))
                     assertEquals(returned.precision?.sha256, returnedRender.sha)
                     graded.assertSameSamples(DeliveryPng(fixture.read(returned.uri), profileBytes))
+
+                    val profileTools = compose.onNodeWithTag("regular-develop-tools")
+                    profileTools.performScrollToNode(hasText("Color profile", substring = false))
+                    tap("Color profile")
+                    tap("Convert working")
+                    compose.onNodeWithTag("regular-working-profile-targets").performScrollToNode(hasText("Convert to sRGB"))
+                    tap("Convert to sRGB")
+                    val conversion = EditDocument(precisionProfile = RegularProfileEdits(convertedTo = RegularWorkingProfile.SRGB))
+                    editor.awaitRegular { it.ownerId == returned.ownerId && it.document == conversion }
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(convertedDelivery) { assertArrayEquals(SENTINEL, fixture.read(convertedDelivery)) }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG", substring = true)
+                    val converted = DeliveryPng(fixture.read(convertedDelivery))
+                    for ((x, y) in samples) {
+                        val red = linear(graded.channel(x, y, 0))
+                        val green = linear(graded.channel(x, y, 1))
+                        val blue = linear(graded.channel(x, y, 2))
+                        // CSS Color 4 D65 P3-to-XYZ and XYZ-to-sRGB matrices, multiplied independently.
+                        // https://www.w3.org/TR/css-color-4/#color-conversion-code
+                        val expected = intArrayOf(
+                            encoded((1.2249401762806 * red - .2249401762806 * green).toFloat().toDouble()),
+                            encoded((-.0420569547097 * red + 1.0420569547097 * green).toFloat().toDouble()),
+                            encoded((-.0196375545903 * red - .0786360455506 * green + 1.0982736001410 * blue)
+                                .toFloat().toDouble())
+                        )
+                        for (channel in 0..2) {
+                            assertTrue(kotlin.math.abs(expected[channel] - converted.channel(x, y, channel)) <= 1)
+                        }
+                        assertEquals(graded.channel(x, y, 3), converted.channel(x, y, 3))
+                    }
+                    assertNotEquals(graded.channel(128, 32, 0), converted.channel(128, 32, 0))
+
+                    requestBring(editor, "Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    val convertedPro = editor.awaitPro { it.document.linkedFinishes.size == 2 }.document
+                    assertEquals(finished, convertedPro.copy(linkedFinishes = convertedPro.linkedFinishes.take(1)))
+                    val conversionFinish = convertedPro.linkedFinishes.last()
+                    assertEquals(conversion, native.finishRecipe(conversionFinish))
+                    assertEquals(returnedRender.parent.sha, conversionFinish.proParentSha)
+                    assertEquals(returnedRender.sha, conversionFinish.derivativeSha)
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Save project as…")
+                    editor.waitText("Save Pro project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(convertedName)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved", substring = true)
+                    val savedConverted = requireNotNull(ProStore.loadNamed(fixture.storage, convertedName))
+                    val convertedManifest = requireNotNull(savedConverted.content.linkedWork)
+                    assertEquals(28, native.open(convertedManifest).getInt("version"))
+                    assertEquals(convertedPro, native.decode(convertedManifest).pro?.document)
+
+                    openPro(editor, masterName)
+                    assertEquals(master, editor.awaitPro { it.saveTarget.savedRef == standalone.project }.document)
+                    openPro(editor, convertedName)
+                    assertEquals(convertedPro, editor.awaitPro { it.saveTarget.savedRef == savedConverted.project }.document)
+                    requestBring(editor, "Photo editing")
+                    editor.waitText("Photo ▾")
+                    val srgb = editor.awaitRegular {
+                        it.uri != returned.uri && it.precision != null && it.document == EditDocument()
+                    }
+                    val convertedLink = requireNotNull(activeWork().link)
+                    val srgbRender = requireNotNull(convertedLink.derivative)
+                    assertEquals(RegularWorkingProfile.DISPLAY_P3, convertedLink.precisionProfile)
+                    assertEquals(RegularWorkingProfile.SRGB, srgbRender.precisionPng16?.profile)
+                    assertEquals(convertedPro, native.pro(srgbRender.parent))
+                    assertEquals(srgb.precision?.sha256, srgbRender.sha)
+                    converted.assertSameSamples(DeliveryPng(fixture.read(srgb.uri)))
                     assertArrayEquals(lowerBytes, fixture.read(lowSource))
                     assertArrayEquals(upperBytes, fixture.read(highSource))
                     assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
