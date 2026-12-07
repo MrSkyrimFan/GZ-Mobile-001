@@ -1468,7 +1468,7 @@ internal fun ProWorkspaceScreenContent(
         if (!ProLayerPrecision.validPhotoPerspectiveHierarchy(next)) {
             notice = if (next.layers.any {
                     it.hasFrozenPaintedPerspective && !ProLayerPrecision.supportsPerspectivePaintedMask(next, it)
-                }) "Link the fixed mask before clipping or grouping its photo."
+                }) "Link the fixed mask before clipping its photo or moving it into this group."
                 else "Reset the photo’s perspective to use this clipping or group mask arrangement."
             return false
         }

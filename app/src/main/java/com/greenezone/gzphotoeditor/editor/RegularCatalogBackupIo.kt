@@ -29,10 +29,27 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
     class OriginalAvailable(val sourceId: UUID) : IOException("The original is available again. Its existing link was kept.")
 
     suspend fun inspect(uri: Uri, current: RegularCatalog? = null): Restore = io { check ->
-        require(uri.scheme == "content")
-        val archive = (resolver.openInputStream(uri) ?: throw IOException("The backup document is unavailable."))
-            .use { RegularCatalogCodec.read(it, checkActive = check) }
+        val archive = readArchive(uri, null, check)
         Restore(archive, inspectLinks(archive.catalog, current, check))
+    }
+
+    suspend fun verifyArchive(uri: Uri, expected: RegularCatalogCodec.Identity): Boolean = io { check ->
+        try {
+            readArchive(uri, expected, check)
+            true
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    private fun readArchive(
+        uri: Uri, expected: RegularCatalogCodec.Identity?, check: () -> Unit
+    ): RegularCatalogCodec.Decoded {
+        require(uri.scheme == "content")
+        return (resolver.openInputStream(uri) ?: throw IOException("The backup document is unavailable."))
+            .use { RegularCatalogCodec.read(it, expected, check) }
     }
 
     suspend fun inspectMissingLinks(catalog: RegularCatalog): List<Link> = io { check ->
