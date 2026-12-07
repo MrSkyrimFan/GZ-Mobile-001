@@ -559,13 +559,96 @@ class AndroidRegularHdrMotionRouteTest {
                         compose.onNodeWithTag("regular-hdr-second-local-policy-BALANCED").performScrollTo()
                             .assertIsSelected()
                         compose.onNodeWithTag("regular-hdr-motion-preview-action").assertIsNotEnabled()
+                        val twoAreaFiles = stages()
+
+                        fun previewRemoval(): ByteArray {
+                            val removeFirst = compose.onNodeWithTag("regular-hdr-motion-area").performScrollTo()
+                                .assertIsDisplayed().assertIsEnabled()
+                            val heldRemoval = requireNotNull(
+                                removeFirst.fetchSemanticsNode().config[SemanticsActions.OnClick].action
+                            )
+                            removeFirst.performTouchInput { click(center) }
+                            compose.runOnIdle { heldRemoval() }
+                            compose.onNodeWithTag("regular-hdr-local-policy-BALANCED").performScrollTo()
+                                .assertIsSelected()
+                            compose.onNodeWithTag("regular-hdr-second-local-policy-BALANCED").assertDoesNotExist()
+                            touch("regular-hdr-motion-preview-action")
+                            val preview = compose.onAllNodesWithTag("regular-hdr-motion-preview")
+                            compose.waitUntil(15_000) { preview.fetchSemanticsNodes().isNotEmpty() }
+                            compose.onNodeWithTag("regular-hdr-motion-preview").performScrollTo().assertIsDisplayed()
+                            return (stages() - twoAreaFiles).single().readBytes()
+                        }
+
+                        val cancelled = previewRemoval()
                         touch("regular-hdr-motion-cancel")
+                        compose.waitUntil(15_000) { stages() == twoAreaFiles }
+                        assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                        assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
+
+                        touch("regular-hdr-motion-open")
+                        val removed = previewRemoval()
+                        assertArrayEquals(cancelled, removed)
+                        assertEquals(5, ByteBuffer.wrap(removed).getShort(4).toInt())
+                        val oneArea = RegularHdrSource.open(removed.inputStream())
+                        assertEquals(revised.recipe.inputs, oneArea.recipe.inputs)
+                        assertEquals(revised.recipe.crop, oneArea.recipe.crop)
+                        assertEquals(revised.recipe.motionProtection, oneArea.recipe.motionProtection)
+                        assertEquals(second, oneArea.recipe.motionRegion)
+                        assertEquals(null, oneArea.recipe.secondaryMotionRegion)
+                        val width = original.identity.width
+                        val height = original.identity.height
+                        assertHdrPixel(ByteBuffer.wrap(removed), width, height, 31, 26, .40f)
+                        assertHdrPixel(ByteBuffer.wrap(removed), width, height, 13, 17, .3175f)
+                        assertSingleAreaRemovalRaster(width, height, region, originalBytes, revisedBytes, removed)
+
+                        touch("regular-hdr-motion-adopt")
+                        editor.waitText("Revised HDR copy opened. Previous HDR merge kept in working drafts.")
+                        val removedCopy = editor.awaitRegular { it.ownerId != reopened.ownerId && it.uri != reopened.uri }
+                        assertArrayEquals(removed, workspace.read(removedCopy.uri))
+                        assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
+                        val removedName = "HDR surviving motion"
+                        editor.saveProject(removedName)
+                        val removedNamed = editor.awaitRegular { it.ownerId == removedCopy.ownerId &&
+                            it.savedRef?.name == removedName }
+                        editor.openProject(removedName)
+                        val restored = editor.awaitRegular { it.ownerId != removedNamed.ownerId &&
+                            it.savedRef == removedNamed.savedRef }
+                        assertArrayEquals(removed, workspace.read(restored.uri))
+                        editor.openProject("HDR local motion copy")
+                        val retainedTwoAreas = editor.awaitRegular { it.ownerId != restored.ownerId &&
+                            it.savedRef == reopened.savedRef }
+                        assertArrayEquals(revisedBytes, workspace.read(retainedTwoAreas.uri))
+                        assertArrayEquals(originalBytes, workspace.read(saved.uri))
                     }
                     assertArrayEquals(referenceBytes, workspace.read(reference))
                     assertArrayEquals(shortBytes, workspace.read(short))
                 }
             } finally {
                 (stages() - initialFiles).forEach { it.delete() }
+            }
+        }
+    }
+
+    private fun assertSingleAreaRemovalRaster(
+        width: Int, height: Int, removed: RegularHdrMerge.MotionRegion,
+        baselineBytes: ByteArray, twoAreaBytes: ByteArray, oneAreaBytes: ByteArray
+    ) {
+        val bytesPerPixel = 3 * Float.SIZE_BYTES
+        val rasterSize = width * height * bytesPerPixel
+        val footerSize = RegularHdrMerge.Decision.entries.size * Int.SIZE_BYTES
+        fun raster(bytes: ByteArray) = ByteBuffer.wrap(bytes, bytes.size - footerSize - rasterSize, rasterSize).slice()
+        val baseline = raster(baselineBytes)
+        val twoAreas = raster(twoAreaBytes)
+        val oneArea = raster(oneAreaBytes)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val inside = x in removed.left until removed.right && y in removed.top until removed.bottom
+                val expected = if (inside) baseline else twoAreas
+                val offset = (y * width + x) * bytesPerPixel
+                for (channel in 0 until 3) {
+                    val sample = offset + channel * Float.SIZE_BYTES
+                    assertEquals("Linear sample at ($x, $y), channel $channel", expected.getInt(sample), oneArea.getInt(sample))
+                }
             }
         }
     }

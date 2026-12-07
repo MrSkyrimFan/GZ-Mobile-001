@@ -355,7 +355,7 @@ fun DrawDeck(
         return
     }
     if (tool.transformInk) {
-        Text("Tap a stroke to resize or rotate it.", color = EditorMuted, fontSize = 13.sp,
+        Text("Tap a stroke to resize, rotate, or reorder it.", color = EditorMuted, fontSize = 13.sp,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
         return
     }

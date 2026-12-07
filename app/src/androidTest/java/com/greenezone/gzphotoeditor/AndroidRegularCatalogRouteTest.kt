@@ -1664,6 +1664,114 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun canonicalCatalogSearchKeepsLiveAndNamedResultsAndExactCopyCustody() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val ids = List(3) { UUID.randomUUID() }
+            val bytes = ids.indices.map { index -> png(8, 24 + 12 * index) }
+            val uris = bytes.map(fixture::createMedia)
+            val assets = bytes.zip(uris).map { (original, uri) ->
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(original), original.size.toLong())
+            }
+            val decomposed = "CAFE\u0301"
+            val composed = "CAFÉ"
+            val metadata = listOf(
+                RegularCatalog.Metadata("Cafe\u0301 at night"),
+                RegularCatalog.Metadata("Lantern pier", tags = setOf("café")),
+                RegularCatalog.Metadata("Cafe without the accent")
+            )
+            val copyId = UUID.randomUUID()
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                var catalog = initial
+                for (index in ids.indices) {
+                    catalog = accept(catalog.importOriginal(assets[index], ids[index], UUID.randomUUID(), metadata[index].name))
+                    catalog = accept(catalog.updateItem(ids[index], 1, metadata[index]))
+                }
+                val original = requireNotNull(catalog.item(ids[0]))
+                catalog = accept(catalog.virtualCopy(original.id, original.version, copyId, UUID.randomUUID(),
+                    "Print proof", EditDocument(grade = Grade(exposure = .2f))))
+                val copy = requireNotNull(catalog.item(copyId))
+                catalog.updateItem(copyId, copy.version, copy.metadata.copy(description = "Retained café print notes"))
+            }
+            val baseline = fixture.catalog()
+            val original = requireNotNull(baseline.item(ids[0]))
+            val copy = requireNotNull(baseline.item(copyId))
+            assertEquals(RegularCatalog.ItemOrigin.VirtualCopy(original.id), copy.origin)
+            assertEquals(original.sourceAssetId, copy.sourceAssetId)
+            assertNotEquals(original.head.id, copy.head.id)
+            assertNotEquals(original.head.recipe, copy.head.recipe)
+
+            fun showPhoto(id: UUID) {
+                val tag = Tags.item(id)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(tag)
+                compose.onNodeWithTag(tag).assertIsDisplayed()
+            }
+            fun openFilter() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("metadata-filters")
+                panelAction("regular-catalog-metadata-filter")
+            }
+            fun matched(catalog: RegularCatalog, query: RegularCatalog.Query) =
+                catalog.query(query).map(RegularCatalog.Item::id)
+
+            val live = RegularCatalog.Query(searchText = composed)
+            lateinit var saved: RegularCatalog.Collection
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                openFilter()
+                compose.onNodeWithTag("regular-catalog-search").performScrollTo().performTextReplacement(composed)
+                panelAction("regular-catalog-apply-filters")
+                showPhoto(ids[0])
+                showPhoto(ids[1])
+                assertEquals(ids.take(2), matched(fixture.catalog(), live))
+                assertEquals(listOf(ids[2]), matched(fixture.catalog(), live.copy(searchText = "CAFE")))
+                openFilter()
+                compose.onNodeWithTag("regular-catalog-search-metadata").performScrollTo().assertIsOff().performClick()
+                panelAction("regular-catalog-apply-filters")
+                showPhoto(copyId)
+                assertEquals(ids.take(2) + copyId, matched(fixture.catalog(), live.copy(searchMetadata = true)))
+                openFilter()
+                panelAction("regular-catalog-reset-filters")
+                showPhoto(ids[2])
+
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.CREATE_SMART)
+                panelAction(Tags.CREATE_SMART)
+                compose.onNodeWithTag("regular-catalog-smart-name").performTextReplacement("Accented cafe search")
+                compose.onNodeWithTag("regular-catalog-smart-search").performScrollTo().performTextReplacement(decomposed)
+                compose.onNodeWithTag("regular-catalog-smart-search-metadata").performScrollTo().assertIsOff().performClick()
+                panelAction("regular-catalog-smart-save")
+                awaitText("Smart collection saved.")
+                val updated = fixture.catalog()
+                saved = updated.collections().single()
+                assertEquals(RegularCatalog.SmartRule(searchText = decomposed, searchMetadata = true), saved.rule)
+                assertEquals(ids.take(2) + copyId, matched(updated, RegularCatalog.Query(saved.id)))
+                assertEquals(baseline.query(), updated.query())
+                showPhoto(copyId)
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { fresh ->
+                mount(fresh, fixture, PickerResults())
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.FILTER)
+                panelAction(Tags.FILTER)
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.collection(saved.id))
+                panelAction(Tags.collection(saved.id))
+                showPhoto(ids[0])
+                showPhoto(ids[1])
+                showPhoto(copyId)
+                val restored = fixture.catalog()
+                assertEquals(saved, restored.collection(saved.id))
+                assertEquals(ids.take(2) + copyId, matched(restored, RegularCatalog.Query(saved.id)))
+                assertEquals(baseline.query(), restored.query())
+                for (index in ids.indices) {
+                    assertEquals(assets[index], restored.sourceAsset(assets[index].id))
+                    assertArrayEquals(bytes[index], fixture.read(uris[index]))
+                }
+            }
+        }
+    }
+
     @Test fun favoriteSurvivesColdCatalogReopenWithoutChangingItsCopyFlagOrWorkingPhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

@@ -2,7 +2,9 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.graphics.Bitmap
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal enum class ProArrangementAction(val label: String, val horizontal: Boolean, val distributes: Boolean = false) {
     LEFT("Align left", true),
@@ -47,6 +49,92 @@ internal object ProLayerArrangement {
         if (moved is ProArrangementResult.Applied && !ProMath.valid(moved.document)) return cannotPlace()
         return moved
     }
+    fun transformGroup(
+        document: ProDocument, id: String, x: Int, y: Int, scalePercent: Int, turnDegrees: Int,
+        exportSize: ProPixelSize? = null
+    ): ProArrangementResult {
+        if (scalePercent == 100 && turnDegrees == 0) return offsetGroup(document, id, x, y)
+        val target = groupTarget(document, id)
+            ?: return ProArrangementResult.Declined("Choose a visible unlocked isolated group with movable layers.")
+        if (scalePercent !in 25..400 || turnDegrees !in -180..180) return cannotPlace()
+        if (target.indices.any { document.layers[it].advancedPrecision != null }) {
+            return ProArrangementResult.Declined("Scale or rotate the individual layers with advanced geometry.")
+        }
+        val size = ProMath.intendedCanvasSize(document)
+        val transform = GroupCanvasTransform(size, x, y, scalePercent, turnDegrees)
+        val nextLayers = document.layers.toMutableList()
+        for (index in target.indices) {
+            val layer = document.layers[index]
+            val (nextX, nextY) = transform.map(layer.x.toDouble(), layer.y.toDouble())
+            val nextScale = layer.scale * transform.scale
+            if (nextX !in 0.0..1.0 || nextY !in 0.0..1.0 || nextScale !in .1..2.0) return cannotPlace()
+            nextLayers[index] = layer.copy(x = nextX.toFloat(), y = nextY.toFloat(), scale = nextScale.toFloat(),
+                rotationDegrees = if (turnDegrees == 0) layer.rotationDegrees
+                else ((layer.rotationDegrees + turnDegrees + 540f) % 360f) - 180f)
+        }
+        var nextTree = requireNotNull(document.layerTree)
+        for (mask in groupMasks(target.node)) {
+            if (!mask.placement.linked) continue
+            val placement = transform.linkedPlacement(mask.placement)
+                ?: return ProArrangementResult.Declined("The linked group mask cannot reach that scale, angle or position.")
+            nextTree = nextTree.groupMask(mask.groupId, mask.copy(placement = placement))
+                ?: return ProArrangementResult.Declined("Unlock the linked group mask before transforming this group.")
+        }
+        val result = document.copy(layers = nextLayers, layerTree = nextTree)
+        if (!ProMath.valid(result)) return cannotPlace()
+        if (!ProRaster.supportsGroupComposition(result, size) ||
+            (exportSize != null && exportSize != size && !ProRaster.supportsGroupComposition(result, exportSize))
+        ) return ProArrangementResult.Declined("This group transform exceeds the current rendering budget.")
+        return ProArrangementResult.Applied(result)
+    }
+
+    private class GroupCanvasTransform(
+        private val size: ProPixelSize,
+        private val x: Int,
+        private val y: Int,
+        private val scalePercent: Int,
+        private val turnDegrees: Int
+    ) {
+        val scale = scalePercent / 100.0
+        private val radians = Math.toRadians(turnDegrees.toDouble())
+        private val cosine = when (turnDegrees) {
+            0 -> 1.0
+            -90, 90 -> 0.0
+            -180, 180 -> -1.0
+            else -> cos(radians)
+        }
+        private val sine = when (turnDegrees) {
+            0, -180, 180 -> 0.0
+            -90 -> -1.0
+            90 -> 1.0
+            else -> sin(radians)
+        }
+
+        fun map(normalizedX: Double, normalizedY: Double): Pair<Double, Double> {
+            val dx = (normalizedX - .5) * size.width * scale
+            val dy = (normalizedY - .5) * size.height * scale
+            return .5 + (dx * cosine - dy * sine + x) / size.width to
+                .5 + (dx * sine + dy * cosine + y) / size.height
+        }
+
+        fun linkedPlacement(previous: ProGroupMaskPlacement): ProGroupMaskPlacement? {
+            val scaled = previous.scalePercent * scalePercent
+            if (scaled % 100 != 0 ||
+                scaled / 100 !in ProGroupMaskPlacement.MIN_SCALE_PERCENT..ProGroupMaskPlacement.MAX_SCALE_PERCENT
+            ) return null
+            val width = previous.referenceWidth(1.0)
+            val height = previous.referenceHeight(1.0)
+            if (turnDegrees != 0 && width != height && sine != 0.0) return null
+            val (mappedX, mappedY) = map((.5 + previous.x) * width, (.5 + previous.y) * height)
+            val nextX = mappedX / width - .5
+            val nextY = mappedY / height - .5
+            if (nextX !in -1.0..1.0 || nextY !in -1.0..1.0) return null
+            val angle = if (turnDegrees == 0) previous.rotationHundredths
+                else ((previous.rotationHundredths + turnDegrees * 100 + 54_000) % 36_000) - 18_000
+            return previous.copy(x = nextX, y = nextY, scalePercent = scaled / 100, rotationHundredths = angle)
+        }
+    }
+
     private data class Bounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
         fun first(action: ProArrangementAction): Int = if (action.horizontal) left else top
         fun last(action: ProArrangementAction): Int = if (action.horizontal) right else bottom

@@ -1550,6 +1550,150 @@ class AndroidProEffectActionRouteTest {
         }
     }
 
+    @Test
+    fun savedPhotoAppearanceAppliesOrderedEffectsBlendAndOpacityAsOneNamedEdit() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-appearance-action-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val owned = mutableListOf<Uri>()
+        var mounted: Work? = null
+        try {
+            val donorUri = source(owned, Color.rgb(160, 160, 160))
+            val leftUri = source(owned, Color.rgb(128, 128, 128))
+            val rightUri = source(owned, Color.rgb(64, 64, 64))
+            val originals = owned.associateWith(::bytes)
+            val size = ProPixelSize(64, 64)
+            val donor = image(940, "Appearance donor", donorUri, .5f, .8f)
+                .copy(blend = ProBlend.MULTIPLY, opacity = .5f)
+            val invert = ProEffectInstance(id(944), ProPixelEffect.INVERT)
+            val authored = donor.copy(effectStack = ProEffectStack(requireNotNull(donor.effectOwner()), listOf(invert)))
+            val backdrop = image(941, "Untouched backdrop", leftUri, .5f, 1f)
+            val left = image(942, "Left photo", leftUri, .25f, .375f)
+            val right = image(943, "Right photo", rightUri, .75f, .375f)
+            val project = ProDocument(listOf(backdrop, left, right), canvasSize = size)
+            val originalName = "Appearance target"
+            assertTrue(ProStore.save(storage, originalName, project))
+            val work = Work(ProDocument(listOf(authored), canvasSize = size))
+            mounted = work
+            mount(work, storage)
+            rule.openProTool("Effects")
+            tag("pro-ordered-effects-open")
+            tag("pro-effect-actions-open")
+            tag("pro-photo-appearance-action-save-open")
+            waitText("Save photo appearance action")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Half-strength inverted multiply")
+            touch("Save action")
+            waitText("The selected photos already use these settings.")
+            rule.onNodeWithTag("pro-effect-action-apply").assertIsNotEnabled()
+            val action = ProActionLibrary(folder).read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            val wire = ProActionCodec.encode(action)
+            val steps = wire.getJSONArray("steps")
+            assertEquals(10, wire.getInt("version"))
+            assertEquals(listOf("setPhotoBlendMode", "setPhotoOpacity", "replaceOrderedEffects"),
+                (0 until steps.length()).map { steps.getJSONObject(it).getString("type") })
+            assertEquals(action, ProActionCodec.decode(wire, action.id))
+            val incorrect = JSONObject(wire.toString()).put("steps", org.json.JSONArray()
+                .put(steps.getJSONObject(1)).put(steps.getJSONObject(0)).put(steps.getJSONObject(2)))
+            assertTrue(runCatching { ProActionCodec.decode(incorrect, action.id) }.isFailure)
+            touch("Close")
+
+            option("Open project…")
+            touch(originalName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == project }
+            val priorHistory = rule.runOnIdle { work.session.value.history }
+            val ids = setOf(requireNotNull(left.layerId), requireNotNull(right.layerId))
+            val oldReview = ProEffectActions.preflight(project, ids, action) as ProActionPreflight.Ready
+            assertTrue(ProEffectActions.apply(oldReview.plan, project.copy()) is ProActionApplication.Declined)
+            assertTrue(ProEffectActions.preflight(project, ids, action, ProEffectActionMode.APPEND) is ProActionPreflight.Declined)
+
+            rule.openProTool("Layers")
+            tag("pro-group-select")
+            tag("pro-layer-1")
+            tag("pro-layer-2")
+            tag("pro-effect-actions-multi")
+            tag("pro-effect-action-${action.id}")
+            waitText("Apply effects, blend and opacity to 2 of 2 selected photos.")
+            waitText("Left photo · 0 → 1 effects")
+            waitText("Right photo · 0 → 1 effects")
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to 2 layers.")
+            val edited = rule.runOnIdle {
+                val result = work.document.value
+                val history = work.session.value.history
+                assertEquals(priorHistory.undo.size + 1, history.undo.size)
+                assertEquals(project, history.undo.last().document)
+                result
+            }
+            assertEquals(backdrop, edited.layers.first())
+            val instanceIds = edited.layers.drop(1).zip(listOf(left, right)).map { (actual, original) ->
+                val stack = requireNotNull(actual.effectStack)
+                assertEquals(original.copy(blend = ProBlend.MULTIPLY, opacity = .5f), actual.copy(effectStack = null))
+                assertEquals(original.effectOwner(), stack.owner)
+                val effect = stack.effects.single()
+                assertEquals(invert.copy(id = effect.id), effect)
+                effect.id
+            }
+            assertEquals(2, instanceIds.distinct().size)
+            assertFalse(invert.id in instanceIds)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == project }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == edited }
+
+            val savedName = "Replayed photo appearance"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == savedName }
+            val saved = rule.runOnIdle { work.session.value.saveTarget }
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                val live = work.session.value.saveTarget
+                live.savedRef == saved.savedRef && live.workId != saved.workId && work.document.value == edited
+            }
+            assertEquals(project, ProStore.loadNamed(storage, originalName)?.content?.document)
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally {
+                instrumentation.removeMonitor(monitor)
+            }
+            val png = bytes(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(Color.rgb(96, 96, 96), decoded.getPixel(16, 32))
+                assertEquals(Color.rgb(112, 112, 112), decoded.getPixel(48, 32))
+                assertEquals(Color.rgb(128, 128, 128), decoded.getPixel(32, 10))
+            } finally {
+                decoded.recycle()
+            }
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        } finally {
+            mounted?.let { work -> rule.runOnIdle { work.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun source(owned: MutableList<Uri>, color: Int, rightColor: Int? = null): Uri {
         val uri = requireNotNull(resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-action-${System.nanoTime()}.png")

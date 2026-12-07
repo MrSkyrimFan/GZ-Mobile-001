@@ -10,8 +10,9 @@ import kotlin.math.pow
 
 /**
  * Classic TIFF/DNG 1.x RGB Bayer and bounded three-plane LinearRaw strips and tiles.
- * Uncompressed Bayer samples are packed unsigned 12- or 14-bit values or word-aligned
- * 16-bit values. Uncompressed LinearRaw uses interleaved unsigned 12- or 16-bit samples.
+ * One full-resolution raw IFD can share the file with rendered preview SubIFDs.
+ * Uncompressed samples are packed unsigned 10-, 12- or 14-bit values or word-aligned
+ * 16-bit values. Uncompressed LinearRaw uses three interleaved planes.
  * Registered three-component lossless JPEG LinearRaw uses unsigned 16-bit samples.
  * Lossless JPEG uses one unit-sampled interleaved scan, with unsigned TIFF sample depth 8–16.
  * 16-bit uncompressed tiles can contain rectangular DNG sub-tile blocks.
@@ -59,6 +60,10 @@ internal object DngSensor {
     private const val RATIONAL = 5
     private const val SRATIONAL = 10
     private const val IFD = 13
+    private const val SUB_IFDS = 330
+    private const val MAX_SUB_IFDS = 8
+    private const val ALTERNATE_PREVIEW = 0x10001L
+    private const val MIN_ALTERNATE_PREVIEW_VERSION = 0x01020000
     private const val CFA = 32_803L
     private const val LINEAR_RAW = 34_892L
     private const val UNCOMPRESSED = 1L
@@ -266,20 +271,7 @@ internal object DngSensor {
                 val orientation = ifd0.integer(274, SHORT)
                 supported(orientation in 1L..8L, "The DNG orientation is unsupported.")
 
-                val rootColor = ifd0.integer(262, SHORT)
-                val raw = if (rootColor == CFA || rootColor == LINEAR_RAW) {
-                    supported(!ifd0.has(330), "Additional SubIFDs on a raw IFD0 are unsupported.")
-                    ifd0
-                } else {
-                    supported(ifd0.integer(254, LONG, default = 0) == 1L &&
-                        rootColor in listOf(1L, 2L, 6L),
-                        "DNG must contain a full-resolution CFA or LinearRaw IFD.")
-                    supported(ifd0.has(330), "The DNG preview has no raw SubIFD.")
-                    val child = tiff.directory(ifd0.integers(330, 1, longOrIfd).single(), checkActive)
-                    supported(child.next == 0L && !child.has(330), "Nested or chained DNG SubIFDs are unsupported.")
-                    reservePreview(tiff, ifd0, checkActive)
-                    child
-                }
+                val raw = readRawDirectory(tiff, ifd0, version, checkActive)
 
                 supported(raw === ifd0 || raw.integer(274, SHORT, default = orientation) == orientation,
                     "The raw SubIFD and DNG image orientations disagree.")
@@ -833,6 +825,35 @@ internal object DngSensor {
             )
         }
         return BlockSamples { block, index -> decoded[block][index].toInt() and 65_535 }
+    }
+
+    private fun readRawDirectory(tiff: Tiff, root: Directory, version: Int, checkActive: () -> Unit): Directory {
+        val children = if (root.has(SUB_IFDS)) {
+            val count = root.count(SUB_IFDS)
+            supported(count <= MAX_SUB_IFDS.toLong(), "DNG exceeds the supported SubIFD count.")
+            root.integers(SUB_IFDS, count.toInt(), longOrIfd).map { offset ->
+                tiff.directory(offset, checkActive).also { child ->
+                    supported(child.next == 0L && !child.has(SUB_IFDS), "Nested or chained DNG SubIFDs are unsupported.")
+                }
+            }
+        } else emptyList()
+
+        // Adobe DNG 1.7.1, SubIFD Trees: the full-resolution image uses NewSubFileType 0.
+        var raw: Directory? = null
+        for (directory in listOf(root) + children) {
+            val photometric = directory.integer(262, SHORT)
+            val role = directory.integer(254, LONG, default = 0)
+            if (role == 0L && (photometric == CFA || photometric == LINEAR_RAW)) {
+                valid(raw == null, "DNG contains multiple full-resolution raw IFDs.")
+                raw = directory
+            } else {
+                val preview = role == 1L || role == ALTERNATE_PREVIEW && version >= MIN_ALTERNATE_PREVIEW_VERSION
+                supported(preview && (photometric == 1L || photometric == 2L || photometric == 6L),
+                    "DNG contains an unsupported image directory.")
+                reservePreview(tiff, directory, checkActive)
+            }
+        }
+        return raw ?: throw Unsupported("DNG must contain a full-resolution CFA or LinearRaw IFD.")
     }
 
     private fun reservePreview(tiff: Tiff, preview: Directory, checkActive: () -> Unit) {

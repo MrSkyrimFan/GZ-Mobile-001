@@ -58,6 +58,10 @@ Escalate only a genuine owner-only product/scope decision, missing essential acc
 - Standing branch, PR, review and integration authority applies to agreed work after Lance resumes. Deliver one integrated tested APK, a concise additions list and a practical phone-test script after the required pre-Video engineering exits. Preserve earlier U1/GIF passes and keep B2/F03/RV5 and the separate owner gates explicit.
 - Ask only a focused question when product intent is genuinely unresolved. Investigate technical details directly. No simulated owner approval, invented measurement or unearned claim of Photoshop/GIMP parity.
 
+## Project and SSD names
+
+Use 28 characters or fewer for new named-project examples, test names entered into project Save dialogs, SSD delivery filenames and backup folder components. Count the dot and extension in filenames. Check the exact saved name in mounted Save and reopen fixtures. Keep new repository path components short and use the same ceiling where the file is under project control. Existing source and evidence paths keep their canonical names. For an authorized SSD copy, use the short aliases and reversible index in the [SSD backup map](docs/SSD_BACKUP_MAP.md).
+
 ## Gates and delivery
 
 Four explicit owner workspace locks precede Video. All five editing workspaces must be completed/accepted before final English/Spanish customer onboarding/legal acceptance. Play Console setup is last, after the working app AND Greenezone website; do not change that website from this task. Publication and formal locks need explicit owner approval.

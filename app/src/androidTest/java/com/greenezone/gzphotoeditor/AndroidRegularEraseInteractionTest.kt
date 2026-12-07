@@ -732,4 +732,70 @@ class AndroidRegularEraseInteractionTest {
             }
         }
     }
+
+    @Test fun selectedTileReordersOnlyItsChosenStrokeAndKeepsLegacyEraseOrder() {
+        val behind = InkStroke(listOf(BrushPoint(.20f, .45f), BrushPoint(.80f, .45f)),
+            color = Color.RED, thickness = .05f)
+        val ahead = InkStroke(listOf(BrushPoint(.50f, .24f), BrushPoint(.50f, .66f)),
+            color = Color.WHITE, thickness = .05f)
+        val legacyErase = InkStroke(listOf(BrushPoint(.94f, .90f)), color = Color.BLACK,
+            thickness = .03f, erase = true)
+        val initial = EditDocument(creative = CreativeDocument(strokes = listOf(behind, ahead, legacyErase)))
+        val reordered = listOf(ahead, behind, legacyErase)
+
+        fixture(initial = initial, collage = true, bindCollageSources = true) {
+            val before = rule.runOnIdle { observedCollage }
+            val backward = rule.onNodeWithText("Send backward", substring = false)
+            val forward = rule.onNodeWithText("Bring forward", substring = false)
+            val apply = rule.onNode(hasText("Apply", substring = false) and hasAnyAncestor(isDialog()))
+            val cancel = rule.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+
+            fun chooseStroke() {
+                tab("Draw")
+                val transform = hasText("Transform stroke", substring = false) and hasClickAction()
+                rule.onNodeWithTag("regular-draw-actions").performScrollToNode(transform)
+                rule.onNode(transform).assertIsEnabled().performClick()
+                val target = canvas()
+                val image = fitted(target)
+                target.performTouchInput { click(image.at(.30f, .45f)) }
+                rule.onNodeWithTag("regular-ink-size").assertIsDisplayed()
+            }
+
+            chooseStroke()
+            backward.performScrollTo().assertIsNotEnabled()
+            forward.performScrollTo().assertIsEnabled().performClick().assertIsSelected()
+            cancel.assertIsDisplayed().performClick()
+            finishTile()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+
+            editSelectedTile()
+            chooseStroke()
+            forward.performScrollTo().assertIsEnabled().performClick()
+            apply.assertIsDisplayed().performClick()
+            rule.waitUntil(15_000) {
+                CollageChildRecoveryStore.read(context).draft?.child?.edits?.creative?.strokes == reordered
+            }
+            chooseStroke()
+            forward.performScrollTo().assertIsNotEnabled()
+            backward.performScrollTo().assertIsEnabled()
+            cancel.assertIsDisplayed().performClick()
+            finishTile()
+
+            val edited = initial.copy(creative = initial.creative.copy(strokes = reordered))
+            val selectedTile = before.photos.first().copy(edits = edited)
+            val expected = before.copy(photos = listOf(selectedTile, before.photos[1]))
+            rule.runOnIdle { assertEquals(expected, observedCollage) }
+            rule.onNodeWithContentDescription("Undo").performClick()
+            rule.runOnIdle { assertEquals(before, observedCollage) }
+            rule.onNodeWithContentDescription("Redo").performClick()
+            rule.runOnIdle { assertEquals(expected, observedCollage) }
+            saveAndReopenCollage(expected)
+            exportPng(collage = true) { bitmap ->
+                val centerX = bitmap.width / 2
+                assertEquals(Color.RED, bitmap.getPixel(centerX, (bitmap.height * .225f).toInt()))
+                assertEquals(Color.WHITE, bitmap.getPixel(centerX, (bitmap.height * .18f).toInt()))
+                assertEquals(Color.YELLOW, bitmap.getPixel(centerX, bitmap.height * 7 / 8))
+            }
+        }
+    }
 }

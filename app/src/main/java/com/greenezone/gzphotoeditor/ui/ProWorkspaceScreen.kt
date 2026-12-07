@@ -4117,10 +4117,13 @@ internal fun ProWorkspaceScreenContent(
         val blendCapture = if (hierarchy == null && group == null) {
             ProEffectActions.capturePhotoBlend(document, ids.single())
         } else null
+        val appearanceCapture = if (hierarchy == null && group == null) {
+            ProEffectActions.capturePhotoAppearance(document, ids.single(), capture)
+        } else null
         val groupTargets = group != null || hierarchy?.targets?.all { it is ProHierarchyTarget.Group } == true
         val initial = ProEffectActionDialogModel(
             capture = capture, opacityCapture = opacityCapture, blendCapture = blendCapture,
-            targetNames = names, groupTarget = groupTargets
+            appearanceCapture = appearanceCapture, targetNames = names, groupTarget = groupTargets
         )
         val state = ProEffectActionState(target, initial)
         effectActionState = state
@@ -4174,7 +4177,7 @@ internal fun ProWorkspaceScreenContent(
                 val capture = (dialog.capture as? ProActionCapture.Ready)?.pattern
                 if (dialog.saveDraft != null || dialog.removal != null ||
                     (event.pattern !== capture && event.pattern !== dialog.opacityCapture &&
-                        event.pattern !== dialog.blendCapture) ||
+                        event.pattern !== dialog.blendCapture && event.pattern !== dialog.appearanceCapture) ||
                     dialog.entries.size >= ProActionLibrary.MAX_ACTIONS) return
                 update(dialog.copy(saveDraft = ProActionSaveDraft(event.pattern), error = null))
             }
@@ -4223,7 +4226,8 @@ internal fun ProWorkspaceScreenContent(
                             update(dialog.copy(error = "Could not commit this saved action."))
                             return
                         }
-                        if (plan.action.pattern is ProEffectActionPattern) {
+                        if (plan.action.pattern is ProEffectActionPattern ||
+                            plan.action.pattern is ProPhotoAppearanceActionPattern) {
                             selectedOrderedEffect = null
                             orderedEffectsEpoch++
                         }
@@ -9794,17 +9798,18 @@ internal fun ProWorkspaceScreenContent(
         )
     }
     groupOffset?.let { target ->
-        ProGroupOffsetDialog(target, onApply = { x, y ->
+        ProGroupTransformDialog(target, onApply = { x, y, scale, angle ->
             if (groupOffset !== target || !ownsGroupEdit(target) || grouping != null ||
                 section != ProSection.LAYERS || groupOpacityEdit != null) {
                 "The selected group changed. Close this dialog and select it again."
-            } else when (val result = ProLayerArrangement.offsetGroup(target.original, target.id, x, y)) {
+            } else when (val result = ProLayerArrangement.transformGroup(target.original, target.id, x, y, scale, angle,
+                exportSize = ProMath.intendedCanvasSize(target.original).within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget))) {
                 is ProArrangementResult.Applied -> {
                     if (commit(result.document)) {
                         groupOffset = null
                         finishedOutput = false
                         null
-                    } else "This project cannot store the group offset."
+                    } else "This project cannot store the group transform."
                 }
                 is ProArrangementResult.Declined -> result.message
                 ProArrangementResult.Unchanged -> null

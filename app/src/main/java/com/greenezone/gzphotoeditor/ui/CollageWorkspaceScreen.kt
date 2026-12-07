@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -165,6 +166,13 @@ internal data class CollageWorkspaceSession(
     val preserveOtherRoot: Boolean = false,
     val savedOriginalDocument: CollageDocument? = null
 )
+
+private data class CollagePreviewFrame(
+    val ownerId: String, val document: CollageDocument, val bitmap: Bitmap
+) {
+    fun matches(ownerId: String, document: CollageDocument): Boolean =
+        this.ownerId == ownerId && this.document == document
+}
 
 private data class CollageTileEntry(
     val parentId: String, val tile: CollagePhoto, val sourceRevision: Long
@@ -351,6 +359,7 @@ internal fun CollageWorkspaceScreenContent(
     session: CollageWorkspaceSession,
     onSession: (CollageWorkspaceSession) -> Unit,
     onTrySwitch: ((WorkspaceMode, () -> Boolean) -> Boolean)? = null,
+    beforePreviewRender: suspend () -> Unit = {},
     beforeCompletedTileWrite: suspend () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -382,8 +391,8 @@ internal fun CollageWorkspaceScreenContent(
     var toolsMenuOpen by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }
     var showHelp by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<Bitmap?>(null) }
-    val latestPreview by rememberUpdatedState(preview)
+    var preview by remember { mutableStateOf<CollagePreviewFrame?>(null) }
+    val presentedPreview by rememberUpdatedState(preview)
     var missingTileId by remember { mutableStateOf<String?>(null) }
     var tileSourceChoice by remember { mutableStateOf<TileSourceChoice?>(null) }
     var replaceConfirmation by remember { mutableStateOf<TileSourceChoice?>(null) }
@@ -1422,12 +1431,21 @@ internal fun CollageWorkspaceScreenContent(
     fun ownsTileSelection(target: CollageTileSelection): Boolean =
         target.session === tileSelection && target.parentRevision == contentRevision && tileEntry() == target.entry
 
-    fun canUseSelectedTileActions(target: CollageTileSelection): Boolean =
-        ownsTileSelection(target) && editingTile == null && section == CollageSection.TILES &&
+    fun canUseTileControls(): Boolean =
+        editingTile == null && section == CollageSection.TILES &&
             toolsVisible && toolsExpanded && !menuExpanded && !toolsMenuOpen && !showHelp && !savedList &&
             saveAttempt == null && conflictNotice == null && pendingDeparture == null && !showExport &&
             !showExportRecovery && deleteWorkRequest == null && replaceConfirmation == null && preparedRelink == null &&
             childChoice == null && rootChoices.isEmpty() && tileSourceChoice == null
+
+    fun canUseSelectedTileActions(target: CollageTileSelection): Boolean =
+        ownsTileSelection(target) && canUseTileControls()
+
+    fun selectDisplayedPhoto(tileId: String, ownerId: String, revision: Long) {
+        if (busy() || !canUseTileControls() || documentId != ownerId || contentRevision != revision) return
+        val index = latestDocument.photos.indexOfFirst { it.id == tileId }
+        if (index >= 0) selectPhoto(index)
+    }
 
     fun requestEditingTile(action: MountedCollageTileAction) {
         val target = action.target
@@ -2097,6 +2115,7 @@ internal fun CollageWorkspaceScreenContent(
         CollageSourceSnapshots(context)
     }
     DisposableEffect(previewSources) { onDispose { previewSources.close() } }
+    val previewOwnerId = documentId
     LaunchedEffect(document, previewSources) {
         renderGeneration += 1
         val generation = renderGeneration
@@ -2110,12 +2129,13 @@ internal fun CollageWorkspaceScreenContent(
         rendering = true
         try {
             delay(125L)
+            beforePreviewRender()
             val (width, height) = CollageMath.outputSize(document.layout, 960, 1_300_000L)
             val value = withContext(Dispatchers.Default) {
                 val job = currentCoroutineContext()
                 previewSources.render(document, width, height, preview = true) { job.ensureActive() }
             }
-            preview = value
+            preview = CollagePreviewFrame(previewOwnerId, document, value)
             missingTileId = null
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -2149,7 +2169,8 @@ internal fun CollageWorkspaceScreenContent(
                     Text("Use Options to add photos or open a saved project.", color = EditorMuted, fontSize = 13.sp)
                 }
             } else if (shown != null) {
-                Image(bitmap = shown.asImageBitmap(), contentDescription = "Photo collage preview",
+                val bitmap = shown.bitmap
+                Image(bitmap = bitmap.asImageBitmap(), contentDescription = "Photo collage preview",
                     modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
                 Canvas(Modifier.fillMaxSize()
                     .semantics {
@@ -2162,28 +2183,32 @@ internal fun CollageWorkspaceScreenContent(
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown()
-                            if (currentEvent.changes.size != 1) return@awaitEachGesture
+                            val frame = presentedPreview ?: return@awaitEachGesture
+                            if (currentEvent.changes.size != 1 || preview !== frame) return@awaitEachGesture
 
                             val startSize = size
                             val startDocument = latestDocument
                             val startOwner = documentId
-                            val bitmap = latestPreview ?: return@awaitEachGesture
-                            val factor = min(startSize.width.toFloat() / bitmap.width,
-                                startSize.height.toFloat() / bitmap.height)
-                            val width = bitmap.width * factor
-                            val height = bitmap.height * factor
-                            val left = (startSize.width - width) / 2f
-                            val top = (startSize.height - height) / 2f
-                            val hit = CollageMath.select((down.position.x - left) / width,
-                                (down.position.y - top) / height, startDocument.photos.size, startDocument.layout)
+                            val startRevision = contentRevision
+                            val hit = if (frame.matches(startOwner, startDocument)) {
+                                val frameBitmap = frame.bitmap
+                                val factor = min(startSize.width.toFloat() / frameBitmap.width,
+                                    startSize.height.toFloat() / frameBitmap.height)
+                                val width = frameBitmap.width * factor
+                                val height = frameBitmap.height * factor
+                                val left = (startSize.width - width) / 2f
+                                val top = (startSize.height - height) / 2f
+                                CollageMath.select((down.position.x - left) / width,
+                                    (down.position.y - top) / height, frame.document.photos.size, frame.document.layout)
+                            } else -1
                             down.consume()
 
                             do {
                                 val pointer = awaitPointerEvent().changes.singleOrNull()
                                     ?: return@awaitEachGesture
                                 if (pointer.id != down.id || pointer.isConsumed ||
-                                    size != startSize || documentId != startOwner ||
-                                    latestDocument != startDocument || latestPreview !== bitmap ||
+                                    size != startSize || documentId != startOwner || contentRevision != startRevision ||
+                                    latestDocument != startDocument || presentedPreview !== frame || preview !== frame ||
                                     pointer.position.x !in 0f..startSize.width.toFloat() ||
                                     pointer.position.y !in 0f..startSize.height.toFloat() ||
                                     (pointer.position - down.position).getDistance() > viewConfiguration.touchSlop
@@ -2195,13 +2220,13 @@ internal fun CollageWorkspaceScreenContent(
                             toolsVisible = !toolsVisible
                         }
                     }) {
-                    if (selected in document.photos.indices) {
-                        val factor = min(size.width / shown.width, size.height / shown.height)
-                        val width = shown.width * factor
-                        val height = shown.height * factor
+                    if (shown.matches(documentId, document) && selected in shown.document.photos.indices) {
+                        val factor = min(size.width / bitmap.width, size.height / bitmap.height)
+                        val width = bitmap.width * factor
+                        val height = bitmap.height * factor
                         val left = (size.width - width) / 2f
                         val top = (size.height - height) / 2f
-                        val cell = CollageMath.innerFrames(document.photos.size, document.layout)[selected]
+                        val cell = CollageMath.innerFrames(shown.document.photos.size, shown.document.layout)[selected]
                         drawRect(EditorMint, Offset(left + cell.left * width, top + cell.top * height),
                             Size(cell.width * width, cell.height * height), style = Stroke(3f))
                     }
@@ -2273,6 +2298,7 @@ internal fun CollageWorkspaceScreenContent(
                     if (hasPhotos && toolsExpanded) {
                         val displayedEntry = tileEntry()
                         val relinkEntry = displayedEntry?.takeIf(::canRelink)
+                        val displayedOwner = documentId
                         val displayedRevision = contentRevision
                         val displayedSelection = tileSelection
                         CollageControls(
@@ -2281,7 +2307,7 @@ internal fun CollageWorkspaceScreenContent(
                             onLayout = ::changeLayout, onSlideLayout = ::slideLayout,
                             onLayoutFinished = ::finishLayout,
                             onSection = { section = it }, onControl = { control = it },
-                            onSelect = { selectPhoto(it) },
+                            onSelect = { selectDisplayedPhoto(it, displayedOwner, displayedRevision) },
                             onReplace = ::requestReplace,
                             relinkMissing = relinkEntry?.tile?.id?.let { it == missingTileId } == true,
                             onRelink = relinkEntry?.let { entry ->
@@ -2665,7 +2691,7 @@ private fun CollageControls(
     onLayoutFinished: () -> Unit,
     onSection: (CollageSection) -> Unit,
     onControl: (FrameControl) -> Unit,
-    onSelect: (Int) -> Unit,
+    onSelect: (String) -> Unit,
     onReplace: (MountedCollageTileAction) -> Unit,
     relinkMissing: Boolean,
     onRelink: (() -> Unit)?,
@@ -2758,11 +2784,9 @@ private fun CollageControls(
             LazyRow(Modifier.fillMaxWidth().height(46.dp),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                document.photos.forEachIndexed { index, _ ->
-                    item(key = "tile-$index") {
-                        DockChip("Photo " + (index + 1), selected == index, enabled) {
-                            onSelect(index)
-                        }
+                itemsIndexed(document.photos, key = { _, photo -> photo.id }) { index, photo ->
+                    DockChip("Photo " + (index + 1), selected == index, enabled) {
+                        onSelect(photo.id)
                     }
                 }
             }
