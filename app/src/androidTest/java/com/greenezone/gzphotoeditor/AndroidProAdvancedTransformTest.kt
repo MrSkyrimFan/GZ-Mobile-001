@@ -3045,8 +3045,9 @@ class AndroidProAdvancedTransformTest {
 
                 fun dimGroup(rightX: Float): ProDocument {
                     fun dimLayer(x: Float): ProLayer {
-                        val layer = main.withNewLayerId().copy(opacity = 1f / 255f,
-                            nativePlacementId = java.util.UUID.randomUUID().toString())
+                        val layer = ProImageGeometry.recordImport(
+                            main.withNewLayerId().copy(opacity = 1f / 255f), sourceSize
+                        )
                         return layer.copy(mask = ProToolMath.applySelection(ProSelection(analyticMask,
                             centerX = x, centerY = .5f, width = .2f, height = .2f), layer, artboard.aspect))
                     }
