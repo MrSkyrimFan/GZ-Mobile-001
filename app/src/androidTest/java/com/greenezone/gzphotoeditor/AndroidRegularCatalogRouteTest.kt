@@ -4488,6 +4488,104 @@ class AndroidRegularCatalogRouteTest {
     }
 
 
+    @Test fun originalJpegXmpIsReviewedAndRecheckedBeforeUpdatingOnlyTheSelectedCatalogItem() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val original = classicIptcJpeg(caption = "Original IPTC caption", credit = "Original IPTC credit")
+            val jpeg = fixture.createPrivateCatalogDocument("catalog-xmp.jpg", original)
+            val siblingBytes = png(8, 61)
+            val siblingUri = fixture.createCatalogDownload("xmp-sibling", siblingBytes)
+            val siblingSource = RegularCatalog.SourceAsset(UUID.randomUUID(), siblingUri.toString(),
+                sha256(siblingBytes), siblingBytes.size.toLong())
+            val siblingId = UUID.randomUUID()
+            val siblingRecipe = EditDocument(grade = Grade(exposure = -.25f))
+            fixture.changeCatalog {
+                it.importOriginal(siblingSource, siblingId, UUID.randomUUID(), "Separate photo", siblingRecipe)
+            }
+            val sibling = requireNotNull(fixture.catalog().item(siblingId))
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                val pickers = PickerResults()
+                mount(host, fixture, pickers)
+                openCatalog()
+                select(siblingId)
+                panelAction(Tags.OPEN_EDITS)
+                val working = awaitNative(fixture) {
+                    it.uri == siblingUri && it.document == siblingRecipe
+                }
+                openCatalog()
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("import")
+                panelAction(Tags.IMPORT)
+                deliver(pickers, ActivityResultContracts.OpenDocument::class.java, jpeg)
+                awaitText("Photo added to the catalog.")
+                val catalog = fixture.catalog()
+                val item = catalog.query().single { catalog.sourceAsset(it.sourceAssetId)?.uri == jpeg.toString() }
+                val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
+                assertEquals(sha256(original), source.sha256)
+                assertNull(item.metadata.creditLine)
+                assertEquals("", item.metadata.description)
+
+                select(item.id)
+                val originalXmp = compose.onNodeWithTag(Tags.XMP_ORIGINAL)
+                if (!originalXmp.isDisplayed()) originalXmp.performScrollTo()
+                val retiredOpen: () -> Boolean = requireNotNull(originalXmp.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+                select(siblingId)
+                select(item.id)
+                compose.runOnIdle { retiredOpen() }
+                compose.onNodeWithText("XMP from original JPEG", substring = false).assertDoesNotExist()
+
+                fun previewXmp() {
+                    val action = compose.onNodeWithTag(Tags.XMP_ORIGINAL)
+                    if (!action.isDisplayed()) action.performScrollTo()
+                    action.assertIsEnabled().performTouchInput { click() }
+                    awaitText("XMP from original JPEG")
+                    awaitText("Credit · Different embedded XMP credit")
+                    compose.onNodeWithText("Credit · Original IPTC credit").assertDoesNotExist()
+                    assertEquals(item, fixture.catalog().item(item.id))
+                }
+
+                previewXmp()
+                panelAction(CatalogXmpTags.CANCEL)
+                assertEquals(item, fixture.catalog().item(item.id))
+
+                previewXmp()
+                val changed = original.copyOf().apply {
+                    this[lastIndex - 2] = (this[lastIndex - 2].toInt() xor 1).toByte()
+                }
+                try {
+                    fixture.replace(jpeg, changed)
+                    panelAction(CatalogXmpTags.APPLY)
+                    awaitText("The catalog original changed or became unavailable.")
+                    assertEquals(item, fixture.catalog().item(item.id))
+                    assertArrayEquals(changed, fixture.read(jpeg))
+                } finally {
+                    fixture.replace(jpeg, original)
+                }
+                panelAction(CatalogXmpTags.CANCEL)
+
+                previewXmp()
+                panelAction(CatalogXmpTags.APPLY)
+                awaitText("Original XMP metadata imported.")
+                val imported = item.copy(version = item.version + 1,
+                    metadata = item.metadata.copy(creditLine = "Different embedded XMP credit"))
+                assertEquals(imported, fixture.catalog().item(item.id))
+                assertEquals(working, fixture.native())
+
+                host.recreate()
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                select(item.id)
+                val reopened = fixture.catalog()
+                assertEquals(imported, reopened.item(item.id))
+                assertEquals(source, reopened.sourceAsset(source.id))
+                assertEquals(sibling, reopened.item(siblingId))
+                assertEquals(working, fixture.native())
+                assertArrayEquals(original, fixture.read(jpeg))
+                assertArrayEquals(siblingBytes, fixture.read(siblingUri))
+            }
+        }
+    }
+
     @Test fun catalogCopyrightNoticeEditsAndRoundTripsDefaultXmpWithoutChangingThePhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->

@@ -36,7 +36,11 @@ import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.ImagePipeline
+import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.NativeWorkMode
+import com.greenezone.gzphotoeditor.editor.NativeRevisionRef
+import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProMaskSource
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
 import com.greenezone.gzphotoeditor.editor.PendingExport
@@ -95,6 +99,7 @@ private const val CATALOG_SOURCE_SCHEMA = "verified-catalog-source-v1"
 private const val JPEG_METADATA_SCHEMA = "regular-jpeg-metadata-v1"
 private const val PRECISION_SCHEMA = "srgb-png16-v1"
 private const val PROTECTED_CATALOG_PRECISION_FIELD = "protectCatalogOriginal"
+private const val LAYERED_PRECISION_PARENT_FIELD = "layeredPrecisionParent"
 private const val CALIBRATED_VIGNETTE_FIELD = "calibratedVignette"
 private const val CALIBRATED_FRINGE_FIELD = "calibratedFringe"
 private const val CALIBRATED_DISTORTION_FIELD = "calibratedDistortion"
@@ -153,7 +158,8 @@ internal data class PhotoExportRequest(
     val protectCatalogOriginal: Boolean = false,
     val hdrSdrColorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
     val sharpenSdrPng: Boolean = false,
-    val sizedPrecision: Boolean = false
+    val sizedPrecision: Boolean = false,
+    val layeredPrecisionParent: NativeRevisionRef? = null
 ) {
     val mime: String get() = if (tiffColorSpace == null) settings.format.mime else "image/tiff"
     val fileExtension: String get() = if (tiffColorSpace == null) settings.format.extension else "tif"
@@ -183,6 +189,14 @@ internal data class PhotoExportRequest(
             (precisionFormat.supportsWorkingProfile() || precisionFormat == RegularPrecisionFormat.DNG ||
                 RegularRawCameraCapability.forFormat(precisionFormat) != null))) {
             "Catalog precision protection requires a verified native PNG16, TIFF16 or RAW source."
+        }
+        layeredPrecisionParent?.let {
+            require(precision != null && precisionFormat == RegularPrecisionFormat.PNG16 &&
+                precision.assignedSourceProfile == null && it.mode == NativeWorkMode.PRO &&
+                it.bytes in 1..NativeWorkFiles.MAX_PRO_BYTES) {
+                "Layered precision export requires a verified Pro revision and 16-bit PNG."
+            }
+            NativeWorkCodec.checkedSha(it.sha)
         }
         require(precision?.assignedSourceProfile == null || !protectCatalogOriginal) {
             "Explicitly assigned originals must use a Regular photo request."
@@ -289,6 +303,9 @@ internal data class PhotoExportRequest(
             hdrWhitePoint?.let { put("hdrWhitePoint", it.multiplier) }
             if (sharpenPngOutput) put(OUTPUT_SHARPENING_FIELD, LINEAR_LUMA_SHARPENING)
             if (protectCatalogOriginal) put(PROTECTED_CATALOG_PRECISION_FIELD, true)
+            layeredPrecisionParent?.let {
+                put(LAYERED_PRECISION_PARENT_FIELD, JSONObject().put("sha", it.sha).put("bytes", it.bytes))
+            }
             if (sizedPrecision) put(SIZED_PRECISION_FIELD, if (settings.customSize == null) 1 else 2)
             if (tiffColorSpace != null || displayP3Png) put("sourceFormat", precisionFormat.name)
             tiffColorSpace?.let { put("workingSpace", it.name) }
@@ -336,7 +353,8 @@ internal data class PhotoExportRequest(
                     photo.has("sourceFormat") || photo.has("workingSpace") || photo.has("perspective") ||
                     photo.has("lensCalibration") || photo.has("whiteBalance") || photo.has("tone") ||
                     photo.has("masterCurve") || photo.has("saturation") || photo.has("componentCurves") ||
-                    photo.has("colorMixer") || photo.has(OUTPUT_SHARPENING_FIELD) || photo.has(SIZED_PRECISION_FIELD)) {
+                    photo.has("colorMixer") || photo.has(OUTPUT_SHARPENING_FIELD) || photo.has(SIZED_PRECISION_FIELD) ||
+                    photo.has(LAYERED_PRECISION_PARENT_FIELD)) {
                     decodePrecision(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
                 } else if (photo.has("jpegMetadataSchema") || photo.has("jpegMetadata")) {
                     decodeJpegMetadata(photo, image.settings)?.takeIf { it.mime == pending.mime && it.encode() == pending.recipe }
@@ -407,6 +425,16 @@ internal data class PhotoExportRequest(
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
             val protectCatalogOriginal = photo.has(PROTECTED_CATALOG_PRECISION_FIELD)
             val sizedPrecision = photo.has(SIZED_PRECISION_FIELD)
+            val layeredParent = if (photo.has(LAYERED_PRECISION_PARENT_FIELD)) {
+                val proof = photo.getJSONObject(LAYERED_PRECISION_PARENT_FIELD)
+                if (proof.length() != 2) return null
+                val bytes = when (val stored = proof.get("bytes")) {
+                    is Int -> stored.toLong()
+                    is Long -> stored
+                    else -> return null
+                }
+                NativeRevisionRef(NativeWorkMode.PRO, NativeWorkCodec.checkedSha(proof.get("sha") as String), bytes)
+            } else null
             if (sizedPrecision) {
                 val sizeVersion = if (settings.customSize == null) 1 else 2
                 if (photo.get(SIZED_PRECISION_FIELD) != sizeVersion) return null
@@ -467,7 +495,7 @@ internal data class PhotoExportRequest(
                 (if (mixer.isNeutral) 0 else 1) + (if (sharpenPngOutput) 1 else 0) +
                 (if (protectCatalogOriginal) 1 else 0) + (if (calibratedVignette) 1 else 0) +
                 (if (calibratedFringe) 1 else 0) + (if (calibratedDistortion) 1 else 0) +
-                (if (sizedPrecision) 1 else 0)
+                (if (sizedPrecision) 1 else 0) + (if (layeredParent == null) 0 else 1)
             if (photo.length() != schemaFields + optional) return null
             val format = when (schema) {
                 PRECISION_SCHEMA -> RegularPrecisionFormat.PNG16
@@ -536,7 +564,8 @@ internal data class PhotoExportRequest(
                 displayP3Png = displayP3Png,
                 protectCatalogOriginal = protectCatalogOriginal,
                 hdrSdrColorSpace = if (hdrSdrP3) PrecisionTiff16.ColorSpace.DISPLAY_P3 else PrecisionTiff16.ColorSpace.SRGB,
-                sizedPrecision = sizedPrecision
+                sizedPrecision = sizedPrecision,
+                layeredPrecisionParent = layeredParent
             )
         }
     }
@@ -647,30 +676,35 @@ internal class PhotoExportController(
         tiffColorSpace: PrecisionTiff16.ColorSpace? = null,
         sharpenTiffOutput: Boolean = false,
         sharpenPngOutput: Boolean = false,
-        protectCatalogOriginal: Boolean = false
+        protectCatalogOriginal: Boolean = false,
+        layeredPrecisionParent: NativeRevisionRef? = null
     ) = requestExport(source, nativeOwnerId) {
         PhotoExportRequest(it, precisionExportSettings, document, identity, format, tiffColorSpace,
             sharpenTiffOutput = sharpenTiffOutput, sharpenPngOutput = sharpenPngOutput,
-            protectCatalogOriginal = protectCatalogOriginal)
+            protectCatalogOriginal = protectCatalogOriginal, layeredPrecisionParent = layeredPrecisionParent)
     }
 
     fun requestSizedPrecision(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
         nativeOwnerId: String, format: RegularPrecisionFormat, settings: ExportSettings,
-        colorSpace: PrecisionTiff16.ColorSpace, protectCatalogOriginal: Boolean
+        colorSpace: PrecisionTiff16.ColorSpace, protectCatalogOriginal: Boolean,
+        layeredPrecisionParent: NativeRevisionRef? = null
     ) = requestExport(source, nativeOwnerId) {
         val tiff = settings.format == ImageExportFormat.TIFF
         PhotoExportRequest(it, settings, document, identity, format, colorSpace.takeIf { tiff },
             displayP3Png = !tiff && colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3,
-            protectCatalogOriginal = protectCatalogOriginal, sizedPrecision = true)
+            protectCatalogOriginal = protectCatalogOriginal, sizedPrecision = true,
+            layeredPrecisionParent = layeredPrecisionParent)
     }
 
     fun requestDisplayP3Png(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
-        nativeOwnerId: String, format: RegularPrecisionFormat, sharpenOutput: Boolean = false
+        nativeOwnerId: String, format: RegularPrecisionFormat, sharpenOutput: Boolean = false,
+        layeredPrecisionParent: NativeRevisionRef? = null
     ) = requestExport(source, nativeOwnerId) {
         PhotoExportRequest(it, precisionExportSettings, document, identity, format,
-            displayP3Png = true, sharpenPngOutput = sharpenOutput)
+            displayP3Png = true, sharpenPngOutput = sharpenOutput,
+            layeredPrecisionParent = layeredPrecisionParent)
     }
 
     fun requestHdrSdrPng(
@@ -832,6 +866,13 @@ internal class PhotoExportController(
         withContext(Dispatchers.IO) {
             requireSupportedDimensions(request.settings)
             val identity = requireNotNull(request.precision)
+            val layeredOriginals = request.layeredPrecisionParent?.let { parent ->
+                val files = NativeWorkFiles(context)
+                require(files.derivativeSha(request.source) == identity.sha256) {
+                    "The 16-bit export source does not match the retained Pro revision."
+                }
+                NativeWorkCodec(files).layeredExportSources(parent, identity.sha256)
+            }.orEmpty()
             val white = request.hdrWhitePoint
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
@@ -877,7 +918,7 @@ internal class PhotoExportController(
                     RegularDevelopSource.open(input, request.precisionFormat, identity) { ensureActive() }
                 }
             } else if (request.sharpenTiffOutput || request.sharpenPngOutput || request.displayP3Png ||
-                request.sizedPrecision ||
+                request.sizedPrecision || layeredOriginals.isNotEmpty() ||
                 assignedOriginal || request.protectCatalogOriginal ||
                 RegularRawCameraCapability.forFormat(request.precisionFormat) != null) {
                 val sourceAuthority = request.source.authority
@@ -901,6 +942,9 @@ internal class PhotoExportController(
                     }
                     if (request.sizedPrecision && sourceStat == null) {
                         throw IOException("The original must be a readable regular document for protected sized export.")
+                    }
+                    if (layeredOriginals.isNotEmpty() && sourceStat == null) {
+                        throw IOException("The layered 16-bit image must be a readable regular document for export.")
                     }
                     if (request.displayP3Png && sourceStat == null) {
                         throw IOException("The original must be a readable regular document for a protected Display P3 PNG export.")
@@ -927,8 +971,11 @@ internal class PhotoExportController(
             writeStagedImage(context.cacheDir,
                 openDestination = {
                     if (assignedOriginal || importedPq || hdrSdrP3 || protectedCameraOriginal != null ||
-                        request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision) {
+                        request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision ||
+                        layeredOriginals.isNotEmpty()) {
                         val sourceChanged = when {
+                            layeredOriginals.isNotEmpty() ->
+                                "The layered 16-bit image changed while preparing export. Bring it from Pro again."
                             hdrSdrP3 -> "The HDR original changed while preparing export. Open the photo again."
                             catalogCameraRaw || sonyOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
                             else -> "The assigned original changed while preparing export. Open the photo again."
@@ -936,13 +983,16 @@ internal class PhotoExportController(
                         openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf {
-                                assignedOriginal || hdrSdrP3 || request.sizedPrecision || catalogCameraRaw || sonyOriginal
+                                assignedOriginal || hdrSdrP3 || request.sizedPrecision || catalogCameraRaw ||
+                                    sonyOriginal || layeredOriginals.isNotEmpty()
                             },
                             sourceChangedMessage = sourceChanged,
                             exactSource = identity.takeIf {
                                 hdrSdrP3 || request.sizedPrecision || catalogCameraRaw || sonyOriginal ||
+                                    layeredOriginals.isNotEmpty() ||
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
+                            layeredOriginals = layeredOriginals,
                             checkActive = { ensureActive() }
                         )
                     } else {
@@ -1002,7 +1052,8 @@ internal class PhotoExportController(
     private fun openProtectedPhotoDestination(
         output: Uri, source: StructStat, aliasMessage: String, record: PendingExport,
         sourceToRecheck: Uri?, sourceChangedMessage: String,
-        exactSource: RegularPrecisionSource.Identity?, checkActive: () -> Unit
+        exactSource: RegularPrecisionSource.Identity?, layeredOriginals: List<ProLayer> = emptyList(),
+        checkActive: () -> Unit
     ): OutputStream {
         // Open without truncation. The descriptor we verify must be the descriptor we write.
         val writer = resolver.openFileDescriptor(output, "rw")
@@ -1025,6 +1076,23 @@ internal class PhotoExportController(
                     }
                 } == true
                 if (!matches) throw IOException(sourceChangedMessage)
+            }
+            for (layer in layeredOriginals) {
+                checkActive()
+                val proof = requireNotNull(layer.precisionPng16).source
+                val original = resolver.openAssetFileDescriptor(Uri.parse(layer.uri), "r")
+                    ?: throw IOException("A retained 16-bit original is unavailable. Reconnect it in Pro.")
+                original.use {
+                    val stat = regularFileStat(it.parcelFileDescriptor)
+                        ?: throw IOException("A retained 16-bit original is not a readable regular document.")
+                    if (stat.st_dev == destination.st_dev && stat.st_ino == destination.st_ino) {
+                        throw IOException("Export destination cannot overwrite an original layer.")
+                    }
+                    val matches = it.createInputStream().use { input ->
+                        RegularCatalogSourceBytes.matches(input, proof.sha256, proof.bytes, ByteArray(32 * 1024), checkActive)
+                    }
+                    if (!matches) throw IOException("A retained 16-bit original changed. Reconnect it in Pro.")
+                }
             }
             Os.lseek(writer.fileDescriptor, 0L, OsConstants.SEEK_SET)
             journal.copying(record)

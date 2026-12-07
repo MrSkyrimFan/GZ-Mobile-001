@@ -318,8 +318,15 @@ internal class NativeWorkStore(context: Context) {
                             }
                         }
                         files.publish(stage, output, bytes, sha, NativeWorkFiles.MAX_DERIVATIVE_BYTES)
-                        NativeDerivativeRef(files.derivativeUri(sha), frame, sha, parent, bytes, alpha, precision)
-                            .also { protect(it, "d:" + sha, "r:" + parent.sha) }
+                        val derivative = NativeDerivativeRef(
+                            files.derivativeUri(sha), frame, sha, parent, bytes, alpha, precision)
+                        if (ProPrecisionBridge.isLayeredPrecision(document)) {
+                            val binding = NativeWorkCodec(files).recordLayeredDerivative(derivative)
+                            protect(derivative, "d:" + sha, "r:" + parent.sha, "r:" + binding)
+                        } else {
+                            protect(derivative, "d:" + sha, "r:" + parent.sha)
+                        }
+                        derivative
                     }
                 } finally {
                     temporary?.delete()

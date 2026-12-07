@@ -126,11 +126,11 @@ internal fun RegularCatalogOverlay(
         if (shownExif == null) originalExif = null
     }
 
-    fun openMetadata(target: RegularCatalogItemTarget, fromOriginalIptc: Boolean) {
+    fun openMetadata(target: RegularCatalogItemTarget, origin: CatalogMetadataOrigin) {
         val current = snapshot ?: return
         val item = current.catalog.item(target.itemId)
         if (item != null && target.matches(item)) {
-            onSelectXmp(RegularCatalogXmpSelection(current, item, fromOriginalIptc))
+            onSelectXmp(RegularCatalogXmpSelection(current, item, origin))
         }
     }
 
@@ -243,9 +243,12 @@ internal fun RegularCatalogOverlay(
                 onBatchExport = onOpenBatch,
                 onBackup = onOpenBackup,
                 onRepairOriginal = onRepairOriginal.takeIf { duplicateReport == null },
-                onSidecar = { openMetadata(it, fromOriginalIptc = false) },
+                onSidecar = { openMetadata(it, CatalogMetadataOrigin.SIDECAR) },
                 onReadOriginalIptc = if (canReadOriginalJpeg) {
-                    { target -> openMetadata(target, fromOriginalIptc = true) }
+                    { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_IPTC) }
+                } else null,
+                onReadOriginalXmp = if (canReadOriginalJpeg) {
+                    { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_XMP) }
                 } else null,
                 onReadOriginalExif = if (canReadOriginalJpeg) {
                     { target ->

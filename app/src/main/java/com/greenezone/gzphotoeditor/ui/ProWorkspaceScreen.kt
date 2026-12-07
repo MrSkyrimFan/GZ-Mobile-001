@@ -74,6 +74,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class ProTransform(val title: String) {
@@ -88,6 +90,216 @@ internal class ProLayerEditOwner(
     val workId: Long,
     val revision: Long
 )
+
+private data class ProAddPhotoRequest(
+    val token: WorkspaceOperationToken,
+    val document: ProDocument,
+    val precision: Boolean
+)
+
+@Composable
+private fun rememberProAddPhotoRequest() = remember { mutableStateOf<ProAddPhotoRequest?>(null) }
+
+private fun canAddPrecisionPhoto(work: ProDocument): Boolean {
+    val layer = work.layers.singleOrNull() ?: return false
+    val photo = layer.precisionPng16 ?: return false
+    val roots = work.layerTree?.roots
+    val flat = roots == null || (roots.singleOrNull() as? ProLayerNode.Layer)?.let {
+        it.id == layer.layerId && it.clippingBase == null
+    } == true
+    return work.canvasSize == photo.source.size && work.background == ProBackground.TRANSPARENT &&
+        flat && work.linkedFinishes.isEmpty()
+}
+
+@Composable
+private fun ProAddPhotoButtons(available: Boolean, canAddPrecision: Boolean, add: (Boolean) -> Unit) {
+    TextButton(enabled = available, onClick = { add(false) }) {
+        Text("Add Photo", color = EditorMint)
+    }
+    if (canAddPrecision) {
+        TextButton(enabled = available, onClick = { add(true) }) {
+            Text("Add 16-bit photo", color = EditorMint)
+        }
+    }
+}
+
+@Composable
+private fun ProAddPhotoPicker(
+    request: ProAddPhotoRequest?,
+    consume: (ProAddPhotoRequest) -> Boolean,
+    isCurrent: (ProAddPhotoRequest) -> Boolean,
+    setBusy: (Boolean) -> Unit,
+    publishOrdinary: (ProAddPhotoRequest, List<ProLayer>) -> Boolean,
+    publish: (ProAddPhotoRequest, ProDocument) -> Unit,
+    showNotice: (String) -> Unit
+) {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    val ordinaryPicker = key(request?.token?.operationId) {
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.PickMultipleVisualMedia(ProMath.MAX_LAYERS)
+        ) addResult@{ uris ->
+            val owner = request ?: return@addResult
+            if (owner.precision || !consume(owner)) return@addResult
+            if (!isCurrent(owner)) {
+                showNotice("The document changed. Images were not added.")
+                return@addResult
+            }
+            val remaining = ProMath.MAX_LAYERS - owner.document.layers.size
+            if (uris.isNotEmpty() && remaining > 0) {
+                scope.launch {
+                    setBusy(true)
+                    try {
+                        val layers = withContext(Dispatchers.IO) {
+                            uris.take(remaining).mapIndexed { index, uri ->
+                                try {
+                                    resolver.takePersistableUriPermission(
+                                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                } catch (_: SecurityException) {}
+                                ProImageGeometry.recordImport(ProLayer(
+                                    uri = uri.toString(), name = "Image " + (owner.document.layers.size + index + 1)
+                                ).withNewLayerId(), ProImageGeometry.sourceSize(resolver, uri))
+                            }
+                        }
+                        if (!isCurrent(owner)) {
+                            showNotice("The document changed. Images were not added.")
+                            return@launch
+                        }
+                        if (layers.isNotEmpty() && !publishOrdinary(owner, layers)) return@launch
+                        if (uris.size > remaining) showNotice("Only the first 12 layers can be added.")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        showNotice("Cannot open image: " + (failure.message ?: "permission missing"))
+                    } finally {
+                        setBusy(false)
+                    }
+                }
+            }
+        }
+    }
+    val changed = "The document changed. The 16-bit photo was kept out of the layer stack."
+    val precisionPicker = key(request?.token?.operationId) {
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) result@{ uri ->
+            val owner = request ?: return@result
+            if (!owner.precision || !consume(owner) || uri == null) return@result
+            if (!isCurrent(owner)) {
+                showNotice(changed)
+                return@result
+            }
+            scope.launch {
+                setBusy(true)
+                try {
+                    val reference = requireNotNull(owner.document.layers.single().precisionPng16)
+                    val size = reference.source.size
+                    val layer = withContext(Dispatchers.IO) {
+                        val job = currentCoroutineContext()
+                        val checkActive = { job.ensureActive() }
+                        require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
+                        try {
+                            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: SecurityException) {}
+                        val source = requireNotNull(resolver.openInputStream(uri)) {
+                            "The selected photo could not be read."
+                        }.buffered().use { input ->
+                            input.mark(Int.SIZE_BYTES)
+                            val signature = DataInputStream(input).readInt()
+                            input.reset()
+                            val opened = when (signature) {
+                                0x89504e47.toInt() -> RegularPrecisionSource.openForPicker(input, checkActive)
+                                0x49492a00, 0x4d4d002a -> RegularTiffSource.openForPicker(input, checkActive)
+                                else -> throw IllegalArgumentException("Choose a tagged 16-bit PNG or TIFF photo.")
+                            }
+                            (opened as? RegularPrecisionSource.OpenResult.Opened)?.source
+                                ?: throw IllegalArgumentException(
+                                    "Assign a profile in Regular before adding this untagged photo.")
+                        }
+                        val profile = source.inputWorkingProfile()
+                        require(profile == reference.profile && source.identity.width == size.width &&
+                            source.identity.height == size.height) {
+                            "Choose a 16-bit photo with the same canvas dimensions and working profile."
+                        }
+                        val captured = ProPrecisionBridge.photoRef(source.identity, profile, sourceFormat = source.format)
+                        ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Image 2",
+                            precisionPng16 = captured).withNewLayerId(), size)
+                    }
+                    if (!isCurrent(owner)) {
+                        showNotice(changed)
+                        return@launch
+                    }
+                    val next = requireNotNull(ProMath.insert(owner.document, layer)) {
+                        "The selected photo does not fit this layer stack."
+                    }
+                    ProPrecisionBridge.layeredBridgeSize(next, reference.profile)
+                    publish(owner, next)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: OutOfMemoryError) {
+                    showNotice("There is not enough memory to verify the selected 16-bit photo.")
+                } catch (failure: Exception) {
+                    showNotice(failure.message ?: "Could not verify the selected 16-bit photo.")
+                } finally {
+                    setBusy(false)
+                }
+            }
+        }
+    }
+    LaunchedEffect(request?.token?.operationId) {
+        val owner = request ?: return@LaunchedEffect
+        try {
+            if (owner.precision) precisionPicker.launch(arrayOf("image/png", "image/tiff", "image/x-tiff"))
+            else ordinaryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) {
+            if (consume(owner)) showNotice("Could not open the image picker.")
+        }
+    }
+}
+
+@Composable
+private fun ProWorkspaceDialogs(content: @Composable () -> Unit) {
+    content()
+}
+
+private class ProSelectionInteraction(session: ProWorkspaceSession) {
+    val maskTarget = mutableStateOf(ProEditableMaskTarget.CONTENT)
+    val maskView = mutableStateOf(ProEditableMaskView.COMPOSITE)
+    val maskBrush = mutableStateOf(ProEditableMaskBrush())
+    val maskPreparation = mutableStateOf<ProLayerEditOwner?>(null)
+    val maskStroke = mutableStateOf<ProMaskStrokeDraft?>(null)
+    val colorRangeRefinementReview = mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
+    val colorRangeRefinementApply = mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
+    val maskCorrectionReview = mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy())
+    val maskCorrectionApply = mutableStateOf<ProMaskCorrectionApply?>(null)
+    val selectionKind = mutableStateOf(session.selectionKind)
+    val selectionStart = mutableStateOf<BrushPoint?>(null)
+    val draftSelection = mutableStateOf<ProSelection?>(null)
+    val compoundSelection = mutableStateOf<ProCompoundSelection?>(null)
+    val polygonSelection = mutableStateOf<ProPolygonAuthoring?>(null)
+    val selectionCombine = mutableStateOf(ProSelectionCombine.REPLACE)
+    val showSavedSelections = mutableStateOf(false)
+    val showSavedColorRanges = mutableStateOf(false)
+    val colorRangeNameEdit = mutableStateOf<ProColorRangeNameEdit?>(null)
+    val colorRangeRecall = mutableStateOf<ProColorRangeRecall?>(null)
+    val colorRangeOwner = mutableStateOf<ProLayerEditOwner?>(null)
+    val colorRangeFrame = mutableStateOf<ProColorRangeFrame?>(null)
+    val colorRangePreview = mutableStateOf<ProColorRangePreview?>(null)
+    val colorRangeApplying = mutableStateOf<ProColorRangePreview?>(null)
+    val colorRangePicks = mutableStateOf<List<ProColorRangePick>>(emptyList())
+    val colorRangeSettings = mutableStateOf(ProColorRangeSettings())
+    val colorRangeOperation = mutableStateOf(ProColorRangeOperation.ADD)
+    val colorRangeOverlay = mutableStateOf(true)
+    val colorRangeMessage = mutableStateOf<String?>(null)
+    val showRefinement = mutableStateOf(false)
+    val refinementEpoch = mutableLongStateOf(0L)
+    val refinementSpec = mutableStateOf(ProSelectionRefinementSpec())
+    val refinementPreview = mutableStateOf<ProRefinementPreview?>(null)
+    val channelEdit = mutableStateOf<ProSavedSelectionEdit?>(null)
+    val selectionBeforeDrag = mutableStateOf<ProSelection?>(null)
+}
+
+@Composable
+private fun rememberProSelectionInteraction(session: ProWorkspaceSession): ProSelectionInteraction =
+    remember { ProSelectionInteraction(session) }
 
 private class ProLiquifyInteraction {
     var showLiquify by mutableStateOf(false)
@@ -981,19 +1193,16 @@ internal fun ProWorkspaceScreenContent(
     var departureStage by remember { mutableStateOf(ProDepartureStage.PROMPT) }
     var retrySave by remember { mutableStateOf<ProSaveRequest?>(null) }
     var layerEditDraft by remember { mutableStateOf<ProLayerEditDraft?>(null) }
-    var maskTarget by remember { mutableStateOf(ProEditableMaskTarget.CONTENT) }
-    var maskView by remember { mutableStateOf(ProEditableMaskView.COMPOSITE) }
-    var maskBrush by remember { mutableStateOf(ProEditableMaskBrush()) }
-    var maskPreparation by remember { mutableStateOf<ProLayerEditOwner?>(null) }
-    var maskStroke by remember { mutableStateOf<ProMaskStrokeDraft?>(null) }
-    var colorRangeRefinementReview by remember {
-        mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
-    }
-    var colorRangeRefinementApply by remember {
-        mutableStateOf<ProColorRangeRefinementReview?>(null, referentialEqualityPolicy())
-    }
-    var maskCorrectionReview by remember { mutableStateOf<ProMaskCorrectionReview?>(null, referentialEqualityPolicy()) }
-    var maskCorrectionApply by remember { mutableStateOf<ProMaskCorrectionApply?>(null) }
+    val selectionInteraction = rememberProSelectionInteraction(session)
+    var maskTarget by selectionInteraction.maskTarget
+    var maskView by selectionInteraction.maskView
+    var maskBrush by selectionInteraction.maskBrush
+    var maskPreparation by selectionInteraction.maskPreparation
+    var maskStroke by selectionInteraction.maskStroke
+    var colorRangeRefinementReview by selectionInteraction.colorRangeRefinementReview
+    var colorRangeRefinementApply by selectionInteraction.colorRangeRefinementApply
+    var maskCorrectionReview by selectionInteraction.maskCorrectionReview
+    var maskCorrectionApply by selectionInteraction.maskCorrectionApply
     var layerEditFrame by remember { mutableStateOf<ProLayerEditFrame?>(null) }
     var preciseTarget by remember { mutableStateOf<ProLayerEditOwner?>(null) }
     var advancedTransformOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
@@ -1010,31 +1219,31 @@ internal fun ProWorkspaceScreenContent(
     var moveGuideSnap by remember { mutableStateOf(session.moveGuideSnap) }
     var artboardRulers by remember { mutableStateOf(session.artboardRulers) }
     var eraserMode by remember { mutableStateOf(session.eraserMode) }
-    var selectionKind by remember { mutableStateOf(session.selectionKind) }
-    var selectionStart by remember { mutableStateOf<BrushPoint?>(null) }
-    var draftSelection by remember { mutableStateOf<ProSelection?>(null) }
-    var compoundSelection by remember { mutableStateOf<ProCompoundSelection?>(null) }
-    var polygonSelection by remember { mutableStateOf<ProPolygonAuthoring?>(null) }
-    var selectionCombine by remember { mutableStateOf(ProSelectionCombine.REPLACE) }
-    var showSavedSelections by remember { mutableStateOf(false) }
-    var showSavedColorRanges by remember { mutableStateOf(false) }
-    var colorRangeNameEdit by remember { mutableStateOf<ProColorRangeNameEdit?>(null) }
-    var colorRangeRecall by remember { mutableStateOf<ProColorRangeRecall?>(null) }
-    var colorRangeOwner by remember { mutableStateOf<ProLayerEditOwner?>(null) }
-    var colorRangeFrame by remember { mutableStateOf<ProColorRangeFrame?>(null) }
-    var colorRangePreview by remember { mutableStateOf<ProColorRangePreview?>(null) }
-    var colorRangeApplying by remember { mutableStateOf<ProColorRangePreview?>(null) }
-    var colorRangePicks by remember { mutableStateOf<List<ProColorRangePick>>(emptyList()) }
-    var colorRangeSettings by remember { mutableStateOf(ProColorRangeSettings()) }
-    var colorRangeOperation by remember { mutableStateOf(ProColorRangeOperation.ADD) }
-    var colorRangeOverlay by remember { mutableStateOf(true) }
-    var colorRangeMessage by remember { mutableStateOf<String?>(null) }
-    var showRefinement by remember { mutableStateOf(false) }
-    var refinementEpoch by remember { mutableLongStateOf(0L) }
-    var refinementSpec by remember { mutableStateOf(ProSelectionRefinementSpec()) }
-    var refinementPreview by remember { mutableStateOf<ProRefinementPreview?>(null) }
-    var channelEdit by remember { mutableStateOf<ProSavedSelectionEdit?>(null) }
-    var selectionBeforeDrag by remember { mutableStateOf<ProSelection?>(null) }
+    var selectionKind by selectionInteraction.selectionKind
+    var selectionStart by selectionInteraction.selectionStart
+    var draftSelection by selectionInteraction.draftSelection
+    var compoundSelection by selectionInteraction.compoundSelection
+    var polygonSelection by selectionInteraction.polygonSelection
+    var selectionCombine by selectionInteraction.selectionCombine
+    var showSavedSelections by selectionInteraction.showSavedSelections
+    var showSavedColorRanges by selectionInteraction.showSavedColorRanges
+    var colorRangeNameEdit by selectionInteraction.colorRangeNameEdit
+    var colorRangeRecall by selectionInteraction.colorRangeRecall
+    var colorRangeOwner by selectionInteraction.colorRangeOwner
+    var colorRangeFrame by selectionInteraction.colorRangeFrame
+    var colorRangePreview by selectionInteraction.colorRangePreview
+    var colorRangeApplying by selectionInteraction.colorRangeApplying
+    var colorRangePicks by selectionInteraction.colorRangePicks
+    var colorRangeSettings by selectionInteraction.colorRangeSettings
+    var colorRangeOperation by selectionInteraction.colorRangeOperation
+    var colorRangeOverlay by selectionInteraction.colorRangeOverlay
+    var colorRangeMessage by selectionInteraction.colorRangeMessage
+    var showRefinement by selectionInteraction.showRefinement
+    var refinementEpoch by selectionInteraction.refinementEpoch
+    var refinementSpec by selectionInteraction.refinementSpec
+    var refinementPreview by selectionInteraction.refinementPreview
+    var channelEdit by selectionInteraction.channelEdit
+    var selectionBeforeDrag by selectionInteraction.selectionBeforeDrag
     var retouchSource by remember { mutableStateOf<BrushPoint?>(null) }
     var retouchSourceImage by remember { mutableStateOf<BrushPoint?>(null) }
     val localTone = remember { ProLocalToneWorkflow() }
@@ -1093,7 +1302,7 @@ internal fun ProWorkspaceScreenContent(
     var saveError by projectDialogs.saveError
     var openError by projectDialogs.openError
     var savedNames by projectDialogs.savedNames
-    var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
+    var addPickerOwner by rememberProAddPhotoRequest()
     var subjectBackgroundLayerId by remember { mutableStateOf<String?>(null) }
     var subjectBackgroundRequest by remember { mutableStateOf<ProSubjectBackgroundRequest?>(null) }
 
@@ -4851,76 +5060,59 @@ internal fun ProWorkspaceScreenContent(
     }
     BackHandler { requestBack() }
 
-    val launchedAddOwner = addPickerOwner
-    val picker = key(launchedAddOwner?.first?.operationId) { rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(ProMath.MAX_LAYERS)
-    ) addResult@{ uris ->
-        val owner = launchedAddOwner ?: return@addResult
-        if (addPickerOwner?.first?.operationId != owner.first.operationId) return@addResult
-        addPickerOwner = null
-        if (!owns(owner.first) || latestDocument != owner.second || pendingDeparture != null) {
-            notice = "The document changed. Images were not added."
-            return@addResult
+    fun publishOrdinaryPhotos(owner: ProAddPhotoRequest, layers: List<ProLayer>): Boolean {
+        val current = owner.document
+        val original = resetDocument ?: current.copy(layers = listOf(layers.first()))
+        val next = layers.fold<ProLayer, ProDocument?>(current) { before, layer ->
+            before?.let { ProMath.insert(it, layer) }
         }
-        val remaining = ProMath.MAX_LAYERS - owner.second.layers.size
-        if (uris.isNotEmpty() && remaining > 0) {
-            scope.launch {
-                busy = true
-                try {
-                    val layers = withContext(Dispatchers.IO) {
-                        uris.take(remaining).mapIndexed { index, uri ->
-                            try {
-                                resolver.takePersistableUriPermission(
-                                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            } catch (_: SecurityException) {}
-                            ProImageGeometry.recordImport(ProLayer(
-                                uri = uri.toString(), name = "Image " + (document.layers.size + index + 1)
-                            ).withNewLayerId(), ProImageGeometry.sourceSize(resolver, uri))
-                        }
-                    }
-                    if (!owns(owner.first) || latestDocument != owner.second) {
-                        notice = "The document changed. Images were not added."
-                        return@launch
-                    }
-                    if (layers.isNotEmpty()) {
-                        val original = resetDocument ?: document.copy(layers = listOf(layers.first()))
-                        val next = layers.fold<ProLayer, ProDocument?>(document) { before, layer ->
-                            before?.let { ProMath.insert(it, layer) }
-                        }
-                        if (next == null || !commit(next.copy(
-                                sourceCanvasSetup = document.sourceCanvasSetup ?: ProCanvasSetup.from(document)
-                            ), original, allowBusy = true)) {
-                            notice = "The selected photos do not fit in this layer hierarchy."
-                            return@launch
-                        }
-                        selectLayer(document.layers.size + layers.lastIndex)
-                        section = ProSection.LAYERS
-                        showAdd = false
-                    }
-                    if (uris.size > remaining) notice = "Only the first 12 layers can be added."
-                } catch (cancelled: CancellationException) { throw cancelled
-                } catch (failure: Exception) {
-                    notice = "Cannot open image: " + (failure.message ?: "permission missing")
-                } finally { busy = false }
-            }
+        if (next == null || !commit(next.copy(
+                sourceCanvasSetup = current.sourceCanvasSetup ?: ProCanvasSetup.from(current)
+            ), original, allowBusy = true)) {
+            notice = "The selected photos do not fit in this layer hierarchy."
+            return false
         }
-    } }
-    fun openImagePicker() {
-        if (!busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
-            document.layers.size < ProMath.MAX_LAYERS) {
-            if (cancelGesture() || hasUnresolvedToolDraft()) return
-            addPickerOwner = operationToken() to document
-        } else notice = "Maximum of 12 layers reached."
+        selectLayer(current.layers.size + layers.lastIndex)
+        section = ProSection.LAYERS
+        showAdd = false
+        return true
     }
-    LaunchedEffect(addPickerOwner?.first?.operationId) {
-        if (addPickerOwner != null) {
-            try {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            } catch (_: Exception) {
-                addPickerOwner = null
-                notice = "Could not open the image picker."
-            }
+    fun publishPrecisionPhoto(owner: ProAddPhotoRequest, next: ProDocument) {
+        val setup = owner.document.sourceCanvasSetup ?: ProCanvasSetup.from(owner.document)
+        if (commit(next.copy(sourceCanvasSetup = setup), resetDocument ?: owner.document, allowBusy = true)) {
+            selectLayer(owner.document.layers.size)
+            section = ProSection.LAYERS
+            showAdd = false
+        } else if (notice.isBlank()) {
+            notice = "The selected 16-bit photo could not be added."
         }
+    }
+
+    ProAddPhotoPicker(
+        addPickerOwner,
+        consume = { owner ->
+            if (addPickerOwner?.token?.operationId != owner.token.operationId) false
+            else {
+                addPickerOwner = null
+                true
+            }
+        },
+        isCurrent = { owner ->
+            owns(owner.token) && latestDocument == owner.document && pendingDeparture == null
+        },
+        setBusy = { busy = it },
+        publishOrdinary = ::publishOrdinaryPhotos,
+        publish = ::publishPrecisionPhoto,
+        showNotice = { notice = it }
+    )
+    fun openImagePicker(precision: Boolean = false) {
+        if (!busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
+            document.layers.size < ProMath.MAX_LAYERS && (!precision || canAddPrecisionPhoto(document))) {
+            if (cancelGesture() || hasUnresolvedToolDraft()) return
+            addPickerOwner = ProAddPhotoRequest(operationToken(), document, precision)
+        } else if (precision) {
+            notice = "Open one full-frame 16-bit photo before adding a second."
+        } else notice = "Maximum of 12 layers reached."
     }
     fun ownsSubjectBackgroundRequest(request: ProSubjectBackgroundRequest): Boolean {
         val target = request.owner
@@ -7727,13 +7919,11 @@ internal fun ProWorkspaceScreenContent(
                                 if (showAdd) {
                                     Text("Add a layer", color = EditorWhite,
                                         modifier = Modifier.padding(horizontal = 12.dp))
-                                    TextButton(enabled = available, onClick = {
-                                            if (ownsDocumentDeck()) {
-                                                showAdd = false
-                                                openImagePicker()
-                                            }
-                                        }) {
-                                        Text("Add Photo", color = EditorMint)
+                                    ProAddPhotoButtons(available, canAddPrecisionPhoto(document)) { precision ->
+                                        if (ownsDocumentDeck()) {
+                                            showAdd = false
+                                            openImagePicker(precision)
+                                        }
                                     }
                                     TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.SHAPE) }) {
                                         Text("Shape layer", color = EditorWhite)
@@ -9801,274 +9991,276 @@ internal fun ProWorkspaceScreenContent(
         }
     )
 
-    colorRangeNameEdit?.let { target ->
-        SaveNameDialog("Save Color range", "Keep this sampled recipe in the editable project.", target.name,
-            onName = {
-                if (colorRangeNameEdit === target && target.pending == null) {
-                    colorRangeNameEdit = target.copy(name = it, error = null)
-                }
-            },
-            onSave = { requestColorRangeSave(target) },
-            onDismiss = { if (colorRangeNameEdit === target) colorRangeNameEdit = null },
-            error = if (target.pending != null) "Checking the original photo…" else target.error
-        )
-    }
-    channelEdit?.let { target ->
-        SaveNameDialog(
-            if (target.channelId == null) "Save selection" else "Rename selection",
-            "Keep this selection in the editable project.", target.name,
-            onName = { channelEdit = target.copy(name = it, error = null) },
-            onSave = { finishChannelEdit(target) },
-            onDismiss = { channelEdit = null },
-            error = target.error
-        )
-    }
-    groupOffset?.let { target ->
-        ProGroupTransformDialog(target, onApply = { x, y, scale, angle ->
-            if (groupOffset !== target || !ownsGroupEdit(target) || grouping != null ||
-                section != ProSection.LAYERS || groupOpacityEdit != null) {
-                "The selected group changed. Close this dialog and select it again."
-            } else when (val result = ProLayerArrangement.transformGroup(target.original, target.id, x, y, scale, angle,
-                exportSize = ProMath.intendedCanvasSize(target.original).within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget))) {
-                is ProArrangementResult.Applied -> {
-                    if (commit(result.document)) {
-                        groupOffset = null
-                        finishedOutput = false
-                        null
-                    } else "This project cannot store the group transform."
-                }
-                is ProArrangementResult.Declined -> result.message
-                ProArrangementResult.Unchanged -> null
-            }
-        }, onDismiss = { if (groupOffset === target) groupOffset = null })
-    }
-    renameGroup?.let { (target, name) ->
-        SaveNameDialog("Rename group", "Choose a name for this group.", name,
-            onName = { renameGroup = target to it }, onSave = {
-                val trimmed = name.trim()
-                if (trimmed.isNotEmpty()) applyGroupEdit(target) { it.renameGroup(target.id, trimmed) }
-                renameGroup = null
-            }, onDismiss = { renameGroup = null })
-    }
-    rename?.let { (target, name) ->
-        SaveNameDialog("Rename layer", "Choose a name for this layer.", name,
-            onName = { rename = target to it }, onSave = {
-                val trimmed = name.trim()
-                if (trimmed.isNotEmpty() && trimmed != target.layer.name && ownsLayerEdit(target)) {
-                    commit(withEditedLayer(target, target.layer.copy(name = trimmed)))
-                }
-                rename = null
-            }, onDismiss = { rename = null })
-    }
-    subjectOutline?.let { request ->
-        ProSubjectOutlineDialog(
-            targetName = request.owner.layer.name,
-            guides = remember(request.owner.document) { ProSubjectOutline.guides(request.owner.document) },
-            selectedId = request.guideId,
-            hideGuide = request.hideGuide,
-            replacing = request.owner.layer.compoundMask != null,
-            result = subjectOutlineResult?.takeIf { it.first === request }?.second,
-            onSelect = { id ->
-                if (ownsSubjectOutline(request) && id != request.guideId) {
-                    subjectOutlineResult = null
-                    subjectOutline = request.copy(guideId = id)
-                }
-            },
-            onHideGuide = { value ->
-                if (ownsSubjectOutline(request) && value != request.hideGuide) {
-                    subjectOutlineResult = null
-                    subjectOutline = request.copy(hideGuide = value)
-                }
-            },
-            onApply = { applySubjectOutline(request) },
-            onDismiss = {
-                subjectOutline = null
-                subjectOutlineResult = null
-            }
-        )
-    }
-    effectActionState?.let { state ->
-        ProEffectActionDialog(state.dialog) { event -> onEffectActionEvent(event, state.owner) }
-    }
-    linkedOriginalsRequest?.let { link ->
-        fun ownsLink(): Boolean = linkedOriginalsRequest === link &&
-            pendingDeparture?.token == link.departure.token && owns(link.departure.token) &&
-            latestDocument === link.departure.document && latestSession.ownerId == ownerId &&
-            latestSession.contentRevision <= contentRevision && departureStage == ProDepartureStage.LOADING
-        LaunchedEffect(link, document, contentRevision, sourceRevision, saveTarget.workId, session.ownerId) {
-            if (linkedOriginalsRequest === link && !ownsLink()) {
-                cancelDeparture()
-                notice = "The work changed. Choose the linked project or original again."
-            }
+    ProWorkspaceDialogs {
+        colorRangeNameEdit?.let { target ->
+            SaveNameDialog("Save Color range", "Keep this sampled recipe in the editable project.", target.name,
+                onName = {
+                    if (colorRangeNameEdit === target && target.pending == null) {
+                        colorRangeNameEdit = target.copy(name = it, error = null)
+                    }
+                },
+                onSave = { requestColorRangeSave(target) },
+                onDismiss = { if (colorRangeNameEdit === target) colorRangeNameEdit = null },
+                error = if (target.pending != null) "Checking the original photo…" else target.error
+            )
         }
-        key(link.departure.token.operationId) {
-            ProLinkedOriginalsDialog(link.plan, context, link.relinking, ::ownsLink, onOpened = { ready ->
-                if (!ownsLink()) false else {
-                    val project = ready.project
-                    val target = ready.selectedLayerId?.let(project.document::indexOfLayerId)?.takeIf { it >= 0 }
-                    val adopted = finishDeparture(link.departure, project.document, project.resetDocument,
-                        replacementOnly = link.relinking, preparedSelection = target)
-                    if (!adopted && departureStage == ProDepartureStage.PROMPT) linkedOriginalsRequest = null
-                    adopted
+        channelEdit?.let { target ->
+            SaveNameDialog(
+                if (target.channelId == null) "Save selection" else "Rename selection",
+                "Keep this selection in the editable project.", target.name,
+                onName = { channelEdit = target.copy(name = it, error = null) },
+                onSave = { finishChannelEdit(target) },
+                onDismiss = { channelEdit = null },
+                error = target.error
+            )
+        }
+        groupOffset?.let { target ->
+            ProGroupTransformDialog(target, onApply = { x, y, scale, angle ->
+                if (groupOffset !== target || !ownsGroupEdit(target) || grouping != null ||
+                    section != ProSection.LAYERS || groupOpacityEdit != null) {
+                    "The selected group changed. Close this dialog and select it again."
+                } else when (val result = ProLayerArrangement.transformGroup(target.original, target.id, x, y, scale, angle,
+                    exportSize = ProMath.intendedCanvasSize(target.original).within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget))) {
+                    is ProArrangementResult.Applied -> {
+                        if (commit(result.document)) {
+                            groupOffset = null
+                            finishedOutput = false
+                            null
+                        } else "This project cannot store the group transform."
+                    }
+                    is ProArrangementResult.Declined -> result.message
+                    ProArrangementResult.Unchanged -> null
                 }
-            }, onCancel = {
-                if (ownsLink()) {
+            }, onDismiss = { if (groupOffset === target) groupOffset = null })
+        }
+        renameGroup?.let { (target, name) ->
+            SaveNameDialog("Rename group", "Choose a name for this group.", name,
+                onName = { renameGroup = target to it }, onSave = {
+                    val trimmed = name.trim()
+                    if (trimmed.isNotEmpty()) applyGroupEdit(target) { it.renameGroup(target.id, trimmed) }
+                    renameGroup = null
+                }, onDismiss = { renameGroup = null })
+        }
+        rename?.let { (target, name) ->
+            SaveNameDialog("Rename layer", "Choose a name for this layer.", name,
+                onName = { rename = target to it }, onSave = {
+                    val trimmed = name.trim()
+                    if (trimmed.isNotEmpty() && trimmed != target.layer.name && ownsLayerEdit(target)) {
+                        commit(withEditedLayer(target, target.layer.copy(name = trimmed)))
+                    }
+                    rename = null
+                }, onDismiss = { rename = null })
+        }
+        subjectOutline?.let { request ->
+            ProSubjectOutlineDialog(
+                targetName = request.owner.layer.name,
+                guides = remember(request.owner.document) { ProSubjectOutline.guides(request.owner.document) },
+                selectedId = request.guideId,
+                hideGuide = request.hideGuide,
+                replacing = request.owner.layer.compoundMask != null,
+                result = subjectOutlineResult?.takeIf { it.first === request }?.second,
+                onSelect = { id ->
+                    if (ownsSubjectOutline(request) && id != request.guideId) {
+                        subjectOutlineResult = null
+                        subjectOutline = request.copy(guideId = id)
+                    }
+                },
+                onHideGuide = { value ->
+                    if (ownsSubjectOutline(request) && value != request.hideGuide) {
+                        subjectOutlineResult = null
+                        subjectOutline = request.copy(hideGuide = value)
+                    }
+                },
+                onApply = { applySubjectOutline(request) },
+                onDismiss = {
+                    subjectOutline = null
+                    subjectOutlineResult = null
+                }
+            )
+        }
+        effectActionState?.let { state ->
+            ProEffectActionDialog(state.dialog) { event -> onEffectActionEvent(event, state.owner) }
+        }
+        linkedOriginalsRequest?.let { link ->
+            fun ownsLink(): Boolean = linkedOriginalsRequest === link &&
+                pendingDeparture?.token == link.departure.token && owns(link.departure.token) &&
+                latestDocument === link.departure.document && latestSession.ownerId == ownerId &&
+                latestSession.contentRevision <= contentRevision && departureStage == ProDepartureStage.LOADING
+            LaunchedEffect(link, document, contentRevision, sourceRevision, saveTarget.workId, session.ownerId) {
+                if (linkedOriginalsRequest === link && !ownsLink()) {
                     cancelDeparture()
-                    notice = "Linked originals canceled. Current work kept."
+                    notice = "The work changed. Choose the linked project or original again."
                 }
-            })
+            }
+            key(link.departure.token.operationId) {
+                ProLinkedOriginalsDialog(link.plan, context, link.relinking, ::ownsLink, onOpened = { ready ->
+                    if (!ownsLink()) false else {
+                        val project = ready.project
+                        val target = ready.selectedLayerId?.let(project.document::indexOfLayerId)?.takeIf { it >= 0 }
+                        val adopted = finishDeparture(link.departure, project.document, project.resetDocument,
+                            replacementOnly = link.relinking, preparedSelection = target)
+                        if (!adopted && departureStage == ProDepartureStage.PROMPT) linkedOriginalsRequest = null
+                        adopted
+                    }
+                }, onCancel = {
+                    if (ownsLink()) {
+                        cancelDeparture()
+                        notice = "Linked originals canceled. Current work kept."
+                    }
+                })
+            }
         }
-    }
-    layeredExportReview?.let { review ->
-        ProOraReviewDialog(
-            title = when (review.format) {
-                ProLayeredFormat.EMBEDDED_PRO -> "Export Pro project package"
-                ProLayeredFormat.LINKED_PRO -> "Export linked Pro project"
-                else -> "Export ${review.format.label}"
-            },
-            warning = when (review.format) {
-                ProLayeredFormat.EMBEDDED_PRO -> "Includes the editable project, Reset state and original assets."
-                ProLayeredFormat.LINKED_PRO -> "Includes editable layers and Reset state. To open it, choose matching originals."
-                else -> "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project."
-            },
-            notes = review.notes,
-            confirmLabel = "Choose destination…",
-            onConfirm = { confirmLayeredExport(review) },
-            onDismiss = { if (!busy) closeLayeredExportReview() },
-            failure = layeredReviewFailure,
-            busy = busy,
-            format = review.format
+        layeredExportReview?.let { review ->
+            ProOraReviewDialog(
+                title = when (review.format) {
+                    ProLayeredFormat.EMBEDDED_PRO -> "Export Pro project package"
+                    ProLayeredFormat.LINKED_PRO -> "Export linked Pro project"
+                    else -> "Export ${review.format.label}"
+                },
+                warning = when (review.format) {
+                    ProLayeredFormat.EMBEDDED_PRO -> "Includes the editable project, Reset state and original assets."
+                    ProLayeredFormat.LINKED_PRO -> "Includes editable layers and Reset state. To open it, choose matching originals."
+                    else -> "This ${review.format.outputNoun} keeps separate raster layers. Native editable records stay in your Pro project."
+                },
+                notes = review.notes,
+                confirmLabel = "Choose destination…",
+                onConfirm = { confirmLayeredExport(review) },
+                onDismiss = { if (!busy) closeLayeredExportReview() },
+                failure = layeredReviewFailure,
+                busy = busy,
+                format = review.format
+            )
+        }
+        layeredImportReview?.let { review ->
+            ProOraReviewDialog(
+                title = "${review.format.label} import details",
+                warning = "The opened layers are ready. The selected ${review.format.outputNoun} stays unchanged.",
+                notes = review.notes,
+                confirmLabel = "Done",
+                onConfirm = { layeredImportReview = null },
+                onDismiss = { layeredImportReview = null },
+                cancelLabel = null,
+                format = review.format
+            )
+        }
+        ProRasterExportDialogs(
+            state = projectDialogs,
+            document = document,
+            linkedOutputSize = exportOutputSize,
+            safeExportSize = safeExportSize,
+            intendedExportSize = intendedExportSize,
+            onRecover = ::resolveExportRecovery,
+            onDismissRecovery = { showExportRecovery = false },
+            onSettings = { exportSettings = it },
+            onSave = ::startExport,
+            onDismissExport = { showExport = false }
         )
-    }
-    layeredImportReview?.let { review ->
-        ProOraReviewDialog(
-            title = "${review.format.label} import details",
-            warning = "The opened layers are ready. The selected ${review.format.outputNoun} stays unchanged.",
-            notes = review.notes,
-            confirmLabel = "Done",
-            onConfirm = { layeredImportReview = null },
-            onDismiss = { layeredImportReview = null },
-            cancelLabel = null,
-            format = review.format
-        )
-    }
-    ProRasterExportDialogs(
-        state = projectDialogs,
-        document = document,
-        linkedOutputSize = exportOutputSize,
-        safeExportSize = safeExportSize,
-        intendedExportSize = intendedExportSize,
-        onRecover = ::resolveExportRecovery,
-        onDismissRecovery = { showExportRecovery = false },
-        onSettings = { exportSettings = it },
-        onSave = ::startExport,
-        onDismissExport = { showExport = false }
-    )
-    canvasSizeEdit?.let { edit ->
-        val blank = ProMath.sizedBlankCanvas(edit.document)
-        ProCanvasSizeDialog(
-            size = requireNotNull(edit.document.canvasSize),
-            detail = when {
-                edit.resample -> "Downsample photos for export and keep the composition’s proportions and editable layers."
-                blank -> null
-                edit.document.layers.any { it.cubicPath != null } ->
-                    "Keeps each layer’s position and size. The canvas grows or trims at the right and bottom edges."
-                else -> "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges."
-            },
-            resample = edit.resample,
-            onDismiss = { if (canvasSizeEdit === edit) canvasSizeEdit = null },
-            onApply = applySize@{ size ->
-                if (canvasSizeEdit !== edit || section != ProSection.CANVAS || latestDocument !== edit.document ||
-                    edit.workId != saveTarget.workId || edit.revision != contentRevision || !canEditDocument()) {
-                    return@applySize if (edit.resample) "The project changed. Reopen Image size to try again."
-                    else "The canvas changed. Reopen Canvas size to try again."
-                }
-                if (blank) {
-                    canvasSizeEdit = null
-                    if (size != edit.document.canvasSize) {
-                        val updated = edit.document.copy(canvasSize = size, sourceAspectRatio = null)
-                        commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
+        canvasSizeEdit?.let { edit ->
+            val blank = ProMath.sizedBlankCanvas(edit.document)
+            ProCanvasSizeDialog(
+                size = requireNotNull(edit.document.canvasSize),
+                detail = when {
+                    edit.resample -> "Downsample photos for export and keep the composition’s proportions and editable layers."
+                    blank -> null
+                    edit.document.layers.any { it.cubicPath != null } ->
+                        "Keeps each layer’s position and size. The canvas grows or trims at the right and bottom edges."
+                    else -> "Keeps each photo’s position and size. The canvas grows or trims at the right and bottom edges."
+                },
+                resample = edit.resample,
+                onDismiss = { if (canvasSizeEdit === edit) canvasSizeEdit = null },
+                onApply = applySize@{ size ->
+                    if (canvasSizeEdit !== edit || section != ProSection.CANVAS || latestDocument !== edit.document ||
+                        edit.workId != saveTarget.workId || edit.revision != contentRevision || !canEditDocument()) {
+                        return@applySize if (edit.resample) "The project changed. Reopen Image size to try again."
+                        else "The canvas changed. Reopen Canvas size to try again."
                     }
-                    return@applySize null
-                }
-                val change = if (edit.resample) ProImageSize.downsample(edit.document, size, exportPixelBudget)
-                    else ProCanvasExtent.resize(edit.document, size, exportPixelBudget)
-                when (change) {
-                    is ProCanvasExtentChange.Declined -> change.reason
-                    ProCanvasExtentChange.Unchanged -> {
+                    if (blank) {
                         canvasSizeEdit = null
-                        null
-                    }
-                    is ProCanvasExtentChange.Changed -> {
-                        if (!commit(change.document)) {
-                            return@applySize if (edit.resample) "Could not change the image size."
-                            else "Could not change the canvas size."
+                        if (size != edit.document.canvasSize) {
+                            val updated = edit.document.copy(canvasSize = size, sourceAspectRatio = null)
+                            commit(updated.copy(sourceCanvasSetup = ProCanvasSetup.from(updated)))
                         }
-                        canvasSizeEdit = null
-                        null
+                        return@applySize null
+                    }
+                    val change = if (edit.resample) ProImageSize.downsample(edit.document, size, exportPixelBudget)
+                        else ProCanvasExtent.resize(edit.document, size, exportPixelBudget)
+                    when (change) {
+                        is ProCanvasExtentChange.Declined -> change.reason
+                        ProCanvasExtentChange.Unchanged -> {
+                            canvasSizeEdit = null
+                            null
+                        }
+                        is ProCanvasExtentChange.Changed -> {
+                            if (!commit(change.document)) {
+                                return@applySize if (edit.resample) "Could not change the image size."
+                                else "Could not change the canvas size."
+                            }
+                            canvasSizeEdit = null
+                            null
+                        }
                     }
                 }
-            }
+            )
+        }
+        pendingDeparture?.takeIf { departureStage == ProDepartureStage.PROMPT }?.let { request ->
+            val emptySetup = request.document.layers.isEmpty() && !ProMath.valid(request.document)
+            WorkspaceDepartureDialog(
+                title = if (emptySetup) "Unsaved canvas setup" else "Unsaved Pro changes",
+                message = if (emptySetup)
+                    "This canvas setup has changed. Add a layer before saving it, or discard the setup to continue."
+                    else "Save the current Pro changes before leaving? Discard restores the saved or entry version.",
+                saveEnabled = !emptySetup && ProMath.valid(request.document),
+                saveDisabledReason = if (emptySetup) "Add a layer before saving this setup." else null,
+                onSave = { startSave() },
+                onDiscard = {
+                    if (owns(request.token) && document == request.document) {
+                        pendingDeparture = request.copy(discard = true)
+                        departureStage = ProDepartureStage.READY
+                    } else cancelDeparture()
+                },
+                onCancel = ::cancelDeparture,
+                discardLabel = if (emptySetup) "Discard setup" else "Discard"
+            )
+        }
+        ProSavedProjectDialogs(
+            state = projectDialogs,
+            workingDrafts = workingDrafts,
+            onName = ::changeSaveName,
+            onSave = ::submitSaveName,
+            onReplace = ::saveProject,
+            onCancelSave = ::cancelSave,
+            onNamedOpen = ::openProject,
+            onDraftOpen = ::openWorkingDraft,
+            onPrepareDelete = ::prepareSavedProjectDelete,
+            onDismissShelf = { if (!busy) showProjects = false },
+            onCloseShelf = { showProjects = false },
+            onConfirmDelete = ::confirmSavedProjectDelete,
+            onDismissDelete = { if (!busy) pendingSavedDelete = null }
         )
-    }
-    pendingDeparture?.takeIf { departureStage == ProDepartureStage.PROMPT }?.let { request ->
-        val emptySetup = request.document.layers.isEmpty() && !ProMath.valid(request.document)
-        WorkspaceDepartureDialog(
-            title = if (emptySetup) "Unsaved canvas setup" else "Unsaved Pro changes",
-            message = if (emptySetup)
-                "This canvas setup has changed. Add a layer before saving it, or discard the setup to continue."
-                else "Save the current Pro changes before leaving? Discard restores the saved or entry version.",
-            saveEnabled = !emptySetup && ProMath.valid(request.document),
-            saveDisabledReason = if (emptySetup) "Add a layer before saving this setup." else null,
-            onSave = { startSave() },
-            onDiscard = {
-                if (owns(request.token) && document == request.document) {
-                    pendingDeparture = request.copy(discard = true)
-                    departureStage = ProDepartureStage.READY
-                } else cancelDeparture()
-            },
-            onCancel = ::cancelDeparture,
-            discardLabel = if (emptySetup) "Discard setup" else "Discard"
+        if (confirmDelete) WorkspaceDeleteDialog(
+            message = "Delete this Pro composition and its working history?",
+            onConfirm = ::deleteCurrentWork,
+            onCancel = { confirmDelete = false; deleteError = null },
+            busy = busy,
+            error = deleteError
         )
-    }
-    ProSavedProjectDialogs(
-        state = projectDialogs,
-        workingDrafts = workingDrafts,
-        onName = ::changeSaveName,
-        onSave = ::submitSaveName,
-        onReplace = ::saveProject,
-        onCancelSave = ::cancelSave,
-        onNamedOpen = ::openProject,
-        onDraftOpen = ::openWorkingDraft,
-        onPrepareDelete = ::prepareSavedProjectDelete,
-        onDismissShelf = { if (!busy) showProjects = false },
-        onCloseShelf = { showProjects = false },
-        onConfirmDelete = ::confirmSavedProjectDelete,
-        onDismissDelete = { if (!busy) pendingSavedDelete = null }
-    )
-    if (confirmDelete) WorkspaceDeleteDialog(
-        message = "Delete this Pro composition and its working history?",
-        onConfirm = ::deleteCurrentWork,
-        onCancel = { confirmDelete = false; deleteError = null },
-        busy = busy,
-        error = deleteError
-    )
-    ProEffectMaskBasePositionDialog(shownEffectMaskBaseEdit, effectMaskInteraction, ::finishEffectMaskBasePosition)
-    preciseTarget?.let { target ->
-        ProPreciseTransformDialog(
-            layer = target.layer,
-            enabled = ownsLayerEdit(target),
-            onDismiss = { preciseTarget = null },
-            onApply = { x, y, scale, rotation ->
-                if (ownsLayerEdit(target)) {
-                    val updated = target.layer.copy(x = x, y = y, scale = scale, rotationDegrees = rotation)
-                    if (updated != target.layer) commit(withEditedLayer(target, updated))
+        ProEffectMaskBasePositionDialog(shownEffectMaskBaseEdit, effectMaskInteraction, ::finishEffectMaskBasePosition)
+        preciseTarget?.let { target ->
+            ProPreciseTransformDialog(
+                layer = target.layer,
+                enabled = ownsLayerEdit(target),
+                onDismiss = { preciseTarget = null },
+                onApply = { x, y, scale, rotation ->
+                    if (ownsLayerEdit(target)) {
+                        val updated = target.layer.copy(x = x, y = y, scale = scale, rotationDegrees = rotation)
+                        if (updated != target.layer) commit(withEditedLayer(target, updated))
+                    }
+                    preciseTarget = null
                 }
-                preciseTarget = null
-            }
-        )
+            )
+        }
+        if (showHelp) ProHelpDialog(onDismiss = { showHelp = false })
     }
-    if (showHelp) ProHelpDialog(onDismiss = { showHelp = false })
 }
 
 @Composable

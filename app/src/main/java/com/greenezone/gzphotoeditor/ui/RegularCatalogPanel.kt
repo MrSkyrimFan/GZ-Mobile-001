@@ -87,6 +87,7 @@ internal data class RegularCatalogPanelActions(
     val onCreateCollection: ((RegularCatalogItemTarget, String) -> Unit)? = null,
     val onRenameManualCollection: ((RegularCatalogCollectionTarget, String) -> Unit)? = null,
     val onDeleteManualCollection: ((RegularCatalogCollectionTarget) -> Unit)? = null,
+    val onReadOriginalXmp: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onReadOriginalIptc: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onReadOriginalExif: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
@@ -132,6 +133,7 @@ internal object RegularCatalogPanelTags {
     const val BACKUP = "regular-catalog-backup"
     const val XMP_SIDECAR = "regular-catalog-xmp-sidecar"
     const val IPTC_ORIGINAL = "regular-catalog-iptc-original"
+    const val XMP_ORIGINAL = "regular-catalog-xmp-original"
     const val EXIF_ORIGINAL = "regular-catalog-exif-original"
 
     fun item(id: UUID) = "regular-catalog-item-$id"
@@ -875,6 +877,11 @@ private fun CatalogItem(
                 }
                 actions.onReadOriginalIptc?.let { read ->
                     CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                        if (ownsOriginalAction()) read(target)
+                    })
+                }
+                actions.onReadOriginalXmp?.let { read ->
+                    CatalogAction("Read XMP from original JPEG…", RegularCatalogPanelTags.XMP_ORIGINAL, !busy, {
                         if (ownsOriginalAction()) read(target)
                     })
                 }
