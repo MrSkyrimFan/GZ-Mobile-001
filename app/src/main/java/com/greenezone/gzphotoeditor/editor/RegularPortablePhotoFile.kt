@@ -576,7 +576,9 @@ internal object RegularPortablePhotoFile {
                     }
                 }
                 val recorded = refs[index]
-                if (source.identity != recorded.identity || source.format != recorded.format) throw NativeWorkUnavailable()
+                val matches = if (master is RegularFocusSource) master.recipe.inputs[index].matches(source)
+                    else source.identity == recorded.identity && source.format == recorded.format
+                if (!matches) throw NativeWorkUnavailable()
                 FileProvider.getUriForFile(app, nativeAuthority, File(target, name)).toString()
             }
             checkActive()

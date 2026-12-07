@@ -281,7 +281,7 @@ internal object ProPrecisionBridge {
                 size, placementId = placements[index]
             )
             val mask = layer.mask
-            require(mask == null || (mask.feather == 0f && ProToolMath.valid(mask))) { message }
+            require(mask == null || ProToolMath.valid(mask)) { message }
             require(layer.copy(mask = null) == neutral) { message }
         }
         return size
@@ -311,6 +311,9 @@ internal object ProPrecisionBridge {
         }
         val opacities = document.layers.map { it.opacity.toDouble() }
         val apertures = document.layers.map { hardSelectionRegion(it, size) }
+        val feathered = document.layers.map { layer ->
+            layer.mask?.takeIf { it.feather > 0f }?.let { LayerFeatherAperture(layer, size) }
+        }
         val sourceRows = List(sources.size) { FloatArray(size.width * 4) }
         val weights = DoubleArray(sources.size)
         val topToBottom = sourceRows.indices.reversed()
@@ -320,15 +323,20 @@ internal object ProPrecisionBridge {
 
         val output = RegularLinearRows(hasAlpha = true) { y, row ->
             checkActive()
-            sources.forEachIndexed { index, source -> source.read(y, sourceRows[index]) }
+            sources.forEachIndexed { index, source ->
+                source.read(y, sourceRows[index])
+                feathered[index]?.read(y)
+            }
             for (x in 0 until size.width) {
                 if (x % 64 == 0) checkActive()
                 val start = x * 4
                 var alpha = 0.0
                 // Work from the uppermost photo so each contribution sees the remaining aperture.
                 for (index in topToBottom) {
-                    val visible = if (apertures[index]?.contains(x, y) == false) 0.0
-                        else sourceRows[index][start + 3].toDouble() * opacities[index] * (1.0 - alpha)
+                    val coverage = feathered[index]?.coverage(x)
+                        ?: if (apertures[index]?.contains(x, y) == false) 0.0 else 1.0
+                    val visible = sourceRows[index][start + 3].toDouble() *
+                        opacities[index] * coverage * (1.0 - alpha)
                     weights[index] = visible
                     alpha += visible
                 }
@@ -353,12 +361,15 @@ internal object ProPrecisionBridge {
                     else coverage
             }
         }
-        if (!usesColorFinishes) return render(size, output)
+        try {
+            if (!usesColorFinishes) return render(size, output)
 
-        // Regular reads straight RGB and alpha from the composited PNG16. Each
-        // subsequent linked finish starts at its own delivered sample boundary.
-        val composited = output.quantizeExposedRgb(size.width, 0f, checkActive)
-        return render(size, composited.applyPrecisionFinishes(size, profile, finishes, checkActive))
+            // Each linked finish begins on the preceding delivered PNG16 sample boundary.
+            val composited = output.quantizeExposedRgb(size.width, 0f, checkActive)
+            return render(size, composited.applyPrecisionFinishes(size, profile, finishes, checkActive))
+        } finally {
+            feathered.forEach { it?.close() }
+        }
     }
 
     private fun RegularLinearRows.applyPrecisionFinishes(
@@ -450,6 +461,18 @@ internal object ProPrecisionBridge {
             val completed = if (usesColorFinishes) base.applyPrecisionFinishes(size, profile, finishes, checkActive)
                 else base
             render(size, completed)
+        }
+    }
+
+    private class LayerFeatherAperture(layer: ProLayer, size: ProPixelSize) : java.io.Closeable {
+        private val rows = lazy(LazyThreadSafetyMode.NONE) { ProRaster.FeatherCoverage(layer, size.width, size.height) }
+        private val coverage = IntArray(size.width)
+
+        fun read(y: Int) = rows.value.readRow(y, coverage)
+        fun coverage(x: Int): Double = coverage[x] / 255.0
+
+        override fun close() {
+            if (rows.isInitialized()) rows.value.close()
         }
     }
 
