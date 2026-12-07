@@ -131,15 +131,21 @@ internal data class GifDocumentIdentity(
     val entryDocument: GifDocument,
     val project: NamedProjectRef? = null,
     val savedDocument: GifDocument? = null,
-    val videoRelink: GifVideoRelink? = null,
+    val videoRelinks: List<GifVideoRelink> = emptyList(),
     val photoRelinks: Map<String, GifPhotoRelink> = emptyMap()
 ) {
+    init {
+        require(videoRelinks.size <= MAX_VIDEO_RELINKS)
+        val aliases = videoRelinks.flatMap { binding -> binding.replaced.map { binding.isGif to it } }
+        require(aliases.size == aliases.toSet().size)
+    }
+
     val baseline: GifDocument get() = savedDocument ?: entryDocument
 
     fun readable(document: GifDocument): GifDocument {
         val clip = document.video
         if (clip != null) {
-            val rebound = videoRelink?.resolve(clip) ?: clip
+            val rebound = resolveVideo(clip)
             return if (rebound == clip) document else document.copy(video = rebound)
         }
         val track = document.photoTrack ?: return document
@@ -148,20 +154,35 @@ internal data class GifDocumentIdentity(
         return if (frames == track.frames) document else document.withPhotoTrack(GifPhotoTrack(frames))
     }
 
+    private fun resolveVideo(clip: GifVideoClip): GifVideoClip =
+        videoRelinks.firstOrNull { it.matches(clip) }?.resolve(clip) ?: clip
+
     fun rebindingVideo(current: GifDocument, next: GifVideoClip, retained: List<GifDocument>): GifDocumentIdentity {
         val before = checkNotNull(current.video)
         val fingerprint = checkNotNull(before.fingerprint)
         require(next.copy(uri = before.uri) == before)
-        val binding = keepingCurrentLocators(current).videoRelink
-        val previousUris = retained.mapNotNull { document ->
-            val clip = document.video ?: return@mapNotNull null
-            val readable = binding?.resolve(clip) ?: clip
-            clip.uri.takeIf { readable.uri == before.uri && readable.isGif == before.isGif &&
-                (readable.fingerprint == null || readable.fingerprint == fingerprint) }
+        val existing = keepingCurrentLocators(current)
+        val clips = retained.mapNotNull { it.video }
+        fun matches(clip: GifVideoClip): Boolean =
+            clip.uri == before.uri && clip.isGif == before.isGif &&
+                (clip.fingerprint == null || clip.fingerprint == fingerprint)
+
+        val previousUris = clips.mapNotNull { clip ->
+            clip.uri.takeIf { matches(existing.resolveVideo(clip)) }
         }.toSet() + before.uri - next.uri
-        return copy(videoRelink = previousUris.takeIf { it.isNotEmpty() }?.let {
+        val nextBinding = previousUris.takeIf { it.isNotEmpty() }?.let {
             GifVideoRelink(next.uri, fingerprint, before.isGif, it)
-        })
+        }
+        val retainedBindings = existing.videoRelinks.filterNot {
+            it.uri == before.uri && it.isGif == before.isGif && it.fingerprint == fingerprint
+        }
+        val rebound = existing.copy(videoRelinks = retainedBindings + listOfNotNull(nextBinding))
+        check(rebound.resolveVideo(next) == next && clips.all { clip ->
+            val readable = existing.resolveVideo(clip)
+            val expected = if (matches(readable)) readable.copy(uri = next.uri, fingerprint = fingerprint) else readable
+            rebound.resolveVideo(clip) == expected
+        }) { "This replacement would change another original needed by the GIF history." }
+        return rebound
     }
 
     fun keepingCurrentLocators(document: GifDocument): GifDocumentIdentity {
@@ -172,8 +193,15 @@ internal data class GifDocumentIdentity(
             if (binding != null && binding.resolve(frame) != frame) retainedPhotos.remove(frame.id)
         }
         val clip = document.video
-        val retainedVideo = videoRelink?.takeIf { clip == null || it.resolve(clip) == clip }
-        return copy(videoRelink = retainedVideo, photoRelinks = retainedPhotos)
+        val retainedVideo = if (clip == null) videoRelinks else videoRelinks.mapNotNull { binding ->
+            if (!binding.matches(clip)) binding
+            else (binding.replaced - clip.uri).takeIf { it.isNotEmpty() }?.let { binding.copy(replaced = it) }
+        }
+        return copy(videoRelinks = retainedVideo, photoRelinks = retainedPhotos)
+    }
+
+    companion object {
+        const val MAX_VIDEO_RELINKS = 64
     }
 }
 
@@ -206,11 +234,11 @@ internal data class GifVideoRelink(
             replaced.all { it.startsWith("content://") && it.length <= 4096 })
     }
 
-    fun resolve(clip: GifVideoClip): GifVideoClip {
-        if (clip.uri !in replaced || clip.isGif != isGif ||
-            (clip.fingerprint != null && clip.fingerprint != fingerprint)) return clip
-        return clip.copy(uri = uri, fingerprint = fingerprint)
-    }
+    fun matches(clip: GifVideoClip): Boolean =
+        clip.uri in replaced && clip.isGif == isGif && (clip.fingerprint == null || clip.fingerprint == fingerprint)
+
+    fun resolve(clip: GifVideoClip): GifVideoClip =
+        if (matches(clip)) clip.copy(uri = uri, fingerprint = fingerprint) else clip
 }
 
 internal data class GifProjectSnapshot(

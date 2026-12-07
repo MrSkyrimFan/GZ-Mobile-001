@@ -52,6 +52,7 @@ import com.greenezone.gzphotoeditor.editor.GifTimedOverlayKind
 import com.greenezone.gzphotoeditor.editor.GifVideoFrameHold
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
 import com.greenezone.gzphotoeditor.editor.GifVideoFingerprint
+import com.greenezone.gzphotoeditor.editor.GifVideoClip
 import com.greenezone.gzphotoeditor.editor.NamedProject
 import com.greenezone.gzphotoeditor.editor.NamedProjectIdentity
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
@@ -60,6 +61,7 @@ import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifDocumentIdentity
 import com.greenezone.gzphotoeditor.editor.GifUndoStack
 import com.greenezone.gzphotoeditor.ui.GifProjectSnapshot
+import com.greenezone.gzphotoeditor.ui.GifVideoRelink
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.LocalGifPausedFramePresentationGate
@@ -388,6 +390,71 @@ class AndroidGifVideoProjectRecoveryTest {
     @Test fun coldNamedAnimatedGifRelinksWithoutChangingItsNamedBaseline() =
         verifyColdAnimatedRelink(namedProject = true)
 
+    @Test fun multipleRetainedVideoRelinksPreserveEachOriginalAndReopen() {
+        val activity = rule.activity
+        val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-multi-relink-").toFile()
+        Closeable { check(folder.deleteRecursively()) }.use {
+            verifyMultipleRetainedVideoRelinks(object : ContextWrapper(activity) { override fun getFilesDir() = folder })
+        }
+    }
+
+    private fun verifyMultipleRetainedVideoRelinks(storage: Context) {
+        val prior = "content://gz.example/prior.gif"
+        val retained = "content://gz.example/retained.gif"
+        val missing = "content://gz.example/missing.gif"
+        val independent = "content://gz.example/independent.gif"
+        val replacement = "content://gz.example/replacement.gif"
+        val fingerprint = GifVideoFingerprint("ab".repeat(32), 57L)
+        fun document(uri: String) = GifDocument(video = GifVideoClip(uri = uri, durationMs = 1_000,
+            sourceTimesMs = listOf(0, 500), isGif = true, fingerprint = fingerprint))
+
+        val historyOwner = GifDocumentIdentity(entryDocument = document(prior),
+            videoRelinks = listOf(GifVideoRelink(retained, fingerprint, true, setOf(prior))))
+        val otherOwner = GifDocumentIdentity(entryDocument = document(independent))
+        val source = GifRootRecoveryStore.SourceKey(historyOwner.ownerId, missing)
+        val proof = GifRootRecoveryStore.Fingerprint(fingerprint.bytes, fingerprint.sha256)
+        val previous = document(missing)
+        val rawRetained = GifProjectSnapshot(document(retained), null, GifWorkspaceRoute.VIDEO, historyOwner)
+
+        for (isActive in listOf(true, false)) {
+            val active = if (isActive) historyOwner else otherOwner
+            val current = if (isActive) previous else otherOwner.entryDocument
+            val earlier = listOf(rawRetained) + if (isActive) emptyList() else listOf(
+                GifProjectSnapshot(previous, null, GifWorkspaceRoute.VIDEO, historyOwner)
+            )
+            val owners = listOf(active, historyOwner).associateBy { it.ownerId }
+            val session = GifWorkspaceSession(route = GifWorkspaceRoute.VIDEO, identity = active,
+                identities = owners, history = GifUndoStack(undo = earlier), contentRevision = 1)
+            val capture = GifRootRecoveryStore.Capture(current, session, 1)
+            val sources = (setOf(source, GifRootRecoveryStore.SourceKey(historyOwner.ownerId, retained)) +
+                if (isActive) emptySet() else setOf(GifRootRecoveryStore.SourceKey(otherOwner.ownerId, independent)))
+                .associateWith { proof }
+            val snapshot = recovery.publish(storage, recovery.read(storage),
+                GifRootRecoveryStore.Draft(capture, sources)) {}
+            assertEquals(snapshot, recovery.read(storage))
+            val unavailable = GifRootRecoveryStore.SourceUnavailable(source, java.io.IOException("Unavailable"))
+            val request = requireNotNull(recovery.missingOriginal(snapshot, unavailable))
+            val error = assertThrows(IllegalStateException::class.java) {
+                recovery.replaceMissingOriginal(snapshot, request, Uri.parse(prior))
+            }
+            assertTrue(error.message.orEmpty().contains("change another original"))
+            assertEquals(document(retained), historyOwner.readable(historyOwner.entryDocument))
+            assertEquals(snapshot, recovery.read(storage))
+
+            val rebound = recovery.replaceMissingOriginal(snapshot, request, Uri.parse(replacement))
+            val persisted = recovery.publish(storage, snapshot, rebound) {}
+            assertEquals(persisted, recovery.read(storage))
+            val restored = requireNotNull(recovery.read(storage).draft)
+            val restoredOwner = restored.capture.session.identities.getValue(historyOwner.ownerId)
+            assertEquals(setOf(retained, replacement), restoredOwner.videoRelinks.map { it.uri }.toSet())
+            assertEquals(document(retained), restoredOwner.readable(historyOwner.entryDocument))
+            assertEquals(document(replacement), restoredOwner.readable(previous))
+            assertEquals(document(if (isActive) replacement else independent), restored.capture.document)
+            assertEquals(sources - source + (GifRootRecoveryStore.SourceKey(historyOwner.ownerId, replacement) to proof),
+                restored.sources)
+        }
+    }
+
     @Test fun coldGifRestoresAnUnavailableNamedAnimatedOriginalInAnotherUndoOwner() =
         verifyColdAnimatedRelink(namedProject = true, independentHistoryOwner = true)
 
@@ -542,7 +609,7 @@ class AndroidGifVideoProjectRecoveryTest {
                 assertEquals(named.project, retained.project)
                 assertEquals(initial, retained.entryDocument)
                 assertEquals(initial, retained.savedDocument)
-                assertEquals(setOf(uri(original).toString()), retained.videoRelink?.replaced)
+                assertEquals(setOf(uri(original).toString()), retained.videoRelinks.single().replaced)
                 assertEquals(named, GifStore.loadNamed(storage, named.project.name))
             }
 
@@ -734,7 +801,7 @@ class AndroidGifVideoProjectRecoveryTest {
                 assertEquals(stored, GifStore.loadNamed(storage, name))
                 assertEquals(listOf(newUri), rebound.sources.keys.map { it.uri })
                 assertEquals(setOf(originalUri.toString(), secondUri.toString()),
-                    rebound.capture.session.identity?.videoRelink?.replaced)
+                    rebound.capture.session.identity?.videoRelinks?.single()?.replaced)
 
                 if (phase == "seed") {
                     val version = requireNotNull(recovery.read(storage).version)
