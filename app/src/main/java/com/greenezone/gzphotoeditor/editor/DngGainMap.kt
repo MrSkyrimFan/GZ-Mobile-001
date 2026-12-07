@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 internal fun interface DngStageTwoOperation {
     fun apply(x: Int, y: Int, plane: Int, linear: Double): Double
@@ -50,6 +51,7 @@ internal class DngGainMap private constructor(
     }
 
     companion object {
+        private const val MAP_TABLE_OPCODE = 7
         private const val MAP_POLYNOMIAL_OPCODE = 8
         private const val GAIN_MAP_OPCODE = 9
         private const val DELTA_PER_ROW_OPCODE = 10
@@ -60,12 +62,15 @@ internal class DngGainMap private constructor(
         private const val OP_HEADER_BYTES = 16
         private const val AREA_BYTES = 32
         private const val MAP_HEADER_BYTES = 76
+        private const val MAX_TABLE_ENTRIES = 65_536
         private const val MAX_POLYNOMIAL_DEGREE = 8
         private const val MAX_OPERATIONS = 8
         private const val MAX_GRID_EDGE = 64
         fun maxListBytes(imagePlanes: Int): Int {
             require(imagePlanes in 1..3)
-            return 4 + MAX_OPERATIONS * (OP_HEADER_BYTES + MAP_HEADER_BYTES + MAX_GRID_EDGE * MAX_GRID_EDGE * imagePlanes * 4)
+            val biggestMap = MAP_HEADER_BYTES + MAX_GRID_EDGE * MAX_GRID_EDGE * imagePlanes * Float.SIZE_BYTES
+            val biggestTable = AREA_BYTES + Int.SIZE_BYTES + MAX_TABLE_ENTRIES * Short.SIZE_BYTES
+            return Int.SIZE_BYTES + MAX_OPERATIONS * (OP_HEADER_BYTES + maxOf(biggestMap, biggestTable))
         }
 
         fun read(
@@ -93,6 +98,7 @@ internal class DngGainMap private constructor(
                 bytes.position(bytes.position() + size)
                 when (operation) {
                     GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
+                    MAP_TABLE_OPCODE -> readTable(payload, width, height, imagePlanes, checkActive)
                     MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
                     DELTA_PER_ROW_OPCODE, DELTA_PER_COLUMN_OPCODE, SCALE_PER_ROW_OPCODE, SCALE_PER_COLUMN_OPCODE ->
                         readAxisCorrection(payload, width, height, imagePlanes, operation, checkActive)
@@ -134,6 +140,28 @@ internal class DngGainMap private constructor(
 
             return DngGainMap(area, gridWidth, gridHeight, mapPlanes, values,
                 axis(width, gridWidth, originH, spacingH), axis(height, gridHeight, originV, spacingV))
+        }
+
+        private fun readTable(
+            data: ByteBuffer, width: Int, height: Int, imagePlanes: Int, checkActive: () -> Unit
+        ): DngStageTwoOperation {
+            if (data.remaining() < AREA_BYTES + Int.SIZE_BYTES) {
+                throw DngSensor.Malformed("Truncated DNG lookup table.")
+            }
+            val area = readArea(data, width, height, imagePlanes, "lookup table", tightPitch = false)
+            val count = data.int
+            if (count !in 1..MAX_TABLE_ENTRIES || data.remaining() != count * Short.SIZE_BYTES) {
+                throw DngSensor.Malformed("Invalid DNG lookup table entry count.")
+            }
+            val entries = ShortArray(count) { index ->
+                if (index and 127 == 0) checkActive()
+                data.short
+            }
+            return DngStageTwoOperation { x, y, plane, linear ->
+                if (!area.contains(x, y, plane)) return@DngStageTwoOperation linear
+                val index = (linear.coerceIn(0.0, 1.0) * 65_535).roundToInt().coerceAtMost(entries.lastIndex)
+                (entries[index].toInt() and 0xffff) / 65_535.0
+            }
         }
 
         private fun readPolynomial(data: ByteBuffer, width: Int, height: Int, imagePlanes: Int): DngStageTwoOperation {
