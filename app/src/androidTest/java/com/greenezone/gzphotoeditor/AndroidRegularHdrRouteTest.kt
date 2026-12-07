@@ -142,6 +142,7 @@ class AndroidRegularHdrRouteTest {
                 val archive = sender.photoPackage("mixed-hdr")
                 val project = "Mixed profile HDR"
                 lateinit var exact: RegularHdrSource
+                lateinit var saved: NativeRegularState
                 sender.withEditor(compose) { editor ->
                     editor.chooseHdrBracket(listOf(reference, short))
                     editor.waitText("Exposure stops for photo 2")
@@ -173,10 +174,13 @@ class AndroidRegularHdrRouteTest {
                     assertEquals(20, exact.count(com.greenezone.gzphotoeditor.editor.RegularHdrMerge.Decision.SINGLE_USABLE))
                     editor.setExposure(-1f, "-1.00")
                     editor.saveProject(project)
+                    saved = editor.awaitRegular { it.savedRef?.name == project && it.document.grade.exposure == -1f }
+                    assertEquals(saved.savedRef, requireNotNull(ProjectStore.loadNamed(sender.storage, project)).project)
                 }
                 sender.withEditor(compose) { editor ->
-                    editor.openProject(project)
-                    val named = editor.awaitRegular { it.savedRef?.name == project }
+                    editor.waitText("Options")
+                    editor.openProject(project, restoredPhoto = true)
+                    val named = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
                     assertEquals(nativeUri, named.uri)
                     assertEquals(-1f, named.document.grade.exposure)
                     assertPackagedHdr(sender, named, exact, originals)

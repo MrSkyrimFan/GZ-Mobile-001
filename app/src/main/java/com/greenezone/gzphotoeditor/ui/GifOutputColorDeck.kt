@@ -25,15 +25,14 @@ internal fun GifOutputColorDeck(
                 }
             }
         }
-        if (colors.style != GifPaletteStyle.ADAPTIVE) {
-            Text("Color table", color = EditorWhite)
-            GifOptions {
-                DockChip("Per frame", !colors.sharedTable, enabled) {
-                    if (colors.sharedTable) onColors(colors.copy(sharedTable = false))
-                }
-                DockChip("Shared · 256 entries", colors.sharedTable, enabled) {
-                    if (!colors.sharedTable) onColors(colors.copy(sharedTable = true))
-                }
+        Text("Color table", color = EditorWhite)
+        GifOptions {
+            val perFrame = if (colors.style == GifPaletteStyle.ADAPTIVE) "Per frame · 256 entries" else "Per frame"
+            DockChip(perFrame, !colors.sharedTable, enabled) {
+                if (colors.sharedTable) onColors(colors.copy(sharedTable = false))
+            }
+            DockChip("Shared · 256 entries", colors.sharedTable, enabled) {
+                if (!colors.sharedTable) onColors(colors.copy(sharedTable = true))
             }
         }
         if (colors.style == GifPaletteStyle.STABLE_RGB) {

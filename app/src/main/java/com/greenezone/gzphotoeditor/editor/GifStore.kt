@@ -24,6 +24,7 @@ object GifStore {
     private const val DIFFUSION_DITHER_VERSION = 24
     private const val INITIAL_OVERLAY_TONE_VERSION = 25
     private const val TIMED_TEXT_SIZE_VERSION = 26
+    private const val SHARED_ADAPTIVE_VERSION = 27
     private fun folder(context: Context) = File(context.filesDir, "gz_gif_projects").also { it.mkdirs() }
     internal fun projectName(name: String): String? =
         name.trim().replace(Regex("\\s+"), " ").take(32).takeUnless(String::isBlank)
@@ -47,6 +48,7 @@ object GifStore {
         require(if (forRecovery) GifMath.validForRecovery(doc) else GifMath.valid(doc))
         return JSONObject().apply {
             put("version", when {
+                doc.encodingPalette.sharedAdaptive -> SHARED_ADAPTIVE_VERSION
                 doc.timedCaptions?.items?.any { caption ->
                     caption.textSizePercent != null ||
                         caption.appearanceKeys?.items.orEmpty().any { it.textSizePercent != null }
@@ -180,7 +182,7 @@ object GifStore {
             val obj = JSONObject(data)
             val version = obj.optInt("version", 0)
             val hasOverlayOrder = obj.has("timedOverlayOrder")
-            if (version !in 1..TIMED_TEXT_SIZE_VERSION || (version < 6 && obj.has("photoTrack")) ||
+            if (version !in 1..SHARED_ADAPTIVE_VERSION || (version < 6 && obj.has("photoTrack")) ||
                 (version == TIMED_OVERLAY_ORDER_VERSION && !hasOverlayOrder) ||
                 (version < TIMED_OVERLAY_ORDER_VERSION && hasOverlayOrder) ||
                 (version < 7 && obj.has("timedCaptions")) ||
@@ -355,6 +357,7 @@ object GifStore {
                 GifEncodingPalette(GifPaletteStyle.valueOf(values.getString("style")),
                     values.get("orderedDither") as Boolean, sharedTable = sharedTable, diffusionDither = diffusion)
             } else GifEncodingPalette.DEFAULT
+            if ((version == SHARED_ADAPTIVE_VERSION) != encodingPalette.sharedAdaptive) return null
             if (version <= DIFFUSION_DITHER_VERSION &&
                 (version == DIFFUSION_DITHER_VERSION) != encodingPalette.diffusionDither) return null
             if (version <= SHARED_GRAYSCALE_VERSION &&
