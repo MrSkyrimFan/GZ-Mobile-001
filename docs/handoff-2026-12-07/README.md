@@ -1,5 +1,7 @@
 # GZ Editor Pro handoff to GPT-6 Pro
 
+> **Historical intake checkpoint, superseded by the [GPT-6 Pro return](RETURN.md).** PR #228 cleared the compiler blocker and qualified the scoped batch. Use RETURN.md and the active ledger for the current source, receipts and Sol continuation. The original intake below is retained as history.
+
 Lance requested a temporary transfer on **December 7, 2026**. This is the controlling checkpoint for picking up the existing pre-Video program. The immediate work is the compilation blocker on the staged Pro and Regular batch. The live app baseline is PR #226. The owner package and phone assignment remain pending.
 
 ## Start here
