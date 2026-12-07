@@ -187,7 +187,12 @@ internal object EmbeddedCollageFile {
         }
     }
 
-    fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Staged {
+    fun open(context: Context, stream: InputStream, checkActive: () -> Unit): Staged =
+        open(context, stream, RegularBundledTypeface::verifyNotoNaskhArabic, checkActive)
+
+    internal fun open(
+        context: Context, stream: InputStream, verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit
+    ): Staged {
         val input = DataInputStream(stream.buffered(65_536))
         checkActive()
         val header = ByteArray(magic.size)
@@ -199,7 +204,7 @@ internal object EmbeddedCollageFile {
         if (size !in 1..MAX_RECIPE_BYTES) throw IOException("The collage package recipe is too large.")
         val payload = ByteArray(size)
         input.readFully(payload)
-        val recipe = decodeRecipe(context, payload, includesArtwork, checkActive)
+        val recipe = decodeRecipe(context, payload, includesArtwork, checkActive, verifyTypeface)
         val ids = artworkIds(recipe.document)
         if (includesArtwork != ids.isNotEmpty() || ids.size > 128) {
             throw IOException("The collage package sticker list is invalid.")
@@ -255,11 +260,12 @@ internal object EmbeddedCollageFile {
     }
 
     private fun decodeRecipe(
-        context: Context, bytes: ByteArray, includesArtwork: Boolean, checkActive: () -> Unit
+        context: Context, bytes: ByteArray, includesArtwork: Boolean, checkActive: () -> Unit,
+        verifyTypeface: ((Boolean, Boolean) -> Unit)? = null
     ): LinkedCollageFile.Opened {
         require(bytes.size in 1..MAX_RECIPE_BYTES)
         val recipe = ByteArrayInputStream(bytes).use {
-            LinkedCollageFile.open(context, it, includesArtwork, checkActive)
+            LinkedCollageFile.readRecipe(context, it, includesArtwork, verifyTypeface, checkActive)
         }
         if (recipe.links.isEmpty() || recipe.links.map { it.expected.sha256 }.toSet().size != recipe.links.size) {
             throw IOException("The collage package original list is inconsistent.")

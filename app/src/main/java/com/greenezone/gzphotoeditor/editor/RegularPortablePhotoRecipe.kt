@@ -9,6 +9,7 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
+import kotlinx.coroutines.CancellationException
 
 /** A portable Regular workspace owns its edits, leaving the receiving installation's named projects alone. */
 internal data class RegularPortablePhotoRecipe(
@@ -62,6 +63,15 @@ internal data class RegularPortablePhotoRecipe(
                 throw IOException("A sticker used by this photo or its edit history is unavailable.")
             }
         }
+    }
+
+    class UnavailableBundledFont(cause: Exception) : IOException(
+        "Noto Naskh Arabic 2.021 could not be verified. Use an app installation with the verified bundled font. " +
+            "Your current edits are unchanged.", cause
+    )
+
+    fun verifyBundledFonts(verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit) {
+        verifyPortableFonts(documents(), verifyTypeface, checkActive)
     }
 
     private fun documents() = sequenceOf(document, reset) + history.undo.asSequence() + history.redo.asSequence()
@@ -162,4 +172,23 @@ internal data class RegularPortablePhotoRecipe(
             }
         }
     }
+}
+
+internal fun verifyPortableFonts(
+    documents: Sequence<EditDocument>, verifyTypeface: (Boolean, Boolean) -> Unit, checkActive: () -> Unit
+) {
+    val styles = documents.flatMap { it.creative.text.asSequence() }
+        .filter { it.font == TextFont.NOTO_NASKH_ARABIC_2_021 }
+        .map { it.bold to it.italic }.distinct()
+    for ((bold, italic) in styles) {
+        checkActive()
+        try {
+            verifyTypeface(bold, italic)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            throw RegularPortablePhotoRecipe.UnavailableBundledFont(failure)
+        }
+    }
+    checkActive()
 }

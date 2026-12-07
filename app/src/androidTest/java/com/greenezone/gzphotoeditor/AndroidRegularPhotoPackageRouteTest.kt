@@ -21,13 +21,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.EditHistory
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.Grade
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
+import com.greenezone.gzphotoeditor.editor.RegularBundledTypeface
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoRecipe
 import com.greenezone.gzphotoeditor.editor.RegularStickerLibrary
 import com.greenezone.gzphotoeditor.editor.RegularCustomStickerStore
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.StickerOverlay
+import com.greenezone.gzphotoeditor.editor.TextFont
+import com.greenezone.gzphotoeditor.editor.TextOverlay
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
 import com.greenezone.gzphotoeditor.editor.RegularPortablePhotoFile
@@ -40,6 +44,8 @@ import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -311,6 +317,78 @@ class AndroidRegularPhotoPackageRouteTest {
         }.toByteArray()
         assertThrows(IOException::class.java) {
             RegularPortablePhotoFile.open(context, forged.inputStream()) {}.close()
+        }
+    }
+
+    @Test fun missingPortableHistoryFontKeepsCurrentWorkUntilTheExactFontIsVerified() {
+        val original = imageBytes(64, 64) { it.eraseColor(Color.WHITE) }
+        val priorBytes = raster(Color.BLUE)
+        val retained = arrayListOf<Uri>()
+        val text = TextOverlay(content = "سلام", font = TextFont.SERIF)
+        val document = EditDocument().let { it.copy(creative = it.creative.copy(text = listOf(text))) }
+        fun bundledDocument(bold: Boolean, italic: Boolean): EditDocument = document.copy(
+            creative = document.creative.copy(text = listOf(
+                text.copy(font = TextFont.NOTO_NASKH_ARABIC_2_021, bold = bold, italic = italic)
+            ))
+        )
+        val reset = bundledDocument(bold = false, italic = true)
+        val history = EditHistory(
+            undo = listOf(bundledDocument(bold = true, italic = false)),
+            redo = listOf(bundledDocument(bold = true, italic = true))
+        )
+        val recipe = RegularPortablePhotoRecipe(document, reset, history, null, 64, 64)
+        try {
+            RegularDngWorkspace(context).use { sending ->
+                val source = sending.png("font-original", original)
+                val archive = sending.photoPackage("font-history")
+                val exact = RegularPortablePhotoFile.Fingerprint(NativeWorkFiles.digest(original), original.size.toLong())
+                RegularPortablePhotoFile.create(sending.storage, source, recipe, exact) {}.use {
+                    it.write(sending.storage, archive) {}
+                }
+                val archiveBytes = sending.read(archive)
+                RegularDngWorkspace(context).use { receiving ->
+                    val prior = receiving.png("protected-photo", priorBytes)
+                    val priorEdit = EditDocument(grade = Grade(exposure = .35f))
+                    val project = "Protected photo"
+                    assertTrue(ProjectStore.save(receiving.storage, project, prior, priorEdit))
+                    val available = AtomicBoolean(false)
+                    val checkedStyles = CopyOnWriteArrayList<Pair<Boolean, Boolean>>()
+                    receiving.withEditor(compose, verifyPhotoPackageFont = { bold, italic ->
+                        checkedStyles += bold to italic
+                        if (!available.get()) throw IOException("The fixture's bundled font is unavailable.")
+                        RegularBundledTypeface.verifyNotoNaskhArabic(bold, italic)
+                    }) { editor ->
+                        editor.openProject(project)
+                        val current = editor.awaitRegular { it.uri == prior && it.document == priorEdit }
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Noto Naskh Arabic 2.021 could not be verified", substring = true)
+                        editor.waitText("Your current edits are unchanged.", substring = true)
+                        assertEquals(listOf(false to true), checkedStyles.toList())
+                        assertEquals(current, editor.awaitRegular { it.uri == prior })
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+
+                        checkedStyles.clear()
+                        available.set(true)
+                        editor.openPhotoPackage(archive)
+                        awaitPackageOpened()
+                        val imported = editor.awaitRegular {
+                            it.uri.authority == context.packageName + ".nativework" && it.document == document
+                        }
+                        retained += imported.uri
+                        assertNotEquals(current.ownerId, imported.ownerId)
+                        assertEquals(TextFont.SERIF, imported.document.creative.text.single().font)
+                        assertEquals(reset, imported.reset)
+                        assertEquals(history, imported.history)
+                        assertEquals(listOf(false to true, true to false, true to true), checkedStyles.toList())
+                        assertArrayEquals(original, receiving.read(imported.uri))
+                        assertArrayEquals(priorBytes, receiving.read(prior))
+                        assertArrayEquals(archiveBytes, sending.read(archive))
+                        assertEquals(priorEdit, ProjectStore.loadNamed(receiving.storage, project)?.content?.document)
+                    }
+                }
+            }
+        } finally {
+            retained.forEach(::removeFixtureSource)
         }
     }
 
