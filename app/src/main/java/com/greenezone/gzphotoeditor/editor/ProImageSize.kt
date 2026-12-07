@@ -2,10 +2,22 @@ package com.greenezone.gzphotoeditor.editor
 
 import kotlin.math.roundToInt
 
-/** Downsample the whole editable photo composition on its existing normalized poses. */
+/** Resample the whole editable photo composition on its existing normalized poses. */
 internal object ProImageSize {
+    fun canResize(document: ProDocument, exportPixelBudget: Long): Boolean {
+        val size = document.canvasSize ?: return false
+        val step = ratioStep(size)
+        val larger = ProPixelSize(size.width + step.width, size.height + step.height)
+        return downsample(document, step, exportPixelBudget) is ProCanvasExtentChange.Changed ||
+            resize(document, larger, exportPixelBudget) is ProCanvasExtentChange.Changed
+    }
+
     fun canDownsample(document: ProDocument, exportPixelBudget: Long): Boolean {
         val size = document.canvasSize ?: return false
+        return downsample(document, ratioStep(size), exportPixelBudget) is ProCanvasExtentChange.Changed
+    }
+
+    private fun ratioStep(size: ProPixelSize): ProPixelSize {
         var divisor = size.width
         var remainder = size.height
         while (remainder != 0) {
@@ -14,9 +26,7 @@ internal object ProImageSize {
             remainder = nextRemainder
         }
 
-        // The reduced ratio gives the smallest exact pixel dimensions.
-        val minimum = ProPixelSize(size.width / divisor, size.height / divisor)
-        return downsample(document, minimum, exportPixelBudget) is ProCanvasExtentChange.Changed
+        return ProPixelSize(size.width / divisor, size.height / divisor)
     }
 
     private fun supportsComposition(document: ProDocument): Boolean {
@@ -49,8 +59,17 @@ internal object ProImageSize {
         }
     }
 
-    fun downsample(
-        document: ProDocument, next: ProPixelSize, exportPixelBudget: Long
+    fun resize(document: ProDocument, next: ProPixelSize, exportPixelBudget: Long): ProCanvasExtentChange {
+        val before = document.canvasSize
+        val enlarge = before != null && next.width > before.width && next.height > before.height
+        return resample(document, next, exportPixelBudget, enlarge)
+    }
+
+    fun downsample(document: ProDocument, next: ProPixelSize, exportPixelBudget: Long): ProCanvasExtentChange =
+        resample(document, next, exportPixelBudget, enlarge = false)
+
+    private fun resample(
+        document: ProDocument, next: ProPixelSize, exportPixelBudget: Long, enlarge: Boolean
     ): ProCanvasExtentChange {
         val before = document.canvasSize
         if (before == null || !supportsComposition(document) || !ProMath.valid(document)) {
@@ -67,12 +86,18 @@ internal object ProImageSize {
         if (exportPixelBudget <= 0 || next.within(maxEdge, exportPixelBudget) != next) {
             return ProCanvasExtentChange.Declined("These dimensions exceed the full-size export limit on this device.")
         }
-        val previousOutput = before.within(maxEdge, exportPixelBudget)
-        if (next.width >= previousOutput.width || next.height >= previousOutput.height) {
-            return ProCanvasExtentChange.Declined("Enter dimensions smaller than the current full-image export.")
-        }
-        if (!reducesVisiblePhoto(document, next, previousOutput)) {
-            return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
+        if (enlarge) {
+            if (!supportsEnlargement(document, before)) {
+                return ProCanvasExtentChange.Declined("Enlarging needs one full-frame native photo with no masks or effects.")
+            }
+        } else {
+            val previousOutput = before.within(maxEdge, exportPixelBudget)
+            if (next.width >= previousOutput.width || next.height >= previousOutput.height) {
+                return ProCanvasExtentChange.Declined("Enter dimensions smaller than the current full-image export.")
+            }
+            if (!reducesVisiblePhoto(document, next, previousOutput)) {
+                return ProCanvasExtentChange.Declined("Choose a size that reduces sampling of at least one visible photo.")
+            }
         }
         val resized = document.copy(canvasSize = next)
         if (!ProMath.valid(resized)) {
@@ -82,6 +107,19 @@ internal object ProImageSize {
             return ProCanvasExtentChange.Declined("These dimensions exceed the group rendering budget.")
         }
         return ProCanvasExtentChange.Changed(resized)
+    }
+
+    private fun supportsEnlargement(document: ProDocument, before: ProPixelSize): Boolean {
+        val layer = document.layers.singleOrNull() ?: return false
+        val source = layer.sourceSize ?: return false
+        if (layer.kind != ProLayerKind.IMAGE || !layer.visible || opacityByte(layer.opacity) == 0 ||
+            layer.mask != null || layer.compoundMask != null || layer.paintedMask != null ||
+            layer.advancedPrecision != null || layer.precisionPng16 != null || layer.rotationDegrees != 0f ||
+            layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL ||
+            document.layerTree?.roots?.let { it.singleOrNull() !is ProLayerNode.Layer } == true) return false
+        val bounds = ProMath.bounds(layer, before.width, before.height, source.width, source.height)
+        return bounds.left == 0f && bounds.top == 0f &&
+            bounds.right == before.width.toFloat() && bounds.bottom == before.height.toFloat()
     }
 
     private fun opacityByte(opacity: Float): Int = (opacity * 255).roundToInt()

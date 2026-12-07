@@ -90,6 +90,7 @@ import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerPrecision
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
 import com.greenezone.gzphotoeditor.editor.ShapeOverlay
+import com.greenezone.gzphotoeditor.editor.ProCanvasExtentChange
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProImageSize
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -110,6 +111,7 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProToolMath
 import com.greenezone.gzphotoeditor.editor.withLayerTree
 import com.greenezone.gzphotoeditor.editor.withNewLayerId
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class AndroidProAdvancedTransformTest {
@@ -2706,6 +2708,77 @@ class AndroidProAdvancedTransformTest {
         assertArrayEquals(expanded, exportPng(work, owned, chooseFormat = true, expectedSize = largeSize))
         assertArrayEquals(source, bytes(work.photo))
     }
+
+    @Test fun imageSizeEnlargesAFullFramePhotoAndRetainsEditableHistory() =
+        withWork(sourceSize = ProPixelSize(64, 64)) { work, owned ->
+            val original = bytes(work.photo)
+            val size = ProPixelSize(64, 64)
+            val larger = ProPixelSize(128, 128)
+            val layer = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Full-frame photo").withNewLayerId(), size
+            )
+            val canvas = ProDocument(layers = listOf(layer), background = ProBackground.TRANSPARENT,
+                sourceAspectRatio = size.aspect, canvasSize = size)
+            val initial = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            val seedName = "${work.name} seed"
+            assertTrue(ProStore.save(work.context, seedName, initial, initial))
+            option("Open project…")
+            tapText(seedName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == initial && work.session.value.saveTarget.savedRef?.name == seedName }
+            waitForEditableCanvas()
+
+            assertEquals(ProCanvasExtentChange.Declined(
+                "These dimensions exceed the full-size export limit on this device."),
+                ProImageSize.resize(initial, larger, 12_000))
+            val before = snapshot(work)
+            rule.openProTool("Canvas")
+            tag("pro-image-size")
+            rule.onNodeWithTag("pro-image-size-width").performTextReplacement("128")
+            rule.onNodeWithTag("pro-image-size-height").performTextReplacement("128")
+            tapText("Apply image size")
+            val enlarged = initial.copy(canvasSize = larger)
+            rule.waitUntil(15_000) { work.document.value == enlarged }
+            val resized = snapshot(work)
+            assertEquals(before.session.history.undo.size + 1, resized.session.history.undo.size)
+            assertEquals(initial, resized.session.history.undo.last().document)
+            assertEquals(before.session.sourceRevision, resized.session.sourceRevision)
+            assertEquals(layer, resized.document.layers.single())
+
+            val output = exportPng(work, owned, chooseFormat = true, expectedSize = larger)
+            assertEquals(RED, output[64 * 128 + 20])
+            assertEquals(BLUE, output[64 * 128 + 108])
+            for ((x, rightWeight) in listOf(63 to .25, 64 to .75)) {
+                val pixel = output[64 * 128 + x]
+                fun expected(left: Int, right: Int) = (left * (1.0 - rightWeight) + right * rightWeight).roundToInt()
+                assertEquals(255, Color.alpha(pixel))
+                assertTrue(kotlin.math.abs(Color.red(pixel) - expected(Color.red(RED), Color.red(BLUE))) <= 1)
+                assertTrue(kotlin.math.abs(Color.green(pixel) - expected(Color.green(RED), Color.green(BLUE))) <= 1)
+                assertTrue(kotlin.math.abs(Color.blue(pixel) - expected(Color.blue(RED), Color.blue(BLUE))) <= 1)
+            }
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == initial }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == enlarged }
+
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(work.name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == work.name }
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(enlarged, saved.content.document)
+            assertEquals(initial, saved.content.resetDocument)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == enlarged && work.session.value.saveTarget.savedRef == saved.project }
+            assertArrayEquals(output, exportPng(work, owned, chooseFormat = true, expectedSize = larger))
+            assertArrayEquals(original, bytes(work.photo))
+        }
 
     @Test fun imageSizeDownsamplesThePhotoCompositionWithOriginalsAndHistoryIntact() =
         verifyImageSizeDownsampling(grouped = false)

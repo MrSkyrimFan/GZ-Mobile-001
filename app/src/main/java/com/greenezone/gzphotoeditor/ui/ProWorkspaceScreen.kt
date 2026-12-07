@@ -8298,7 +8298,7 @@ internal fun ProWorkspaceScreenContent(
                                     }
                                 }
                                 val supportsImageSize = remember(document, exportPixelBudget) {
-                                    ProImageSize.canDownsample(document, exportPixelBudget)
+                                    ProImageSize.canResize(document, exportPixelBudget)
                                 }
                                 if (supportsImageSize) {
                                     val size = requireNotNull(document.canvasSize)
@@ -10168,7 +10168,7 @@ internal fun ProWorkspaceScreenContent(
             ProCanvasSizeDialog(
                 size = requireNotNull(edit.document.canvasSize),
                 detail = when {
-                    edit.resample -> "Downsample photos for export and keep the composition’s proportions and editable layers."
+                    edit.resample -> "Resample photos for export and keep the composition’s proportions and editable layers."
                     blank -> null
                     edit.document.layers.any { it.cubicPath != null } ->
                         "Keeps each layer’s position and size. The canvas grows or trims at the right and bottom edges."
@@ -10190,7 +10190,7 @@ internal fun ProWorkspaceScreenContent(
                         }
                         return@applySize null
                     }
-                    val change = if (edit.resample) ProImageSize.downsample(edit.document, size, exportPixelBudget)
+                    val change = if (edit.resample) ProImageSize.resize(edit.document, size, exportPixelBudget)
                         else ProCanvasExtent.resize(edit.document, size, exportPixelBudget)
                     when (change) {
                         is ProCanvasExtentChange.Declined -> change.reason
