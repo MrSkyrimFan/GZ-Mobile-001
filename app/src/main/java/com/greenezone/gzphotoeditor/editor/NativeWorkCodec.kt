@@ -255,9 +255,14 @@ internal class NativeWorkCodec(
         require(state.activeExists())
         if (tiff) require(usesTiffSource(state))
         if (isLayeredLinkVersion(version)) {
-            val extended = version == LAYERED_EXTENDED_LINK_VERSION
-            require(usesLargerLayeredGraph(state) == extended)
-            if (!extended) require(usesLinkedProfileEdit(state) == (version == LAYERED_CONVERTED_LINK_VERSION))
+            if (version == LAYERED_EXTENDED_LINK_VERSION) {
+                require(usesLargerLayeredGraph(state))
+            } else {
+                // A two-photo link from an older writer could retain a wider, independent Undo document.
+                val parent = pro(requireNotNull(state.link?.derivative).parent)
+                require(parent.layers.size == 2)
+                require(usesLinkedProfileEdit(state) == (version == LAYERED_CONVERTED_LINK_VERSION))
+            }
             verifyLayeredPrecisionLink(state, requireNotNull(precisionProfile))
         } else if (precisionProfile != null) {
             verifyPrecisionLink(state, precisionProfile, if (profiled) null else managedPngLink(version), originalFormat(tiff))

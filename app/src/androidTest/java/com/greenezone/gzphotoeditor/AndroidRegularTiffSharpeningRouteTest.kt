@@ -84,7 +84,11 @@ import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
+import com.greenezone.gzphotoeditor.editor.ProjectSaveIntent
+import com.greenezone.gzphotoeditor.editor.ProjectSaveResult
 import com.greenezone.gzphotoeditor.editor.ProjectStore
+import com.greenezone.gzphotoeditor.editor.ProHistoryEntry
+import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProStore
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
@@ -913,6 +917,7 @@ class AndroidRegularTiffSharpeningRouteTest {
         val suffix = java.util.UUID.randomUUID().toString().take(8)
         val baseName = "Typed base $suffix"
         val finishName = "Typed finish $suffix"
+        val legacyName = "Legacy pair $suffix"
         val lowerOpacity = .75f
         val upperOpacity = .625f
         val lowerBytes = ByteArrayOutputStream().also { output ->
@@ -1013,7 +1018,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             val upperIdentity = RegularPrecisionSource.Identity(NativeWorkFiles.digest(upperBytes),
                 upperBytes.size.toLong(), WIDTH, HEIGHT)
             Closeable {
-                for (name in listOf(finishName, baseName)) ProStore.deletionTarget(fixture.storage, name)?.let {
+                for (name in listOf(legacyName, finishName, baseName)) ProStore.deletionTarget(fixture.storage, name)?.let {
                     assertTrue(ProStore.deleteNamed(fixture.storage, it))
                 }
             }.use {
@@ -1113,6 +1118,37 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertNull(parentLink.ownedPlacementId)
                     val derivative = requireNotNull(parentLink.derivative)
                     assertEquals(document, native.pro(derivative.parent))
+
+                    // Older writers could retain a duplicate in Undo after it was removed from the live pair.
+                    val pro = requireNotNull(savedWork.pro)
+                    val source = document.layers.last()
+                    val duplicate = ProImageGeometry.recordImport(
+                        source.copy(layerId = java.util.UUID.randomUUID().toString()), size,
+                        placement = source.sourcePlacement
+                    )
+                    val duplicateNode = ProLayerNode.Layer(requireNotNull(duplicate.layerId))
+                    val triple = document.copy(
+                        layers = document.layers + duplicate,
+                        layerTree = document.layerTree?.let { it.copy(roots = it.roots + duplicateNode) }
+                    )
+                    assertTrue(ProMath.valid(triple))
+                    val snapshot = ProHistoryEntry(triple, pro.reset, triple.layers.lastIndex, pro.saveTarget)
+                    val historical = savedWork.copy(pro = pro.copy(history = pro.history.copy(undo = pro.history.undo + snapshot)))
+                    val historicalManifest = native.encode(historical).manifest
+                    assertEquals(29, native.open(historicalManifest).getInt("version"))
+                    val legacyJson = native.open(historicalManifest).put("version", 27)
+                    val legacyBytes = legacyJson.toString().toByteArray(Charsets.UTF_8)
+                    val legacy = NativeManifestRef(NativeWorkFiles.digest(legacyBytes))
+                    val archive = NativeWorkFiles(fixture.storage)
+                    archive.put(archive.manifest(legacy.sha), legacyBytes, NativeWorkFiles.MAX_INDEX_BYTES)
+                    val legacyWork = native.decode(legacy)
+                    assertEquals(parentLink, legacyWork.link)
+                    assertEquals(snapshot, legacyWork.pro?.history?.undo?.last())
+                    val legacyNamed = ProStore.saveLinkedNamed(fixture.storage, ProjectSaveIntent.Create(legacyName),
+                        finished.document, pro.reset, legacy) as ProjectSaveResult.Saved
+                    openPro(editor, legacyName)
+                    val legacyOpened = editor.awaitPro { it.saveTarget.savedRef == legacyNamed.project }
+                    assertEquals(finished.document, legacyOpened.document)
 
                     val unrelatedLayers = layers.map { layer -> layer.copy(layerId = java.util.UUID.randomUUID().toString()) }
                     val unrelatedTree = document.layerTree?.let {
@@ -1722,6 +1758,17 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(parent, derivative.parent)
                     assertEquals(regular.uri, derivative.uri)
                     assertEquals(finish.derivativeSha, derivative.sha)
+
+                    val older = native.open(manifest).put("version", 27).toString().toByteArray(Charsets.UTF_8)
+                    val wrong = NativeManifestRef(NativeWorkFiles.digest(older))
+                    val files = NativeWorkFiles(fixture.storage)
+                    val wrongFile = files.manifest(wrong.sha)
+                    files.put(wrongFile, older, NativeWorkFiles.MAX_INDEX_BYTES)
+                    try {
+                        assertThrows(IllegalArgumentException::class.java) { native.decode(wrong) }
+                    } finally {
+                        wrongFile.delete()
+                    }
 
                     openPro(editor, seedName)
                     assertEquals(seed, editor.awaitPro { it.saveTarget.savedRef == seedProject.project }.document)
