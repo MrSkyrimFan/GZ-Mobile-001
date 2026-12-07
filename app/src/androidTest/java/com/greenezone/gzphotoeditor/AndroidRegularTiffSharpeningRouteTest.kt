@@ -2053,7 +2053,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                             val topSelector = compose.onNodeWithTag("pro-layer-2")
                             if (!topSelector.isDisplayed()) topSelector.performScrollTo()
                             topSelector.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                            tap("Clip to layer below")
+                            assertEquals(true, topSelector.fetchSemanticsNode().config[SemanticsProperties.Selected])
+                            val clipAction = compose.onNodeWithTag("pro-layer-clip")
+                            clipAction.onParent().performScrollTo()
+                            if (!clipAction.isDisplayed()) clipAction.performScrollTo()
+                            clipAction.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                             val clippedId = requireNotNull(grouped.document.layers[2].layerId)
                             val clippedState = editor.awaitPro {
                                 (it.document.layerTree?.node(clippedId) as? ProLayerNode.Layer)?.clippingBase == groupId
