@@ -458,6 +458,10 @@ class AndroidGifDepartureContractTest {
         fun action(label: String) {
             rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled().performClick()
         }
+        fun heldAction(label: String): () -> Boolean = requireNotNull(
+            rule.onNodeWithText(label, substring = false).performScrollTo().assertIsEnabled()
+                .fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action
+        )
         fun selected(slot: Int) {
             rule.onNodeWithText("Photo " + slot, substring = false).assertIsSelected()
         }
@@ -466,7 +470,15 @@ class AndroidGifDepartureContractTest {
 
         val twoPhotos = original.copy(frames = original.frames.take(2))
         val onePhoto = original.copy(frames = original.frames.take(1))
+        action("Photo 1")
+        val heldLegacyRemove = heldAction("Remove photo")
         action("Photo 3")
+        rule.runOnIdle {
+            heldLegacyRemove()
+            assertEquals(original, current)
+        }
+        selected(3)
+        undo.assertIsNotEnabled()
         action("Remove photo")
         rule.waitUntil(15_000) { current == twoPhotos }
         action("Photo 2")
@@ -534,6 +546,36 @@ class AndroidGifDepartureContractTest {
         selected(2)
 
         action("Photo 3")
+        val heldAssembly = listOf("← Earlier", "Later →", "Remove photo", "Set trim start")
+            .associateWith(::heldAction)
+        action("Photo 2")
+        heldAssembly.forEach { (label, invoke) ->
+            rule.runOnIdle {
+                invoke()
+                assertEquals("Held " + label + " changed the selected sibling", duplicated, current)
+            }
+            selected(2)
+        }
+        rule.onNodeWithText("Keep through this photo", substring = false).assertIsNotEnabled()
+
+        action("Set trim start")
+        action("Photo 3")
+        val heldTrimEnd = heldAction("Keep through this photo")
+        action("Photo 4")
+        rule.runOnIdle {
+            heldTrimEnd()
+            assertEquals(duplicated, current)
+        }
+        selected(4)
+        action("Photo 3")
+        action("Keep through this photo")
+        val trimmed = duplicated.withPhotoTrack(GifPhotoTrack(listOf(originalBlue, duplicate)))
+        rule.waitUntil(15_000) { current == trimmed }
+        selected(2)
+        undo.assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == duplicated }
+        selected(3)
+
         action("Later →")
         val moved = listOf(frames[0], originalBlue, frames[3], duplicate)
         rule.waitUntil(15_000) { current.photoTrack?.frames == moved }

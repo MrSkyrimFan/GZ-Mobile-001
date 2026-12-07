@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,6 +46,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick as onAccessibilityClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -96,9 +99,29 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class GifTool(val label: String) {
     FRAMES("Photos"), TIMING("Timing"), SIZE("Canvas"), CAPTIONS("Captions"), OUTPUT("Output colors")
+}
+
+@Composable
+private fun GifPhotoActionButton(
+    mounted: AtomicBoolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable RowScope.() -> Unit
+) = key(mounted) {
+    fun dispatch(): Boolean {
+        if (!enabled || !mounted.get()) return false
+        onClick()
+        return true
+    }
+
+    // Bind the semantics action to this mounted frame instead of the button's latest onClick.
+    val accessibility = if (enabled) Modifier.semantics { onAccessibilityClick { dispatch() } } else Modifier
+    TextButton(onClick = { dispatch() }, enabled = enabled, modifier = modifier.then(accessibility), content = content)
 }
 
 internal enum class GifWorkspaceRoute { VIDEO, PHOTOS }
@@ -861,14 +884,15 @@ private fun GifMakerRouteContent(
     val displayedPhotoOwner = custody.identity.ownerId
     val displayedPhotoRevision = custody.revision
     val displayedPhotoIndex = index
+    fun canEditDisplayedPhoto() = enabled && photoDeckAvailable(GifTool.FRAMES) && timingStart == null &&
+        custody.current === document && custody.identity.ownerId == displayedPhotoOwner &&
+        custody.revision == displayedPhotoRevision && index == displayedPhotoIndex && index in document.frames.indices
+
     fun hasEditableLegacyPhoto() = document.photoTrack == null && index in document.frames.indices &&
         GifMath.validForRecovery(document)
 
     fun editCurrentPhoto(insert: Boolean = false, transform: (GifPhotoTrack, Int, String) -> GifPhotoTrack?) {
-        if (!enabled || custody.current !== document) return
-        if (insert && (!editingAvailable() || gifExport.active || timingStart != null ||
-                document.frames.size >= GifMath.MAX_FRAMES || custody.identity.ownerId != displayedPhotoOwner ||
-                custody.revision != displayedPhotoRevision || index != displayedPhotoIndex)) return
+        if (!canEditDisplayedPhoto() || insert && document.frames.size >= GifMath.MAX_FRAMES) return
         val track = document.photoTrack ?: run {
             if (!insert || !hasEditableLegacyPhoto()) return
             prepareLegacyPhotoTrack() ?: return
@@ -878,6 +902,27 @@ private fun GifMakerRouteContent(
         if (next == track) return
         playing = false
         commit(document.withPhotoTrack(next))
+    }
+
+    fun moveDisplayedPhoto(offset: Int) {
+        val destination = index + offset
+        if (destination !in document.frames.indices) return
+        if (document.photoTrack != null) {
+            editCurrentPhoto { track, _, id -> track.moveTo(id, destination) }
+        } else if (canEditDisplayedPhoto()) {
+            playing = false
+            commit(document.copy(frames = GifMath.move(document.frames, index, destination)))
+            index = destination
+        }
+    }
+
+    fun removeDisplayedPhoto() {
+        if (document.photoTrack != null) {
+            editCurrentPhoto { track, _, id -> track.remove(id) }
+        } else if (canEditDisplayedPhoto()) {
+            playing = false
+            commit(document.copy(frames = document.frames.filterIndexed { i, _ -> i != index }))
+        }
     }
 
     fun checkPhotoSource(request: WorkspaceOperationToken, uri: Uri, photoId: String?) {
@@ -931,9 +976,7 @@ private fun GifMakerRouteContent(
     }
 
     fun choosePhotoSource() {
-        if (!enabled || !photoDeckAvailable(GifTool.FRAMES) || timingStart != null || custody.current !== document ||
-            custody.identity.ownerId != displayedPhotoOwner || custody.revision != displayedPhotoRevision ||
-            index != displayedPhotoIndex || !GifMath.validForRecovery(document)) return
+        if (!canEditDisplayedPhoto() || !GifMath.validForRecovery(document)) return
         val uri = document.frames.getOrNull(index) ?: return
         val frame = document.photoTrack?.frames?.getOrNull(index)
         playing = false
@@ -1388,6 +1431,13 @@ private fun GifMakerRouteContent(
                     }
                     when (tool) {
                         GifTool.FRAMES -> {
+                            val photoActionsMounted = remember(displayedPhotoOwner, displayedPhotoRevision, displayedPhotoIndex) {
+                                AtomicBoolean()
+                            }
+                            DisposableEffect(photoActionsMounted) {
+                                photoActionsMounted.set(true)
+                                onDispose { photoActionsMounted.set(false) }
+                            }
                             Row(Modifier.horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 9.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 document.frames.forEachIndexed { n, _ ->
@@ -1400,34 +1450,17 @@ private fun GifMakerRouteContent(
                             }
                             Row(Modifier.horizontalScroll(rememberScrollState())
                                 .padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                                TextButton(enabled = index > 0 && enabled, onClick = {
-                                    playing = false
-                                    if (document.photoTrack != null) editCurrentPhoto { track, position, id ->
-                                        track.moveTo(id, position - 1)
-                                    } else {
-                                        commit(document.copy(frames = GifMath.move(document.frames, index, index - 1)))
-                                        index--
-                                    }
-                                }) { Text("← Earlier", color = EditorWhite) }
-                                TextButton(enabled = index < document.frames.lastIndex && enabled,
-                                    onClick = {
-                                        playing = false
-                                        if (document.photoTrack != null) editCurrentPhoto { track, position, id ->
-                                            track.moveTo(id, position + 1)
-                                        } else {
-                                            commit(document.copy(frames = GifMath.move(document.frames, index, index + 1)))
-                                            index++
-                                        }
-                                    }) { Text("Later →", color = EditorWhite) }
-                                TextButton(enabled = enabled, onClick = {
-                                    playing = false
-                                    if (document.photoTrack != null) editCurrentPhoto { track, _, id -> track.remove(id) }
-                                    else commit(document.copy(frames = document.frames.filterIndexed { i, _ -> i != index }))
-                                }) { Text("Remove photo", color = Color(0xFFFFA2A2)) }
+                                GifPhotoActionButton(photoActionsMounted, index > 0 && enabled,
+                                    onClick = { moveDisplayedPhoto(-1) }) { Text("← Earlier", color = EditorWhite) }
+                                GifPhotoActionButton(photoActionsMounted, index < document.frames.lastIndex && enabled,
+                                    onClick = { moveDisplayedPhoto(1) }) { Text("Later →", color = EditorWhite) }
+                                GifPhotoActionButton(photoActionsMounted, enabled, onClick = ::removeDisplayedPhoto) {
+                                    Text("Remove photo", color = Color(0xFFFFA2A2))
+                                }
                             }
                             val selectedFrame = document.photoTrack?.frames?.getOrNull(index)
                             if (index in document.frames.indices) {
-                                TextButton(enabled = enabled, onClick = ::choosePhotoSource,
+                                GifPhotoActionButton(photoActionsMounted, enabled, onClick = ::choosePhotoSource,
                                     modifier = Modifier.padding(horizontal = 8.dp)) {
                                     Text(if (selectedFrame?.sourceIdentity == null) "Verify original photo"
                                         else "Relink original photo…")
@@ -1444,24 +1477,31 @@ private fun GifMakerRouteContent(
                                 Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     val canInsert = enabled && timingStart == null && document.frames.size < GifMath.MAX_FRAMES
-                                    TextButton(enabled = canInsert, onClick = {
+                                    GifPhotoActionButton(photoActionsMounted, canInsert, onClick = {
                                         editCurrentPhoto(insert = true) { track, _, id ->
                                             track.duplicate(id, java.util.UUID.randomUUID().toString())
                                         }
                                     }) { Text("Duplicate photo") }
-                                    TextButton(enabled = canInsert && selectedHold >= 2 * GifPhotoTrack.MIN_HOLD_MS, onClick = {
-                                        editCurrentPhoto(insert = true) { track, position, id ->
-                                            track.splitHold(id, track.frames[position].holdMs / 2, java.util.UUID.randomUUID().toString())
-                                        }
-                                    }) { Text("Split hold") }
+                                    GifPhotoActionButton(photoActionsMounted,
+                                        canInsert && selectedHold >= 2 * GifPhotoTrack.MIN_HOLD_MS, onClick = {
+                                            editCurrentPhoto(insert = true) { track, position, id ->
+                                                track.splitHold(id, track.frames[position].holdMs / 2,
+                                                    java.util.UUID.randomUUID().toString())
+                                            }
+                                        }) { Text("Split hold") }
                                     if (selectedFrame != null) {
-                                        TextButton(enabled = enabled, onClick = { trimStartId = selectedFrame.id }) {
-                                            Text(if (trimStartId == selectedFrame.id) "Trim start set" else "Set trim start")
+                                        val displayedTrimStart = trimStartId
+                                        GifPhotoActionButton(photoActionsMounted, enabled, onClick = {
+                                            if (canEditDisplayedPhoto()) trimStartId = selectedFrame.id
+                                        }) {
+                                            Text(if (displayedTrimStart == selectedFrame.id) "Trim start set" else "Set trim start")
                                         }
-                                        TextButton(enabled = enabled && trimStartId != null, onClick = {
-                                            val beginning = trimStartId
-                                            if (beginning != null) editCurrentPhoto { track, _, id -> track.trim(beginning, id) }
-                                            trimStartId = null
+                                        GifPhotoActionButton(photoActionsMounted, enabled && displayedTrimStart != null, onClick = {
+                                            if (displayedTrimStart != null && trimStartId == displayedTrimStart &&
+                                                canEditDisplayedPhoto()) {
+                                                editCurrentPhoto { track, _, id -> track.trim(displayedTrimStart, id) }
+                                                trimStartId = null
+                                            }
                                         }) { Text("Keep through this photo") }
                                     }
                                 }

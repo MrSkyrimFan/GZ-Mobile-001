@@ -4012,9 +4012,9 @@ fun PhotoEditorScreen(
                         val link = captured.link
                         val derivative = link?.derivative?.takeIf { link?.ownedPlacementId == layer.nativePlacementId }
                         if (derivative != null) {
-                            val result = nativeStore.stageRelinkedDerivative(derivative,
-                                requireNotNull(captured.pro).document, requireNotNull(relinked.pro).document,
-                                requireNotNull(link?.precisionProfile))
+                            val result = nativeStore.stageRelinkedDerivative(
+                                derivative, layer, alias, requireNotNull(link?.precisionProfile)
+                            )
                             val replacement = when (result) {
                                 is NativeWorkResult.Ok -> result.value
                                 is NativeWorkResult.Failed -> return@relink result.reason
