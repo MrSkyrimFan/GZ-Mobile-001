@@ -78,16 +78,18 @@ internal fun RegularCatalogSyncDialog(
                 if (sourceAsset.precisionFormat != null) {
                     item(key = "sync-develop-support") {
                         Text(if (sourceAsset.managedProfile != null) {
-                            "Choose PNG16 or TIFF16 photos with matching source and working profile settings. " +
-                                "Lens edits stay with each photo."
+                            "Choose PNG16 or TIFF16 photos with matching source and working profiles. " +
+                                "Edit Lens, Crop and Privacy on each photo."
                         } else {
-                            "Sync exposure between Bayer DNG photos. Other Develop adjustments stay with each photo."
+                            "Choose RAW photos to copy Exposure or Tone. " +
+                                "Edit White balance, Lens, Crop and Privacy on each photo."
                         }, style = MaterialTheme.typography.bodyMedium)
                     }
                 }
                 items(availableScopes, key = { CatalogSyncTags.scope(it) }) { scope ->
                     val label = when {
-                        sourceAsset.bayerDng != null -> "Exposure"
+                        sourceAsset.isRaw && scope == RegularCatalogAdjustments.Scope.LIGHT -> "Exposure"
+                        sourceAsset.isRaw -> "Tone · Contrast and range"
                         sourceAsset.managedProfile == null -> scope.label
                         else -> when (scope) {
                             RegularCatalogAdjustments.Scope.LIGHT -> "Light · Exposure and tone"
@@ -95,6 +97,7 @@ internal fun RegularCatalogSyncDialog(
                             RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
                             RegularCatalogAdjustments.Scope.DETAIL -> "Detail · Sharpen and noise reduction"
                             RegularCatalogAdjustments.Scope.WHITE_BALANCE -> "White balance · Warmth and tint"
+                            RegularCatalogAdjustments.Scope.RAW_TONE -> scope.label
                         }
                     }
                     SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->

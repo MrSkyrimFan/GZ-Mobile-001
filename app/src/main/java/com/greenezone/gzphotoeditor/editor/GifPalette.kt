@@ -2,8 +2,8 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.graphics.Bitmap
 
-/** Keep sparse colors exactly. For photographs, choose a local palette from the frame's
- * actual RGB distribution using weighted median cut, including the within-bin means. */
+/** Preserve sampled sparse colors exactly. Dense adaptive palettes use weighted median cut
+ * over the RGB distribution, including the within-bin means. */
 internal class GifPalette(private val width: Int, private val cancel: (() -> Unit)?,
                           private val reserveTransparency: Boolean,
                           private val options: GifEncodingPalette = GifEncodingPalette.DEFAULT) {
@@ -24,6 +24,9 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     private val partition = IntArray(countAndRed.size)
     private val bands = IntArray(32)
     private val diffusion = if (options.diffusionDither) StableGifDiffusion(width) else null
+    private var sharedExactCount = 0
+    private var sharedDense = false
+    private var sharedEntries = 0
 
     init { GifFixedColors.populate(options.style, colors) }
 
@@ -85,6 +88,18 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             }
             return
         }
+        if (options.sharedAdaptive) {
+            check(sharedEntries > 0)
+            eachPixel(bitmap, argb, height) { position, pixel ->
+                if (pixel ushr 24 < 128) {
+                    transparent = true
+                    pixels[position] = 0
+                } else {
+                    pixels[position] = sharedIndex(pixel and 0xffffff)
+                }
+            }
+            return
+        }
         keys.fill(-1)
         var exactCount = 0
         var dense = false
@@ -130,6 +145,99 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         }
     }
 
+    fun sample(bitmap: Bitmap) {
+        require(bitmap.width == width)
+        sample(bitmap, null, bitmap.height)
+    }
+
+    fun sample(argb: GifFramePixels.BorrowedArgb) {
+        require(argb.width == width)
+        sample(null, argb.pixels, argb.height)
+    }
+
+    private fun sample(bitmap: Bitmap?, argb: IntArray?, height: Int) {
+        check(options.sharedAdaptive && sharedEntries == 0)
+        val columns = minOf(width, 256)
+        val rows = minOf(height, 256)
+        for (row in 0 until rows) {
+            cancel?.invoke()
+            val top = row * height / rows
+            val bottom = (row + 1) * height / rows
+            val y = top + row * 73 % (bottom - top)
+            bitmap?.getPixels(stripe, 0, width, 0, y, width, 1)
+            for (column in 0 until columns) {
+                val left = column * width / columns
+                val right = (column + 1) * width / columns
+                // Stagger sample locations so a repeated spatial pattern does not select one phase.
+                val x = left + (column * 37 + row * 53) % (right - left)
+                val pixel = if (argb == null) stripe[x] else argb[y * width + x]
+                if (pixel ushr 24 >= 128) collectShared(pixel and 0xffffff)
+            }
+        }
+    }
+
+    private fun collectShared(color: Int) {
+        if (!sharedDense) {
+            val s = slot(color)
+            if (keys[s] >= 0) {
+                frequencies[indices[s]]++
+                return
+            }
+            if (sharedExactCount < 255) {
+                keys[s] = color
+                indices[s] = sharedExactCount
+                frequencies[sharedExactCount++] = 1
+                colors[sharedExactCount] = color
+                return
+            }
+            for (i in 0 until sharedExactCount) addColor(colors[i + 1], frequencies[i])
+            sharedDense = true
+        }
+        addColor(color, 1)
+    }
+
+    fun finishShared() {
+        check(options.sharedAdaptive && sharedEntries == 0)
+        // Reserve zero even if the sampled frames are opaque. A later frame may have alpha.
+        sharedEntries = when {
+            sharedDense -> build(1)
+            sharedExactCount != 0 -> sharedExactCount + 1
+            else -> {
+                // A skipped visit can contain color even when every sampled pixel is transparent.
+                GifFixedColors.populate(GifPaletteStyle.STABLE_RGB, colors)
+                216 + 1
+            }
+        }
+    }
+
+    private fun sharedIndex(color: Int): Byte {
+        if (!sharedDense) {
+            val s = slot(color)
+            if (keys[s] >= 0) return (indices[s] + 1).toByte()
+        }
+        val b = bin(color)
+        val cached = mapping[b]
+        if (cached != 0.toByte()) return cached
+        // Cache by bin center so unseen colors have a stable mapping independent of frame order.
+        val red = (b ushr 10) * 8 + 4
+        val green = (b ushr 5 and 31) * 8 + 4
+        val blue = (b and 31) * 8 + 4
+        var best = 1
+        var distance = Int.MAX_VALUE
+        for (index in 1 until sharedEntries) {
+            val entry = colors[index]
+            val dr = red - (entry ushr 16)
+            val dg = green - (entry ushr 8 and 255)
+            val db = blue - (entry and 255)
+            val squared = dr * dr + dg * dg + db * db
+            if (squared < distance) {
+                distance = squared
+                best = index
+            }
+        }
+        return best.toByte().also { mapping[b] = it }
+    }
+
     private data class Box(val start: Int, val end: Int, val axis: Int, val score: Long)
     private fun box(start: Int, end: Int): Box {
         var r0 = 31; var r1 = 0
@@ -149,7 +257,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         return Box(start, end, axis, weight.toLong() * range * range)
     }
 
-    private fun build(first: Int) {
+    private fun build(first: Int): Int {
         val boxes = java.util.PriorityQueue<Box>(compareByDescending { it.score })
         var populatedCount = 0
         for (i in countAndRed.indices) if (count(i) != 0) populated[populatedCount++] = i
@@ -196,6 +304,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             fun average(sum: Long) = ((sum + weight / 2) / weight).toInt()
             colors[index++] = (average(rs) shl 16) or (average(gs) shl 8) or average(bs)
         }
+        return index
     }
 }
 

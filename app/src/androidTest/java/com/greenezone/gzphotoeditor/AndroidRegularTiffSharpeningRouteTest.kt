@@ -127,6 +127,80 @@ import org.junit.runner.RunWith
 class AndroidRegularTiffSharpeningRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @Test fun clockwiseTiffKeepsOrientedRgbaAndNamedOriginal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = PrecisionTiff16.ColorSpace.SRGB
+        val colors = listOf(
+            intArrayOf(65_535, 0, 0), intArrayOf(0, 65_535, 0), intArrayOf(0, 0, 65_535),
+            intArrayOf(65_535, 65_535, 0), intArrayOf(0, 65_535, 65_535), intArrayOf(65_535, 0, 65_535)
+        )
+        val alpha = intArrayOf(65_535, 32_768, 0, 16_384, 49_152, 65_535)
+        val bytes = ByteArrayOutputStream()
+        PrecisionTiff16.writeLinearRgb(3, 2, bytes, profile, PrecisionWorkingProfiles.bytes(profile),
+            hasAlpha = true) { y, row ->
+            for (x in 0..2) {
+                val stored = y * 3 + x
+                for (channel in 0..2) row[x * 4 + channel] = colors[stored][channel] / 65_535f
+                row[x * 4 + 3] = alpha[stored] / 65_535f
+            }
+        }
+        val original = bytes.toByteArray().also { media ->
+            val header = ByteBuffer.wrap(media).order(ByteOrder.LITTLE_ENDIAN)
+            header.putShort(tiffOrientationOffset(header), 6)
+        }
+        val project = "Oriented TIFF"
+        RegularDngWorkspace(context).use { fixture ->
+            val source = fixture.tiff("clockwise", original)
+            val destination = fixture.tiff("clockwise-output", SENTINEL)
+            lateinit var originalIdentity: RegularPrecisionSource.Identity
+            fixture.withEditor(compose) { editor ->
+                editor.openTiff(source)
+                val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.TIFF16 }
+                originalIdentity = requireNotNull(opened.precision)
+                assertEquals(source, opened.uri)
+                assertEquals(2 to 3, originalIdentity.width to originalIdentity.height)
+                editor.saveProject(project)
+                editor.awaitRegular { it.savedRef?.name == project }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(project)
+                val reopened = editor.awaitRegular { it.savedRef?.name == project }
+                assertEquals(source, reopened.uri)
+                assertEquals(originalIdentity, reopened.precision)
+                editor.sendTiff("sRGB", destination) {
+                    assertArrayEquals(SENTINEL, fixture.read(destination))
+                    assertArrayEquals(original, fixture.read(source))
+                }
+                editor.waitText("Saved 2 × 3 · 16-bit TIFF · sRGB", substring = true)
+                val output = fixture.read(destination)
+                val header = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
+                assertEquals(1, header.getShort(tiffOrientationOffset(header)).toInt())
+                val frame = PrecisionTiff16Reader.read(output.inputStream())
+                assertEquals(2 to 3, frame.info.width to frame.info.height)
+                assertTrue(frame.info.hasAlpha)
+                val expected = intArrayOf(3, 0, 4, 1, 5, 2)
+                for (y in 0..2) for (x in 0..1) {
+                    val stored = expected[y * 2 + x]
+                    for (channel in 0..2) assertEquals(colors[stored][channel], frame.sample(x, y, channel))
+                    assertEquals(alpha[stored], frame.sample(x, y, 3))
+                }
+                assertArrayEquals(original, fixture.read(source))
+            }
+        }
+    }
+
+    private fun tiffOrientationOffset(header: ByteBuffer): Int {
+        assertEquals(0x4949, header.getShort(0).toInt())
+        assertEquals(42, header.getShort(2).toInt())
+        val directory = header.getInt(4)
+        val count = header.getShort(directory).toInt()
+        for (index in 0 until count) {
+            val entry = directory + 2 + index * 12
+            if (header.getShort(entry).toInt() == 274) return entry + 8
+        }
+        error("The test TIFF did not include Orientation.")
+    }
+
     @Test fun sizedNativeExportFreezesFitAndFillAndKeepsTheSourceSafeAcrossColdRetry() =
         verifySizedNativeExport(null)
 

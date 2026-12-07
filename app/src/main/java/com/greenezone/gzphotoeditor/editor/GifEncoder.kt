@@ -55,9 +55,10 @@ internal sealed interface GifFramePixels {
     }
 }
 
-/** Streaming GIF89a writer with per-frame palettes and an optional fixed shared color table. */
+/** Streaming GIF89a writer with per-frame palettes or one shared color table. */
 object GifEncoder {
     private const val MAX_DELAY_TICKS = 65535
+    private const val MAX_PALETTE_SAMPLES = 32
     private val neutral = EditDocument()
     private fun OutputStream.byte(value: Int) { write(value and 255) }
     private fun OutputStream.short(value: Int) { byte(value); byte(value shr 8) }
@@ -241,6 +242,99 @@ object GifEncoder {
         }
     }
 
+    private data class PaletteSample(val sourceIndex: Int, val appearance: GifCaptionStack?)
+
+    private fun paletteSamples(frameCount: Int, captions: GifCaptionSchedule?): List<PaletteSample> {
+        if (captions != null && captions.outputFrameCount <= MAX_PALETTE_SAMPLES) {
+            return (0 until frameCount).flatMap { index ->
+                captions.periodParts(index).map { PaletteSample(index, it.appearance) }
+            }
+        }
+        val samples = linkedSetOf<PaletteSample>()
+        val sourceSlots = if (captions == null) MAX_PALETTE_SAMPLES else MAX_PALETTE_SAMPLES * 3 / 4
+        val count = min(frameCount, sourceSlots)
+        // Include both ends and cover the frame order even when a single hold dominates the duration.
+        repeat(count) { slot ->
+            val index = slot * (frameCount - 1) / (count - 1).coerceAtLeast(1)
+            samples += PaletteSample(index, captions?.periodParts(index)?.first()?.appearance)
+        }
+        if (captions != null) {
+            val remaining = MAX_PALETTE_SAMPLES - samples.size
+            // Also sample output time so changes within a held picture can contribute.
+            repeat(remaining) { slot ->
+                val tick = slot * (captions.duration - 1) / (remaining - 1).coerceAtLeast(1)
+                val part = requireNotNull(captions.partAt(tick))
+                samples += PaletteSample(part.sourceIndex, part.appearance)
+            }
+        }
+        return samples.toList()
+    }
+
+    private fun composeSource(
+        source: Bitmap, doc: GifDocument, width: Int, height: Int, colors: ImagePipeline.GifColors?,
+        appearance: GifCaptionStack?, cancel: (() -> Unit)?
+    ): Bitmap {
+        // Photo sequences composite transparent input onto the same black canvas as preview.
+        val needsPhotoBackground = doc.video == null && source.hasAlpha()
+        return if (source.width == width && source.height == height && doc.edits == neutral &&
+            !needsPhotoBackground && appearance == null) source
+        else renderFrame(source, doc, maxEdge = null, cancel = cancel, colors = colors,
+            overlays = appearance?.layers.orEmpty())
+    }
+
+    private fun captionSchedule(
+        doc: GifDocument, frameCount: Int, delayAt: (Int) -> Int
+    ): GifCaptionSchedule? {
+        val captions = doc.timedCaptions?.let { GifCaptionSchedule(frameCount, delayAt, it) }
+        require(captions == null || captions.outputFrameCount <= GifVideoMath.MAX_OUTPUT_FRAMES) {
+            "Timed captions exceed the GIF frame limit. Shorten the source or remove a caption."
+        }
+        return captions
+    }
+
+    /** Consume up to 32 rendered samples and keep only their shared palette and index mapping. */
+    internal fun prepareSharedPalette(
+        doc: GifDocument, frameCount: Int, delayAt: (Int) -> Int, cancel: (() -> Unit)?,
+        loader: (position: Int) -> GifFramePixels
+    ): GifPalette {
+        require(doc.encodingPalette.sharedAdaptive && frameCount in 1..GifVideoMath.MAX_OUTPUT_FRAMES)
+        val (width, height) = GifMath.dimensions(doc)
+        require(width.toLong() * height <= 16_777_216L) { "Choose a smaller export size for this canvas" }
+        val captions = captionSchedule(doc, frameCount, delayAt)
+        val colors = ImagePipeline.GifColors.forGrade(doc.edits.grade)
+        val borrowAllowed = supportsBorrowedGifArgb(doc)
+        val palette = GifPalette(width, cancel, reserveTransparency = doc.video?.isGif == true,
+            options = doc.encodingPalette)
+        val samples = paletteSamples(frameCount, captions).sortedBy { it.sourceIndex }.groupBy { it.sourceIndex }
+        for ((index, appearances) in samples) {
+            cancel?.invoke()
+            val source = loader(index)
+            try {
+                when (source) {
+                    is GifFramePixels.BorrowedArgb -> {
+                        require(source.width == width && source.height == height && borrowAllowed && captions == null)
+                        palette.sample(source)
+                    }
+                    is GifFramePixels.OwnedBitmap -> {
+                        for (sample in appearances) {
+                            cancel?.invoke()
+                            val target = composeSource(source.bitmap, doc, width, height, colors, sample.appearance, cancel)
+                            try {
+                                palette.sample(target)
+                            } finally {
+                                if (target !== source.bitmap) target.recycle()
+                            }
+                        }
+                    }
+                }
+            } finally {
+                source.release()
+            }
+        }
+        palette.finishShared()
+        return palette
+    }
+
     internal fun writeSourceFrames(
         output: OutputStream,
         doc: GifDocument,
@@ -248,6 +342,17 @@ object GifEncoder {
         frameDelayMs: Int,
         cancel: (() -> Unit)? = null,
         delayAt: (Int) -> Int = { frameDelayMs },
+        loader: (position: Int) -> GifFramePixels
+    ): Int = writeSourceFrames(output, doc, frameCount, frameDelayMs, cancel, delayAt, null, loader)
+
+    internal fun writeSourceFrames(
+        output: OutputStream,
+        doc: GifDocument,
+        frameCount: Int,
+        frameDelayMs: Int,
+        cancel: (() -> Unit)?,
+        delayAt: (Int) -> Int,
+        preparedAdaptivePalette: GifPalette?,
         loader: (position: Int) -> GifFramePixels
     ): Int {
         require(frameCount in 1..GifVideoMath.MAX_OUTPUT_FRAMES)
@@ -261,10 +366,7 @@ object GifEncoder {
         val sinkTiming = GifStageTiming()
         var borrowedArgbFrames = 0
         val borrowAllowed = supportsBorrowedGifArgb(doc)
-        val captions = doc.timedCaptions?.let { GifCaptionSchedule(frameCount, delayAt, it) }
-        require(captions == null || captions.outputFrameCount <= GifVideoMath.MAX_OUTPUT_FRAMES) {
-            "Timed captions exceed the GIF frame limit. Shorten the source or remove a caption."
-        }
+        val captions = captionSchedule(doc, frameCount, delayAt)
         val colors = totalTiming.measure {
             val colors = ImagePipeline.GifColors.forGrade(doc.edits.grade)
             // Separate the encoder's work from calls into its buffered/staged sink.
@@ -277,7 +379,11 @@ object GifEncoder {
             }
             val stream = BufferedOutputStream(measuredSink, 64 * 1024)
             val writer = LzwWriter(stream, cancel)
-            val palette = GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true, options = doc.encodingPalette)
+            val palette = if (doc.encodingPalette.sharedAdaptive) {
+                preparedAdaptivePalette ?: paletteTiming.measure {
+                    prepareSharedPalette(doc, frameCount, delayAt, cancel, loader)
+                }
+            } else GifPalette(w, cancel, reserveTransparency = doc.video?.isGif == true, options = doc.encodingPalette)
             val pixels = ByteArray(w * h)
             val table = ByteArray(256 * 3)
             val sharedTable = doc.encodingPalette.sharedTable
@@ -315,13 +421,8 @@ object GifEncoder {
                         var target: Bitmap? = null
                         try {
                             if (sourceBitmap != null) {
-                                // Photo sequences composite transparent input onto the same black canvas as preview.
-                                val needsPhotoBackground = doc.video == null && sourceBitmap.hasAlpha()
                                 target = renderTiming.measure {
-                                    if (sourceBitmap.width == w && sourceBitmap.height == h && doc.edits == neutral &&
-                                        !needsPhotoBackground && cue?.appearance == null) sourceBitmap
-                                    else renderFrame(sourceBitmap, doc, maxEdge = null, cancel = cancel, colors = colors,
-                                        overlays = cue?.appearance?.layers.orEmpty())
+                                    composeSource(sourceBitmap, doc, w, h, colors, cue?.appearance, cancel)
                                 }
                             }
                             paletteTiming.measure {

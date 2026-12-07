@@ -91,6 +91,37 @@ class PrecisionTiff16ReaderTest {
         }
     }
 
+    @Test fun allEightOrientationsMapExactRgbaAcrossReversedStrips() {
+        val wire = fixture(ByteOrder.BIG_ENDIAN, alpha = true)
+        val expected = listOf(
+            intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+            intArrayOf(1, 0, 3, 2, 5, 4, 7, 6, 9, 8),
+            intArrayOf(9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
+            intArrayOf(8, 9, 6, 7, 4, 5, 2, 3, 0, 1),
+            intArrayOf(0, 2, 4, 6, 8, 1, 3, 5, 7, 9),
+            intArrayOf(8, 6, 4, 2, 0, 9, 7, 5, 3, 1),
+            intArrayOf(9, 7, 5, 3, 1, 8, 6, 4, 2, 0),
+            intArrayOf(1, 3, 5, 7, 9, 0, 2, 4, 6, 8)
+        )
+        for ((index, order) in expected.withIndex()) {
+            val bytes = wire.mutate { putShort(wire.entry(274) + 8, (index + 1).toShort()) }
+            val frame = PrecisionTiff16Reader.read(bytes.inputStream())
+            val width = if (index < 4) 2 else 5
+            val height = if (index < 4) 5 else 2
+            assertEquals(RegularPrecisionSource.Identity(sha256(bytes), bytes.size.toLong(), width, height),
+                frame.identity)
+            val row = FloatArray(width * 4)
+            for (y in 0 until height) {
+                frame.writeLinearRgbRow(y, row)
+                for (x in 0 until width) {
+                    val stored = order[y * width + x] * 4
+                    for (channel in 0..3) assertEquals(wire.samples[stored + channel], frame.sample(x, y, channel))
+                    assertEquals(wire.samples[stored + 3] / 65_535f, row[x * 4 + 3], 0f)
+                }
+            }
+        }
+    }
+
     @Test fun readsBothWorkingProfilesAndPreservesWriterBytesOnNeutralRoundTrip() {
         for (space in PrecisionTiff16.ColorSpace.entries) {
             val profile = PrecisionWorkingProfiles.bytes(space)
@@ -172,7 +203,7 @@ class PrecisionTiff16ReaderTest {
             wire.mutate { putShort(wire.entry(259) + 8, 8) }, // Deflate.
             wire.mutate { putShort(wire.entry(262) + 8, 5) }, // CMYK.
             wire.mutate { putShort(wire.entry(266) + 8, 2) },
-            wire.mutate { putShort(wire.entry(274) + 8, 6) },
+            wire.mutate { putShort(wire.entry(274) + 8, 9) },
             wire.mutate { putShort(wire.entry(284) + 8, 2) }, // Separate planes.
             wire.mutate { putShort(wire.data(339), 3) }, // Float.
             wire.mutate { putShort(wire.entry(338) + 8, 1) }, // Associated alpha.

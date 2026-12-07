@@ -750,8 +750,8 @@ object VideoGifSource {
         return if (canStream) {
             val useArgb = preferBorrowedArgb && supportsBorrowedGifArgb(doc)
             val prefetch = useArgb && allowPrefetch && hasIncreasingSourceFrames(clip)
-            writeWithReader(doc, out, cancel, onProgress, prefetch) { readCancel ->
-                openStreamingExport(context, clip, useArgb, prefetch, readCancel)
+            writeWithReader(doc, out, cancel, onProgress, prefetch) { readCancel, sampling ->
+                openStreamingExport(context, clip, useArgb, prefetch && !sampling, readCancel, sampling)
             }
         } else {
             writeVideoFrames(context, doc, out, allowScaledBatches = true, cancel = cancel, onProgress = onProgress)
@@ -782,10 +782,10 @@ object VideoGifSource {
 
     private fun openStreamingExport(
         context: Context, clip: GifVideoClip, preferArgb: Boolean,
-        prefetch: Boolean, cancel: (() -> Unit)?
+        prefetch: Boolean, cancel: (() -> Unit)?, sampling: Boolean
     ): ExportFrameReader = object : ExportFrameReader {
         private var codec = try {
-            EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = clip.reverse,
+            EditedVideoPreviewReader.open(context, clip, prefetchReverseFrames = clip.reverse && !sampling,
                 filterDownscaling = true) { cancel?.invoke() }
         } catch (failed: Exception) {
             if (failed is CancellationException) throw failed
@@ -798,13 +798,15 @@ object VideoGifSource {
         private var repeatedPicture: GifFramePixels? = null
 
         private fun readFallback(time: Long, edge: Int): GifFramePixels {
-            val reader = retriever ?: open(context, clip, batchFrames = true, allowScaledBatches = true)
+            val reader = retriever ?: open(context, clip, batchFrames = !sampling, allowScaledBatches = true)
                 .also { retriever = it; Log.d("GzGifExportRoute", "route=streaming-fallback-retriever") }
             return GifFramePixels.OwnedBitmap(reader.frame(time, edge))
         }
 
         override fun frame(atMs: Long, edge: Int): GifFramePixels {
             cancel?.invoke()
+            // The palette pass skips frame positions. Repeat handling needs the sequential encode.
+            if (sampling) return readFrame(atMs, edge, 0)
             val slot = if (prefetch) nextIndex and 1 else 0
             val picture = repeatedPicture?.also { repeatedPicture = null } ?: readFrame(atMs, edge, slot)
             val next = schedule.getOrNull(++nextIndex)
@@ -852,8 +854,9 @@ object VideoGifSource {
          allowScaledBatches: Boolean, cancel: (() -> Unit)? = null,
          onProgress: ((Int, Int) -> Unit)? = null) {
         val clip = requireNotNull(doc.video)
-        writeWithReader(doc, out, cancel, onProgress) {
-            val reader = open(context, clip, batchFrames = !clip.pingPong, allowScaledBatches = allowScaledBatches)
+        writeWithReader(doc, out, cancel, onProgress) { _, sampling ->
+            val reader = open(context, clip, batchFrames = !sampling && !clip.pingPong,
+                allowScaledBatches = allowScaledBatches)
             object : ExportFrameReader {
                 override fun frame(atMs: Long, edge: Int) = GifFramePixels.OwnedBitmap(reader.frame(atMs, edge))
                 override fun close() = reader.close()
@@ -864,7 +867,7 @@ object VideoGifSource {
     private fun writeWithReader(doc: GifDocument, out: OutputStream,
                                 cancel: (() -> Unit)?, onProgress: ((Int, Int) -> Unit)?,
                                 prefetch: Boolean = false,
-                                openReader: ((() -> Unit)?) -> ExportFrameReader): Int {
+                                openReader: (cancel: (() -> Unit)?, sampling: Boolean) -> ExportFrameReader): Int {
         val clip = requireNotNull(doc.video)
         val times = GifVideoMath.frameTimesMs(clip)
         val delays = GifVideoMath.frameDelaysMs(clip)
@@ -875,6 +878,7 @@ object VideoGifSource {
         val readTiming = GifStageTiming()
         val progressTiming = GifStageTiming()
         val closeTiming = GifStageTiming()
+        val paletteSampleTiming = if (doc.encodingPalette.sharedAdaptive) GifStageTiming() else null
         var firstFrameNanos = 0L
         val stopping = if (prefetch) AtomicBoolean() else null
         val readCancel = if (stopping != null) {
@@ -885,7 +889,15 @@ object VideoGifSource {
             }
         } else cancel
         val borrowedFrames = totalTiming.measure {
-            val opened = openTiming.measure { openReader(readCancel) }
+            val preparedPalette = paletteSampleTiming?.measure {
+                // Close the sparse reader before opening the sequential export reader.
+                openReader(cancel, true).use { sampler ->
+                    GifEncoder.prepareSharedPalette(doc, times.size, delays::get, cancel) { index ->
+                        sampler.frame(times[index], maxOf(w, h))
+                    }
+                }
+            }
+            val opened = openTiming.measure { openReader(readCancel, false) }
             // Keep use()'s close and suppressed-exception behavior, while measuring
             // release separately from frame retrieval and color/encoding work.
             val measured = object : ExportFrameReader by opened {
@@ -899,7 +911,7 @@ object VideoGifSource {
                 }
                 fun encode(load: (Int) -> GifFramePixels): Int =
                     GifEncoder.writeSourceFrames(out, doc, times.size, delays.first(), cancel,
-                        delayAt = { delays[it] }) { index ->
+                        delayAt = { delays[it] }, preparedAdaptivePalette = preparedPalette) { index ->
                         val frame = load(index)
                         try {
                             progressTiming.measure { onProgress?.invoke(index + 1, times.size) }
@@ -923,7 +935,8 @@ object VideoGifSource {
                 "sourceReadCpuMs=${readTiming.cpuMs} openMs=${openTiming.wallMs} openCpuMs=${openTiming.cpuMs} " +
                 "progressMs=${progressTiming.wallMs} progressCpuMs=${progressTiming.cpuMs} " +
                 "closeMs=${closeTiming.wallMs} closeCpuMs=${closeTiming.cpuMs} totalCpuMs=$totalCpuMs " +
-                "borrowedArgbFrames=$borrowedFrames prefetch=$prefetch")
+                "borrowedArgbFrames=$borrowedFrames prefetch=$prefetch" +
+                paletteSampleTiming?.let { " paletteSampleMs=${it.wallMs}" }.orEmpty())
         return borrowedFrames
     }
 }

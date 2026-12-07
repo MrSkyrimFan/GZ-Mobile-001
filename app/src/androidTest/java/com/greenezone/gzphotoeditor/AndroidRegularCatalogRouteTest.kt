@@ -40,6 +40,8 @@ import com.greenezone.gzphotoeditor.editor.RegularPrecisionChannelCurvesEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorMixerEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionCurveEdits
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSaturationEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionColorGradeEdits
+import com.greenezone.gzphotoeditor.editor.RegularPrecisionGradeRgb
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionToneEdits
 import com.greenezone.gzphotoeditor.editor.RegularProfileEdits
 import com.greenezone.gzphotoeditor.editor.RegularWhiteBalanceEdits
@@ -2412,6 +2414,7 @@ class AndroidRegularCatalogRouteTest {
                 val bytes = listedPointBayerDngBytes()
                 val originalUri = document("Sync Bayer original.dng", bytes)
                 val output = document("sync-bayer-output.png", byteArrayOf(17, 26, 39))
+                val toneOutput = document("sync-bayer-tone.png", byteArrayOf(3, 7, 11))
                 val importPickers = PickerResults(expectBayerDng = true)
                 lateinit var original: RegularCatalog.Item
                 ActivityScenario.launch(MainActivity::class.java).use { host ->
@@ -2427,9 +2430,11 @@ class AndroidRegularCatalogRouteTest {
                 val before = requireNotNull(fixture.catalog().sourceAsset(original.sourceAssetId))
                 assertEquals(RegularCatalog.BayerDng(3, 2), before.bayerDng)
                 assertEquals(sha256(bytes), before.sha256)
+                val tone = RegularPrecisionToneEdits(shadowsEv = .5f, contrast = .5f)
+                val donorGrade = RegularPrecisionColorGradeEdits(midtones = RegularPrecisionGradeRgb(red = .2f))
                 val edits = EditDocument(grade = Grade(exposure = -1f),
                     precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .2f),
-                    precisionTone = RegularPrecisionToneEdits(shadowsEv = .5f))
+                    precisionTone = tone.copy(colorGrade = donorGrade))
                 val sourceId = UUID.randomUUID()
                 fixture.changeCatalog { catalog ->
                     catalog.virtualCopy(original.id, original.version, sourceId, UUID.randomUUID(), "Bayer source", edits)
@@ -2483,6 +2488,50 @@ class AndroidRegularCatalogRouteTest {
                     // Independently established repaired Bayer sample, captured color calibration and -1 EV.
                     intArrayOf(28_146, 30_581, 36_483).forEachIndexed { channel, sample ->
                         assertEquals(sample.toDouble(), pixel[channel + 3].toDouble(), 1.0)
+                    }
+                    assertArrayEquals(bytes, fixture.read(originalUri))
+
+                    val donorBeforeTone = edits.copy(grade = Grade(exposure = .75f))
+                    fixture.changeCatalog {
+                        it.edit(sourceId, sourceItem.version, UUID.randomUUID(), donorBeforeTone)
+                    }
+                    val toneDonor = requireNotNull(fixture.catalog().item(sourceId))
+                    assertEquals(donorBeforeTone, toneDonor.head.document())
+
+                    openCatalog()
+                    select(sourceId)
+                    panelAction(Tags.SYNC)
+                    val toneScope = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.RAW_TONE)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(toneScope)
+                    compose.onNodeWithTag(toneScope).assertTextContains("Tone", substring = true)
+                    panelAction(toneScope)
+                    compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(targetRow)
+                    panelAction(targetRow)
+                    panelAction(CatalogSyncTags.APPLY)
+                    awaitText("Adjustments synced.")
+                    val toned = requireNotNull(fixture.catalog().item(original.id))
+                    val expectedTone = expected.copy(precisionTone = tone)
+                    assertEquals(expectedTone, toned.head.document())
+                    assertEquals(listOf(original.head, synced.head), toned.undo)
+                    assertEquals(toneDonor, fixture.catalog().item(sourceId))
+                    assertEquals(before, fixture.catalog().sourceAsset(original.sourceAssetId))
+                    assertEquals(expected, fixture.native()?.document)
+
+                    select(original.id)
+                    panelAction(Tags.OPEN_EDITS)
+                    val reopened = awaitNative(fixture) { it.uri == originalUri && it.document == expectedTone }
+                    assertEquals(before.precisionIdentity(), reopened.precision)
+                    tap("Options")
+                    panelAction("workspace-command-export")
+                    deliver(exportPickers, ActivityResultContracts.StartActivityForResult::class.java, toneOutput)
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 3 × 2 · 16-bit PNG", substring = true)
+                            .fetchSemanticsNodes().isNotEmpty() && fixture.pendingExport() == null
+                    }
+                    val tonedPixel = independentCatalogPng16Rows(fixture.read(toneOutput))[1]
+                    // Independent linear luminance, middle-gray contrast and the already retained -1 EV.
+                    intArrayOf(30_315, 32_916, 39_221).forEachIndexed { channel, sample ->
+                        assertEquals(sample.toDouble(), tonedPixel[channel + 3].toDouble(), 3.0)
                     }
                     assertArrayEquals(bytes, fixture.read(originalUri))
                 }

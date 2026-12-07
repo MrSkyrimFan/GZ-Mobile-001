@@ -141,6 +141,29 @@ class RegularHdrDevelopTest {
     }
 
     @Test
+    fun typedBracketPreservesTwoLocalMotionAreasAndRejectsAnUnknownAreaCount() {
+        val inputs = listOf(
+            selected("p3-short", -1.0, bracket(-1.0, 3, -2, displayP3Tiff = true)),
+            selected("srgb-reference", 0.0, bracket(0.0, 0, 0))
+        )
+        val initial = RegularHdrDevelop.prepare(inputs, reference = 1)
+        val first = RegularHdrMerge.MotionRegion(10, 12, 18, 20, RegularHdrMerge.MotionProtection.STRONG)
+        val second = RegularHdrMerge.MotionRegion(38, 40, 45, 47, RegularHdrMerge.MotionProtection.OFF)
+        val revised = RegularHdrDevelop.revise(initial.recipe, inputs, RegularHdrMerge.MotionProtection.BALANCED,
+            initial.recipe.inputs.map { it.offset }, first, second) {}
+        val bytes = encode(revised)
+        val source = RegularHdrSource.open(bytes.inputStream())
+        assertEquals(7, bytes[5].toInt())
+        assertEquals(2, bytes[7].toInt())
+        assertEquals(first, source.recipe.motionRegion)
+        assertEquals(second, source.recipe.secondaryMotionRegion)
+        assertEquals(initial.recipe.inputs, source.recipe.inputs)
+
+        val invalid = bytes.copyOf().also { it[7] = 3 }
+        assertThrows(IllegalArgumentException::class.java) { RegularHdrSource.open(invalid.inputStream()) }
+    }
+
+    @Test
     fun hdrSpecificIntakeBoundsAndAmbiguousAlignmentFailBeforeAdoption() {
         val bytes = bracket(0.0, 0, 0)
         val admitted = RegularHdrDevelop.openBracket(bytes.inputStream(), bytes.size.toLong(), {})
@@ -161,10 +184,10 @@ class RegularHdrDevelopTest {
         RegularHdrDevelop.Bracket("content://hdr/" + name, stops,
             RegularHdrDevelop.openBracket(bytes.inputStream(), bytes.size.toLong()))
 
-    private fun bracket(stops: Double, dx: Int, dy: Int): ByteArray {
+    private fun bracket(stops: Double, dx: Int, dy: Int, displayP3Tiff: Boolean = false): ByteArray {
         val bytes = ByteArrayOutputStream()
         val exposure = 2.0.pow(stops).toFloat()
-        PrecisionPng16.writeLinearSrgb(64, 64, bytes) { y, row ->
+        val fillRow: (Int, FloatArray) -> Unit = { y, row ->
             for (x in 0 until 64) {
                 val rx = x - dx
                 val ry = y - dy
@@ -174,6 +197,13 @@ class RegularHdrDevelopTest {
                 row[x * 3 + 1] = red * .85f
                 row[x * 3 + 2] = red * .70f
             }
+        }
+        if (displayP3Tiff) {
+            val profile = PrecisionTiff16.ColorSpace.DISPLAY_P3
+            PrecisionTiff16.writeLinearRgb(64, 64, bytes, profile, PrecisionWorkingProfiles.bytes(profile),
+                fillRow = fillRow)
+        } else {
+            PrecisionPng16.writeLinearSrgb(64, 64, bytes, fillRow = fillRow)
         }
         return bytes.toByteArray()
     }
