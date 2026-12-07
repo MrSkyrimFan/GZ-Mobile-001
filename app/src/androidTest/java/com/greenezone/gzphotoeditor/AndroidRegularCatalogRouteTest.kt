@@ -4168,7 +4168,29 @@ class AndroidRegularCatalogRouteTest {
                 val caption = "Café at the pier\nMorning light 山"
                 val credit = "Café wire 山"
                 val iptcHeadline = "Pier arrivals 山"
-                val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit, iptcHeadline)
+                val keywords = listOf("Rail Bridge", "Cafe\u0301 Pier", "RAIL BRIDGE", "港 朝")
+                    .map { it.encodeToByteArray() }
+                val importedKeywords = setOf("cafe\u0301 pier", "rail bridge", "港 朝")
+                val keywordText = "cafe\u0301 pier, rail bridge, 港 朝"
+                val keywordsOnly = RegularJpegIptc.read(classicIptcJpeg(keywords = keywords).inputStream())
+                assertEquals(RegularJpegIptc.Inspection(
+                    RegularCatalogXmp.Patch(name = null, rating = null, tags = importedKeywords)), keywordsOnly)
+                val invalidKeywordLists = listOf(
+                    (0..RegularCatalog.MAX_TAGS_PER_ITEM).map { "Tag $it".encodeToByteArray() },
+                    listOf(ByteArray(65) { 'x'.code.toByte() }),
+                    listOf(byteArrayOf(0xc3.toByte(), 0x28)),
+                    listOf("x".repeat(RegularCatalog.MAX_TAG_CHARS + 1).encodeToByteArray())
+                )
+                for (invalid in invalidKeywordLists) {
+                    val jpegWithInvalidKeywords = classicIptcJpeg(caption, credit, iptcHeadline, keywords = invalid)
+                    val inspection = RegularJpegIptc.read(jpegWithInvalidKeywords.inputStream())
+                    assertEquals(RegularJpegIptc.Inspection(
+                        RegularCatalogXmp.Patch(name = null, rating = null, tags = null,
+                            description = caption, creditLine = credit, headline = iptcHeadline),
+                        keywordsUnavailable = true), inspection)
+                }
+                val jpegBytes = classicIptcJpeg(caption.replace("\n", "\r\n"), credit, iptcHeadline,
+                    keywords = keywords)
                 val jpeg = owned("classic-iptc.jpg", jpegBytes)
                 val priorPhoto = requireNotNull(fixture.native())
                 val priorItem = requireNotNull(fixture.catalog().item(itemId))
@@ -4199,6 +4221,10 @@ class AndroidRegularCatalogRouteTest {
                     assertEquals("", neutral.metadata.description)
                     assertNull(neutral.metadata.creditLine)
                     assertNull(neutral.metadata.headline)
+                    assertTrue(neutral.metadata.tags.isEmpty())
+                    val jpegAsset = requireNotNull(catalog.sourceAsset(neutral.sourceAssetId))
+                    assertEquals(sha256(jpegBytes), jpegAsset.sha256)
+                    assertEquals(jpegBytes.size.toLong(), jpegAsset.byteLength)
                     select(neutral.id)
                     val retiredExif = retainedClick(Tags.EXIF_ORIGINAL)
                     val retiredIptc = retainedClick(Tags.IPTC_ORIGINAL)
@@ -4228,12 +4254,14 @@ class AndroidRegularCatalogRouteTest {
                         fixture.replace(jpeg, jpegBytes)
                     }
 
+                    val keywordField = "regular-catalog-xmp-field-keywords"
                     fun previewIptc() {
                         touch(Tags.IPTC_ORIGINAL)
                         awaitText("IPTC from original JPEG")
                         awaitText("Description · $caption")
                         awaitText("Credit · $credit")
                         awaitText("Headline · $iptcHeadline")
+                        awaitText("Keywords · $keywordText")
                         assertEquals(neutral, fixture.catalog().item(neutral.id))
                     }
 
@@ -4264,6 +4292,9 @@ class AndroidRegularCatalogRouteTest {
                     creditField.assertIsOn()
                     touch("regular-catalog-xmp-field-credit")
                     creditField.assertIsOff()
+                    compose.onNodeWithTag(keywordField).assertIsOn()
+                    touch(keywordField)
+                    compose.onNodeWithTag(keywordField).assertIsOff()
                     touch(CatalogXmpTags.APPLY)
                     awaitText("IPTC metadata imported.")
                     val withCaption = neutral.copy(version = neutral.version + 1,
@@ -4272,6 +4303,7 @@ class AndroidRegularCatalogRouteTest {
 
                     touch(Tags.IPTC_ORIGINAL)
                     awaitText("Credit · $credit")
+                    touch(keywordField)
                     val withBoth = withCaption.copy(version = withCaption.version + 1,
                         metadata = withCaption.metadata.copy(creditLine = credit))
                     touch(CatalogXmpTags.APPLY)
@@ -4283,6 +4315,61 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithText("IPTC metadata imported.").assertIsDisplayed()
                     assertEquals(withBoth, fixture.catalog().item(neutral.id))
                     assertEquals(priorItem, fixture.catalog().item(itemId))
+                    assertEquals(priorPhoto, fixture.native())
+                    assertArrayEquals(jpegBytes, fixture.read(jpeg))
+
+                    select(neutral.id)
+                    touch(Tags.COPY)
+                    val copyName = "IPTC print copy"
+                    compose.onNodeWithTag(Tags.NAME).performScrollTo().performTextReplacement(copyName)
+                    touch(Tags.SUBMIT_NAME)
+                    awaitText("Virtual copy created.")
+                    val copy = fixture.catalog().query().single {
+                        it.origin == RegularCatalog.ItemOrigin.VirtualCopy(neutral.id)
+                    }
+                    assertEquals(copyName, copy.metadata.name)
+                    assertEquals(jpegAsset.id, copy.sourceAssetId)
+                    assertNotEquals(neutral.head.id, copy.head.id)
+                    select(copy.id)
+                    touch("regular-catalog-edit-details")
+                    compose.onNodeWithTag("regular-catalog-tags").performScrollTo().performTextReplacement("Press proof")
+                    touch("regular-catalog-save-details")
+                    awaitText("Photo details saved.")
+                    val beforeKeywords = copy.copy(version = copy.version + 1,
+                        metadata = copy.metadata.copy(tags = setOf("press proof")))
+                    assertEquals(beforeKeywords, fixture.catalog().item(copy.id))
+
+                    touch(Tags.IPTC_ORIGINAL)
+                    awaitText("Replace keywords · $keywordText")
+                    compose.onNodeWithTag(keywordField).assertIsOff()
+                    assertEquals(beforeKeywords, fixture.catalog().item(copy.id))
+                    touch(keywordField)
+                    compose.onNodeWithTag(keywordField).assertIsOn()
+                    touch(CatalogXmpTags.APPLY)
+                    val importedCopy = beforeKeywords.copy(version = beforeKeywords.version + 1,
+                        metadata = beforeKeywords.metadata.copy(tags = importedKeywords))
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("IPTC from original JPEG").fetchSemanticsNodes().isEmpty() &&
+                            fixture.catalog().item(copy.id) == importedCopy
+                    }
+
+                    host.recreate()
+                    mount(host, fixture, PickerResults())
+                    openCatalog()
+                    val list = compose.onNodeWithTag(Tags.LIST)
+                    list.performScrollToKey("metadata-filters")
+                    touch("regular-catalog-metadata-filter")
+                    compose.onNodeWithTag("regular-catalog-search").performScrollTo().performTextReplacement("CAFÉ PIER")
+                    touch("regular-catalog-apply-filters")
+                    select(copy.id)
+                    val indexForKey = list.fetchSemanticsNode().config[SemanticsProperties.IndexForKey]
+                    assertEquals(-1, indexForKey(Tags.item(neutral.id)))
+                    assertEquals(-1, indexForKey(Tags.item(itemId)))
+                    val reopened = fixture.catalog()
+                    assertEquals(importedCopy, reopened.item(copy.id))
+                    assertEquals(withBoth, reopened.item(neutral.id))
+                    assertEquals(priorItem, reopened.item(itemId))
+                    assertEquals(jpegAsset, reopened.sourceAsset(jpegAsset.id))
                     assertEquals(priorPhoto, fixture.native())
                     assertArrayEquals(jpegBytes, fixture.read(jpeg))
                 }
@@ -5246,7 +5333,11 @@ class AndroidRegularCatalogRouteTest {
         .joinToString("") { "%02x".format(it.toInt() and 255) }
 
     private fun classicIptcJpeg(
-        caption: String, credit: String, headline: String, repeatedCredit: Boolean = false
+        caption: String? = null,
+        credit: String? = null,
+        headline: String? = null,
+        repeatedCredit: Boolean = false,
+        keywords: List<ByteArray> = emptyList()
     ): ByteArray {
         fun data(write: DataOutputStream.() -> Unit): ByteArray =
             ByteArrayOutputStream().also { output -> DataOutputStream(output).use(write) }.toByteArray()
@@ -5271,10 +5362,11 @@ class AndroidRegularCatalogRouteTest {
             }
             dataset(1, 90, byteArrayOf(0x1b, 0x25, 0x47))
             dataset(2, 5, "Unselected IPTC title".encodeToByteArray())
-            dataset(2, 105, headline.encodeToByteArray())
-            dataset(2, 110, credit.encodeToByteArray())
+            for (keyword in keywords) dataset(2, 25, keyword)
+            headline?.let { dataset(2, 105, it.encodeToByteArray()) }
+            credit?.let { dataset(2, 110, it.encodeToByteArray()) }
             if (repeatedCredit) dataset(2, 110, "Other credit".encodeToByteArray())
-            dataset(2, 120, caption.encodeToByteArray())
+            caption?.let { dataset(2, 120, it.encodeToByteArray()) }
         }
         val photoshop = data {
             fun resource(id: Int, name: String, value: ByteArray) {
