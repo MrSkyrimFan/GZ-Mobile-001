@@ -481,7 +481,7 @@ internal fun RegularFocusStackPanel(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Use two to five same-size, opaque 16-bit sRGB PNG or TIFF photos with the same framing and white balance.")
+                Text("Use two to five same-size, opaque 16-bit PNG or TIFF photos tagged sRGB or Display P3. Match framing and white balance.")
                 Text("Choose a reference at the desired exposure. Its correction stays at 0 EV. Correct other photos by up to 2 EV when needed.")
                 Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
                 TextButton(enabled = !working && !pickPending, onClick = {

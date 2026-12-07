@@ -25,8 +25,7 @@ internal class NativeWorkCodec(
         val linkedProfileEdit = !tiff && usesLinkedProfileEdit(state)
         val profiled = layered || tiff || linkedProfileEdit
         val version = if (layered) {
-            when {
-                usesLayeredMask(state) -> LAYERED_MASK_LINK_VERSION
+            layeredApertureVersion(state) ?: when {
                 usesLayeredDetail(state) -> LAYERED_DETAIL_LINK_VERSION
                 usesLargerLayeredGraph(state) -> LAYERED_EXTENDED_LINK_VERSION
                 linkedProfileEdit -> LAYERED_CONVERTED_LINK_VERSION
@@ -145,7 +144,8 @@ internal class NativeWorkCodec(
                         }
                     }
                     LAYERED_PRECISION_LINK_VERSION, LAYERED_CONVERTED_LINK_VERSION,
-                    LAYERED_EXTENDED_LINK_VERSION, LAYERED_DETAIL_LINK_VERSION, LAYERED_MASK_LINK_VERSION -> {
+                    LAYERED_EXTENDED_LINK_VERSION, LAYERED_DETAIL_LINK_VERSION,
+                    LAYERED_MASK_LINK_VERSION, LAYERED_FEATHER_LINK_VERSION, LAYERED_OWNED_MASK_LINK_VERSION -> {
                         require(precision != null && state.has("pro") && state.has("link"))
                         require(precision.keys().asSequence().toSet() == setOf("sha256", "bytes", "width", "height"))
                         decodeRegularPrecisionSource(precision)
@@ -258,11 +258,14 @@ internal class NativeWorkCodec(
         require(state.activeExists())
         if (tiff) require(usesTiffSource(state))
         if (isLayeredLinkVersion(version)) {
-            val masked = version == LAYERED_MASK_LINK_VERSION
-            require(usesLayeredMask(state) == masked)
-            if (!masked) require(usesLayeredDetail(state) == (version == LAYERED_DETAIL_LINK_VERSION))
+            val apertureVersion = layeredApertureVersion(state)
+            val hasAperture = version == LAYERED_MASK_LINK_VERSION || version == LAYERED_FEATHER_LINK_VERSION ||
+                version == LAYERED_OWNED_MASK_LINK_VERSION
+            require(if (hasAperture) version == apertureVersion else apertureVersion == null)
+            if (!hasAperture) require(usesLayeredDetail(state) == (version == LAYERED_DETAIL_LINK_VERSION))
             when (version) {
-                LAYERED_DETAIL_LINK_VERSION, LAYERED_MASK_LINK_VERSION -> Unit
+                LAYERED_DETAIL_LINK_VERSION, LAYERED_MASK_LINK_VERSION, LAYERED_FEATHER_LINK_VERSION,
+                LAYERED_OWNED_MASK_LINK_VERSION -> Unit
                 LAYERED_EXTENDED_LINK_VERSION -> require(usesLargerLayeredGraph(state))
                 else -> {
                     // A two-photo link could retain a wider, independent Undo document.
@@ -294,8 +297,15 @@ internal class NativeWorkCodec(
         return retainedProDocuments(state.pro).any { it.layers.size > 2 && ProPrecisionBridge.isLayeredPrecision(it) }
     }
 
-    private fun usesLayeredMask(state: NativeWorkState): Boolean =
-        state.link?.derivative?.parent?.let(::pro)?.layers?.any { it.mask != null } == true
+    private fun layeredApertureVersion(state: NativeWorkState): Int? {
+        val layers = state.link?.derivative?.parent?.let(::pro)?.layers ?: return null
+        return when {
+            layers.any { it.compoundMask != null || it.paintedMask != null } -> LAYERED_OWNED_MASK_LINK_VERSION
+            layers.any { (it.mask?.feather ?: 0f) > 0f } -> LAYERED_FEATHER_LINK_VERSION
+            layers.any { it.mask != null } -> LAYERED_MASK_LINK_VERSION
+            else -> null
+        }
+    }
 
     private fun usesLayeredDetail(state: NativeWorkState): Boolean {
         val parent = state.link?.derivative?.parent?.let(::pro)
@@ -707,7 +717,8 @@ internal class NativeWorkCodec(
     private fun isLayeredLinkVersion(version: Any): Boolean =
         version == LAYERED_PRECISION_LINK_VERSION || version == LAYERED_CONVERTED_LINK_VERSION ||
             version == LAYERED_EXTENDED_LINK_VERSION || version == LAYERED_DETAIL_LINK_VERSION ||
-            version == LAYERED_MASK_LINK_VERSION
+            version == LAYERED_MASK_LINK_VERSION || version == LAYERED_FEATHER_LINK_VERSION ||
+            version == LAYERED_OWNED_MASK_LINK_VERSION
 
     private fun separatesSourceProfile(version: Any): Boolean =
         version == PROFILED_PNG_LINK_VERSION || version == TIFF_LINK_VERSION || isLayeredLinkVersion(version)
@@ -914,6 +925,8 @@ internal class NativeWorkCodec(
         private const val LAYERED_EXTENDED_LINK_VERSION = 29
         private const val LAYERED_DETAIL_LINK_VERSION = 30
         private const val LAYERED_MASK_LINK_VERSION = 31
+        private const val LAYERED_FEATHER_LINK_VERSION = 32
+        private const val LAYERED_OWNED_MASK_LINK_VERSION = 33
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
