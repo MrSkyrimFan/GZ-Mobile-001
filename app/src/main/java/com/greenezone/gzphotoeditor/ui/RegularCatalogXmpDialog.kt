@@ -72,13 +72,18 @@ private enum class XmpField { TITLE, RATING, COLOR, KEYWORDS, DESCRIPTION, HEADL
 
 private class XmpFieldSelection(val included: Set<XmpField>)
 
-private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
+private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch, replaceKeywords: Boolean = false) {
     val fields = buildMap {
         patch.name?.let { put(XmpField.TITLE, "Title · $it") }
         patch.rating?.let { put(XmpField.RATING, "Rating · ${ratingLabel(it)}") }
         patch.color?.let { put(XmpField.COLOR, "Color label · ${it.label}") }
         patch.tags?.let {
-            put(XmpField.KEYWORDS, if (it.isEmpty()) "Clear keywords" else "Keywords · " + it.sorted().joinToString(", "))
+            val label = when {
+                it.isEmpty() -> "Clear keywords"
+                replaceKeywords -> "Replace keywords"
+                else -> "Keywords"
+            }
+            put(XmpField.KEYWORDS, if (it.isEmpty()) label else "$label · " + it.sorted().joinToString(", "))
         }
         patch.description?.let {
             put(XmpField.DESCRIPTION, if (it.isEmpty()) "Clear description" else "Description · $it")
@@ -92,7 +97,9 @@ private class XmpImportPreview(private val patch: RegularCatalogXmp.Patch) {
             put(XmpField.CREATORS, if (it.isEmpty()) "Clear creators" else "Creators\n" + it.joinToString("\n"))
         }
     }
-    var selection by mutableStateOf(XmpFieldSelection(fields.keys.toSet()))
+    var selection by mutableStateOf(XmpFieldSelection(
+        if (replaceKeywords) fields.keys - XmpField.KEYWORDS else fields.keys.toSet()
+    ))
         private set
 
     fun setIncluded(field: XmpField, displayed: Boolean, include: Boolean) {
@@ -136,12 +143,19 @@ internal fun RegularCatalogXmpDialog(
         try {
             val source = original ?: throw IOException("The catalog original is unavailable.")
             if (source.precisionFormat != null) throw RegularJpegIptc.Malformed("IPTC import requires a JPEG original.")
-            val patch = readVerifiedCatalogBytes(context, Uri.parse(source.uri),
+            val inspection = readVerifiedCatalogBytes(context, Uri.parse(source.uri),
                 CatalogMediaIdentity(source.sha256, source.byteLength)) { stage, _, check ->
                 stage.inputStream().use { RegularJpegIptc.read(it, check) }
             }
-            if (patch == null) status = "No IPTC caption, headline or credit line was found in this JPEG."
-            else draft = XmpImportPreview(patch)
+            val patch = inspection.patch
+            status = when {
+                inspection.keywordsUnavailable -> "The JPEG's IPTC keywords exceed Catalog limits or contain unsupported text."
+                patch == null -> "No supported IPTC caption, headline, credit line or keywords were found in this JPEG."
+                else -> null
+            }
+            if (patch != null) {
+                draft = XmpImportPreview(patch, replaceKeywords = selection.item.metadata.tags.isNotEmpty())
+            }
         } catch (canceled: CancellationException) { throw canceled }
         catch (invalid: RegularJpegIptc.Malformed) { status = invalid.message }
         catch (error: IOException) { status = error.message ?: "Could not read IPTC from the catalog original." }
@@ -266,7 +280,7 @@ internal fun RegularCatalogXmpDialog(
                 Text(status ?: when {
                     busy -> if (selection.fromOriginalIptc) "Checking the catalog original…" else "Checking XMP sidecar…"
                     preview != null -> "Choose which metadata to apply."
-                    selection.fromOriginalIptc -> "Read the caption, headline and credit embedded in the original JPEG."
+                    selection.fromOriginalIptc -> "Read the caption, headline, credit and keywords embedded in the original JPEG."
                     else -> "XMP transfers title, headline, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."
                 }, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                 if (preview == null) {

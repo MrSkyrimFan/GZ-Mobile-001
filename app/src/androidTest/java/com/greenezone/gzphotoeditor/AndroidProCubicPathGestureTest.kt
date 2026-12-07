@@ -1127,7 +1127,9 @@ class AndroidProCubicPathGestureTest {
             ProCubicContour(id(number), true, listOf(left to top, right to top, right to bottom, left to bottom)
                 .mapIndexed { index, (x, y) -> ProCubicNode(id(number + index + 1), point(x / EDGE.toDouble(), y / EDGE.toDouble())) })
         val contours = listOf(rectangle(30, 16, 24, 64, 64), rectangle(40, 48, 16, 96, 56), rectangle(50, 40, 48, 88, 96))
-        val three = ProCubicPath(path.id, path.layerId, size, contours, ProVectorStyle(fillArgb = Color.RED))
+        val three = ProCubicPath(path.id, path.layerId, size, contours,
+            ProVectorStyle(fillArgb = Color.RED, fillRule = ProVectorFillRule.EVEN_ODD,
+                stroke = ProVectorStroke(Color.GREEN, 4.0, join = ProVectorJoin.BEVEL)))
         val originalThree = initial.copy(layers = listOf(bystander, target.copy(cubicPath = three)))
         val threeSource = "Three source outlines"
         assertTrue(ProStore.save(work.context, threeSource, originalThree))
@@ -1222,10 +1224,9 @@ class AndroidProCubicPathGestureTest {
         assertEquals(three.style, two.style)
         assertEquals(bystander, removed.document.layers.first())
         rule.onNodeWithTag("pro-cubic-contour-${contours[1].id}").assertIsSelected()
-        remove.assertIsNotEnabled()
         val removedPixels = export(work, owned, chooseFormat = false)
-        assertEquals(0, intersectedPixels[57 * EDGE + 72])
-        assertEquals(Color.RED, removedPixels[57 * EDGE + 72])
+        assertEquals(0, intersectedPixels[56 * EDGE + 72])
+        assertEquals(Color.RED, removedPixels[56 * EDGE + 72])
         assertEquals(Color.RED, removedPixels[common.second * EDGE + common.first])
         assertEquals(Color.BLUE, removedPixels[16 * EDGE + 16])
 
@@ -1251,6 +1252,60 @@ class AndroidProCubicPathGestureTest {
         text(editedName, scroll = true)
         rule.waitUntil(15_000) { work.document.value == removed.document && work.session.value.saveTarget.savedRef == savedTwo.project }
         assertArrayEquals(removedPixels, export(work, owned, chooseFormat = true))
+
+        selectPath()
+        tag("pro-cubic-edit-nodes")
+        tag("pro-cubic-contour-${contours[1].id}")
+        val beforeSingle = snapshot(work)
+        tag("pro-cubic-remove-outline")
+        rule.waitUntil(15_000) { work.document.value.layers.last().cubicPath?.contours?.size == 1 }
+        val single = snapshot(work)
+        assertCheckpoint(beforeSingle, single)
+        val survivor = requireNotNull(single.document.layers.last().cubicPath)
+        assertNull(survivor.booleanOperation)
+        assertEquals(two.id, survivor.id)
+        assertEquals(two.layerId, survivor.layerId)
+        assertEquals(two.referenceSize, survivor.referenceSize)
+        assertEquals(listOf(contours.last()), survivor.contours)
+        assertEquals(two.style, survivor.style)
+        assertEquals(removed.document.layers.last().copy(cubicPath = survivor), single.document.layers.last())
+        assertEquals(bystander, single.document.layers.first())
+        rule.onNodeWithTag("pro-cubic-node-${contours.last().nodes.first().id}").assertIsSelected()
+        remove.assertDoesNotExist()
+
+        val singlePixels = export(work, owned, chooseFormat = false)
+        assertEquals(0, removedPixels[74 * EDGE + 69])
+        assertEquals(Color.RED, singlePixels[74 * EDGE + 69])
+        assertEquals(Color.GREEN, singlePixels[53 * EDGE + 70])
+        assertEquals(0, singlePixels[42 * EDGE + 77])
+        assertEquals(Color.BLUE, singlePixels[16 * EDGE + 16])
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == removed.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == single.document }
+
+        val singleName = "One remaining outline"
+        option("Save project as…")
+        rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(singleName)
+        rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+            .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        rule.waitUntil(15_000) { work.session.value.saveTarget.savedRef?.name == singleName }
+        val savedSingle = requireNotNull(ProStore.loadNamed(work.context, singleName))
+        assertEquals(single.document, savedSingle.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        text(singleName, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == single.document && work.session.value.saveTarget.savedRef == savedSingle.project
+        }
+        assertArrayEquals(singlePixels, export(work, owned, chooseFormat = true))
+        assertEquals(removed.document, ProStore.loadNamed(work.context, editedName)?.content?.document)
         assertEquals(intersection.document, ProStore.loadNamed(work.context, resultName)?.content?.document)
         assertEquals(originalThree, ProStore.loadNamed(work.context, threeSource)?.content?.document)
     }

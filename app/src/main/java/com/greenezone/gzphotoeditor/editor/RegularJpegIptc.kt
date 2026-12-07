@@ -7,13 +7,15 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
-/** Read IPTC IIM caption, headline and credit from a standard Photoshop JPEG APP13 resource. */
+/** Read IPTC IIM fields from a standard Photoshop JPEG APP13 resource. */
 internal object RegularJpegIptc {
     private const val APP13 = 0xed
     private const val IPTC_RESOURCE = 0x0404
     private const val RESOURCE_SIGNATURE = 0x3842494d // 8BIM
     private const val DATASET_MARKER = 0x1c
     private const val CHARACTER_SET = 0x015a
+    private const val KEYWORD = 0x0219
+    private const val MAX_KEYWORD_BYTES = 64
     private const val HEADLINE = 0x0269
     private const val CREDIT = 0x026e
     private const val CAPTION = 0x0278
@@ -22,7 +24,9 @@ internal object RegularJpegIptc {
 
     class Malformed(message: String, cause: Throwable? = null) : IOException(message, cause)
 
-    fun read(source: InputStream, checkActive: () -> Unit = {}): RegularCatalogXmp.Patch? {
+    data class Inspection(val patch: RegularCatalogXmp.Patch?, val keywordsUnavailable: Boolean = false)
+
+    fun read(source: InputStream, checkActive: () -> Unit = {}): Inspection {
         val input = DataInputStream(source.buffered())
         checkActive()
         input.mark(2)
@@ -55,17 +59,29 @@ internal object RegularJpegIptc {
                 }
             }
         }
-        return packet?.let { readDatasets(it, checkActive) }
+        return packet?.let { readDatasets(it, checkActive) } ?: Inspection(null)
     }
 
-    private fun readDatasets(packet: ByteArray, checkActive: () -> Unit): RegularCatalogXmp.Patch? {
+    private fun readDatasets(packet: ByteArray, checkActive: () -> Unit): Inspection {
         val fields = mutableMapOf<Int, ByteArray>()
+        val keywords = mutableListOf<ByteArray>()
+        var keywordsUnavailable = false
         val input = ByteBuffer.wrap(packet)
         while (input.hasRemaining()) {
             checkActive()
             if (input.remaining() < 5 || input.unsignedByte() != DATASET_MARKER) invalidDataset()
             val dataset = input.short.toInt() and 0xffff
             val length = datasetLength(input)
+            if (dataset == KEYWORD) {
+                if (!keywordsUnavailable && length in 1..MAX_KEYWORD_BYTES &&
+                    keywords.size < RegularCatalog.MAX_TAGS_PER_ITEM) {
+                    keywords += ByteArray(length).also { input.get(it) }
+                } else {
+                    keywordsUnavailable = true
+                    input.position(input.position() + length)
+                }
+                continue
+            }
             val maximum = when (dataset) {
                 CHARACTER_SET, CREDIT -> 32
                 HEADLINE -> RegularCatalog.MAX_HEADLINE_BYTES
@@ -105,9 +121,17 @@ internal object RegularJpegIptc {
         val headline = fields[HEADLINE]?.let {
             RegularCatalog.normalizeHeadline(decode(it)) ?: throw Malformed("The IPTC headline is invalid.")
         }
-        return if (caption == null && credit == null && headline == null) null
-        else RegularCatalogXmp.Patch(name = null, rating = null, tags = null,
+        val tags = if (keywordsUnavailable || keywords.isEmpty()) null else try {
+            val decoded = keywords.mapTo(LinkedHashSet(), ::decode)
+            if (decoded.any { text -> text.any { it.isISOControl() || it == '\uFFFE' || it == '\uFFFF' } }) null
+            else RegularCatalog.normalizeTags(decoded)
+        } catch (_: Malformed) {
+            null
+        }
+        val patch = if (caption == null && credit == null && headline == null && tags == null) null
+        else RegularCatalogXmp.Patch(name = null, rating = null, tags = tags,
             description = caption, creditLine = credit, headline = headline)
+        return Inspection(patch, keywordsUnavailable || (keywords.isNotEmpty() && tags == null))
     }
 
     private fun datasetLength(input: ByteBuffer): Int {
