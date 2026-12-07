@@ -840,7 +840,8 @@ object ProRaster {
                     ProPaintedMaskProjection(layer, width, height, image.decodedSize)
                 } else null
                 val projection = if (inspectThis) {
-                    ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose).also {
+                    ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose,
+                        attachment?.fixedPerspective).also {
                         val inspectionBounds = when {
                             mask?.linkedSelection != null -> Rect(0, 0, width, height)
                             contentGeometry == null -> null
@@ -868,7 +869,9 @@ object ProRaster {
                 }
                 val painted = mask?.takeIf { it.enabled && it.density != 0 && it.hasRasterCoverage }
                 if (painted != null) {
-                    val geometry = projection ?: ProPaintedMaskProjection(layer, width, height, image.decodedSize, maskPose)
+                    val geometry = projection ?: ProPaintedMaskProjection(
+                        layer, width, height, image.decodedSize, maskPose, attachment?.fixedPerspective
+                    )
                     val bounds = if (painted.linkedSelection != null && attachment == null) Rect(0, 0, width, height)
                         else (contentGeometry ?: geometry).canvasBounds()
                     if (!bounds.isEmpty) {
@@ -1254,8 +1257,9 @@ object ProRaster {
         val source = requireNotNull(layer.sourceSize)
         val (edge, pixels) = imageDecodeBudget(layer, width, height, preview = true)
         val (w, h) = ImagePipeline.decodeSize(source.width, source.height, edge, pixels)
-        val pose = if (usePhotoMaskPlacement) layer.paintedMask?.attachment?.resolve(layer) else null
-        return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h), pose)
+        val attachment = if (usePhotoMaskPlacement) layer.paintedMask?.attachment else null
+        return ProPaintedMaskProjection(layer, width, height, ProPixelSize(w, h),
+            attachment?.resolve(layer), attachment?.fixedPerspective)
     }
 
     internal fun imageDecodeBudget(layer: ProLayer, width: Int, height: Int, preview: Boolean): Pair<Int, Long> {

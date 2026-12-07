@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
@@ -20,6 +21,9 @@ import com.greenezone.gzphotoeditor.editor.PrecisionPng16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
+import com.greenezone.gzphotoeditor.editor.PrivacyEdit
+import com.greenezone.gzphotoeditor.editor.PrivacyKind
+import com.greenezone.gzphotoeditor.editor.PrivacyMath
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport
 import com.greenezone.gzphotoeditor.editor.RegularBatchExport.Phase
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
@@ -44,6 +48,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
@@ -351,6 +356,95 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(finished.job.snapshot, reopened.run(started.job.jobId) {}.job.snapshot)
             assertEquals(2, docs.createCalls)
             assertEquals(2, docs.writeCalls)
+        }
+    }
+
+    @Test fun frozenCatalogBatchPngKeepsAnchoredPrivacyAndStripsSourceText() = runBlocking {
+        Fixture().use { fixture ->
+            val authored = EditDocument(privacy = listOf(PrivacyEdit(kind = PrivacyKind.BLACK_BAR, centerX = .25f)))
+            val frozenDocument = PrivacyMath.retainAuthoringGeometry(authored, authored.copy(mirrored = true))
+            assertNotNull(frozenDocument.privacy.single().authoringGeometry)
+            val description = "Unpublished source location 4BA7"
+            val originalBytes = privacySourcePng(description)
+            assertTrue(originalBytes.toString(Charsets.ISO_8859_1).contains("Description\u0000$description"))
+            val originalUri = fixture.media("privacy-source.png", originalBytes)
+            val source = RegularCatalog.SourceAsset(
+                UUID.randomUUID(), originalUri.toString(), digest(originalBytes), originalBytes.size.toLong()
+            )
+            val itemId = UUID.randomUUID()
+            val frozenRevisionId = UUID.randomUUID()
+            val catalog = (RegularCatalog.empty().importOriginal(
+                source, itemId, frozenRevisionId, "Privacy batch", frozenDocument
+            ) as RegularCatalog.Update.Accepted).catalog
+            val initial = (fixture.catalogStore.commit(null, catalog) as RegularCatalogStore.Result.Ok).value
+            val previousItem = requireNotNull(initial.catalog.item(itemId))
+            val selection = RegularCatalogItemTarget(itemId, previousItem.version, source.id, frozenRevisionId)
+            val docs = MediaDocuments(fixture)
+            val started = RegularBatchRunner(fixture.storage, docs)
+                .start(fixture.catalogStore, listOf(selection), tree, ImageExportFormat.PNG)
+            val frozenItem = started.job.items.single()
+            val planned = frozenItem.outputs.single()
+            assertEquals(Phase.PLANNED, planned.phase)
+            assertEquals(frozenRevisionId, frozenItem.revisionId)
+            assertEquals(previousItem.head.recipe, frozenItem.recipe)
+            assertEquals(frozenDocument, frozenItem.document())
+            assertEquals(source, frozenItem.source)
+            assertEquals(RegularBatchExport.Rendering.REGULAR_SRGB_STRIP_INPUT_METADATA_V1, started.job.snapshot.rendering)
+            assertEquals(0, docs.createCalls)
+
+            val currentRevisionId = UUID.randomUUID()
+            val currentDocument = frozenDocument.copy(privacy = emptyList())
+            val edited = (initial.catalog.edit(itemId, previousItem.version, currentRevisionId, currentDocument)
+                as RegularCatalog.Update.Accepted).catalog
+            val current = (fixture.catalogStore.commit(initial.identity, edited) as RegularCatalogStore.Result.Ok).value
+            val currentItem = requireNotNull(current.catalog.item(itemId))
+            assertEquals(currentRevisionId, currentItem.head.id)
+            assertEquals(currentDocument, currentItem.head.document())
+            assertNotEquals(frozenItem.recipe, currentItem.head.recipe)
+
+            val reopened = RegularBatchRunner(fixture.storage, docs)
+            assertEquals(started.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
+            val completed = reopened.run(started.job.jobId) {}
+            assertTrue(completed.warning, RegularBatchRunner.complete(completed.job))
+            val deliveredItem = completed.job.items.single()
+            val output = deliveredItem.outputs.single()
+            assertEquals(frozenRevisionId, deliveredItem.revisionId)
+            assertEquals(previousItem.head.recipe, deliveredItem.recipe)
+            assertEquals(planned.plan, output.plan)
+            assertEquals(Phase.VERIFIED, output.phase)
+            val publication = requireNotNull(output.publication)
+            assertEquals(output.attempts.single().id, publication.attemptId)
+            val outputUri = Uri.parse(publication.destination.uri)
+            assertEquals(mapOf(planned.plan.id to outputUri), docs.created)
+            assertNotEquals(originalUri, outputUri)
+            assertEquals("image/png", fixture.resolver.getType(outputUri))
+
+            val bytes = fixture.read(outputUri)
+            assertEquals(RegularBatchExport.Bytes(digest(bytes), bytes.size.toLong()), publication.independentlyRead)
+            val metadataChunks = pngChunkLabels(bytes).intersect(setOf("tEXt", "zTXt", "iTXt", "eXIf"))
+            assertTrue("Unexpected PNG metadata chunks $metadataChunks", metadataChunks.isEmpty())
+            assertFalse(bytes.toString(Charsets.ISO_8859_1).contains(description))
+            val width = PrivacyCoverFixture.width
+            val height = PrivacyCoverFixture.height
+            val pixels = IntArray(width * height)
+            val bitmap = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+            try {
+                assertEquals(width, bitmap.width)
+                assertEquals(height, bitmap.height)
+                bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            } finally {
+                bitmap.recycle()
+            }
+            val expected = IntArray(width * height) { index ->
+                PrivacyCoverFixture.pixel(width - 1 - index % width, index / width, covered = true)
+            }
+            assertArrayEquals(expected, pixels)
+
+            assertEquals(completed.job.snapshot, reopened.run(started.job.jobId) {}.job.snapshot)
+            assertEquals(1, docs.createCalls)
+            assertEquals(1, docs.writeCalls)
+            assertEquals(1, docs.readCalls)
+            assertArrayEquals(originalBytes, fixture.read(originalUri))
         }
     }
 
@@ -825,6 +919,41 @@ class AndroidRegularBatchRunnerTest {
                 chunk(stream, "IEND", byteArrayOf())
             }
             return result.toByteArray()
+        }
+
+        private fun privacySourcePng(description: String): ByteArray {
+            val source = PrivacyCoverFixture.source()
+            val png = try {
+                ByteArrayOutputStream().use { output ->
+                    check(source.compress(Bitmap.CompressFormat.PNG, 100, output))
+                    output.toByteArray()
+                }
+            } finally {
+                source.recycle()
+            }
+            val headerEnd = 33 // PNG signature (8 bytes) and IHDR chunk (25 bytes).
+            val result = ByteArrayOutputStream()
+            DataOutputStream(result).use { output ->
+                output.write(png, 0, headerEnd)
+                chunk(output, "tEXt", "Description\u0000$description".toByteArray(Charsets.ISO_8859_1))
+                output.write(png, headerEnd, png.size - headerEnd)
+            }
+            return result.toByteArray()
+        }
+
+        private fun pngChunkLabels(bytes: ByteArray): Set<String> {
+            val input = ByteBuffer.wrap(bytes)
+            input.position(8) // Skip the PNG signature.
+            return buildSet {
+                while (input.hasRemaining()) {
+                    val length = input.int
+                    check(length in 0..(input.remaining() - 8)) { "Invalid PNG chunk length $length" }
+                    val label = ByteArray(4)
+                    input.get(label)
+                    add(label.toString(Charsets.US_ASCII))
+                    input.position(input.position() + length + 4) // Skip payload and CRC.
+                }
+            }
         }
 
         private fun chunk(stream: DataOutputStream, label: String, bytes: ByteArray) {

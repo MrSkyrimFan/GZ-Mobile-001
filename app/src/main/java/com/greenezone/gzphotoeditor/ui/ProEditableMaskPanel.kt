@@ -107,7 +107,8 @@ internal fun ProEditableMaskPanel(
     onRefineColorRange: (() -> Unit)? = null,
     densityDraft: Int? = null,
     densityOwner: Any = layer,
-    onDensity: ((Int?) -> Unit)? = null
+    onDensity: ((Int?) -> Unit)? = null,
+    linkUnavailable: String? = null
 ) {
     if (layer.mask != null) return
     val mask = layer.paintedMask
@@ -253,10 +254,11 @@ internal fun ProEditableMaskPanel(
             val linked = mask.isLinkedToPhoto
             Text(if (linked) "Mask follows photo" else "Mask fixed on canvas",
                 color = EditorMuted, fontSize = 13.sp, modifier = Modifier.testTag("pro-mask-placement-status"))
-            TextButton(onClick = { onSetLinked(!linked) }, enabled = enabled,
+            TextButton(onClick = { onSetLinked(!linked) }, enabled = enabled && linkUnavailable == null,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-mask-link-toggle")) {
                 Text(if (linked) "Unlink mask" else "Link mask")
             }
+            linkUnavailable?.let { Text(it, color = EditorMuted, fontSize = 12.sp) }
             if (!linked && onSetFixedPosition != null) {
                 mask.attachment?.mask?.let { pose ->
                     ProFixedMaskPositionControl(mask.id, pose, enabled, onSetFixedPosition)

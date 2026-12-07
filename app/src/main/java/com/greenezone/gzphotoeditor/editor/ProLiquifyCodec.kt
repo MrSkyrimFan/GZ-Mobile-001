@@ -58,7 +58,8 @@ internal object ProLiquifyCodec {
         remainingMaterialPoints: Int = 0,
         allowPull: Boolean = false,
         allowRegion: Boolean = false,
-        allowMaterialRegion: Boolean = false
+        allowMaterialRegion: Boolean = false,
+        allowWarpedMaterialPhase: Boolean = false
     ): ProLiquifyRecord {
         val version = integer(json.get("version"), LEGACY_VERSION.toLong()..REGION_VERSION.toLong()).toInt()
         require(version != PULL_VERSION || allowPull)
@@ -77,7 +78,7 @@ internal object ProLiquifyCodec {
         val material = if (hasMaterial) {
             require(allowMaterial && json.keys().asSequence().toSet() == keys + ProMaterialRetextureCodec.FIELD)
             ProMaterialRetextureCodec.decode(json.getJSONObject(ProMaterialRetextureCodec.FIELD),
-                remainingMaterialPoints, sourceSize, allowMaterialRegion)
+                remainingMaterialPoints, sourceSize, allowMaterialRegion, allowWarpedMaterialPhase)
         } else {
             require(json.keys().asSequence().toSet() == keys)
             null

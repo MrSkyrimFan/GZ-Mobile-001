@@ -527,6 +527,9 @@ class AndroidProAdvancedTransformTest {
     @Test fun fixedPaintedMaskKeepsArtboardCoverageWhileThePhotoProjects() =
         verifyPaintedMaskPerspective(fixed = true)
 
+    @Test fun paintedMaskFreezesItsCurrentProjectionAndPaintsAfterThePhotoMoves() =
+        verifyPaintedMaskPerspective(fixed = false, freeze = true)
+
     @Test fun groupedPaintedPhotoMaskProjectsCoverageAndInverseMapsANewStroke() =
         verifyPaintedMaskPerspective(fixed = false, grouped = true)
 
@@ -537,7 +540,7 @@ class AndroidProAdvancedTransformTest {
         verifyPaintedMaskPerspective(fixed = false, grouped = true, masked = true, nested = true)
 
     private fun verifyPaintedMaskPerspective(
-        fixed: Boolean, grouped: Boolean = false, masked: Boolean = false, nested: Boolean = false
+        fixed: Boolean, grouped: Boolean = false, masked: Boolean = false, nested: Boolean = false, freeze: Boolean = false
     ) = withWork { work, owned ->
         val artboard = ProPixelSize(128, 128)
         val bytesBefore = bytes(work.photo)
@@ -548,8 +551,11 @@ class AndroidProAdvancedTransformTest {
                 scale = .5f), opened.source.size, placementId = "af161f00-0000-4000-8000-000000000002")
         val initialStroke = ProMaskStroke(listOf(ProMaskPoint(.1875f, .5f)), .03f, 0)
         val attachment = if (fixed) ProPaintedMaskAttachment(1f, ProMaskArtboardPose.photo(original)) else null
+        val strokes = if (freeze) listOf(initialStroke,
+            ProMaskStroke(listOf(ProMaskPoint(.02f, .5f)), .08f, 0, hardness = .55f, opacityPercent = 60)
+        ) else listOf(initialStroke)
         val mask = ProPaintedMask("af161f00-0000-4000-8000-000000000003", requireNotNull(original.layerId),
-            requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(listOf(initialStroke)),
+            requireNotNull(original.nativePlacementId), opened.source, ProMaskCoverage(strokes),
             attachment = attachment)
         val layer = original.copy(paintedMask = mask)
         val groupId = "af161f00-0000-4000-8000-000000000008"
@@ -610,6 +616,11 @@ class AndroidProAdvancedTransformTest {
         assertEquals(BLUE, at(beforeStroke, 77, 75))
         assertEquals(if (masked) 0 else 255, Color.alpha(at(beforeStroke, 88, 64)))
         assertEquals(if (nested) 0 else 255, Color.alpha(at(beforeStroke, 72, 40)))
+
+        if (freeze) {
+            verifyFrozenPhotoMask(work, owned, projected, beforeStroke, bytesBefore)
+            return@withWork
+        }
 
         rule.openProTool("Mask")
         tag("pro-mask-target-mask")
@@ -681,6 +692,128 @@ class AndroidProAdvancedTransformTest {
             assertArrayEquals(png, exportPng(work, owned, chooseFormat = false, expectedSize = artboard))
         }
         assertArrayEquals(bytesBefore, bytes(work.photo))
+    }
+
+    private fun verifyFrozenPhotoMask(
+        work: Work, owned: MutableList<Uri>, projected: ProDocument, before: IntArray, originalBytes: ByteArray
+    ) {
+        val artboard = requireNotNull(projected.canvasSize)
+        val originalLayer = projected.layers.single()
+        val originalMask = requireNotNull(originalLayer.paintedMask)
+        val baseline = snapshot(work)
+        val toggle = "pro-mask-link-toggle"
+        fun pixel(image: IntArray, x: Int, y: Int) = image[y * artboard.width + x]
+        fun png(chooseFormat: Boolean = false) = exportPng(work, owned, chooseFormat, expectedSize = artboard)
+        fun maskDeck() {
+            rule.openProTool("Mask")
+            tag("pro-mask-target-mask")
+        }
+
+        val linkedWire = ProStore.encode(projected)
+        assertEquals(124, JSONObject(linkedWire).getInt("version"))
+        maskDeck()
+        waitText("Mask follows photo")
+        tag(toggle)
+        waitText("Mask fixed on canvas")
+        val frozen = snapshot(work)
+        val frozenMask = requireNotNull(frozen.layer.paintedMask)
+        assertEquals(originalMask, frozenMask.copy(attachment = null))
+        assertEquals(ProPaintedMaskAttachment(artboard.aspect, ProMaskArtboardPose.photo(originalLayer),
+            fixedPerspective = originalLayer.advancedPrecision), frozenMask.attachment)
+        assertEquals(originalLayer, frozen.layer.copy(paintedMask = originalMask))
+        assertEquals(baseline.session.history.undo.size + 1, frozen.session.history.undo.size)
+        assertEquals(baseline.session.sourceRevision, frozen.session.sourceRevision)
+        assertArrayEquals(before, png())
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == projected }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == frozen.document }
+        maskDeck()
+        tag(toggle)
+        rule.waitUntil(15_000) { work.document.value == projected }
+        assertArrayEquals(before, png())
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == frozen.document }
+
+        rule.openProTool("Transform")
+        waitForEditableCanvas()
+        val moveView = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        canvas.performTouchInput {
+            val span = minOf(width, height) * moveView.zoom
+            val start = center + Offset((.5f - moveView.x) * span, (.5f - moveView.y) * span)
+            down(start)
+            moveTo(start + Offset(0f, span / 8f))
+            up()
+        }
+        rule.waitUntil(15_000) { kotlin.math.abs(work.document.value.layers.single().y - .625f) < .00002f }
+        val moved = snapshot(work)
+        assertEquals(frozen.layer.copy(y = moved.layer.y), moved.layer)
+        val movedPng = png()
+        assertEquals(Color.TRANSPARENT, pixel(movedPng, 41, 64))
+        assertEquals(RED, pixel(movedPng, 41, 80))
+        assertEquals(BLUE, pixel(movedPng, 77, 75))
+
+        maskDeck()
+        rule.onNodeWithTag(toggle).performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        waitText("Restore the photo’s position and perspective to link this mask.")
+        // Return the vertical deck to the brush section before scrolling within the mode row.
+        rule.onNodeWithTag("pro-mask-toggle").performScrollTo().assertIsDisplayed()
+        tag("pro-mask-brush-mode-conceal")
+        rule.onNodeWithTag("pro-mask-brush-radius").performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.03f)) }
+        waitForEditableCanvas()
+        val paintView = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+        canvas.assertIsDisplayed().performTouchInput {
+            val span = minOf(width, height) * paintView.zoom
+            click(center + Offset((77.5f / 128f - paintView.x) * span, (75.5f / 128f - paintView.y) * span))
+        }
+        rule.waitUntil(15_000) {
+            work.document.value.layers.single().paintedMask?.coverage?.strokes?.size ==
+                originalMask.coverage.strokes.size + 1
+        }
+        val painted = snapshot(work)
+        val paintedMask = requireNotNull(painted.layer.paintedMask)
+        assertEquals(frozenMask, paintedMask.copy(coverage = originalMask.coverage))
+        assertEquals(originalMask.coverage.strokes, paintedMask.coverage.strokes.dropLast(1))
+        val point = paintedMask.coverage.strokes.last().points.single()
+        assertEquals(.7227f, point.x, .016f)
+        assertEquals(.6897f, point.y, .016f)
+        assertEquals(moved.session.history.undo.size + 1, painted.session.history.undo.size)
+        val output = png()
+        assertEquals(Color.TRANSPARENT, pixel(output, 41, 64))
+        assertEquals(Color.TRANSPARENT, pixel(output, 77, 75))
+        assertEquals(BLUE, pixel(output, 71, 75))
+
+        val wire = ProStore.encode(painted.document)
+        assertEquals(132, JSONObject(wire).getInt("version"))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 125).toString()))
+        assertNull(ProStore.decode(JSONObject(linkedWire).put("version", 132).toString()))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == moved.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == painted.document }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        assertTrue(work.name.length <= 28)
+        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(work.name, saved.project.name)
+        assertEquals(painted.document, saved.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == painted.document && work.session.value.saveTarget.savedRef == saved.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(output, png(chooseFormat = true))
+        assertArrayEquals(originalBytes, bytes(work.photo))
     }
 
     @Test fun photoPerspectiveRetainsTwoIndependentIsolatedGroupMasks() =

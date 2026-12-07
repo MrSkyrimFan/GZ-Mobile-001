@@ -8,6 +8,9 @@ data class ProMaskArtboardPose(val x: Float, val y: Float, val scale: Float, val
     internal fun isSerializable(): Boolean =
         x in -8f..9f && y in -8f..9f && scale in .005f..40f && rotationDegrees in -180f..180f
 
+    internal fun isPhotoPose(): Boolean =
+        isSerializable() && x in 0f..1f && y in 0f..1f && scale in .1f..2f
+
     internal fun bounds(sourceAspect: Float, width: Int, height: Int): ProRect {
         val fittedWidth = minOf(width.toFloat(), height * sourceAspect)
         val halfWidth = fittedWidth * scale / 2f
@@ -15,6 +18,19 @@ data class ProMaskArtboardPose(val x: Float, val y: Float, val scale: Float, val
         val centerX = x * width
         val centerY = y * height
         return ProRect(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight)
+    }
+
+    internal fun projection(
+        sourceAspect: Float, width: Int, height: Int, precision: ProPrecisionTransform
+    ): ProPrecisionProjection? {
+        val frame = bounds(sourceAspect, width, height)
+        return ProPrecisionProjection.create(
+            ProPrecisionFrame(
+                ProGeometryPoint((x * width).toDouble(), (y * height).toDouble()),
+                (frame.right - frame.left).toDouble(), (frame.bottom - frame.top).toDouble(), rotationDegrees.toDouble()
+            ),
+            precision
+        )
     }
 
     internal companion object {
@@ -26,13 +42,14 @@ data class ProMaskArtboardPose(val x: Float, val y: Float, val scale: Float, val
 data class ProPaintedMaskAttachment(
     val artboardAspect: Float,
     val mask: ProMaskArtboardPose,
-    val linkedPhoto: ProMaskArtboardPose? = null
+    val linkedPhoto: ProMaskArtboardPose? = null,
+    val fixedPerspective: ProPrecisionTransform? = null
 ) {
     init {
-        require(artboardAspect in MIN_ASPECT..MAX_ASPECT && mask.isSerializable())
-        require(linkedPhoto == null ||
-            linkedPhoto.isSerializable() && linkedPhoto.x in 0f..1f && linkedPhoto.y in 0f..1f &&
-                linkedPhoto.scale in .1f..2f && linkedPhoto != mask)
+        require(supportsArtboardAspect(artboardAspect) && mask.isSerializable())
+        require(linkedPhoto == null || linkedPhoto.isPhotoPose() && linkedPhoto != mask)
+        require(fixedPerspective == null || linkedPhoto == null && mask.isPhotoPose() &&
+            ProLayerPrecision.supportsFixedPaintPerspective(fixedPerspective))
     }
 
     val linked: Boolean get() = linkedPhoto != null
@@ -65,6 +82,8 @@ data class ProPaintedMaskAttachment(
         private const val MIN_ASPECT = 1f / 16f
         private const val MAX_ASPECT = 16f
 
+        fun supportsArtboardAspect(aspect: Float): Boolean = aspect in MIN_ASPECT..MAX_ASPECT
+
         fun supports(
             layer: ProLayer, aspect: Float, allowHorizontalFlip: Boolean = false, allowFixedPerspective: Boolean = false
         ): Boolean {
@@ -72,7 +91,7 @@ data class ProPaintedMaskAttachment(
             if (layer.kind != ProLayerKind.IMAGE ||
                 (layer.advancedPrecision != null && !(allowFixedPerspective && layer.hasPhotoPerspective)) ||
                 layer.sourcePlacement?.valid() != true || size.aspect != layer.aspect ||
-                aspect !in MIN_ASPECT..MAX_ASPECT) return false
+                !supportsArtboardAspect(aspect)) return false
             val geometry = PhotoGeometry.from(layer.edits)
             return geometry.quarterTurns == 0 && (!geometry.mirrored || allowHorizontalFlip) && !geometry.flipVertical &&
                 geometry.straightenDegrees == 0f && geometry.crop == CropRatio.ORIGINAL && geometry.cropFrame == null
@@ -82,6 +101,21 @@ data class ProPaintedMaskAttachment(
 
 internal val ProPaintedMask.isLinkedToPhoto: Boolean get() = attachment?.linked != false
 
+internal val ProLayer.hasFrozenPaintedPerspective: Boolean get() = paintedMask?.attachment?.fixedPerspective != null
+
+internal fun ProPaintedMask.canFreezePhotoPerspective(document: ProDocument, layer: ProLayer): Boolean =
+    attachment == null && layer.paintedMask === this &&
+        layer.advancedPrecision?.let(ProLayerPrecision::supportsFixedPaintPerspective) == true &&
+        ProMaskArtboardPose.photo(layer).isPhotoPose() &&
+        ProPaintedMaskAttachment.supports(layer, document.canvasAspectRatio, allowFixedPerspective = true) &&
+        ProLayerPrecision.supportsPerspectivePaintedMask(document, layer)
+
+internal fun ProPaintedMask.canRelinkFrozenPerspective(layer: ProLayer): Boolean =
+    attachment?.let { fixed ->
+        fixed.fixedPerspective != null && fixed.fixedPerspective == layer.advancedPrecision &&
+            fixed.mask == ProMaskArtboardPose.photo(layer)
+    } == true
+
 internal fun ProPaintedMask.detachedOutsideAlpha(): Int = when {
     importedPixelMask != null -> importedPixelMask.outside
     subject != null || colorRange != null -> 0
@@ -90,7 +124,8 @@ internal fun ProPaintedMask.detachedOutsideAlpha(): Int = when {
 
 
 internal fun ProPaintedMask.withPhotoLink(layer: ProLayer, aspect: Float, linked: Boolean): ProPaintedMask? {
-    if (linked == isLinkedToPhoto || !ProPaintedMaskAttachment.supports(layer, aspect)) return null
+    if (linked == isLinkedToPhoto || attachment?.fixedPerspective != null ||
+        !ProPaintedMaskAttachment.supports(layer, aspect)) return null
     val current = ProMaskArtboardPose.photo(layer)
     val anchor = attachment?.resolve(layer) ?: current
     if (!anchor.isSerializable()) return null
@@ -99,9 +134,24 @@ internal fun ProPaintedMask.withPhotoLink(layer: ProLayer, aspect: Float, linked
     return copy(attachment = next)
 }
 
+internal fun ProPaintedMask.withPhotoLink(document: ProDocument, layer: ProLayer, linked: Boolean): ProPaintedMask? {
+    val aspect = document.canvasAspectRatio
+    val fixed = attachment?.takeIf { it.fixedPerspective != null }
+    if (fixed != null) {
+        return if (linked && canRelinkFrozenPerspective(layer) && fixed.belongsIn(layer, aspect)) {
+            copy(attachment = null)
+        } else null
+    }
+    if (!layer.hasPhotoPerspective) return withPhotoLink(layer, aspect, linked)
+    if (linked || !canFreezePhotoPerspective(document, layer)) return null
+    return copy(attachment = ProPaintedMaskAttachment(
+        aspect, ProMaskArtboardPose.photo(layer), fixedPerspective = requireNotNull(layer.advancedPrecision)
+    ))
+}
+
 internal fun ProPaintedMask.withFixedPosition(layer: ProLayer, aspect: Float, x: Float, y: Float): ProPaintedMask? {
     val fixed = attachment ?: return null
-    if (fixed.linked || !fixed.belongsIn(layer, aspect)) return null
+    if (fixed.linked || fixed.fixedPerspective != null || !fixed.belongsIn(layer, aspect)) return null
     val position = fixed.mask.copy(x = x, y = y)
     if (!position.isSerializable()) return null
     return copy(attachment = fixed.copy(mask = position))

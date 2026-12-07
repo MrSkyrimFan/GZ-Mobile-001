@@ -954,11 +954,51 @@ class AndroidProLiquifyGestureTest {
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == textured.document }
 
+        val fixedWire = ProStore.encode(textured.document)
+        assertEquals(74, JSONObject(fixedWire).getInt("version"))
+        assertEquals(textured.document, ProStore.decode(fixedWire))
+        // Undo and Redo close the Liquify deck.
+        tag("pro-liquify-open")
+        openRetexture()
+        tag("pro-retexture-follow-liquify")
+        waitText("Texture preview ready.")
+        assertEquals(textured.document, snapshot(work).document)
+        tag("pro-retexture-apply")
+        waitText("Texture applied.")
+        val followed = snapshot(work)
+        assertEquals(material.copy(followsWarp = true), followed.record.material)
+        assertEquals(textured.record.strokes, followed.record.strokes)
+        assertEquals(textured.record.source, followed.record.source)
+        assertEquals(textured.document, followed.session.history.undo.last().document)
+        val following = exportPng(work, owned, chooseFormat = false)
+        assertEquals(folded[protectedLine], following[protectedLine])
+        assertTrue("The phase must move with the mesh across the displaced subject",
+            (28 until 37).any { y -> (32 until 44).any { x ->
+                val index = y * EDGE + x
+                pixels[index] != earlierPixels[index] && following[index] != folded[index]
+            } })
+        for (index in following.indices) {
+            assertEquals(Color.alpha(pixels[index]), Color.alpha(following[index]))
+            val x = index % EDGE
+            val y = index / EDGE
+            if (x !in 12 until 49 || y !in 19 until 46) {
+                assertEquals("Following texture changed a pixel outside the chosen area at $x,$y",
+                    pixels[index], following[index])
+            }
+        }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == textured.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == followed.document }
+
         option("Save project")
         waitText("Editable Pro project saved")
         val foldedNative = requireNotNull(ProStore.loadNamed(work.context, work.name))
-        assertEquals(textured.document, foldedNative.content.document)
-        assertEquals(74, JSONObject(ProStore.encode(foldedNative.content.document)).getInt("version"))
+        assertEquals(followed.document, foldedNative.content.document)
+        val warpedWire = ProStore.encode(foldedNative.content.document)
+        assertEquals(131, JSONObject(warpedWire).getInt("version"))
+        assertNull(ProStore.decode(JSONObject(warpedWire).put("version", 74).toString()))
+        assertEquals(warpedWire, ProStore.encode(requireNotNull(ProStore.decode(warpedWire))))
         rule.runOnIdle {
             work.document.value = ProDocument()
             work.session.value = ProWorkspaceSession()
@@ -968,9 +1008,9 @@ class AndroidProLiquifyGestureTest {
         option("Open project…")
         tapText(work.name, scroll = true)
         rule.waitUntil(15_000) {
-            work.document.value == textured.document && work.session.value.saveTarget.savedRef == foldedNative.project
+            work.document.value == followed.document && work.session.value.saveTarget.savedRef == foldedNative.project
         }
-        assertArrayEquals(folded, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(following, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 
