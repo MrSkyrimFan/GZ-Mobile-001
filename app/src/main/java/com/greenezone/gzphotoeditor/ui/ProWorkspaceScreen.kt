@@ -74,6 +74,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
+import java.io.DataInputStream
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal enum class ProTransform(val title: String) {
@@ -88,6 +90,170 @@ internal class ProLayerEditOwner(
     val workId: Long,
     val revision: Long
 )
+
+private data class ProAddPhotoRequest(
+    val token: WorkspaceOperationToken,
+    val document: ProDocument,
+    val precision: Boolean
+)
+
+@Composable
+private fun rememberProAddPhotoRequest() = remember { mutableStateOf<ProAddPhotoRequest?>(null) }
+
+private fun canAddPrecisionPhoto(work: ProDocument): Boolean {
+    val layer = work.layers.singleOrNull() ?: return false
+    val photo = layer.precisionPng16 ?: return false
+    val roots = work.layerTree?.roots
+    val flat = roots == null || (roots.singleOrNull() as? ProLayerNode.Layer)?.let {
+        it.id == layer.layerId && it.clippingBase == null
+    } == true
+    return work.canvasSize == photo.source.size && work.background == ProBackground.TRANSPARENT &&
+        flat && work.linkedFinishes.isEmpty()
+}
+
+@Composable
+private fun ProAddPhotoButtons(available: Boolean, canAddPrecision: Boolean, add: (Boolean) -> Unit) {
+    TextButton(enabled = available, onClick = { add(false) }) {
+        Text("Add Photo", color = EditorMint)
+    }
+    if (canAddPrecision) {
+        TextButton(enabled = available, onClick = { add(true) }) {
+            Text("Add 16-bit photo", color = EditorMint)
+        }
+    }
+}
+
+@Composable
+private fun ProAddPhotoPicker(
+    request: ProAddPhotoRequest?,
+    consume: (ProAddPhotoRequest) -> Boolean,
+    isCurrent: (ProAddPhotoRequest) -> Boolean,
+    setBusy: (Boolean) -> Unit,
+    publishOrdinary: (ProAddPhotoRequest, List<ProLayer>) -> Boolean,
+    publish: (ProAddPhotoRequest, ProDocument) -> Unit,
+    showNotice: (String) -> Unit
+) {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    val ordinaryPicker = key(request?.token?.operationId) {
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.PickMultipleVisualMedia(ProMath.MAX_LAYERS)
+        ) addResult@{ uris ->
+            val owner = request ?: return@addResult
+            if (owner.precision || !consume(owner)) return@addResult
+            if (!isCurrent(owner)) {
+                showNotice("The document changed. Images were not added.")
+                return@addResult
+            }
+            val remaining = ProMath.MAX_LAYERS - owner.document.layers.size
+            if (uris.isNotEmpty() && remaining > 0) {
+                scope.launch {
+                    setBusy(true)
+                    try {
+                        val layers = withContext(Dispatchers.IO) {
+                            uris.take(remaining).mapIndexed { index, uri ->
+                                try {
+                                    resolver.takePersistableUriPermission(
+                                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                } catch (_: SecurityException) {}
+                                ProImageGeometry.recordImport(ProLayer(
+                                    uri = uri.toString(), name = "Image " + (owner.document.layers.size + index + 1)
+                                ).withNewLayerId(), ProImageGeometry.sourceSize(resolver, uri))
+                            }
+                        }
+                        if (!isCurrent(owner)) {
+                            showNotice("The document changed. Images were not added.")
+                            return@launch
+                        }
+                        if (layers.isNotEmpty() && !publishOrdinary(owner, layers)) return@launch
+                        if (uris.size > remaining) showNotice("Only the first 12 layers can be added.")
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (failure: Exception) {
+                        showNotice("Cannot open image: " + (failure.message ?: "permission missing"))
+                    } finally {
+                        setBusy(false)
+                    }
+                }
+            }
+        }
+    }
+    val changed = "The document changed. The 16-bit photo was kept out of the layer stack."
+    val precisionPicker = key(request?.token?.operationId) {
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) result@{ uri ->
+            val owner = request ?: return@result
+            if (!owner.precision || !consume(owner) || uri == null) return@result
+            if (!isCurrent(owner)) {
+                showNotice(changed)
+                return@result
+            }
+            scope.launch {
+                setBusy(true)
+                try {
+                    val reference = requireNotNull(owner.document.layers.single().precisionPng16)
+                    val size = reference.source.size
+                    val layer = withContext(Dispatchers.IO) {
+                        val job = currentCoroutineContext()
+                        val checkActive = { job.ensureActive() }
+                        require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
+                        try {
+                            resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        } catch (_: SecurityException) {}
+                        val source = requireNotNull(resolver.openInputStream(uri)) {
+                            "The selected photo could not be read."
+                        }.buffered().use { input ->
+                            input.mark(Int.SIZE_BYTES)
+                            val signature = DataInputStream(input).readInt()
+                            input.reset()
+                            val opened = when (signature) {
+                                0x89504e47.toInt() -> RegularPrecisionSource.openForPicker(input, checkActive)
+                                0x49492a00, 0x4d4d002a -> RegularTiffSource.openForPicker(input, checkActive)
+                                else -> throw IllegalArgumentException("Choose a tagged 16-bit PNG or TIFF photo.")
+                            }
+                            (opened as? RegularPrecisionSource.OpenResult.Opened)?.source
+                                ?: throw IllegalArgumentException(
+                                    "Assign a profile in Regular before adding this untagged photo.")
+                        }
+                        val profile = source.inputWorkingProfile()
+                        require(profile == reference.profile && source.identity.width == size.width &&
+                            source.identity.height == size.height) {
+                            "Choose a 16-bit photo with the same canvas dimensions and working profile."
+                        }
+                        val captured = ProPrecisionBridge.photoRef(source.identity, profile, sourceFormat = source.format)
+                        ProImageGeometry.recordImport(ProLayer(uri.toString(), name = "Image 2",
+                            precisionPng16 = captured).withNewLayerId(), size)
+                    }
+                    if (!isCurrent(owner)) {
+                        showNotice(changed)
+                        return@launch
+                    }
+                    val next = requireNotNull(ProMath.insert(owner.document, layer)) {
+                        "The selected photo does not fit this layer stack."
+                    }
+                    ProPrecisionBridge.layeredBridgeSize(next, reference.profile)
+                    publish(owner, next)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: OutOfMemoryError) {
+                    showNotice("There is not enough memory to verify the selected 16-bit photo.")
+                } catch (failure: Exception) {
+                    showNotice(failure.message ?: "Could not verify the selected 16-bit photo.")
+                } finally {
+                    setBusy(false)
+                }
+            }
+        }
+    }
+    LaunchedEffect(request?.token?.operationId) {
+        val owner = request ?: return@LaunchedEffect
+        try {
+            if (owner.precision) precisionPicker.launch(arrayOf("image/png", "image/tiff", "image/x-tiff"))
+            else ordinaryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) {
+            if (consume(owner)) showNotice("Could not open the image picker.")
+        }
+    }
+}
 
 private class ProLiquifyInteraction {
     var showLiquify by mutableStateOf(false)
@@ -1093,7 +1259,7 @@ internal fun ProWorkspaceScreenContent(
     var saveError by projectDialogs.saveError
     var openError by projectDialogs.openError
     var savedNames by projectDialogs.savedNames
-    var addPickerOwner by remember { mutableStateOf<Pair<WorkspaceOperationToken, ProDocument>?>(null) }
+    var addPickerOwner by rememberProAddPhotoRequest()
     var subjectBackgroundLayerId by remember { mutableStateOf<String?>(null) }
     var subjectBackgroundRequest by remember { mutableStateOf<ProSubjectBackgroundRequest?>(null) }
 
@@ -4851,76 +5017,59 @@ internal fun ProWorkspaceScreenContent(
     }
     BackHandler { requestBack() }
 
-    val launchedAddOwner = addPickerOwner
-    val picker = key(launchedAddOwner?.first?.operationId) { rememberLauncherForActivityResult(
-        ActivityResultContracts.PickMultipleVisualMedia(ProMath.MAX_LAYERS)
-    ) addResult@{ uris ->
-        val owner = launchedAddOwner ?: return@addResult
-        if (addPickerOwner?.first?.operationId != owner.first.operationId) return@addResult
-        addPickerOwner = null
-        if (!owns(owner.first) || latestDocument != owner.second || pendingDeparture != null) {
-            notice = "The document changed. Images were not added."
-            return@addResult
+    fun publishOrdinaryPhotos(owner: ProAddPhotoRequest, layers: List<ProLayer>): Boolean {
+        val current = owner.document
+        val original = resetDocument ?: current.copy(layers = listOf(layers.first()))
+        val next = layers.fold<ProLayer, ProDocument?>(current) { before, layer ->
+            before?.let { ProMath.insert(it, layer) }
         }
-        val remaining = ProMath.MAX_LAYERS - owner.second.layers.size
-        if (uris.isNotEmpty() && remaining > 0) {
-            scope.launch {
-                busy = true
-                try {
-                    val layers = withContext(Dispatchers.IO) {
-                        uris.take(remaining).mapIndexed { index, uri ->
-                            try {
-                                resolver.takePersistableUriPermission(
-                                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            } catch (_: SecurityException) {}
-                            ProImageGeometry.recordImport(ProLayer(
-                                uri = uri.toString(), name = "Image " + (document.layers.size + index + 1)
-                            ).withNewLayerId(), ProImageGeometry.sourceSize(resolver, uri))
-                        }
-                    }
-                    if (!owns(owner.first) || latestDocument != owner.second) {
-                        notice = "The document changed. Images were not added."
-                        return@launch
-                    }
-                    if (layers.isNotEmpty()) {
-                        val original = resetDocument ?: document.copy(layers = listOf(layers.first()))
-                        val next = layers.fold<ProLayer, ProDocument?>(document) { before, layer ->
-                            before?.let { ProMath.insert(it, layer) }
-                        }
-                        if (next == null || !commit(next.copy(
-                                sourceCanvasSetup = document.sourceCanvasSetup ?: ProCanvasSetup.from(document)
-                            ), original, allowBusy = true)) {
-                            notice = "The selected photos do not fit in this layer hierarchy."
-                            return@launch
-                        }
-                        selectLayer(document.layers.size + layers.lastIndex)
-                        section = ProSection.LAYERS
-                        showAdd = false
-                    }
-                    if (uris.size > remaining) notice = "Only the first 12 layers can be added."
-                } catch (cancelled: CancellationException) { throw cancelled
-                } catch (failure: Exception) {
-                    notice = "Cannot open image: " + (failure.message ?: "permission missing")
-                } finally { busy = false }
-            }
+        if (next == null || !commit(next.copy(
+                sourceCanvasSetup = current.sourceCanvasSetup ?: ProCanvasSetup.from(current)
+            ), original, allowBusy = true)) {
+            notice = "The selected photos do not fit in this layer hierarchy."
+            return false
         }
-    } }
-    fun openImagePicker() {
-        if (!busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
-            document.layers.size < ProMath.MAX_LAYERS) {
-            if (cancelGesture() || hasUnresolvedToolDraft()) return
-            addPickerOwner = operationToken() to document
-        } else notice = "Maximum of 12 layers reached."
+        selectLayer(current.layers.size + layers.lastIndex)
+        section = ProSection.LAYERS
+        showAdd = false
+        return true
     }
-    LaunchedEffect(addPickerOwner?.first?.operationId) {
-        if (addPickerOwner != null) {
-            try {
-                picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            } catch (_: Exception) {
-                addPickerOwner = null
-                notice = "Could not open the image picker."
-            }
+    fun publishPrecisionPhoto(owner: ProAddPhotoRequest, next: ProDocument) {
+        val setup = owner.document.sourceCanvasSetup ?: ProCanvasSetup.from(owner.document)
+        if (commit(next.copy(sourceCanvasSetup = setup), resetDocument ?: owner.document, allowBusy = true)) {
+            selectLayer(owner.document.layers.size)
+            section = ProSection.LAYERS
+            showAdd = false
+        } else if (notice.isBlank()) {
+            notice = "The selected 16-bit photo could not be added."
         }
+    }
+
+    ProAddPhotoPicker(
+        addPickerOwner,
+        consume = { owner ->
+            if (addPickerOwner?.token?.operationId != owner.token.operationId) false
+            else {
+                addPickerOwner = null
+                true
+            }
+        },
+        isCurrent = { owner ->
+            owns(owner.token) && latestDocument == owner.document && pendingDeparture == null
+        },
+        setBusy = { busy = it },
+        publishOrdinary = ::publishOrdinaryPhotos,
+        publish = ::publishPrecisionPhoto,
+        showNotice = { notice = it }
+    )
+    fun openImagePicker(precision: Boolean = false) {
+        if (!busy && !exporting && pendingDeparture == null && subjectBackgroundRequest == null &&
+            document.layers.size < ProMath.MAX_LAYERS && (!precision || canAddPrecisionPhoto(document))) {
+            if (cancelGesture() || hasUnresolvedToolDraft()) return
+            addPickerOwner = ProAddPhotoRequest(operationToken(), document, precision)
+        } else if (precision) {
+            notice = "Open one full-frame 16-bit photo before adding a second."
+        } else notice = "Maximum of 12 layers reached."
     }
     fun ownsSubjectBackgroundRequest(request: ProSubjectBackgroundRequest): Boolean {
         val target = request.owner
@@ -7727,13 +7876,11 @@ internal fun ProWorkspaceScreenContent(
                                 if (showAdd) {
                                     Text("Add a layer", color = EditorWhite,
                                         modifier = Modifier.padding(horizontal = 12.dp))
-                                    TextButton(enabled = available, onClick = {
-                                            if (ownsDocumentDeck()) {
-                                                showAdd = false
-                                                openImagePicker()
-                                            }
-                                        }) {
-                                        Text("Add Photo", color = EditorMint)
+                                    ProAddPhotoButtons(available, canAddPrecisionPhoto(document)) { precision ->
+                                        if (ownsDocumentDeck()) {
+                                            showAdd = false
+                                            openImagePicker(precision)
+                                        }
                                     }
                                     TextButton(enabled = available, onClick = { if (ownsDocumentDeck()) addCreative(ProLayerKind.SHAPE) }) {
                                         Text("Shape layer", color = EditorWhite)

@@ -1,5 +1,6 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.app.ActivityManager
 import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
@@ -251,11 +252,93 @@ internal object ProPrecisionBridge {
         }
     }
 
+    fun isLayeredPrecision(document: ProDocument): Boolean =
+        document.layers.size == 2 && document.layers.all { it.precisionPng16 != null }
+
+    /** Both photos occupy the original artboard on the same pixel grid in paint order. */
+    fun layeredBridgeSize(document: ProDocument, profile: RegularWorkingProfile): ProPixelSize {
+        val message = "Use two full-frame 16-bit photos in the same working profile for this linked finish."
+        require(isLayeredPrecision(document) && document.background == ProBackground.TRANSPARENT) { message }
+        val size = requireNotNull(document.canvasSize) { message }
+        NativeWorkCodec.checkBridgeSize(size)
+        val layerIds = document.layers.map { requireNotNull(it.layerId) { message } }
+        require(layerIds.distinct().size == 2) { message }
+        val tree = document.layerTree
+        require(tree == null || (tree.roots.all { it is ProLayerNode.Layer && it.clippingBase == null } &&
+            tree.paintOrder == layerIds)) { message }
+        val placements = document.layers.map { requireNotNull(it.nativePlacementId) { message } }
+        require(placements.distinct().size == 2) { message }
+        for ((index, layer) in document.layers.withIndex()) {
+            val reference = requireNotNull(layer.precisionPng16)
+            require(reference.profile == profile && reference.source.size == size &&
+                layer.opacity in 0f..1f && supportsExposure(layer.edits)) { message }
+            val neutral = ProImageGeometry.recordImport(
+                ProLayer(layer.uri, name = layer.name, layerId = layer.layerId, opacity = layer.opacity,
+                    edits = layer.edits, precisionPng16 = reference),
+                size, placementId = placements[index]
+            )
+            require(layer == neutral) { message }
+        }
+        return size
+    }
+
+    private fun <T> renderLayeredRows(
+        context: Context, document: ProDocument, profile: RegularWorkingProfile,
+        finishes: List<EditDocument>, checkActive: () -> Unit,
+        render: (ProPixelSize, RegularLinearRows) -> T
+    ): T {
+        val size = layeredBridgeSize(document, profile)
+        require(finishes.all(::supportsExposure)) { "This layered 16-bit finish supports Exposure." }
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        if (size.pixelCount * 2 > GeometryMath.safeExportPixels(manager.memoryClass)) throw NativeWorkLimit()
+
+        val sources = document.layers.map { layer ->
+            val reference = requireNotNull(layer.precisionPng16)
+            val source = open(context.contentResolver, Uri.parse(layer.uri), typedIdentity(reference),
+                reference.inputProfile, reference.sourceFormat, checkActive)
+            val rows = source.profiledRows(reference.profileEdits, checkActive).withOpaqueAlpha(size.width)
+            val exposure = layer.edits.grade.exposure
+            if (exposure == 0f) rows else rows.quantizeExposedRgb(size.width, exposure, checkActive)
+        }
+        val lowerOpacity = document.layers[0].opacity.toDouble()
+        val upperOpacity = document.layers[1].opacity.toDouble()
+        val upper = FloatArray(size.width * 4)
+        val gains = finishes.map { it.grade.exposure }.filter { it != 0f }.map { 2.0.pow(it.toDouble()) }
+
+        val output = RegularLinearRows(hasAlpha = true) { y, row ->
+            checkActive()
+            sources[0].read(y, row)
+            sources[1].read(y, upper)
+            for (x in 0 until size.width) {
+                if (x % 64 == 0) checkActive()
+                val start = x * 4
+                val above = upper[start + 3].toDouble() * upperOpacity
+                val below = row[start + 3].toDouble() * lowerOpacity * (1.0 - above)
+                val alpha = above + below
+                for (channel in 0..2) {
+                    val index = start + channel
+                    var color = if (alpha > 0.0) {
+                        ((upper[index] * above + row[index] * below) / alpha).toFloat()
+                    } else 0f
+                    if (gains.isNotEmpty()) {
+                        // Replay Exposure from the same RGB16 boundary delivered to Regular.
+                        color = PrecisionPng16.quantizedSdr16Linear(color.toDouble()).toFloat()
+                        for (gain in gains) color = PrecisionPng16.quantizedSdr16Linear(color * gain).toFloat()
+                    }
+                    row[index] = color
+                }
+                row[start + 3] = alpha.toFloat()
+            }
+        }
+        return render(size, output)
+    }
+
     private fun <T> renderRows(
         context: Context, document: ProDocument, profile: RegularWorkingProfile,
         finishes: List<EditDocument>, checkActive: () -> Unit,
         render: (ProPixelSize, RegularLinearRows) -> T
     ): T {
+        if (isLayeredPrecision(document)) return renderLayeredRows(context, document, profile, finishes, checkActive, render)
         val unsupported = "Restore the full-frame 16-bit photo to use its linked color finish."
         val layer = requireNotNull(document.layers.singleOrNull()) { unsupported }
         val reference = requireNotNull(layer.precisionPng16) { unsupported }

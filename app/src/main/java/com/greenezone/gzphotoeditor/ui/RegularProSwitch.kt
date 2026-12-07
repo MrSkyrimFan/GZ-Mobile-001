@@ -190,7 +190,8 @@ internal fun NativeWorkState.supportsPrecisionBring(): Boolean {
     if (active.precision == null) return true
     if (!active.precisionFormat.supportsWorkingProfile()) return false
     return if (pro != null && link?.derivative?.uri == active.uri) {
-        ProPrecisionBridge.supportsLinkedFinish(active.document)
+        if (link?.isLayeredPrecision == true) ProPrecisionBridge.supportsExposure(active.document)
+        else ProPrecisionBridge.supportsLinkedFinish(active.document)
     } else {
         ProPrecisionBridge.supportsLinkedFinish(active.document.copy(precisionProfile = RegularProfileEdits()))
     }
@@ -267,11 +268,12 @@ internal suspend fun prepareBring(
             savedRef = null,
             precision = derivative.precisionPng16?.let(ProPrecisionBridge::typedIdentity)
         )
-        // A standalone typed Pro project establishes its linked placement on this Bring.
-        val typedOriginal = pro.document.layers.singleOrNull()?.takeIf { it.precisionPng16 != null }
-        val link = (from.link ?: NativeWorkLink(ownedPlacementId = typedOriginal?.nativePlacementId)).copy(
+        val layered = ProPrecisionBridge.isLayeredPrecision(pro.document)
+        val singlePlacement = pro.document.layers.singleOrNull()?.takeIf { it.precisionPng16 != null }?.nativePlacementId
+        val link = (from.link ?: NativeWorkLink()).copy(
+            ownedPlacementId = if (layered) null else from.link?.ownedPlacementId ?: singlePlacement,
             derivative = derivative, regularInput = derivative.size,
-            precisionProfile = precisionProfile ?: typedOriginal?.precisionPng16?.profile
+            precisionProfile = precisionProfile ?: pro.document.layers.firstNotNullOfOrNull { it.precisionPng16?.profile }
         )
         return NativeWorkResult.Ok(from.copy(mode = NativeWorkMode.REGULAR, regular = regular, link = link))
     }

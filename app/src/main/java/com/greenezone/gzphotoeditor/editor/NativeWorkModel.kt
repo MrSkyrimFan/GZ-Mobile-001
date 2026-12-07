@@ -91,7 +91,10 @@ internal data class NativeWorkLink(
     val derivative: NativeDerivativeRef? = null,
     val regularInput: ProPixelSize? = null,
     val precisionProfile: RegularWorkingProfile? = null
-)
+) {
+    val isLayeredPrecision: Boolean
+        get() = ownedPlacementId == null && precisionProfile != null && derivative?.precisionPng16 != null
+}
 
 internal data class NativeWorkState(
     val id: String,
