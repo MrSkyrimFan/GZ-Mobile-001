@@ -24,7 +24,10 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** App-private catalog custody. Only the atomically published file is authoritative. */
-internal class RegularCatalogStore(context: Context) {
+internal class RegularCatalogStore(
+    context: Context,
+    private val syncPublishedDirectory: (File) -> Unit = NativeWorkFiles::syncDirectory
+) {
     data class Snapshot(val catalog: RegularCatalog, val identity: RegularCatalogCodec.Identity?)
     data class UnreadableIdentity(val byteLength: Long, val sha256: String)
 
@@ -131,6 +134,7 @@ internal class RegularCatalogStore(context: Context) {
         beforeReplace: suspend () -> Unit = {}
     ): Result {
         var identity: RegularCatalogCodec.Identity? = null
+        var durableIdentity: RegularCatalogCodec.Identity? = null
         var moved = false
         var stageCreated = false
         return try {
@@ -156,17 +160,18 @@ internal class RegularCatalogStore(context: Context) {
                 check()
                 Files.move(stage, base, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 moved = true
-                NativeWorkFiles.syncDirectory(root)
+                syncPublishedDirectory(root)
+                durableIdentity = identity
                 val published = readPublished(expected = identity)
                 if (published.identity != identity) throw IOException("The catalog publication could not be verified.")
                 Result.Ok(published)
             }
         } catch (_: IOException) {
-            publicationFailure(moved, identity)
+            publicationFailure(moved, durableIdentity)
         } catch (_: ErrnoException) {
-            publicationFailure(moved, identity)
+            publicationFailure(moved, durableIdentity)
         } catch (_: SecurityException) {
-            publicationFailure(moved, identity)
+            publicationFailure(moved, durableIdentity)
         } finally {
             if (stageCreated) cleanupStage()
         }
