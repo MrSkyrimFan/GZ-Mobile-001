@@ -29,7 +29,8 @@ internal class RegularPanoramaSource private constructor(
 
     data class Position(val x: Int, val y: Int)
     data class Input(
-        val uri: String, val identity: RegularPrecisionSource.Identity, val position: Position
+        val uri: String, val identity: RegularPrecisionSource.Identity, val position: Position,
+        val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
     )
 
     class Recipe(
@@ -142,6 +143,10 @@ internal class RegularPanoramaSource private constructor(
         private const val VERSION = 1
         private const val MANUAL_SEAM_VERSION = 2
         private const val SELECTED_SEAM_PAIR_VERSION = 3
+        private const val TYPED_INPUT_VERSION = 4
+        private const val UNSET_SEAM = 255
+        private const val INPUT_PNG16 = 0
+        private const val INPUT_TIFF16 = 1
         private const val PIXEL_BYTES = 4 * Float.SIZE_BYTES
 
         fun measure(inputs: List<Input>): RegularPanoramaMerge.Bounds {
@@ -199,8 +204,11 @@ internal class RegularPanoramaSource private constructor(
         }
 
         private fun writeHeader(out: DataOutputStream, recipe: Recipe, checkActive: () -> Unit) {
+            // PNG-only recipes retain their original seam-specific wire version.
+            val typedInputs = recipe.inputs.any { it.format == RegularPrecisionFormat.TIFF16 }
             out.writeInt(MAGIC)
             out.writeShort(when {
+                typedInputs -> TYPED_INPUT_VERSION
                 recipe.seamPair != null -> SELECTED_SEAM_PAIR_VERSION
                 recipe.seamPercent != null -> MANUAL_SEAM_VERSION
                 else -> VERSION
@@ -209,8 +217,13 @@ internal class RegularPanoramaSource private constructor(
             out.writeByte(recipe.overlapGuide)
             out.writeByte(recipe.feather)
             out.writeByte(recipe.inputs.size)
-            recipe.seamPercent?.let(out::writeByte)
-            recipe.seamPair?.let(out::writeByte)
+            if (typedInputs) {
+                out.writeByte(recipe.seamPercent ?: UNSET_SEAM)
+                out.writeByte(recipe.seamPair ?: UNSET_SEAM)
+            } else {
+                recipe.seamPercent?.let(out::writeByte)
+                recipe.seamPair?.let(out::writeByte)
+            }
             val bounds = recipe.bounds
             out.writeInt(bounds.left)
             out.writeInt(bounds.top)
@@ -225,6 +238,9 @@ internal class RegularPanoramaSource private constructor(
                 out.writeInt(input.identity.height)
                 out.writeInt(input.position.x)
                 out.writeInt(input.position.y)
+                if (typedInputs) {
+                    out.writeByte(if (input.format == RegularPrecisionFormat.TIFF16) INPUT_TIFF16 else INPUT_PNG16)
+                }
             }
         }
 
@@ -232,12 +248,14 @@ internal class RegularPanoramaSource private constructor(
             source: InputStream, expected: RegularPrecisionSource.Identity? = null, checkActive: () -> Unit = {}
         ): RegularPanoramaSource {
             checkActive()
-            val measured = PanoramaInput(source, expected?.byteLength ?: PrecisionPng16.MAX_SOURCE_BYTES.toLong())
+            val measured = BoundedInput(source, expected?.byteLength ?: PrecisionPng16.MAX_SOURCE_BYTES.toLong(),
+                "The native panorama")
             val digest = MessageDigest.getInstance("SHA-256")
             val input = DataInputStream(DigestInputStream(measured, digest))
             require(input.readInt() == MAGIC) { "Unsupported native panorama." }
             val version = input.readUnsignedShort()
-            require(version in VERSION..SELECTED_SEAM_PAIR_VERSION) { "Unsupported native panorama." }
+            require(version in VERSION..TYPED_INPUT_VERSION) { "Unsupported native panorama." }
+            val typedInputs = version == TYPED_INPUT_VERSION
             val directionCode = input.readUnsignedByte()
             val direction = Direction.entries.singleOrNull { it.code == directionCode }
                 ?: throw IOException("Unknown native panorama direction.")
@@ -245,8 +263,12 @@ internal class RegularPanoramaSource private constructor(
             val feather = input.readUnsignedByte()
             val sourceCount = input.readUnsignedByte()
             require(sourceCount in 2..MAX_INPUTS)
-            val seam = if (version >= MANUAL_SEAM_VERSION) input.readUnsignedByte() else null
-            val pair = if (version == SELECTED_SEAM_PAIR_VERSION) input.readUnsignedByte() else null
+            val seam = if (version >= MANUAL_SEAM_VERSION) {
+                input.readUnsignedByte().takeUnless { typedInputs && it == UNSET_SEAM }
+            } else null
+            val pair = if (version >= SELECTED_SEAM_PAIR_VERSION) {
+                input.readUnsignedByte().takeUnless { typedInputs && it == UNSET_SEAM }
+            } else null
             val bounds = RegularPanoramaMerge.Bounds(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val inputs = List(sourceCount) {
                 checkActive()
@@ -254,7 +276,13 @@ internal class RegularPanoramaSource private constructor(
                 val identity = RegularPrecisionSource.Identity(
                     input.readUTF(), input.readLong(), input.readInt(), input.readInt()
                 )
-                Input(uri, identity, Position(input.readInt(), input.readInt()))
+                val position = Position(input.readInt(), input.readInt())
+                val format = if (!typedInputs) RegularPrecisionFormat.PNG16 else when (input.readUnsignedByte()) {
+                    INPUT_PNG16 -> RegularPrecisionFormat.PNG16
+                    INPUT_TIFF16 -> RegularPrecisionFormat.TIFF16
+                    else -> throw IOException("Unknown panorama shot format.")
+                }
+                Input(uri, identity, position, format)
             }
             val recipe = Recipe(direction, overlapGuide, bounds, feather, inputs, seam, pair)
             validate(recipe)
@@ -325,6 +353,8 @@ internal class RegularPanoramaSource private constructor(
                 require(entry.uri.toByteArray(Charsets.UTF_8).size in 1..4_096 &&
                     uri.scheme == "content" && !uri.isOpaque && !uri.rawAuthority.isNullOrEmpty() &&
                     uri.rawFragment == null)
+                require(entry.identity.assignedSourceProfile == null &&
+                    (entry.format == RegularPrecisionFormat.PNG16 || entry.format == RegularPrecisionFormat.TIFF16))
                 require(entry.identity.width == first.width && entry.identity.height == first.height &&
                     entry.position.x in -MAX_EDGE..MAX_EDGE && entry.position.y in -MAX_EDGE..MAX_EDGE)
             }
@@ -337,7 +367,9 @@ internal class RegularPanoramaSource private constructor(
         }
     }
 
-    private class PanoramaInput(input: InputStream, private val limit: Long) : FilterInputStream(input) {
+    internal class BoundedInput(
+        input: InputStream, private val limit: Long, private val label: String
+    ) : FilterInputStream(input) {
         var length = 0L
             private set
 
@@ -350,13 +382,13 @@ internal class RegularPanoramaSource private constructor(
         override fun read(bytes: ByteArray, offset: Int, requested: Int): Int {
             if (requested == 0) return 0
             val value = super.read(bytes, offset, minOf(requested.toLong(), limit - length + 1).toInt())
-            if (value == 0) throw IOException("The native panorama source did not supply bytes.")
+            if (value == 0) throw IOException("$label source did not supply bytes.")
             if (value > 0) count(value)
             return value
         }
 
         private fun count(read: Int) {
-            if (length > limit - read) throw IOException("The native panorama exceeds its exact byte limit.")
+            if (length > limit - read) throw IOException("$label exceeds its exact byte limit.")
             length += read
         }
     }

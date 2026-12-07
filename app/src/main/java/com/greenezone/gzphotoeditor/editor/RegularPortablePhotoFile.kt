@@ -40,7 +40,10 @@ internal object RegularPortablePhotoFile {
         val originalSuffix = ".$wireName-input"
     }
 
-    private data class ManagedOriginal(val uri: String, val identity: RegularPrecisionSource.Identity)
+    private data class ManagedOriginal(
+        val uri: String, val identity: RegularPrecisionSource.Identity,
+        val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
+    )
     private const val MAX_ORIGINAL_BYTES = 56L * 1024 * 1024
     private const val MAX_TOTAL_MEDIA_BYTES = 112L * 1024 * 1024
     private const val MAX_ARTWORKS = 82 * StickerOverlay.LIMIT
@@ -568,7 +571,8 @@ internal object RegularPortablePhotoFile {
                         ManagedPhoto.PANORAMA -> RegularPanoramaDevelop.openShot(candidate, original.bytes, checkActive)
                     }
                 }
-                if (source.identity != refs[index].identity) throw NativeWorkUnavailable()
+                val recorded = refs[index]
+                if (source.identity != recorded.identity || source.format != recorded.format) throw NativeWorkUnavailable()
                 FileProvider.getUriForFile(app, nativeAuthority, File(target, name)).toString()
             }
             checkActive()
@@ -662,7 +666,7 @@ internal object RegularPortablePhotoFile {
     private fun managedOriginals(master: RegularDevelopSource): List<ManagedOriginal> = when (master) {
         is RegularHdrSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
         is RegularFocusSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
-        is RegularPanoramaSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
+        is RegularPanoramaSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity, it.format) }
         else -> throw NativeWorkUnavailable()
     }
 
