@@ -75,7 +75,7 @@ object ImageExportWriter {
             }
             ImageExportFormat.BMP -> { writeBmp(bitmap, output); true }
             ImageExportFormat.TIFF -> { writeTiff(bitmap, output); true }
-            ImageExportFormat.PDF -> { writePdf(bitmap, output); true }
+            ImageExportFormat.PDF -> { writePdf(bitmap, settings, output); true }
         }
     }
 
@@ -173,9 +173,10 @@ object ImageExportWriter {
         }
     }
 
-    private fun writePdf(bitmap: Bitmap, output: OutputStream) {
-        val maxSide = 1440f
-        val factor = minOf(1f, maxSide / maxOf(bitmap.width, bitmap.height))
+    private fun writePdf(bitmap: Bitmap, settings: ExportSettings, output: OutputStream) {
+        // Preserve the printable Original page scale. Framed exports have an exact canvas.
+        val originalSize = settings.customSize == null && settings.preset == SocialPreset.ORIGINAL
+        val factor = if (originalSize) minOf(1f, 1440f / maxOf(bitmap.width, bitmap.height)) else 1f
         val w = (bitmap.width * factor).roundToInt().coerceAtLeast(1)
         val h = (bitmap.height * factor).roundToInt().coerceAtLeast(1)
         val doc = PdfDocument()

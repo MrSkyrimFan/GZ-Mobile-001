@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -62,31 +63,7 @@ class AndroidRegularCustomExportSizeTest {
             val pickers = ExportPickers()
             val journal = PendingExportJournal(fixture.storage.filesDir)
 
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                scenario.onActivity { activity ->
-                    val storage = object : ContextWrapper(activity) {
-                        override fun getFilesDir(): File = fixture.storage.filesDir
-                        override fun getCacheDir(): File = fixture.storage.cacheDir
-                        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                            fixture.storage.getSharedPreferences(name, Context.MODE_PRIVATE)
-                    }
-                    activity.setContent {
-                        CompositionLocalProvider(
-                            LocalContext provides storage,
-                            LocalActivityResultRegistryOwner provides pickers
-                        ) {
-                            MaterialTheme(colorScheme = darkColorScheme()) {
-                                PhotoEditorScreen(recoverStandaloneRegular = true)
-                            }
-                        }
-                    }
-                }
-
-                tap("Options")
-                tap("New Photo")
-                compose.waitUntil(15_000) { pickers.waitingForSource }
-                compose.runOnIdle { pickers.deliver(source) }
-                compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
+            withPhotoEditor(fixture, source, pickers) {
 
                 tap("Options")
                 tap("Export image…")
@@ -169,10 +146,108 @@ class AndroidRegularCustomExportSizeTest {
         }
     }
 
+    @Test fun customPdfKeepsPageSizeAndWhiteMatte() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = target.contentResolver
+        val size = ExportPixelSize(1600, 1000)
+        val original = translucentPhoto()
+        val sentinel = byteArrayOf(23, 56, 81)
+        RegularDngWorkspace(target).use { fixture ->
+            val source = fixture.png("pdf-source", original)
+            val destination = requireNotNull(resolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-pdf-${System.nanoTime().toString(36)}.pdf")
+                    put(MediaStore.MediaColumns.MIME_TYPE, ImageExportFormat.PDF.mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            ))
+            try {
+                requireNotNull(resolver.openOutputStream(destination, "wt")).use { it.write(sentinel) }
+                val pickers = ExportPickers().apply { expectedFormat = ImageExportFormat.PDF }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                withPhotoEditor(fixture, source, pickers) {
+                    tap("Options")
+                    tap("Export image…")
+                    tap("JPEG · JPG  ▾")
+                    tap(ImageExportFormat.PDF.label)
+                    tap("Original dimensions  ▾")
+                    tap("Custom dimensions")
+                    compose.onNodeWithTag("export-custom-width").performScrollTo().performTextReplacement("1600")
+                    compose.onNodeWithTag("export-custom-height").performTextReplacement("1000")
+                    compose.onNodeWithText("Output: 1600 × 1000 pixels").performScrollTo().assertIsDisplayed()
+                    tap("Black  ▾")
+                    tap("Transparent")
+                    tap("Save PDF")
+                    export(fixture, pickers, journal, source, destination, sentinel, ExportPlacement.FIT,
+                        ImageExportFormat.PDF, size = size)
+                }
+
+                val descriptor = requireNotNull(resolver.openFileDescriptor(destination, "r"))
+                PdfRenderer(descriptor).use { pdf ->
+                    assertEquals(1, pdf.pageCount)
+                    pdf.openPage(0).use { page ->
+                        assertEquals(size.width, page.width)
+                        assertEquals(size.height, page.height)
+                        val preview = Bitmap.createBitmap(16, 10, Bitmap.Config.ARGB_8888)
+                        try {
+                            page.render(preview, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            assertEquals(Color.WHITE, preview.getPixel(8, 0))
+                            assertEquals(Color.WHITE, preview.getPixel(8, 9))
+                            val center = preview.getPixel(8, 5)
+                            assertEquals(255, Color.alpha(center))
+                            assertEquals(237f, Color.red(center).toFloat(), 5f)
+                            assertEquals(142f, Color.green(center).toFloat(), 5f)
+                            assertEquals(157f, Color.blue(center).toFloat(), 5f)
+                        } finally {
+                            preview.recycle()
+                        }
+                    }
+                }
+                assertArrayEquals(original, fixture.read(source))
+            } finally {
+                resolver.delete(destination, null, null)
+            }
+        }
+    }
+
+    private fun withPhotoEditor(
+        fixture: RegularDngWorkspace, source: Uri, pickers: ExportPickers, test: () -> Unit
+    ) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val storage = object : ContextWrapper(activity) {
+                    override fun getFilesDir(): File = fixture.storage.filesDir
+                    override fun getCacheDir(): File = fixture.storage.cacheDir
+                    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                        fixture.storage.getSharedPreferences(name, Context.MODE_PRIVATE)
+                }
+                activity.setContent {
+                    CompositionLocalProvider(
+                        LocalContext provides storage,
+                        LocalActivityResultRegistryOwner provides pickers
+                    ) {
+                        MaterialTheme(colorScheme = darkColorScheme()) {
+                            PhotoEditorScreen(recoverStandaloneRegular = true)
+                        }
+                    }
+                }
+            }
+
+            tap("Options")
+            tap("New Photo")
+            compose.waitUntil(15_000) { pickers.waitingForSource }
+            compose.runOnIdle { pickers.deliver(source) }
+            compose.waitUntil(15_000) { compose.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().isNotEmpty() }
+            test()
+        }
+    }
+
     private fun export(
         fixture: RegularDngWorkspace, pickers: ExportPickers, journal: PendingExportJournal,
         source: Uri, destination: Uri, sentinel: ByteArray, placement: ExportPlacement,
-        format: ImageExportFormat = ImageExportFormat.PNG, quality: Int? = null
+        format: ImageExportFormat = ImageExportFormat.PNG, quality: Int? = null,
+        size: ExportPixelSize = ExportPixelSize(17, 13)
     ) {
         compose.waitUntil(15_000) { pickers.waitingForDestination }
         val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
@@ -180,11 +255,13 @@ class AndroidRegularCustomExportSizeTest {
         assertEquals(source, frozen.source)
         assertEquals(format, frozen.settings.format)
         quality?.let { assertEquals(it, frozen.settings.quality) }
-        assertEquals(ExportPixelSize(17, 13), frozen.settings.customSize)
+        assertEquals(size, frozen.settings.customSize)
         assertEquals(ExportBackground.TRANSPARENT, frozen.settings.background)
         assertEquals(placement, frozen.settings.placement)
         val wrapper = JSONObject(pending.recipe)
-        val invalid = JSONObject(wrapper.getJSONObject("customSize").toString()).apply { put("width", "17") }
+        val invalid = JSONObject(wrapper.getJSONObject("customSize").toString()).apply {
+            put("width", size.width.toString())
+        }
         assertNull(PhotoExportRequest.decode(pending.copy(recipe = wrapper.put("customSize", invalid).toString())))
         val unchangedDefault = requireNotNull(PendingImageRecipe.decode(pending.recipe))
         assertFalse(JSONObject(unchangedDefault.copy(settings = frozen.settings.copy(customSize = null)).encode())

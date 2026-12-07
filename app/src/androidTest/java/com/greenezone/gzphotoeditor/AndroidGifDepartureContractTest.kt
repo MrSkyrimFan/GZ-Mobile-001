@@ -382,6 +382,52 @@ class AndroidGifDepartureContractTest {
         assertArrayEquals(originalBytes[1], bytes(blue))
     }
 
+    @Test fun emptyGifFrameKeepsOwner() = isolated { context ->
+        val source = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("gif_source_timing.gif").use { it.readBytes() }
+        // Preserve the second partial image descriptor, local palette and data terminator.
+        val dataStart = 139
+        val dataEnd = 170
+        assertEquals(dataEnd - dataStart - 1, source[dataStart].toInt())
+        assertEquals(0, source[dataEnd].toInt())
+        val emptyFrame = source.copyOfRange(0, dataStart) + source.copyOfRange(dataEnd, source.size)
+        val malformed = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, "gz-empty-frame.gif", "image/gif") {
+            it.write(emptyFrame)
+        }
+
+        val photos = listOf(photo("gz-empty-frame-red.png", Color.RED), photo("gz-empty-frame-blue.png", Color.BLUE))
+        val originals = photos.map(::bytes)
+        val previous = GifDocument(frames = photos.map(Uri::toString))
+        val picker = DelayedPicker()
+        mount(context.filesDir, previous, picker)
+        rule.onNodeWithText("Timing").performScrollTo().performClick()
+        rule.onNodeWithText("Play once").performClick()
+        rule.waitUntil(15_000) { !current.forever }
+        val edited = current
+        val owner = requireNotNull(retained.identity).ownerId
+
+        option("Open GIF…")
+        rule.onNodeWithText("Discard", substring = false).performClick()
+        rule.waitUntil(15_000) { picker.sourceCodes.size == 1 }
+        rule.runOnIdle {
+            assertEquals(edited, current)
+            assertTrue(picker.deliver(picker.sourceCodes.single(), malformed))
+        }
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithText("Could not open this source. A GIF frame has no image data.")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(edited, current)
+        rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == previous }
+        rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+        rule.waitUntil(15_000) { current == edited }
+        assertEquals(owner, requireNotNull(retained.identity).ownerId)
+        assertEquals(0, departures)
+        photos.forEachIndexed { index, uri -> assertArrayEquals(originals[index], bytes(uri)) }
+        assertArrayEquals(emptyFrame, bytes(malformed))
+    }
+
     @Test fun newPhotoSequenceUsesTheRealPickerAndPreservesOwnershipUntilValidation() = isolated { context ->
         val red = photo("gz-sequence-red.png", Color.RED)
         val blue = photo("gz-sequence-blue.png", Color.BLUE)

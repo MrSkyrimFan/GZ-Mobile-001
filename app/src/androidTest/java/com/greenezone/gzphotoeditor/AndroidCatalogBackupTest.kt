@@ -71,11 +71,6 @@ class AndroidCatalogBackupTest {
                 val archived = accept(later.undo(copyId, 3))
                 val live = accept(archived.importOriginal(source(unrelated, otherBytes), UUID.randomUUID(),
                     UUID.randomUUID(), "Unrelated photo"))
-                val before = live.dehydrate()
-                fun expectedAt(uri: Uri) = before.copy(sources = before.sources.map {
-                    if (it.id == asset.id) it.copy(uri = uri.toString()) else it
-                })
-
                 val store = RegularCatalogStore(fixture.storage)
                 runBlocking {
                     RegularCatalogBackupIo(fixture.storage, 56L * 1024 * 1024).publish(archived, archive, null)
@@ -92,6 +87,12 @@ class AndroidCatalogBackupTest {
                 replacePhoto(archivedUri, otherBytes)
 
                 fun current() = runBlocking { (store.load() as RegularCatalogStore.Result.Ok).value.catalog.dehydrate() }
+
+                // The Catalog codec stores sources in canonical ID order.
+                val before = current()
+                fun expectedAt(uri: Uri) = before.copy(sources = before.sources.map {
+                    if (it.id == asset.id) it.copy(uri = uri.toString()) else it
+                })
 
                 val pickers = OpenDocuments()
                 ActivityScenario.launch(MainActivity::class.java).use { host ->
