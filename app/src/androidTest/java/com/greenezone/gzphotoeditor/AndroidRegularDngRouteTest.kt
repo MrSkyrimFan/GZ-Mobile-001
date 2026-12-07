@@ -207,6 +207,86 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualLinearRawPolynomialFollowsGainMapsThroughNamedDevelopment() {
+        val bytes = linearRawWithPolynomial()
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularDngTestBytes.gainMappedLinearRawIdentity.copy(
+            sha256 = digest, byteLength = bytes.size.toLong())
+        verifyCalibratedDngRoute(
+            bytes, identity,
+            // The raw camera planes after GainMap are .25, .125 and .0625. Applying the polynomial
+            // before Bradford adaptation yields signed sRGB. Red clips only at the PNG boundary.
+            minusOneEv = intArrayOf(0, 39_661, 27_306),
+            malformedReplacement = linearRawWithPolynomial(invalidCoefficient = true),
+            reexportNamed = true
+        )
+    }
+
+    @Test fun actualLinearRawAxisCorrectionsPreserveAlternatingRowsThroughNamedDevelopment() {
+        val originalIdentity = RegularDngTestBytes.gainMappedLinearRawIdentity
+        fun opcode(id: Int, count: Int, firstPlane: Int, planes: Int, value: (Int) -> Float): ByteArray =
+            ByteBuffer.allocate(52 + count * 4).apply {
+                putInt(id).putInt(0x01030000).putInt(0).putInt(36 + count * 4)
+                putInt(0).putInt(0).putInt(0).putInt(0)
+                putInt(firstPlane).putInt(planes).putInt(1).putInt(1)
+                putInt(count)
+                repeat(count) { index -> putFloat(value(index)) }
+            }.array()
+        val scale = opcode(12, originalIdentity.height, 0, 3) { index -> if (index % 2 == 0) 1.5f else 1f }
+        // Preserve the captured neutral in camera coordinates, where the planes have different gains.
+        val redDelta = opcode(11, originalIdentity.width, 0, 1) { -.125f }
+        val greenDelta = opcode(11, originalIdentity.width, 1, 1) { -.0625f }
+        val blueDelta = opcode(11, originalIdentity.width, 2, 1) { -.03125f }
+        val source = linearRawWithStageTwoOps(scale, redDelta, greenDelta, blueDelta)
+        val digest = MessageDigest.getInstance("SHA-256").digest(source)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = originalIdentity.copy(sha256 = digest, byteLength = source.size.toLong())
+        val invalid = greenDelta.copyOf().also { ByteBuffer.wrap(it).putInt(48, originalIdentity.width - 1) }
+        verifyCalibratedDngRoute(
+            source, identity,
+            // Gain maps leave .125. Row scales and column deltas yield .125/.0625 before -1 EV.
+            minusOneEv = intArrayOf(18_173, 18_173, 18_173),
+            oddRowMinusOneEv = intArrayOf(12_710, 12_710, 12_710),
+            malformedReplacement = linearRawWithStageTwoOps(scale, redDelta, invalid, blueDelta),
+            reexportNamed = true
+        )
+    }
+
+    private fun linearRawWithPolynomial(invalidCoefficient: Boolean = false): ByteArray {
+        val polynomial = ByteBuffer.allocate(76).apply {
+            putInt(8).putInt(0x01030000).putInt(0).putInt(60)
+            putInt(0).putInt(0).putInt(0).putInt(0)
+            putInt(0).putInt(3).putInt(1).putInt(1)
+            putInt(2).putDouble(.125).putDouble(.5)
+                .putDouble(if (invalidCoefficient) Double.NaN else .25)
+        }.array()
+        return linearRawWithStageTwoOps(polynomial)
+    }
+
+    private fun linearRawWithStageTwoOps(vararg operations: ByteArray): ByteArray {
+        val source = RegularDngTestBytes.gainMappedLinearRaw()
+        val input = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
+        val directory = input.getInt(4)
+        val count = input.getShort(directory).toInt() and 0xffff
+        val field = (0 until count).map { directory + 2 + it * 12 }
+            .single { (input.getShort(it).toInt() and 0xffff) == 51_009 }
+        val originalLength = input.getInt(field + 4)
+        val originalOffset = input.getInt(field + 8)
+        val newOffset = (source.size + 1) and -2
+        val newLength = originalLength + operations.sumOf { it.size }
+        val bytes = source.copyOf(newOffset + newLength)
+        source.copyInto(bytes, newOffset, originalOffset, originalOffset + originalLength)
+        val output = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        output.position(newOffset + originalLength)
+        for (operation in operations) output.put(operation)
+        output.putInt(field + 4, newLength)
+        output.putInt(field + 8, newOffset)
+        val list = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
+        list.putInt(newOffset, list.getInt(newOffset) + operations.size)
+        return bytes
+    }
+
     @Test fun actualPackedTenBitLinearRawPreservesDistinctPlanesAndPaddedRows() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.packedTenLinearRaw(),

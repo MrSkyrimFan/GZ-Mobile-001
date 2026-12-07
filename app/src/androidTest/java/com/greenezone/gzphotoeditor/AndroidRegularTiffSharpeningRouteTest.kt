@@ -127,7 +127,11 @@ import org.junit.runner.RunWith
 class AndroidRegularTiffSharpeningRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun clockwiseTiffKeepsOrientedRgbaAndNamedOriginal() {
+    @Test fun clockwiseTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(deflated = false)
+
+    @Test fun deflatedTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(deflated = true)
+
+    private fun verifyOrientedTiff(deflated: Boolean) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = PrecisionTiff16.ColorSpace.SRGB
         val colors = listOf(
@@ -144,10 +148,11 @@ class AndroidRegularTiffSharpeningRouteTest {
                 row[x * 4 + 3] = alpha[stored] / 65_535f
             }
         }
-        val original = bytes.toByteArray().also { media ->
+        val uncompressed = bytes.toByteArray().also { media ->
             val header = ByteBuffer.wrap(media).order(ByteOrder.LITTLE_ENDIAN)
-            header.putShort(tiffOrientationOffset(header), 6)
+            header.putShort(tiffFieldOffset(header, 274), 6)
         }
+        val original = if (deflated) deflateTiffFixtureStrip(uncompressed) else uncompressed
         val project = "Oriented TIFF"
         RegularDngWorkspace(context).use { fixture ->
             val source = fixture.tiff("clockwise", original)
@@ -174,7 +179,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                 editor.waitText("Saved 2 × 3 · 16-bit TIFF · sRGB", substring = true)
                 val output = fixture.read(destination)
                 val header = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
-                assertEquals(1, header.getShort(tiffOrientationOffset(header)).toInt())
+                assertEquals(1, header.getShort(tiffFieldOffset(header, 274)).toInt())
                 val frame = PrecisionTiff16Reader.read(output.inputStream())
                 assertEquals(2 to 3, frame.info.width to frame.info.height)
                 assertTrue(frame.info.hasAlpha)
@@ -189,16 +194,38 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
     }
 
-    private fun tiffOrientationOffset(header: ByteBuffer): Int {
+    private fun deflateTiffFixtureStrip(uncompressed: ByteArray): ByteArray {
+        val header = ByteBuffer.wrap(uncompressed).order(ByteOrder.LITTLE_ENDIAN)
+        val compression = tiffFieldOffset(header, 259)
+        val offsetField = tiffFieldOffset(header, 273)
+        val lengthField = tiffFieldOffset(header, 279)
+        val stored = ByteArrayOutputStream()
+        DeflaterOutputStream(stored).use {
+            it.write(uncompressed, header.getInt(offsetField), header.getInt(lengthField))
+        }
+        val payload = stored.toByteArray()
+        return uncompressed.copyOf(uncompressed.size + payload.size).also { encoded ->
+            payload.copyInto(encoded, uncompressed.size)
+            val result = ByteBuffer.wrap(encoded).order(ByteOrder.LITTLE_ENDIAN)
+            result.putShort(compression, 8)
+            result.putInt(offsetField, uncompressed.size)
+            result.putInt(lengthField, payload.size)
+        }
+    }
+
+    private fun tiffFieldOffset(header: ByteBuffer, tag: Int): Int {
         assertEquals(0x4949, header.getShort(0).toInt())
         assertEquals(42, header.getShort(2).toInt())
         val directory = header.getInt(4)
         val count = header.getShort(directory).toInt()
         for (index in 0 until count) {
             val entry = directory + 2 + index * 12
-            if (header.getShort(entry).toInt() == 274) return entry + 8
+            if (header.getShort(entry).toInt() == tag) {
+                assertEquals(1, header.getInt(entry + 4))
+                return entry + 8
+            }
         }
-        error("The test TIFF did not include Orientation.")
+        error("The test TIFF did not include tag $tag.")
     }
 
     @Test fun sizedNativeExportFreezesFitAndFillAndKeepsTheSourceSafeAcrossColdRetry() =

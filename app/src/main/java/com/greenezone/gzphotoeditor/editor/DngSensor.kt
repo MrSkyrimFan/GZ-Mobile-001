@@ -158,7 +158,7 @@ internal object DngSensor {
         private val samples: SensorSamples,
         private val linearization: ShortArray?,
         private val blackDeltas: BlackDeltas?,
-        private val gainMaps: List<DngGainMap>,
+        private val stageTwoOperations: List<DngStageTwoOperation>,
         private val correctedSamples: Map<Int, Int>?
     ) {
         val width: Int get() = metadata.activeArea.width
@@ -235,8 +235,8 @@ internal object DngSensor {
             val decoded = linearization?.let { it[minOf(stored, it.lastIndex)].toInt() and 65_535 } ?: stored
             val pixelBlack = blackDeltas?.at(x, y, black[blackIndex]) ?: black[blackIndex]
             var linear = ((decoded - pixelBlack) / denominators[plane]).coerceAtMost(1.0)
-            if (gainMaps.isEmpty()) return linear
-            for (map in gainMaps) linear = map.apply(x, y, plane, linear)
+            if (stageTwoOperations.isEmpty()) return linear
+            for (operation in stageTwoOperations) linear = operation.apply(x, y, plane, linear)
             return linear
         }
 
@@ -290,7 +290,7 @@ internal object DngSensor {
                 if (geometry.samplesPerPixel == 3 && raw !== ifd0) {
                     valid(!ifd0.has(51_022), "DNG OpcodeList3 belongs in the raw IFD.")
                 }
-                val gainMaps = if (raw.has(OPCODE_LIST_2)) {
+                val stageTwoOperations = if (raw.has(OPCODE_LIST_2)) {
                     val data = raw.undefined(OPCODE_LIST_2, DngGainMap.maxListBytes(geometry.samplesPerPixel))
                     DngGainMap.read(data, version, geometry.active.width, geometry.active.height,
                         geometry.samplesPerPixel, checkActive)
@@ -350,7 +350,7 @@ internal object DngSensor {
                 checkActive()
                 val corrected = repairs?.estimate({ x, y -> samples.read(x, y, 0) }, checkActive)
                 checkActive()
-                return Frame(metadata, samples, linearization, deltas, gainMaps, corrected)
+                return Frame(metadata, samples, linearization, deltas, stageTwoOperations, corrected)
             }
         }
     }

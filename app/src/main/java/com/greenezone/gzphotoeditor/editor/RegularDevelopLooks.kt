@@ -25,13 +25,19 @@ internal data class RegularDevelopLook(
     val name: String,
     val inputProfile: RegularWorkingProfile,
     val profileEdits: RegularProfileEdits,
-    private val adjustments: EditDocument
+    private val adjustments: EditDocument,
+    private val extraScopes: Set<Scope> = defaultExtraScopes(adjustments)
 ) {
+    init {
+        require(extraScopes.all { it == Scope.DETAIL || it == Scope.WHITE_BALANCE })
+    }
+
+    internal val hasExplicitNeutralScopes: Boolean get() = extraScopes != defaultExtraScopes(adjustments)
     val scopes: List<Scope>
         get() = buildList {
             addAll(RegularCatalogAdjustments.lookScopes)
-            if (!adjustments.precisionDetail.isNeutral) add(Scope.DETAIL)
-            if (!adjustments.precisionWhiteBalance.isNeutral) add(Scope.WHITE_BALANCE)
+            if (Scope.DETAIL in extraScopes) add(Scope.DETAIL)
+            if (Scope.WHITE_BALANCE in extraScopes) add(Scope.WHITE_BALANCE)
         }
 
     fun matches(input: RegularWorkingProfile, target: EditDocument): Boolean =
@@ -48,9 +54,17 @@ internal data class RegularDevelopLook(
     }
 
     companion object {
-        fun capture(name: String, input: RegularWorkingProfile, document: EditDocument): RegularDevelopLook =
-            RegularDevelopLook(name, input, document.precisionProfile,
-                RegularCatalogAdjustments.projectDevelop(document, EditDocument(), Scope.entries.toSet()))
+        fun defaultExtraScopes(document: EditDocument): Set<Scope> = buildSet {
+            if (!document.precisionDetail.isNeutral) add(Scope.DETAIL)
+            if (!document.precisionWhiteBalance.isNeutral) add(Scope.WHITE_BALANCE)
+        }
+
+        fun capture(
+            name: String, input: RegularWorkingProfile, document: EditDocument,
+            extraScopes: Set<Scope> = defaultExtraScopes(document)
+        ): RegularDevelopLook = RegularDevelopLook(name, input, document.precisionProfile,
+            RegularCatalogAdjustments.projectDevelop(document, EditDocument(),
+                RegularCatalogAdjustments.lookScopes.toSet() + extraScopes), extraScopes.toSet())
     }
 }
 
@@ -61,6 +75,9 @@ internal object RegularDevelopLooks {
     private const val LEGACY_VERSION = 1
     private const val DETAIL_VERSION = 2
     private const val WHITE_BALANCE_VERSION = 3
+    private const val EXPLICIT_SCOPES_VERSION = 4
+    private const val INCLUDE_DETAIL = 1
+    private const val INCLUDE_WHITE_BALANCE = 2
     private const val DIGEST_BYTES = 32
     private const val MAX_RECORDS = 20
     private const val LEGACY_MAX_RECIPE_BYTES = 2304
@@ -80,6 +97,11 @@ internal object RegularDevelopLooks {
     suspend fun save(
         context: Context, name: String, input: RegularWorkingProfile, document: EditDocument,
         stillOwned: suspend () -> Boolean
+    ): Result = save(context, name, input, document, RegularDevelopLook.defaultExtraScopes(document), stillOwned)
+
+    suspend fun save(
+        context: Context, name: String, input: RegularWorkingProfile, document: EditDocument,
+        extraScopes: Set<Scope>, stillOwned: suspend () -> Boolean
     ): Result = access(context) { file, current ->
             val normalized = RegularLookFile.normalizedName(name)
                 ?: return@access Result.Refused("Enter a look name up to 28 characters.")
@@ -89,7 +111,7 @@ internal object RegularDevelopLooks {
             if (current.size >= MAX_RECORDS) {
                 return@access Result.Refused("Remove a Develop look before saving another.")
             }
-            publish(file, current + RegularDevelopLook.capture(normalized, input, document), stillOwned)
+            publish(file, current + RegularDevelopLook.capture(normalized, input, document, extraScopes), stillOwned)
         }
 
     suspend fun remove(context: Context, look: RegularDevelopLook): Result = access(context) { file, current ->
@@ -162,6 +184,7 @@ internal object RegularDevelopLooks {
         require(looks.size <= MAX_RECORDS)
         require(looks.map { RegularLookFile.nameKey(it.name) }.distinct().size == looks.size)
         val version = when {
+            looks.any { it.hasExplicitNeutralScopes } -> EXPLICIT_SCOPES_VERSION
             looks.any { Scope.WHITE_BALANCE in it.scopes } -> WHITE_BALANCE_VERSION
             looks.any { Scope.DETAIL in it.scopes } -> DETAIL_VERSION
             else -> LEGACY_VERSION
@@ -180,6 +203,11 @@ internal object RegularDevelopLooks {
                 out.writeByte(profileCode(look.inputProfile))
                 out.writeByte(profileCode(look.profileEdits.assignedSource))
                 out.writeByte(profileCode(look.profileEdits.convertedTo))
+                if (version == EXPLICIT_SCOPES_VERSION) {
+                    val detail = if (Scope.DETAIL in look.scopes) INCLUDE_DETAIL else 0
+                    val whiteBalance = if (Scope.WHITE_BALANCE in look.scopes) INCLUDE_WHITE_BALANCE else 0
+                    out.writeByte(detail or whiteBalance)
+                }
                 out.writeUTF(recipe)
             }
         }
@@ -202,10 +230,19 @@ internal object RegularDevelopLooks {
                 require(RegularLookFile.normalizedName(name) == name)
                 val original = requireNotNull(readProfile(input))
                 val working = RegularProfileEdits(readProfile(input), readProfile(input))
+                val extraScopes = if (version == EXPLICIT_SCOPES_VERSION) {
+                    val flags = input.readUnsignedByte()
+                    require(flags in 0..(INCLUDE_DETAIL or INCLUDE_WHITE_BALANCE))
+                    buildSet<Scope> {
+                        if (flags and INCLUDE_DETAIL != 0) add(Scope.DETAIL)
+                        if (flags and INCLUDE_WHITE_BALANCE != 0) add(Scope.WHITE_BALANCE)
+                    }
+                } else null
                 val recipe = input.readUTF()
                 require(recipe.length in 1..recipeLimit)
                 val adjustments = requireNotNull(EditDocumentCodec.decode(recipe))
-                RegularDevelopLook(name, original, working, adjustments)
+                RegularDevelopLook(name, original, working, adjustments,
+                    extraScopes ?: RegularDevelopLook.defaultExtraScopes(adjustments))
             }.also { require(input.read() == -1) }
         }
         // The canonical version follows the fields actually carried by the library.
@@ -216,7 +253,7 @@ internal object RegularDevelopLooks {
     private fun recipeLimit(version: Int): Int = when (version) {
         LEGACY_VERSION -> LEGACY_MAX_RECIPE_BYTES
         DETAIL_VERSION -> DETAIL_MAX_RECIPE_BYTES
-        WHITE_BALANCE_VERSION -> WHITE_BALANCE_MAX_RECIPE_BYTES
+        WHITE_BALANCE_VERSION, EXPLICIT_SCOPES_VERSION -> WHITE_BALANCE_MAX_RECIPE_BYTES
         else -> throw IOException("Unsupported Develop look version.")
     }
 

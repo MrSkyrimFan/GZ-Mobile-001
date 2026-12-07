@@ -1410,7 +1410,13 @@ class AndroidGifDepartureContractTest {
         assertEquals(edited, current)
     }
 
-    @Test fun sharedGrayscalePreservesEncodedPixelsAndTimingThroughProjectSaveAndProviderCopy() = isolated { context ->
+    @Test fun sharedGrayscalePreservesEncodedPixelsAndTimingThroughProjectSaveAndProviderCopy() =
+        verifySharedPhotoPalette(adaptive = false)
+
+    @Test fun adaptiveSharedPhotoSequenceReopensAndSavesExactColors() =
+        verifySharedPhotoPalette(adaptive = true)
+
+    private fun verifySharedPhotoPalette(adaptive: Boolean) = isolated { context ->
         val gray = photo("gz-shared-gray.png", Color.rgb(128, 128, 128))
         val blue = photo("gz-shared-gray-blue.png", Color.BLUE)
         val grayBytes = bytes(gray)
@@ -1440,7 +1446,7 @@ class AndroidGifDepartureContractTest {
             return stage to stage.readBytes()
         }
 
-        fun assertGrayAnimation(data: ByteArray) {
+        fun assertPaletteAnimation(data: ByteArray) {
             assertEquals(listOf(35, 35), readGifDelays(data))
             val movie = requireNotNull(Movie.decodeByteArray(data, 0, data.size))
             assertEquals(700, movie.duration())
@@ -1450,25 +1456,27 @@ class AndroidGifDepartureContractTest {
             try {
                 val canvas = Canvas(frame)
                 val pixels = IntArray(frame.width * frame.height)
-                for ((time, grayLevel) in listOf(50 to 128, 400 to 19)) {
+                val secondColor = if (adaptive) Color.BLUE else Color.rgb(19, 19, 19)
+                for ((time, expectedColor) in listOf(50 to Color.rgb(128, 128, 128), 400 to secondColor)) {
                     frame.eraseColor(Color.TRANSPARENT)
                     movie.setTime(time)
                     movie.draw(canvas, 0f, 0f)
                     frame.getPixels(pixels, 0, frame.width, 0, 0, frame.width, frame.height)
-                    val expectedColor = Color.rgb(grayLevel, grayLevel, grayLevel)
-                    assertTrue("Every pixel should be gray $grayLevel at ${time}ms",
+                    assertTrue("Every pixel should match the reference color at ${time}ms",
                         pixels.all { it == expectedColor })
                 }
             } finally { frame.recycle() }
         }
 
         chooseColor("Output colors")
-        chooseColor("Grayscale")
-        val local = original.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE))
+        if (!adaptive) chooseColor("Grayscale")
+        val local = if (adaptive) original
+            else original.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.GRAYSCALE))
         rule.runOnIdle { assertEquals(local, current) }
-        rule.onNodeWithText("Per frame", substring = false).performScrollTo().assertIsSelected()
+        val localLabel = if (adaptive) "Per frame · 256 entries" else "Per frame"
+        rule.onNodeWithText(localLabel, substring = false).performScrollTo().assertIsSelected()
         val (localStage, localBytes) = stagePreview(local)
-        assertGrayAnimation(localBytes)
+        assertPaletteAnimation(localBytes)
         rule.onNodeWithText("Close preview", substring = false).performClick()
         rule.waitUntil(15_000) { !localStage.exists() && journal.read(ExportWorkspace.GIF) == null }
 
@@ -1476,10 +1484,14 @@ class AndroidGifDepartureContractTest {
         val shared = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true))
         rule.runOnIdle { assertEquals(shared, current) }
         val wire = GifStore.encode(shared)
-        assertTrue(wire.startsWith("{\"version\":22,"))
+        val sharedVersion = if (adaptive) 27 else 22
+        val localVersion = if (adaptive) 5 else 9
+        assertTrue(wire.startsWith("{\"version\":$sharedVersion,"))
         assertEquals(shared, GifStore.decode(wire))
-        assertNull(GifStore.decode(GifStore.encode(local).replaceFirst("\"version\":9", "\"version\":22")))
-        assertNull(GifStore.decode(wire.replaceFirst("\"version\":22", "\"version\":21")))
+        assertNull(GifStore.decode(GifStore.encode(local)
+            .replaceFirst("\"version\":$localVersion", "\"version\":$sharedVersion")))
+        assertNull(GifStore.decode(wire
+            .replaceFirst("\"version\":$sharedVersion", "\"version\":${sharedVersion - 1}")))
         val sizedBar = GifTimedCaptions(listOf(GifTimedCaption(
             "00000000-0000-0000-0000-000000000022", "", 0, 20,
             kind = GifTimedOverlayKind.COLOR_BAR, colorBarSize = GifColorBarSize(80, 12)
@@ -1487,7 +1499,7 @@ class AndroidGifDepartureContractTest {
         val withBar = shared.copy(timedCaptions = sizedBar)
         assertEquals(withBar, GifStore.decode(GifStore.encode(withBar)))
 
-        val name = "Shared grayscale"
+        val name = if (adaptive) "Adaptive shared photos" else "Shared grayscale"
         option("Save project")
         rule.onNode(hasSetTextAction()).performTextInput(name)
         rule.onNodeWithText("Save", substring = false).assertIsEnabled().performClick()
@@ -1495,11 +1507,29 @@ class AndroidGifDepartureContractTest {
             GifStore.loadNamed(context, name)?.content == shared && retained.identity?.project?.name == name
         }
 
+        if (adaptive) {
+            val owner = requireNotNull(retained.identity).ownerId
+            option("Open project…")
+            rule.onNodeWithText(name, substring = false).assertIsDisplayed().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                retained.identity?.ownerId != owner && retained.identity?.project?.name == name && current == shared
+            }
+            rule.onNode(hasText("Output colors", substring = false) and hasClickAction()).assertIsSelected()
+        }
         val (sharedStage, sharedBytes) = stagePreview(shared)
         assertEquals(0xf0, localBytes[10].toInt() and 255)
         assertEquals(0xf7, sharedBytes[10].toInt() and 255)
         assertEquals(774, localBytes.size - sharedBytes.size)
-        assertGrayAnimation(sharedBytes)
+        if (adaptive) {
+            val table = (0 until 256).map { index ->
+                val offset = 13 + index * 3
+                Color.rgb(sharedBytes[offset].toInt() and 255, sharedBytes[offset + 1].toInt() and 255,
+                    sharedBytes[offset + 2].toInt() and 255)
+            }
+            assertEquals(Color.BLACK, table.first())
+            assertEquals(setOf(Color.rgb(128, 128, 128), Color.BLUE), table.drop(1).filter { it != Color.BLACK }.toSet())
+        }
+        assertPaletteAnimation(sharedBytes)
         rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
         rule.waitUntil(15_000) { picker.exportCodes.size == 1 }
         assertArrayEquals(sharedBytes, sharedStage.readBytes())

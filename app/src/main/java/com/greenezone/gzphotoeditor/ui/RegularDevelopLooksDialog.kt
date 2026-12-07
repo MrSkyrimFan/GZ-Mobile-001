@@ -52,6 +52,7 @@ internal object RegularDevelopLookTags {
     const val APPLY = "regular-develop-look-apply"
     fun look(name: String) = "regular-develop-look-$name"
     fun scope(scope: RegularCatalogAdjustments.Scope) = "regular-develop-look-scope-${scope.name.lowercase()}"
+    fun include(scope: RegularCatalogAdjustments.Scope) = "regular-develop-look-include-" + scope.name.lowercase()
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -63,6 +64,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
     var selected by remember(session) { mutableStateOf<RegularDevelopLook?>(null) }
     var remove by remember(session) { mutableStateOf<RegularDevelopLook?>(null) }
     var draftName by remember(session) { mutableStateOf<String?>(null) }
+    var savedExtraScopes by remember(session) { mutableStateOf(RegularDevelopLook.defaultExtraScopes(session.document)) }
     var status by remember(session) { mutableStateOf("Loading looks…") }
     var busy by remember(session) { mutableStateOf(true) }
     val choice = selected
@@ -118,6 +120,7 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                 item {
                     TextButton(onClick = {
                         draftName = ""
+                        savedExtraScopes = RegularDevelopLook.defaultExtraScopes(session.document)
                         status = ""
                     }, enabled = !busy && looks != null && name == null) { Text("Save my look") }
                 }
@@ -128,12 +131,31 @@ internal fun RegularDevelopLooksDialog(session: RegularDevelopLookAccess, onClos
                             label = { Text("Look name") }, enabled = !busy, singleLine = true)
                     }
                     item {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            for (group in listOf(RegularCatalogAdjustments.Scope.DETAIL,
+                                RegularCatalogAdjustments.Scope.WHITE_BALANCE)) {
+                                FilterChip(
+                                    selected = group in savedExtraScopes,
+                                    onClick = {
+                                        savedExtraScopes = if (group in savedExtraScopes) savedExtraScopes - group
+                                            else savedExtraScopes + group
+                                    },
+                                    enabled = !busy,
+                                    label = { Text("Include " + group.label.lowercase()) },
+                                    modifier = Modifier.testTag(RegularDevelopLookTags.include(group))
+                                )
+                            }
+                        }
+                    }
+                    item {
                         Row {
                             TextButton(onClick = {
-                                if (!session.isCurrent()) return@TextButton
+                                if (!session.isCurrent() || busy || draftName != name) return@TextButton
+                                val included = savedExtraScopes
                                 busy = true
                                 scope.launch {
-                                    val result = RegularDevelopLooks.save(context, name, session.inputProfile, session.document) {
+                                    val result = RegularDevelopLooks.save(context, name, session.inputProfile, session.document,
+                                        included) {
                                         withContext(Dispatchers.Main.immediate) { session.isCurrent() }
                                     }
                                     when (result) {

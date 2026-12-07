@@ -1,7 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
 /** TIFF tag 274 maps each displayed row to a line in the stored raster. */
-internal class TiffOrientation(val storedWidth: Int, private val storedHeight: Int, private val value: Int) {
+internal class TiffOrientation(val storedWidth: Int, val storedHeight: Int, private val value: Int) {
     init {
         require(value in 1..8)
     }
