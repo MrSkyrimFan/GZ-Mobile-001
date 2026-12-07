@@ -1141,7 +1141,8 @@ internal class PhotoExportController(
                         openDestination = openDestination, checkActive = { ensureActive() })
                 }
             }
-            photo.width.toString() + " × " + photo.height
+            val (width, height) = ImageExportWriter.outputDimensions(photo, request.settings)
+            "$width × $height"
         } finally {
             sized?.let { if (it !== rendered && !it.isRecycled) it.recycle() }
             rendered?.let { if (it !== decoded && !it.isRecycled) it.recycle() }

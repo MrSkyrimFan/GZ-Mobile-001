@@ -5376,7 +5376,8 @@ internal fun ProWorkspaceScreenContent(
                             ImageExportWriter.write(sized, request.settings, out)
                         }
                     }
-                    "${sized.width} × ${sized.height}"
+                    val (width, height) = ImageExportWriter.outputDimensions(sized, request.settings)
+                    "$width × $height"
                 } finally {
                     if (sized !== image) sized.recycle()
                 }
