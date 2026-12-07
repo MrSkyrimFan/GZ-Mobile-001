@@ -129,6 +129,83 @@ class AndroidRegularHdrRouteTest {
         }
     }
 
+    @Test fun mixedProfileBracketKeepsSignedHighlightAndArchivesBothOriginals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val originals = listOf(bracket(-1.0, 3, -2, displayP3Tiff = true), bracket(0.0, 0, 0))
+        var nativeUri: Uri? = null
+        var restoredUri: Uri? = null
+        try {
+            RegularDngWorkspace(context).use { sender ->
+                val short = sender.tiff("mixed-hdr-short", originals[0])
+                val reference = sender.png("mixed-hdr-reference", originals[1])
+                val archive = sender.photoPackage("mixed-hdr")
+                val project = "Mixed profile HDR"
+                lateinit var exact: RegularHdrSource
+                sender.withEditor(compose) { editor ->
+                    editor.chooseHdrBracket(listOf(reference, short))
+                    editor.waitText("Exposure stops for photo 2")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 1"))
+                        .performScrollTo().performTextReplacement("0")
+                    compose.onNode(hasSetTextAction() and hasText("Exposure stops for photo 2"))
+                        .performScrollTo().performTextReplacement("-1")
+                    compose.onNodeWithTag("regular-hdr-merge-submit").performScrollTo().assertIsEnabled().performClick()
+                    val mounted = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                    nativeUri = mounted.uri
+                    val native = sender.read(mounted.uri)
+                    DataInputStream(native.inputStream()).use {
+                        assertEquals(0x475a4852, it.readInt())
+                        assertEquals(7, it.readUnsignedShort())
+                    }
+                    exact = RegularHdrSource.open(native.inputStream(), mounted.precision)
+                    assertEquals(RegularHdrAlignment.Crop(0, 2, 61, 62), exact.recipe.crop)
+                    assertEquals(listOf(RegularPrecisionFormat.TIFF16, RegularPrecisionFormat.PNG16),
+                        exact.recipe.inputs.map { it.format })
+                    assertEquals(listOf(PrecisionTiff16.ColorSpace.DISPLAY_P3, PrecisionTiff16.ColorSpace.SRGB),
+                        exact.recipe.inputs.map { it.colorSpace })
+                    assertEquals(originals.map(::sha), exact.recipe.inputs.map { it.identity.sha256 })
+                    val row = FloatArray(61 * 3)
+                    exact.readLinearRow(26, row)
+                    // The reference clips. In the -1 EV TIFF, P3 red 0.90 is valid even though
+                    // its working-space red is above 1. Keep the signed D65 result at zero EV.
+                    val expected = floatArrayOf(1.2249402f, -.0420570f, -.0196376f).map { it * 1.80f }.toFloatArray()
+                    assertArrayEquals(expected, row.copyOfRange(31 * 3, 32 * 3), .00015f)
+                    assertEquals(20, exact.count(com.greenezone.gzphotoeditor.editor.RegularHdrMerge.Decision.SINGLE_USABLE))
+                    editor.setExposure(-1f, "-1.00")
+                    editor.saveProject(project)
+                }
+                sender.withEditor(compose) { editor ->
+                    editor.openProject(project)
+                    val named = editor.awaitRegular { it.savedRef?.name == project }
+                    assertEquals(nativeUri, named.uri)
+                    assertEquals(-1f, named.document.grade.exposure)
+                    assertPackagedHdr(sender, named, exact, originals)
+                    editor.sendPhotoPackage(archive)
+                    editor.waitText("Photo package saved")
+                }
+                val archiveBytes = sender.read(archive)
+                sender.removeOwned(short)
+                sender.removeOwned(reference)
+                RegularDngWorkspace(context).use { receiver ->
+                    receiver.withEditor(compose) { editor ->
+                        editor.openPhotoPackage(archive)
+                        editor.waitText("Photo package opened")
+                        val restored = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.HDR_FLOAT }
+                        restoredUri = restored.uri
+                        assertNotEquals(nativeUri, restored.uri)
+                        assertEquals(-1f, restored.document.grade.exposure)
+                        assertPackagedHdr(receiver, restored, exact, originals)
+                        assertArrayEquals(archiveBytes, sender.read(archive))
+                    }
+                }
+            }
+        } finally {
+            nativeUri?.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-f-]{36}\\.gzhdr")) }?.let {
+                File(File(context.applicationContext.filesDir, "regular-hdr-v1"), it).delete()
+            }
+            removePackagedHdr(context, restoredUri, originals)
+        }
+    }
+
     @Test fun portableHdrRestoresTheVerifiedBracketAndFloatMasterWithoutTheProviders() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val originals = listOf(bracket(-1.0, 3, -2), bracket(0.0, 0, 0))
@@ -236,19 +313,23 @@ class AndroidRegularHdrRouteTest {
             nativeFile?.lastPathSegment?.takeIf { it.matches(Regex("[0-9a-f-]{36}\\.gzhdr")) }?.let {
                 File(File(context.applicationContext.filesDir, "regular-hdr-v1"), it).delete()
             }
-            packagedFile?.let { uri ->
-                val segments = uri.pathSegments
-                check(uri.authority == context.packageName + ".nativework" && segments.size == 3 &&
-                    segments.first() == "regular-package-sources" && segments.last() == "original.photo")
-                val id = java.util.UUID.fromString(segments[1]).toString()
-                check(id == segments[1])
-                val directory = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
-                val allowed = setOf("original.photo", "original.sha256", "managed.format") + originals.map { sha(it) + ".hdr-input" }
-                val files = requireNotNull(directory.listFiles())
-                assertEquals(allowed, files.map { it.name }.toSet())
-                files.forEach { assertTrue(it.delete()) }
-                assertTrue(directory.delete())
-            }
+            removePackagedHdr(context, packagedFile, originals)
+        }
+    }
+
+    private fun removePackagedHdr(context: Context, packagedUri: Uri?, originals: List<ByteArray>) {
+        packagedUri?.let { uri ->
+            val segments = uri.pathSegments
+            check(uri.authority == context.packageName + ".nativework" && segments.size == 3 &&
+                segments.first() == "regular-package-sources" && segments.last() == "original.photo")
+            val id = java.util.UUID.fromString(segments[1]).toString()
+            check(id == segments[1])
+            val directory = File(context.applicationContext.filesDir, "regular-package-sources-v1/$id")
+            val allowed = setOf("original.photo", "original.sha256", "managed.format") + originals.map { sha(it) + ".hdr-input" }
+            val files = requireNotNull(directory.listFiles())
+            assertEquals(allowed, files.map { it.name }.toSet())
+            files.forEach { assertTrue(it.delete()) }
+            assertTrue(directory.delete())
         }
     }
 
@@ -1310,19 +1391,28 @@ class AndroidRegularHdrRouteTest {
         return IntArray(3) { data.getShort(y * length + 1 + x * 6 + it * 2).toInt() and 65_535 }
     }
 
-    private fun bracket(stops: Double, dx: Int, dy: Int): ByteArray {
+    private fun bracket(stops: Double, dx: Int, dy: Int, displayP3Tiff: Boolean = false): ByteArray {
         val bytes = ByteArrayOutputStream()
         val exposure = 2.0.pow(stops).toFloat()
-        PrecisionPng16.writeLinearSrgb(64, 64, bytes) { y, row ->
+        val highlightRed = if (displayP3Tiff) 1.80f else 1.25f
+        val fillRow: (Int, FloatArray) -> Unit = { y, row ->
             for (x in 0 until 64) {
                 val rx = x - dx
                 val ry = y - dy
                 val hash = (rx * 73 + ry * 197 + rx * ry * 23) xor (rx * 17 + ry * 31)
-                val red = (if (rx in 30..33 && ry in 26..30) 1.25f else .14f + (hash and 127) * .004f) * exposure
+                val highlight = rx in 30..33 && ry in 26..30
+                val red = (if (highlight) highlightRed else .14f + (hash and 127) * .004f) * exposure
                 row[x * 3] = red
-                row[x * 3 + 1] = red * .85f
-                row[x * 3 + 2] = red * .70f
+                row[x * 3 + 1] = if (displayP3Tiff && highlight) 0f else red * .85f
+                row[x * 3 + 2] = if (displayP3Tiff && highlight) 0f else red * .70f
             }
+        }
+        if (displayP3Tiff) {
+            val profile = PrecisionTiff16.ColorSpace.DISPLAY_P3
+            PrecisionTiff16.writeLinearRgb(64, 64, bytes, profile, PrecisionWorkingProfiles.bytes(profile),
+                fillRow = fillRow)
+        } else {
+            PrecisionPng16.writeLinearSrgb(64, 64, bytes, fillRow = fillRow)
         }
         return bytes.toByteArray()
     }

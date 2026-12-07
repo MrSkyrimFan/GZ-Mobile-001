@@ -880,7 +880,7 @@ internal class RegularDngEditor(
         compose.onNodeWithText("Choose bracket photos…", substring = false)
             .performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { pickers.bracketReady }
-        compose.runOnIdle { pickers.deliverBracket(photos) }
+        compose.runOnIdle { pickers.deliverBracket(photos, includeTiff = true) }
     }
 
     fun chooseFocusPhotos(photos: List<Uri>) {
