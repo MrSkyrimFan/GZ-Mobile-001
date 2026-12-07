@@ -39,6 +39,8 @@ import com.greenezone.gzphotoeditor.editor.ProOpacityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProOpacityActionTarget
 import com.greenezone.gzphotoeditor.editor.ProPhotoOpacityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProPhotoBlendActionPattern
+import com.greenezone.gzphotoeditor.editor.ProPhotoAppearanceActionPattern
+import com.greenezone.gzphotoeditor.editor.ProPhotoAppearanceTarget
 import com.greenezone.gzphotoeditor.editor.ProBlendActionTarget
 
 internal data class ProActionSaveDraft(
@@ -53,6 +55,7 @@ internal data class ProEffectActionDialogModel(
     val capture: ProActionCapture? = null,
     val opacityCapture: ProOpacityActionPattern? = null,
     val blendCapture: ProPhotoBlendActionPattern? = null,
+    val appearanceCapture: ProPhotoAppearanceActionPattern? = null,
     val targetNames: List<String> = emptyList(),
     val preflight: ProActionPreflight? = null,
     val saveDraft: ProActionSaveDraft? = null,
@@ -96,6 +99,7 @@ internal fun ProEffectActionDialog(
         draft?.pattern is ProGroupOpacityActionPattern -> "Save group opacity action"
         draft?.pattern is ProPhotoOpacityActionPattern -> "Save photo opacity action"
         draft?.pattern is ProPhotoBlendActionPattern -> "Save photo blend action"
+        draft?.pattern is ProPhotoAppearanceActionPattern -> "Save photo appearance action"
         draft != null -> "Save effect action"
         removal != null -> "Remove saved action"
         else -> "Saved actions"
@@ -116,6 +120,7 @@ internal fun ProEffectActionDialog(
                             is ProGroupOpacityActionPattern -> "Group opacity · ${opacityLabel(pattern.opacity)}"
                             is ProPhotoOpacityActionPattern -> "Photo opacity · ${opacityLabel(pattern.opacity)}"
                             is ProPhotoBlendActionPattern -> "Photo blend mode · ${pattern.blend.label}"
+                            is ProPhotoAppearanceActionPattern -> "Save the ordered effects, blend mode and opacity together."
                             is ProEffectActionPattern -> if (model.groupTarget)
                                 "Save the group's ordered point effects for use in other isolated groups."
                             else "Save the ordered effect settings for use in other compatible Pro documents."
@@ -164,6 +169,13 @@ internal fun ProEffectActionDialog(
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-photo-blend-action-save-open")
                             ) { Text("Save photo blend mode…") }
                         }
+                        model.appearanceCapture?.let { pattern ->
+                            TextButton(
+                                onClick = { onEvent(ProEffectActionEvent.StartSave(pattern)) },
+                                enabled = !model.busy && model.entries.size < ProActionLibrary.MAX_ACTIONS,
+                                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-photo-appearance-action-save-open")
+                            ) { Text("Save effects, blend and opacity…") }
+                        }
                         when (selection) {
                             is ProActionLibraryEntry.Available -> {
                                 Text(selection.name)
@@ -174,6 +186,8 @@ internal fun ProEffectActionDialog(
                                         Text("Photo opacity · ${opacityLabel(pattern.opacity)}")
                                     is ProPhotoBlendActionPattern ->
                                         Text("Photo blend mode · ${pattern.blend.label}")
+                                    is ProPhotoAppearanceActionPattern ->
+                                        Text("${pattern.effects.effects.size} effects · ${pattern.blend.label} · ${opacityLabel(pattern.opacity)}")
                                     is ProEffectActionPattern -> {
                                         if (pattern.scope == ProEffectScope.GROUP_OUTPUT) Text("Isolated group effects")
                                         Text(pattern.effects.joinToString(" → ") { effect ->
@@ -282,6 +296,15 @@ private fun ProEffectActionReview(
                         else "Set blend mode on ${plan.changedCount} of ${plan.targets.size} selected photos.")
                     for (target in plan.targets.filterIsInstance<ProBlendActionTarget>()) {
                         Text("${target.name} · ${target.existingBlend.label} → ${target.resultingBlend.label}")
+                    }
+                }
+                is ProPhotoAppearanceActionPattern -> {
+                    Text(if (plan.changedCount == 0) "The selected photos already use these settings."
+                        else "Apply effects, blend and opacity to ${plan.changedCount} of ${plan.targets.size} selected photos.")
+                    for (target in plan.targets.filterIsInstance<ProPhotoAppearanceTarget>().filter { it.changes }) {
+                        Text("${target.name} · ${target.effectTarget.existingCount} → ${target.effectTarget.resultingCount} effects")
+                        Text("${target.blend.existingBlend.label} → ${target.blend.resultingBlend.label} · " +
+                            "${opacityLabel(target.opacity.existingOpacity)} → ${opacityLabel(target.opacity.resultingOpacity)}")
                     }
                 }
                 is ProEffectActionPattern -> {

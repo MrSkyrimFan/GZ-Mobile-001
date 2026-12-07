@@ -187,7 +187,7 @@ internal class ProCloneStackSample private constructor(
             val throughTarget = prefixThroughTarget(tree.roots) ?: return null
             val scope = when (sampling) {
                 ProCloneSampling.VISIBLE -> tree.roots
-                ProCloneSampling.CURRENT_AND_BELOW -> throughTarget.takeIf { ancestors.isNotEmpty() } ?: return null
+                ProCloneSampling.CURRENT_AND_BELOW -> throughTarget
                 ProCloneSampling.ORIGINAL -> return null
             }
             fun visibleNodes(nodes: List<ProLayerNode>, insideGroup: Boolean): List<ProLayerNode>? {

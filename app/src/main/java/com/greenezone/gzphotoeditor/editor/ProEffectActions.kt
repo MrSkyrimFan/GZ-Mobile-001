@@ -98,6 +98,18 @@ internal data class ProGroupOpacityActionPattern(override val opacity: Float) : 
     }
 }
 
+internal data class ProPhotoAppearanceActionPattern(
+    val blend: ProBlend,
+    val opacity: Float,
+    val effects: ProEffectActionPattern
+) : ProActionPattern {
+    override val scope: ProEffectScope get() = ProEffectScope.LAYER_CONTENT
+
+    init {
+        require(opacity in 0f..1f && opacity.toRawBits() >= 0 && effects.scope == scope)
+    }
+}
+
 internal data class ProEffectAction(val id: String, val name: String, val pattern: ProActionPattern) {
     init {
         require(ProMath.validId(id) && actionName(name) == name)
@@ -156,6 +168,16 @@ internal data class ProBlendActionTarget(
     val resultingBlend: ProBlend
 ) : ProActionTarget {
     override val changes: Boolean get() = existingBlend != resultingBlend
+}
+
+internal data class ProPhotoAppearanceTarget(
+    val effectTarget: ProEffectActionTarget,
+    val blend: ProBlendActionTarget,
+    val opacity: ProOpacityActionTarget
+) : ProActionTarget {
+    override val id: String get() = effectTarget.id
+    override val name: String get() = effectTarget.name
+    override val changes: Boolean get() = effectTarget.changes || blend.changes || opacity.changes
 }
 
 internal class ProEffectActionPlan internal constructor(
@@ -238,6 +260,15 @@ internal object ProEffectActions {
         return ProGroupOpacityActionPattern(if (group.opacity == 0f) 0f else group.opacity)
     }
 
+    fun capturePhotoAppearance(
+        document: ProDocument, id: String, capture: ProActionCapture?
+    ): ProPhotoAppearanceActionPattern? {
+        val effects = (capture as? ProActionCapture.Ready)?.pattern ?: return null
+        val blend = capturePhotoBlend(document, id) ?: return null
+        val opacity = capturePhotoOpacity(document, id) ?: return null
+        return ProPhotoAppearanceActionPattern(blend.blend, opacity.opacity, effects)
+    }
+
     fun preflight(
         document: ProDocument,
         selectedIds: Set<String>,
@@ -256,6 +287,8 @@ internal object ProEffectActions {
                 return preflightPhotoOpacity(document, selectedIds, action, value, mode, exportSize)
             is ProPhotoBlendActionPattern ->
                 return preflightPhotoBlend(document, selectedIds, action, value, mode, exportSize)
+            is ProPhotoAppearanceActionPattern ->
+                return preflightPhotoAppearance(document, selectedIds, action, value, mode, exportSize)
             is ProEffectActionPattern -> value
         }
         if (pattern.scope == ProEffectScope.GROUP_OUTPUT) {
@@ -314,6 +347,33 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("These layers would exceed the project's ordered effects limit.")
         }
         return ProActionPreflight.Ready(ProEffectActionPlan(document, action, mode, targets))
+    }
+
+    private fun preflightPhotoAppearance(
+        document: ProDocument, selectedIds: Set<String>, action: ProEffectAction,
+        pattern: ProPhotoAppearanceActionPattern, mode: ProEffectActionMode, exportSize: ProPixelSize?
+    ): ProActionPreflight {
+        if (mode != ProEffectActionMode.REPLACE) {
+            return ProActionPreflight.Declined("This action replaces photo appearance in one edit.")
+        }
+        val photos = document.layers.filter { it.layerId?.let(selectedIds::contains) == true }
+        if (photos.size != selectedIds.size || photos.any { it.kind != ProLayerKind.IMAGE }) {
+            return ProActionPreflight.Declined("This appearance action needs only native photo layers.")
+        }
+        val effects = preflight(document, selectedIds, action.copy(pattern = pattern.effects), mode)
+        if (effects is ProActionPreflight.Declined) return effects
+        val byId = photos.associateBy { it.layerId }
+        val targets = (effects as ProActionPreflight.Ready).plan.targets.filterIsInstance<ProEffectActionTarget>()
+            .map { target ->
+                val photo = byId.getValue(target.id)
+                ProPhotoAppearanceTarget(target,
+                    ProBlendActionTarget(target.id, photo.name, photo.blend, pattern.blend),
+                    ProOpacityActionTarget(target.id, photo.name, photo.opacity, pattern.opacity))
+            }
+        val plan = ProEffectActionPlan(document, action, mode, targets, exportSize)
+        val result = apply(plan, document)
+        if (result is ProActionApplication.Declined) return ProActionPreflight.Declined(result.message)
+        return ProActionPreflight.Ready(plan)
     }
 
     private fun preflightPhotoBlend(
@@ -456,6 +516,7 @@ internal object ProEffectActions {
         val pattern = when (val value = plan.action.pattern) {
             is ProGroupOpacityActionPattern -> return applyGroupOpacity(current, changing, value, plan.exportSize)
             is ProPhotoOpacityActionPattern -> return applyPhotoOpacity(current, changing, value, plan.exportSize)
+            is ProPhotoAppearanceActionPattern -> return applyPhotoAppearance(plan, current, changing, value, newEffectId)
             is ProPhotoBlendActionPattern -> {
                 val next = current.copy(layers = current.layers.map { layer ->
                     if (layer.layerId?.let(changing::contains) == true) layer.copy(blend = value.blend) else layer
@@ -510,6 +571,27 @@ internal object ProEffectActions {
             return ProActionApplication.Declined("The resulting bevels exceed the group rendering budget.")
         }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
+        return ProActionApplication.Applied(next)
+    }
+
+    private fun applyPhotoAppearance(
+        plan: ProEffectActionPlan, current: ProDocument, changing: Set<String>, pattern: ProPhotoAppearanceActionPattern,
+        newEffectId: () -> String
+    ): ProActionApplication {
+        val targets = plan.targets.filterIsInstance<ProPhotoAppearanceTarget>().map { it.effectTarget }
+        val effectsPlan = ProEffectActionPlan(current, plan.action.copy(pattern = pattern.effects), plan.mode, targets)
+        val renderedEffects = when (val result = apply(effectsPlan, current, newEffectId)) {
+            is ProActionApplication.Applied -> result.document
+            is ProActionApplication.Declined -> return result
+            ProActionApplication.Unchanged -> current
+        }
+        val next = renderedEffects.copy(layers = renderedEffects.layers.map { layer ->
+            if (layer.layerId?.let(changing::contains) == true) layer.copy(blend = pattern.blend, opacity = pattern.opacity)
+            else layer
+        })
+        if (!ProMath.valid(next) || !supportsActionComposition(next, plan.exportSize)) {
+            return ProActionApplication.Declined("The resulting photo appearance does not fit this Pro project.")
+        }
         return ProActionApplication.Applied(next)
     }
 

@@ -15,6 +15,8 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionCombine
 import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProLayer
+import com.greenezone.gzphotoeditor.editor.ProImageGeometry
+import com.greenezone.gzphotoeditor.editor.ProMath
 import com.greenezone.gzphotoeditor.editor.ProLayerArrangement
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
@@ -78,6 +80,35 @@ class AndroidProArrangementGroupTest {
             mask = ProGroupMask(id(31), outerId, requireNotNull(original.canvasSize), selection = fixed))
         val nested = original.withLayerTree(ProLayerTree(listOf(outer)))
         assertNotNull(ProLayerArrangement.unavailable(nested, owners))
+    }
+
+    @Test fun plainGroupRotationDeclinesWhenItWouldExceedScratchBudget() {
+        val source = ProPixelSize(128, 128)
+        val large = ProPixelSize(3072, 3072)
+        val small = ProPixelSize(2048, 2048)
+        val group = ProLayerNode.Group(id(40), "Two photos",
+            listOf(ProLayerNode.Layer(id(41)), ProLayerNode.Layer(id(42))))
+        val photos = listOf(.375f, .625f).mapIndexed { index, x ->
+            val layerId = id(41 + index)
+            ProImageGeometry.recordImport(
+                ProLayer("content://group-budget/photo/$index", name = "Photo $index", x = x, y = .5f,
+                    scale = .25f, layerId = layerId),
+                source, placementId = id(51 + index)
+            )
+        }
+        val original = ProDocument(photos, canvasSize = large, layerTree = ProLayerTree(listOf(group)))
+        assertTrue(ProMath.valid(original))
+        assertTrue(ProRaster.supportsGroupComposition(original, large))
+        val turned = original.copy(layers = photos.map { it.copy(x = .5f, y = it.x, rotationDegrees = 90f) })
+        assertTrue(ProMath.valid(turned))
+        assertFalse(ProRaster.supportsGroupComposition(turned, large))
+        val refusal = ProLayerArrangement.transformGroup(original, group.id, 0, 0, 100, 90)
+        assertEquals(ProArrangementResult.Declined("This group transform exceeds the current rendering budget."), refusal)
+        val smallResult = ProLayerArrangement.transformGroup(original.copy(canvasSize = small), group.id, 0, 0, 100, 90)
+        assertTrue(smallResult is ProArrangementResult.Applied)
+        assertEquals(turned.layers, (smallResult as ProArrangementResult.Applied).document.layers)
+        assertTrue(ProRaster.supportsGroupComposition(smallResult.document, small))
+        assertEquals(photos, original.layers)
     }
 
     private fun shape(index: Int, x: Float, y: Float, color: Int) =
