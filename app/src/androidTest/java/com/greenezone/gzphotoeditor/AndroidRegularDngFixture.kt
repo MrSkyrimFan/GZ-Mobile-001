@@ -39,6 +39,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkState
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.RegularPrecisionSource
+import com.greenezone.gzphotoeditor.ui.LocalPhotoPackageFontVerifier
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
 import java.io.ByteArrayOutputStream
 import java.io.Closeable
@@ -584,10 +585,16 @@ internal class RegularDngWorkspace private constructor(
     val storage: Context = contextFor(target)
     val store = NativeWorkStore(storage)
 
-    fun withEditor(compose: ComposeTestRule, test: (RegularDngEditor) -> Unit) {
+    fun withEditor(compose: ComposeTestRule, test: (RegularDngEditor) -> Unit) =
+        withEditor(compose, verifyPhotoPackageFont = null, test = test)
+
+    fun withEditor(
+        compose: ComposeTestRule, verifyPhotoPackageFont: ((Boolean, Boolean) -> Unit)?,
+        test: (RegularDngEditor) -> Unit
+    ) {
         val pickers = RegularDngPickers()
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            scenario.onActivity { mountEditor(it, pickers) }
+            scenario.onActivity { mountEditor(it, pickers, verifyPhotoPackageFont) }
             test(RegularDngEditor(compose, pickers, store))
         }
     }
@@ -691,11 +698,16 @@ internal class RegularDngWorkspace private constructor(
         }
     }
 
-    private fun mountEditor(activity: MainActivity, pickers: RegularDngPickers) {
+    private fun mountEditor(
+        activity: MainActivity, pickers: RegularDngPickers,
+        verifyPhotoPackageFont: ((Boolean, Boolean) -> Unit)? = null
+    ) {
         activity.setContent {
+            val fontVerifier = verifyPhotoPackageFont ?: LocalPhotoPackageFontVerifier.current
             CompositionLocalProvider(
                 LocalContext provides contextFor(activity),
-                LocalActivityResultRegistryOwner provides pickers
+                LocalActivityResultRegistryOwner provides pickers,
+                LocalPhotoPackageFontVerifier provides fontVerifier
             ) {
                 MaterialTheme(colorScheme = darkColorScheme()) {
                     PhotoEditorScreen(
