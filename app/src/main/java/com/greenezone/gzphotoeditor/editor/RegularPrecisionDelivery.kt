@@ -61,6 +61,11 @@ internal fun RegularDevelopSource.writeDevelopedNativeWithXmp(
 ): ProPixelSize {
     require(outputFormat == ImageExportFormat.PNG || outputFormat == ImageExportFormat.TIFF)
     val exposure = document.grade.exposure
+    if (this is RegularPrecisionSource && outputFormat == ImageExportFormat.PNG &&
+        colorSpace == PrecisionTiff16.ColorSpace.SRGB && document.hasExposureOnlyPrecisionDevelop()) {
+        val info = frame.writePng(destination, exposure, packet, checkActive)
+        return ProPixelSize(info.width, info.height)
+    }
     return withDevelopedRows(colorSpace, document, checkActive, scratchDirectory) { rows, width, height ->
         if (outputFormat == ImageExportFormat.TIFF) {
             PrecisionTiff16.writeLinearRgb(width, height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),

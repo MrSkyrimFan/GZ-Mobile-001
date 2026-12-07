@@ -220,6 +220,70 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
+    @Test fun nativePngCatalogCreditKeepsExactSamplesAndNondefaultRenderingIntent() = runBlocking {
+        Fixture().use { fixture ->
+            val inputBytes = ByteArrayOutputStream().also { output ->
+                PrecisionPng16.writeLinearSrgb(WIDTH, HEIGHT, output, hasAlpha = true, exposureEv = 0f) { row, samples ->
+                    for (x in 0 until WIDTH) {
+                        val index = x * 4
+                        samples[index] = .2f + x * .1f
+                        samples[index + 1] = .25f + row * .25f
+                        samples[index + 2] = (3.0 / 65_535.0 / 12.92).toFloat()
+                        samples[index + 3] = .5f
+                    }
+                }
+            }.toByteArray().also { bytes ->
+                // After the PNG signature and IHDR, patch the one-byte sRGB rendering intent and its CRC.
+                val chunk = ByteBuffer.wrap(bytes)
+                assertEquals(1, chunk.getInt(33))
+                assertEquals(0x73524742, chunk.getInt(37))
+                bytes[41] = 2
+                val crc = CRC32().apply { update(bytes, 37, 5) }
+                chunk.putInt(42, crc.value.toInt())
+            }
+            val sourceUri = fixture.media("src-" + UUID.randomUUID() + ".png", inputBytes, "image/png")
+            val source = RegularCatalog.SourceAsset(UUID.randomUUID(), sourceUri.toString(), digest(inputBytes),
+                inputBytes.size.toLong(), png16Srgb = RegularCatalog.Png16Srgb(WIDTH, HEIGHT))
+            val itemId = UUID.randomUUID()
+            val revisionId = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -1f))
+            val imported = (RegularCatalog.empty().importOriginal(source, itemId, revisionId, "Managed original", recipe)
+                as RegularCatalog.Update.Accepted).catalog
+            val importedItem = requireNotNull(imported.item(itemId))
+            val credit = "Catalog & studio"
+            val catalog = (imported.updateItem(itemId, importedItem.version, importedItem.metadata.copy(creditLine = credit))
+                as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val item = requireNotNull(catalog.item(itemId))
+            val docs = MediaDocuments(fixture)
+            val runner = RegularBatchRunner(fixture.storage, docs)
+            suspend fun export(withCredit: Boolean): ByteArray {
+                val started = runner.startWithSettings(fixture.catalogStore,
+                    listOf(RegularCatalogItemTarget(itemId, item.version, source.id, revisionId)), tree,
+                    listOf(ExportSettings(format = ImageExportFormat.PNG)), embedCatalogCredit = withCredit, nativePng16 = true)
+                val complete = runner.run(started.job.jobId) {}
+                assertTrue(complete.warning.orEmpty(), RegularBatchRunner.complete(complete.job))
+                val delivered = requireNotNull(complete.job.items.single().outputs.single().publication)
+                return fixture.read(Uri.parse(delivered.destination.uri))
+            }
+            val ordinary = export(withCredit = false)
+            val credited = export(withCredit = true)
+            val ordinaryFrame = PrecisionPng16.read(ordinary.inputStream())
+            val creditedFrame = PrecisionPng16.read(credited.inputStream())
+            assertEquals(2, ordinaryFrame.info.renderingIntent)
+            val sample = FloatArray(WIDTH * 4)
+            ordinaryFrame.writeLinearSrgbRow(0, sample)
+            assertEquals((2.0 / 65_535.0 / 12.92).toFloat(), sample[2], 0f)
+            assertEquals(ordinaryFrame.info, creditedFrame.info)
+            assertNull(PrecisionPng16.readEmbeddedXmp(ordinary.inputStream()))
+            val packet = requireNotNull(PrecisionPng16.readEmbeddedXmp(credited.inputStream()))
+            assertEquals(RegularJpegRights(creditLine = credit), RegularCatalogXmp.readJpegRights(packet.inputStream()))
+            val pixelsOnly = ByteArrayOutputStream().also { creditedFrame.writePng(it, 0f) }.toByteArray()
+            assertArrayEquals(ordinary, pixelsOnly)
+            assertArrayEquals(inputBytes, fixture.read(sourceUri))
+        }
+    }
+
     @Test fun pairedNativeBatchFreezesFitAndFillWithLinearAlphaAndExactReadback() = runBlocking {
         Fixture().use { fixture ->
             val profile = PrecisionTiff16.ColorSpace.SRGB

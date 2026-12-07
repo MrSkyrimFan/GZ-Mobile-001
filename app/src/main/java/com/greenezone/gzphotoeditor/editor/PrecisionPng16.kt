@@ -176,9 +176,14 @@ internal object PrecisionPng16 {
             destination: OutputStream,
             exposureEv: Float,
             cancelCheck: () -> Unit = {}
+        ): Info = writePng(destination, exposureEv, null, cancelCheck)
+
+        internal fun writePng(
+            destination: OutputStream, exposureEv: Float, xmpPacket: ByteArray?, cancelCheck: () -> Unit
         ): Info {
             if (info.colorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3) {
-                return writeLinearSrgb(info.width, info.height, destination, info.hasAlpha, exposureEv, cancelCheck) { y, row ->
+                return writeLinearRgb(info.width, info.height, destination, info.hasAlpha,
+                    PrecisionTiff16.ColorSpace.SRGB, exposureEv, cancelCheck, RegularPrecisionFormat.PNG16, xmpPacket) { y, row ->
                     writeLinearSrgbRow(y, row, cancelCheck)
                 }
             }
@@ -187,7 +192,7 @@ internal object PrecisionPng16 {
             cancelCheck()
             var source = 0
             val channels = if (info.hasAlpha) 4 else 3
-            encode(info, destination, cancelCheck) { _, row ->
+            encode(info, destination, cancelCheck, xmpPacket = xmpPacket) { _, row ->
                 var offset = 1
                 repeat(info.width) {
                     repeat(channels) { channel ->
