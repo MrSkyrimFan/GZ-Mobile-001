@@ -3156,6 +3156,114 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun unreadableCatalogRecoversVerifiedBackupAndRetainsExactDamagedBytes() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val original = png(8, 89)
+            val source = fixture.createMedia(original)
+            val asset = RegularCatalog.SourceAsset(UUID.randomUUID(), source.toString(), sha256(original), original.size.toLong())
+            val itemId = UUID.randomUUID()
+            val copyId = UUID.randomUUID()
+            val originalRevision = UUID.randomUUID()
+            val copyRevision = UUID.randomUUID()
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                val imported = accept(initial.importOriginal(asset, itemId, originalRevision, "Archive original"))
+                val copied = accept(imported.virtualCopy(itemId, 1, copyId, UUID.randomUUID(), "Archive copy"))
+                copied.edit(copyId, 1, copyRevision, EditDocument(grade = Grade(exposure = .35f)))
+            }
+            val archived = fixture.catalog()
+            val directory = fixture.contextFor(context).filesDir.resolve(RegularCatalogStore.DIRECTORY_NAME)
+            val published = directory.resolve(RegularCatalogStore.PUBLISHED_FILE_NAME)
+            val backupBytes = published.readBytes()
+            val backup = fixture.createMedia(backupBytes)
+            val otherArchive = accept(archived.edit(copyId, 2, UUID.randomUUID(),
+                EditDocument(grade = Grade(exposure = -.35f))))
+            val otherBackup = ByteArrayOutputStream().also { RegularCatalogCodec.write(otherArchive, it) }.toByteArray()
+            assertNotEquals(sha256(backupBytes), sha256(otherBackup))
+
+            fun retainedFiles(): List<File> = directory.listFiles().orEmpty()
+                .filter { it.name.startsWith(RegularCatalogStore.UNREADABLE_DIR_PREFIX) }
+                .map { it.resolve(RegularCatalogStore.PUBLISHED_FILE_NAME) }
+                .filter { it.isFile }
+
+            val empty = ByteArray(0)
+            published.writeBytes(empty)
+            val unreadable = runBlocking { RegularCatalogStore(fixture.contextFor(context)).loadForRecovery() }
+            assertEquals(RegularCatalogStore.Failure.CORRUPT, (unreadable as RegularCatalogStore.Result.Failed).reason)
+            assertEquals(0L, unreadable.unreadable?.byteLength)
+            assertEquals(sha256(empty), unreadable.unreadable?.sha256)
+
+            val pickers = PickerResults(allowCatalogBackup = true)
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, pickers)
+                fun openRecovery() {
+                    tap("Options")
+                    compose.onNodeWithTag("workspace-command-open_catalog").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performClick()
+                    awaitText("Recover catalog from backup…")
+                    tap("Recover catalog from backup…")
+                    awaitText("Recover unreadable catalog")
+                }
+
+                fun reviewBackup() {
+                    compose.onNodeWithTag(CatalogBackupTags.LIST).performScrollToKey(CatalogBackupTags.READ)
+                    panelAction(CatalogBackupTags.READ)
+                    deliver(pickers, ActivityResultContracts.OpenDocument::class.java, backup)
+                    awaitText("2 catalog items · 0 collections")
+                    awaitText("Recover catalog")
+                }
+
+                fun closeRecovery() {
+                    panelAction(CatalogBackupTags.CLOSE)
+                    tap("Close catalog")
+                }
+
+                openRecovery()
+                reviewBackup()
+                panelAction(CatalogBackupTags.CANCEL)
+                assertArrayEquals(empty, published.readBytes())
+                assertTrue(retainedFiles().isEmpty())
+
+                reviewBackup()
+                val damaged = byteArrayOf(0, 23, 91, 4, -7, 0)
+                published.writeBytes(damaged)
+                panelAction(CatalogBackupTags.RESTORE)
+                awaitText("The backup or unreadable catalog changed. Reopen Catalog and review the backup again.")
+                assertArrayEquals(damaged, published.readBytes())
+                assertTrue(retainedFiles().isEmpty())
+                closeRecovery()
+
+                openRecovery()
+                reviewBackup()
+                fixture.replace(backup, otherBackup)
+                panelAction(CatalogBackupTags.RESTORE)
+                awaitText("The backup or unreadable catalog changed. Reopen Catalog and review the backup again.")
+                assertArrayEquals(damaged, published.readBytes())
+                val retainedEarlier = retainedFiles().single()
+                assertArrayEquals(damaged, retainedEarlier.readBytes())
+                closeRecovery()
+
+                fixture.replace(backup, backupBytes)
+                openRecovery()
+                reviewBackup()
+                panelAction(CatalogBackupTags.RESTORE)
+                awaitText("Catalog recovered. The unreadable file was kept on this device.")
+                compose.onNodeWithTag(Tags.PANEL).assertExists()
+                val restored = fixture.catalog()
+                assertEquals(archived.dehydrate(), restored.dehydrate())
+                assertEquals(asset, restored.sourceAsset(asset.id))
+                assertEquals(originalRevision, restored.item(itemId)?.head?.id)
+                assertEquals(copyRevision, restored.item(copyId)?.head?.id)
+                assertEquals(asset.id, restored.item(copyId)?.sourceAssetId)
+                assertArrayEquals(damaged, retainedEarlier.readBytes())
+                assertTrue(retainedFiles().all { it.readBytes().contentEquals(damaged) })
+                assertArrayEquals(original, fixture.read(source))
+                assertArrayEquals(backupBytes, fixture.read(backup))
+            }
+        }
+    }
+
     @Test fun catalogBackupVerifiesDestinationAndRestoresRelinkedRecipesWithoutReplacingOpenWork() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { original ->

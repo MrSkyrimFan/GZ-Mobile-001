@@ -10,6 +10,7 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.UUID
 import java.util.concurrent.CancellationException
@@ -167,6 +168,33 @@ class AndroidRegularCatalogStoreTest {
         }
     }
 
+    @Test fun unreadableRecoveryWithFailedDirectorySyncRemainsUnverified() = runBlocking {
+        withStore { fixture ->
+            check(fixture.published.parentFile!!.mkdir())
+            val damage = byteArrayOf(12, -1, 32, 91)
+            fixture.published.writeBytes(damage)
+            val restored = add(RegularCatalog.empty(), 71, "Recovered photo")
+            val store = fixture.store { directory ->
+                assertEquals(fixture.published.parentFile, directory)
+                assertFalse(fixture.published.readBytes().contentEquals(damage))
+                throw IOException("Injected published catalog directory sync failure.")
+            }
+            val unreadable = store.loadForRecovery() as RegularCatalogStore.Result.Failed
+            val identity = requireNotNull(unreadable.unreadable)
+
+            val result = store.recoverUnreadable(identity, restored, verifyBackup = { true }, checkActive = {})
+            assertEquals(RegularCatalogStore.Result.Failed(RegularCatalogStore.Failure.PUBLICATION_UNVERIFIED), result)
+
+            // The matching bytes are visible after rename even though their name has not been synced.
+            assertEquals(restored.query(), ok(fixture.store().load()).catalog.query())
+            val retained = requireNotNull(fixture.published.parentFile!!.listFiles()).single {
+                it.name.startsWith(RegularCatalogStore.UNREADABLE_DIR_PREFIX)
+            }
+            assertArrayEquals(damage, File(retained, RegularCatalogStore.PUBLISHED_FILE_NAME).readBytes())
+            assertFalse(fixture.staging.exists())
+        }
+    }
+
     private suspend fun compete(
         fixture: Fixture,
         expected: RegularCatalogCodec.Identity?,
@@ -202,6 +230,9 @@ class AndroidRegularCatalogStoreTest {
         val staging = File(directory, RegularCatalogStore.STAGE_FILE_NAME)
 
         fun store() = RegularCatalogStore(context)
+
+        fun store(syncPublishedDirectory: (File) -> Unit) =
+            RegularCatalogStore(context, syncPublishedDirectory = syncPublishedDirectory)
     }
 
     private suspend fun withStore(body: suspend (Fixture) -> Unit) {
