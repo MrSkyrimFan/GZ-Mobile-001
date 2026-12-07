@@ -22,8 +22,11 @@ internal class NativeWorkCodec(
         require(state.id.length in 1..MAX_KEY && state.activeExists())
         val layered = state.link?.isLayeredPrecision == true
         val tiff = !layered && usesTiffSource(state)
-        val profiled = layered || tiff || usesLinkedProfileEdit(state)
-        val version = if (layered) LAYERED_PRECISION_LINK_VERSION
+        val linkedProfileEdit = !tiff && usesLinkedProfileEdit(state)
+        val profiled = layered || tiff || linkedProfileEdit
+        val version = if (layered) {
+            if (linkedProfileEdit) LAYERED_CONVERTED_LINK_VERSION else LAYERED_PRECISION_LINK_VERSION
+        }
         else if (tiff) TIFF_LINK_VERSION else if (profiled) PROFILED_PNG_LINK_VERSION else when (state.regular?.takeIf { it.precision != null }?.precisionFormat) {
             null -> VERSION
             RegularPrecisionFormat.PNG16 -> when {
@@ -136,14 +139,14 @@ internal class NativeWorkCodec(
                             decodeRegularPrecisionSource(precision)
                         }
                     }
-                    LAYERED_PRECISION_LINK_VERSION -> {
+                    LAYERED_PRECISION_LINK_VERSION, LAYERED_CONVERTED_LINK_VERSION -> {
                         require(precision != null && state.has("pro") && state.has("link"))
                         require(precision.keys().asSequence().toSet() == setOf("sha256", "bytes", "width", "height"))
                         decodeRegularPrecisionSource(precision)
                         val link = state.getJSONObject("link")
                         require(!link.has("placement"))
                         decodePrecisionDerivative(link.getJSONObject("derivative"), originalProfile(link),
-                            independentProfile = false)
+                            independentProfile = version == LAYERED_CONVERTED_LINK_VERSION)
                     }
                     ASSIGNED_PNG_PRECISION_VERSION -> {
                         require(precision != null && precision.length() == 5 &&
@@ -248,7 +251,8 @@ internal class NativeWorkCodec(
         )
         require(state.activeExists())
         if (tiff) require(usesTiffSource(state))
-        if (version == LAYERED_PRECISION_LINK_VERSION) {
+        if (isLayeredLinkVersion(version)) {
+            require(usesLinkedProfileEdit(state) == (version == LAYERED_CONVERTED_LINK_VERSION))
             verifyLayeredPrecisionLink(state, requireNotNull(precisionProfile))
         } else if (precisionProfile != null) {
             verifyPrecisionLink(state, precisionProfile, if (profiled) null else managedPngLink(version), originalFormat(tiff))
@@ -333,12 +337,14 @@ internal class NativeWorkCodec(
         val derivative = requireNotNull(link.derivative)
         val work = requireNotNull(state.pro)
         require(link.isLayeredPrecision && link.precisionProfile == profile)
-        require(regular.precisionFormat == RegularPrecisionFormat.PNG16 && source.assignedSourceProfile == null &&
-            regular.uri == derivative.uri && derivative.precisionPng16 == ProPrecisionBridge.photoRef(source, profile))
         val parent = pro(derivative.parent)
+        val finishes = parent.linkedFinishes.map(::finishRecipe)
+        require(finishes.all(ProPrecisionBridge::supportsLayeredFinish))
+        val outputProfile = ProPrecisionBridge.outputProfile(profile, finishes)
+        require(regular.precisionFormat == RegularPrecisionFormat.PNG16 && source.assignedSourceProfile == null &&
+            regular.uri == derivative.uri && derivative.precisionPng16 == ProPrecisionBridge.photoRef(source, outputProfile))
         val size = ProPrecisionBridge.layeredBridgeSize(parent, profile)
         require(derivative.size == size && link.regularInput == size)
-        require(parent.linkedFinishes.map(::finishRecipe).all(ProPrecisionBridge::supportsLayeredFinish))
         val parents = parent.layers
         val ids = parents.mapTo(mutableSetOf()) { it.layerId }
         require(retainedProDocuments(work).any { retained ->
@@ -656,8 +662,11 @@ internal class NativeWorkCodec(
         else -> null
     }
 
+    private fun isLayeredLinkVersion(version: Any): Boolean =
+        version == LAYERED_PRECISION_LINK_VERSION || version == LAYERED_CONVERTED_LINK_VERSION
+
     private fun separatesSourceProfile(version: Any): Boolean =
-        version == PROFILED_PNG_LINK_VERSION || version == TIFF_LINK_VERSION || version == LAYERED_PRECISION_LINK_VERSION
+        version == PROFILED_PNG_LINK_VERSION || version == TIFF_LINK_VERSION || isLayeredLinkVersion(version)
 
     private fun managedPngLink(version: Any): Boolean =
         version == MANAGED_P3_PRECISION_LINK_VERSION || version == MANAGED_SRGB_PRECISION_LINK_VERSION
@@ -857,6 +866,7 @@ internal class NativeWorkCodec(
         private const val TIFF_LINK_VERSION = 25
         private const val SONY_A7S_III_ARW_VERSION = 26
         private const val LAYERED_PRECISION_LINK_VERSION = 27
+        private const val LAYERED_CONVERTED_LINK_VERSION = 28
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
