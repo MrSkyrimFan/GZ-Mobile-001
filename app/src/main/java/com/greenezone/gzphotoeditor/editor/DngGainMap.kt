@@ -52,6 +52,10 @@ internal class DngGainMap private constructor(
     companion object {
         private const val MAP_POLYNOMIAL_OPCODE = 8
         private const val GAIN_MAP_OPCODE = 9
+        private const val DELTA_PER_ROW_OPCODE = 10
+        private const val DELTA_PER_COLUMN_OPCODE = 11
+        private const val SCALE_PER_ROW_OPCODE = 12
+        private const val SCALE_PER_COLUMN_OPCODE = 13
         private const val DNG_1_3 = 0x01030000
         private const val OP_HEADER_BYTES = 16
         private const val AREA_BYTES = 32
@@ -90,6 +94,8 @@ internal class DngGainMap private constructor(
                 when (operation) {
                     GAIN_MAP_OPCODE -> readMap(payload, width, height, imagePlanes, checkActive)
                     MAP_POLYNOMIAL_OPCODE -> readPolynomial(payload, width, height, imagePlanes)
+                    DELTA_PER_ROW_OPCODE, DELTA_PER_COLUMN_OPCODE, SCALE_PER_ROW_OPCODE, SCALE_PER_COLUMN_OPCODE ->
+                        readAxisCorrection(payload, width, height, imagePlanes, operation, checkActive)
                     else -> throw DngSensor.Unsupported("The DNG stage-two opcode or version is unsupported.")
                 }
             }
@@ -149,6 +155,37 @@ internal class DngGainMap private constructor(
                 var value = coefficients[degree]
                 for (index in degree - 1 downTo 0) value = coefficients[index] + linear * value
                 if (!value.isFinite()) throw DngSensor.Malformed("DNG polynomial exceeds the supported sample range.")
+                value.coerceIn(0.0, 1.0)
+            }
+        }
+
+        private fun readAxisCorrection(
+            data: ByteBuffer, width: Int, height: Int, imagePlanes: Int, operation: Int, checkActive: () -> Unit
+        ): DngStageTwoOperation {
+            if (data.remaining() < AREA_BYTES + Int.SIZE_BYTES) {
+                throw DngSensor.Malformed("Truncated DNG row or column correction.")
+            }
+            val area = readArea(data, width, height, imagePlanes, "row or column correction", tightPitch = false)
+            val perRow = operation == DELTA_PER_ROW_OPCODE || operation == SCALE_PER_ROW_OPCODE
+            val isScale = operation == SCALE_PER_ROW_OPCODE || operation == SCALE_PER_COLUMN_OPCODE
+            val length = if (perRow) area.bounds.height else area.bounds.width
+            val pitch = if (perRow) area.rowPitch else area.columnPitch
+            val count = data.int
+            if (count != 1 + (length - 1) / pitch || data.remaining() != count * Float.SIZE_BYTES) {
+                throw DngSensor.Malformed("Invalid DNG row or column correction count.")
+            }
+            val corrections = FloatArray(count) { index ->
+                if (index and 127 == 0) checkActive()
+                data.float.also { value ->
+                    if (!value.isFinite()) throw DngSensor.Malformed("Invalid DNG row or column correction value.")
+                }
+            }
+            val start = if (perRow) area.bounds.top else area.bounds.left
+            return DngStageTwoOperation { x, y, plane, linear ->
+                if (!area.contains(x, y, plane)) return@DngStageTwoOperation linear
+                val position = if (perRow) y else x
+                val correction = corrections[(position - start) / pitch].toDouble()
+                val value = if (isScale) linear * correction else linear + correction
                 value.coerceIn(0.0, 1.0)
             }
         }

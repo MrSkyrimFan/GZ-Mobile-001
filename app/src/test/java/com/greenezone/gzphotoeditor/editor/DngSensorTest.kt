@@ -236,6 +236,41 @@ class DngSensorTest {
         }
     }
 
+    @Test fun stageTwoAxisCorrectionsUseExactPitchesPlanesOrderAndClipping() {
+        fun axis(values: FloatArray): ByteArray = ByteBuffer.allocate(36 + values.size * 4).apply {
+            putInt(1).putInt(1).putInt(5).putInt(5)
+            putInt(1).putInt(1).putInt(2).putInt(2)
+            putInt(values.size)
+            values.forEach { putFloat(it) }
+        }.array()
+        val payloads = listOf(axis(floatArrayOf(2f, .5f)), axis(floatArrayOf(-.25f, .125f)),
+            axis(floatArrayOf(.125f, -.25f)), axis(floatArrayOf(.5f, 2f)))
+        val ids = listOf(12, 11, 10, 13)
+        val list = ByteBuffer.allocate(4 + payloads.sumOf { 16 + it.size }).apply {
+            putInt(payloads.size)
+            for ((index, payload) in payloads.withIndex()) {
+                putInt(ids[index]).putInt(0x01030000).putInt(0).putInt(payload.size).put(payload)
+            }
+        }.array()
+        fun read(bytes: ByteArray) = DngGainMap.read(bytes, 0x01030000, 5, 5, 3) {}
+        val operations = read(list)
+        fun sample(x: Int, y: Int, plane: Int = 1): Double =
+            operations.fold(.75) { value, operation -> operation.apply(x, y, plane, value) }
+        assertEquals(.4375, sample(1, 1), 0.0)
+        assertEquals(1.0, sample(3, 1), 0.0)
+        assertEquals(0.0, sample(1, 3), 0.0)
+        assertEquals(.5, sample(3, 3), 0.0)
+        assertEquals(.75, sample(2, 1), 0.0)
+        assertEquals(.75, sample(1, 2), 0.0)
+        assertEquals(.75, sample(3, 3, plane = 0), 0.0)
+        assertEquals(.75, sample(3, 3, plane = 2), 0.0)
+        val wrongCount = list.copyOf().also { ByteBuffer.wrap(it).putInt(20 + 32, 3) }
+        val invalidSample = list.copyOf().also { ByteBuffer.wrap(it).putFloat(20 + 36, Float.NaN) }
+        for (invalid in listOf(wrongCount, invalidSample, list.copyOf(list.size - 1))) {
+            assertThrows(DngSensor.Malformed::class.java) { read(invalid) }
+        }
+    }
+
     @Test fun gainMapsRefuseUnknownOperationsAndInvalidPayloadsWithoutChangingLegacySamples() {
         val map = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
         val payload = gainMapList(map)
