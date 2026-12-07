@@ -144,7 +144,7 @@ internal class ProCloneStackSample private constructor(
                         participant.effect != ProPixelEffect.NONE || participant.effectStack != null ||
                         participant.localTone != null) return null
                     if (participant.rotationDegrees != 0f &&
-                        (healing || scopedTree.roots.any { it.id == participant.layerId })) return null
+                        scopedTree.roots.any { it.id == participant.layerId }) return null
                     if (integralPlacementOrigin(participant, size, source) == null) return null
                 }
                 val (edge, pixels) = ProRaster.imageDecodeBudget(participant, size.width, size.height, preview = false)
