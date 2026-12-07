@@ -534,6 +534,9 @@ class AndroidProAdvancedTransformTest {
     @Test fun groupedPaintedMaskCanFreezeAndRetainItsCanvasCoverage() =
         verifyPaintedMaskPerspective(fixed = false, grouped = true, freeze = true)
 
+    @Test fun groupedPaintCanFreezeUnderAnIndependentEditableGroupMask() =
+        verifyPaintedMaskPerspective(fixed = false, grouped = true, masked = true, freeze = true)
+
     @Test fun groupedPaintedPhotoMaskProjectsCoverageAndInverseMapsANewStroke() =
         verifyPaintedMaskPerspective(fixed = false, grouped = true)
 
@@ -713,9 +716,15 @@ class AndroidProAdvancedTransformTest {
             tag("pro-mask-target-mask")
         }
 
-        val grouped = projected.layerTree != null
+        val group = projected.layerTree?.roots?.singleOrNull() as? ProLayerNode.Group
+        val masked = group?.mask != null
+        val linkedVersion = when {
+            masked -> 128
+            group != null -> 127
+            else -> 124
+        }
         val linkedWire = ProStore.encode(projected)
-        assertEquals(if (grouped) 127 else 124, JSONObject(linkedWire).getInt("version"))
+        assertEquals(linkedVersion, JSONObject(linkedWire).getInt("version"))
         maskDeck()
         waitText("Mask follows photo")
         tag(toggle)
@@ -727,10 +736,7 @@ class AndroidProAdvancedTransformTest {
             fixedPerspective = originalLayer.advancedPrecision), frozenMask.attachment)
         assertEquals(originalLayer, frozen.layer.copy(paintedMask = originalMask))
         assertEquals(projected.layerTree, frozen.document.layerTree)
-        if (grouped) {
-            val group = requireNotNull(projected.layerTree?.roots?.single() as? ProLayerNode.Group)
-            assertFalse(ProLayerPrecision.canEditGroupMask(frozen.document, group))
-        }
+        if (group != null) assertTrue(ProLayerPrecision.canEditGroupMask(frozen.document, group))
         assertEquals(baseline.session.history.undo.size + 1, frozen.session.history.undo.size)
         assertEquals(baseline.session.sourceRevision, frozen.session.sourceRevision)
         assertArrayEquals(before, png())
@@ -796,7 +802,11 @@ class AndroidProAdvancedTransformTest {
         assertEquals(BLUE, pixel(output, 71, 75))
 
         val wire = ProStore.encode(painted.document)
-        val version = if (grouped) 134 else 132
+        val version = when {
+            masked -> 135
+            group != null -> 134
+            else -> 132
+        }
         assertEquals(projected.layerTree, painted.document.layerTree)
         assertEquals(version, JSONObject(wire).getInt("version"))
         assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
@@ -806,25 +816,70 @@ class AndroidProAdvancedTransformTest {
         rule.waitUntil(15_000) { work.document.value == moved.document }
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == painted.document }
-        option("Save project")
-        waitText("Editable Pro project saved")
-        assertTrue(work.name.length <= 28)
-        val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
-        assertEquals(work.name, saved.project.name)
-        assertEquals(painted.document, saved.content.document)
-        rule.runOnIdle {
-            work.document.value = ProDocument()
-            work.session.value = ProWorkspaceSession()
-            work.generation.intValue++
+        fun saveAndReopen(expected: ProDocument, pixels: IntArray) {
+            option("Save project")
+            waitText("Editable Pro project saved")
+            assertTrue(work.name.length <= 28)
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(work.name, saved.project.name)
+            assertEquals(expected, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef == saved.project
+            }
+            waitForEditableCanvas()
+            assertArrayEquals(pixels, png(chooseFormat = true))
         }
-        waitText("Open a photo or create a canvas from Options.")
-        option("Open project…")
-        tapText(work.name, scroll = true)
-        rule.waitUntil(15_000) {
-            work.document.value == painted.document && work.session.value.saveTarget.savedRef == saved.project
+        saveAndReopen(painted.document, output)
+        if (masked) {
+            val selectedGroup = requireNotNull(group)
+            rule.openProTool("Layers")
+            tag("pro-group-${selectedGroup.id}")
+            rule.openProTool("Mask")
+            tag("pro-group-mask-remove")
+            val removed = painted.document.withLayerTree(ProLayerTree(listOf(selectedGroup.copy(mask = null))))
+            rule.waitUntil(15_000) { work.document.value == removed }
+            assertEquals(painted.layer, rule.runOnIdle { work.document.value.layers.single() })
+            val revealed = png()
+            assertEquals(0, Color.alpha(pixel(output, 88, 80)))
+            assertEquals(255, Color.alpha(pixel(revealed, 88, 80)))
+            assertEquals(Color.TRANSPARENT, pixel(revealed, 77, 75))
+            assertEquals(134, JSONObject(ProStore.encode(removed)).getInt("version"))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == painted.document }
+            assertArrayEquals(output, png())
+
+            rule.openProTool("Layers")
+            tag("pro-layer-0")
+            rule.openProTool("Transform")
+            tag("pro-advanced-transform-open")
+            tag("pro-advanced-transform-reset")
+            val apply = "pro-advanced-transform-apply"
+            rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1 }
+            tag(apply)
+            val resetLayer = painted.layer.copy(advancedPrecision = null)
+            val reset = painted.document.copy(layers = listOf(resetLayer))
+            rule.waitUntil(15_000) { work.document.value == reset }
+            assertEquals(paintedMask, resetLayer.paintedMask)
+            assertEquals(selectedGroup.mask, (reset.layerTree?.roots?.single() as? ProLayerNode.Group)?.mask)
+            val resetWire = ProStore.encode(reset)
+            assertEquals(135, JSONObject(resetWire).getInt("version"))
+            assertEquals(reset, ProStore.decode(resetWire))
+            for (older in listOf(132, 134)) {
+                assertNull(ProStore.decode(JSONObject(resetWire).put("version", older).toString()))
+            }
+            val resetOutput = png()
+            assertEquals(Color.TRANSPARENT, pixel(resetOutput, 77, 75))
+            assertEquals(0, Color.alpha(pixel(resetOutput, 88, 80)))
+            saveAndReopen(reset, resetOutput)
         }
-        waitForEditableCanvas()
-        assertArrayEquals(output, png(chooseFormat = true))
         assertArrayEquals(originalBytes, bytes(work.photo))
     }
 

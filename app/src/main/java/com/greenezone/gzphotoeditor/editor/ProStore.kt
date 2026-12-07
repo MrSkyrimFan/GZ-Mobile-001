@@ -154,6 +154,7 @@ object ProStore {
     private const val FROZEN_PAINTED_PERSPECTIVE_VERSION = 132
     private const val GROUP_SHADOW_RANGE_VERSION = 133
     private const val GROUP_FROZEN_MASK_VERSION = 134
+    private const val MASKED_GROUP_FROZEN_MASK_VERSION = 135
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -1365,6 +1366,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                ProLayerPrecision.hasFrozenPaintedPerspectiveUnderGroupMask(document) -> MASKED_GROUP_FROZEN_MASK_VERSION
                 ProLayerPrecision.hasFrozenPaintedPerspectiveInGroup(document) -> GROUP_FROZEN_MASK_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupShadowRange } == true -> GROUP_SHADOW_RANGE_VERSION
                 document.hasFrozenPaintedPerspective() -> FROZEN_PAINTED_PERSPECTIVE_VERSION
@@ -1722,7 +1724,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_FROZEN_MASK_VERSION) return null
+            if (version !in 1..MASKED_GROUP_FROZEN_MASK_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2045,6 +2047,10 @@ object ProStore {
                     (version != FROZEN_PAINTED_PERSPECTIVE_VERSION || it.hasFrozenPaintedPerspective()) &&
                     (version >= GROUP_FROZEN_MASK_VERSION || !ProLayerPrecision.hasFrozenPaintedPerspectiveInGroup(it)) &&
                     (version != GROUP_FROZEN_MASK_VERSION || ProLayerPrecision.hasFrozenPaintedPerspectiveInGroup(it)) &&
+                    (version >= MASKED_GROUP_FROZEN_MASK_VERSION ||
+                        !ProLayerPrecision.hasFrozenPaintedPerspectiveUnderGroupMask(it)) &&
+                    (version != MASKED_GROUP_FROZEN_MASK_VERSION ||
+                        ProLayerPrecision.hasFrozenPaintedPerspectiveUnderGroupMask(it)) &&
                     (version >= NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
                         !ProLayerPrecision.hasNestedMaskedOrFeatheredPhotoPerspective(it)) &&
                     (version != NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION ||
@@ -2427,7 +2433,8 @@ object ProStore {
             NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION, PAINTED_PHOTO_PERSPECTIVE_VERSION,
             FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION, GROUP_BEVEL_RANGE_VERSION,
             GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION,
-            GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION, GROUP_FROZEN_MASK_VERSION)
+            GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION, GROUP_FROZEN_MASK_VERSION,
+            MASKED_GROUP_FROZEN_MASK_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 
