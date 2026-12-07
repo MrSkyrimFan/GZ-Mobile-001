@@ -173,7 +173,7 @@ class AndroidRegularHdrRouteTest {
                     assertArrayEquals(expected, row.copyOfRange(31 * 3, 32 * 3), .00015f)
                     assertEquals(20, exact.count(com.greenezone.gzphotoeditor.editor.RegularHdrMerge.Decision.SINGLE_USABLE))
                     editor.setExposure(-1f, "-1.00")
-                    editor.saveProject(project)
+                    editor.saveProject(project, scrollToCommand = true)
                     saved = editor.awaitRegular { it.savedRef?.name == project && it.document.grade.exposure == -1f }
                     assertEquals(saved.savedRef, requireNotNull(ProjectStore.loadNamed(sender.storage, project)).project)
                 }

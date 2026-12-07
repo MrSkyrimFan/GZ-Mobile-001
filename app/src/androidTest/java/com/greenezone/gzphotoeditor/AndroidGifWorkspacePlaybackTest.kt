@@ -2266,8 +2266,10 @@ class AndroidGifWorkspacePlaybackTest {
             val imported = VideoGifSource.document(context, source)
             val clip = requireNotNull(imported.video)
             assertEquals(listOf(0L, 70L, 200L, 510L), clip.sourceTimesMs)
+            // Keep the bar edges on integral rows and columns for the exact color check.
             val caption = GifTimedCaption(UUID.randomUUID().toString(), "", 20L, 25L,
-                kind = GifTimedOverlayKind.COLOR_BAR, initialTone = GifCaptionTone.GOLD)
+                placement = GifCaptionPlacement.CENTER, kind = GifTimedOverlayKind.COLOR_BAR,
+                colorBarSize = GifColorBarSize(25, 25), initialTone = GifCaptionTone.GOLD)
             val initial = imported.copy(size = GifSize.SOURCE, aspect = GifAspect.SOURCE, repeatCount = 4,
                 video = clip.copy(frameHolds = GifVideoFrameHolds(listOf(GifVideoFrameHold(70L, 25)))),
                 timedCaptions = GifTimedCaptions(listOf(caption)))
@@ -2387,8 +2389,8 @@ class AndroidGifWorkspacePlaybackTest {
             }
             at(65, Triple(8, 9, gray(120)), Triple(46, 9, Color.TRANSPARENT))
             at(75, Triple(8, 9, Color.TRANSPARENT), Triple(46, 9, gray(182)))
-            at(220, Triple(46, 9, gray(182)), Triple(32, 27, gold))
-            at(255, Triple(46, 9, gray(182)), Triple(32, 27, Color.TRANSPARENT))
+            at(220, Triple(46, 9, gray(182)), Triple(32, 16, gold))
+            at(255, Triple(46, 9, gray(182)), Triple(32, 16, Color.TRANSPARENT))
             at(455, Triple(22, 12, pink), Triple(46, 9, gray(182)))
             at(765, Triple(22, 12, Color.TRANSPARENT), Triple(4, 4, blue), Triple(46, 9, gray(182)))
         } finally {
