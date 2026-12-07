@@ -75,6 +75,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -173,6 +174,22 @@ private data class CollagePreviewFrame(
     fun matches(ownerId: String, document: CollageDocument): Boolean =
         this.ownerId == ownerId && this.document == document
 }
+
+internal data class CollagePreviewTap(
+    val frameOwnerMatches: Boolean,
+    val frameDocumentMatches: Boolean,
+    val presentedTiles: List<String>,
+    val activeTiles: List<String>,
+    val presentedLayout: CollageLayout,
+    val activeLayout: CollageLayout,
+    val down: Offset,
+    val canvasSize: IntSize,
+    val bitmapSize: IntSize,
+    val normalized: Offset?,
+    val hit: Int,
+    val beforeSelection: Int,
+    val afterSelection: Int
+)
 
 private data class CollageTileEntry(
     val parentId: String, val tile: CollagePhoto, val sourceRevision: Long
@@ -360,6 +377,7 @@ internal fun CollageWorkspaceScreenContent(
     onSession: (CollageWorkspaceSession) -> Unit,
     onTrySwitch: ((WorkspaceMode, () -> Boolean) -> Boolean)? = null,
     beforePreviewRender: suspend () -> Unit = {},
+    onPreviewTap: ((CollagePreviewTap) -> Unit)? = null,
     beforeCompletedTileWrite: suspend () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -2190,6 +2208,7 @@ internal fun CollageWorkspaceScreenContent(
                             val startDocument = latestDocument
                             val startOwner = documentId
                             val startRevision = contentRevision
+                            var normalized: Offset? = null
                             val hit = if (frame.matches(startOwner, startDocument)) {
                                 val frameBitmap = frame.bitmap
                                 val factor = min(startSize.width.toFloat() / frameBitmap.width,
@@ -2198,8 +2217,9 @@ internal fun CollageWorkspaceScreenContent(
                                 val height = frameBitmap.height * factor
                                 val left = (startSize.width - width) / 2f
                                 val top = (startSize.height - height) / 2f
-                                CollageMath.select((down.position.x - left) / width,
-                                    (down.position.y - top) / height, frame.document.photos.size, frame.document.layout)
+                                val position = Offset((down.position.x - left) / width, (down.position.y - top) / height)
+                                normalized = position
+                                CollageMath.select(position.x, position.y, frame.document.photos.size, frame.document.layout)
                             } else -1
                             down.consume()
 
@@ -2216,8 +2236,24 @@ internal fun CollageWorkspaceScreenContent(
                                 pointer.consume()
                             } while (pointer.pressed)
 
+                            val beforeSelection = selected
                             if (hit >= 0) selectPhoto(hit)
                             toolsVisible = !toolsVisible
+                            onPreviewTap?.invoke(CollagePreviewTap(
+                                frameOwnerMatches = frame.ownerId == startOwner,
+                                frameDocumentMatches = frame.document == startDocument,
+                                presentedTiles = frame.document.photos.map { it.id },
+                                activeTiles = startDocument.photos.map { it.id },
+                                presentedLayout = frame.document.layout,
+                                activeLayout = startDocument.layout,
+                                down = down.position,
+                                canvasSize = startSize,
+                                bitmapSize = IntSize(frame.bitmap.width, frame.bitmap.height),
+                                normalized = normalized,
+                                hit = hit,
+                                beforeSelection = beforeSelection,
+                                afterSelection = selected
+                            ))
                         }
                     }) {
                     if (shown.matches(documentId, document) && selected in shown.document.photos.indices) {

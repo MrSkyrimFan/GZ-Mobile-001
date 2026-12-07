@@ -1563,6 +1563,109 @@ class AndroidProContinuousCloneGestureTest {
         assertNull(plan(1, 3)) // Exceeds the renderer's 32 MiB scratch limit with only one photo.
     }
 
+    @Test fun rootPhotoClonesCurrentAndBelowFromAnIsolatedDonorGroup() =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) { index ->
+            if (index % EDGE < EDGE / 2) Color.TRANSPARENT else Color.GREEN
+        } }, useOwnedPngs = true) { work, owned ->
+            val size = ProPixelSize(EDGE, EDGE)
+            val donorSize = ProPixelSize(EDGE / 2, EDGE)
+            fun contributor(role: String, color: Int): ProLayer {
+                val uri = fixturePng(work.ownedPngDir, role, owned) { out ->
+                    val bitmap = Bitmap.createBitmap(donorSize.width, donorSize.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        bitmap.eraseColor(color)
+                        check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, out))
+                    } finally {
+                        bitmap.recycle()
+                    }
+                }
+                return ProImageGeometry.recordImport(
+                    ProLayer(uri.toString(), name = role, x = .25f).withNewLayerId(), donorSize
+                )
+            }
+            val member = contributor("Red donor group photo", Color.RED)
+            val above = contributor("Blue upper photo", Color.BLUE)
+            val target = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Root Clone target").withNewLayerId(), size
+            )
+            fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+            val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Lower isolated donor",
+                listOf(node(member)), opacity = .4f)
+            val baseline = ProDocument(listOf(member, target, above), background = ProBackground.WHITE,
+                canvasSize = size, layerTree = ProLayerTree(listOf(group, node(target), node(above))))
+            val originals = baseline.layers.map { Uri.parse(it.uri) }.associateWith(::bytes)
+            assertTrue(ProStore.save(work.context, work.name, baseline))
+
+            fun openNamed(expected: ProDocument) {
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
+                }
+                waitForEditableCanvas()
+            }
+            fun tag(id: String) = rule.onNodeWithTag(id).performScrollTo().assertIsDisplayed().assertIsEnabled()
+                .performTouchInput { click(center) }
+
+            openNamed(baseline)
+            val originalPng = exportPng(work, owned, chooseFormat = true)
+            assertEquals(Color.BLUE, originalPng[16 * EDGE + 16])
+            assertEquals(Color.GREEN, originalPng[20 * EDGE + 49])
+            rule.selectProLayer(target.name)
+            rule.openProTool("Repair")
+            tag("pro-continuous-clone")
+            tag("pro-clone-sample-current_and_below")
+            val before = snapshot(work)
+            pickDonor(16.5f / EDGE, 16.5f / EDGE)
+            val donorUri = Uri.parse(member.uri)
+            val originalDonor = originals.getValue(donorUri)
+            try {
+                requireNotNull(resolver.openOutputStream(donorUri, "wt")).use { it.write(originalDonor + byteArrayOf(7)) }
+                drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+                waitText("Could not verify the sampled photo stack. This stroke was canceled.")
+                assertEquals(before.document, snapshot(work).document)
+                assertEquals(before.session.history, snapshot(work).session.history)
+            } finally {
+                requireNotNull(resolver.openOutputStream(donorUri, "wt")).use { it.write(originalDonor) }
+            }
+            pickDonor(16.5f / EDGE, 16.5f / EDGE)
+            drawStroke(42.5f / EDGE, 20.5f / EDGE, 52.5f / EDGE, 20.5f / EDGE)
+            waitText("1 clone stroke")
+            val captured = snapshot(work)
+            val changed = captured.document.layers[1]
+            val operation = requireNotNull(changed.authoredClone).recipe.operations.single()
+            assertEquals(ProCloneSampling.CURRENT_AND_BELOW, operation.sampling)
+            assertEquals(ProAuthoredClone.basisFor(target), operation.donor.ref.target)
+            assertEquals(before.session.contentRevision, operation.donor.ref.contentRevision)
+            // The opaque red group contributes .4 over white. The upper blue photo is outside the donor scope.
+            assertTrue(operation.donor.copyPixels().all { groupColor(it, 255, 153, 153) })
+            assertEquals(baseline, captured.document.copy(layers = listOf(member, changed.copy(authoredClone = null), above)))
+            assertEquals(before.session.history.undo.size + 1, captured.session.history.undo.size)
+            assertEquals(baseline, captured.session.history.undo.last().document)
+            val output = exportPng(work, owned, chooseFormat = false)
+            assertTrue(groupColor(output[20 * EDGE + 49], 255, 153, 153))
+            assertEquals(Color.BLUE, output[16 * EDGE + 16])
+            assertTrue(output.indices.filter { output[it] != originalPng[it] }
+                .all { it % EDGE in 39..58 && it / EDGE in 17..23 })
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == baseline }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == captured.document }
+
+            option("Save project")
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(work.context, work.name))
+            assertEquals(captured.document, saved.content.document)
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(captured.document)
+            assertArrayEquals(output, exportPng(work, owned, chooseFormat = true))
+            originals.forEach { (uri, original) -> assertArrayEquals(original, bytes(uri)) }
+        }
+
     @Test fun visibleIsolatedGroupSuppliesOwnedCloneDonorsThroughNamedReopenAndResampling() =
         withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.RED } }, useOwnedPngs = true) { work, owned ->
             val canvasSize = ProPixelSize(EDGE, EDGE)

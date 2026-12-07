@@ -27,6 +27,7 @@ import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.Grade
+import com.greenezone.gzphotoeditor.ui.CollagePreviewTap
 import com.greenezone.gzphotoeditor.ui.CollageSection
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
@@ -117,9 +118,10 @@ class AndroidCollagePointerOwnershipTest {
     @Test fun selectedDuplicateTileKeepsItsOwnerWhileReorderedPreviewCatchesUp() {
         val releaseRender = CompletableDeferred<Unit>()
         val renderCount = AtomicInteger()
+        val taps = mutableListOf<CollagePreviewTap>()
         withCollage(beforePreviewRender = {
             if (renderCount.getAndIncrement() > 0) releaseRender.await()
-        }) { initial, current ->
+        }, onPreviewTap = { taps.add(it) }) { initial, current ->
             try {
                 val first = rule.onNodeWithText("Photo 1")
                 val second = rule.onNodeWithText("Photo 2")
@@ -153,21 +155,30 @@ class AndroidCollagePointerOwnershipTest {
                 }
                 first.assertIsSelected()
 
-                fun tapRightPhoto() {
+                fun tapRightPhoto(): CollagePreviewTap {
+                    val count = rule.runOnIdle { taps.size }
                     preview.performTouchInput { click(center + Offset(minOf(width, height) * offset, 0f)) }
                     header.assertDoesNotExist()
                     canvas.performClick()
+                    return rule.runOnIdle {
+                        assertEquals("Expected one completed physical tap. Taps: " + taps, count + 1, taps.size)
+                        taps.last()
+                    }
                 }
 
-                tapRightPhoto()
+                val staleTap = tapRightPhoto()
                 first.assertIsSelected()
                 assertEquals(originalColors, previewTileColors())
                 releaseRender.complete(Unit)
                 val reorderedColors = originalColors.second to originalColors.first
                 rule.waitUntil(15_000) { previewTileColors() == reorderedColors }
 
-                tapRightPhoto()
-                second.assertIsSelected()
+                val freshTap = tapRightPhoto()
+                try {
+                    second.assertIsSelected()
+                } catch (failure: AssertionError) {
+                    throw AssertionError("Fresh canvas tap: " + freshTap + "\nStale canvas tap: " + staleTap, failure)
+                }
                 undo.performClick()
                 rule.runOnIdle { assertEquals(initial, current()) }
                 first.assertIsSelected()
@@ -201,6 +212,7 @@ class AndroidCollagePointerOwnershipTest {
 
     private fun withCollage(
         beforePreviewRender: suspend () -> Unit = {},
+        onPreviewTap: ((CollagePreviewTap) -> Unit)? = null,
         check: (CollageDocument, () -> CollageDocument) -> Unit
     ) = withCollageTestImage(rule.activity) { image ->
         val source = image.toString()
@@ -231,7 +243,7 @@ class AndroidCollagePointerOwnershipTest {
                     CompositionLocalProvider(LocalContext provides storage) {
                         CollageWorkspaceScreenContent(
                             document, { document = it; observed = it }, {}, {},
-                            session, {}, beforePreviewRender = beforePreviewRender
+                            session, {}, beforePreviewRender = beforePreviewRender, onPreviewTap = onPreviewTap
                         )
                     }
                 }
