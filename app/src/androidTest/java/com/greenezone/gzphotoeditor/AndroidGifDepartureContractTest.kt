@@ -399,7 +399,11 @@ class AndroidGifDepartureContractTest {
         val originals = photos.map(::bytes)
         val previous = GifDocument(frames = photos.map(Uri::toString))
         val picker = DelayedPicker()
-        mount(context.filesDir, previous, picker)
+        mount(context.filesDir, GifDocument(), picker)
+        option("New photo sequence")
+        rule.waitUntil(15_000) { picker.photoCodes.size == 1 }
+        rule.runOnIdle { picker.deliverPhotos(picker.photoCodes.single(), photos) }
+        rule.waitUntil(15_000) { current == previous && retained.identity != null }
         rule.onNodeWithText("Timing").performScrollTo().performClick()
         rule.onNodeWithText("Play once").performClick()
         rule.waitUntil(15_000) { !current.forever }

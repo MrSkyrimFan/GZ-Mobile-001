@@ -180,7 +180,8 @@ class AndroidCatalogBackupTest {
                     editor.openProject(name, restoredPhoto = true)
                     val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
                     assertEquals(second, reopened.uri)
-                    assertEquals(saved.sourceId, reopened.sourceId)
+                    // The separate named photo reopens with its own native source owner.
+                    assertEquals(reopened.ownerId, reopened.sourceId)
                     assertEquals(copyEdits, reopened.document)
                     assertEquals(name, reopened.savedRef?.name)
                 }
