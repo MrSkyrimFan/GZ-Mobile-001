@@ -3044,8 +3044,10 @@ class AndroidProAdvancedTransformTest {
                 }
 
                 fun dimGroup(rightX: Float): ProDocument {
-                    fun dimLayer(x: Float) = main.withNewLayerId().copy(opacity = 1f / 255f).let { layer ->
-                        layer.copy(mask = ProToolMath.applySelection(ProSelection(analyticMask,
+                    fun dimLayer(x: Float): ProLayer {
+                        val layer = main.withNewLayerId().copy(opacity = 1f / 255f,
+                            nativePlacementId = java.util.UUID.randomUUID().toString())
+                        return layer.copy(mask = ProToolMath.applySelection(ProSelection(analyticMask,
                             centerX = x, centerY = .5f, width = .2f, height = .2f), layer, artboard.aspect))
                     }
                     val layers = listOf(dimLayer(.2f), dimLayer(rightX))
@@ -3054,8 +3056,14 @@ class AndroidProAdvancedTransformTest {
                         layerTree = ProLayerTree(listOf(ProLayerNode.Group(java.util.UUID.randomUUID().toString(),
                             "Dim masked photos", leaves, opacity = .3f))))
                 }
-                assertTrue(ProImageSize.downsample(dimGroup(.48f), targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
-                assertTrue(ProImageSize.downsample(dimGroup(.24f), targetSize, testExportBudget) is ProCanvasExtentChange.Changed)
+                val disjoint = dimGroup(.48f)
+                val overlapping = dimGroup(.24f)
+                assertTrue(ProMath.valid(disjoint))
+                assertTrue(ProMath.valid(overlapping))
+                val disjointResult = ProImageSize.downsample(disjoint, targetSize, testExportBudget)
+                val overlappingResult = ProImageSize.downsample(overlapping, targetSize, testExportBudget)
+                assertTrue(disjointResult.toString(), disjointResult is ProCanvasExtentChange.Declined)
+                assertTrue(overlappingResult.toString(), overlappingResult is ProCanvasExtentChange.Changed)
             }
             if (groupMasks) {
                 val tree = requireNotNull(roots)

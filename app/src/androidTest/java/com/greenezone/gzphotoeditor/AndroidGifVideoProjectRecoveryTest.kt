@@ -453,6 +453,23 @@ class AndroidGifVideoProjectRecoveryTest {
             assertEquals(document(if (isActive) replacement else independent), restored.capture.document)
             assertEquals(sources - source + (GifRootRecoveryStore.SourceKey(historyOwner.ownerId, replacement) to proof),
                 restored.sources)
+
+            val oldAlternate = GifRootRecoveryStore.SourceKey(historyOwner.ownerId, retained)
+            val unavailableAgain = GifRootRecoveryStore.SourceUnavailable(oldAlternate, java.io.IOException("Unavailable"))
+            val secondRequest = requireNotNull(recovery.missingOriginal(persisted, unavailableAgain))
+            val newAlternate = "content://gz.example/second-replacement.gif"
+            val reboundAgain = recovery.replaceMissingOriginal(persisted, secondRequest, Uri.parse(newAlternate))
+            val savedAgain = recovery.publish(storage, persisted, reboundAgain) {}
+            val verifiedAgain = recovery.read(storage)
+            assertEquals(savedAgain, verifiedAgain)
+            val recoveredAgain = requireNotNull(verifiedAgain.draft)
+            val ownerAgain = recoveredAgain.capture.session.identities.getValue(historyOwner.ownerId)
+            assertEquals(document(newAlternate), ownerAgain.readable(historyOwner.entryDocument))
+            assertEquals(document(newAlternate), ownerAgain.readable(document(retained)))
+            assertEquals(document(replacement), ownerAgain.readable(previous))
+            assertEquals(restored.capture.document, recoveredAgain.capture.document)
+            assertEquals(restored.sources - oldAlternate +
+                (GifRootRecoveryStore.SourceKey(historyOwner.ownerId, newAlternate) to proof), recoveredAgain.sources)
         }
     }
 

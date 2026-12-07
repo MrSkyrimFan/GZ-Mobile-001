@@ -88,8 +88,9 @@ internal object GifRootRecoveryStore {
         val capture = previous.capture
         val session = capture.session
         val active = checkNotNull(session.identity)
-        val owner = session.identities.getValue(missing.source.ownerId)
-        val current = capture.document.takeIf { owner.ownerId == active.ownerId }
+        val identity = session.identities.getValue(missing.source.ownerId)
+        val current = capture.document.takeIf { identity.ownerId == active.ownerId }
+        val owner = current?.let(identity::keepingCurrentLocators) ?: identity
         require(uri.scheme == "content")
         if (uri.toString() == missing.source.uri) return previous
         val retained = documents(capture).filter { it.first == owner.ownerId }.map { it.second }
@@ -150,9 +151,10 @@ internal object GifRootRecoveryStore {
             val fingerprint = clip.fingerprint ?: return false
             return clip.uri == uri && Fingerprint(fingerprint.bytes, fingerprint.sha256) == expected
         }
-        if (current?.video != null) return current.takeIf(::matches)
+        if (current != null && matches(current)) return current
+        val effectiveOwner = current?.let(owner::keepingCurrentLocators) ?: owner
         return documents(capture).asSequence().filter { it.first == owner.ownerId }
-            .map { owner.readable(it.second) }.firstOrNull(::matches)
+            .map { effectiveOwner.readable(it.second) }.firstOrNull(::matches)
     }
 
     private fun GifPhotoFrame.matchesOriginal(uri: String, expected: Fingerprint): Boolean =

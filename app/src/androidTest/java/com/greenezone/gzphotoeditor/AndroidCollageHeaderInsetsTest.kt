@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor
 import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
@@ -94,14 +95,16 @@ class AndroidCollageHeaderInsetsTest {
                 val document = mutableStateOf(initial)
                 val session = mutableStateOf(CollageWorkspaceSession())
                 val original = requireNotNull(activity.contentResolver.openInputStream(source)).use { it.readBytes() }
-                rule.setContent {
-                    val density = LocalDensity.current
-                    CompositionLocalProvider(LocalContext provides storage,
-                        LocalDensity provides Density(density.density, fontScale = 2f)) {
-                        MaterialTheme(colorScheme = darkColorScheme()) {
-                            Box(Modifier.requiredSize(320.dp, 360.dp).testTag("compact-collage")) {
-                                CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
-                                    session.value, { session.value = it })
+                rule.runOnIdle {
+                    activity.setContent {
+                        val density = LocalDensity.current
+                        CompositionLocalProvider(LocalContext provides storage,
+                            LocalDensity provides Density(density.density, fontScale = 2f)) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                Box(Modifier.requiredSize(320.dp, 360.dp).testTag("compact-collage")) {
+                                    CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
+                                        session.value, { session.value = it })
+                                }
                             }
                         }
                     }
