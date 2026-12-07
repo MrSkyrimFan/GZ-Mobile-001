@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick as onAccessibilityClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -223,17 +226,43 @@ internal fun RegularHdrMotionDialog(
                 }
                 Text("Off blends usable exposures. Strong favors the reference sooner where exposures disagree.",
                     style = MaterialTheme.typography.bodySmall)
-                TextButton(
-                    enabled = !working, modifier = Modifier.testTag("regular-hdr-motion-area"),
-                    onClick = {
-                        if (!working) {
-                            discardPreview()
-                            status = null
-                            hasLocalArea = !hasLocalArea
-                            if (!hasLocalArea) hasSecondaryArea = false
+                val shownFirst = hasLocalArea
+                val shownSecond = hasSecondaryArea
+                key(shownFirst, shownSecond) {
+                    val actionScope = rememberCoroutineScope()
+
+                    fun changeFirstArea(): Boolean {
+                        if (!actionScope.isActive || working || hasLocalArea != shownFirst ||
+                            hasSecondaryArea != shownSecond) return false
+                        discardPreview()
+                        status = null
+                        if (shownSecond) {
+                            val removedEdges = areaText
+                            val removedPolicy = localPolicy
+                            areaText = secondaryEdges
+                            localPolicy = secondaryPolicy
+                            secondaryEdges = removedEdges
+                            secondaryPolicy = removedPolicy
+                            hasSecondaryArea = false
+                        } else {
+                            hasLocalArea = !shownFirst
                         }
+                        return true
                     }
-                ) { Text(if (hasLocalArea) "Remove local motion area" else "Add local motion area") }
+
+                    TextButton(
+                        enabled = !working,
+                        modifier = Modifier.testTag("regular-hdr-motion-area")
+                            .semantics { if (!working) onAccessibilityClick { changeFirstArea() } },
+                        onClick = { changeFirstArea() }
+                    ) {
+                        Text(when {
+                            shownSecond -> "Remove first motion area"
+                            shownFirst -> "Remove local motion area"
+                            else -> "Add local motion area"
+                        })
+                    }
+                }
                 if (hasLocalArea) {
                     HdrMotionAreaControls(
                         policy = localPolicy, edges = areaText, enabled = !working,

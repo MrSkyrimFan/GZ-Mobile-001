@@ -36,6 +36,7 @@ import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.OutputStream
 import java.nio.file.Files
 import java.util.concurrent.atomic.AtomicReference
@@ -200,8 +201,10 @@ class AndroidProHarmonicFillTest {
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gz-cancel-fill-").toFile()
         val storedFiles = File(folder, "projects").apply { check(mkdir()) }
         val original = File(folder, "original.png")
+        val destination = File(folder, "destination.png").apply { writeBytes(byteArrayOf(12, 34, 56, 78)) }
         val fixtureAuthority = activity.packageName + ".fill-fixture"
-        val uri = Uri.parse("content://$fixtureAuthority/original.png")
+        val originalUri = Uri.parse("content://$fixtureAuthority/original.png")
+        val outputUri = Uri.parse("content://$fixtureAuthority/destination.png")
         val nextRead = AtomicReference<ParcelFileDescriptor?>()
         val provider = object : ContentProvider() {
             override fun onCreate() = true
@@ -212,8 +215,12 @@ class AndroidProHarmonicFillTest {
             override fun update(uri: Uri, values: ContentValues?, selection: String?,
                 selectionArgs: Array<out String>?) = 0
             override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
-            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor =
-                nextRead.getAndSet(null) ?: ParcelFileDescriptor.open(original, ParcelFileDescriptor.MODE_READ_ONLY)
+            override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = when {
+                uri == outputUri -> ParcelFileDescriptor.open(destination, ParcelFileDescriptor.parseMode(mode))
+                uri == originalUri && mode == "r" ->
+                    nextRead.getAndSet(null) ?: ParcelFileDescriptor.open(original, ParcelFileDescriptor.MODE_READ_ONLY)
+                else -> throw FileNotFoundException(uri.toString())
+            }
         }
         provider.attachInfo(activity, ProviderInfo().apply {
             authority = fixtureAuthority
@@ -231,19 +238,31 @@ class AndroidProHarmonicFillTest {
             val picture = Bitmap.createBitmap(size.width, size.height, Bitmap.Config.ARGB_8888)
             try {
                 for (y in 0 until size.height) for (x in 0 until size.width) {
-                    picture.setPixel(x, y, if (x in 61..67 && y in 63..65) Color.RED else field(x, y))
+                    val base = field(x, y)
+                    val pixel = when {
+                        x in 61..67 && y in 63..65 -> Color.RED
+                        x in 46..75 && y in 91..95 -> Color.rgb(235, 28, 64)
+                        x in 45..76 && y in 90..96 -> Color.rgb(
+                            (235 + Color.red(base)) / 2, (28 + Color.green(base)) / 2, (64 + Color.blue(base)) / 2
+                        )
+                        else -> base
+                    }
+                    picture.setPixel(x, y, pixel)
                 }
                 original.outputStream().use { check(picture.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { picture.recycle() }
             val originalBytes = original.readBytes()
-            val verified = ProMaskSource.open(context, uri, size.edge, size.pixelCount)
+            val verified = ProMaskSource.open(context, originalUri, size.edge, size.pixelCount)
             verified.bitmap.recycle()
-            val initial = document(uri.toString(), verified.source)
+            val initial = document(originalUri.toString(), verified.source)
             val before = render(context, initial)
             val live = mutableStateOf(initial)
             val session = mutableStateOf(ProWorkspaceSession())
+            val picker = exportTo(outputUri)
             rule.setContent {
-                if (mounted.value) CompositionLocalProvider(LocalContext provides context) {
+                if (mounted.value) CompositionLocalProvider(
+                    LocalContext provides context, LocalActivityResultRegistryOwner provides picker
+                ) {
                     MaterialTheme {
                         ProWorkspaceScreenContent(document = live.value, onDocument = { live.value = it },
                             onBack = {}, onSwitch = {}, session = session.value, onSession = { session.value = it })
@@ -256,24 +275,35 @@ class AndroidProHarmonicFillTest {
                 .performTouchInput { click(center) }
             rule.onNodeWithContentDescription("Hardness").performScrollTo()
                 .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.35f)) }
-            val canvas = awaitEditableCanvas()
             fun stages() = folder.listFiles().orEmpty().count { it.name.startsWith("pro-mask-source-") }
-            rule.waitUntil(15_000) { stages() == 0 }
-            val pipe = ParcelFileDescriptor.createPipe()
-            pipe[1].use {
-                nextRead.set(pipe[0])
-                canvas.performTouchInput { click(center) }
-                rule.waitUntil(15_000) { nextRead.get() == null && stages() == 1 }
-                rule.onNodeWithTag("pro-cancel-repair-capture").performScrollTo()
-                    .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
-                waitText("Unfinished fill stroke canceled.")
+            fun cancelHeldStroke(stroke: () -> Unit) {
                 rule.waitUntil(15_000) { stages() == 0 }
-                rule.runOnIdle {
-                    assertEquals(initial, live.value)
-                    assertTrue(session.value.history.undo.isEmpty())
+                val (previous, history) = rule.runOnIdle { live.value to session.value.history }
+                val pipe = ParcelFileDescriptor.createPipe()
+                pipe[1].use {
+                    nextRead.set(pipe[0])
+                    stroke()
+                    rule.waitUntil(15_000) { nextRead.get() == null && stages() == 1 }
+                    rule.onNodeWithTag("pro-cancel-repair-capture").performScrollTo()
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    waitText("Unfinished fill stroke canceled.")
+                    // The reader's stage disappears while the provider writer still holds the pipe open.
+                    rule.waitUntil(15_000) { stages() == 0 }
+                    rule.runOnIdle {
+                        assertEquals(previous, live.value)
+                        assertEquals(history, session.value.history)
+                    }
                 }
             }
-            awaitEditableCanvas().performTouchInput { click(center) }
+            fun centerMark() {
+                awaitEditableCanvas().performTouchInput { click(center) }
+            }
+            cancelHeldStroke(::centerMark)
+            rule.runOnIdle {
+                assertEquals(initial, live.value)
+                assertTrue(session.value.history.undo.isEmpty())
+            }
+            centerMark()
             waitText("Filled from nearby edges.")
             val edited = rule.runOnIdle {
                 assertEquals(1, session.value.history.undo.size)
@@ -291,6 +321,68 @@ class AndroidProHarmonicFillTest {
                 val y = index / size.width
                 if (x !in 56..72 || y !in 56..72) assertEquals("outside $x,$y", before[index], after[index])
             }
+            assertArrayEquals(originalBytes, original.readBytes())
+
+            fun markLongObject() {
+                awaitEditableCanvas().performTouchInput {
+                    val edge = minOf(width, height).toFloat()
+                    val y = (93.5f / size.height - .5f) * edge
+                    swipe(center + Offset((47.5f / size.width - .5f) * edge, y),
+                        center + Offset((73.5f / size.width - .5f) * edge, y), durationMillis = 400)
+                }
+            }
+            cancelHeldStroke(::markLongObject)
+            assertArrayEquals(originalBytes, original.readBytes())
+            markLongObject()
+            waitText("2 fill strokes")
+            val finished = rule.runOnIdle {
+                assertEquals(2, session.value.history.undo.size)
+                assertEquals(edited, session.value.history.undo.last().document)
+                live.value
+            }
+            val operations = requireNotNull(finished.layers.single().authoredClone).recipe.operations
+            assertEquals(requireNotNull(edited.layers.single().authoredClone).recipe.operations.single(), operations.first())
+            assertEquals(initial.layers.single(), finished.layers.single().copy(authoredClone = null))
+            val longMark = operations.last()
+            assertEquals(ProCloneOperationKind.HARMONIC_FILL, longMark.kind)
+            assertEquals(.35f, longMark.stroke.destination.hardness, .001f)
+            assertTrue(longMark.stroke.destination.points.size > 2)
+            val region = longMark.donor.ref.region
+            assertTrue(region.width >= 30 && region.width > region.height)
+            assertTrue(ProHarmonicFill.supported(region))
+
+            option("Export image…")
+            tapText("JPEG · JPG  ▾")
+            tapText("PNG · Lossless")
+            tapText("Save PNG")
+            waitText("Exported 128 × 128.", substring = true)
+            rule.waitUntil(15_000) { PendingExportJournal(context.filesDir).read(ExportWorkspace.PRO) == null }
+            val exportedImage = requireNotNull(BitmapFactory.decodeFile(destination.absolutePath))
+            val result = try { pixels(exportedImage) } finally { exportedImage.recycle() }
+            assertArrayEquals(render(context, finished), result)
+
+            val core = result[93 * size.width + 60]
+            val reference = field(60, 93)
+            assertEquals(255, Color.alpha(core))
+            assertTrue(Color.red(core) in (Color.red(reference) - 2)..(Color.red(reference) + 2))
+            assertTrue(Color.green(core) in (Color.green(reference) - 2)..(Color.green(reference) + 2))
+            assertTrue(Color.blue(core) in (Color.blue(reference) - 2)..(Color.blue(reference) + 2))
+            val softEdge = 96 * size.width + 60
+            assertTrue(Color.green(result[softEdge]) in
+                (Color.green(after[softEdge]) + 1) until Color.green(field(60, 96)))
+            assertOutsideFillSupport(after, result, listOf(longMark.stroke.destination))
+            assertOutsideFillSupport(before, result, operations.map { it.stroke.destination })
+            assertEquals(0, Color.alpha(result[19 * size.width + 19]))
+
+            tapHistory("Undo")
+            rule.waitUntil(15_000) { live.value == edited }
+            assertArrayEquals(after, render(context, live.value))
+            tapHistory("Redo")
+            rule.waitUntil(15_000) { live.value == finished }
+            val reopened = requireNotNull(ProStore.decode(ProStore.encode(finished)))
+            assertEquals(finished, reopened)
+            assertArrayEquals(result, render(context, reopened))
+            rule.waitUntil(15_000) { stages() == 0 }
             assertArrayEquals(originalBytes, original.readBytes())
         } finally {
             nextRead.getAndSet(null)?.close()
@@ -524,6 +616,39 @@ class AndroidProHarmonicFillTest {
             owned.forEach { resolver.delete(it, null, null) }
             folder.deleteRecursively()
         }
+    }
+
+    /** Compare pixel centers to the authored stroke path without the app's coverage sampler. */
+    private fun assertOutsideFillSupport(before: IntArray, after: IntArray, strokes: List<ProMaskStroke>) {
+        var verified = 0
+        for (index in before.indices) {
+            val px = index % size.width + .5
+            val py = index / size.width + .5
+            val inside = strokes.any { stroke ->
+                val radius = stroke.radius.toDouble() * minOf(size.width, size.height)
+                val radiusSquared = radius * radius
+                val points = stroke.points
+                (0 until maxOf(1, points.lastIndex)).any { segment ->
+                    val start = points[segment]
+                    val end = points[minOf(segment + 1, points.lastIndex)]
+                    val ax = start.x.toDouble() * size.width
+                    val ay = start.y.toDouble() * size.height
+                    val dx = (end.x.toDouble() - start.x) * size.width
+                    val dy = (end.y.toDouble() - start.y) * size.height
+                    val lengthSquared = dx * dx + dy * dy
+                    val t = if (lengthSquared == 0.0) 0.0
+                        else (((px - ax) * dx + (py - ay) * dy) / lengthSquared).coerceIn(0.0, 1.0)
+                    val x = px - ax - t * dx
+                    val y = py - ay - t * dy
+                    x * x + y * y <= radiusSquared
+                }
+            }
+            if (!inside) {
+                assertEquals("outside stroke support at $px,$py", before[index], after[index])
+                verified++
+            }
+        }
+        assertTrue(verified > before.size * 9 / 10)
     }
 
     private fun document(uri: String, source: ProMaskSourceRef): ProDocument {
