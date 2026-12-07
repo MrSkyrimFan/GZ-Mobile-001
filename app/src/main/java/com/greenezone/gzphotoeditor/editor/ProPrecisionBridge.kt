@@ -27,6 +27,19 @@ internal object ProPrecisionBridge {
         )
     }
 
+    fun rebindTypedPhoto(document: ProDocument, oldLayer: ProLayer, replacement: Uri): ProDocument {
+        val placement = requireNotNull(oldLayer.nativePlacementId)
+        val reference = requireNotNull(oldLayer.precisionPng16)
+        require(replacement.scheme == "content")
+        val replacementUri = replacement.toString()
+        val layers = document.layers.map { layer ->
+            if (layer.nativePlacementId == placement && layer.uri == oldLayer.uri &&
+                layer.precisionPng16 == reference) layer.copy(uri = replacementUri)
+            else layer
+        }
+        return if (layers == document.layers) document else document.copy(layers = layers)
+    }
+
     fun typedIdentity(reference: ProPrecisionPngRef): RegularPrecisionSource.Identity = reference.source.let { source ->
         RegularPrecisionSource.Identity(
             source.sha256, source.bytes, source.size.width, source.size.height, reference.openingAssignment

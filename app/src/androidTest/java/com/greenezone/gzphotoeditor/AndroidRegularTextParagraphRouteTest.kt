@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -29,6 +30,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
@@ -132,6 +134,73 @@ class AndroidRegularTextParagraphRouteTest {
                     it.document.creative.text.singleOrNull()?.paragraph == null }
                 assertEquals(text.copy(paragraph = null), basic.document.creative.text.single())
                 assertEquals(reopened.document, basic.history.undo.last())
+            }
+            assertArrayEquals(original, fixture.read(input))
+        }
+    }
+
+    @Test fun captionLimitKeepsCompleteUnicodeThroughHistoryAndNamedReopen() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val original = ByteArrayOutputStream().also { bytes ->
+            val bitmap = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+            try {
+                bitmap.eraseColor(Color.rgb(22, 39, 66))
+                assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes))
+            } finally { bitmap.recycle() }
+        }.toByteArray()
+        val joinedEmoji = "👩‍🚀"
+        val combiningLetter = "e\u0301"
+        val suffix = "\n" + CAPTION + " " + joinedEmoji + " " + combiningLetter
+        val accepted = "A".repeat(500 - suffix.length) + suffix
+        val rejected = listOf(
+            "A".repeat(499) + "😀",
+            "A".repeat(497) + joinedEmoji,
+            "A".repeat(499) + combiningLetter
+        )
+        val name = "Unicode at the caption limit"
+        val rejection = "That edit exceeds the text limit. Your previous text is still in the field."
+
+        RegularDngWorkspace(target).use { fixture ->
+            val input = fixture.png("caption-limit", original)
+            lateinit var savedState: NativeRegularState
+            fixture.withEditor(compose) { editor ->
+                editor.openOrdinary(input)
+                val entry = editor.awaitRegular { it.uri == input }
+                selectText()
+                tap("+ Add text")
+                val field = compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog()))
+                fun replaceText(text: String) {
+                    field.performSemanticsAction(SemanticsActions.SetText) { set -> assertTrue(set(AnnotatedString(text))) }
+                }
+                fun draftText() = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+                replaceText(CAPTION)
+                rejected.forEach { candidate ->
+                    replaceText(candidate)
+                    compose.onNodeWithText(rejection, substring = false).assertIsDisplayed()
+                    assertEquals(CAPTION, draftText())
+                }
+                replaceText(accepted)
+                compose.onNodeWithText(rejection, substring = false).assertDoesNotExist()
+                assertEquals(500, draftText().length)
+                assertEquals(accepted, draftText())
+                tap("Apply")
+                val edited = editor.awaitRegular { it.ownerId == entry.ownerId &&
+                    it.document.creative.text.singleOrNull()?.content == accepted }
+                editor.undo()
+                editor.awaitRegular { it.ownerId == entry.ownerId && it.document == entry.document }
+                editor.redo()
+                editor.awaitRegular { it.ownerId == entry.ownerId && it.document == edited.document }
+                editor.saveProject(name)
+                val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, name))
+                assertEquals(edited.document, named.content.document)
+                savedState = editor.awaitRegular { it.ownerId == entry.ownerId && it.savedRef == named.project &&
+                    it.document == edited.document && it.clean == edited.document }
+            }
+            fixture.withEditor(compose) { editor ->
+                editor.openProject(name)
+                val reopened = editor.awaitRegular { it.ownerId != savedState.ownerId && it.uri == input &&
+                    it.savedRef == savedState.savedRef && it.document == savedState.document }
+                assertEquals(accepted, reopened.document.creative.text.single().content)
             }
             assertArrayEquals(original, fixture.read(input))
         }
