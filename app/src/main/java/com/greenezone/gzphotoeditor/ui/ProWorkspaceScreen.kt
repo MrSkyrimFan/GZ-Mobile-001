@@ -1466,7 +1466,10 @@ internal fun ProWorkspaceScreenContent(
         if (!next.layers.all { canChangeFixedEffectMaskGeometry(it, next.canvasAspectRatio) }) return false
         if (next.layers.any { it.paintedMask?.subject?.atNativeResolution == false }) return false
         if (!ProLayerPrecision.validPhotoPerspectiveHierarchy(next)) {
-            notice = "Reset the photo’s perspective to use this clipping or group mask arrangement."
+            notice = if (next.layers.any {
+                    it.hasFrozenPaintedPerspective && !ProLayerPrecision.supportsPerspectivePaintedMask(next, it)
+                }) "Link the fixed mask before clipping or grouping its photo."
+                else "Reset the photo’s perspective to use this clipping or group mask arrangement."
             return false
         }
         if ((next.layerTree != null || next.savedSelections.channels.isNotEmpty() ||
@@ -2305,6 +2308,10 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun canAddPhotoMask(layer: ProLayer, strokeOnly: Boolean = false): Boolean {
+        if (layer.hasFrozenPaintedPerspective && !strokeOnly) {
+            if (ownsDocumentDeck() && active === layer) notice = "Link the fixed mask before adding a selection mask."
+            return false
+        }
         if (!layer.hasPhotoPerspective || strokeOnly &&
             ProLayerPrecision.supportsPerspectivePaintedMask(latestDocument, layer, includeIsolatedGroup = true)) return true
         if (ownsDocumentDeck() && active === layer) notice = "Reset photo perspective before adding a mask."
@@ -3301,12 +3308,15 @@ internal fun ProWorkspaceScreenContent(
         }
     }
 
+    val frozenMaskLinkNotice = "Restore the photo’s position and perspective to link this mask."
+
     fun changeMaskAttachment(owner: ProLayerEditOwner, mask: ProPaintedMask, linked: Boolean?) {
         if (!ownsMaskPlacement(owner, mask)) return
         val changed = if (linked == null) mask.copy(attachment = null)
-            else mask.withPhotoLink(owner.layer, owner.document.canvasAspectRatio, linked)
+            else mask.withPhotoLink(owner.document, owner.layer, linked)
         if (changed == null) {
-            notice = "This mask position is outside the supported range."
+            notice = if (owner.layer.hasFrozenPaintedPerspective) frozenMaskLinkNotice
+                else "This mask position is outside the supported range."
             return
         }
         if (changed != mask && commit(withEditedLayer(owner, owner.layer.copy(paintedMask = changed)))) {
@@ -5808,7 +5818,8 @@ internal fun ProWorkspaceScreenContent(
     val visibleGroupStroke = groupMaskStroke?.takeIf { ownsGroupEdit(it.owner) }
     val subjectSourceLayer = active?.takeIf {
         section == ProSection.SUBJECT && !liquifyState.showLiquify && it.liquify == null &&
-            !it.hasPhotoPerspective && it.kind == ProLayerKind.IMAGE && it.layerId != null && it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
+            !it.hasPhotoPerspective && !it.hasFrozenPaintedPerspective && it.kind == ProLayerKind.IMAGE &&
+            it.layerId != null && it.nativePlacementId != null && it.sourceSize != null && it.visible && it.opacity > 0f &&
             it.mask == null && it.compoundMask == null && it.paintedMask?.colorRange == null &&
             it.paintedMask?.linkedSelection == null && it.paintedMask?.importedPixelMask == null && canEditLayer(selected)
     }
@@ -8919,8 +8930,11 @@ internal fun ProWorkspaceScreenContent(
                             } else if (active.kind == ProLayerKind.IMAGE && active.mask == null) {
                                 val placementMask = active.paintedMask
                                 val placementOwner = if (placementMask == null) null else layerEditOwner(active)
-                                val canPlace = placementOwner != null &&
+                                val frozenPlacement = active.hasFrozenPaintedPerspective
+                                val canPlace = placementOwner != null && !frozenPlacement &&
                                     ProPaintedMaskAttachment.supports(active, document.canvasAspectRatio)
+                                val canFreeze = placementOwner != null &&
+                                    placementMask?.canFreezePhotoPerspective(document, active) == true
                                 ProEditableMaskPanel(
                                     layer = active, target = maskTarget, view = maskView, brush = maskBrush,
                                     enabled = available,
@@ -8966,10 +8980,15 @@ internal fun ProWorkspaceScreenContent(
                                     paintingUnavailable = if (!active.visible || active.opacity <= 0f) {
                                         "Show the image layer to paint its mask."
                                     } else null,
-                                    onSetLinked = if (canPlace && placementOwner != null && placementMask != null) {
+                                    onSetLinked = if (placementOwner != null && placementMask != null &&
+                                        (canPlace || canFreeze || frozenPlacement)) {
                                         { linked -> changeMaskAttachment(placementOwner, placementMask, linked) }
                                     } else null,
-                                    onResetPlacement = if (placementOwner != null && placementMask != null && placementMask.attachment != null) {
+                                    linkUnavailable = frozenMaskLinkNotice.takeIf {
+                                        frozenPlacement && placementMask?.canRelinkFrozenPerspective(active) != true
+                                    },
+                                    onResetPlacement = if (placementOwner != null && placementMask != null &&
+                                        placementMask.attachment != null && !frozenPlacement) {
                                         { changeMaskAttachment(placementOwner, placementMask, null) }
                                     } else null,
                                     onSetFixedPosition = if (canPlace && placementOwner != null &&
@@ -9218,6 +9237,8 @@ internal fun ProWorkspaceScreenContent(
                                         enabled = available && (subjectPreviewReady || frame != null && subjectMessage != null),
                                         unavailable = when {
                                             active.kind != ProLayerKind.IMAGE -> "Choose a photo layer."
+                                            active.hasFrozenPaintedPerspective ->
+                                                "Link the fixed mask before extracting this photo’s subject."
                                             active.hasPhotoPerspective -> "Reset photo perspective before extracting its subject."
                                             active.liquify != null -> "Clear this photo’s Liquify strokes before extracting its subject."
                                             active.paintedMask?.importedPixelMask != null ->

@@ -108,8 +108,10 @@ internal object ProPaintedMaskRaster {
         val linked = mask.linkedSelection?.let(projection::linkedSelectionSampler)
         val linkedSamples = linked?.let { ByteArray(scratchSize) }
         val subjectScratch = subject?.let { IntArray(scratchSize) }
-        // An analytic selection can have authored coverage beyond the photo frame.
-        val outsideAlpha = mask.takeIf { it.attachment != null && linked == null }?.detachedOutsideAlpha()
+        // Frozen paint replays the source-following samples at the projected aperture edge.
+        // Affine attachments retain their legacy exterior, except for linked analytic selections.
+        val outsideAlpha = mask.attachment?.takeIf { it.fixedPerspective == null && linked == null }
+            ?.let { mask.detachedOutsideAlpha() }
         return { region, values ->
             when {
                 linked != null -> {

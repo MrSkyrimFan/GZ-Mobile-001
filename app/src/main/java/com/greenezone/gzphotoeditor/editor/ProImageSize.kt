@@ -196,8 +196,9 @@ internal object ProImageSize {
         val bounds = content.canvasBounds()
         if (bounds.isEmpty) return false
         val mask = layer.paintedMask?.takeIf { it.enabled && it.density > 0 }
-        val maskProjection = mask?.attachment?.resolve(layer)?.let { pose ->
-            ProPaintedMaskProjection(layer, output.width, output.height, decoded, pose)
+        val maskProjection = mask?.attachment?.let { attachment ->
+            ProPaintedMaskProjection(layer, output.width, output.height, decoded,
+                attachment.resolve(layer), attachment.fixedPerspective)
         } ?: content
         val write = mask?.let { ProPaintedMaskRaster.coverageWriter(maskProjection, it, 1, {}, null) }
         val coverage = intArrayOf(255)

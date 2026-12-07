@@ -101,7 +101,14 @@ internal object ProLayerPrecision {
     }
 
     fun validPhotoPerspectiveHierarchy(document: ProDocument): Boolean =
-        document.layers.all { !it.hasPhotoPerspective || photoPerspectiveFitsHierarchy(document.layerTree, it) }
+        document.layers.all { layer ->
+            if (layer.hasFrozenPaintedPerspective) supportsPerspectivePaintedMask(document, layer)
+            else !layer.hasPhotoPerspective || photoPerspectiveFitsHierarchy(document.layerTree, layer)
+        }
+
+    fun supportsFixedPaintPerspective(pose: ProPrecisionTransform): Boolean =
+        pose.hasPerspective && pose.copy(perspectiveX = 0.0, perspectiveY = 0.0) == neutral &&
+            valid(pose, allowPerspective = true) && canonical(pose, allowPerspective = true) == pose
 
     fun groupContainsPhotoPerspective(document: ProDocument, group: ProLayerNode.Group): Boolean =
         group.children.any { child ->
