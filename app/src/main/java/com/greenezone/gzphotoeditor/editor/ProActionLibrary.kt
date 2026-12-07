@@ -114,6 +114,8 @@ internal class ProActionLibrary(private val storage: File) {
 private class UnsupportedProAction(message: String) : IOException(message)
 
 internal object ProActionCodec {
+    private const val RANGED_SHADOW_VERSION = 12
+
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
         val version = when (pattern) {
@@ -122,6 +124,7 @@ internal object ProActionCodec {
             is ProPhotoOpacityActionPattern -> 5
             is ProGroupOpacityActionPattern -> 4
             is ProEffectActionPattern -> when {
+                pattern.hasRangedShadow -> RANGED_SHADOW_VERSION
                 pattern.hasGroupStroke -> 11
                 pattern.hasGroupBevel -> 8
                 pattern.hasTintedShadow -> 7
@@ -169,7 +172,9 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..11) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..RANGED_SHADOW_VERSION) {
+            throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        }
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -234,6 +239,9 @@ internal object ProActionCodec {
                     ?: throw IOException("Invalid saved shadow color.")
             } else ProGroupStrokeColor.BLACK
             val range = if (version >= 2 && row.has("range")) row.getJSONObject("range").readRange() else null
+            if (shadow != null && range != null && version < RANGED_SHADOW_VERSION) {
+                throw UnsupportedProAction("This saved action version does not support Offset shadow ranges.")
+            }
             val bevel = if (version >= 8 && row.has("bevelLight")) {
                 ProGroupBevelLight.entries.firstOrNull { it.name == row.opt("bevelLight") }
                     ?: throw IOException("Invalid saved bevel light.")
@@ -266,6 +274,9 @@ internal object ProActionCodec {
         if (version == 7 && !pattern.hasTintedShadow) throw IOException("This action version requires a tinted group shadow.")
         if (version == 8 && !pattern.hasGroupBevel) throw IOException("This action version requires a group bevel.")
         if (version == 11 && !pattern.hasGroupStroke) throw IOException("This action version requires a group stroke.")
+        if (version == RANGED_SHADOW_VERSION && !pattern.hasRangedShadow) {
+            throw IOException("This action version requires an Offset shadow range.")
+        }
         return ProEffectAction(id, name, pattern)
     }
 

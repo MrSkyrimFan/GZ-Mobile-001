@@ -1587,6 +1587,188 @@ class AndroidProEffectActionRouteTest {
     }
 
     @Test
+    fun savedRangedOffsetShadowReplaysWithExactPixelsAfterNamedReopen() {
+        val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-ranged-shadow-").toFile()
+        val storage = object : ContextWrapper(context) {
+            override fun getFilesDir() = folder
+        }
+        val library = ProActionLibrary(folder)
+        val owned = mutableListOf<Uri>()
+        var route: Work? = null
+        try {
+            val donorUri = source(owned, Color.rgb(65, 70, 90))
+            val targetUri = source(owned, Color.rgb(64, 64, 155), Color.rgb(83, 64, 155), Color.rgb(115, 57, 15))
+            val originals = owned.associateWith(::bytes)
+            val donor = image(920, "Shadow reference", donorUri, .5f, .5f)
+            val target = image(921, "Independent photo", targetUri, .5f, .5f)
+            val range = ProEffectBrightnessRange(180, 200, softness = 16, channel = ProEffectRangeChannel.RED)
+            val invert = ProEffectInstance(id(922), ProPixelEffect.INVERT)
+            val shadow = ProEffectInstance(id(923), ProPixelEffect.NONE, ProGroupShadow.amount(6), strength = 126,
+                brightnessRange = range, groupShadow = true, groupShadowSoftness = 3,
+                groupShadowColor = ProGroupStrokeColor.GOLD)
+            val donorGroup = ProLayerNode.Group(id(924), "Ranged shadow donor",
+                listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
+                effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(924)), listOf(invert, shadow)))
+            val targetGroup = ProLayerNode.Group(id(925), "Ranged shadow target",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))))
+            val initial = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
+                canvasSize = ProPixelSize(64, 64), layerTree = ProLayerTree(listOf(donorGroup)))
+            val destination = initial.copy(layers = listOf(target), layerTree = ProLayerTree(listOf(targetGroup)))
+            val destinationName = "Independent ranged shadow"
+            assertTrue(ProStore.save(storage, destinationName, destination))
+            val originalProject = requireNotNull(ProStore.loadNamed(storage, destinationName))
+            val work = Work(initial).also { route = it }
+            mount(work, storage)
+
+            fun openActions(groupId: String) {
+                rule.openProTool("Layers")
+                tag("pro-group-$groupId")
+                rule.openProTool("Effects")
+                tag("pro-effect-actions-open")
+                waitText("Saved actions")
+            }
+
+            openActions(donorGroup.id)
+            tag("pro-effect-action-save-open")
+            rule.onNodeWithTag("pro-effect-action-name").performTextReplacement("Ranged gold shadow")
+            touch("Save action")
+            waitText("Ranged gold shadow")
+            val action = library.read().filterIsInstance<ProActionLibraryEntry.Available>().single().action
+            val file = File(File(folder, "pro-actions-v1"), action.id + ".json")
+            val actionBytes = file.readBytes()
+            val packet = String(actionBytes, Charsets.UTF_8)
+            val wire = JSONObject(packet)
+            assertEquals(12, wire.getInt("version"))
+            assertEquals(packet, ProActionCodec.encode(ProActionCodec.decode(wire, action.id)).toString())
+            assertTrue(listOf(donorGroup.id, invert.id, shadow.id, donorUri.toString()).none { packet.contains(it) })
+            for (oldVersion in listOf(7, 11)) {
+                val failure = runCatching {
+                    ProActionCodec.decode(JSONObject(packet).put("version", oldVersion), action.id)
+                }.exceptionOrNull()
+                assertEquals("This saved action version does not support Offset shadow ranges.", failure?.message)
+            }
+            val unqualified = JSONObject(packet)
+            unqualified.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(1).remove("range")
+            assertTrue(runCatching { ProActionCodec.decode(unqualified, action.id) }.isFailure)
+            val rangedStack = action.pattern as ProEffectActionPattern
+            val unrangedAction = action.copy(pattern = ProEffectActionPattern(rangedStack.scope,
+                rangedStack.effects.map { it.copy(brightnessRange = null) }))
+            assertEquals(7, ProActionCodec.encode(unrangedAction).getInt("version"))
+            val budgetFailure = ProActionPreflight.Declined("The resulting shadows exceed the group rendering budget.")
+            val large = destination.copy(canvasSize = ProPixelSize(3000, 3000))
+            assertTrue(ProMath.valid(large))
+            assertEquals(budgetFailure, ProEffectActions.preflight(large, setOf(targetGroup.id), action))
+            assertEquals(budgetFailure, ProEffectActions.preflight(destination, setOf(targetGroup.id), action,
+                exportSize = ProPixelSize(4096, 4096)))
+            touch("Close")
+
+            option("Open project…")
+            touch(destinationName, scroll = true)
+            rule.waitUntil(15_000) { work.document.value == destination }
+            openActions(targetGroup.id)
+            tag("pro-effect-action-${action.id}")
+            waitText("Ranged shadow target · 0 → 2 effects")
+            val before = rule.runOnIdle { work.session.value }
+            tag("pro-effect-action-apply", scroll = false)
+            waitText("Action applied to Ranged shadow target.")
+            val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
+            val group = applied.layerTree?.node(targetGroup.id) as ProLayerNode.Group
+            val stack = requireNotNull(group.effectStack)
+            assertEquals(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, targetGroup.id), stack.owner)
+            assertEquals(targetGroup, group.copy(effectStack = null))
+            assertEquals(destination.layers, applied.layers)
+            val replayed = stack.effects
+            assertEquals(2, replayed.size)
+            assertNotEquals(replayed[0].id, replayed[1].id)
+            assertTrue(replayed.none { it.id == invert.id || it.id == shadow.id })
+            assertEquals(invert.copy(id = replayed[0].id), replayed[0])
+            assertEquals(shadow.copy(id = replayed[1].id), replayed[1])
+            assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.history.undo.size + 1, after.history.undo.size)
+            assertEquals(destination, after.history.undo.last().document)
+            assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), action, ProEffectActionMode.APPEND)
+                is ProActionPreflight.Declined)
+            assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), unrangedAction)
+                is ProActionPreflight.Declined)
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == destination }
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == applied }
+
+            val savedName = "Ranged shadow replay"
+            option("Save project as…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(savedName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            waitText("Editable Pro project saved")
+            val saved = requireNotNull(ProStore.loadNamed(storage, savedName))
+            assertEquals(applied, saved.content.document)
+            rule.runOnIdle { work.mounted.value = false }
+            rule.waitForIdle()
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.mounted.value = true
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            touch(savedName, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
+            }
+
+            val output = source(owned, Color.BLACK)
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val monitor = object : Instrumentation.ActivityMonitor() {
+                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                    } else null
+            }
+            instrumentation.addMonitor(monitor)
+            try {
+                option("Export image…")
+                touch("JPEG · JPG  ▾")
+                touch("PNG · Lossless")
+                touch("Save PNG")
+                waitText("Exported 64 × 64. Original media unchanged.")
+                assertEquals(1, monitor.hits)
+            } finally { instrumentation.removeMonitor(monitor) }
+            val png = bytes(output)
+            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+            try {
+                assertEquals(64, decoded.width)
+                assertEquals(64, decoded.height)
+                assertEquals(Color.rgb(191, 191, 100), decoded.getPixel(28, 28))
+                assertEquals(Color.rgb(172, 191, 100), decoded.getPixel(44, 28))
+                assertEquals(Color.rgb(140, 198, 240), decoded.getPixel(44, 46))
+                fun assertGoldShadow(alpha: Int, pixel: Int) {
+                    assertEquals(alpha, Color.alpha(pixel))
+                    for ((expected, observed) in listOf(248 to Color.red(pixel), 203 to Color.green(pixel),
+                        96 to Color.blue(pixel))) {
+                        assertTrue(kotlin.math.abs(expected - observed) <= 255 / alpha + 1)
+                    }
+                }
+                // The 7×7 kernel sees three full-coverage rows below the photo and five half-coverage
+                // columns to its upper right. Below that, incoming red 140 is completely excluded.
+                assertGoldShadow(54, decoded.getPixel(28, 54))
+                assertGoldShadow(45, decoded.getPixel(52, 28))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(52, 46))
+                assertEquals(Color.TRANSPARENT, decoded.getPixel(57, 28))
+            } finally { decoded.recycle() }
+            assertEquals(originalProject, ProStore.loadNamed(storage, destinationName))
+            assertArrayEquals(actionBytes, file.readBytes())
+            for ((uri, expected) in originals) assertArrayEquals(expected, bytes(uri))
+        } finally {
+            route?.let { rule.runOnIdle { it.mounted.value = false } }
+            rule.waitForIdle()
+            owned.forEach { resolver.delete(it, null, null) }
+            check(folder.deleteRecursively())
+        }
+    }
+
+    @Test
     fun savedPhotoBlendReplaysAcrossNamedPhotosAndExportsTheirCombinedSamples() {
         val folder = Files.createTempDirectory(context.cacheDir.toPath(), "pro-blend-action-").toFile()
         val storage = object : ContextWrapper(context) {
