@@ -2940,9 +2940,12 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeEnlargesEditableMaskedPhotosAndCubicVectors() =
         verifyImageSizeResampling(grouped = true, includeVector = true, groupMasks = true, enlarge = true)
 
+    @Test fun imageSizeEnlargesAnEditableAnalyticPhotoMask() =
+        verifyImageSizeResampling(grouped = false, enlarge = true, analyticMask = true)
+
     private fun verifyImageSizeResampling(
         grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false,
-        groupMasks: Boolean = false, enlarge: Boolean = false
+        groupMasks: Boolean = false, enlarge: Boolean = false, analyticMask: Boolean = false
     ) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
@@ -2967,9 +2970,15 @@ class AndroidProAdvancedTransformTest {
                 ProLayer(work.photo.toString(), name = "Main", x = .375f, scale = .75f,
                     originalIdentity = original.source).withNewLayerId(), sourceSize
             ).let { layer ->
-                if (perspective) layer.copy(advancedPrecision = ProPrecisionTransform(
-                    perspectiveX = .25, perspectiveY = -.125
-                )) else layer
+                when {
+                    perspective -> layer.copy(advancedPrecision = ProPrecisionTransform(
+                        perspectiveX = .25, perspectiveY = -.125
+                    ))
+                    analyticMask -> layer.copy(mask = ProToolMath.applySelection(ProSelection(
+                        ProSelectionKind.RECTANGLE, centerX = .5f, centerY = .5f, width = .5f, height = .5f
+                    ), layer, artboard.aspect))
+                    else -> layer
+                }
             }
             val neighbor = ProImageGeometry.recordImport(
                 ProLayer(neighborUri.toString(), name = "Neighbor", x = .8125f, y = .75f,
@@ -3093,6 +3102,11 @@ class AndroidProAdvancedTransformTest {
                 assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
                 assertEquals(RED, pixels[64 * 128 + 32])
                 assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 48])
+            } else if (analyticMask) {
+                assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
+                assertEquals(RED, pixels[64 * 128 + 40])
+                assertEquals(Color.TRANSPARENT, pixels[24 * 128 + 80])
+                assertEquals(main.mask, resized.document.layers.first().mask)
             } else {
                 assertEquals(RED, pixels[64 * 128 + 12])
             }
