@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor
 
 import android.app.Activity
 import android.content.ContentValues
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
