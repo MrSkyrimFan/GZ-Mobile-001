@@ -1598,7 +1598,9 @@ class AndroidProEffectActionRouteTest {
         try {
             val donorUri = source(owned, Color.rgb(65, 70, 90))
             val targetUri = source(owned, Color.rgb(64, 64, 155), Color.rgb(83, 64, 155), Color.rgb(115, 57, 15))
+            val clipUri = source(owned, Color.CYAN)
             val originals = owned.associateWith(::bytes)
+            val artboard = ProPixelSize(64, 64)
             val donor = image(920, "Shadow reference", donorUri, .5f, .5f)
             val target = image(921, "Independent photo", targetUri, .5f, .5f)
             val range = ProEffectBrightnessRange(180, 200, softness = 16, channel = ProEffectRangeChannel.RED)
@@ -1609,11 +1611,23 @@ class AndroidProEffectActionRouteTest {
             val donorGroup = ProLayerNode.Group(id(924), "Ranged shadow donor",
                 listOf(ProLayerNode.Layer(requireNotNull(donor.layerId))),
                 effectStack = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, id(924)), listOf(invert, shadow)))
-            val targetGroup = ProLayerNode.Group(id(925), "Ranged shadow target",
-                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))))
+            val targetGroupId = id(925)
+            val mask = ProGroupMask(id(926), targetGroupId, artboard, ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, 0.0, 1.0, 1.0)),
+                ProSelectionOperation(ProSelectionCombine.SUBTRACT, ProSelectionShape.Rectangle(.5, .78125, 1.0, 1.0))
+            )))
+            val targetGroup = ProLayerNode.Group(targetGroupId, "Ranged shadow target",
+                listOf(ProLayerNode.Layer(requireNotNull(target.layerId))), mask = mask)
+            val clip = ProImageGeometry.recordImport(
+                ProLayer(clipUri.toString(), name = "Cyan clip", x = .34375f, y = .859375f,
+                    scale = .1875f, layerId = id(927)),
+                artboard, placementId = id(1427)
+            )
+            val clippingNode = ProLayerNode.Layer(requireNotNull(clip.layerId), clippingBase = targetGroupId)
             val initial = ProDocument(listOf(donor), background = ProBackground.TRANSPARENT,
-                canvasSize = ProPixelSize(64, 64), layerTree = ProLayerTree(listOf(donorGroup)))
-            val destination = initial.copy(layers = listOf(target), layerTree = ProLayerTree(listOf(targetGroup)))
+                canvasSize = artboard, layerTree = ProLayerTree(listOf(donorGroup)))
+            val destination = initial.copy(layers = listOf(target, clip),
+                layerTree = ProLayerTree(listOf(targetGroup, clippingNode)))
             val destinationName = "Independent ranged shadow"
             assertTrue(ProStore.save(storage, destinationName, destination))
             val originalProject = requireNotNull(ProStore.loadNamed(storage, destinationName))
@@ -1626,6 +1640,73 @@ class AndroidProEffectActionRouteTest {
                 rule.openProTool("Effects")
                 tag("pro-effect-actions-open")
                 waitText("Saved actions")
+            }
+
+            fun assertSamples(bitmap: Bitmap, factor: Int, shadowVisible: Boolean) {
+                assertEquals(64 * factor, bitmap.width)
+                assertEquals(64 * factor, bitmap.height)
+                fun pixel(x: Int, y: Int) = bitmap.getPixel(x * factor, y * factor)
+                fun assertGoldShadow(alpha: Int, value: Int) {
+                    assertEquals(alpha, Color.alpha(value))
+                    for ((expected, observed) in listOf(248 to Color.red(value), 203 to Color.green(value),
+                        96 to Color.blue(value))) {
+                        assertTrue(kotlin.math.abs(expected - observed) <= 255 / alpha + 1)
+                    }
+                }
+
+                // The clip can recolor the lower halo, but cannot add coverage beyond it.
+                // The group mask removes the equally lit lower-right halo before clipping.
+                assertEquals("Group mask", Color.TRANSPARENT, pixel(36, 54))
+                assertEquals("Clip overhang", Color.TRANSPARENT, pixel(22, 59))
+                assertEquals("Range exclusion", Color.TRANSPARENT, pixel(52, 46))
+                assertEquals("Beyond shadow", Color.TRANSPARENT, pixel(57, 28))
+                if (shadowVisible) {
+                    assertEquals(Color.rgb(191, 191, 100), pixel(28, 28))
+                    assertEquals(Color.rgb(172, 191, 100), pixel(44, 28))
+                    assertEquals(Color.rgb(140, 198, 240), pixel(44, 46))
+                    // At (26,54) and (28,54), three of seven native rows contribute.
+                    // The same artboard coordinate at 2× sees six of thirteen rows.
+                    val lowerAlpha = if (factor == 1) 54 else 58
+                    assertEquals(Color.argb(lowerAlpha, 0, 255, 255), pixel(26, 54))
+                    assertGoldShadow(lowerAlpha, pixel(28, 54))
+                    if (factor == 1) assertGoldShadow(45, pixel(52, 28))
+                } else {
+                    assertEquals(Color.rgb(64, 64, 155), pixel(28, 28))
+                    assertEquals("Clip before shadow", Color.TRANSPARENT, pixel(26, 54))
+                    assertEquals("Halo before shadow", Color.TRANSPARENT, pixel(28, 54))
+                }
+            }
+
+            fun assertPreview(shadowVisible: Boolean) {
+                val document = rule.runOnIdle { work.document.value }
+                val preview = ProRaster.renderBoundSources(storage, document, 128, 128, preview = true)
+                try { assertSamples(preview, factor = 2, shadowVisible = shadowVisible) }
+                finally { preview.recycle() }
+            }
+
+            fun assertFinalPng(shadowVisible: Boolean) {
+                val output = source(owned, Color.BLACK)
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val monitor = object : Instrumentation.ActivityMonitor() {
+                    override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
+                        if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
+                            intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
+                            Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
+                        } else null
+                }
+                instrumentation.addMonitor(monitor)
+                try {
+                    option("Export image…")
+                    touch("JPEG · JPG  ▾")
+                    touch("PNG · Lossless")
+                    touch("Save PNG")
+                    waitText("Exported 64 × 64. Original media unchanged.")
+                    assertEquals(1, monitor.hits)
+                } finally { instrumentation.removeMonitor(monitor) }
+                val png = bytes(output)
+                val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
+                try { assertSamples(decoded, factor = 1, shadowVisible = shadowVisible) }
+                finally { decoded.recycle() }
             }
 
             openActions(donorGroup.id)
@@ -1665,10 +1746,12 @@ class AndroidProEffectActionRouteTest {
             option("Open project…")
             touch(destinationName, scroll = true)
             rule.waitUntil(15_000) { work.document.value == destination }
+            assertPreview(shadowVisible = false)
+            assertFinalPng(shadowVisible = false)
             openActions(targetGroup.id)
             tag("pro-effect-action-${action.id}")
             waitText("Ranged shadow target · 0 → 2 effects")
-            val before = rule.runOnIdle { work.session.value }
+            val (beforeDocument, before) = rule.runOnIdle { work.document.value to work.session.value }
             tag("pro-effect-action-apply", scroll = false)
             waitText("Action applied to Ranged shadow target.")
             val (applied, after) = rule.runOnIdle { work.document.value to work.session.value }
@@ -1676,6 +1759,8 @@ class AndroidProEffectActionRouteTest {
             val stack = requireNotNull(group.effectStack)
             assertEquals(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, targetGroup.id), stack.owner)
             assertEquals(targetGroup, group.copy(effectStack = null))
+            assertSame((beforeDocument.layerTree?.node(targetGroupId) as ProLayerNode.Group).mask, group.mask)
+            assertEquals(clippingNode, applied.layerTree?.node(clippingNode.id))
             assertEquals(destination.layers, applied.layers)
             val replayed = stack.effects
             assertEquals(2, replayed.size)
@@ -1683,15 +1768,26 @@ class AndroidProEffectActionRouteTest {
             assertTrue(replayed.none { it.id == invert.id || it.id == shadow.id })
             assertEquals(invert.copy(id = replayed[0].id), replayed[0])
             assertEquals(shadow.copy(id = replayed[1].id), replayed[1])
+            assertEquals(before.ownerId, after.ownerId)
+            assertEquals(before.saveTarget, after.saveTarget)
             assertEquals(before.sourceRevision, after.sourceRevision)
+            assertEquals(before.contentRevision + 1, after.contentRevision)
             assertEquals(before.history.undo.size + 1, after.history.undo.size)
             assertEquals(destination, after.history.undo.last().document)
             assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), action, ProEffectActionMode.APPEND)
                 is ProActionPreflight.Declined)
             assertTrue(ProEffectActions.preflight(applied, setOf(targetGroup.id), unrangedAction)
                 is ProActionPreflight.Declined)
+            assertPreview(shadowVisible = true)
             history("Undo")
-            rule.waitUntil(15_000) { work.document.value == destination }
+            rule.waitUntil(15_000) {
+                work.document.value == destination && work.session.value.contentRevision == after.contentRevision + 1
+            }
+            val undone = rule.runOnIdle { work.session.value }
+            assertEquals(after.ownerId, undone.ownerId)
+            assertEquals(after.saveTarget, undone.saveTarget)
+            assertEquals(after.sourceRevision, undone.sourceRevision)
+            assertPreview(shadowVisible = false)
             history("Redo")
             rule.waitUntil(15_000) { work.document.value == applied }
 
@@ -1717,46 +1813,7 @@ class AndroidProEffectActionRouteTest {
                 work.document.value == applied && work.session.value.saveTarget.savedRef == saved.project
             }
 
-            val output = source(owned, Color.BLACK)
-            val instrumentation = InstrumentationRegistry.getInstrumentation()
-            val monitor = object : Instrumentation.ActivityMonitor() {
-                override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? =
-                    if (intent.action == Intent.ACTION_CREATE_DOCUMENT && intent.type == "image/png" &&
-                        intent.hasCategory(Intent.CATEGORY_OPENABLE)) {
-                        Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(output))
-                    } else null
-            }
-            instrumentation.addMonitor(monitor)
-            try {
-                option("Export image…")
-                touch("JPEG · JPG  ▾")
-                touch("PNG · Lossless")
-                touch("Save PNG")
-                waitText("Exported 64 × 64. Original media unchanged.")
-                assertEquals(1, monitor.hits)
-            } finally { instrumentation.removeMonitor(monitor) }
-            val png = bytes(output)
-            val decoded = requireNotNull(BitmapFactory.decodeByteArray(png, 0, png.size))
-            try {
-                assertEquals(64, decoded.width)
-                assertEquals(64, decoded.height)
-                assertEquals(Color.rgb(191, 191, 100), decoded.getPixel(28, 28))
-                assertEquals(Color.rgb(172, 191, 100), decoded.getPixel(44, 28))
-                assertEquals(Color.rgb(140, 198, 240), decoded.getPixel(44, 46))
-                fun assertGoldShadow(alpha: Int, pixel: Int) {
-                    assertEquals(alpha, Color.alpha(pixel))
-                    for ((expected, observed) in listOf(248 to Color.red(pixel), 203 to Color.green(pixel),
-                        96 to Color.blue(pixel))) {
-                        assertTrue(kotlin.math.abs(expected - observed) <= 255 / alpha + 1)
-                    }
-                }
-                // The 7×7 kernel sees three full-coverage rows below the photo and five half-coverage
-                // columns to its upper right. Below that, incoming red 140 is completely excluded.
-                assertGoldShadow(54, decoded.getPixel(28, 54))
-                assertGoldShadow(45, decoded.getPixel(52, 28))
-                assertEquals(Color.TRANSPARENT, decoded.getPixel(52, 46))
-                assertEquals(Color.TRANSPARENT, decoded.getPixel(57, 28))
-            } finally { decoded.recycle() }
+            assertFinalPng(shadowVisible = true)
             assertEquals(originalProject, ProStore.loadNamed(storage, destinationName))
             assertArrayEquals(actionBytes, file.readBytes())
             for ((uri, expected) in originals) assertArrayEquals(expected, bytes(uri))

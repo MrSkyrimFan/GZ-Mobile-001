@@ -3146,7 +3146,9 @@ class AndroidRegularCatalogRouteTest {
         MessageDigest.getInstance("SHA-256").digest(copyOfRange(0, footer)).copyInto(this, footer)
     }
 
-    private fun catalogSrgbPng16(firstRed: Int, icc: ByteArray? = null): ByteArray = ByteArrayOutputStream().also { result ->
+    private fun catalogSrgbPng16(
+        firstRed: Int, icc: ByteArray? = null, xmp: ByteArray? = null
+    ): ByteArray = ByteArrayOutputStream().also { result ->
         DataOutputStream(result).use { png ->
             png.writeLong(0x89504E470D0A1A0AUL.toLong())
             val header = ByteArrayOutputStream()
@@ -3175,6 +3177,7 @@ class AndroidRegularCatalogRouteTest {
                 }
             }
             chunk(png, "IDAT", compressed.toByteArray())
+            xmp?.let { chunk(png, "iTXt", "XML:com.adobe.xmp".encodeToByteArray() + ByteArray(5) + it) }
             chunk(png, "IEND", byteArrayOf())
         }
     }.toByteArray()
@@ -4660,20 +4663,29 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
-    @Test fun originalTiffXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() {
+    @Test fun originalTiffXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() =
+        verifyOriginalTypedXmp(RegularPrecisionFormat.TIFF16)
+
+    @Test fun originalPngXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() =
+        verifyOriginalTypedXmp(RegularPrecisionFormat.PNG16)
+
+    private fun verifyOriginalTypedXmp(format: RegularPrecisionFormat) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val project = "Named TIFF XMP"
+        val tiff = format == RegularPrecisionFormat.TIFF16
+        val label = if (tiff) "TIFF" else "PNG"
+        val project = "Named $label XMP"
         val packet = """
             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
                 xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:p="http://ns.adobe.com/photoshop/1.0/">
-                <rdf:Description rdf:about="" p:Credit="Embedded TIFF credit">
-                    <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Embedded TIFF title</rdf:li></rdf:Alt></dc:title>
+                <rdf:Description rdf:about="" p:Credit="Embedded $label credit">
+                    <dc:title><rdf:Alt><rdf:li xml:lang="x-default">Embedded $label title</rdf:li></rdf:Alt></dc:title>
                 </rdf:Description>
             </rdf:RDF>
         """.trimIndent().encodeToByteArray()
-        val original = catalogTiffWithXmp(packet)
+        val original = if (tiff) catalogTiffWithXmp(packet) else catalogSrgbPng16(32_766, xmp = packet)
         Fixture(context).use { fixture ->
-            val uri = fixture.createCatalogDownload("catalog-xmp", original, extension = "tiff", mime = "image/tiff")
+            val uri = if (tiff) fixture.createCatalogDownload("catalog-xmp", original, extension = "tiff", mime = "image/tiff")
+                else fixture.createCatalogDownload("catalog-xmp", original)
             val siblingBytes = png(8, 61)
             val siblingUri = fixture.createPrivateCatalogDocument("xmp-sibling.png", siblingBytes)
             val siblingSource = RegularCatalog.SourceAsset(UUID.randomUUID(), siblingUri.toString(),
@@ -4696,16 +4708,17 @@ class AndroidRegularCatalogRouteTest {
                 val source = requireNotNull(catalog.sourceAsset(item.sourceAssetId))
                 val identity = RegularPrecisionSource.Identity(sha256(original), original.size.toLong(), 3, 2)
                 assertEquals(identity, source.precisionIdentity())
-                assertEquals(RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB), source.tiff16)
+                assertEquals(format, source.precisionFormat)
+                if (tiff) assertEquals(RegularCatalog.Tiff16(3, 2, RegularWorkingProfile.SRGB), source.tiff16)
                 assertNull(item.metadata.creditLine)
 
                 select(item.id)
                 compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                 fun review() {
                     panelAction(Tags.XMP_ORIGINAL)
-                    awaitText("XMP from original TIFF")
-                    awaitText("Title · Embedded TIFF title")
-                    awaitText("Credit · Embedded TIFF credit")
+                    awaitText("XMP from original $label")
+                    awaitText("Title · Embedded $label title")
+                    awaitText("Credit · Embedded $label credit")
                     assertEquals(item, fixture.catalog().item(item.id))
                 }
                 review()
@@ -4731,14 +4744,14 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.APPLY)
                 awaitText("Original XMP metadata imported.")
                 val updated = item.copy(version = item.version + 1,
-                    metadata = item.metadata.copy(creditLine = "Embedded TIFF credit"))
+                    metadata = item.metadata.copy(creditLine = "Embedded $label credit"))
                 assertEquals(updated, fixture.catalog().item(item.id))
                 assertEquals(sibling, fixture.catalog().item(siblingId))
 
                 select(item.id)
                 panelAction(Tags.OPEN_EDITS)
                 val opened = awaitNative(fixture) { it.uri == uri && it.precision == identity }
-                assertEquals(RegularPrecisionFormat.TIFF16, opened.precisionFormat)
+                assertEquals(format, opened.precisionFormat)
                 assertEquals("regular-catalog:${source.id}", opened.sourceId)
                 tap("Options")
                 panelAction("workspace-command-save")
@@ -4760,7 +4773,7 @@ class AndroidRegularCatalogRouteTest {
                 }
                 assertEquals(opened.document, reopened.document)
                 assertEquals(opened.sourceId, reopened.sourceId)
-                assertEquals(RegularPrecisionFormat.TIFF16, reopened.precisionFormat)
+                assertEquals(format, reopened.precisionFormat)
                 assertEquals(uri, reopened.uri)
                 val reopenedCatalog = fixture.catalog()
                 assertEquals(updated, reopenedCatalog.item(item.id))

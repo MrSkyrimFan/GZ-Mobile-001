@@ -122,6 +122,33 @@ class PrecisionPng16Test {
         cases.forEach { (name, bytes) -> assertRejected(name, bytes) }
     }
 
+    @Test fun acceptsOneBoundedStandardXmpPacketWithoutChangingPrecisionPixels() {
+        val row = unfiltered(1, 1, 4, intArrayOf(1, 32_769, 65_535, 32_770))
+        val data = compress(row)
+        val pixels = Chunk("IDAT", data)
+        val packet = "<rdf:Description>Crédit</rdf:Description>".encodeToByteArray()
+        val framing = "XML:com.adobe.xmp".encodeToByteArray() + ByteArray(5)
+        val xmp = Chunk("iTXt", framing + packet)
+        val baseline = develop(fixture(header(), row)).second
+        for (chunks in listOf(listOf(xmp, pixels), listOf(pixels, xmp))) {
+            val source = assemble(listOf(header(), srgb()) + chunks + end)
+            assertArrayEquals(packet, PrecisionPng16.readEmbeddedXmp(source.inputStream()))
+            assertArrayEquals(baseline, develop(source).second)
+        }
+        val halfway = data.size / 2
+        val invalid = mapOf(
+            "duplicate XMP" to listOf(xmp, pixels, xmp),
+            "unsupported XML compression" to listOf(
+                Chunk("iTXt", (framing + packet).apply { this[framing.size - 4] = 1 }), pixels),
+            "oversized XMP" to listOf(Chunk("iTXt", framing + ByteArray(RegularCatalogXmp.MAX_BYTES + 1)), pixels),
+            "separated image data" to listOf(Chunk("IDAT", data.copyOfRange(0, halfway)), xmp,
+                Chunk("IDAT", data.copyOfRange(halfway, data.size)))
+        )
+        invalid.forEach { (name, chunks) ->
+            assertRejected(name, assemble(listOf(header(), srgb()) + chunks + end))
+        }
+    }
+
     @Test fun rejectsTruncationCrcMalformedFilterAndExtraZlibData() {
         val row = unfiltered(1, 1, 4, intArrayOf(1, 2, 3, 65_535))
         val compressed = compress(row)
