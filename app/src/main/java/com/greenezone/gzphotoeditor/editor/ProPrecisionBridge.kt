@@ -261,6 +261,11 @@ internal object ProPrecisionBridge {
     fun hasLayeredGroups(document: ProDocument): Boolean =
         isLayeredPrecision(document) && document.layerTree?.roots?.any { it is ProLayerNode.Group } == true
 
+    fun hasNestedLayeredGroups(document: ProDocument): Boolean =
+        hasLayeredGroups(document) && document.layerTree?.roots?.any { root ->
+            root is ProLayerNode.Group && root.children.any { it is ProLayerNode.Group }
+        } == true
+
     fun hasLayeredGroupMasks(document: ProDocument): Boolean =
         hasLayeredGroups(document) && document.layerTree?.groupMasks?.isNotEmpty() == true
 
@@ -270,7 +275,7 @@ internal object ProPrecisionBridge {
             node.effectStack == null && node.mask?.let { mask ->
                 mask.artboard == size && mask.pixelBase == null && mask.placement.canvasExtent == null
             } != false &&
-            node.children.all { it is ProLayerNode.Layer && it.clippingBase == null }
+            node.children.all { supportedCompositeNode(it, size) }
     }
 
     /** Photos occupy the original artboard on the same pixel grid in paint order. */
@@ -311,30 +316,35 @@ internal object ProPrecisionBridge {
         fun coverage(x: Int): Double = row[x] / 255.0
     }
 
-    private data class CompositeUnit(
-        val layersTopFirst: IntArray, val opacity: Double, val aperture: GroupAperture? = null
-    )
+    private sealed interface CompositeUnit {
+        data class Photo(val index: Int) : CompositeUnit
+        data class Group(
+            val topFirst: List<CompositeUnit>, val opacity: Double, val aperture: GroupAperture?
+        ) : CompositeUnit
+    }
 
-    private fun compositeUnits(
+    private data class GroupedComposite(val topFirst: List<CompositeUnit>, val apertures: List<GroupAperture>)
+
+    private fun groupedComposite(
         document: ProDocument, size: ProPixelSize, checkActive: () -> Unit
-    ): List<CompositeUnit>? {
+    ): GroupedComposite? {
         if (!hasLayeredGroups(document)) return null
         val indexById = document.layers.indices.associateBy { document.layers[it].layerId }
-        return requireNotNull(document.layerTree).roots.asReversed().map { node ->
-            when (node) {
-                is ProLayerNode.Layer -> CompositeUnit(intArrayOf(indexById.getValue(node.id)), 1.0)
-                is ProLayerNode.Group -> {
-                    val aperture = node.mask?.let { mask ->
-                        val sampler = requireNotNull(mask.samplerFor(node.id, size, checkActive)) {
-                            "The Group mask could not be rendered at this image size."
-                        }
-                        GroupAperture(size, sampler, checkActive)
+        val apertures = mutableListOf<GroupAperture>()
+        fun unit(node: ProLayerNode): CompositeUnit = when (node) {
+            is ProLayerNode.Layer -> CompositeUnit.Photo(indexById.getValue(node.id))
+            is ProLayerNode.Group -> {
+                val aperture = node.mask?.let { mask ->
+                    val sampler = requireNotNull(mask.samplerFor(node.id, size, checkActive)) {
+                        "The Group mask could not be rendered at this image size."
                     }
-                    CompositeUnit(node.children.asReversed().map { indexById.getValue(it.id) }.toIntArray(),
-                        node.opacity.toDouble(), aperture)
+                    GroupAperture(size, sampler, checkActive).also { apertures += it }
                 }
+                CompositeUnit.Group(node.children.asReversed().map(::unit), node.opacity.toDouble(), aperture)
             }
         }
+        val units = requireNotNull(document.layerTree).roots.asReversed().map(::unit)
+        return GroupedComposite(units, apertures)
     }
 
     private fun <T> renderLayeredRows(
@@ -369,11 +379,29 @@ internal object ProPrecisionBridge {
         val sourceRows = List(sources.size) { FloatArray(size.width * 4) }
         val weights = DoubleArray(sources.size)
         val topToBottom = sourceRows.indices.reversed()
-        val units = compositeUnits(document, size, checkActive)
+        val grouped = groupedComposite(document, size, checkActive)
         fun leafAlpha(index: Int, x: Int, y: Int, start: Int): Double {
             val coverage = sampled[index]?.coverage(x)
                 ?: if (apertures[index]?.contains(x, y) == false) 0.0 else 1.0
             return sourceRows[index][start + 3].toDouble() * opacities[index] * coverage
+        }
+        fun compositeAlpha(nodes: List<CompositeUnit>, x: Int, y: Int, start: Int, parentAperture: Double): Double {
+            var alpha = 0.0
+            for (node in nodes) {
+                when (node) {
+                    is CompositeUnit.Photo -> {
+                        val visible = leafAlpha(node.index, x, y, start) * (1.0 - alpha)
+                        weights[node.index] = visible * parentAperture
+                        alpha += visible
+                    }
+                    is CompositeUnit.Group -> {
+                        val groupAperture = (1.0 - alpha) * node.opacity * (node.aperture?.coverage(x) ?: 1.0)
+                        val innerAlpha = compositeAlpha(node.topFirst, x, y, start, parentAperture * groupAperture)
+                        alpha += innerAlpha * groupAperture
+                    }
+                }
+            }
+            return alpha
         }
         val usesColorFinishes = finishes.any { !supportsExposure(it) }
         val gains = if (usesColorFinishes) emptyList()
@@ -385,29 +413,20 @@ internal object ProPrecisionBridge {
                 source.read(y, sourceRows[index])
                 sampled[index]?.read(y)
             }
-            units?.forEach { unit -> unit.aperture?.read(y) }
+            grouped?.apertures?.forEach { aperture -> aperture.read(y) }
             for (x in 0 until size.width) {
                 if (x % 64 == 0) checkActive()
                 val start = x * 4
                 var alpha = 0.0
                 // Every contribution sees the aperture left by the higher stack entries.
-                if (units == null) {
+                if (grouped == null) {
                     for (index in topToBottom) {
                         val visible = leafAlpha(index, x, y, start) * (1.0 - alpha)
                         weights[index] = visible
                         alpha += visible
                     }
                 } else {
-                    for (unit in units) {
-                        val groupAperture = (1.0 - alpha) * unit.opacity * (unit.aperture?.coverage(x) ?: 1.0)
-                        var isolatedAlpha = 0.0
-                        for (index in unit.layersTopFirst) {
-                            val visible = leafAlpha(index, x, y, start) * (1.0 - isolatedAlpha)
-                            weights[index] = visible * groupAperture
-                            isolatedAlpha += visible
-                        }
-                        alpha += isolatedAlpha * groupAperture
-                    }
+                    alpha = compositeAlpha(grouped.topFirst, x, y, start, parentAperture = 1.0)
                 }
                 for (channel in 0..2) {
                     val index = start + channel

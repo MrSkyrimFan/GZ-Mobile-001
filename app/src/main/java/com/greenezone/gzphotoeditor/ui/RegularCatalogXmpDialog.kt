@@ -64,15 +64,15 @@ internal enum class CatalogMetadataOrigin(val title: String, val description: St
     SIDECAR("XMP sidecar",
         "XMP transfers title, headline, description, creators, credit line, default copyright notice, whole-star rating, keywords and supported color labels."),
     ORIGINAL_IPTC("IPTC from original JPEG",
-        "Read the caption, headline, credit and keywords embedded in the original JPEG."),
+        "Review the caption, headline, credit and keywords embedded in the original photo."),
     ORIGINAL_XMP("XMP from original JPEG",
         "Review supported metadata embedded in the original before applying any fields.");
 
     fun titleFor(format: RegularPrecisionFormat?): String {
-        if (this != ORIGINAL_XMP) return title
-        return when (format) {
-            RegularPrecisionFormat.TIFF16 -> "XMP from original TIFF"
-            RegularPrecisionFormat.PNG16 -> "XMP from original PNG"
+        return when {
+            this == ORIGINAL_IPTC && format == RegularPrecisionFormat.TIFF16 -> "IPTC from original TIFF"
+            this == ORIGINAL_XMP && format == RegularPrecisionFormat.TIFF16 -> "XMP from original TIFF"
+            this == ORIGINAL_XMP && format == RegularPrecisionFormat.PNG16 -> "XMP from original PNG"
             else -> title
         }
     }
@@ -167,21 +167,28 @@ internal fun RegularCatalogXmpDialog(
         val readFailure = "Could not read $title."
         try {
             val source = original ?: throw IOException("The catalog original is unavailable.")
-            val typedXmp = selection.origin == CatalogMetadataOrigin.ORIGINAL_XMP &&
-                (source.precisionFormat == RegularPrecisionFormat.TIFF16 || source.precisionFormat == RegularPrecisionFormat.PNG16)
-            if (source.precisionFormat != null && !typedXmp) {
-                throw IOException("Metadata import requires a JPEG original.")
+            val supportsOriginal = when (source.precisionFormat) {
+                null, RegularPrecisionFormat.TIFF16 -> true
+                RegularPrecisionFormat.PNG16 -> selection.origin == CatalogMetadataOrigin.ORIGINAL_XMP
+                else -> false
             }
+            if (!supportsOriginal) throw IOException("This original format does not support the selected metadata.")
+
             val (patch, notice) = readVerifiedCatalogBytes(context, Uri.parse(source.uri),
                 CatalogMediaIdentity(source.sha256, source.byteLength)) { stage, _, check ->
                 when (selection.origin) {
                     CatalogMetadataOrigin.ORIGINAL_IPTC -> {
-                        val inspection = stage.inputStream().use { RegularJpegIptc.read(it, check) }
+                        val tiff = source.precisionFormat == RegularPrecisionFormat.TIFF16
+                        val format = if (tiff) "TIFF" else "JPEG"
+                        val inspection = if (tiff) {
+                            val packet = PrecisionTiff16Reader.readEmbeddedIptc(stage, check)
+                            packet?.let { RegularJpegIptc.readDatasets(it, check) } ?: RegularJpegIptc.Inspection(null)
+                        } else stage.inputStream().use { RegularJpegIptc.read(it, check) }
                         inspection.patch to when {
                             inspection.keywordsUnavailable ->
-                                "The JPEG's IPTC keywords exceed Catalog limits or contain unsupported text."
+                                "The $format's IPTC keywords exceed Catalog limits or contain unsupported text."
                             inspection.patch == null ->
-                                "No supported IPTC caption, headline, credit line or keywords were found in this JPEG."
+                                "No supported IPTC caption, headline, credit line or keywords were found in this $format."
                             else -> null
                         }
                     }

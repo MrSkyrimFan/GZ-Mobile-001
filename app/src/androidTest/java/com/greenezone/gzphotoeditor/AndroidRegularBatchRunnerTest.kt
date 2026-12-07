@@ -30,6 +30,7 @@ import com.greenezone.gzphotoeditor.editor.RegularBatchExportCodec
 import com.greenezone.gzphotoeditor.editor.RegularBatchExportStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalog
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
+import com.greenezone.gzphotoeditor.editor.ExportPixelSize
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
 import com.greenezone.gzphotoeditor.editor.RegularJpegXmp
@@ -104,7 +105,12 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
-    @Test fun taggedTiffCatalogBatchReopensAndPublishesPairedNativeOutputsOnce() = runBlocking {
+    @Test fun taggedTiffCatalogBatchReopensAndPublishesPairedNativeOutputsOnce() = verifyTaggedTiffBatch()
+
+    @Test fun pairedNativeCatalogRightsStayFrozenAcrossReopenAndSizedOutput() =
+        verifyTaggedTiffBatch(includeRights = true)
+
+    private fun verifyTaggedTiffBatch(includeRights: Boolean = false) = runBlocking {
         Fixture().use { fixture ->
             val inputProfile = PrecisionTiff16.ColorSpace.SRGB
             val bytes = ByteArrayOutputStream().also { output ->
@@ -123,8 +129,14 @@ class AndroidRegularBatchRunnerTest {
             val itemId = UUID.randomUUID()
             val revisionId = UUID.randomUUID()
             val recipe = EditDocument(grade = Grade(exposure = -1f))
-            val catalog = (RegularCatalog.empty().importOriginal(source, itemId, revisionId,
+            val imported = (RegularCatalog.empty().importOriginal(source, itemId, revisionId,
                 "TIFF16 source", recipe) as RegularCatalog.Update.Accepted).catalog
+            val initial = requireNotNull(imported.item(itemId))
+            val rights = RegularJpegRights(creditLine = "Zoë & Studio", copyrightNotice = "© Photo\n撮影")
+            val catalog = (imported.updateItem(itemId, initial.version, initial.metadata.copy(
+                creditLine = rights.creditLine, copyrightNotice = rights.copyrightNotice
+            )) as RegularCatalog.Update.Accepted).catalog
+            val catalogItem = requireNotNull(catalog.item(itemId))
             assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
             val docs = MediaDocuments(fixture)
             var protectedWrites = 0
@@ -149,11 +161,23 @@ class AndroidRegularBatchRunnerTest {
                 }
             }
             val runner = RegularBatchRunner(fixture.storage, protected)
+            val tiffWidth = if (includeRights) WIDTH * 2 else WIDTH
+            val tiffHeight = if (includeRights) HEIGHT * 2 else HEIGHT
+            val tiffSettings = ExportSettings(format = ImageExportFormat.TIFF,
+                customSize = if (includeRights) ExportPixelSize(tiffWidth, tiffHeight) else null)
             val start = runner.startWithSettings(fixture.catalogStore,
-                listOf(RegularCatalogItemTarget(itemId, 1, source.id, revisionId)), tree,
-                listOf(ExportSettings(format = ImageExportFormat.PNG), ExportSettings(format = ImageExportFormat.TIFF)),
-                nativePng16 = true, nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3)
+                listOf(RegularCatalogItemTarget(itemId, catalogItem.version, source.id, revisionId)), tree,
+                listOf(ExportSettings(format = ImageExportFormat.PNG), tiffSettings),
+                embedCatalogCredit = includeRights, nativePng16 = true,
+                nativeTiff16Profile = PrecisionTiff16.ColorSpace.DISPLAY_P3, embedCatalogCopyright = includeRights)
             assertEquals(0, docs.createCalls)
+            val frozenRights = rights.takeIf { includeRights }
+            assertEquals(listOf(frozenRights, frozenRights), start.job.items.single().outputs.map { it.plan.nativeRights })
+            val openedCatalog = (fixture.catalogStore.load() as RegularCatalogStore.Result.Ok).value
+            val changed = (openedCatalog.catalog.updateItem(itemId, catalogItem.version,
+                catalogItem.metadata.copy(creditLine = "Changed owner", copyrightNotice = null))
+                as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(openedCatalog.identity, changed) is RegularCatalogStore.Result.Ok)
 
             val reopened = RegularBatchRunner(fixture.storage, protected)
             assertEquals(start.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
@@ -164,7 +188,8 @@ class AndroidRegularBatchRunnerTest {
             assertEquals(source, retained.source)
             assertEquals(recipe, retained.document())
             val (png, tiff) = retained.outputs
-            val pngPixels = decode(fixture.read(Uri.parse(requireNotNull(png.publication).destination.uri)))
+            val pngBytes = fixture.read(Uri.parse(requireNotNull(png.publication).destination.uri))
+            val pngPixels = decode(pngBytes)
             for (pixel in pngPixels) {
                 assertEquals(137.0, Color.red(pixel).toDouble(), 1.0)
                 assertEquals(99.0, Color.green(pixel).toDouble(), 1.0)
@@ -173,13 +198,108 @@ class AndroidRegularBatchRunnerTest {
             val delivered = fixture.read(Uri.parse(requireNotNull(tiff.publication).destination.uri))
             val frame = PrecisionTiff16Reader.Frame.read(delivered.inputStream(), cancelCheck = {})
             assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, frame.info.colorSpace)
-            assertEquals(WIDTH, frame.info.width)
-            assertEquals(HEIGHT, frame.info.height)
+            assertEquals(tiffWidth, frame.info.width)
+            assertEquals(tiffHeight, frame.info.height)
+            val tiffFile = File(fixture.storage.filesDir, "batch-native-rights.tiff").apply { writeBytes(delivered) }
+            val pngPacket = PrecisionPng16.readEmbeddedXmp(pngBytes.inputStream())
+            val tiffPacket = PrecisionTiff16Reader.readEmbeddedXmp(tiffFile)
+            if (frozenRights != null) {
+                assertEquals(frozenRights, RegularCatalogXmp.readJpegRights(requireNotNull(pngPacket).inputStream(),
+                    includeCopyright = true))
+                assertEquals(frozenRights, RegularCatalogXmp.readJpegRights(requireNotNull(tiffPacket).inputStream(),
+                    includeCopyright = true))
+            } else {
+                assertNull(pngPacket)
+                assertNull(tiffPacket)
+            }
             assertArrayEquals(bytes, fixture.read(uri))
             assertEquals(complete.job.snapshot, reopened.run(complete.job.jobId) {}.job.snapshot)
             assertEquals(2, docs.createCalls)
             assertEquals(2, protectedWrites)
             assertEquals(2, protectedReads)
+        }
+    }
+
+    @Test fun nativePngCatalogCreditKeepsExactSamplesAndNondefaultRenderingIntent() = runBlocking {
+        Fixture().use { fixture ->
+            val inputBytes = ByteArrayOutputStream().also { output ->
+                PrecisionPng16.writeLinearSrgb(WIDTH, HEIGHT, output, hasAlpha = true, exposureEv = 0f) { row, samples ->
+                    for (x in 0 until WIDTH) {
+                        val index = x * 4
+                        samples[index] = .2f + x * .1f
+                        samples[index + 1] = .25f + row * .25f
+                        samples[index + 2] = (3.0 / 65_535.0 / 12.92).toFloat()
+                        samples[index + 3] = .5f
+                    }
+                }
+            }.toByteArray().also { bytes ->
+                // After the PNG signature and IHDR, patch the one-byte sRGB rendering intent and its CRC.
+                val chunk = ByteBuffer.wrap(bytes)
+                assertEquals(1, chunk.getInt(33))
+                assertEquals(0x73524742, chunk.getInt(37))
+                bytes[41] = 2
+                val crc = CRC32().apply { update(bytes, 37, 5) }
+                chunk.putInt(42, crc.value.toInt())
+            }
+            val sourceUri = fixture.media("src-" + UUID.randomUUID() + ".png", inputBytes, "image/png")
+            val source = RegularCatalog.SourceAsset(UUID.randomUUID(), sourceUri.toString(), digest(inputBytes),
+                inputBytes.size.toLong(), png16Srgb = RegularCatalog.Png16Srgb(WIDTH, HEIGHT))
+            val itemId = UUID.randomUUID()
+            val revisionId = UUID.randomUUID()
+            val recipe = EditDocument(grade = Grade(exposure = -1f))
+            val imported = (RegularCatalog.empty().importOriginal(source, itemId, revisionId, "Managed original", recipe)
+                as RegularCatalog.Update.Accepted).catalog
+            val importedItem = requireNotNull(imported.item(itemId))
+            val credit = "Catalog & studio"
+            val catalog = (imported.updateItem(itemId, importedItem.version, importedItem.metadata.copy(creditLine = credit))
+                as RegularCatalog.Update.Accepted).catalog
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val item = requireNotNull(catalog.item(itemId))
+            val docs = MediaDocuments(fixture)
+            val protected = object : RegularBatchDocuments by docs {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): OutputStream {
+                    val uri = Uri.parse(target.uri)
+                    check(uri in docs.created.values)
+                    return openEmptyNativePng16BatchDestination(fixture.resolver, uri, originals)
+                }
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): InputStream {
+                    val uri = Uri.parse(target.uri)
+                    check(uri in docs.created.values)
+                    return openDistinctNativeBatchReadback(fixture.resolver, uri, originals)
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, protected)
+            suspend fun export(withCredit: Boolean): ByteArray {
+                val started = runner.startWithSettings(fixture.catalogStore,
+                    listOf(RegularCatalogItemTarget(itemId, item.version, source.id, revisionId)), tree,
+                    listOf(ExportSettings(format = ImageExportFormat.PNG)), embedCatalogCredit = withCredit, nativePng16 = true)
+                val complete = runner.run(started.job.jobId) {}
+                val output = complete.job.items.single().outputs.single()
+                assertTrue("Credit=$withCredit, phase=${output.phase}, failure=${output.failure}. ${complete.warning.orEmpty()}",
+                    RegularBatchRunner.complete(complete.job))
+                val delivered = requireNotNull(output.publication)
+                return fixture.read(Uri.parse(delivered.destination.uri))
+            }
+            val ordinary = export(withCredit = false)
+            val credited = export(withCredit = true)
+            val ordinaryFrame = PrecisionPng16.read(ordinary.inputStream())
+            val creditedFrame = PrecisionPng16.read(credited.inputStream())
+            assertEquals(2, ordinaryFrame.info.renderingIntent)
+            val sample = FloatArray(WIDTH * 4)
+            ordinaryFrame.writeLinearSrgbRow(0, sample)
+            assertEquals((2.0 / 65_535.0 / 12.92).toFloat(), sample[2], 0f)
+            assertEquals(ordinaryFrame.info, creditedFrame.info)
+            assertNull(PrecisionPng16.readEmbeddedXmp(ordinary.inputStream()))
+            val packet = requireNotNull(PrecisionPng16.readEmbeddedXmp(credited.inputStream()))
+            assertEquals(RegularJpegRights(creditLine = credit), RegularCatalogXmp.readJpegRights(packet.inputStream()))
+            val pixelsOnly = ByteArrayOutputStream().also { creditedFrame.writePng(it, 0f) }.toByteArray()
+            assertArrayEquals(ordinary, pixelsOnly)
+            assertArrayEquals(inputBytes, fixture.read(sourceUri))
         }
     }
 

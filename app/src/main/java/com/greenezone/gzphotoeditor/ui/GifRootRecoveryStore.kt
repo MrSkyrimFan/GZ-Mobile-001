@@ -64,7 +64,7 @@ internal object GifRootRecoveryStore {
         val capture = draft.capture
         val owner = capture.session.identity ?: return null
         val key = unavailable.source
-        if (owner.project != null || key.ownerId != owner.ownerId) return null
+        if (key.ownerId != owner.ownerId) return null
         val expected = draft.sources[key] ?: return null
         val clip = capture.document.video
         val photoFrame = capture.document.photoTrack?.frames?.indexOfFirst {
@@ -86,7 +86,7 @@ internal object GifRootRecoveryStore {
         val capture = previous.capture
         val session = capture.session
         val identity = checkNotNull(session.identity)
-        check(identity.project == null && identity.ownerId == missing.source.ownerId)
+        check(identity.ownerId == missing.source.ownerId)
         require(uri.scheme == "content")
         if (uri.toString() == missing.source.uri) return previous
         val retained = documents(capture).filter { it.first == identity.ownerId }.map { it.second }

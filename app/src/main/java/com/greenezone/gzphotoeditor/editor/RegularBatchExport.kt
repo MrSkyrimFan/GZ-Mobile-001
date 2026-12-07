@@ -39,7 +39,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
         val numbered: Boolean = false, val jpegCreditLine: String? = null,
         val displayP3Png: Boolean = false, val nativePng16: Boolean = false,
         val nativeTiff16Profile: PrecisionTiff16.ColorSpace? = null,
-        val jpegCopyrightNotice: String? = null
+        val jpegCopyrightNotice: String? = null,
+        val nativeRights: RegularJpegRights? = null
     ) {
         val nativePrecision: Boolean get() = nativePng16 || nativeTiff16Profile != null
         internal val requiresSizeReceipt: Boolean get() = nativePrecision || settings.customSize != null
@@ -322,16 +323,22 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val scope = requireNotNull(canonicalUri(it.scopeUri)) { "Choose a content destination." }
                     val stem = numberedNames?.stem(index + 1) ?: Normalizer.normalize(it.stem.trim(), Normalizer.Form.NFC)
                     require(validStem(stem)) { "The requested output name is invalid." }
-                    val credit = if (it.embedCatalogCredit && it.settings.format == ImageExportFormat.JPEG) {
-                        item.metadata.creditLine?.takeIf(String::isNotEmpty)
-                    } else null
-                    val copyright = if (it.embedCatalogCopyright && it.settings.format == ImageExportFormat.JPEG) {
-                        item.metadata.copyrightNotice?.takeIf(String::isNotEmpty)
-                    } else null
+                    val native = it.nativePng16 || it.nativeTiff16Profile != null
+                    val usesRights = native || it.settings.format == ImageExportFormat.JPEG
+                    val credit = item.metadata.creditLine?.takeIf { line ->
+                        usesRights && it.embedCatalogCredit && line.isNotEmpty()
+                    }
+                    val copyright = item.metadata.copyrightNotice?.takeIf { notice ->
+                        usesRights && it.embedCatalogCopyright && notice.isNotEmpty()
+                    }
+                    val nativeRights = if (native && (credit != null || copyright != null))
+                        RegularJpegRights(creditLine = credit, copyrightNotice = copyright) else null
                     Output(OutputPlan(
-                        it.id, stem, scope, it.settings, numbered = numberedNames != null, jpegCreditLine = credit,
+                        it.id, stem, scope, it.settings, numbered = numberedNames != null,
+                        jpegCreditLine = if (native) null else credit,
                         displayP3Png = it.displayP3Png, nativePng16 = it.nativePng16,
-                        nativeTiff16Profile = it.nativeTiff16Profile, jpegCopyrightNotice = copyright
+                        nativeTiff16Profile = it.nativeTiff16Profile,
+                        jpegCopyrightNotice = if (native) null else copyright, nativeRights = nativeRights
                     ))
                 }
                 FrozenItem(item.id, item.version, item.head.id, item.origin, source, item.head.recipe, outputs)
@@ -422,6 +429,9 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     val copyright = plan.jpegCopyrightNotice
                     require(copyright == null || (plan.settings.format == ImageExportFormat.JPEG &&
                         RegularJpegRights.validCopyright(copyright))) { "Invalid frozen JPEG copyright." }
+                    require(plan.nativeRights == null || (plan.nativePrecision && plan.nativeRights.usageTerms == null)) {
+                        "Invalid frozen 16-bit output rights."
+                    }
                     require(!plan.displayP3Png || plan.settings.format == ImageExportFormat.PNG) {
                         "Display P3 batch output requires PNG."
                     }

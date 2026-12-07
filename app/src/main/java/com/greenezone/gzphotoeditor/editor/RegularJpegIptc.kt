@@ -7,7 +7,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.charset.CodingErrorAction
 
-/** Read IPTC IIM fields from a standard Photoshop JPEG APP13 resource. */
+/** Read supported IPTC IIM fields from an original JPEG or a verified TIFF packet. */
 internal object RegularJpegIptc {
     private const val APP13 = 0xed
     private const val IPTC_RESOURCE = 0x0404
@@ -16,6 +16,7 @@ internal object RegularJpegIptc {
     private const val CHARACTER_SET = 0x015a
     private const val KEYWORD = 0x0219
     private const val MAX_KEYWORD_BYTES = 64
+    const val MAX_PACKET_BYTES = 65_533
     private const val HEADLINE = 0x0269
     private const val CREDIT = 0x026e
     private const val CAPTION = 0x0278
@@ -62,7 +63,8 @@ internal object RegularJpegIptc {
         return packet?.let { readDatasets(it, checkActive) } ?: Inspection(null)
     }
 
-    private fun readDatasets(packet: ByteArray, checkActive: () -> Unit): Inspection {
+    fun readDatasets(packet: ByteArray, checkActive: () -> Unit): Inspection {
+        if (packet.size > MAX_PACKET_BYTES) throw Malformed("The IPTC packet exceeds the supported size.")
         val fields = mutableMapOf<Int, ByteArray>()
         val keywords = mutableListOf<ByteArray>()
         var keywordsUnavailable = false
@@ -92,7 +94,7 @@ internal object RegularJpegIptc {
                 input.position(input.position() + length)
             } else {
                 if (length > maximum) invalidDataset()
-                if (dataset in fields) throw Malformed("The JPEG contains repeated IPTC metadata fields.")
+                if (dataset in fields) throw Malformed("The original contains repeated IPTC metadata fields.")
                 fields[dataset] = ByteArray(length).also { input.get(it) }
             }
         }
@@ -101,7 +103,7 @@ internal object RegularJpegIptc {
         val charset = when {
             encoding == null -> Charsets.US_ASCII
             encoding.contentEquals(utf8Designation) -> Charsets.UTF_8
-            else -> throw Malformed("The JPEG declares an unsupported IPTC character encoding.")
+            else -> throw Malformed("The original declares an unsupported IPTC character encoding.")
         }
         fun decode(bytes: ByteArray): String = try {
             charset.newDecoder()
@@ -152,5 +154,5 @@ internal object RegularJpegIptc {
 
     private fun invalidResource(): Nothing = throw Malformed("The Photoshop JPEG resource block is malformed.")
 
-    private fun invalidDataset(): Nothing = throw Malformed("The JPEG contains an invalid IPTC dataset.")
+    private fun invalidDataset(): Nothing = throw Malformed("The original contains an invalid IPTC dataset.")
 }
