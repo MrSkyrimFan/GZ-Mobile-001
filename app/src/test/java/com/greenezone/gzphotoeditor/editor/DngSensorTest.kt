@@ -39,6 +39,46 @@ class DngSensorTest {
         assertTrue(DngSensor.decode(both.bytes).metadata.calibrationSupport is DngSensor.CalibrationSupport.Malformed)
     }
 
+    @Test fun stageOneBadPixelOperationsSeePreviousRepairsInDeclaredOrder() {
+        fun stageOne(first: Int, second: Int): ByteArray =
+            ByteBuffer.allocate(4 + 2 * 44).order(ByteOrder.BIG_ENDIAN).apply {
+                putInt(2)
+                for (column in listOf(first, second)) {
+                    putInt(5).putInt(0x01030000).putInt(2).putInt(28)
+                    // One rectangular sensor sample and no explicit point entries.
+                    putInt(3).putInt(0).putInt(1).putInt(4).putInt(column).putInt(5).putInt(column + 1)
+                }
+            }.array()
+
+        val overrides = buildMap {
+            for (y in 0 until 9) for (x in 0 until 9) put(x to y, 400)
+            put(3 to 3, 1_000)
+            put(5 to 3, 800)
+        }
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            fun source(operations: ByteArray): ByteArray = fixture(order, overrides = overrides, sensorSide = 11,
+                cropSize = longs(50_720, 9, 9), extraRaw = datum(51_008, 7, operations.size, operations)).bytes
+            val forwardBytes = source(stageOne(4, 6))
+            val originalBytes = forwardBytes.copyOf()
+            val forward = DngSensor.decode(forwardBytes)
+            val reverse = DngSensor.decode(source(stageOne(6, 4)))
+            val empty = DngSensor.decode(source(ByteArray(4)))
+            assertEquals(1_000, forward.rawSample(3, 3))
+            assertEquals(800, forward.rawSample(5, 3))
+            assertEquals((500 - 256) / 768f, forward.linearSample(3, 3), 0.000_001f)
+            assertEquals((425 - 256) / 768f, forward.linearSample(5, 3), 0.000_001f)
+            assertEquals((438 - 256) / 768f, reverse.linearSample(3, 3), 0.000_001f)
+            assertEquals((550 - 256) / 768f, reverse.linearSample(5, 3), 0.000_001f)
+            assertEquals((1_000 - 256) / 768f, empty.linearSample(3, 3), 0.000_001f)
+            assertEquals((800 - 256) / 768f, empty.linearSample(5, 3), 0.000_001f)
+            assertEquals(empty.linearSample(4, 3), forward.linearSample(4, 3), 0f)
+            assertArrayEquals(originalBytes, forwardBytes)
+            assertThrows(DngSensor.Malformed::class.java) {
+                DngSensor.decode(source(stageOne(4, 6).copyOf(91)))
+            }
+        }
+    }
+
     @Test fun listedStageOneDefectPreservesStoredSamplesAndRepairsTheBayerPlaneBeforeLinearization() {
         fun opcode(phase: Int, row: Int = 3, column: Int = 3): Entry {
             val payload = ByteBuffer.allocate(40).order(ByteOrder.BIG_ENDIAN)
@@ -463,7 +503,11 @@ class DngSensorTest {
             "unsupported uncompressed 11-bit sensor" to source.edit { putShort(source.payload(258), 11) },
             "unsupported lossless Deflate sensor" to source.edit { putShort(source.payload(259), 8) },
             "future DNG version" to source.edit { put(source.payload(50_706) + 1, 8) },
-            "unsupported opcode" to fixture(extraRaw = datum(51_008, 7, 4, byteArrayOf(0, 0, 0, 0))).bytes,
+            "unsupported Stage 1 opcode" to fixture(extraRaw = datum(51_008, 7, 20,
+                ByteBuffer.allocate(20).order(ByteOrder.BIG_ENDIAN)
+                    .putInt(1).putInt(99).putInt(0x01030000).putInt(0).putInt(0).array())).bytes,
+            "oversized Stage 1 opcode count" to fixture(extraRaw = datum(51_008, 7, 4,
+                byteArrayOf(0, 0, 0, 5))).bytes,
             "unsupported row interleave" to fixture(extraRaw = shorts(50_975, 2)).bytes,
             "unsupported column interleave" to fixture(extraRaw = shorts(52_547, 2)).bytes
         )
@@ -1077,14 +1121,17 @@ class DngSensorTest {
         whiteLevel: Int? = 1_024,
         additionalRaw: List<Entry> = emptyList(),
         cropSize: Entry? = longs(50_720, 5, 5),
-        capturedWhiteXy: Entry? = null
+        capturedWhiteXy: Entry? = null,
+        sensorSide: Int = 7
     ): Fixture {
-        val rawRows = rowsPerStrip ?: 7
-        val groups = (0 until 7).chunked(rawRows)
+        val rawRows = rowsPerStrip ?: sensorSide
+        val groups = (0 until sensorSide).chunked(rawRows)
         require(jpegStrips == null || jpegStrips.size == groups.size)
-        val stripLengths = groups.mapIndexed { i, rows -> jpegStrips?.get(i)?.size ?: 14 * rows.size }.toIntArray()
+        val stripLengths = groups.mapIndexed { i, rows ->
+            jpegStrips?.get(i)?.size ?: sensorSide * 2 * rows.size
+        }.toIntArray()
         val rawTags = listOf(
-            longs(254, 0), longs(256, 7), longs(257, 7), shorts(258, bitsPerSample),
+            longs(254, 0), longs(256, sensorSide), longs(257, sensorSide), shorts(258, bitsPerSample),
             shorts(259, if (jpegStrips == null) 1 else 7), shorts(262, 32_803), longs(273, *IntArray(groups.size)),
             shorts(274, 1), shorts(277, 1), longs(279, *stripLengths),
             shorts(33_421, 2, 2), datum(33_422, 1, 4, pattern.map {
@@ -1095,7 +1142,7 @@ class DngSensorTest {
                 }.toByte()
             }.toByteArray()),
             shorts(50_713, 2, 2), shorts(50_714, 64, 128, 192, 256),
-            longs(50_829, 1, 1, 6, 6)
+            longs(50_829, 1, 1, sensorSide - 1, sensorSide - 1)
         ) + listOfNotNull(rowsPerStrip?.let { longs(278, it) }, whiteLevel?.let { longs(50_717, it) },
             extraRaw, cropSize) + additionalRaw
         val calibration = listOf(
@@ -1106,19 +1153,19 @@ class DngSensorTest {
             shorts(50_778, 21)
         ) + listOfNotNull(if (explicitBackwardVersion) datum(50_707, 1, 4, byteArrayOf(1, 0, 0, 0)) else null) +
             extraCalibration
-        val samples = IntArray(49) { 65_535 }
-        for (y in 0 until 5) for (x in 0 until 5) {
+        val samples = IntArray(sensorSide * sensorSide) { 65_535 }
+        for (y in 0 until sensorSide - 2) for (x in 0 until sensorSide - 2) {
             val phase = (y % 2) * 2 + x % 2
             val aboveBlack = when (pattern[phase]) {
                 'R' -> 192
                 'G' -> 384
                 else -> 576
             }
-            samples[(y + 1) * 7 + x + 1] = overrides[x to y] ?: ((phase + 1) * 64 + aboveBlack)
+            samples[(y + 1) * sensorSide + x + 1] = overrides[x to y] ?: ((phase + 1) * 64 + aboveBlack)
         }
         val blocks = groups.mapIndexed { i, rows ->
-            jpegStrips?.get(i) ?: ByteBuffer.allocate(rows.size * 14).order(order).apply {
-                for (y in rows) for (x in 0 until 7) putShort(samples[y * 7 + x].toShort())
+            jpegStrips?.get(i) ?: ByteBuffer.allocate(rows.size * sensorSide * 2).order(order).apply {
+                for (y in rows) for (x in 0 until sensorSide) putShort(samples[y * sensorSide + x].toShort())
             }.array()
         }
         return writeFixture(order, rawTags, calibration, preview, 273, blocks)

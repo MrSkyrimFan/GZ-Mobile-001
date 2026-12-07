@@ -49,6 +49,7 @@ internal class NativeWorkCodec(
             RegularPrecisionFormat.CANON_30D_CR2 -> CANON_30D_CR2_VERSION
             RegularPrecisionFormat.CANON_1000D_CR2 -> CANON_1000D_CR2_VERSION
             RegularPrecisionFormat.CANON_20D_CR2 -> CANON_20D_CR2_VERSION
+            RegularPrecisionFormat.SONY_A7S_III_ARW -> SONY_A7S_III_ARW_VERSION
         }
         val precisionProfile = if (profiled) state.link?.precisionProfile else linkedPngProfile(version)
         state.regular?.let(::validateWorkingProfileUse)
@@ -189,6 +190,9 @@ internal class NativeWorkCodec(
                     CANON_20D_CR2_VERSION -> require(precision != null &&
                         precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.CANON_20D_CR2.name &&
                         !state.has("link"))
+                    SONY_A7S_III_ARW_VERSION -> require(precision != null &&
+                        precision.opt(PRECISION_FORMAT) == RegularPrecisionFormat.SONY_A7S_III_ARW.name &&
+                        !state.has("link"))
                     else -> throw IllegalArgumentException("Unsupported native work version")
                 }
             }
@@ -219,6 +223,7 @@ internal class NativeWorkCodec(
             CANON_30D_CR2_VERSION -> RegularPrecisionFormat.CANON_30D_CR2
             CANON_1000D_CR2_VERSION -> RegularPrecisionFormat.CANON_1000D_CR2
             CANON_20D_CR2_VERSION -> RegularPrecisionFormat.CANON_20D_CR2
+            SONY_A7S_III_ARW_VERSION -> RegularPrecisionFormat.SONY_A7S_III_ARW
             else -> RegularPrecisionFormat.PNG16
         }
         val link = json.optJSONObject("link")
@@ -778,6 +783,7 @@ internal class NativeWorkCodec(
         private const val MANAGED_SRGB_PRECISION_LINK_VERSION = 23
         private const val PROFILED_PNG_LINK_VERSION = 24
         private const val TIFF_LINK_VERSION = 25
+        private const val SONY_A7S_III_ARW_VERSION = 26
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
