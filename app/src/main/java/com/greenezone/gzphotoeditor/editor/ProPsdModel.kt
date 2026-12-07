@@ -17,15 +17,6 @@ internal class ProPsdPixels private constructor(
 
     fun copyPlane(channel: Int): ByteArray? = channels[channel]?.copyOf()
 
-    fun hasBinaryAlpha(checkActive: () -> Unit): Boolean {
-        val alpha = channels[ALPHA] ?: return true
-        for (index in alpha.indices) {
-            if ((index and 4095) == 0) checkActive()
-            if (alpha[index] != 0.toByte() && alpha[index] != (-1).toByte()) return false
-        }
-        return true
-    }
-
     fun copyArgbRow(y: Int, destination: IntArray) {
         require(y in 0 until size.height && destination.size >= size.width)
         val r = channels.getValue(RED)
@@ -292,11 +283,8 @@ internal class ProPsdDocument(
             requirePsd(layer.x >= 0 && layer.y >= 0 &&
                 layer.x + layer.pixels.size.width <= size.width && layer.y + layer.pixels.size.height <= size.height,
                 "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas.", layer.id)
-            if (id in bases) {
-                requirePsd(layer.opacity == 255, "Layer ${layer.name} needs full opacity as a raster clipping base.", layer.id)
-                requirePsd(layer.pixels.hasBinaryAlpha(checkActive),
-                    "Layer ${layer.name} has partial alpha as a clipping base.", layer.id)
-            }
+            requirePsd(id !in bases || layer.opacity == 255,
+                "Layer ${layer.name} needs full opacity as a raster clipping base.", layer.id)
         }
 
         val canvasBytes = size.pixelCount * 4L
