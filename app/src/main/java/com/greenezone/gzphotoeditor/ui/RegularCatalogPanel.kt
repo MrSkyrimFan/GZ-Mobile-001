@@ -93,7 +93,8 @@ internal data class RegularCatalogPanelActions(
     val onSortChange: ((RegularCatalog.SortOrder) -> Unit)? = null,
     val onRepairOriginal: ((RegularCatalogItemTarget) -> Unit)? = null,
     val onImportMultiplePhotos: (() -> Unit)? = null,
-    val originalXmpLabel: String = "Read XMP from original JPEG…"
+    val originalXmpLabel: String = "Read XMP from original JPEG…",
+    val originalIptcLabel: String = "Read IPTC from original JPEG…"
 )
 
 internal object RegularCatalogPanelTags {
@@ -877,7 +878,7 @@ private fun CatalogItem(
                     })
                 }
                 actions.onReadOriginalIptc?.let { read ->
-                    CatalogAction("Read IPTC from original JPEG…", RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
+                    CatalogAction(actions.originalIptcLabel, RegularCatalogPanelTags.IPTC_ORIGINAL, !busy, {
                         if (ownsOriginalAction()) read(target)
                     })
                 }

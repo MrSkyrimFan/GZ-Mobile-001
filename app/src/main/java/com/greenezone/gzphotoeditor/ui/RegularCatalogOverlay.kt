@@ -117,9 +117,9 @@ internal fun RegularCatalogOverlay(
     val selectedItem = selectedItemId?.let { snapshot?.catalog?.item(it) }
     val selectedSource = selectedItem?.sourceAssetId?.let { snapshot?.catalog?.sourceAsset(it) }
     val canReadOriginalJpeg = selectedSource != null && selectedSource.precisionFormat == null
-    val originalXmpFormat = selectedSource?.precisionFormat
-    val canReadOriginalXmp = canReadOriginalJpeg || originalXmpFormat == RegularPrecisionFormat.TIFF16 ||
-        originalXmpFormat == RegularPrecisionFormat.PNG16
+    val originalMetadataFormat = selectedSource?.precisionFormat
+    val canReadOriginalIptc = canReadOriginalJpeg || originalMetadataFormat == RegularPrecisionFormat.TIFF16
+    val canReadOriginalXmp = canReadOriginalIptc || originalMetadataFormat == RegularPrecisionFormat.PNG16
     val mayOpenExif by rememberUpdatedState(canReadOriginalJpeg && !operationInProgress &&
         backupRequest == null && xmpSelection == null && duplicateReport == null && !showBatch)
     val shownExif = originalExif?.takeIf {
@@ -248,13 +248,14 @@ internal fun RegularCatalogOverlay(
                 onBackup = onOpenBackup,
                 onRepairOriginal = onRepairOriginal.takeIf { duplicateReport == null },
                 onSidecar = { openMetadata(it, CatalogMetadataOrigin.SIDECAR) },
-                onReadOriginalIptc = if (canReadOriginalJpeg) {
+                onReadOriginalIptc = if (canReadOriginalIptc) {
                     { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_IPTC) }
                 } else null,
                 onReadOriginalXmp = if (canReadOriginalXmp) {
                     { target -> openMetadata(target, CatalogMetadataOrigin.ORIGINAL_XMP) }
                 } else null,
-                originalXmpLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_XMP.titleFor(originalXmpFormat)}…",
+                originalXmpLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_XMP.titleFor(originalMetadataFormat)}…",
+                originalIptcLabel = "Read ${CatalogMetadataOrigin.ORIGINAL_IPTC.titleFor(originalMetadataFormat)}…",
                 onReadOriginalExif = if (canReadOriginalJpeg) {
                     { target ->
                         if (mayOpenExif && originalExif == null && target.matches(selectedItem)) originalExif = target

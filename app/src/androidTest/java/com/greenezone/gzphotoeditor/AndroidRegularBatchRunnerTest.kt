@@ -256,14 +256,33 @@ class AndroidRegularBatchRunnerTest {
             assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
             val item = requireNotNull(catalog.item(itemId))
             val docs = MediaDocuments(fixture)
-            val runner = RegularBatchRunner(fixture.storage, docs)
+            val protected = object : RegularBatchDocuments by docs {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): OutputStream {
+                    val uri = Uri.parse(target.uri)
+                    check(uri in docs.created.values)
+                    return openEmptyNativePng16BatchDestination(fixture.resolver, uri, originals)
+                }
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): InputStream {
+                    val uri = Uri.parse(target.uri)
+                    check(uri in docs.created.values)
+                    return openDistinctNativeBatchReadback(fixture.resolver, uri, originals)
+                }
+            }
+            val runner = RegularBatchRunner(fixture.storage, protected)
             suspend fun export(withCredit: Boolean): ByteArray {
                 val started = runner.startWithSettings(fixture.catalogStore,
                     listOf(RegularCatalogItemTarget(itemId, item.version, source.id, revisionId)), tree,
                     listOf(ExportSettings(format = ImageExportFormat.PNG)), embedCatalogCredit = withCredit, nativePng16 = true)
                 val complete = runner.run(started.job.jobId) {}
-                assertTrue(complete.warning.orEmpty(), RegularBatchRunner.complete(complete.job))
-                val delivered = requireNotNull(complete.job.items.single().outputs.single().publication)
+                val output = complete.job.items.single().outputs.single()
+                assertTrue("Credit=$withCredit, phase=${output.phase}, failure=${output.failure}. ${complete.warning.orEmpty()}",
+                    RegularBatchRunner.complete(complete.job))
+                val delivered = requireNotNull(output.publication)
                 return fixture.read(Uri.parse(delivered.destination.uri))
             }
             val ordinary = export(withCredit = false)

@@ -19,6 +19,7 @@ internal object PrecisionTiff16Reader {
     private const val READ_BLOCK_BYTES = 16 * 1024
     private const val MAX_TEXT_BYTES = 4 * 1024
     private const val XMP_PACKET = 700
+    private const val IPTC_PACKET = 33_723
     private const val ICC_PROFILE = 34_675
     private const val BYTE = 1
     private const val ASCII = 2
@@ -36,7 +37,7 @@ internal object PrecisionTiff16Reader {
     private val textFields = setOf(269, 270, 271, 272, 305, 306, 315, 33_432)
     private val fields = setOf(
         254, 255, 256, 257, 258, 259, 262, 266, 273, 274, 277, 278, 279, 282, 283, 284, 296,
-        317, 338, 339, XMP_PACKET, ICC_PROFILE
+        317, 338, 339, XMP_PACKET, IPTC_PACKET, ICC_PROFILE
     ) + textFields
 
     class Malformed(message: String) : IOException(message)
@@ -151,16 +152,23 @@ internal object PrecisionTiff16Reader {
 
     /** Reads an Adobe XMP packet from the primary IFD of a verified classic TIFF16 original. */
     fun readEmbeddedXmp(source: File, cancelCheck: () -> Unit = {}): ByteArray? =
-        RandomAccessFile(source, "r").use { input ->
-            cancelCheck()
-            val length = input.length()
-            supported(length <= MAX_SOURCE_BYTES, "TIFF exceeds the supported input byte limit.")
-            val directory = Directory(length.toInt()) { start, count ->
-                input.seek(start.toLong())
-                ByteArray(count).also(input::readFully)
-            }
-            directory.readXmp(cancelCheck)
+        readEmbeddedCatalogPacket(source, XMP_PACKET, RegularCatalogXmp.MAX_BYTES, cancelCheck)
+
+    fun readEmbeddedIptc(source: File, cancelCheck: () -> Unit = {}): ByteArray? =
+        readEmbeddedCatalogPacket(source, IPTC_PACKET, RegularJpegIptc.MAX_PACKET_BYTES, cancelCheck)
+
+    private fun readEmbeddedCatalogPacket(
+        source: File, tag: Int, maxBytes: Int, cancelCheck: () -> Unit
+    ): ByteArray? = RandomAccessFile(source, "r").use { input ->
+        cancelCheck()
+        val length = input.length()
+        supported(length <= MAX_SOURCE_BYTES, "TIFF exceeds the supported input byte limit.")
+        val directory = Directory(length.toInt()) { start, count ->
+            input.seek(start.toLong())
+            ByteArray(count).also(input::readFully)
         }
+        directory.readCatalogPacket(tag, maxBytes, cancelCheck)
+    }
 
     private fun capture(source: InputStream, cancelCheck: () -> Unit): ByteArray {
         cancelCheck()
@@ -196,7 +204,7 @@ internal object PrecisionTiff16Reader {
     private data class Layout(
         val orientation: TiffOrientation, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
         val rowsPerStrip: Int, val strips: List<Strip>, val deflated: Boolean,
-        val horizontalPredictor: Boolean, val xmp: Field?
+        val horizontalPredictor: Boolean, val xmp: Field?, val iptc: Field?
     )
 
     private data class DecodedStrips(val buffer: ByteBuffer, val stripOffsets: IntArray)
@@ -285,9 +293,11 @@ internal object PrecisionTiff16Reader {
             ifdOffset = input.u32(4)
         }
 
-        fun readXmp(cancelCheck: () -> Unit): ByteArray? {
-            val field = readLayout(cancelCheck).xmp ?: return null
-            supported(field.count <= RegularCatalogXmp.MAX_BYTES, "TIFF XMP exceeds the supported packet size.")
+        fun readCatalogPacket(tag: Int, maxBytes: Int, cancelCheck: () -> Unit): ByteArray? {
+            val layout = readLayout(cancelCheck)
+            val field = (if (tag == XMP_PACKET) layout.xmp else layout.iptc) ?: return null
+            val kind = if (tag == XMP_PACKET) "XMP" else "IPTC"
+            supported(field.count <= maxBytes, "TIFF $kind exceeds the supported packet size.")
             cancelCheck()
             return readAt(field.offset, field.count).also { cancelCheck() }
         }
@@ -346,7 +356,7 @@ internal object PrecisionTiff16Reader {
             }
             return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
                 hasAlpha, readProfile(directory), rows, strips, deflated, predictor == PREDICTOR_HORIZONTAL,
-                directory[XMP_PACKET])
+                directory[XMP_PACKET], directory[IPTC_PACKET])
         }
 
         private fun readDirectory(cancelCheck: () -> Unit): Map<Int, Field> {
@@ -368,8 +378,9 @@ internal object PrecisionTiff16Reader {
                     previous = tag
                     supported(tag in fields, "Unsupported TIFF field " + tag + ".")
                     val type = input.u16(entry + 2)
-                    val size = if (tag == XMP_PACKET) {
-                        valid(type == BYTE || type == UNDEFINED, "The TIFF XMP field must use BYTE or UNDEFINED.")
+                    val size = if (tag == XMP_PACKET || tag == IPTC_PACKET) {
+                        val kind = if (tag == XMP_PACKET) "XMP" else "IPTC"
+                        valid(type == BYTE || type == UNDEFINED, "The TIFF $kind field must use BYTE or UNDEFINED.")
                         1
                     } else when (type) {
                         ASCII, UNDEFINED -> 1
