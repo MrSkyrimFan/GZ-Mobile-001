@@ -8,6 +8,8 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Movie
 import android.net.Uri
+import android.os.Process
+import android.util.Log
 import android.provider.MediaStore
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -34,12 +36,16 @@ import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.io.OutputStream
+import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 @RunWith(AndroidJUnit4::class)
@@ -155,7 +161,16 @@ class AndroidGifExportRecoveryTest {
         }
     }
 
-    @Test fun acknowledgedEncodedPreviewReopensBeforeChoosingADestination() = isolated {
+    @Test fun acknowledgedEncodedPreviewReopensBeforeChoosingADestination() {
+        when (InstrumentationRegistry.getArguments().getString("gzGifStagePhase")) {
+            "seed" -> seedGifStageForProcess()
+            "reopen" -> reopenGifStageAfterProcess()
+            null -> verifyEncodedPreviewActivityRecovery()
+            else -> error("Unknown GIF stage process phase")
+        }
+    }
+
+    private fun verifyEncodedPreviewActivityRecovery() = isolated {
         val project = "Encoded preview recovery"
         val recipe = photoRecipe()
         val originals = recipe.frames.map(Uri::parse)
@@ -211,6 +226,119 @@ class AndroidGifExportRecoveryTest {
             assertFalse(stage.exists())
         } finally {
             GifStore.deleteProject(context, project)
+        }
+    }
+
+    private fun stageHash(data: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
+
+    private fun seedGifStageForProcess() {
+        val receipt = File(context.filesDir, "gif-stage-process.json")
+        assertFalse(receipt.exists())
+        assertNull(journal.read(ExportWorkspace.GIF))
+        val name = "GIF stage " + UUID.randomUUID().toString().take(8)
+        val recipe = photoRecipe()
+        val originalHashes = recipe.frames.map { stageHash(bytes(Uri.parse(it))) }
+        val output = destination("gz-cold-stage.gif")
+        val picker = DelayedPicker()
+        var retained = false
+        try {
+            assertTrue(GifStore.save(context, name, recipe))
+            val named = requireNotNull(GifStore.loadNamed(context, name))
+            rule.setContent { Workspace(picker) }
+            openGifWorkspace()
+            gifOption("Open project…")
+            rule.onNodeWithText(name).performScrollTo().performClick()
+            waitForText("Photos")
+            rule.onNodeWithText("Output colors", substring = false).performScrollTo().performClick()
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().performClick()
+            awaitEncodedPreview()
+
+            val pending = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertTrue(pending.reviewGifBeforeSaving)
+            assertNotNull(pending.nativeOwnerId)
+            assertNull(pending.destination)
+            assertEquals(named.project, PendingGifRecipe.decode(pending.recipe)?.savedProject)
+            assertTrue(picker.exportCodes.isEmpty())
+            assertArrayEquals(SENTINEL, bytes(output))
+            val stage = File(context.cacheDir, "gz-gif-export/${pending.stageKey}.gif")
+            val encoded = stage.readBytes()
+            assertTrue(encoded.isNotEmpty())
+            assertEquals(originalHashes, recipe.frames.map { stageHash(bytes(Uri.parse(it))) })
+            val saved = JSONObject()
+                .put("pid", Process.myPid()).put("name", name).put("output", output.toString())
+                .put("request", pending.id).put("stage", pending.stageKey).put("owner", pending.nativeOwnerId)
+                .put("recipe", stageHash(pending.recipe.toByteArray(Charsets.UTF_8))).put("encoded", stageHash(encoded))
+                .put("sources", JSONArray(recipe.frames)).put("sourceHashes", JSONArray(originalHashes))
+            receipt.writeText(saved.toString(), Charsets.UTF_8)
+            retained = true
+            Log.i("GzGifStageProcess", "seed pid=${Process.myPid()} sha=${saved.getString("encoded")} awaitingDestination=true")
+        } finally {
+            if (!retained) {
+                journal.read(ExportWorkspace.GIF)?.let { journal.discard(it) }
+                GifStore.deleteProject(context, name)
+                media.forEach { resolver.delete(it, null, null) }
+                receipt.delete()
+            }
+        }
+    }
+
+    private fun reopenGifStageAfterProcess() {
+        val receipt = File(context.filesDir, "gif-stage-process.json")
+        val recorded = JSONObject(receipt.readText(Charsets.UTF_8))
+        val pid = Process.myPid()
+        val seedPid = recorded.getInt("pid")
+        assertNotEquals(seedPid, pid)
+        val name = recorded.getString("name")
+        val output = Uri.parse(recorded.getString("output"))
+        val sources = recorded.getJSONArray("sources")
+        val sourceHashes = recorded.getJSONArray("sourceHashes")
+        val id = recorded.getString("request")
+        val picker = DelayedPicker()
+        try {
+            val named = requireNotNull(GifStore.loadNamed(context, name))
+            val pending = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(id, pending.id)
+            assertEquals(recorded.getString("stage"), pending.stageKey)
+            assertEquals(recorded.getString("owner"), pending.nativeOwnerId)
+            assertEquals(recorded.getString("recipe"), stageHash(pending.recipe.toByteArray(Charsets.UTF_8)))
+            assertTrue(pending.reviewGifBeforeSaving)
+            assertNull(pending.destination)
+            assertEquals(named.project, PendingGifRecipe.decode(pending.recipe)?.savedProject)
+            val stage = File(context.cacheDir, "gz-gif-export/${pending.stageKey}.gif")
+            val encoded = stage.readBytes()
+            val expectedSha = recorded.getString("encoded")
+            assertEquals(expectedSha, stageHash(encoded))
+
+            rule.setContent { Workspace(picker) }
+            awaitEncodedPreview()
+            assertEquals(pending, journal.read(ExportWorkspace.GIF))
+            assertTrue(picker.exportCodes.isEmpty())
+            assertNull(journal.claim(pending, output))
+            assertArrayEquals(SENTINEL, bytes(output))
+
+            rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+            val picking = awaitPicker(picker)
+            assertEquals(id, picking.id)
+            assertEquals(pending.stageKey, picking.stageKey)
+            assertEquals(pending.recipe, picking.recipe)
+            rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+            waitForText("GIF exported", substring = true)
+            assertArrayEquals(encoded, bytes(output))
+            assertFrames(output, Color.RED, Color.BLUE)
+            assertEquals(named, GifStore.loadNamed(context, name))
+            repeat(sources.length()) { index ->
+                assertEquals(sourceHashes.getString(index), stageHash(bytes(Uri.parse(sources.getString(index)))))
+            }
+            assertNull(journal.read(ExportWorkspace.GIF))
+            assertFalse(stage.exists())
+            Log.i("GzGifStageProcess", "reopen seedPid=$seedPid pid=$pid sha=$expectedSha sameBytes=true originalSources=true")
+        } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf { it.id == id }?.let { journal.discard(it) }
+            GifStore.deleteProject(context, name)
+            repeat(sources.length()) { resolver.delete(Uri.parse(sources.getString(it)), null, null) }
+            resolver.delete(output, null, null)
+            receipt.delete()
         }
     }
 

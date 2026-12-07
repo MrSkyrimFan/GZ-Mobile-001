@@ -1,12 +1,15 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.IOException
 import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Guided planar stitching of ordered, same-exposure opaque sRGB16 photos. */
 internal object RegularPanoramaDevelop {
-    data class Shot(val uri: String, val source: RegularPrecisionSource)
+    data class Shot(val uri: String, val source: RegularDevelopSource)
     data class Prepared(val recipe: RegularPanoramaSource.Recipe, val plan: RegularPanoramaMerge.Plan)
     data class Placement(val shotIndex: Int, val position: RegularPanoramaSource.Position)
 
@@ -18,9 +21,26 @@ internal object RegularPanoramaDevelop {
     const val DEFAULT_FEATHER_PIXELS = 16
     const val MAX_FEATHER_PIXELS = 48
     private const val CROSS_SEARCH = 10
+    private const val SHOT_FORMAT_ERROR = "Use opaque 16-bit RGB PNG or TIFF shots with a verified sRGB profile."
 
-    fun openShot(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource {
-        val opened = RegularFocusDevelop.openSlice(source, remainingBytes, checkActive)
+    fun openShot(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularDevelopSource {
+        require(remainingBytes in 24..RegularPanoramaSource.MAX_INPUT_BYTES) {
+            "These shots exceed the panorama source-byte budget."
+        }
+        checkActive()
+        val input = BufferedInputStream(source, Int.SIZE_BYTES)
+        input.mark(Int.SIZE_BYTES)
+        val signature = DataInputStream(input).readInt()
+        input.reset()
+        val opened: RegularDevelopSource = when (signature) {
+            0x89504e47.toInt() -> RegularFocusDevelop.openSlice(input, remainingBytes, checkActive)
+            0x49492a00, 0x4d4d002a -> RegularTiffSource.open(
+                RegularPanoramaSource.BoundedInput(input, remainingBytes, "The panorama shot"),
+                cancelCheck = checkActive
+            )
+            else -> throw IOException(SHOT_FORMAT_ERROR)
+        }
+        opaqueSrgbRows(opened, checkActive)
         val identity = opened.identity
         require(identity.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
             identity.height in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
@@ -54,9 +74,8 @@ internal object RegularPanoramaDevelop {
             "These sources exceed the panorama input dimensions."
         }
         require(shots.all {
-            it.source.identity.width == first.width && it.source.identity.height == first.height &&
-                !it.source.frame.info.hasAlpha
-        }) { "Use equal-size, opaque RGB 16-bit sRGB PNG photos." }
+            it.source.identity.width == first.width && it.source.identity.height == first.height
+        }) { "Use panorama shots with the same width and height." }
         require(shots.map { it.source.identity.sha256 }.distinct().size == shots.size) {
             "Select distinct panorama photos."
         }
@@ -83,7 +102,7 @@ internal object RegularPanoramaDevelop {
             }
         }
         val inputs = shots.zip(positions).map { (shot, position) ->
-            RegularPanoramaSource.Input(shot.uri, shot.source.identity, position)
+            RegularPanoramaSource.Input(shot.uri, shot.source.identity, position, shot.source.format)
         }
         val bounds = RegularPanoramaSource.measure(inputs)
         val recipe = RegularPanoramaSource.Recipe(direction, overlapPercent, bounds, featherPixels, inputs)
@@ -117,7 +136,8 @@ internal object RegularPanoramaDevelop {
             "Change a shot position or seam setting before previewing."
         }
         require(shots.size == previous.inputs.size && shots.zip(previous.inputs).all { (shot, recorded) ->
-            shot.uri == recorded.uri && shot.source.identity == recorded.identity && !shot.source.frame.info.hasAlpha
+            shot.uri == recorded.uri && shot.source.identity == recorded.identity &&
+                shot.source.format == recorded.format
         }) { "A retained panorama shot no longer matches its recorded source." }
         val rasters = shots.map { unpack(it.source, checkActive, estimateAlignment = false) }
         checkActive()
@@ -174,9 +194,24 @@ internal object RegularPanoramaDevelop {
         return Prepared(recipe, plan)
     }
 
+    private fun opaqueSrgbRows(source: RegularDevelopSource, checkActive: () -> Unit): RegularLinearRows {
+        val colorSpace = when (source) {
+            is RegularPrecisionSource -> source.colorSpace
+            is RegularTiffSource -> source.colorSpace
+            else -> throw IllegalArgumentException(SHOT_FORMAT_ERROR)
+        }
+        require(colorSpace == PrecisionTiff16.ColorSpace.SRGB && source.identity.assignedSourceProfile == null) {
+            SHOT_FORMAT_ERROR
+        }
+        return source.linearRows(colorSpace, checkActive).also { rows ->
+            require(!rows.hasAlpha) { SHOT_FORMAT_ERROR }
+        }
+    }
+
     private fun unpack(
-        source: RegularPrecisionSource, checkActive: () -> Unit, estimateAlignment: Boolean = true
+        source: RegularDevelopSource, checkActive: () -> Unit, estimateAlignment: Boolean = true
     ): Raster {
+        val rows = opaqueSrgbRows(source, checkActive)
         val width = source.identity.width
         val height = source.identity.height
         val rgb = FloatArray(width * height * 3)
@@ -184,7 +219,7 @@ internal object RegularPanoramaDevelop {
         val row = FloatArray(width * 3)
         for (y in 0 until height) {
             checkActive()
-            source.frame.writeLinearSrgbRow(y, row, checkActive)
+            rows.read(y, row)
             row.copyInto(rgb, y * row.size)
             if (estimateAlignment) {
                 for (x in 0 until width) {
