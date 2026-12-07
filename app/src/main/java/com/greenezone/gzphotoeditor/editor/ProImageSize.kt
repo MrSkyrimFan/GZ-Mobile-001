@@ -29,7 +29,7 @@ internal object ProImageSize {
         return ProPixelSize(size.width / divisor, size.height / divisor)
     }
 
-    private fun supportsComposition(document: ProDocument): Boolean {
+    private fun supportsComposition(document: ProDocument, enlarge: Boolean): Boolean {
         val neutral = EditDocument()
         return ProCanvasExtent.supportsLayers(document) && document.layers.any { it.kind == ProLayerKind.IMAGE } &&
             document.layerTree?.roots?.let(::supportsSamplingGroups) != false &&
@@ -37,7 +37,7 @@ internal object ProImageSize {
             document.layers.all { layer ->
                 layer.cubicPath != null || (
                     layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
-                    layer.mask == null && layer.compoundMask == null &&
+                    (layer.mask == null || enlarge) && layer.compoundMask == null &&
                     (layer.paintedMask == null || ProLayerPrecision.supportsPerspectivePaintedMask(document, layer)) &&
                     layer.effectStack == null && layer.retouches.isEmpty() &&
                     layer.authoredClone == null && layer.authoredHeal == null &&
@@ -72,7 +72,7 @@ internal object ProImageSize {
         document: ProDocument, next: ProPixelSize, exportPixelBudget: Long, enlarge: Boolean
     ): ProCanvasExtentChange {
         val before = document.canvasSize
-        if (before == null || !supportsComposition(document) || !ProMath.valid(document)) {
+        if (before == null || !supportsComposition(document, enlarge) || !ProMath.valid(document)) {
             return ProCanvasExtentChange.Declined(
                 "Image size needs an eligible native photo composition. Group masks need an isolated group " +
                     "with no separate canvas extent. Pass-through groups need full opacity."
