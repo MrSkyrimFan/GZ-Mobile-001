@@ -78,6 +78,19 @@ class RegularCatalogTest {
         assertEquals(sameProfile, next.sourceAsset(id(20)))
         assertEquals(donorItem, next.item(id(11)))
         assertEquals(incompatibleItem, next.item(id(31)))
+
+        val whiteBalance = setOf(RegularCatalogAdjustments.Scope.WHITE_BALANCE)
+        assertTrue(RegularCatalogAdjustments.availableScopes(donor).containsAll(whiteBalance))
+        assertFalse(RegularCatalogAdjustments.availableScopes(asset(40)).containsAll(whiteBalance))
+        assertFalse(RegularCatalogAdjustments.availableScopes(
+            asset(50).copy(bayerDng = RegularCatalog.BayerDng(3, 2))).containsAll(whiteBalance))
+        rejected(RegularCatalog.Rejection.INVALID_RECIPE,
+            RegularCatalogAdjustments.sync(catalog, from, listOf(compatible, incompatible), whiteBalance))
+        assertEquals(compatibleItem, catalog.item(id(21)))
+        val balanced = accepted(RegularCatalogAdjustments.sync(catalog, from, listOf(compatible), whiteBalance))
+        assertEquals(targetEdits.copy(precisionWhiteBalance = donorEdits.precisionWhiteBalance),
+            balanced.item(id(21))?.head?.document())
+        assertEquals(listOf(compatibleItem.head), balanced.item(id(21))?.undo)
     }
 
     @Test fun virtualCopiesShareTheOriginalButOwnTheirRevisionsAndMetadata() {

@@ -79,7 +79,7 @@ internal fun RegularCatalogSyncDialog(
                     item(key = "sync-develop-support") {
                         Text(if (sourceAsset.managedProfile != null) {
                             "Choose PNG16 or TIFF16 photos with matching source and working profile settings. " +
-                                "White balance and lens edits stay with each photo."
+                                "Lens edits stay with each photo."
                         } else {
                             "Sync exposure between Bayer DNG photos. Other Develop adjustments stay with each photo."
                         }, style = MaterialTheme.typography.bodyMedium)
@@ -94,6 +94,7 @@ internal fun RegularCatalogSyncDialog(
                             RegularCatalogAdjustments.Scope.COLOR -> "Color · Saturation and mixer"
                             RegularCatalogAdjustments.Scope.CURVES -> "Curves · Master and RGB"
                             RegularCatalogAdjustments.Scope.DETAIL -> "Detail · Sharpen and noise reduction"
+                            RegularCatalogAdjustments.Scope.WHITE_BALANCE -> "White balance · Warmth and tint"
                         }
                     }
                     SyncChoice(label, scope in scopes, enabled && hasCompatible, CatalogSyncTags.scope(scope)) { checked ->

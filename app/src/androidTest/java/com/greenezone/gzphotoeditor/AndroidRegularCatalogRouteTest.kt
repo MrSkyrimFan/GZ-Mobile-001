@@ -78,6 +78,8 @@ import com.greenezone.gzphotoeditor.editor.RegularCatalogCodec
 import com.greenezone.gzphotoeditor.editor.RegularCatalogStore
 import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
 import com.greenezone.gzphotoeditor.editor.RegularDetailEdits
+import com.greenezone.gzphotoeditor.editor.RegularDevelopLook
+import com.greenezone.gzphotoeditor.editor.RegularDevelopLooks
 import com.greenezone.gzphotoeditor.editor.RegularJpegIptc
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
@@ -2172,7 +2174,7 @@ class AndroidRegularCatalogRouteTest {
                     "Different working profile")
                 val source = EditDocument(
                     grade = Grade(exposure = -1f),
-                    precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .2f),
+                    precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = .2f, tint = -.35f),
                     precisionTone = RegularPrecisionToneEdits(highlightsEv = .25f, shadowsEv = .5f),
                     precisionCurve = RegularPrecisionCurveEdits(midpoint = .6f),
                     precisionComponentCurves = RegularPrecisionChannelCurvesEdits(
@@ -2227,6 +2229,9 @@ class AndroidRegularCatalogRouteTest {
                         reveal(tag)
                         compose.onNodeWithTag(tag).assertIsDisplayed().assertIsNotEnabled()
                     }
+                    val whiteBalance = CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.WHITE_BALANCE)
+                    reveal(whiteBalance)
+                    compose.onNodeWithTag(whiteBalance).assertTextContains("White balance", substring = true).assertIsOff()
                     for (group in groups) {
                         val tag = CatalogSyncTags.scope(group)
                         reveal(tag)
@@ -2301,15 +2306,23 @@ class AndroidRegularCatalogRouteTest {
                     panelAction(CatalogSyncTags.APPLY)
                     val developed = full.copy(precisionDetail = source.precisionDetail)
                     compose.waitUntil(15_000) { fixture.catalog().item(ids[1])?.head?.document() == developed }
+                    val detailed = requireNotNull(fixture.catalog().item(ids[1]))
+                    assertEquals(listOf(originalTarget.head, firstHead, adjusted.head), detailed.undo)
+                    assertEquals(originalTarget.version + 3, detailed.version)
+
+                    chooseTarget(RegularCatalogAdjustments.Scope.WHITE_BALANCE)
+                    panelAction(CatalogSyncTags.APPLY)
+                    val balanced = developed.copy(precisionWhiteBalance = source.precisionWhiteBalance)
+                    compose.waitUntil(15_000) { fixture.catalog().item(ids[1])?.head?.document() == balanced }
                     val final = fixture.catalog()
                     val saved = requireNotNull(final.item(ids[1]))
-                    assertEquals(listOf(originalTarget.head, firstHead, adjusted.head), saved.undo)
-                    assertEquals(originalTarget.version + 3, saved.version)
+                    assertEquals(listOf(originalTarget.head, firstHead, adjusted.head, detailed.head), saved.undo)
+                    assertEquals(originalTarget.version + 4, saved.version)
                     assertEquals(light, fixture.native()?.document)
                     select(ids[1])
                     panelAction(Tags.OPEN_EDITS)
                     val reopened = awaitNative(fixture) {
-                        it.uri == uris[1] && it.document == developed && it.clean == developed
+                        it.uri == uris[1] && it.document == balanced && it.clean == balanced
                     }
                     assertEquals(assets[1].precisionIdentity(), reopened.precision)
                     for (unchanged in ids.filter { it != ids[1] }) {
@@ -2323,6 +2336,65 @@ class AndroidRegularCatalogRouteTest {
             }
         } finally {
             outputFolder.deleteRecursively()
+        }
+    }
+
+    @Test fun developLookLibraryKeepsLegacyScopesAndRoundTripsAuthoredWhiteBalance() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val storage = fixture.contextFor(context)
+            val library = File(storage.filesDir, "regular-develop-looks.v1")
+            val working = RegularWorkingProfile.SRGB
+            val detail = RegularDetailEdits(sharpen = .45f)
+            val whiteBalance = RegularWhiteBalanceEdits(warmth = .5f, tint = -.25f)
+            val target = EditDocument(
+                precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = -.4f, tint = .35f))
+
+            fun readLooks(version: Int): List<RegularDevelopLook> {
+                DataInputStream(library.inputStream()).use {
+                    assertEquals(0x475a444c, it.readInt())
+                    assertEquals(version, it.readUnsignedShort())
+                }
+                return (runBlocking { RegularDevelopLooks.load(storage) } as RegularDevelopLooks.Result.Ready).looks
+            }
+
+            fun saveLook(name: String, document: EditDocument, version: Int) {
+                val saved = runBlocking {
+                    RegularDevelopLooks.save(storage, name, working, document) { true }
+                } as RegularDevelopLooks.Result.Ready
+                assertEquals(saved.looks, readLooks(version))
+            }
+
+            val legacyRecipe = EditDocument(grade = Grade(exposure = -.5f))
+            saveLook("Legacy light", legacyRecipe, 1)
+            saveLook("Legacy detail", legacyRecipe.copy(precisionDetail = detail), 2)
+            saveLook("Authored white balance",
+                legacyRecipe.copy(precisionDetail = detail, precisionWhiteBalance = whiteBalance), 3)
+
+            val looks = readLooks(3).associateBy { it.name }
+            val legacy = looks.getValue("Legacy light")
+            val legacyDetail = looks.getValue("Legacy detail")
+            val authored = looks.getValue("Authored white balance")
+            val scope = RegularCatalogAdjustments.Scope.WHITE_BALANCE
+            assertEquals(RegularCatalogAdjustments.lookScopes, legacy.scopes)
+            assertEquals(RegularCatalogAdjustments.lookScopes + RegularCatalogAdjustments.Scope.DETAIL, legacyDetail.scopes)
+            assertEquals(legacyDetail.scopes + scope, authored.scopes)
+            assertEquals(target.copy(grade = legacyRecipe.grade), legacy.applyTo(target))
+            assertEquals(target.copy(grade = legacyRecipe.grade, precisionDetail = detail), legacyDetail.applyTo(target))
+            assertEquals(target, legacy.applyTo(target, setOf(scope)))
+            assertEquals(target.copy(precisionWhiteBalance = whiteBalance), authored.applyTo(target, setOf(scope)))
+            assertEquals(target.copy(grade = legacyRecipe.grade, precisionDetail = detail),
+                authored.applyTo(target, authored.scopes.toSet() - scope))
+            assertTrue(authored.matches(working, target))
+            assertFalse(authored.matches(RegularWorkingProfile.DISPLAY_P3, target))
+            assertFalse(authored.matches(working, target.copy(
+                precisionProfile = RegularProfileEdits(convertedTo = RegularWorkingProfile.DISPLAY_P3))))
+
+            val bytes = library.readBytes()
+            val bodyWithOldVersion = bytes.copyOf(bytes.size - 32)
+            bodyWithOldVersion[5] = 2
+            library.writeBytes(bodyWithOldVersion + MessageDigest.getInstance("SHA-256").digest(bodyWithOldVersion))
+            assertTrue(runBlocking { RegularDevelopLooks.load(storage) } is RegularDevelopLooks.Result.Refused)
         }
     }
 
@@ -2382,6 +2454,7 @@ class AndroidRegularCatalogRouteTest {
                     compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(exposure)
                     compose.onNodeWithTag(exposure).assertTextContains("Exposure")
                     compose.onNodeWithTag(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.COLOR)).assertDoesNotExist()
+                    compose.onNodeWithTag(CatalogSyncTags.scope(RegularCatalogAdjustments.Scope.WHITE_BALANCE)).assertDoesNotExist()
                     panelAction(exposure)
                     val targetRow = CatalogSyncTags.item(original.id)
                     compose.onNodeWithTag(CatalogSyncTags.LIST).performScrollToKey(targetRow)
@@ -4600,7 +4673,7 @@ class AndroidRegularCatalogRouteTest {
         """.trimIndent().encodeToByteArray()
         val original = catalogTiffWithXmp(packet)
         Fixture(context).use { fixture ->
-            val uri = fixture.createPrivateCatalogDocument("catalog-xmp.tiff", original)
+            val uri = fixture.createCatalogDownload("catalog-xmp", original, extension = "tiff", mime = "image/tiff")
             val siblingBytes = png(8, 61)
             val siblingUri = fixture.createPrivateCatalogDocument("xmp-sibling.png", siblingBytes)
             val siblingSource = RegularCatalog.SourceAsset(UUID.randomUUID(), siblingUri.toString(),
@@ -5590,9 +5663,11 @@ class AndroidRegularCatalogRouteTest {
             return FileProvider.getUriForFile(target, "${target.packageName}.nativework", file)
         }
 
-        fun createCatalogDownload(role: String, bytes: ByteArray, xmp: Boolean = false): Uri {
-            val extension = if (xmp) "xmp" else "png"
-            val mime = if (xmp) "application/rdf+xml" else "image/png"
+        fun createCatalogDownload(
+            role: String, bytes: ByteArray, xmp: Boolean = false,
+            extension: String = if (xmp) "xmp" else "png",
+            mime: String = if (xmp) "application/rdf+xml" else "image/png"
+        ): Uri {
             val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-catalog-$role-${UUID.randomUUID()}.$extension")

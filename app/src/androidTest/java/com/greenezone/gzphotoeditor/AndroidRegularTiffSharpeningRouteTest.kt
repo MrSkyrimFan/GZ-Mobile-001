@@ -1592,7 +1592,10 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     @Test fun mixedProfilePrecisionReopens() = verifyThreeLayerPrecisionReopens(RegularWorkingProfile.SRGB)
 
-    private fun verifyThreeLayerPrecisionReopens(topProfile: RegularWorkingProfile) {
+    @Test fun layeredPrecisionKeepsEditableHardMask() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, maskTop = true)
+
+    private fun verifyThreeLayerPrecisionReopens(topProfile: RegularWorkingProfile, maskTop: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = RegularWorkingProfile.DISPLAY_P3
         val profileBytes = PrecisionWorkingProfiles.bytes(profile.space)
@@ -1669,7 +1672,10 @@ class AndroidRegularTiffSharpeningRouteTest {
         }
 
         fun expected(x: Int, y: Int): IntArray {
-            val topWeight = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity
+            val ellipseX = ((x + .5) / WIDTH - .5) / .30
+            val ellipseY = ((y + .5) / HEIGHT - .605) / .385
+            val topWeight = if (maskTop && ellipseX * ellipseX + ellipseY * ellipseY > 1) 0.0
+                else (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity
             val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity
             val middleWeight = middleAlpha * (1 - topWeight)
             val lowerAlpha = (lower.channel(x, y, 3) / 65_535f).toDouble() * lowerOpacity
@@ -1774,6 +1780,31 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(typedRef(topBytes, RegularPrecisionFormat.TIFF16, topProfile),
                         inserted.document.layers.last().precisionPng16)
                     if (topProfile != profile) editor.waitText("Photo added in the project’s Display P3 working profile.")
+                    if (maskTop) {
+                        compose.openProTool("Select")
+                        tap("Ellipse")
+                        val canvas = compose.onNodeWithTag("pro-canvas")
+                        compose.waitUntil(15_000) {
+                            compose.onAllNodesWithContentDescription("Pro editable composition", substring = false)
+                                .fetchSemanticsNodes().isNotEmpty()
+                        }
+                        val view = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+                        canvas.performTouchInput {
+                            val scale = minOf(width.toFloat() / WIDTH, height.toFloat() / HEIGHT) * view.zoom
+                            val canvasWidth = WIDTH * scale
+                            val canvasHeight = HEIGHT * scale
+                            fun point(x: Float, y: Float) =
+                                center + Offset((x - view.x) * canvasWidth, (y - view.y) * canvasHeight)
+                            swipe(point(.20f, .22f), point(.80f, .99f), durationMillis = 350)
+                        }
+                        tap("Apply layer mask")
+                        val masked = editor.awaitPro { it.document.layers.last().mask != null }.document
+                        val aperture = requireNotNull(masked.layers.last().mask)
+                        assertEquals("Ellipse", aperture.kind.label)
+                        assertEquals(0f, aperture.feather, 0f)
+                        assertFalse(aperture.inverted)
+                        assertEquals(seedLayers, masked.layers.take(2))
+                    }
                     compose.openProTool("Blend")
                     compose.onNodeWithTag("pro-layer-opacity").performScrollTo().assertIsEnabled()
                         .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(topOpacity)) }
@@ -1852,7 +1883,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     editor.waitText("Editable Pro project saved", substring = true)
                     val saved = requireNotNull(ProStore.loadNamed(fixture.storage, finishName))
                     val manifest = requireNotNull(saved.content.linkedWork)
-                    assertEquals(29, native.open(manifest).getInt("version"))
+                    assertEquals(if (maskTop) 31 else 29, native.open(manifest).getInt("version"))
                     val savedWork = native.decode(manifest)
                     assertEquals(finished, savedWork.pro?.document)
                     val link = requireNotNull(savedWork.link)
@@ -1862,7 +1893,8 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(regular.uri, derivative.uri)
                     assertEquals(finish.derivativeSha, derivative.sha)
 
-                    val older = native.open(manifest).put("version", 27).toString().toByteArray(Charsets.UTF_8)
+                    val olderVersion = if (maskTop) 29 else 27
+                    val older = native.open(manifest).put("version", olderVersion).toString().toByteArray(Charsets.UTF_8)
                     val wrong = NativeManifestRef(NativeWorkFiles.digest(older))
                     val files = NativeWorkFiles(fixture.storage)
                     val wrongFile = files.manifest(wrong.sha)
