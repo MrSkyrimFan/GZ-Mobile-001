@@ -338,7 +338,7 @@ internal class NativeWorkCodec(
         val parent = pro(derivative.parent)
         val size = ProPrecisionBridge.layeredBridgeSize(parent, profile)
         require(derivative.size == size && link.regularInput == size)
-        require(parent.linkedFinishes.map(::finishRecipe).all(ProPrecisionBridge::supportsExposure))
+        require(parent.linkedFinishes.map(::finishRecipe).all(ProPrecisionBridge::supportsLayeredFinish))
         val parents = parent.layers
         val ids = parents.mapTo(mutableSetOf()) { it.layerId }
         require(retainedProDocuments(work).any { retained ->
