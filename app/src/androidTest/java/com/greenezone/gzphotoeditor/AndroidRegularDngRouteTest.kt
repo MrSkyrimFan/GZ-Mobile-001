@@ -207,6 +207,50 @@ class AndroidRegularDngRouteTest {
             reexportNamed = true
         )
 
+    @Test fun actualLinearRawPolynomialFollowsGainMapsThroughNamedDevelopment() {
+        val bytes = linearRawWithPolynomial()
+        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        val identity = RegularDngTestBytes.gainMappedLinearRawIdentity.copy(
+            sha256 = digest, byteLength = bytes.size.toLong())
+        verifyCalibratedDngRoute(
+            bytes, identity,
+            // Existing Maps produce .125 scene-linear gray. The polynomial produces .19140625.
+            // At -1 EV the independent sRGB16 value is 22404 in every channel.
+            minusOneEv = intArrayOf(22_404, 22_404, 22_404),
+            malformedReplacement = linearRawWithPolynomial(invalidCoefficient = true),
+            reexportNamed = true
+        )
+    }
+
+    private fun linearRawWithPolynomial(invalidCoefficient: Boolean = false): ByteArray {
+        val source = RegularDngTestBytes.gainMappedLinearRaw()
+        val input = ByteBuffer.wrap(source).order(ByteOrder.LITTLE_ENDIAN)
+        val directory = input.getInt(4)
+        val count = input.getShort(directory).toInt() and 0xffff
+        val field = (0 until count).map { directory + 2 + it * 12 }
+            .single { (input.getShort(it).toInt() and 0xffff) == 51_009 }
+        val originalLength = input.getInt(field + 4)
+        val originalOffset = input.getInt(field + 8)
+        val newOffset = (source.size + 1) and -2
+        val polynomial = ByteBuffer.allocate(76).apply {
+            putInt(8).putInt(0x01030000).putInt(0).putInt(60)
+            putInt(0).putInt(0).putInt(0).putInt(0)
+            putInt(0).putInt(3).putInt(1).putInt(1)
+            putInt(2).putDouble(.125).putDouble(.5)
+                .putDouble(if (invalidCoefficient) Double.NaN else .25)
+        }.array()
+        val bytes = source.copyOf(newOffset + originalLength + polynomial.size)
+        source.copyInto(bytes, newOffset, originalOffset, originalOffset + originalLength)
+        polynomial.copyInto(bytes, newOffset + originalLength)
+        val output = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        output.putInt(field + 4, originalLength + polynomial.size)
+        output.putInt(field + 8, newOffset)
+        val list = ByteBuffer.wrap(bytes).order(ByteOrder.BIG_ENDIAN)
+        list.putInt(newOffset, list.getInt(newOffset) + 1)
+        return bytes
+    }
+
     @Test fun actualPackedTenBitLinearRawPreservesDistinctPlanesAndPaddedRows() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.packedTenLinearRaw(),

@@ -450,8 +450,15 @@ class AndroidGifLegacyFramingRouteTest {
             compose.waitUntil(20_000) { compose.onNodeWithTag("gif-frame").isDisplayed() }
             val relocated = compose.runOnIdle {
                 assertEquals(rebound, current.value)
-                assertEquals(opened.identity, session.value.identity)
-                if (!moved) assertEquals(opened, session.value)
+                if (moved) {
+                    val identity = requireNotNull(session.value.identity)
+                    val relink = requireNotNull(identity.videoRelink)
+                    assertEquals(requireNotNull(opened.identity).copy(videoRelink = relink), identity)
+                    assertEquals(supplied.toString(), relink.uri)
+                    assertEquals(listOf(source.toString()), relink.replaced.toList())
+                    assertEquals(fingerprint(sample), relink.fingerprint)
+                    assertFalse(relink.isGif)
+                } else assertEquals(opened, session.value)
                 session.value
             }
             if (moved) {

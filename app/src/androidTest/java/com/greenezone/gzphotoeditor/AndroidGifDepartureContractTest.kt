@@ -1514,7 +1514,7 @@ class AndroidGifDepartureContractTest {
             rule.waitUntil(15_000) {
                 retained.identity?.ownerId != owner && retained.identity?.project?.name == name && current == shared
             }
-            chooseColor("Output colors")
+            rule.onNode(hasText("Output colors", substring = false) and hasClickAction()).assertIsSelected()
         }
         val (sharedStage, sharedBytes) = stagePreview(shared)
         assertEquals(0xf0, localBytes[10].toInt() and 255)

@@ -210,6 +210,32 @@ class DngSensorTest {
         }
     }
 
+    @Test fun stageTwoPolynomialKeepsOrderedGainMapsAndSelectiveActiveCoordinates() {
+        val half = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
+        val curve = ByteBuffer.allocate(60).apply {
+            putInt(1).putInt(1).putInt(5).putInt(5)
+            putInt(0).putInt(1).putInt(2).putInt(2)
+            putInt(2).putDouble(.125).putDouble(.5).putDouble(.5)
+        }.array()
+        val afterGain = gainMapList(half, curve).also { ByteBuffer.wrap(it).putInt(20 + half.size, 8) }
+        val beforeGain = gainMapList(curve, half).also { ByteBuffer.wrap(it).putInt(4, 8) }
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            fun decode(ops: ByteArray) = DngSensor.decode(
+                fixture(order = order, extraRaw = datum(51_009, 7, ops.size, ops)).bytes
+            )
+            val applied = decode(afterGain)
+            assertEquals(832, applied.rawSample(3, 3))
+            assertEquals(.3828125f, applied.linearSample(3, 3), 0f)
+            assertEquals(.390625f, decode(beforeGain).linearSample(3, 3), 0f)
+            assertEquals(.125f, applied.linearSample(0, 0), 0f)
+            assertEquals(.125f, applied.linearSample(2, 2), 0f)
+        }
+        val damaged = afterGain.copyOf().also { ByteBuffer.wrap(it).putDouble(it.size - Double.SIZE_BYTES, Double.NaN) }
+        assertThrows(DngSensor.Malformed::class.java) {
+            DngSensor.decode(fixture(extraRaw = datum(51_009, 7, damaged.size, damaged)).bytes)
+        }
+    }
+
     @Test fun gainMapsRefuseUnknownOperationsAndInvalidPayloadsWithoutChangingLegacySamples() {
         val map = gainMap(0, 0, 0, 0, 1, 1, 1, 1, 0.0, 1.0, .5f)
         val payload = gainMapList(map)

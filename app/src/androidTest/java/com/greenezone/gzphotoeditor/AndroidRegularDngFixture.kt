@@ -1167,8 +1167,13 @@ internal class RegularDngEditor(
             compose.onNodeWithTag("workspace-options").assertIsDisplayed().assertIsEnabled()
                 .performTouchInput { click(center) }
             waitText(label)
-            compose.onNodeWithText(label, substring = false).performScrollTo()
-                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val command = compose.onNodeWithText(label, substring = false)
+            command.performScrollTo()
+            compose.waitUntil(15_000) {
+                compose.onAllNodes(hasText(label, substring = false) and isEnabled())
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            command.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
         } else {
             tap("Options")
             tap(label)
