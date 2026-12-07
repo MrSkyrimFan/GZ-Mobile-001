@@ -5393,14 +5393,15 @@ fun PhotoEditorScreen(
                     key(token.operationId) {
                         RegularHdrSdrExportDialog(source, captured, onDismiss = {
                             if (hdrSdrExportToken == token) hdrSdrExportToken = null
-                        }) { whitePoint, outputSpace ->
+                        }) { whitePoint, outputSpace, outputFormat ->
                             if (hdrSdrExportToken == token && token.ownerId == photoOwnerId &&
                                 token.contentRevision == contentRevision && document == captured &&
                                 precisionSource === source && !busy && !exporting && pendingDeparture == null &&
                                 switchRequest == null && gestureStart == null) {
                                 hdrSdrExportToken = null
-                                photoExport.requestHdrSdrPng(
-                                    sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format, outputSpace
+                                photoExport.requestHdrSdr(
+                                    sourceUri, source.identity, captured, token.ownerId, whitePoint, source.format,
+                                    outputSpace, outputFormat
                                 )
                             }
                         }

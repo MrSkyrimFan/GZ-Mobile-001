@@ -67,6 +67,7 @@ import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
 import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrPng
+import com.greenezone.gzphotoeditor.editor.writeToneMappedSdrTiff
 import com.greenezone.gzphotoeditor.editor.writeHdrPqPng
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.isHdrLinear
@@ -126,6 +127,7 @@ private const val LINEAR_LUMA_SHARPENING = "linear-luma-v1"
 private const val TIFF_TO_PNG_SCHEMA = "icc-tiff16-to-srgb-png16-v1"
 private const val FOCUS_TO_PNG_SCHEMA = "focus-stack-to-srgb-png16-v1"
 private const val PANORAMA_TO_PNG_SCHEMA = "planar-panorama-to-srgb-rgba16-v1"
+private const val HDR_SDR_TIFF_SCHEMA = "hdr-reinhard-sdr-tiff16-v1"
 private const val HDR_SDR_PNG_SCHEMA = "hdr-reinhard-sdr-srgb-png16-v1"
 private const val HDR_SDR_P3_PNG_SCHEMA = "hdr-reinhard-sdr-display-p3-png16-v1"
 private const val HDR_PQ_PNG_SCHEMA = "hdr-rec2020-pq-png16-v1"
@@ -167,8 +169,10 @@ internal data class PhotoExportRequest(
     init {
         val hdrConversion = hdrWhitePoint != null || hdrPqOutput
         require(precisionFormat.isHdrLinear() == hdrConversion &&
-            (!hdrConversion || precision != null && tiffColorSpace == null) &&
-            !(hdrWhitePoint != null && hdrPqOutput)) {
+            (!hdrConversion || precision != null) &&
+            !(hdrWhitePoint != null && hdrPqOutput) &&
+            (!hdrConversion || tiffColorSpace == null ||
+                hdrWhitePoint != null && tiffColorSpace == hdrSdrColorSpace && !sharpenTiffOutput)) {
             "Native HDR export requires an explicit SDR tone map or HDR PQ conversion."
         }
         require(hdrSdrColorSpace == PrecisionTiff16.ColorSpace.SRGB || hdrWhitePoint != null) {
@@ -272,6 +276,7 @@ internal data class PhotoExportRequest(
             if (sharpenSdrPng) put(SDR_PNG_OUTPUT_FIELD, LINEAR_LUMA_SHARPENING)
         } else JSONObject().apply {
             put("precisionSchema", when {
+                hdrWhitePoint != null && tiffColorSpace != null -> HDR_SDR_TIFF_SCHEMA
                 hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3 ->
                     if (precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16) PQ_IMPORT_SDR_P3_PNG_SCHEMA
                     else HDR_SDR_P3_PNG_SCHEMA
@@ -416,10 +421,12 @@ internal data class PhotoExportRequest(
             val sharpenedDisplayP3Png = schema == DISPLAY_P3_SHARPENED_PNG_SCHEMA
             val displayP3Png = schema == DISPLAY_P3_PNG_SCHEMA || sharpenedDisplayP3Png
             val sharpenTiffOutput = schema == TIFF_SHARPENED_SCHEMA
-            val isTiff = schema == TIFF_PRECISION_SCHEMA || sharpenTiffOutput
+            val hdrSdrTiff = schema == HDR_SDR_TIFF_SCHEMA
+            val isTiff = schema == TIFF_PRECISION_SCHEMA || sharpenTiffOutput || hdrSdrTiff
             val hdrPqOutput = schema == HDR_PQ_PNG_SCHEMA || schema == PQ_IMPORT_PQ_PNG_SCHEMA
             val hdrSdrP3 = schema == HDR_SDR_P3_PNG_SCHEMA || schema == PQ_IMPORT_SDR_P3_PNG_SCHEMA
-            val hdrWhitePoint = if (hdrSdrP3 || schema == HDR_SDR_PNG_SCHEMA || schema == PQ_IMPORT_SDR_PNG_SCHEMA) {
+            val hdrWhitePoint = if (hdrSdrTiff || hdrSdrP3 ||
+                schema == HDR_SDR_PNG_SCHEMA || schema == PQ_IMPORT_SDR_PNG_SCHEMA) {
                 RegularHdrWhitePoint.fromWire(photo.get("hdrWhitePoint")) ?: return null
             } else null
             val sharpenPngOutput = photo.has(OUTPUT_SHARPENING_FIELD)
@@ -456,6 +463,7 @@ internal data class PhotoExportRequest(
             val calibratedDistortion = photo.has(CALIBRATED_DISTORTION_FIELD)
             if (calibratedDistortion && (calibration == null || photo.get(CALIBRATED_DISTORTION_FIELD) != true)) return null
             val schemaFields = when {
+                hdrSdrTiff -> 6
                 isTiff -> 5
                 hdrWhitePoint != null || displayP3Png -> 4
                 else -> 3
@@ -516,7 +524,8 @@ internal data class PhotoExportRequest(
                 HDR_SDR_PNG_SCHEMA, HDR_SDR_P3_PNG_SCHEMA, HDR_PQ_PNG_SCHEMA -> RegularPrecisionFormat.HDR_FLOAT
                 PQ_IMPORT_SDR_PNG_SCHEMA, PQ_IMPORT_SDR_P3_PNG_SCHEMA, PQ_IMPORT_PQ_PNG_SCHEMA ->
                     RegularPrecisionFormat.REC2020_PQ_PNG16
-                TIFF_PRECISION_SCHEMA, TIFF_SHARPENED_SCHEMA, DISPLAY_P3_PNG_SCHEMA, DISPLAY_P3_SHARPENED_PNG_SCHEMA ->
+                HDR_SDR_TIFF_SCHEMA, TIFF_PRECISION_SCHEMA, TIFF_SHARPENED_SCHEMA, DISPLAY_P3_PNG_SCHEMA,
+                DISPLAY_P3_SHARPENED_PNG_SCHEMA ->
                     RegularPrecisionFormat.valueOf(photo.get("sourceFormat") as String)
                 else -> return null
             }
@@ -563,7 +572,11 @@ internal data class PhotoExportRequest(
                 hdrPqOutput = hdrPqOutput,
                 displayP3Png = displayP3Png,
                 protectCatalogOriginal = protectCatalogOriginal,
-                hdrSdrColorSpace = if (hdrSdrP3) PrecisionTiff16.ColorSpace.DISPLAY_P3 else PrecisionTiff16.ColorSpace.SRGB,
+                hdrSdrColorSpace = when {
+                    hdrSdrTiff -> requireNotNull(tiffSpace)
+                    hdrSdrP3 -> PrecisionTiff16.ColorSpace.DISPLAY_P3
+                    else -> PrecisionTiff16.ColorSpace.SRGB
+                },
                 sizedPrecision = sizedPrecision,
                 layeredPrecisionParent = layeredParent
             )
@@ -707,13 +720,14 @@ internal class PhotoExportController(
             layeredPrecisionParent = layeredPrecisionParent)
     }
 
-    fun requestHdrSdrPng(
+    fun requestHdrSdr(
         source: Uri?, identity: RegularPrecisionSource.Identity, document: EditDocument,
-        nativeOwnerId: String, whitePoint: RegularHdrWhitePoint,
-        format: RegularPrecisionFormat = RegularPrecisionFormat.HDR_FLOAT,
-        colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB
+        nativeOwnerId: String, whitePoint: RegularHdrWhitePoint, format: RegularPrecisionFormat,
+        colorSpace: PrecisionTiff16.ColorSpace, outputFormat: ImageExportFormat
     ) = requestExport(source, nativeOwnerId) {
+        require(outputFormat == ImageExportFormat.PNG || outputFormat == ImageExportFormat.TIFF)
         PhotoExportRequest(it, precisionExportSettings, document, identity, format,
+            tiffColorSpace = colorSpace.takeIf { outputFormat == ImageExportFormat.TIFF },
             hdrWhitePoint = whitePoint, hdrSdrColorSpace = colorSpace)
     }
 
@@ -877,6 +891,7 @@ internal class PhotoExportController(
             val managedHdr = request.precisionFormat == RegularPrecisionFormat.HDR_FLOAT
             val importedPq = request.precisionFormat == RegularPrecisionFormat.REC2020_PQ_PNG16
             val hdrSdrP3 = request.hdrSdrColorSpace == PrecisionTiff16.ColorSpace.DISPLAY_P3
+            val recheckHdr = white != null && (hdrSdrP3 || request.tiffColorSpace != null)
             val assignedOriginal = identity.assignedSourceProfile != null
             val sonyOriginal = request.precisionFormat == RegularPrecisionFormat.SONY_A7S_III_ARW
             val protectedCameraOriginal = when (request.precisionFormat) {
@@ -970,25 +985,25 @@ internal class PhotoExportController(
             var outputHeight = identity.height
             writeStagedImage(context.cacheDir,
                 openDestination = {
-                    if (assignedOriginal || importedPq || hdrSdrP3 || protectedCameraOriginal != null ||
+                    if (assignedOriginal || importedPq || recheckHdr || protectedCameraOriginal != null ||
                         request.displayP3Png || request.protectCatalogOriginal || request.sizedPrecision ||
                         layeredOriginals.isNotEmpty()) {
                         val sourceChanged = when {
                             layeredOriginals.isNotEmpty() ->
                                 "The layered 16-bit image changed while preparing export. Bring it from Pro again."
-                            hdrSdrP3 -> "The HDR original changed while preparing export. Open the photo again."
+                            recheckHdr -> "The HDR original changed while preparing export. Open the photo again."
                             catalogCameraRaw || sonyOriginal -> "The camera RAW original changed while preparing export. Open the photo again."
                             else -> "The assigned original changed while preparing export. Open the photo again."
                         }
                         openProtectedPhotoDestination(
                             output, requireNotNull(sourceStat), aliasMessage, record,
                             sourceToRecheck = request.source.takeIf {
-                                assignedOriginal || hdrSdrP3 || request.sizedPrecision || catalogCameraRaw ||
+                                assignedOriginal || recheckHdr || request.sizedPrecision || catalogCameraRaw ||
                                     sonyOriginal || layeredOriginals.isNotEmpty()
                             },
                             sourceChangedMessage = sourceChanged,
                             exactSource = identity.takeIf {
-                                hdrSdrP3 || request.sizedPrecision || catalogCameraRaw || sonyOriginal ||
+                                recheckHdr || request.sizedPrecision || catalogCameraRaw || sonyOriginal ||
                                     layeredOriginals.isNotEmpty() ||
                                     (assignedOriginal && request.precisionFormat == RegularPrecisionFormat.TIFF16)
                             },
@@ -1012,6 +1027,9 @@ internal class PhotoExportController(
                         outputWidth = size.width
                         outputHeight = size.height
                     }
+                    white != null && space != null -> (source as RegularHdrLinearSource).writeToneMappedSdrTiff(
+                        stream, request.edits, white, context.cacheDir, space
+                    ) { ensureActive() }
                     white != null -> (source as RegularHdrLinearSource).writeToneMappedSdrPng(
                         stream, request.edits, white, context.cacheDir, request.hdrSdrColorSpace
                     ) { ensureActive() }
@@ -1042,7 +1060,8 @@ internal class PhotoExportController(
                 PrecisionTiff16.ColorSpace.SRGB -> "16-bit TIFF · sRGB"
                 PrecisionTiff16.ColorSpace.DISPLAY_P3 -> "16-bit TIFF · Display P3"
             }
-            "$outputWidth × $outputHeight · $format"
+            val delivery = if (white != null && request.tiffColorSpace != null) "Tone-mapped SDR · $format" else format
+            "$outputWidth × $outputHeight · $delivery"
         }
 
     private fun regularFileStat(descriptor: ParcelFileDescriptor): StructStat? =

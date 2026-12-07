@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
 import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
 import com.greenezone.gzphotoeditor.editor.RegularHdrLinearSource
 import com.greenezone.gzphotoeditor.editor.RegularHdrSource
@@ -39,6 +40,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+private class HdrSdrFormat(val value: ImageExportFormat)
 
 private class HdrSdrSelection(
     val whitePoint: RegularHdrWhitePoint,
@@ -56,12 +59,14 @@ private fun RegularProofWarningRange.srgbProjectionLabel(): String = when (this)
 @Composable
 internal fun RegularHdrSdrExportDialog(
     source: RegularHdrLinearSource, document: EditDocument, onDismiss: () -> Unit,
-    onExport: (RegularHdrWhitePoint, PrecisionTiff16.ColorSpace) -> Unit
+    onExport: (RegularHdrWhitePoint, PrecisionTiff16.ColorSpace, ImageExportFormat) -> Unit
 ) {
     val context = LocalContext.current
     var choice by remember(source.identity, document) {
         mutableStateOf(HdrSdrSelection(RegularHdrWhitePoint.FOUR, RegularWorkingProfile.SRGB))
     }
+    var format by remember(source.identity, document) { mutableStateOf(HdrSdrFormat(ImageExportFormat.PNG)) }
+    val selectedFormat = format
     val selected = choice
     var proof by remember(source.identity, document, selected) { mutableStateOf<ImageBitmap?>(null) }
     var problem by remember(source.identity, document, selected) { mutableStateOf<String?>(null) }
@@ -102,7 +107,21 @@ internal fun RegularHdrSdrExportDialog(
             Column(Modifier.heightIn(max = 390.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val sourceDescription = if (source is RegularHdrSource) "scene-linear HDR project" else "HDR PQ project"
-                Text("16-bit ${selected.profile.label} PNG. Your $sourceDescription stays editable.")
+                Text("Your $sourceDescription stays editable.")
+                Text("File format")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (target in listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF)) {
+                        val label = if (target == ImageExportFormat.PNG) "PNG" else "TIFF"
+                        FilterChip(selected = selectedFormat.value == target,
+                            onClick = {
+                                if (format === selectedFormat && selectedFormat.value != target) {
+                                    format = HdrSdrFormat(target)
+                                }
+                            },
+                            label = { Text(label) },
+                            modifier = Modifier.testTag("regular-hdr-sdr-format-${target.extension}"))
+                    }
+                }
                 Text("Output profile")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RegularWorkingProfile.entries.forEach { profile ->
@@ -175,13 +194,15 @@ internal fun RegularHdrSdrExportDialog(
             }
         },
         confirmButton = {
-            key(selected) {
+            key(selected, selectedFormat) {
                 val rendered = proof
                 TextButton(enabled = rendered != null, onClick = {
-                    if (choice === selected && rendered != null && proof === rendered) {
-                        onExport(selected.whitePoint, selected.profile.space)
+                    if (choice === selected && format === selectedFormat && rendered != null && proof === rendered) {
+                        onExport(selected.whitePoint, selected.profile.space, selectedFormat.value)
                     }
-                }, modifier = Modifier.testTag("regular-hdr-sdr-export")) { Text("Export 16-bit PNG") }
+                }, modifier = Modifier.testTag("regular-hdr-sdr-export")) {
+                    Text(if (selectedFormat.value == ImageExportFormat.PNG) "Export 16-bit PNG" else "Export 16-bit TIFF")
+                }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

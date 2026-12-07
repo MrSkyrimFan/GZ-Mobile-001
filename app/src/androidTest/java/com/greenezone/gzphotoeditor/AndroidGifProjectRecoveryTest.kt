@@ -693,22 +693,19 @@ class AndroidGifProjectRecoveryTest {
                 assertEquals(if (secondMissing) 8 else 3, launches)
                 assertEquals(1, sessionView.value.photoIndex)
             }
+            fun assertCheckpointOwner(expected: GifDocumentIdentity, expectedFrames: List<GifPhotoFrame>, revision: Long) {
+                rule.waitUntil(24_000) { recovery.read(storage).draft?.capture?.revision == revision }
+                val persisted = requireNotNull(recovery.read(storage).draft).capture
+                assertEquals(expectedFrames, persisted.document.photoTrack?.frames)
+                assertEquals(expected.ownerId, persisted.session.identity?.ownerId)
+                assertEquals(expected.project?.name, persisted.session.savedName)
+            }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
-            rule.runOnIdle {
-                assertEquals(earlierRebound, displayed.value.photoTrack?.frames)
-                if (independentHistoryOwner) {
-                    assertEquals(name, sessionView.value.savedName)
-                    assertEquals(historyIdentity.ownerId, sessionView.value.identity?.ownerId)
-                }
-            }
+            rule.runOnIdle { assertEquals(earlierRebound, displayed.value.photoTrack?.frames) }
+            if (independentHistoryOwner) assertCheckpointOwner(historyIdentity, earlierRebound, receipt.capture.revision + 1)
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
-            rule.runOnIdle {
-                assertEquals(rebound, displayed.value.photoTrack?.frames)
-                if (independentHistoryOwner) {
-                    assertNull(sessionView.value.savedName)
-                    assertEquals(identity.ownerId, sessionView.value.identity?.ownerId)
-                }
-            }
+            rule.runOnIdle { assertEquals(rebound, displayed.value.photoTrack?.frames) }
+            if (independentHistoryOwner) assertCheckpointOwner(identity, rebound, receipt.capture.revision + 2)
             assertArrayEquals(red, replacement.readBytes())
             assertArrayEquals(red, unrelated.readBytes())
             assertArrayEquals(blue, changed.readBytes())
