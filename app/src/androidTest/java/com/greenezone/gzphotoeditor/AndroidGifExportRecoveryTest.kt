@@ -25,17 +25,26 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.GifDocument
 import com.greenezone.gzphotoeditor.editor.GifEncoder
+import com.greenezone.gzphotoeditor.editor.GifPhotoDirection
+import com.greenezone.gzphotoeditor.editor.GifPhotoFrame
+import com.greenezone.gzphotoeditor.editor.GifPhotoSource
+import com.greenezone.gzphotoeditor.editor.GifPhotoTrack
 import com.greenezone.gzphotoeditor.editor.GifSize
 import com.greenezone.gzphotoeditor.editor.GifStore
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
+import com.greenezone.gzphotoeditor.ui.GifPreviewPreparation
+import com.greenezone.gzphotoeditor.ui.LocalGifPreviewPreparation
 import com.greenezone.gzphotoeditor.ui.PhotoEditorScreen
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -47,6 +56,10 @@ import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(AndroidJUnit4::class)
 class AndroidGifExportRecoveryTest {
@@ -165,6 +178,8 @@ class AndroidGifExportRecoveryTest {
         when (InstrumentationRegistry.getArguments().getString("gzGifStagePhase")) {
             "seed" -> seedGifStageForProcess()
             "reopen" -> reopenGifStageAfterProcess()
+            "seed-unfinished" -> seedGifStageForProcess(unfinished = true)
+            "reopen-unfinished" -> reopenGifStageAfterProcess(unfinished = true)
             null -> verifyEncodedPreviewActivityRecovery()
             else -> error("Unknown GIF stage process phase")
         }
@@ -232,27 +247,44 @@ class AndroidGifExportRecoveryTest {
     private fun stageHash(data: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
 
-    private fun seedGifStageForProcess() {
+    private fun seedGifStageForProcess(unfinished: Boolean = false) {
         val receipt = File(context.filesDir, "gif-stage-process.json")
         assertFalse(receipt.exists())
         assertNull(journal.read(ExportWorkspace.GIF))
         val name = "GIF stage " + UUID.randomUUID().toString().take(8)
-        val recipe = photoRecipe()
+        val original = photoRecipe()
+        val recipe = if (unfinished) verifyPhotoRecipe(original) else original
         val originalHashes = recipe.frames.map { stageHash(bytes(Uri.parse(it))) }
         val output = destination("gz-cold-stage.gif")
         val picker = DelayedPicker()
+        val held = CountDownLatch(1)
+        val preparation = GifPreviewPreparation(object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                // The host stops this process while its acknowledged private work is still queued.
+                held.countDown()
+            }
+        })
         var retained = false
         try {
             assertTrue(GifStore.save(context, name, recipe))
             val named = requireNotNull(GifStore.loadNamed(context, name))
-            rule.setContent { Workspace(picker) }
+            rule.setContent {
+                if (unfinished) {
+                    CompositionLocalProvider(LocalGifPreviewPreparation provides preparation) { Workspace(picker) }
+                } else Workspace(picker)
+            }
             openGifWorkspace()
             gifOption("Open project…")
             rule.onNodeWithText(name).performScrollTo().performClick()
             waitForText("Photos")
             rule.onNodeWithText("Output colors", substring = false).performScrollTo().performClick()
             rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().performClick()
-            awaitEncodedPreview()
+            if (unfinished) {
+                waitForText("Continue in background")
+                assertTrue(held.await(5, TimeUnit.SECONDS))
+                rule.onNodeWithText("Continue in background", substring = false).assertIsEnabled().performClick()
+                rule.onNodeWithText("Photos", substring = false).assertDoesNotExist()
+            } else awaitEncodedPreview()
 
             val pending = requireNotNull(journal.read(ExportWorkspace.GIF))
             assertTrue(pending.reviewGifBeforeSaving)
@@ -262,17 +294,24 @@ class AndroidGifExportRecoveryTest {
             assertTrue(picker.exportCodes.isEmpty())
             assertArrayEquals(SENTINEL, bytes(output))
             val stage = File(context.cacheDir, "gz-gif-export/${pending.stageKey}.gif")
-            val encoded = stage.readBytes()
-            assertTrue(encoded.isNotEmpty())
+            if (unfinished) assertFalse(stage.exists())
+            else assertTrue(stage.length() > 0L)
             assertEquals(originalHashes, recipe.frames.map { stageHash(bytes(Uri.parse(it))) })
             val saved = JSONObject()
                 .put("pid", Process.myPid()).put("name", name).put("output", output.toString())
                 .put("request", pending.id).put("stage", pending.stageKey).put("owner", pending.nativeOwnerId)
-                .put("recipe", stageHash(pending.recipe.toByteArray(Charsets.UTF_8))).put("encoded", stageHash(encoded))
+                .put("recipe", stageHash(pending.recipe.toByteArray(Charsets.UTF_8)))
                 .put("sources", JSONArray(recipe.frames)).put("sourceHashes", JSONArray(originalHashes))
+            if (!unfinished) saved.put("encoded", stageHash(stage.readBytes()))
             receipt.writeText(saved.toString(), Charsets.UTF_8)
-            retained = true
-            Log.i("GzGifStageProcess", "seed pid=${Process.myPid()} sha=${saved.getString("encoded")} awaitingDestination=true")
+            if (unfinished) {
+                Log.i("GzGifStageProcess", "unfinished-seed pid=${Process.myPid()} request=${pending.id} stageAbsent=true")
+                CountDownLatch(1).await(75, TimeUnit.SECONDS)
+                fail("The host did not stop the live GIF process.")
+            } else {
+                retained = true
+                Log.i("GzGifStageProcess", "seed pid=${Process.myPid()} sha=${saved.getString("encoded")} awaitingDestination=true")
+            }
         } finally {
             if (!retained) {
                 journal.read(ExportWorkspace.GIF)?.let { journal.discard(it) }
@@ -283,7 +322,7 @@ class AndroidGifExportRecoveryTest {
         }
     }
 
-    private fun reopenGifStageAfterProcess() {
+    private fun reopenGifStageAfterProcess(unfinished: Boolean = false) {
         val receipt = File(context.filesDir, "gif-stage-process.json")
         val recorded = JSONObject(receipt.readText(Charsets.UTF_8))
         val pid = Process.myPid()
@@ -306,11 +345,26 @@ class AndroidGifExportRecoveryTest {
             assertNull(pending.destination)
             assertEquals(named.project, PendingGifRecipe.decode(pending.recipe)?.savedProject)
             val stage = File(context.cacheDir, "gz-gif-export/${pending.stageKey}.gif")
+            if (unfinished) {
+                assertFalse(stage.exists())
+                assertArrayEquals(SENTINEL, bytes(output))
+                ActivityScenario.launch(MainActivity::class.java).use {
+                    rule.waitUntil(25_000) { stage.isFile && stage.length() > 0L }
+                }
+            }
             val encoded = stage.readBytes()
-            val expectedSha = recorded.getString("encoded")
+            val expectedSha = if (unfinished) stageHash(encoded) else recorded.getString("encoded")
             assertEquals(expectedSha, stageHash(encoded))
 
             rule.setContent { Workspace(picker) }
+            if (unfinished) {
+                val preview = hasTestTag("staged-gif-encoded-preview")
+                val chooser = hasContentDescription("Choose editing workspace")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(preview or chooser).fetchSemanticsNodes().isNotEmpty()
+                }
+                if (rule.onAllNodes(preview).fetchSemanticsNodes().isEmpty()) openGifWorkspace()
+            }
             awaitEncodedPreview()
             assertEquals(pending, journal.read(ExportWorkspace.GIF))
             assertTrue(picker.exportCodes.isEmpty())
@@ -332,13 +386,139 @@ class AndroidGifExportRecoveryTest {
             }
             assertNull(journal.read(ExportWorkspace.GIF))
             assertFalse(stage.exists())
-            Log.i("GzGifStageProcess", "reopen seedPid=$seedPid pid=$pid sha=$expectedSha sameBytes=true originalSources=true")
+            if (unfinished) {
+                Log.i("GzGifStageProcess",
+                    "unfinished-reopen seedPid=$seedPid pid=$pid request=$id sha=$expectedSha sameBytes=true originalSources=true")
+            } else {
+                Log.i("GzGifStageProcess", "reopen seedPid=$seedPid pid=$pid sha=$expectedSha sameBytes=true originalSources=true")
+            }
         } finally {
             journal.read(ExportWorkspace.GIF)?.takeIf { it.id == id }?.let { journal.discard(it) }
             GifStore.deleteProject(context, name)
             repeat(sources.length()) { resolver.delete(Uri.parse(sources.getString(it)), null, null) }
             resolver.delete(output, null, null)
             receipt.delete()
+        }
+    }
+
+    @Test fun unfinishedVerifiedPreviewSurvivesLeavingAndSavesExactStage() =
+        verifyPrivatePreviewDeparture(saveEdits = false)
+
+    @Test fun unfinishedVerifiedPreviewCanSaveDirtyProjectBeforeLeaving() =
+        verifyPrivatePreviewDeparture(saveEdits = true)
+
+    private fun verifyPrivatePreviewDeparture(saveEdits: Boolean) = isolated {
+        val project = "Private GIF preparation"
+        val original = photoRecipe()
+        val originals = original.frames.map(Uri::parse)
+        val originalBytes = originals.map(::bytes)
+        val recipe = verifyPhotoRecipe(original)
+        val editedRecipe = recipe.copy(photoDirection = GifPhotoDirection.REVERSE)
+        assertTrue(GifStore.save(context, project, recipe))
+
+        val entered = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val runs = AtomicInteger()
+        val preparation = GifPreviewPreparation(object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                Dispatchers.IO.dispatch(context, Runnable {
+                    runs.incrementAndGet()
+                    entered.countDown()
+                    release.await(45, TimeUnit.SECONDS)
+                    block.run()
+                })
+            }
+        })
+        try {
+            val named = requireNotNull(GifStore.loadNamed(context, project))
+            val output = destination("gz-enc-background.gif")
+            val picker = DelayedPicker()
+            rule.setContent {
+                CompositionLocalProvider(LocalGifPreviewPreparation provides preparation) { Workspace(picker) }
+            }
+            openGifWorkspace()
+            gifOption("Open project…")
+            rule.onNodeWithText(project).performScrollTo().performClick()
+            waitForText("Photos")
+            assertEquals(recipe, named.content)
+            rule.onNodeWithText("Timing", substring = false).performScrollTo().performClick()
+            rule.onNodeWithText("Reverse", substring = false).performClick()
+            rule.onNodeWithText("Output colors", substring = false).performScrollTo().performClick()
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().performClick()
+            waitForText("Continue in background")
+            assertTrue("Private encoding did not reach the held dispatcher", entered.await(5, TimeUnit.SECONDS))
+
+            val pending = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(PendingExportPhase.PICKING, pending.phase)
+            assertTrue(pending.reviewGifBeforeSaving)
+            assertNotNull(pending.nativeOwnerId)
+            assertEquals(PendingGifRecipe(editedRecipe, project, named.project), PendingGifRecipe.decode(pending.recipe))
+            val stage = File(context.cacheDir, "gz-gif-export/${pending.stageKey}.gif")
+            assertFalse(stage.exists())
+            assertNull(journal.claim(pending, output))
+
+            fun leave() = rule.onNodeWithText("Continue in background", substring = false)
+                .assertIsEnabled().performClick()
+            fun decision(label: String) = rule.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+
+            leave()
+            decision("Save").assertIsEnabled()
+            decision("Discard").assertIsEnabled()
+            decision("Cancel").performClick()
+            assertEquals(named, GifStore.loadNamed(context, project))
+            assertEquals(pending, journal.read(ExportWorkspace.GIF))
+            leave()
+            decision(if (saveEdits) "Save" else "Discard").performClick()
+            rule.waitUntil(15_000) {
+                rule.onAllNodesWithText("Photos", substring = false).fetchSemanticsNodes().isEmpty()
+            }
+            rule.onNodeWithText("Continue in background", substring = false).assertDoesNotExist()
+            val retainedProject = requireNotNull(GifStore.loadNamed(context, project))
+            if (saveEdits) {
+                assertEquals(editedRecipe, retainedProject.content)
+                assertEquals(named.project.id, retainedProject.project.id)
+                assertNotEquals(named.project.version, retainedProject.project.version)
+            } else {
+                assertEquals(named, retainedProject)
+            }
+            val retainedRequest = pending.copy(restoreNativeDraft = saveEdits)
+            assertEquals(retainedRequest, journal.read(ExportWorkspace.GIF))
+            assertTrue(picker.exportCodes.isEmpty())
+            assertArrayEquals(SENTINEL, bytes(output))
+            assertFalse(stage.exists())
+
+            release.countDown()
+            rule.waitUntil(25_000) { stage.isFile && stage.length() > 0L }
+            val encoded = stage.readBytes()
+            assertEquals(retainedRequest, journal.read(ExportWorkspace.GIF))
+            assertEquals(1, runs.get())
+            rule.onNodeWithTag("staged-gif-encoded-preview").assertDoesNotExist()
+            assertTrue(picker.exportCodes.isEmpty())
+
+            openGifWorkspace()
+            awaitEncodedPreview()
+            assertEquals(retainedRequest, journal.read(ExportWorkspace.GIF))
+            assertArrayEquals(encoded, stage.readBytes())
+            assertArrayEquals(SENTINEL, bytes(output))
+            assertTrue(picker.exportCodes.isEmpty())
+            rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+            val saving = awaitPicker(picker)
+            assertEquals(retainedRequest.copy(reviewGifBeforeSaving = false), saving)
+            assertArrayEquals(SENTINEL, bytes(output))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+
+            waitForText("GIF exported", substring = true)
+            assertArrayEquals(encoded, bytes(output))
+            assertFrames(output, Color.BLUE, Color.RED)
+            assertEquals(retainedProject, GifStore.loadNamed(context, project))
+            originals.forEachIndexed { index, uri -> assertArrayEquals(originalBytes[index], bytes(uri)) }
+            assertEquals(1, runs.get())
+            assertNull(journal.read(ExportWorkspace.GIF))
+            assertFalse(stage.exists())
+        } finally {
+            release.countDown()
+            rule.waitUntil(25_000) { !rule.runOnIdle { preparation.isRunning(context.filesDir) } }
+            GifStore.deleteProject(context, project)
         }
     }
 
@@ -497,6 +677,14 @@ class AndroidGifExportRecoveryTest {
                 assertEquals(PendingExportPhase.PICKING, it.phase)
             }
         }
+
+    private fun verifyPhotoRecipe(original: GifDocument): GifDocument {
+        val track = GifPhotoTrack(original.frames.map { source ->
+            GifPhotoFrame(UUID.randomUUID().toString(), source, original.delayMs,
+                GifPhotoSource.verify(context, Uri.parse(source), expected = null, checkActive = {}))
+        })
+        return original.copy(photoTrack = track)
+    }
 
     private fun photoRecipe(): GifDocument = GifDocument(
         frames = listOf(image("gz-recover-red.png", Color.RED), image("gz-recover-blue.png", Color.BLUE))

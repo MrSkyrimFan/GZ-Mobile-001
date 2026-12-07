@@ -203,6 +203,18 @@ internal class PendingExportJournal(
         write(current.copy(reviewGifBeforeSaving = false), verifyRetainedPublication = true)
     }
 
+    /** A stopped private preview retains its recipe but is no longer eligible to restart automatically. */
+    fun pauseGifPreview(expected: PendingExport): PendingExport? = synchronized(lock) {
+        val current = matching(expected)?.takeIf {
+            it.workspace == ExportWorkspace.GIF &&
+                (it.phase == PendingExportPhase.PICKING || it.phase == PendingExportPhase.RETRY) &&
+                it.reviewGifBeforeSaving && it.destination == null && it.stageKey == expected.stageKey &&
+                it.recipe == expected.recipe && it.nativeOwnerId == expected.nativeOwnerId
+        } ?: return@synchronized null
+        if (current.phase == PendingExportPhase.RETRY) return@synchronized current
+        write(current.copy(phase = PendingExportPhase.RETRY), verifyRetainedPublication = true)
+    }
+
     fun claim(expected: PendingExport, destination: Uri): PendingExport? = synchronized(lock) {
         val current = matching(expected)?.takeIf {
             it.phase == PendingExportPhase.PICKING && !it.reviewGifBeforeSaving
