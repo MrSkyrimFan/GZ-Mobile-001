@@ -35,7 +35,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -108,7 +107,7 @@ internal fun VideoGifScreenContent(
             kind = GifDiagnosticKind.OPERATION_STARTED)
     }
     // Preview and export share decoder ownership. Export first unmounts preview.
-    val videoReaderOwner = remember { Mutex() }
+    val videoReaderOwner = LocalGifPreviewPreparation.current.videoReaderOwner
     val editedCodecFailed = remember(diagnosticOperation, clip?.uri) { AtomicBoolean() }
     val latestDiagnosticOperation by rememberUpdatedState(diagnosticOperation)
     DisposableEffect(Unit) {
@@ -132,7 +131,9 @@ internal fun VideoGifScreenContent(
     var notice by remember { mutableStateOf("") }
     var lastExport by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
-    val gifExport = rememberGifExport(video = true, videoReaderOwner = videoReaderOwner,
+    val custody = remember { GifDocumentCustody(document, session) }
+    val gifExport = rememberGifExport(video = true, nativeOwnerId = custody.identity.ownerId,
+        videoReaderOwner = videoReaderOwner,
         onNotice = { notice = it }, onSaved = { uri, _ ->
             lastExport = uri
             notice = "GIF saved"
@@ -186,7 +187,6 @@ internal fun VideoGifScreenContent(
             if (owned != null) withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
         }
     }
-    val custody = remember { GifDocumentCustody(document, session) }
     val departure = remember { GifDepartureGate(custody) }
     val deletion = remember(custody, gifExport, rootRecovery) { GifWorkDeletion(custody, gifExport, rootRecovery) }
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
@@ -893,6 +893,12 @@ internal fun VideoGifScreenContent(
             action()
         }
     }
+    fun leaveWhilePreparingPreview() {
+        if (!gifExport.canLeavePreparingPreview(custody.identity.ownerId) || !editingAvailable()) return
+        finishVideoRouteExit()
+        persistVideoSession()
+        onBack()
+    }
     fun requestBack() {
         if (showMenu) { showMenu = false; return }
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
@@ -1296,6 +1302,11 @@ internal fun VideoGifScreenContent(
             if (exporting) {
                 TextButton(enabled = gifExport.canCancel, onClick = gifExport::cancel) {
                     Text("Cancel export", color = if (gifExport.canCancel) EditorMint else EditorMuted)
+                }
+                if (gifExport.canLeavePreparingPreview(custody.identity.ownerId) && editingAvailable()) {
+                    TextButton(onClick = ::leaveWhilePreparingPreview) {
+                        Text("Continue in background", color = EditorMint)
+                    }
                 }
             }
         }

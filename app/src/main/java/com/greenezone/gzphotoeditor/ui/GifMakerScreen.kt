@@ -650,7 +650,8 @@ private fun GifMakerRouteContent(
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
-    val gifExport = rememberGifExport(video = false, onNotice = { notice = it },
+    val gifExport = rememberGifExport(video = false, nativeOwnerId = custody.identity.ownerId,
+        onNotice = { notice = it },
         onSaved = { destination, doc ->
             lastSavedGif = destination
             notice = "GIF exported · " + GifMath.outputFrameCount(doc) + " frames · no watermark"
@@ -1085,6 +1086,12 @@ private fun GifMakerRouteContent(
             persistPhotoSession()
             action()
         }
+    }
+    fun leaveWhilePreparingPreview() {
+        if (!gifExport.canLeavePreparingPreview(custody.identity.ownerId) || !editingAvailable()) return
+        playing = false
+        persistPhotoSession()
+        onBack()
     }
     fun requestPhotoBack() {
         if (menuExpanded) { menuExpanded = false; return }
@@ -1676,6 +1683,11 @@ private fun GifMakerRouteContent(
                     Text(gifExport.progress.ifBlank { "Preparing GIF…" }, color = EditorWhite)
                     TextButton(onClick = gifExport::cancel, enabled = gifExport.canCancel) {
                         Text("Cancel export", color = EditorMint)
+                    }
+                    if (gifExport.canLeavePreparingPreview(custody.identity.ownerId) && editingAvailable()) {
+                        TextButton(onClick = ::leaveWhilePreparingPreview) {
+                            Text("Continue in background", color = EditorMint)
+                        }
                     }
                 }
             }
