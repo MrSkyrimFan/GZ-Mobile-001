@@ -2941,14 +2941,17 @@ class AndroidProAdvancedTransformTest {
         verifyImageSizeResampling(grouped = true, includeVector = true, groupMasks = true, enlarge = true)
 
     @Test fun imageSizeEnlargesAnEditableAnalyticPhotoMask() =
-        verifyImageSizeResampling(grouped = false, enlarge = true, analyticMask = true)
+        verifyImageSizeResampling(grouped = false, enlarge = true, analyticMask = ProSelectionKind.RECTANGLE)
 
     @Test fun imageSizeDownsamplesAnEditableAnalyticPhotoMask() =
-        verifyImageSizeResampling(grouped = false, analyticMask = true)
+        verifyImageSizeResampling(grouped = false, analyticMask = ProSelectionKind.RECTANGLE)
+
+    @Test fun imageSizeDownsamplesAnEditableEllipticPhotoMask() =
+        verifyImageSizeResampling(grouped = false, analyticMask = ProSelectionKind.ELLIPSE)
 
     private fun verifyImageSizeResampling(
         grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false,
-        groupMasks: Boolean = false, enlarge: Boolean = false, analyticMask: Boolean = false
+        groupMasks: Boolean = false, enlarge: Boolean = false, analyticMask: ProSelectionKind? = null
     ) =
         withWork(sourceSize = ProPixelSize(256, 256)) { work, owned ->
             val mainBytes = bytes(work.photo)
@@ -2977,8 +2980,8 @@ class AndroidProAdvancedTransformTest {
                     perspective -> layer.copy(advancedPrecision = ProPrecisionTransform(
                         perspectiveX = .25, perspectiveY = -.125
                     ))
-                    analyticMask -> layer.copy(mask = ProToolMath.applySelection(ProSelection(
-                        ProSelectionKind.RECTANGLE, centerX = .5f, centerY = .5f, width = .5f, height = .5f
+                    analyticMask != null -> layer.copy(mask = ProToolMath.applySelection(ProSelection(
+                        analyticMask, centerX = .5f, centerY = .5f, width = .5f, height = .5f
                     ), layer, artboard.aspect))
                     else -> layer
                 }
@@ -3021,10 +3024,10 @@ class AndroidProAdvancedTransformTest {
             val testExportBudget = 1_000_000L
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(64, 64)), testExportBudget))
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(257, 256)), testExportBudget))
-            if (analyticMask && !enlarge) {
-                fun narrow(x: Float, y: Float): ProDocument {
-                    val aperture = ProSelection(ProSelectionKind.RECTANGLE, centerX = x, centerY = y,
-                        width = 2f / artboard.width, height = 2f / artboard.height)
+            if (analyticMask != null && !enlarge) {
+                fun narrow(x: Float, y: Float, diameter: Float = 2f): ProDocument {
+                    val aperture = ProSelection(analyticMask, centerX = x, centerY = y,
+                        width = diameter / artboard.width, height = diameter / artboard.height)
                     val ownedMask = ProToolMath.applySelection(aperture, main, artboard.aspect)
                     return initial.copy(layers = listOf(main.copy(mask = ownedMask), neighbor))
                 }
@@ -3034,6 +3037,34 @@ class AndroidProAdvancedTransformTest {
                 assertEquals(corner.copy(canvasSize = targetSize), (cornerResize as ProCanvasExtentChange.Changed).document)
                 val outsidePhoto = narrow(.95f, .95f)
                 assertTrue(ProImageSize.downsample(outsidePhoto, targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
+                if (analyticMask == ProSelectionKind.ELLIPSE) {
+                    val onlyBoundsIntersect = narrow(195.3f / artboard.width, 227.3f / artboard.height, 10f)
+                    assertTrue(ProImageSize.downsample(onlyBoundsIntersect, targetSize, testExportBudget)
+                        is ProCanvasExtentChange.Declined)
+                }
+
+                fun dimGroup(rightX: Float): ProDocument {
+                    fun dimLayer(x: Float): ProLayer {
+                        val layer = ProImageGeometry.recordImport(
+                            main.withNewLayerId().copy(opacity = 1f / 255f), sourceSize
+                        )
+                        return layer.copy(mask = ProToolMath.applySelection(ProSelection(analyticMask,
+                            centerX = x, centerY = .5f, width = .2f, height = .2f), layer, artboard.aspect))
+                    }
+                    val layers = listOf(dimLayer(.2f), dimLayer(rightX))
+                    val leaves = layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }
+                    return initial.copy(layers = layers,
+                        layerTree = ProLayerTree(listOf(ProLayerNode.Group(java.util.UUID.randomUUID().toString(),
+                            "Dim masked photos", leaves, opacity = .3f))))
+                }
+                val disjoint = dimGroup(.48f)
+                val overlapping = dimGroup(.24f)
+                assertTrue(ProMath.valid(disjoint))
+                assertTrue(ProMath.valid(overlapping))
+                val disjointResult = ProImageSize.downsample(disjoint, targetSize, testExportBudget)
+                val overlappingResult = ProImageSize.downsample(overlapping, targetSize, testExportBudget)
+                assertTrue(disjointResult.toString(), disjointResult is ProCanvasExtentChange.Declined)
+                assertTrue(overlappingResult.toString(), overlappingResult is ProCanvasExtentChange.Changed)
             }
             if (groupMasks) {
                 val tree = requireNotNull(roots)
@@ -3119,7 +3150,7 @@ class AndroidProAdvancedTransformTest {
                 assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
                 assertEquals(RED, pixels[64 * 128 + 32])
                 assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 48])
-            } else if (analyticMask) {
+            } else if (analyticMask != null) {
                 assertEquals(Color.TRANSPARENT, pixels[64 * 128 + 12])
                 assertEquals(RED, pixels[64 * 128 + 40])
                 assertEquals(Color.TRANSPARENT, pixels[24 * 128 + 80])

@@ -1,8 +1,22 @@
 package com.greenezone.gzphotoeditor
 
+import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
@@ -12,6 +26,14 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.greenezone.gzphotoeditor.editor.CollageDocument
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
 import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.ui.CollageSection
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceScreenContent
+import com.greenezone.gzphotoeditor.ui.CollageWorkspaceSession
+import java.io.Closeable
+import java.io.File
+import java.nio.file.Files
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +82,78 @@ class AndroidCollageHeaderInsetsTest {
                     ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 rotate(restore, originalOrientation)
                 rule.runOnIdle { activity.requestedOrientation = originalRequest }
+            }
+        }
+
+    @Test fun populatedCollageKeepsEditableControlsReachableWithLargeText() =
+        withCollageTestImage(rule.activity) { source ->
+            val activity = rule.activity
+            val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "collage-compact-").toFile()
+            Closeable { check(folder.deleteRecursively()) }.use {
+                val storage = object : ContextWrapper(activity) { override fun getFilesDir(): File = folder }
+                val initial = CollageDocument(listOf(CollagePhoto(source.toString()), CollagePhoto(source.toString())))
+                val document = mutableStateOf(initial)
+                val session = mutableStateOf(CollageWorkspaceSession())
+                val original = requireNotNull(activity.contentResolver.openInputStream(source)).use { it.readBytes() }
+                rule.runOnIdle {
+                    activity.setContent {
+                        val density = LocalDensity.current
+                        CompositionLocalProvider(LocalContext provides storage,
+                            LocalDensity provides Density(density.density, fontScale = 2f)) {
+                            MaterialTheme(colorScheme = darkColorScheme()) {
+                                Box(Modifier.requiredSize(320.dp, 360.dp).testTag("compact-collage")) {
+                                    CollageWorkspaceScreenContent(document.value, { document.value = it }, {}, {},
+                                        session.value, { session.value = it })
+                                }
+                            }
+                        }
+                    }
+                }
+                rule.waitUntil(15_000) {
+                    rule.onAllNodesWithContentDescription("Photo collage preview").fetchSemanticsNodes().isNotEmpty()
+                }
+                val density = activity.resources.displayMetrics.density
+                val viewport = rule.onNodeWithTag("compact-collage").fetchSemanticsNode().boundsInRoot
+                assertEquals(320f * density, viewport.width, 1f)
+                assertEquals(360f * density, viewport.height, 1f)
+                val minTarget = 48f * density
+                fun target(node: SemanticsNodeInteraction) = node.assertIsDisplayed().assertIsEnabled()
+                    .fetchSemanticsNode().boundsInRoot.also { bounds ->
+                        assertTrue("Expected a 48dp target within the viewport, found $bounds",
+                            bounds.width + 1f >= minTarget && bounds.height + 1f >= minTarget &&
+                                bounds.left >= viewport.left - 1f && bounds.right <= viewport.right + 1f &&
+                                bounds.top >= viewport.top - 1f && bounds.bottom <= viewport.bottom + 1f)
+                    }
+
+                val options = rule.onNodeWithTag("workspace-options")
+                val tools = rule.onNodeWithTag("workspace-tools")
+                assertFalse(target(options).overlaps(target(tools)))
+                val sections = rule.onNodeWithTag("collage-sections")
+                // Move the last part of the section list into view before touching Photos.
+                sections.performScrollToIndex(CollageSection.TILES.ordinal)
+                val photos = rule.onNode(hasText("Photos", substring = false) and
+                    hasAnyAncestor(hasTestTag("collage-sections")))
+                target(photos)
+                photos.performTouchInput { click(center) }.assertIsSelected()
+                val second = rule.onNodeWithText("Photo 2", substring = false)
+                target(second)
+                second.performTouchInput { click(center) }.assertIsSelected()
+                val edit = target(rule.onNodeWithText("Edit selected", substring = false))
+                assertFalse(target(options).overlaps(edit))
+                options.performTouchInput { click(center) }
+                val openProject = "workspace-command-open_project"
+                rule.waitUntil(5_000) {
+                    rule.onAllNodesWithTag(openProject).fetchSemanticsNodes().isNotEmpty()
+                }
+                rule.onNodeWithTag(openProject).performScrollTo().assertIsDisplayed()
+                    .assertIsEnabled().performTouchInput { click(center) }
+                waitForSavedCollages()
+                rule.onNodeWithText("Cancel", substring = false).assertIsDisplayed().performTouchInput { click(center) }
+                second.assertIsSelected()
+                assertEquals(initial, rule.runOnIdle { document.value })
+                assertTrue(original.contentEquals(requireNotNull(activity.contentResolver.openInputStream(source)).use {
+                    it.readBytes()
+                }))
             }
         }
 

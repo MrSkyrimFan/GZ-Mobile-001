@@ -51,7 +51,7 @@ internal object ProImageSize {
     private fun supportsAnalyticReduction(document: ProDocument, layer: ProLayer): Boolean {
         val mask = layer.mask ?: return true
         val anchor = mask.anchor ?: return false
-        return mask.kind == ProSelectionKind.RECTANGLE && !mask.inverted && mask.feather == 0f &&
+        return mask.kind != ProSelectionKind.LASSO && !mask.inverted && mask.feather == 0f &&
             layer.rotationDegrees == 0f && layer.advancedPrecision == null &&
             anchor.rotation == 0f && anchor.precision == null &&
             document.layerTree?.groupMasks?.isNotEmpty() != true
@@ -242,15 +242,28 @@ internal object ProImageSize {
     ): Boolean {
         val photo = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
         val canvas = photo.canvasBounds()
-        val rectangle = RectF()
-        ProToolMath.projectedPath(mask, layer, output.width, output.height).computeBounds(rectangle, true)
+        val aperture = RectF()
+        ProToolMath.projectedPath(mask, layer, output.width, output.height).computeBounds(aperture, true)
         fun firstCenter(edge: Float): Int = ceil(edge - .5f).toInt()
-        val left = maxOf(canvas.left, firstCenter(rectangle.left))
-        val top = maxOf(canvas.top, firstCenter(rectangle.top))
-        val right = minOf(canvas.right, firstCenter(rectangle.right))
-        val bottom = minOf(canvas.bottom, firstCenter(rectangle.bottom))
+        val ellipse = mask.kind == ProSelectionKind.ELLIPSE
+        val frame = if (ellipse) ProMath.bounds(layer, output.width, output.height) else null
+        val left = maxOf(canvas.left, firstCenter(maxOf(aperture.left, frame?.left ?: aperture.left)))
+        val top = maxOf(canvas.top, firstCenter(maxOf(aperture.top, frame?.top ?: aperture.top)))
+        val right = minOf(canvas.right, firstCenter(minOf(aperture.right, frame?.right ?: aperture.right)))
+        val bottom = minOf(canvas.bottom, firstCenter(minOf(aperture.bottom, frame?.bottom ?: aperture.bottom)))
         if (left >= right || top >= bottom) return false
-        val sample = photo.pointAt((left + right - 1) / 2 + .5f, (top + bottom - 1) / 2 + .5f) ?: return false
+        // On an axis-aligned ellipse, the closest admitted pixel center also
+        // minimizes the normalized squared distance to the center of the mask.
+        val x = if (ellipse) (aperture.centerX() - .5f).roundToInt().coerceIn(left, right - 1) + .5f
+            else (left + right - 1) / 2 + .5f
+        val y = if (ellipse) (aperture.centerY() - .5f).roundToInt().coerceIn(top, bottom - 1) + .5f
+            else (top + bottom - 1) / 2 + .5f
+        if (ellipse) {
+            val dx = 2.0 * (x - aperture.centerX()) / aperture.width()
+            val dy = 2.0 * (y - aperture.centerY()) / aperture.height()
+            if (dx * dx + dy * dy >= 1.0) return false
+        }
+        val sample = photo.pointAt(x, y) ?: return false
         return sample.x < 1f && sample.y < 1f
     }
 

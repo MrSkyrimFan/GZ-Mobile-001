@@ -1,8 +1,9 @@
 package com.greenezone.gzphotoeditor.editor
 
 import android.graphics.Matrix
+import android.graphics.RectF
 
-/** Finds positive-area intersections of declared native photo frames without reading pixels. */
+/** Finds positive-area intersections of native photo frames and supported analytic apertures. */
 internal object ProImageSizeOverlap {
     private data class Edge(val top: ProGeometryPoint, val bottom: ProGeometryPoint) {
         private val slope = (bottom.x - top.x) / (bottom.y - top.y)
@@ -78,7 +79,19 @@ internal object ProImageSizeOverlap {
         if (layer.advancedPrecision != null) {
             return ProLayerPrecision.projection(layer, size.width, size.height)?.corners.orEmpty()
         }
-        val frame = ProMath.bounds(layer, size.width, size.height)
+        val placement = ProMath.bounds(layer, size.width, size.height)
+        val frame = RectF(placement.left, placement.top, placement.right, placement.bottom)
+        layer.mask?.let { mask ->
+            val aperture = RectF()
+            ProToolMath.projectedPath(mask, layer, size.width, size.height).computeBounds(aperture, true)
+            if (mask.kind == ProSelectionKind.ELLIPSE) {
+                // Use a rectangle fully inside the ellipse when certifying a
+                // low-opacity overlap. The surrounding bounds include hidden pixels.
+                val fraction = ((1.0 - 1.0 / kotlin.math.sqrt(2.0)) / 2.0).toFloat()
+                aperture.inset(aperture.width() * fraction, aperture.height() * fraction)
+            }
+            if (!frame.intersect(aperture)) return emptyList()
+        }
         val xy = floatArrayOf(frame.left, frame.top, frame.right, frame.top,
             frame.right, frame.bottom, frame.left, frame.bottom)
         if (layer.rotationDegrees != 0f) {
