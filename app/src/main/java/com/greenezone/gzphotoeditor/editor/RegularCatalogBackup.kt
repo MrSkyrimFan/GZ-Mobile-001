@@ -11,16 +11,22 @@ internal object RegularCatalogBackup {
         current: RegularCatalog,
         archive: RegularCatalog,
         relinks: Map<UUID, String>,
+        priorLocations: Map<UUID, String> = emptyMap(),
         checkActive: () -> Unit = {}
     ): RegularCatalog {
         val live = current.dehydrate()
         val saved = archive.dehydrate()
-        require(relinks.keys.all { id -> saved.sources.any { it.id == id } }) { "Unknown backup photo source." }
-        // A relink can move the exact archived record already in this catalog.
-        val relocated = saved.sources.mapNotNull { source ->
-            relinks[source.id]?.let { uri -> source to source.copy(uri = uri) }
-        }.toMap()
-        val imported = saved.copy(sources = saved.sources.map { relocated[it] ?: it })
+        require(relinks.keys.all { archive.sourceAsset(it) != null } &&
+            priorLocations.keys.all { archive.sourceAsset(it) != null }) { "Unknown backup photo source." }
+        // A verified restore can move a source that was already relinked from this archive.
+        val relocated = HashMap<RegularCatalog.SourceAsset, RegularCatalog.SourceAsset>()
+        val imported = saved.copy(sources = saved.sources.map { source ->
+            checkActive()
+            val previous = priorLocations[source.id]?.let { source.copy(uri = it) } ?: source
+            val next = relinks[source.id]?.let { source.copy(uri = it) } ?: source
+            if (previous != next) relocated[previous] = next
+            next
+        })
         val retainedIds = liveIdentities(live)
         if (liveIdentities(imported).any { it in live.allocatedIds && it !in retainedIds }) throw Conflict()
         val next = RegularCatalog.Snapshot(

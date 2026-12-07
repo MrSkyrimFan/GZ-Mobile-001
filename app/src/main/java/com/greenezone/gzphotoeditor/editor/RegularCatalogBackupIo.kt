@@ -57,18 +57,22 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         }
         val buffer = ByteArray(BUFFER_BYTES)
         val bookmarks = persistedReadBookmarks()
-        fun verifiedUri(source: RegularCatalog.SourceAsset, value: String): Uri? =
-            Uri.parse(value).takeIf { hasDurableAccess(it, bookmarks) && matches(source, it, buffer, checkActive) }
-
         return snapshot.sources.map { source ->
             // An older backup can still point at the location the live catalog repaired.
-            val liveUri = current?.sourceAsset(source.id)
-                ?.takeIf { it.uri != source.uri && it.copy(uri = source.uri) == source }
-                ?.uri
-            val linked = liveUri?.let { verifiedUri(source, it) } ?: verifiedUri(source, source.uri)
+            val liveUri = matchingCurrentSource(current, source)?.uri?.takeIf { it != source.uri }
+            val linked = liveUri?.let { verifiedUri(source, it, bookmarks, buffer, checkActive) }
+                ?: verifiedUri(source, source.uri, bookmarks, buffer, checkActive)
             Link(source, names.getValue(source.id), linked)
         }
     }
+
+    private fun matchingCurrentSource(catalog: RegularCatalog?, archived: RegularCatalog.SourceAsset) =
+        catalog?.sourceAsset(archived.id)?.takeIf { it.copy(uri = archived.uri) == archived }
+
+    private fun verifiedUri(
+        source: RegularCatalog.SourceAsset, value: String, bookmarks: Set<Uri>, buffer: ByteArray,
+        checkActive: () -> Unit
+    ): Uri? = Uri.parse(value).takeIf { hasDurableAccess(it, bookmarks) && matches(source, it, buffer, checkActive) }
 
     suspend fun relink(link: Link, uri: Uri): Link = io { check ->
         val normalized = uri.normalizeScheme()
@@ -82,13 +86,24 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         if (sourceIds.size != archive.sourceCount || sourceIds.size != restore.links.size) {
             throw RegularCatalogBackup.Conflict()
         }
+        val priorLocations = mutableMapOf<UUID, String>()
+        val bookmarks = persistedReadBookmarks()
+        val buffer = ByteArray(BUFFER_BYTES)
         val resolved = restore.links.map { link ->
+            check()
             if (archive.sourceAsset(link.source.id) != link.source) throw RegularCatalogBackup.Conflict()
-            link to (link.uri ?: throw MissingSource(link.source.id))
+            val selected = link.uri ?: throw MissingSource(link.source.id)
+            val live = matchingCurrentSource(current, link.source)
+            if (live != null && live.uri != link.source.uri) priorLocations[live.id] = live.uri
+
+            // The current link may have become readable again while the review was open.
+            val retained = live?.uri?.takeIf { it != selected.toString() }
+                ?.let { verifiedUri(link.source, it, bookmarks, buffer, check) }
+            if (retained == null) link to selected else link.copy(uri = retained, picked = false) to retained
         }
         val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
             .associate { (link, uri) -> link.source.id to uri.toString() }
-        val merged = RegularCatalogBackup.merge(current, archive, relinks, check)
+        val merged = RegularCatalogBackup.merge(current, archive, relinks, priorLocations, check)
         verifyResolvedLinks(resolved, check)
         merged
     }
@@ -105,7 +120,7 @@ internal class RegularCatalogBackupIo(private val context: Context, private val 
         }
         val relinks = resolved.filter { (link, uri) -> uri.toString() != link.source.uri }
             .associate { (link, uri) -> link.source.id to uri.toString() }
-        val repaired = RegularCatalogBackup.merge(current, current, relinks, check)
+        val repaired = RegularCatalogBackup.merge(current, current, relinks, checkActive = check)
 
         val buffer = ByteArray(BUFFER_BYTES)
         val bookmarks = persistedReadBookmarks()
