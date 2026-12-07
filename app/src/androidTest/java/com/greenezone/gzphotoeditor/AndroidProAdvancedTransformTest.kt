@@ -78,6 +78,7 @@ import com.greenezone.gzphotoeditor.editor.ProCubicNode
 import com.greenezone.gzphotoeditor.editor.ProCubicPath
 import com.greenezone.gzphotoeditor.editor.ProGeometryPoint
 import com.greenezone.gzphotoeditor.editor.ProVectorStyle
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPixelBase
@@ -2527,7 +2528,7 @@ class AndroidProAdvancedTransformTest {
             ProSelectionShape.Rectangle(.125, .25, .375, .75))))
         val vectorMask = ProGroupMask(id(11), id(10), originalSize, selection = vector,
             coverage = ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.25f, .5f)), .05f, 0))))
-            .withFeather(2)
+            .withEdgeRefinement(ProAuthoredSelectionStep.FEATHER, 2)
         val plane = ProImportedPixelMask(originalSize, outside = 0, samples = ByteArray(64 * 64) {
             if (it % 64 < 48) 128.toByte() else 255.toByte()
         })

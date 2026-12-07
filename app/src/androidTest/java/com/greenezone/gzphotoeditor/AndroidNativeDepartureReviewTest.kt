@@ -395,7 +395,8 @@ class AndroidNativeDepartureReviewTest {
         assertNotNull(journal.suppressNativeRestore(pending, owner))
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         try {
-            val operation = GifExportOperation(context, scope, false, null, {}, { _, _ -> })
+            val operation = GifExportOperation(context, scope, false, null, {}, { _, _ -> },
+                initiallyShowRecovery = true, initialOwnerId = owner, preparation = GifPreviewPreparation())
             assertFalse(requireNotNull(operation.request).restoreNativeDraft)
             val resolution = File(context.filesDir, "pending-exports/native-resolutions.json")
             assertTrue(resolution.delete())

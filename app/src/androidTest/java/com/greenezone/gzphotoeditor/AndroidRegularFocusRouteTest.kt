@@ -50,6 +50,8 @@ import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusStack
@@ -94,18 +96,26 @@ class AndroidRegularFocusRouteTest {
 
     @Test fun linkedFocusPackageRebindsSeparatelyNamedOriginalsAndKeepsTheWinnerMap() = verifyPortableFocusPackage(linked = true)
 
-    private fun verifyPortableFocusPackage(linked: Boolean) {
-        val projectTitle = if (linked) "Linked native focus stack" else "Portable native focus stack"
+    @Test fun linkedMixedFocusPackageRetainsTypedOriginalsAndOutput() =
+        verifyPortableFocusPackage(linked = true, mixedTiff = true)
+
+    private fun verifyPortableFocusPackage(linked: Boolean, mixedTiff: Boolean = false) {
+        val projectTitle = when {
+            mixedTiff -> "Mixed Focus Stack"
+            linked -> "Linked native focus stack"
+            else -> "Portable native focus stack"
+        }
         val target = InstrumentationRegistry.getInstrumentation().targetContext
         var native: Uri? = null
         var imported: Uri? = null
         val firstBytes = source(true, 0, 0)
-        val secondBytes = source(false, 2, -1)
+        val secondBytes = source(false, 2, -1, tiff = mixedTiff)
         val originalBytes = mapOf(sha(firstBytes) to firstBytes, sha(secondBytes) to secondBytes)
         try {
             RegularDngWorkspace(target).use { sender ->
                 val first = sender.png("focus-package-near", firstBytes)
-                val second = sender.png("focus-package-far", secondBytes)
+                val second = if (mixedTiff) sender.tiff("focus-far", secondBytes)
+                    else sender.png("focus-package-far", secondBytes)
                 val archive = sender.photoPackage("complete-focus-stack")
                 val beforeExport = sender.png("focus-package-before", byteArrayOf(9, 31, 41))
                 lateinit var captured: NativeRegularState
@@ -117,7 +127,13 @@ class AndroidRegularFocusRouteTest {
                     compose.onNode(ready).assertIsDisplayed().performTouchInput { click(center) }
                     val opened = editor.awaitRegular { it.precisionFormat == RegularPrecisionFormat.FOCUS_FLOAT }
                     native = opened.uri
-                    master = sender.read(opened.uri).inputStream().use { RegularFocusSource.open(it, opened.precision) }
+                    val nativeBytes = sender.read(opened.uri)
+                    master = nativeBytes.inputStream().use { RegularFocusSource.open(it, opened.precision) }
+                    assertEquals(if (mixedTiff) 6 else 1, nativeBytes[5].toInt())
+                    val orderedFormats = master.recipe.inputs.associate { it.identity.sha256 to it.format }
+                    assertEquals(RegularPrecisionFormat.PNG16, orderedFormats[sha(firstBytes)])
+                    assertEquals(if (mixedTiff) RegularPrecisionFormat.TIFF16 else RegularPrecisionFormat.PNG16,
+                        orderedFormats[sha(secondBytes)])
                     editor.setExposure(-.5f, "-0.50")
                     captured = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f }
                     editor.sendExport(beforeExport) {}
@@ -141,12 +157,21 @@ class AndroidRegularFocusRouteTest {
                     org.junit.Assert.assertFalse(bytes.toString(Charsets.UTF_8).contains(old.toString()))
                 }
                 val expectedPng = sender.read(beforeExport)
+                if (mixedTiff) {
+                    val samples = independentPng16Pixels(expectedPng, 62, 63, 21, listOf(26, 46))
+                    for ((index, x) in listOf(26, 46).withIndex()) {
+                        val linear = (scene(x, 22) + .07f).toDouble() * 2.0.pow(-.5)
+                        val code = ((1.055 * linear.pow(1.0 / 2.4) - .055) * 65535).roundToInt()
+                        for (channel in samples[index]) assertEquals(code.toDouble(), channel.toDouble(), 2.0)
+                    }
+                }
                 sender.removeOwned(first)
                 sender.removeOwned(second)
                 RegularDngWorkspace(target).use { receiver ->
                     val destination = receiver.png("focus-package-after", byteArrayOf(4, 49, 18))
                     val candidates = if (linked) listOf(
-                        receiver.png("supplied-second-photo", secondBytes),
+                        if (mixedTiff) receiver.tiff("replacement-far", secondBytes)
+                        else receiver.png("supplied-second-photo", secondBytes),
                         receiver.png("supplied-first-photo", firstBytes)
                     ) else emptyList()
                     lateinit var mounted: NativeRegularState
@@ -178,6 +203,7 @@ class AndroidRegularFocusRouteTest {
                         assertEquals(mounted.precision, saved.precision)
                         val restored = receiver.read(saved.uri).inputStream().use { RegularFocusSource.open(it, saved.precision) }
                         assertEquals(master.recipe.crop, restored.recipe.crop)
+                        assertEquals(master.recipe.inputs.map { it.format }, restored.recipe.inputs.map { it.format })
                         assertEquals(master.recipe.referenceSha256, restored.recipe.referenceSha256)
                         assertEquals(master.recipe.manualRegion, restored.recipe.manualRegion)
                         assertEquals(master.recipe.inputs, restored.recipe.inputs.zip(master.recipe.inputs).map { (after, before) ->
@@ -616,7 +642,7 @@ class AndroidRegularFocusRouteTest {
             ) {
                 when (contract) {
                     is ActivityResultContracts.OpenMultipleDocuments -> {
-                        check((input as Array<*>).contentEquals(arrayOf("image/png")))
+                        check((input as Array<*>).contentEquals(arrayOf("image/png", "image/tiff", "image/x-tiff")))
                         check(request == null)
                         request = requestCode
                         launches++
@@ -653,15 +679,22 @@ class AndroidRegularFocusRouteTest {
             (.48 + .12 * sin(.43 * x + .07 * y) + .09 * cos(.35 * y + .07 * x) +
                 .055 * sin(.22 * x - .12 * y)).toFloat()
 
-        fun source(sharpLeft: Boolean, dx: Int, dy: Int, exposure: Float = 1f): ByteArray {
+        fun source(sharpLeft: Boolean, dx: Int, dy: Int, exposure: Float = 1f, tiff: Boolean = false): ByteArray {
             val bytes = ByteArrayOutputStream()
-            PrecisionPng16.writeLinearSrgb(64, 64, bytes) { y, row ->
+            val fillRow: (Int, FloatArray) -> Unit = { y, row ->
                 for (x in 0 until 64) {
                     val sx = x - dx
                     val sy = y - dy
                     val detail = if ((sx < 32) != sharpLeft) 0f else if ((sx + sy) % 2 == 0) .07f else -.07f
                     repeat(3) { row[x * 3 + it] = (scene(sx, sy) + detail) * exposure }
                 }
+            }
+            if (tiff) {
+                val colorSpace = PrecisionTiff16.ColorSpace.SRGB
+                PrecisionTiff16.writeLinearRgb(64, 64, bytes, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
+                    fillRow = fillRow)
+            } else {
+                PrecisionPng16.writeLinearSrgb(64, 64, bytes, fillRow = fillRow)
             }
             return bytes.toByteArray()
         }

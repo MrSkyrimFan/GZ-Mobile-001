@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.RegularDevelopSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusDevelop
 import com.greenezone.gzphotoeditor.editor.RegularFocusSource
 import com.greenezone.gzphotoeditor.editor.RegularFocusStack
@@ -231,7 +232,7 @@ private suspend fun prepareFocusRevision(context: Context, revision: FocusRevisi
 
 private fun readFocusPhoto(
     context: Context, uri: Uri, remainingBytes: Long, checkActive: () -> Unit
-): RegularPrecisionSource {
+): RegularDevelopSource {
     checkActive()
     require(uri.scheme == "content" && !uri.authority.isNullOrBlank())
     return context.contentResolver.openInputStream(uri)?.use { input ->
@@ -294,7 +295,7 @@ internal fun RegularFocusStackPanel(
             pickPending = false
             if (uris.isNotEmpty()) {
                 if (uris.size !in 2..RegularFocusSource.MAX_INPUTS || uris.distinct().size != uris.size) {
-                    status = "Select two to five distinct RGB 16-bit PNG photos."
+                    status = "Select two to five distinct 16-bit RGB PNG or TIFF photos."
                 } else {
                     val choice = UUID.randomUUID()
                     clearPreview()
@@ -480,13 +481,13 @@ internal fun RegularFocusStackPanel(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Use two to five same-size, opaque RGB 16-bit sRGB PNG photos with the same framing and white balance.")
+                Text("Use two to five same-size, opaque 16-bit sRGB PNG or TIFF photos with the same framing and white balance.")
                 Text("Choose a reference at the desired exposure. Its correction stays at 0 EV. Correct other photos by up to 2 EV when needed.")
                 Text("Small translations are aligned automatically. The stack crops to the common area and rejects unreliable alignment.")
                 TextButton(enabled = !working && !pickPending, onClick = {
                     if (working || pickPending || editingRegion != null || exposurePhoto != null) return@TextButton
                     pickPending = true
-                    pick.launch(arrayOf("image/png"))
+                    pick.launch(arrayOf("image/png", "image/tiff", "image/x-tiff"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose focus photos…") }
 
                 selectedPhotos.forEachIndexed { index, photo ->
