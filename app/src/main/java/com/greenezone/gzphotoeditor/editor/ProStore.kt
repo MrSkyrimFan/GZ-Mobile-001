@@ -149,6 +149,7 @@ object ProStore {
     private const val GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION = 127
     private const val EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION = 128
     private const val BEVEL_REFINED_MASK_RANGE_VERSION = 129
+    private const val GROUP_STROKE_RANGE_VERSION = 130
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -543,6 +544,8 @@ object ProStore {
     private val ProEffectStack.hasColoredGroupShadow: Boolean
         get() = effects.any { it.groupShadowColor != ProGroupStrokeColor.BLACK }
     private val ProEffectStack.hasGroupOuterStroke: Boolean get() = effects.any { it.groupOuterStroke != null }
+    private val ProEffectStack.hasGroupStrokeRange: Boolean
+        get() = effects.any { it.groupOuterStroke != null && it.brightnessRange != null }
 
     private val ProEffectStack.hasGroupBevelLight: Boolean get() =
         effects.any { it.groupBevelLight != ProGroupBevelLight.UPPER_LEFT }
@@ -1110,7 +1113,8 @@ object ProStore {
                     ProPixelEffect.NONE
                 }
                 stroke -> {
-                    require(version >= GROUP_OUTER_STROKE_VERSION && !hasRange)
+                    require(version >= GROUP_OUTER_STROKE_VERSION &&
+                        (!hasRange || version >= GROUP_STROKE_RANGE_VERSION))
                     ProPixelEffect.NONE
                 }
                 else -> ProPixelEffect.valueOf(nativeKind).also { require(it.supportsIsolatedGroupOutput()) }
@@ -1344,6 +1348,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasGroupStrokeRange } == true -> GROUP_STROKE_RANGE_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.insetBevel != null && it.paintedMask?.refinedRange != null } == true
                 } -> BEVEL_REFINED_MASK_RANGE_VERSION
@@ -1693,7 +1698,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..BEVEL_REFINED_MASK_RANGE_VERSION) return null
+            if (version !in 1..GROUP_STROKE_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1758,6 +1763,8 @@ object ProStore {
             if (version == GROUP_SHADOW_COLOR_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasColoredGroupShadow } != true) return null
             if (version == GROUP_OUTER_STROKE_VERSION && tree?.groupEffectStacks?.any { it.hasGroupOuterStroke } != true) return null
+            if (version == GROUP_STROKE_RANGE_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasGroupStrokeRange } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == GROUP_MASK_PLACEMENT_VERSION && tree?.groupMasks?.any { !it.placement.isDefault } != true) return null
             if (version == GROUP_MASK_SCALE_VERSION && tree?.groupMasks?.any { it.placement.isScaled } != true) return null
@@ -2390,7 +2397,8 @@ object ProStore {
             GROUP_ELLIPSE_PHOTO_PERSPECTIVE_VERSION, GROUP_MASK_CANVAS_EXTENT_VERSION,
             NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION, PAINTED_PHOTO_PERSPECTIVE_VERSION,
             FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION, GROUP_BEVEL_RANGE_VERSION,
-            GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION)
+            GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION,
+            GROUP_STROKE_RANGE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

@@ -1363,6 +1363,145 @@ class AndroidProPassThroughGroupGestureTest {
         assertArrayEquals(original, bytes(work.photo))
     }
 
+    @Test fun groupStrokeRangeUsesIncomingColorsAndKeepsGroupMask() = withWork(
+        projectName = "Group Stroke Range",
+        sourcePixel = { index ->
+            val x = index % EDGE
+            val y = index / EDGE
+            when {
+                x in 12..19 && y in 12..19 -> Color.RED
+                x in 32..39 && y in 12..19 -> Color.CYAN
+                x in 12..19 && y in 32..39 -> Color.argb(128, 255, 0, 0)
+                x in 32..39 && y in 32..39 -> Color.rgb(208, 20, 20)
+                x in 43..46 && y in 48..55 -> Color.RED
+                else -> Color.TRANSPARENT
+            }
+        }
+    ) { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Original colors").withNewLayerId(), size)
+        val groupId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val mask = ProGroupMask(UUID.randomUUID().toString(), groupId, size, ProCompoundSelection(listOf(
+            ProSelectionOperation(ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(0.0, 0.0, .75, 1.0))
+        )))
+        val stroke = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE, amount = 3f / 15f,
+            groupOuterStroke = ProGroupStrokeColor.BLACK)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val group = ProLayerNode.Group(groupId, "Stroke group", listOf(ProLayerNode.Layer(requireNotNull(child.layerId))),
+            mask = mask, effectStack = ProEffectStack(owner, listOf(stroke, invert)))
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT, canvasSize = size,
+            layerTree = ProLayerTree(listOf(group)))
+        val legacy = ProStore.encode(baseline)
+        assertEquals(95, JSONObject(legacy).getInt("version"))
+        assertEquals(legacy, ProStore.encode(requireNotNull(ProStore.decode(legacy))))
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+
+        fun effects() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun openEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("Stroke group · Effects")
+            tag("pro-effect-instance-${stroke.id}")
+        }
+        fun setRange() {
+            tag("pro-effects-brightness-open")
+            tag("pro-effects-range-channel-red")
+            for ((setting, value) in listOf("max" to 255f, "min" to 224f, "softness" to 32f)) {
+                rule.onNodeWithTag("pro-effects-brightness-$setting").performScrollTo().assertIsEnabled()
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+            }
+        }
+        fun at(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+        openEffects()
+
+        val before = snapshot(work)
+        setRange()
+        tag("pro-effects-brightness-cancel")
+        assertEquals(before, snapshot(work))
+
+        setRange()
+        tag("pro-effects-brightness-apply")
+        val range = ProEffectBrightnessRange(224, 255, 32, ProEffectRangeChannel.RED)
+        val limited = stroke.copy(brightnessRange = range)
+        rule.waitUntil(15_000) {
+            effects() == listOf(limited, invert) &&
+                work.session.value.history.undo.lastOrNull()?.document == before.document
+        }
+        val restricted = snapshot(work)
+        assertEquals(before.session.history.undo.size + 1, restricted.session.history.undo.size)
+        val strokeFirst = exportPng(work, outputFolder, chooseFormat = true)
+        assertEquals(Color.WHITE, at(strokeFirst, 8, 15))
+        assertEquals(Color.TRANSPARENT, at(strokeFirst, 28, 15))
+        assertEquals(Color.argb(128, 255, 255, 255), at(strokeFirst, 8, 35))
+        assertEquals(Color.argb(128, 255, 255, 255), at(strokeFirst, 28, 35))
+        assertEquals(Color.WHITE, at(strokeFirst, 47, 51))
+        assertEquals(Color.TRANSPARENT, at(strokeFirst, 48, 51))
+
+        openEffects()
+        tag("pro-effects-brightness-open")
+        tag("pro-effects-brightness-clear")
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        assertEquals(legacy, ProStore.encode(work.document.value))
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == restricted.document }
+        openEffects()
+        tag("pro-effects-move-down")
+        rule.waitUntil(15_000) {
+            effects() == listOf(invert, limited) &&
+                work.session.value.history.undo.lastOrNull()?.document == restricted.document
+        }
+        val reordered = snapshot(work)
+        val styled = requireNotNull(reordered.document.layerTree?.node(groupId) as? ProLayerNode.Group)
+        assertEquals(group, styled.copy(effectStack = group.effectStack))
+        assertEquals(before.document.layers, reordered.document.layers)
+        assertEquals(before.session.sourceRevision, reordered.session.sourceRevision)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == restricted.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == reordered.document }
+
+        val finalPixels = exportPng(work, outputFolder, chooseFormat = false)
+        assertEquals(Color.TRANSPARENT, at(finalPixels, 8, 15))
+        assertEquals(Color.BLACK, at(finalPixels, 28, 15))
+        assertEquals(Color.CYAN, at(finalPixels, 14, 15))
+        assertEquals(Color.RED, at(finalPixels, 35, 15))
+
+        val wire = ProStore.encode(reordered.document)
+        assertEquals(130, JSONObject(wire).getInt("version"))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 129).toString()))
+        assertNull(ProStore.decode(JSONObject(legacy).put("version", 130).toString()))
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(reordered.document, named.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == reordered.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(finalPixels, exportPng(work, outputFolder, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
     @Test fun nestedGroupStrokeRefusalPreservesHistoryAndNativeExport() = withWork { work, outputFolder ->
         val original = bytes(work.photo)
         val size = ProPixelSize(2000, 2000)
@@ -1667,7 +1806,9 @@ class AndroidProPassThroughGroupGestureTest {
         }
     }
 
-    private fun withWork(sourcePixel: (Int) -> Int = { BACKDROP }, test: (Work, File) -> Unit) {
+    private fun withWork(
+        sourcePixel: (Int) -> Int = { BACKDROP }, projectName: String? = null, test: (Work, File) -> Unit
+    ) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "pro-pass-through-group-gesture-").toFile()
         var outputFolder: File? = null
@@ -1696,7 +1837,8 @@ class AndroidProPassThroughGroupGestureTest {
             check(EmbeddedProSources.proof(context, photo) == null) {
                 "The fixture must enter Pro as an ordinary resolver source."
             }
-            val current = Work(context, photo, "Pass through group " + System.nanoTime().toString().takeLast(10))
+            val current = Work(context, photo,
+                projectName ?: "Pass through group " + System.nanoTime().toString().takeLast(10))
             val picker = picker(current)
             fixture = current
             rule.setContent {

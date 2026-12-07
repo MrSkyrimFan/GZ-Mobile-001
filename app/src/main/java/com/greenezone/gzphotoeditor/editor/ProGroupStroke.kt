@@ -22,7 +22,7 @@ internal object ProGroupStroke {
 
     fun render(
         bitmap: Bitmap, nativeSize: ProPixelSize, width: Int, strength: Int,
-        color: ProGroupStrokeColor, checkActive: () -> Unit
+        color: ProGroupStrokeColor, range: ProEffectBrightnessRange?, checkActive: () -> Unit
     ) {
         val w = bitmap.width
         val h = bitmap.height
@@ -37,7 +37,13 @@ internal object ProGroupStroke {
         for (y in 0 until h) {
             checkActive()
             bitmap.getPixels(row, 0, w, 0, y, w, 1)
-            dilate(w, rx, indices, values, { i -> row[i] ushr 24 }) { i, value ->
+            dilate(w, rx, indices, values, { i ->
+                // Scope the incoming alpha before it spreads into transparent pixels.
+                val pixel = row[i]
+                val sourceAlpha = pixel ushr 24
+                if (range == null || sourceAlpha == 0) sourceAlpha
+                else (sourceAlpha * range.coverage(pixel) + 127) / 255
+            }) { i, value ->
                 alpha[y * w + i] = value.toByte()
             }
         }
