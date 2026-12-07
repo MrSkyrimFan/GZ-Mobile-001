@@ -5457,25 +5457,37 @@ fun PhotoEditorScreen(
                 dismissButton = { TextButton(onClick = { showPhotoReset = false }) { Text("Cancel") } }
             )
             inkTransform?.let { request ->
-                RegularInkTransformDialog(
-                    onDismiss = { if (inkTransform === request) inkTransform = null },
-                    onApply = applyTransform@{ size, rotation ->
-                        if (inkTransform !== request || document !== request.document ||
-                            photoOwnerId != request.owner || contentRevision != request.revision ||
-                            selectedTab != EditTab.DRAW || !creativeTools.transformInk || busy || exporting || compare) {
-                            return@applyTransform "The drawing changed. Select the stroke again."
+                key(request) {
+                    val strokes = request.document.creative.strokes
+                    // A legacy erase record clears earlier pixels, so keep its place in the drawing.
+                    fun canMove(offset: Int) = strokes.getOrNull(request.index + offset)?.erase == false
+                    RegularInkTransformDialog(
+                        canSendBackward = canMove(-1),
+                        canBringForward = canMove(1),
+                        onDismiss = { if (inkTransform === request) inkTransform = null },
+                        onApply = applyTransform@{ size, rotation, orderOffset ->
+                            if (inkTransform !== request || document !== request.document ||
+                                photoOwnerId != request.owner || contentRevision != request.revision ||
+                                selectedTab != EditTab.DRAW || !creativeTools.transformInk || busy || exporting || compare) {
+                                return@applyTransform "The drawing changed. Select the stroke again."
+                            }
+                            if (orderOffset !in -1..1 || (orderOffset != 0 && !canMove(orderOffset))) {
+                                return@applyTransform "This stroke cannot move farther in that direction."
+                            }
+                            val updated = InkMath.transform(strokes[request.index], size, rotation, request.aspect)
+                                ?: return@applyTransform "Keep the stroke and brush size within the photo’s limits."
+                            val next = strokes.toMutableList().apply {
+                                removeAt(request.index)
+                                add(request.index + orderOffset, updated)
+                            }
+                            if (!commit(document.copy(creative = document.creative.copy(strokes = next)))) {
+                                return@applyTransform "Could not apply the stroke transform. Try again."
+                            }
+                            inkTransform = null
+                            null
                         }
-                        val strokes = document.creative.strokes
-                        val updated = InkMath.transform(strokes[request.index], size, rotation, request.aspect)
-                            ?: return@applyTransform "Keep the stroke and brush size within the photo’s limits."
-                        val next = strokes.toMutableList().apply { this[request.index] = updated }
-                        if (!commit(document.copy(creative = document.creative.copy(strokes = next)))) {
-                            return@applyTransform "Could not apply the stroke transform. Try again."
-                        }
-                        inkTransform = null
-                        null
-                    }
-                )
+                    )
+                }
             }
             if (showTextDialog) {
                 TextEditDialog(

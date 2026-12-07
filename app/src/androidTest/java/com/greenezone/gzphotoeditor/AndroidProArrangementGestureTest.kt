@@ -364,7 +364,7 @@ class AndroidProArrangementGestureTest {
         }
 
         fun offsetInput(axis: String, value: Int) {
-            rule.onNodeWithTag("pro-group-offset-$axis").assertIsDisplayed().performTextReplacement(value.toString())
+            rule.onNodeWithTag("pro-group-offset-$axis").performScrollTo().assertIsDisplayed().performTextReplacement(value.toString())
         }
 
         verifyAlpha("Legacy mask", original, 0, 0, 0)
@@ -601,6 +601,110 @@ class AndroidProArrangementGestureTest {
         assertArrayEquals(sourceBytes, bytes(work.photo))
 
         verifyNonsquareRotation(rotationOnly, imported)
+    }
+
+    @Test fun groupCanvasTransformKeepsLinkedMaskWithContentAndLeavesFixedMaskInPlace() = withWork { work, owned ->
+        val sourceBytes = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val reference = rectangle("Outside group", .18f, .18f, Color.RED).withNewLayerId()
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Group photo", x = .625f, y = .5f, scale = .25f)
+                .withNewLayerId(), size
+        )
+        val child = rectangle("Other group layer", .6875f, .65625f, Color.BLUE).withNewLayerId()
+        val groupId = id()
+        val mask = ProGroupMask(id(), groupId, size, selection = ProCompoundSelection(listOf(ProSelectionOperation(
+            ProSelectionCombine.REPLACE, ProSelectionShape.Rectangle(76.0 / EDGE, 60.0 / EDGE, 84.0 / EDGE, 68.0 / EDGE)
+        ))), placement = ProGroupMaskPlacement(linked = true))
+        fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
+        val group = ProLayerNode.Group(groupId, "Transform these layers", listOf(node(photo), node(child)), mask = mask)
+        val original = ProDocument(listOf(reference, photo, child), canvasSize = size,
+            background = ProBackground.TRANSPARENT, layerTree = ProLayerTree(listOf(node(reference), group)))
+
+        fun openNamed(expected: ProDocument) {
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            waitText("Open a photo or create a canvas from Options.")
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+
+        fun groupMask(document: ProDocument): ProGroupMask =
+            requireNotNull((document.layerTree?.node(groupId) as? ProLayerNode.Group)?.mask)
+
+        fun openTransform() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            tag("pro-group-offset")
+            rule.onNodeWithTag("pro-group-transform-scale").performScrollTo().performTextReplacement("200")
+            rule.onNodeWithTag("pro-group-transform-angle").performScrollTo().performTextReplacement("90")
+        }
+
+        fun applyTransform() {
+            rule.onNodeWithTag("pro-group-offset-apply").assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.layers[1].rotationDegrees == 90f }
+        }
+
+        assertTrue(ProStore.save(work.context, work.name, original))
+        openNamed(original)
+        val originalPixels = exportPng(work, owned, chooseFormat = true)
+        val before = snapshot(work)
+        openTransform()
+        tapText("Cancel")
+        val cancelled = snapshot(work)
+        assertEquals(before.document, cancelled.document)
+        assertEquals(before.session.history, cancelled.session.history)
+        assertEquals(before.session.contentRevision, cancelled.session.contentRevision)
+
+        openTransform()
+        applyTransform()
+        val linked = snapshot(work)
+        assertCheckpoint(before, linked)
+        val transformedLayers = listOf(reference,
+            photo.copy(x = .5f, y = .75f, scale = .5f, rotationDegrees = 90f),
+            child.copy(x = .1875f, y = .875f, scale = 2f, rotationDegrees = 90f))
+        assertEquals(transformedLayers, linked.document.layers)
+        val expectedMask = mask.copy(placement = mask.placement.copy(scalePercent = 200, rotationHundredths = 9_000))
+        assertEquals(expectedMask, groupMask(linked.document))
+        val linkedPixels = exportPng(work, owned, chooseFormat = false)
+        val outside = originalPixels.map { if (it == Color.GREEN) 0 else it }.toIntArray()
+        val expectedLinked = outside.copyOf()
+        for (row in 88 until 104) for (column in 56 until 72) expectedLinked[row * EDGE + column] = Color.GREEN
+        assertArrayEquals(expectedLinked, linkedPixels)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == original }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == linked.document }
+        option("Save project")
+        waitText("Editable Pro project saved")
+        assertEquals(linked.document, requireNotNull(ProStore.loadNamed(work.context, work.name)).content.document)
+
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == original }
+        rule.openProTool("Layers")
+        tag("pro-group-$groupId")
+        rule.openProTool("Mask")
+        tag("pro-group-mask-link")
+        rule.waitUntil(15_000) { !groupMask(work.document.value).placement.linked }
+        val fixedMask = groupMask(work.document.value)
+        openTransform()
+        applyTransform()
+        val fixed = snapshot(work).document
+        assertEquals(transformedLayers, fixed.layers)
+        assertEquals(fixedMask, groupMask(fixed))
+        assertArrayEquals(outside, exportPng(work, owned, chooseFormat = false))
+
+        openNamed(linked.document)
+        assertArrayEquals(linkedPixels, exportPng(work, owned, chooseFormat = true))
+        assertArrayEquals(sourceBytes, bytes(work.photo))
     }
 
     private fun verifyNonsquareRotation(mask: ProGroupMask, imported: Boolean) {

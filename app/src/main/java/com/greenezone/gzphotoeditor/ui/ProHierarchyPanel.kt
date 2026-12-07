@@ -1,6 +1,8 @@
 package com.greenezone.gzphotoeditor.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -320,7 +322,7 @@ private fun ProGroupProperties(
         if (onOffset != null) {
             TextButton(onClick = onOffset, enabled = editable,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-offset")) {
-                Text("Offset group")
+                Text("Transform group")
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -343,19 +345,26 @@ private fun ProGroupProperties(
 }
 
 @Composable
-internal fun ProGroupOffsetDialog(
-    owner: Any, onApply: (Int, Int) -> String?, onDismiss: () -> Unit
+internal fun ProGroupTransformDialog(
+    owner: Any, onApply: (Int, Int, Int, Int) -> String?, onDismiss: () -> Unit
 ) {
     var xInput by remember(owner) { mutableStateOf("0") }
     var yInput by remember(owner) { mutableStateOf("0") }
+    var scaleInput by remember(owner) { mutableStateOf("100") }
+    var angleInput by remember(owner) { mutableStateOf("0") }
     var error by remember(owner) { mutableStateOf<String?>(null) }
     val x = xInput.toIntOrNull()
     val y = yInput.toIntOrNull()
+    val scale = scaleInput.toIntOrNull()
+    val angle = angleInput.toIntOrNull()
+    val scaleValid = scale != null && scale in 25..400
+    val angleValid = angle != null && angle in -180..180
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Offset group") },
+        title = { Text("Transform group") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Scale and rotation use the canvas center. Fixed masks stay in place.")
                 OutlinedTextField(xInput, {
                     xInput = it
                     error = null
@@ -368,14 +377,31 @@ internal fun ProGroupOffsetDialog(
                 }, singleLine = true,
                     label = { Text("Vertical pixels") },
                     modifier = Modifier.testTag("pro-group-offset-y"))
+                OutlinedTextField(scaleInput, {
+                    scaleInput = it
+                    error = null
+                }, singleLine = true, isError = !scaleValid,
+                    label = { Text("Scale percent") },
+                    supportingText = if (scaleValid) null else { { Text("Enter 25–400.") } },
+                    modifier = Modifier.testTag("pro-group-transform-scale"))
+                OutlinedTextField(angleInput, {
+                    angleInput = it
+                    error = null
+                }, singleLine = true, isError = !angleValid,
+                    label = { Text("Rotation degrees") },
+                    supportingText = if (angleValid) null else { { Text("Enter −180 to 180.") } },
+                    modifier = Modifier.testTag("pro-group-transform-angle"))
                 error?.let { Text(it) }
             }
         },
         confirmButton = {
             TextButton(
-                enabled = x != null && y != null && (x != 0 || y != 0),
+                enabled = x != null && y != null && scaleValid && angleValid &&
+                    (x != 0 || y != 0 || scale != 100 || angle != 0),
                 modifier = Modifier.testTag("pro-group-offset-apply"),
-                onClick = { if (x != null && y != null) error = onApply(x, y) }
+                onClick = {
+                    if (x != null && y != null && scale != null && angle != null) error = onApply(x, y, scale, angle)
+                }
             ) { Text("Apply") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }

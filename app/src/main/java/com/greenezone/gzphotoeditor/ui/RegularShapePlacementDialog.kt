@@ -1,7 +1,9 @@
 package com.greenezone.gzphotoeditor.ui
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -21,6 +23,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.onClick as onAccessibilityClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -181,15 +185,38 @@ internal fun RegularCreativePlacementDialog(
 }
 
 @Composable
-internal fun RegularInkTransformDialog(onDismiss: () -> Unit, onApply: (Double, Double) -> String?) {
+internal fun RegularInkTransformDialog(
+    canSendBackward: Boolean,
+    canBringForward: Boolean,
+    onDismiss: () -> Unit,
+    onApply: (Double, Double, Int) -> String?
+) {
     var size by remember { mutableStateOf("100") }
     var degrees by remember { mutableStateOf("0") }
+    var orderOffset by remember { mutableStateOf(0) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    fun selectOrder(offset: Int) {
+        orderOffset = if (orderOffset == offset) 0 else offset
+        error = null
+    }
+
+    fun applyChanges() {
+        val scale = size.trim().replace(',', '.').toDoubleOrNull()
+        val angle = degrees.trim().replace(',', '.').toDoubleOrNull()
+        error = when {
+            scale == null || scale !in 1.0..400.0 -> "Enter a size from 1% to 400%."
+            angle == null || angle !in -180.0..180.0 -> "Enter a rotation from −180° to 180°."
+            else -> onApply(scale, angle, orderOffset)
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Transform stroke") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = size,
                     onValueChange = {
@@ -215,18 +242,19 @@ internal fun RegularInkTransformDialog(onDismiss: () -> Unit, onApply: (Double, 
                     modifier = Modifier.fillMaxWidth().testTag("regular-ink-rotation"),
                     singleLine = true
                 )
+                Row(Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DockChip("Send backward", orderOffset == -1, canSendBackward) { selectOrder(-1) }
+                    DockChip("Bring forward", orderOffset == 1, canBringForward) { selectOrder(1) }
+                }
                 error?.let { Text(it) }
             }
         },
-        confirmButton = { TextButton(onClick = {
-            val scale = size.trim().replace(',', '.').toDoubleOrNull()
-            val angle = degrees.trim().replace(',', '.').toDoubleOrNull()
-            error = when {
-                scale == null || scale !in 1.0..400.0 -> "Enter a size from 1% to 400%."
-                angle == null || angle !in -180.0..180.0 -> "Enter a rotation from −180° to 180°."
-                else -> onApply(scale, angle)
-            }
-        }) { Text("Apply") } },
+        confirmButton = {
+            TextButton(onClick = ::applyChanges, modifier = Modifier.semantics {
+                onAccessibilityClick { applyChanges(); true }
+            }) { Text("Apply") }
+        },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

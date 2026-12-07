@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import java.net.URI
 import java.net.URISyntaxException
+import java.text.Normalizer
 import java.util.Collections
 import java.util.Locale
 import java.io.IOException
@@ -150,12 +151,12 @@ internal class RegularCatalog private constructor(private val state: State) {
         val matchAnyTag: Boolean = false,
         val searchMetadata: Boolean = false
     ) {
-        internal fun matches(metadata: Metadata): Boolean {
+        internal fun matches(metadata: Metadata, search: String = searchText.canonicalSearchText()): Boolean {
             val tagsMatch = if (matchAnyTag) requiredTags.any { it in metadata.tags }
                 else metadata.tags.containsAll(requiredTags)
             return metadata.rating >= minimumRating && (flag == null || metadata.flag == flag) && tagsMatch &&
                 (!favoritesOnly || metadata.favorite) && (colorLabel == null || colorLabel == metadata.colorLabel) &&
-                metadata.matchesSearch(searchText, searchMetadata)
+                metadata.matchesSearch(search, searchMetadata)
         }
     }
 
@@ -234,12 +235,14 @@ internal class RegularCatalog private constructor(private val state: State) {
         ) ?: return emptyList()
         val selected = filter.collectionId?.let { state.collections[it] ?: return emptyList() }
         if (filter.searchText.length > MAX_NAME_CHARS || filter.searchText.any(Char::isISOControl)) return emptyList()
-        val search = filter.searchText.trim()
+        val search = filter.searchText.trim().canonicalSearchText()
+        val smartRule = selected?.rule
+        val smartSearch = smartRule?.searchText?.canonicalSearchText().orEmpty()
         val matches = state.items.values.filter { item ->
             val metadata = item.metadata
             if (!currentFilter.matches(metadata)) return@filter false
             if (!metadata.matchesSearch(search, filter.searchMetadata)) return@filter false
-            selected?.rule?.matches(metadata) ?: (selected == null || item.id in selected.itemIds)
+            smartRule?.matches(metadata, smartSearch) ?: (selected == null || item.id in selected.itemIds)
         }
         return when (sort) {
             SortOrder.ADDED -> matches
@@ -729,8 +732,10 @@ internal class RegularCatalog private constructor(private val state: State) {
     }
 }
 
+private fun String.canonicalSearchText(): String = Normalizer.normalize(this, Normalizer.Form.NFC)
+
 private fun RegularCatalog.Metadata.matchesSearch(text: String, includeMetadata: Boolean): Boolean {
-    fun String.matches() = contains(text, ignoreCase = true)
+    fun String.matches() = canonicalSearchText().contains(text, ignoreCase = true)
     if (text.isEmpty() || name.matches() || tags.any { it.matches() }) return true
     return includeMetadata && (description.matches() || headline?.matches() == true ||
         creditLine?.matches() == true || copyrightNotice?.matches() == true ||

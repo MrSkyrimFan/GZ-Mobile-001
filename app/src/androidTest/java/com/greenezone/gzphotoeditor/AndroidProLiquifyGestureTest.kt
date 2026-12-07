@@ -37,9 +37,12 @@ import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProDocument
 import com.greenezone.gzphotoeditor.editor.ProLiquifyMode
+import com.greenezone.gzphotoeditor.editor.ProLiquifyRaster
 import com.greenezone.gzphotoeditor.editor.ProLiquifyRegion
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
 import com.greenezone.gzphotoeditor.editor.ProStore
+import com.greenezone.gzphotoeditor.ui.ProCanvasFrame
+import com.greenezone.gzphotoeditor.ui.ProViewportSemanticsKey
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceScreenContent
 import com.greenezone.gzphotoeditor.ui.ProWorkspaceSession
 import java.io.File
@@ -710,7 +713,9 @@ class AndroidProLiquifyGestureTest {
         assertArrayEquals(original, bytes(work.photo))
     }
 
-    @Test fun actualChosenLiquifyAreaKeepsEarlierAndOutsidePixelsAndSurvivesNamedOpen() = withWork { work, owned ->
+    @Test fun actualChosenLiquifyAreaKeepsEarlierAndOutsidePixelsAndSurvivesNamedOpen() = withWork(
+        sourcePixel = ::foldedSubjectPixel
+    ) { work, owned ->
         val original = bytes(work.photo)
         option("New Photo")
         rule.waitUntil(15_000) { work.document.value.layers.singleOrNull()?.uri == work.photo.toString() }
@@ -752,8 +757,59 @@ class AndroidProLiquifyGestureTest {
         assertEquals(earlier.document, snapshot(work).document)
         assertEquals(earlier.session.history, snapshot(work).session.history)
 
-        drawStroke(.42f, .50f, .68f, .50f)
+        tag("pro-liquify-mode-freeze")
+        rule.onNodeWithTag("pro-liquify-radius").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.045f)) }
+        drawStroke(30.5f / EDGE, 25.5f / EDGE, 43.5f / EDGE, 25.5f / EDGE)
         rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 2 }
+        val protected = snapshot(work)
+        val freeze = protected.record.strokes.last()
+        assertEquals(ProLiquifyMode.FREEZE, freeze.mode)
+        assertEquals(earlier.document, protected.session.history.undo.last().document)
+        assertEquals(earlier.session.history.undo.size + 1, protected.session.history.undo.size)
+        tag("pro-liquify-protection-overlay")
+        tag("pro-liquify-mode-push")
+        rule.onNodeWithTag("pro-liquify-radius").performScrollTo().assertIsEnabled()
+            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.14f)) }
+
+        fun pinch(from: Float, to: Float, expectedZoom: Float) {
+            canvas.performTouchInput {
+                val span = minOf(width, height) * .13f
+                down(0, center - Offset(from * span, 0f))
+                down(1, center + Offset(from * span, 0f))
+                updatePointerTo(0, center - Offset(to * span, 0f))
+                updatePointerTo(1, center + Offset(to * span, 0f))
+                move()
+                up(0)
+                up(1)
+            }
+            rule.waitUntil(15_000) {
+                val zoom = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey].zoom
+                kotlin.math.abs(zoom - expectedZoom) < .02f
+            }
+        }
+        fun pushAtCurrentZoom(commit: Boolean) {
+            val viewport = canvas.fetchSemanticsNode().config[ProViewportSemanticsKey]
+            canvas.performTouchInput {
+                val frame = ProCanvasFrame(width.toFloat(), height.toFloat(), EDGE, EDGE, viewport)
+                val start = frame.screen(.42f * EDGE, .50f * EDGE)
+                val finish = frame.screen(.68f * EDGE, .50f * EDGE)
+                if (commit) {
+                    swipe(start, finish, durationMillis = 350)
+                } else {
+                    down(start)
+                    moveTo(start + (finish - start) * .6f, delayMillis = 150L)
+                    cancel()
+                }
+            }
+        }
+        pinch(1f, 2f, expectedZoom = 2f)
+        pushAtCurrentZoom(commit = false)
+        assertEquals(protected.document, snapshot(work).document)
+        assertEquals(protected.session.history, snapshot(work).session.history)
+        pushAtCurrentZoom(commit = true)
+        rule.waitUntil(15_000) { work.document.value.layers.single().liquify?.strokes?.size == 3 }
+        pinch(2f, 1f, expectedZoom = 1f)
         val edited = snapshot(work)
         val stroke = edited.record.strokes.last()
         val area = requireNotNull(stroke.region)
@@ -765,14 +821,34 @@ class AndroidProLiquifyGestureTest {
         assertEquals(earlier.record.source, edited.record.source)
         assertEquals(earlier.layer.layerId, edited.layer.layerId)
         assertEquals(earlier.layer.nativePlacementId, edited.layer.nativePlacementId)
-        assertEquals(earlier.session.history.undo.size + 1, edited.session.history.undo.size)
-        assertEquals(earlier.document, edited.session.history.undo.last().document)
-        assertEquals(earlier.session.contentRevision + 1, edited.session.contentRevision)
+        assertEquals(freeze, edited.record.strokes[1])
+        assertEquals(protected.session.history.undo.size + 1, edited.session.history.undo.size)
+        assertEquals(protected.document, edited.session.history.undo.last().document)
+        assertEquals(protected.session.contentRevision + 1, edited.session.contentRevision)
 
         val pixels = exportPng(work, owned, chooseFormat = false)
         assertEquals(Color.BLUE, earlierPixels[32 * EDGE + 37])
         assertEquals(Color.RED, pixels[32 * EDGE + 37])
         assertEquals(Color.RED, earlierPixels[10 * EDGE + 37])
+        val grid = (24..26).flatMap { y -> (32..41).map { x -> y * EDGE + x } }
+        val protectedLine = 25 * EDGE + 34
+        assertEquals(Color.rgb(240, 230, 45), earlierPixels[protectedLine])
+        grid.forEach { index -> assertEquals("Frozen grid pixel $index", earlierPixels[index], pixels[index]) }
+
+        val originalBitmap = requireNotNull(BitmapFactory.decodeByteArray(original, 0, original.size))
+        try {
+            val withoutFreeze = requireNotNull(edited.record.withoutStroke(edited.record.strokes[1]))
+            val movingGrid = ProLiquifyRaster.render(originalBitmap, withoutFreeze)
+            try {
+                assertTrue("The reference grid must cross the actual deformation", grid.any { index ->
+                    movingGrid.getPixel(index % EDGE, index / EDGE) != earlierPixels[index]
+                })
+            } finally {
+                movingGrid.recycle()
+            }
+        } finally {
+            originalBitmap.recycle()
+        }
         for (index in pixels.indices) {
             val x = index % EDGE
             val y = index / EDGE
@@ -781,7 +857,11 @@ class AndroidProLiquifyGestureTest {
             }
         }
         history("Undo")
-        rule.waitUntil(15_000) { work.document.value == earlier.document && canvasPixel(.58f, .5f) == Color.BLUE }
+        rule.waitUntil(15_000) { work.document.value == protected.document && canvasPixel(.58f, .5f) == Color.BLUE }
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == earlier.document }
+        history("Redo")
+        rule.waitUntil(15_000) { work.document.value == protected.document }
         history("Redo")
         rule.waitUntil(15_000) { work.document.value == edited.document && canvasPixel(.58f, .5f) == Color.RED }
         option("Save project")
@@ -817,13 +897,20 @@ class AndroidProLiquifyGestureTest {
         dab(49f / EDGE, 46f / EDGE)
         waitText("Liquify will reshape inside the outlined area.")
         val beforeTexture = snapshot(work)
-        openRetexture()
-        tag("pro-retexture-fill-area")
-        rule.onNodeWithTag("pro-retexture-scale").performScrollTo().assertIsEnabled()
-            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(9f)) }
-        rule.onNodeWithTag("pro-retexture-relief").performScrollTo().assertIsEnabled()
-            .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(70f)) }
-        waitText("Texture preview ready.")
+        fun stageFoldMaterial() {
+            openRetexture()
+            tag("pro-retexture-fill-area")
+            rule.onNodeWithTag("pro-retexture-scale").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(9f)) }
+            rule.onNodeWithTag("pro-retexture-relief").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(70f)) }
+            waitText("Texture preview ready.")
+        }
+        stageFoldMaterial()
+        tag("pro-retexture-cancel")
+        assertEquals(beforeTexture.document, snapshot(work).document)
+        assertEquals(beforeTexture.session.history, snapshot(work).session.history)
+        stageFoldMaterial()
         assertEquals(beforeTexture.document, snapshot(work).document)
         tag("pro-retexture-apply")
         waitText("Texture applied.")
@@ -846,6 +933,14 @@ class AndroidProLiquifyGestureTest {
         assertEquals(Color.BLUE, earlierPixels[foldedSample])
         assertEquals(Color.RED, pixels[foldedSample])
         assertEquals(Color.rgb(255, 21, 21), folded[foldedSample])
+        assertEquals(Color.rgb(220, 211, 41), folded[protectedLine])
+        // At x=22 the 9 px weave mixes the two native tones with .21778 and .16333 lifts.
+        val ridge = 39 * EDGE + 22
+        val valley = 43 * EDGE + 22
+        assertEquals(Color.rgb(164, 156, 147), pixels[ridge])
+        assertEquals(Color.rgb(87, 79, 70), pixels[valley])
+        assertEquals(Color.rgb(184, 178, 171), folded[ridge])
+        assertEquals(Color.rgb(114, 108, 100), folded[valley])
         for (index in folded.indices) {
             assertEquals(Color.alpha(pixels[index]), Color.alpha(folded[index]))
             val x = index % EDGE
@@ -877,6 +972,30 @@ class AndroidProLiquifyGestureTest {
         }
         assertArrayEquals(folded, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
+    }
+
+    private fun foldedSubjectPixel(index: Int): Int {
+        val x = index % EDGE
+        val y = index / EDGE
+        if (x in 20..45 && y in 21..27) {
+            if (x in 34..35) return Color.rgb(240, 230, 45)
+            if (y == 25) return if (x % 4 < 2) Color.WHITE else Color.BLACK
+        }
+        if (x in 15..47 && y in 37..45) {
+            val tone = when (y) {
+                37 -> 104
+                38 -> 126
+                39 -> 156
+                40 -> 180
+                41 -> 137
+                42 -> 101
+                43 -> 79
+                44 -> 94
+                else -> 112
+            }
+            return Color.rgb(tone + 8, tone, tone - 9)
+        }
+        return if (x < EDGE / 2) Color.RED else Color.BLUE
     }
 
     private fun dab(x: Float, y: Float) {

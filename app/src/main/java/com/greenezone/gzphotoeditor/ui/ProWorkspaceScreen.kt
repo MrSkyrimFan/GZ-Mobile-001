@@ -9794,17 +9794,18 @@ internal fun ProWorkspaceScreenContent(
         )
     }
     groupOffset?.let { target ->
-        ProGroupOffsetDialog(target, onApply = { x, y ->
+        ProGroupTransformDialog(target, onApply = { x, y, scale, angle ->
             if (groupOffset !== target || !ownsGroupEdit(target) || grouping != null ||
                 section != ProSection.LAYERS || groupOpacityEdit != null) {
                 "The selected group changed. Close this dialog and select it again."
-            } else when (val result = ProLayerArrangement.offsetGroup(target.original, target.id, x, y)) {
+            } else when (val result = ProLayerArrangement.transformGroup(target.original, target.id, x, y, scale, angle,
+                exportSize = ProMath.intendedCanvasSize(target.original).within(ProMath.MAX_EXPORT_EDGE, exportPixelBudget))) {
                 is ProArrangementResult.Applied -> {
                     if (commit(result.document)) {
                         groupOffset = null
                         finishedOutput = false
                         null
-                    } else "This project cannot store the group offset."
+                    } else "This project cannot store the group transform."
                 }
                 is ProArrangementResult.Declined -> result.message
                 ProArrangementResult.Unchanged -> null
