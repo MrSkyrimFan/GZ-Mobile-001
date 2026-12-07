@@ -64,6 +64,8 @@ data class ProPaintedMask(
             (subject == null && colorRange == null && importedPixelMask.size == source.size))
         require(colorRangeRefinement == null ||
             (colorRange != null && ProColorRangeRefinement.supports(colorRange.size)))
+        require(attachment?.fixedPerspective == null ||
+            subject == null && colorRange == null && importedPixelMask == null && linkedSelection == null)
         linkedSelection?.let { linked ->
             require(subject == null && colorRange == null && importedPixelMask == null)
             require(linked.selection.operations.isNotEmpty() &&

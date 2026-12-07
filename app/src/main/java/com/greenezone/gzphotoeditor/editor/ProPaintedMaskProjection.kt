@@ -14,7 +14,8 @@ internal class ProPaintedMaskProjection(
     private val canvasWidth: Int,
     private val canvasHeight: Int,
     decodedSize: ProPixelSize = requireNotNull(layer.sourceSize),
-    private val attachedPose: ProMaskArtboardPose? = null
+    private val attachedPose: ProMaskArtboardPose? = null,
+    fixedPerspective: ProPrecisionTransform? = null
 ) {
     private val edited = PhotoGeometryPlan(decodedSize.width, decodedSize.height, PhotoGeometry.from(layer.edits))
     private val sourceX: DoubleArray
@@ -27,14 +28,20 @@ internal class ProPaintedMaskProjection(
 
     init {
         require(layer.kind == ProLayerKind.IMAGE)
-        val frame = attachedPose?.bounds(layer.aspect, canvasWidth, canvasHeight)
-            ?: ProMath.bounds(layer, canvasWidth, canvasHeight)
-        val precision = layer.advancedPrecision?.takeIf { attachedPose == null }?.let {
-            requireNotNull(ProLayerPrecision.projection(layer, canvasWidth, canvasHeight))
+        val precision = when {
+            fixedPerspective != null -> {
+                val pose = requireNotNull(attachedPose)
+                requireNotNull(pose.projection(layer.aspect, canvasWidth, canvasHeight, fixedPerspective))
+            }
+            attachedPose == null && layer.advancedPrecision != null ->
+                requireNotNull(ProLayerPrecision.projection(layer, canvasWidth, canvasHeight))
+            else -> null
         }
         val editedToCanvas = if (precision != null) ProLayerPrecision.androidMatrix(
             precision.localToArtboard, edited.width.toDouble(), edited.height.toDouble()
         ) else Matrix().apply {
+            val frame = attachedPose?.bounds(layer.aspect, canvasWidth, canvasHeight)
+                ?: ProMath.bounds(layer, canvasWidth, canvasHeight)
             setScale((frame.right - frame.left) / edited.width, (frame.bottom - frame.top) / edited.height)
             postTranslate(frame.left, frame.top)
             postRotate(attachedPose?.rotationDegrees ?: layer.rotationDegrees,
@@ -58,10 +65,13 @@ internal class ProPaintedMaskProjection(
             values[Matrix.MSCALE_Y].toDouble() / decodedSize.height,
             values[Matrix.MTRANS_Y].toDouble() / decodedSize.height
         )
-        toSource = if (precision != null && layer.hasPhotoPerspective) checkNotNull(ProProjectiveMap.projective(
-            doubleArrayOf(sourceX[0], sourceX[1], sourceX[2], sourceY[0], sourceY[1], sourceY[2],
+        toSource = if (precision != null && (fixedPerspective != null || layer.hasPhotoPerspective)) {
+            checkNotNull(ProProjectiveMap.projective(doubleArrayOf(
+                sourceX[0], sourceX[1], sourceX[2], sourceY[0], sourceY[1], sourceY[2],
                 values[Matrix.MPERSP_0].toDouble(), values[Matrix.MPERSP_1].toDouble(),
-                values[Matrix.MPERSP_2].toDouble()))) else null
+                values[Matrix.MPERSP_2].toDouble()
+            )))
+        } else null
         val projected = RectF(0f, 0f, edited.width.toFloat(), edited.height.toFloat())
         clip = Path().apply {
             addRect(projected, Path.Direction.CW)

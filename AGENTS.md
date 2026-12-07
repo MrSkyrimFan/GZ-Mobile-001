@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-> **Safe halt.** Lance requested a pause after the current work completed. Resume engineering only on Lance’s direct instruction. [Exact checkpoint and first resume action](docs/WORK_LEDGER.md#safe-halt-current) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md).
+> **Engineering active.** Lance directly resumed the pre-Video program on December 6. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current owner contract
 

@@ -25,13 +25,19 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.content.FileProvider
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -2314,6 +2320,9 @@ class AndroidGifWorkspacePlaybackTest {
             waitFrame(4)
             assertEquals(Color.GREEN, centerColor())
             fun editReturnHold(label: String) {
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasText(label, substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
+                }
                 val beforeEdit = GifPreviewDiagnostics.snapshot().last().sequence
                 touch(label, scroll = true)
                 rule.runOnIdle {
@@ -2587,6 +2596,62 @@ class AndroidGifWorkspacePlaybackTest {
             rule.waitUntil(15_000) { rule.onAllNodesWithText("Play").fetchSemanticsNodes().isNotEmpty() }
             waitFrame(16)
         } finally { resolver.delete(uri, null, null) }
+    }
+
+    @Test fun largeTextCompactGifKeepsToolsAndCaptionEntryReachable() {
+        val uri = publish(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "gz-compact-gif.mp4", "video/mp4") { out ->
+            instrument.context.assets.open("gif_sample_2sec_h264.mp4").use { it.copyTo(out) }
+        }
+        try {
+            val original = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
+            val initial = VideoGifSource.document(context, uri)
+            var latest = initial
+            var pixelsPerDp = 0f
+            rule.setContent {
+                val density = LocalDensity.current
+                SideEffect { pixelsPerDp = density.density }
+                var document by remember { mutableStateOf(initial) }
+                CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                    Box(Modifier.requiredSize(320.dp, 360.dp)) {
+                        VideoGifScreen(document, { document = it; latest = it }, {}, {}, {})
+                    }
+                }
+            }
+            waitFrame(1)
+            val options = rule.onNodeWithTag("workspace-options").assertIsDisplayed().fetchSemanticsNode().boundsInWindow
+            val tools = rule.onNodeWithTag("workspace-tools").assertIsDisplayed().assertIsEnabled()
+            val originalTools = tools.fetchSemanticsNode().boundsInWindow
+            val collapse = rule.onNodeWithContentDescription("Collapse tools").assertIsDisplayed().assertIsEnabled()
+            val originalCollapse = collapse.fetchSemanticsNode().boundsInWindow
+            val minTarget = 48 * rule.runOnIdle { pixelsPerDp }
+            for (target in listOf(options, originalTools, originalCollapse)) {
+                assertTrue(target.width + 1 >= minTarget && target.height + 1 >= minTarget)
+            }
+            assertTrue(options.bottom < originalTools.top && originalTools.right <= originalCollapse.left)
+            rule.onNodeWithText("Play", substring = false).assertIsDisplayed().assertIsEnabled()
+
+            tools.performTouchInput { click(center) }
+            rule.onNode(hasText("Caption", substring = false) and hasClickAction() and hasAnyAncestor(isPopup()))
+                .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            val addCaption = rule.onNodeWithTag("gif-add-timed-caption")
+            addCaption.performScrollTo().assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            rule.onNodeWithTag("gif-timed-caption-text").assertIsDisplayed()
+            tapDialogAction("Cancel")
+            rule.onNodeWithTag("gif-timed-caption-text").assertDoesNotExist()
+
+            collapse.performTouchInput { click(center) }
+            addCaption.assertDoesNotExist()
+            val expand = rule.onNodeWithContentDescription("Expand tools").assertIsDisplayed().assertIsEnabled()
+            assertEquals(originalCollapse, expand.fetchSemanticsNode().boundsInWindow)
+            assertEquals(originalTools, tools.fetchSemanticsNode().boundsInWindow)
+            expand.performTouchInput { click(center) }
+            addCaption.performScrollTo().assertIsDisplayed().assertIsEnabled()
+            assertEquals(options, rule.onNodeWithTag("workspace-options").fetchSemanticsNode().boundsInWindow)
+            assertEquals(initial, rule.runOnIdle { latest })
+            assertArrayEquals(original, requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() })
+        } finally {
+            resolver.delete(uri, null, null)
+        }
     }
 
     @Test fun mp4PlaysPausesAndSeeksThroughActualEditorControls() {
