@@ -700,7 +700,10 @@ class AndroidProArrangementGestureTest {
         val fixed = snapshot(work).document
         assertEquals(transformedLayers, fixed.layers)
         assertEquals(fixedMask, groupMask(fixed))
-        assertArrayEquals(outside, exportPng(work, owned, chooseFormat = false))
+        // The rotated photo starts at row 64. The fixed mask still spans rows 60–67.
+        val expectedFixed = outside.copyOf()
+        for (row in 64 until 68) for (column in 76 until 84) expectedFixed[row * EDGE + column] = Color.GREEN
+        assertArrayEquals(expectedFixed, exportPng(work, owned, chooseFormat = false))
 
         openNamed(linked.document)
         assertArrayEquals(linkedPixels, exportPng(work, owned, chooseFormat = true))

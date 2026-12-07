@@ -606,10 +606,11 @@ class AndroidRegularHdrMotionRouteTest {
                         val removedCopy = editor.awaitRegular { it.ownerId != reopened.ownerId && it.uri != reopened.uri }
                         assertArrayEquals(removed, workspace.read(removedCopy.uri))
                         assertArrayEquals(revisedBytes, workspace.read(reopened.uri))
-                        editor.saveProject("HDR with only the surviving motion area")
+                        val removedName = "HDR surviving motion"
+                        editor.saveProject(removedName)
                         val removedNamed = editor.awaitRegular { it.ownerId == removedCopy.ownerId &&
-                            it.savedRef?.name == "HDR with only the surviving motion area" }
-                        editor.openProject("HDR with only the surviving motion area")
+                            it.savedRef?.name == removedName }
+                        editor.openProject(removedName)
                         val restored = editor.awaitRegular { it.ownerId != removedNamed.ownerId &&
                             it.savedRef == removedNamed.savedRef }
                         assertArrayEquals(removed, workspace.read(restored.uri))
