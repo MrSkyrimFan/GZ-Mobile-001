@@ -293,8 +293,9 @@ internal class NativeWorkCodec(
 
     private fun usesLayeredDetail(state: NativeWorkState): Boolean {
         val parent = state.link?.derivative?.parent?.let(::pro)
-        return (sequenceOf(parent).filterNotNull() + retainedProDocuments(state.pro))
-            .filter(ProPrecisionBridge::isLayeredPrecision).flatMap { it.linkedFinishes.asSequence() }
+        if (parent?.linkedFinishes?.any { !finishRecipe(it).precisionDetail.isNeutral } == true) return true
+        return retainedProDocuments(state.pro).filter(ProPrecisionBridge::isLayeredPrecision)
+            .flatMap { it.linkedFinishes.asSequence() }
             .distinctBy { it.sha to it.proParentSha }.any { finish ->
                 if (finishRecipe(finish).precisionDetail.isNeutral) return@any false
                 // A stored single-photo Detail finish can still occur in independent history.
