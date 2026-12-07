@@ -257,6 +257,12 @@ internal fun GifTimedCaptionDeck(
     }.getOrNull()
     val length = if (start != null && end != null) end - start else 0L
     val appearanceKeys = keys.getOrNull()?.items.orEmpty()
+    fun keyDraftAt(offset: Long): GifCaptionKeyDraft {
+        val held = appearanceKeys.lastOrNull { it.offset < offset }
+        return GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(offset),
+            held?.placement ?: current.placement, held?.tone ?: current.initialTone)
+    }
+
     val keyOffsets = appearanceKeys.map { it.offset }
     val lastKey = keyOffsets.lastOrNull() ?: 0L
     val newKey = (lastKey + 50).coerceAtMost(length - 2).takeIf { it - lastKey >= 2 }
@@ -429,18 +435,14 @@ internal fun GifTimedCaptionDeck(
                 }
                 TextButton(enabled = canAddKey && newKey != null, onClick = {
                     if (isActive() && draft === current) newKey?.let { offset ->
-                        draft = current.copy(keys = current.keys + GifCaptionKeyDraft(UUID.randomUUID().toString(),
-                            seconds(offset), current.placement, current.initialTone))
+                        draft = current.copy(keys = current.keys + keyDraftAt(offset))
                     }
                 }, modifier = Modifier.testTag("gif-add-caption-appearance-key")) {
                     Text("Add appearance key")
                 }
                 TextButton(enabled = canAddKey && frameKey != null, onClick = {
                     if (isActive() && draft === current && latestPlayhead == playhead) frameKey?.let { offset ->
-                        val held = appearanceKeys.lastOrNull { it.offset < offset }
-                        val key = GifCaptionKeyDraft(UUID.randomUUID().toString(), seconds(offset),
-                            held?.placement ?: current.placement, held?.tone ?: current.initialTone)
-                        draft = current.copy(keys = (current.keys + key).sortedBy { parseSeconds(it.time) })
+                        draft = current.copy(keys = (current.keys + keyDraftAt(offset)).sortedBy { parseSeconds(it.time) })
                     }
                 }, modifier = Modifier.testTag("gif-add-caption-key-at-frame")) {
                     Text("Add key at frame")

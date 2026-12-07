@@ -173,12 +173,18 @@ object ImageExportWriter {
         }
     }
 
-    private fun writePdf(bitmap: Bitmap, settings: ExportSettings, output: OutputStream) {
+    internal fun outputDimensions(bitmap: Bitmap, settings: ExportSettings): Pair<Int, Int> {
+        if (settings.format != ImageExportFormat.PDF ||
+            settings.customSize != null || settings.preset != SocialPreset.ORIGINAL
+        ) return bitmap.width to bitmap.height
         // Preserve the printable Original page scale. Framed exports have an exact canvas.
-        val originalSize = settings.customSize == null && settings.preset == SocialPreset.ORIGINAL
-        val factor = if (originalSize) minOf(1f, 1440f / maxOf(bitmap.width, bitmap.height)) else 1f
-        val w = (bitmap.width * factor).roundToInt().coerceAtLeast(1)
-        val h = (bitmap.height * factor).roundToInt().coerceAtLeast(1)
+        val factor = minOf(1f, 1440f / maxOf(bitmap.width, bitmap.height))
+        return (bitmap.width * factor).roundToInt().coerceAtLeast(1) to
+            (bitmap.height * factor).roundToInt().coerceAtLeast(1)
+    }
+
+    private fun writePdf(bitmap: Bitmap, settings: ExportSettings, output: OutputStream) {
+        val (w, h) = outputDimensions(bitmap, settings)
         val doc = PdfDocument()
         try {
             val page = doc.startPage(PdfDocument.PageInfo.Builder(w, h, 1).create())

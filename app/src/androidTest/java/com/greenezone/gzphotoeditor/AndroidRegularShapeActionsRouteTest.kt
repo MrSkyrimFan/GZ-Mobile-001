@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -45,11 +46,17 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import com.greenezone.gzphotoeditor.editor.CollageDocument
+import com.greenezone.gzphotoeditor.editor.CollageLayout
 import com.greenezone.gzphotoeditor.editor.CollagePhoto
+import com.greenezone.gzphotoeditor.editor.CollageRaster
 import com.greenezone.gzphotoeditor.editor.CollageStore
+import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CreativeDocument
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ExportSettings
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
+import com.greenezone.gzphotoeditor.editor.ImageExportFormat
+import com.greenezone.gzphotoeditor.editor.ImageExportWriter
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.ProPixelSize
@@ -484,8 +491,8 @@ class AndroidRegularShapeActionsRouteTest {
         val original = solidSource()
         val name = "Tile shape placement"
         val shape = ShapeOverlay(kind = ShapeKind.RECTANGLE, color = Red, filled = true)
-        val placed = shape.copy(x = .71f, rotation = -25f)
-        val mirror = placed.copy(x = .29000002f, rotation = 25f)
+        val placed = shape.copy(x = .71f, rotation = -90f)
+        val mirror = placed.copy(x = .29000002f, rotation = 90f)
         RegularDngWorkspace(context).use { fixture ->
             val uri = fixture.png("tile-shape-placement-source", original)
             val hash = MessageDigest.getInstance("SHA-256").digest(original).joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -493,11 +500,12 @@ class AndroidRegularShapeActionsRouteTest {
             val edits = EditDocument(creative = CreativeDocument(shapes = listOf(shape)))
             val first = CollagePhoto(uri.toString(), edits, sourceIdentity = source)
             val second = CollagePhoto(uri.toString(), edits, sourceIdentity = source)
-            val before = CollageDocument(listOf(first, second))
+            val before = CollageDocument(listOf(first, second), CollageLayout(
+                template = CollageTemplate.SIDE_BY_SIDE, margin = 0f, gap = 0f, cornerRadius = 0f
+            ))
             val changed = second.copy(edits = edits.copy(creative = edits.creative.copy(shapes = listOf(placed))))
             val after = before.copy(photos = listOf(first, changed))
-            val mirroredTile = changed.copy(edits = edits.copy(creative = edits.creative.copy(shapes = listOf(mirror))))
-            val mirrored = before.copy(photos = listOf(first, mirroredTile))
+            lateinit var mirrored: CollageDocument
             assertTrue(CollageStore.save(fixture.storage, name, before))
             mountCollage(fixture) { observed ->
                 openCollage(name)
@@ -507,8 +515,9 @@ class AndroidRegularShapeActionsRouteTest {
                 selectShape("Rectangle 1")
                 openPreciseShape()
                 setShapePlacement("x", "71")
-                setShapePlacement("rotation", "-25")
+                setShapePlacement("rotation", "-90")
                 applyShapePlacement()
+                dragQuarterTurnedShapeCorner(placed, canceled = true)
                 assertEquals(before, observed.get())
                 tap("Done")
                 compose.waitUntil(15_000) { observed.get() == after }
@@ -517,13 +526,27 @@ class AndroidRegularShapeActionsRouteTest {
                 editSecondTile()
                 selectShapes()
                 selectShape("Rectangle 1")
+                dragQuarterTurnedShapeCorner(placed, canceled = false)
                 openShapeActions()
                 compose.onNodeWithTag("regular-shape-action-mirror-placement").performScrollTo()
                 shapeAction("mirror-placement")
                 assertEquals(after, observed.get())
                 tap("Done")
+                compose.waitUntil(15_000) {
+                    observed.get().photos[1].edits.creative.shapes.single().rotation == mirror.rotation
+                }
+                mirrored = observed.get()
+                val resized = mirrored.photos[1].edits.creative.shapes.single()
+                assertEquals(.54f, resized.width, .001f)
+                assertEquals(.37f, resized.height, .001f)
+                val transformed = mirror.copy(width = resized.width, height = resized.height)
+                val updatedTile = changed.copy(edits = edits.copy(creative = edits.creative.copy(shapes = listOf(transformed))))
+                assertEquals(before.copy(photos = listOf(first, updatedTile)), mirrored)
+
+                compose.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
+                compose.waitUntil(15_000) { observed.get() == after }
+                compose.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
                 compose.waitUntil(15_000) { observed.get() == mirrored }
-                assertEquals(first, observed.get().photos.first())
                 chooseCollageCommand("Save project")
                 dialogAction("Save")
                 compose.waitUntil(15_000) { CollageStore.loadNamed(fixture.storage, name)?.content == mirrored }
@@ -533,8 +556,58 @@ class AndroidRegularShapeActionsRouteTest {
                 compose.waitUntil(15_000) { observed.get() == mirrored }
                 assertEquals(first, observed.get().photos.first())
                 assertEquals(source, observed.get().photos[1].sourceIdentity)
+                val sourceBytes = fixture.read(uri)
+                assertArrayEquals(original, sourceBytes)
+                assertQuarterTurnedTilePixels(observed.get(), sourceBytes)
             }
-            assertArrayEquals(original, fixture.read(uri))
+        }
+    }
+
+    private fun dragQuarterTurnedShapeCorner(shape: ShapeOverlay, canceled: Boolean) {
+        compose.waitUntil(15_000) {
+            compose.onAllNodesWithTag("editable-object").fetchSemanticsNodes().size == 1
+        }
+        compose.onNodeWithTag("editable-object").assertIsDisplayed().performTouchInput {
+            val photoWidth = minOf(width.toFloat(), height * 96f / 72f)
+            val photoHeight = photoWidth * 72f / 96f
+            // At -90°, the lower-right local corner is above and right of the shape center.
+            val start = center + Offset(
+                (shape.x - .5f) * photoWidth + shape.height * photoHeight / 2f,
+                (shape.y - .5f) * photoHeight - shape.width * photoWidth / 2f
+            )
+            down(start)
+            moveTo(start + Offset(.06f * photoHeight, -.08f * photoWidth))
+            if (canceled) cancel() else up()
+        }
+    }
+
+    private fun assertQuarterTurnedTilePixels(collage: CollageDocument, source: ByteArray) {
+        // The two 96 × 72 cells keep the original pixel scale and share the same source bytes.
+        val rendered = CollageRaster.renderWithLoader(collage, 192, 72, preview = false) { _, _, _ ->
+            requireNotNull(BitmapFactory.decodeByteArray(source, 0, source.size))
+        }
+        val encoded = try {
+            ByteArrayOutputStream().use { bytes ->
+                assertTrue(ImageExportWriter.write(rendered, ExportSettings(format = ImageExportFormat.PNG), bytes))
+                bytes.toByteArray()
+            }
+        } finally {
+            rendered.recycle()
+        }
+        val options = BitmapFactory.Options()
+        val png = requireNotNull(BitmapFactory.decodeByteArray(encoded, 0, encoded.size, options))
+        try {
+            assertEquals("image/png", options.outMimeType)
+            assertEquals(192, png.width)
+            assertEquals(72, png.height)
+            assertEquals(Red, png.getPixel(112, 36))
+            assertEquals(Red, png.getPixel(124, 13))
+            assertEquals(Base, png.getPixel(109, 36))
+            assertEquals(Base, png.getPixel(124, 8))
+            assertEquals(Base, png.getPixel(16, 36))
+            assertEquals(Red, png.getPixel(48, 36))
+        } finally {
+            png.recycle()
         }
     }
 

@@ -1501,13 +1501,16 @@ class AndroidGifWorkspacePlaybackTest {
                 rule.onNodeWithTag("gif-key-tone-$index-CYAN").performScrollTo().performClick()
             }
             rule.onNodeWithTag("gif-key-1-BOTTOM").performScrollTo().performTouchInput { click() }
+            rule.onNodeWithTag("gif-add-caption-appearance-key").performScrollTo().assertIsEnabled().performClick()
+            rule.onNodeWithTag("gif-key-tone-2-CYAN").performScrollTo().assertIsSelected()
             applyBar.assertIsEnabled().performClick()
             val authored = rule.runOnIdle { latest }
             val authoredTrack = requireNotNull(authored.timedCaptions)
             val secondBar = authoredTrack.items.single { cue -> adopted.items.none { it.id == cue.id } }
             val secondKeys = GifCaptionAppearanceKeys(listOf(
                 GifCaptionAppearanceKey(5, GifCaptionPlacement.TOP, GifCaptionTone.CYAN),
-                GifCaptionAppearanceKey(20, GifCaptionPlacement.BOTTOM, GifCaptionTone.CYAN)
+                GifCaptionAppearanceKey(20, GifCaptionPlacement.BOTTOM, GifCaptionTone.CYAN),
+                GifCaptionAppearanceKey(43, GifCaptionPlacement.BOTTOM, GifCaptionTone.CYAN)
             ))
             assertEquals(GifTimedCaption(secondBar.id, "", 10, 55, GifCaptionPlacement.TOP,
                 secondKeys, GifTimedOverlayKind.COLOR_BAR), secondBar)

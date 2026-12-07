@@ -1932,8 +1932,9 @@ internal fun CollageWorkspaceScreenContent(
                     try {
                         val target = ExportSizing.layout(rendered, request.settings)
                         try {
+                            val (outputWidth, outputHeight) = ImageExportWriter.outputDimensions(target, request.settings)
                             withContext(Dispatchers.IO) {
-                                exportStages.write(pending, target.width, target.height, { ensureActive() }) { stream ->
+                                exportStages.write(pending, outputWidth, outputHeight, { ensureActive() }) { stream ->
                                     ImageExportWriter.write(target, request.settings, stream)
                                 }
                             }
