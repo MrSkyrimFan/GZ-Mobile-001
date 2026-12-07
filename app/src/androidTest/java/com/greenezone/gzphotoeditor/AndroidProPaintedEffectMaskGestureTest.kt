@@ -1278,6 +1278,150 @@ class AndroidProPaintedEffectMaskGestureTest {
             assertArrayEquals(original, bytes(work.photo))
         }
 
+    @Test fun refinedPhotoRangeScopesSelectedInsetBevelAndSurvivesNamedReopen() {
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        val pixels = IntArray(EDGE * EDGE) { index ->
+            when (index % EDGE) {
+                in 8..9 -> gray(64)
+                in 10..31 -> gray(96)
+                in 32..55 -> gray(128)
+                else -> Color.TRANSPARENT
+            }
+        }
+        withWork(sourcePixels = { pixels }) { work, owned ->
+            fun id(index: Int) = "a40bc437-208d-49f2-a8fd-" + index.toString().padStart(12, '0')
+            val original = bytes(work.photo)
+            val size = ProPixelSize(EDGE, EDGE)
+            val source = ProMaskSourceRef(
+                MessageDigest.getInstance("SHA-256").digest(original).toHexString(), original.size.toLong(), size
+            )
+            val photo = ProImageGeometry.recordImport(
+                ProLayer(work.photo.toString(), name = "Masked bevel source", layerId = id(1)),
+                size, placementId = id(2)
+            )
+            val range = ProColorRangeMask.build(size, pixels, ProColorRangeSettings(tolerance = 0),
+                listOf(ProColorRangePick(11, 27, ProColorRangeOperation.ADD))) {}
+            assertEquals(22 * EDGE, range.selectedPixels)
+            val feather = ProColorRangeRefinement(ProColorRangeRefinementOperation.FEATHER, 1)
+            val photoMask = ProPaintedMask(id(3), id(1), id(2), source, enabled = false,
+                colorRange = range, colorRangeRefinement = feather)
+            val stroke = ProMaskStroke(listOf(ProMaskPoint(11.5f / EDGE, 18.5f / EDGE)), .045f, 0, hardness = 1f)
+            val filterMask = ProPaintedEffectMask(id(4), id(5), id(1), id(2), source, ProMaskCoverage(listOf(stroke)))
+            val bevel = ProEffectInstance(id(5), ProPixelEffect.NONE, amount = 1f, maskId = filterMask.id,
+                paintedMask = filterMask, insetBevel = ProInsetBevel(id(2), source))
+            val otherEffect = ProEffectInstance(id(6), ProPixelEffect.GRAYSCALE, enabled = false)
+            val initial = ProDocument(
+                listOf(photo.copy(paintedMask = photoMask,
+                    effectStack = ProEffectStack(requireNotNull(photo.effectOwner()), listOf(bevel, otherEffect)))),
+                background = ProBackground.TRANSPARENT, canvasSize = size
+            )
+            val initialWire = ProStore.encode(initial)
+            assertEquals(initial, ProStore.decode(initialWire))
+            assertTrue(ProStore.save(work.context, work.name, initial))
+
+            fun openNamed(expected: ProDocument) {
+                option("Open project…")
+                tapText(work.name, scroll = true)
+                rule.waitUntil(15_000) {
+                    work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
+                }
+                waitForEditableCanvas()
+            }
+            fun openBevelMask() {
+                rule.openProTool("Effects")
+                tag("pro-ordered-effects-open")
+                tag("pro-effect-instance-" + bevel.id)
+                tag("pro-effect-mask-open")
+            }
+
+            openNamed(initial)
+            val before = snapshot(work)
+            openBevelMask()
+            tag("pro-effect-mask-copy-refined-range")
+            val featheredMask = filterMask.copy(refinedRange = ProEffectMaskRange(range, feather))
+            rule.waitUntil(15_000) {
+                work.document.value.layers.single().effectStack?.effects?.firstOrNull()?.paintedMask == featheredMask
+            }
+            val copied = snapshot(work)
+            assertEquals(listOf(bevel.copy(paintedMask = featheredMask), otherEffect), copied.effects)
+            assertEquals(photoMask, copied.layer.paintedMask)
+            assertCheckpoint(before, copied)
+
+            val refine = "pro-effect-mask-refine-range"
+            val apply = "pro-color-range-refine-apply"
+            fun stageGrow() {
+                tag(refine)
+                waitText("Refine effect range")
+                tag("pro-color-range-refine-grow")
+                rule.onNodeWithTag("pro-color-range-refine-radius").performScrollTo()
+                    .assertIsDisplayed().assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) {
+                        assertTrue(it(2f))
+                    }
+                waitText("Radius · 2 original px")
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasTestTag(apply) and isEnabled()).fetchSemanticsNodes().size == 1
+                }
+            }
+
+            stageGrow()
+            tag("pro-color-range-refine-cancel")
+            assertEquals(copied.document, snapshot(work).document)
+            assertEquals(copied.session.history, snapshot(work).session.history)
+            stageGrow()
+            tag(apply)
+            waitText("Effect range refined.")
+            val grown = snapshot(work)
+            val grow = ProColorRangeRefinement(ProColorRangeRefinementOperation.GROW, 2)
+            assertEquals(listOf(bevel.copy(paintedMask = filterMask.copy(refinedRange = ProEffectMaskRange(range, grow))),
+                otherEffect), grown.effects)
+            assertEquals(photoMask, grown.layer.paintedMask)
+            assertCheckpoint(copied, grown)
+
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == copied.document }
+            val feathered = exportPng(work, owned, chooseFormat = true)
+            // Four native halo taps cross the left transparent edge. Full bevel raises 64 to
+            // 131 at column 9, while one quarter feather coverage raises it only to 81.
+            val edge = 32 * EDGE + 9
+            assertEquals(gray(81), feathered[edge])
+            assertEquals(gray(124), feathered[32 * EDGE + 11])
+            assertEquals(gray(96), feathered[18 * EDGE + 11])
+            assertEquals(gray(128), feathered[32 * EDGE + 52])
+            assertEquals(Color.TRANSPARENT, feathered[32 * EDGE + 7])
+            history("Redo")
+            rule.waitUntil(15_000) { work.document.value == grown.document }
+            val grownPixels = exportPng(work, owned, chooseFormat = false)
+            assertEquals(gray(131), grownPixels[edge])
+            assertEquals(gray(96), grownPixels[18 * EDGE + 11])
+            assertEquals(gray(128), grownPixels[32 * EDGE + 52])
+            for (index in pixels.indices) assertEquals(Color.alpha(pixels[index]), Color.alpha(grownPixels[index]))
+
+            option("Save project")
+            rule.waitUntil(15_000) {
+                val named = ProStore.loadNamed(work.context, work.name)
+                named != null && named.content.document == grown.document &&
+                    work.session.value.saveTarget.savedRef == named.project
+            }
+            val wire = ProStore.encode(grown.document)
+            assertEquals(129, JSONObject(wire).getInt("version"))
+            assertNull(ProStore.decode(JSONObject(wire).put("version", 128).toString()))
+            assertNull(ProStore.decode(JSONObject(initialWire).put("version", 129).toString()))
+            rule.runOnIdle {
+                work.document.value = ProDocument()
+                work.session.value = ProWorkspaceSession()
+                work.generation.intValue++
+            }
+            openNamed(grown.document)
+            openBevelMask()
+            tag(refine)
+            waitText("Radius · 2 original px")
+            tag("pro-color-range-refine-cancel")
+            assertEquals(grown.document, snapshot(work).document)
+            assertArrayEquals(grownPixels, exportPng(work, owned, chooseFormat = true))
+            assertArrayEquals(original, bytes(work.photo))
+        }
+    }
+
     @Test fun horizontalPhotoFlipKeepsTheFilterBaseFixedAndThePaintOnItsSource() =
         withWork(sourcePixels = ::refinedRangeSource) { work, owned ->
             fun id(index: Int) = "4c7e2200-0000-4000-8000-" + index.toString().padStart(12, '0')

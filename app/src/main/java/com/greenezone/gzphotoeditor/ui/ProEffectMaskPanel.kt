@@ -30,12 +30,13 @@ internal fun ProEffectMaskRangeActions(
     onPosition: () -> Unit
 ) {
     val range = effect.paintedMask?.refinedRange ?: return
-    if (effect.isSpatial) return
+    if (!effect.acceptsRefinedMaskRange) return
     TextButton(
         onClick = onRefine,
         enabled = enabled,
         modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-refine-range")
     ) { Text("Refine effect range…") }
+    if (effect.isSpatial) return
     TextButton(
         onClick = onPosition,
         enabled = enabled,

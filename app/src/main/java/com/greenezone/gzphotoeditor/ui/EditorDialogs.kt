@@ -221,6 +221,8 @@ fun ExportDialog(
     )
 }
 
+private const val TEXT_EDIT_LIMIT = 500
+
 @Composable
 fun TextEditDialog(
     content: String,
@@ -228,6 +230,7 @@ fun TextEditDialog(
     onSave: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var editRejected by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Edit text", color = EditorWhite) },
@@ -237,13 +240,21 @@ fun TextEditDialog(
                     color = EditorMuted, fontSize = 12.sp)
                 TextField(
                     value = content,
-                    onValueChange = { onContent(it.take(500)) },
+                    onValueChange = { next ->
+                        editRejected = next.length > TEXT_EDIT_LIMIT
+                        if (!editRejected) onContent(next)
+                    },
                     minLines = 3,
                     maxLines = 7,
-                    label = { Text("Your text") }
+                    label = { Text("Your text") },
+                    isError = editRejected
                 )
-                Text(content.length.toString() + " / 500",
+                Text(content.length.toString() + " / " + TEXT_EDIT_LIMIT,
                     color = EditorMuted, fontSize = 11.sp)
+                if (editRejected) {
+                    Text("That edit exceeds the text limit. Your previous text is still in the field.",
+                        color = EditorWhite, fontSize = 12.sp)
+                }
             }
         },
         confirmButton = {

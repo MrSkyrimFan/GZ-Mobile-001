@@ -148,6 +148,7 @@ object ProStore {
     private const val GROUP_BEVEL_RANGE_VERSION = 126
     private const val GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION = 127
     private const val EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION = 128
+    private const val BEVEL_REFINED_MASK_RANGE_VERSION = 129
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -604,6 +605,7 @@ object ProStore {
         var hasVerticalDisplacement = false
         var hasFixedRange = false
         var hasLinkedRange = false
+        var hasBevelMaskRange = false
         for (index in 0 until layers.length()) {
             val layer = layers.getJSONObject(index)
             if (!layer.has(EFFECT_STACK)) continue
@@ -684,7 +686,11 @@ object ProStore {
                         expectedKeys = expectedKeys + "enabled"
                     }
                     if (hasRefinedRange) {
-                        require(version >= FILTER_REFINED_RANGE_VERSION && !isSpatial)
+                        require(version >= FILTER_REFINED_RANGE_VERSION)
+                        if (isSpatial) {
+                            require(isBevel && version >= BEVEL_REFINED_MASK_RANGE_VERSION && !hasFixedAttachment)
+                            hasBevelMaskRange = true
+                        }
                         expectedKeys = expectedKeys + ProColorRangeCodec.FIELD + COLOR_RANGE_REFINEMENT
                     }
                     if (hasFixedAttachment) {
@@ -740,6 +746,7 @@ object ProStore {
         if (version == VERTICAL_DISPLACEMENT_VERSION) require(hasVerticalDisplacement)
         if (version == FIXED_FILTER_RANGE_VERSION) require(hasFixedRange)
         if (version == LINKED_FILTER_RANGE_VERSION) require(hasLinkedRange)
+        if (version == BEVEL_REFINED_MASK_RANGE_VERSION) require(hasBevelMaskRange)
         return ids
     }
 
@@ -1337,6 +1344,9 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { layer ->
+                    layer.effectStack?.effects?.any { it.insetBevel != null && it.paintedMask?.refinedRange != null } == true
+                } -> BEVEL_REFINED_MASK_RANGE_VERSION
                 ProLayerPrecision.hasExtendedGroupPaintedPhotoPerspective(document) ->
                     EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION
                 ProLayerPrecision.hasPaintedPhotoPerspectiveInGroup(document) -> GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION
@@ -1683,7 +1693,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION) return null
+            if (version !in 1..BEVEL_REFINED_MASK_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2406,7 +2416,7 @@ object ProStore {
                 CHANNEL_EFFECT_RANGE_VERSION, FILTER_STROKE_PRESSURE_VERSION, FILTER_STROKE_OPACITY_VERSION,
                 DISPLACEMENT_VERSION, FILTER_REFINED_RANGE_VERSION, FIXED_FILTER_RANGE_VERSION,
                 ROTATED_FIXED_FILTER_RANGE_VERSION, MIRRORED_FIXED_FILTER_RANGE_VERSION, DISABLED_FILTER_MASK_VERSION,
-                LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION
+                LINKED_FILTER_RANGE_VERSION, VERTICAL_DISPLACEMENT_VERSION, BEVEL_REFINED_MASK_RANGE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(EFFECT_STACK) == true }

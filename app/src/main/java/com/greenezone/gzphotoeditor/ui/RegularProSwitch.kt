@@ -207,11 +207,7 @@ internal fun NativeWorkState.relinkTypedOriginal(layer: ProLayer, alias: Uri): N
     val newUri = alias.toString()
     if (oldUri == newUri) return this
 
-    fun relocate(document: ProDocument): ProDocument = document.copy(layers = document.layers.map { candidate ->
-        if (candidate.nativePlacementId == placement && candidate.uri == oldUri && candidate.precisionPng16 == reference) {
-            candidate.copy(uri = newUri)
-        } else candidate
-    })
+    fun relocate(document: ProDocument): ProDocument = ProPrecisionBridge.rebindTypedPhoto(document, layer, alias)
 
     fun relocateHistory(entry: ProHistoryEntry): ProHistoryEntry = entry.copy(
         document = relocate(entry.document), resetDocument = entry.resetDocument?.let(::relocate)

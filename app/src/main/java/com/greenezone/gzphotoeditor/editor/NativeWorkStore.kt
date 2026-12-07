@@ -2,6 +2,7 @@ package com.greenezone.gzphotoeditor.editor
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.Uri
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Debug
@@ -327,20 +328,23 @@ internal class NativeWorkStore(context: Context) {
             }
         }
 
-    /** Rebind only an equivalent rendering of the exact current derivative parent. */
+    /** Render the retained parent again with the verified locator and keep only identical output. */
     suspend fun stageRelinkedDerivative(
-        derivative: NativeDerivativeRef, current: ProDocument, relinked: ProDocument,
+        derivative: NativeDerivativeRef, original: ProLayer, replacement: Uri,
         baseProfile: RegularWorkingProfile
     ): NativeWorkResult<NativeDerivativeRef> {
-        when (val checked = locked {
+        val relinkedParent = when (val checked = locked {
             val codec = NativeWorkCodec(files)
-            if (codec.pro(current) != derivative.parent) throw StaleWork()
             codec.verifyDerivative(derivative)
+            val parent = codec.pro(derivative.parent)
+            ProPrecisionBridge.rebindTypedPhoto(parent, original, replacement).also {
+                if (it === parent) throw StaleWork()
+            }
         }) {
             is NativeWorkResult.Failed -> return checked
-            is NativeWorkResult.Ok -> Unit
+            is NativeWorkResult.Ok -> checked.value
         }
-        val rebuilt = when (val result = stageDerivative(relinked, baseProfile)) {
+        val rebuilt = when (val result = stageDerivative(relinkedParent, baseProfile)) {
             is NativeWorkResult.Ok -> result.value
             is NativeWorkResult.Failed -> return result
         }
