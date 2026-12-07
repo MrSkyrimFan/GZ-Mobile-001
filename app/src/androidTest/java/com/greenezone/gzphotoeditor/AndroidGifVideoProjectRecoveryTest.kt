@@ -58,6 +58,8 @@ import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.ui.GifMakerScreenContent
 import com.greenezone.gzphotoeditor.ui.GifRootRecoveryStore
 import com.greenezone.gzphotoeditor.ui.GifDocumentIdentity
+import com.greenezone.gzphotoeditor.editor.GifUndoStack
+import com.greenezone.gzphotoeditor.ui.GifProjectSnapshot
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceRoute
 import com.greenezone.gzphotoeditor.ui.GifWorkspaceSession
 import com.greenezone.gzphotoeditor.ui.LocalGifPausedFramePresentationGate
@@ -386,7 +388,10 @@ class AndroidGifVideoProjectRecoveryTest {
     @Test fun coldNamedAnimatedGifRelinksWithoutChangingItsNamedBaseline() =
         verifyColdAnimatedRelink(namedProject = true)
 
-    private fun verifyColdAnimatedRelink(namedProject: Boolean = false) {
+    @Test fun coldGifRestoresAnUnavailableNamedAnimatedOriginalInAnotherUndoOwner() =
+        verifyColdAnimatedRelink(namedProject = true, independentHistoryOwner = true)
+
+    private fun verifyColdAnimatedRelink(namedProject: Boolean = false, independentHistoryOwner: Boolean = false) {
         val activity = rule.activity
         val folder = Files.createTempDirectory(activity.cacheDir.toPath(), "gif-cold-unsaved-").toFile()
         val storage = object : ContextWrapper(activity) { override fun getFilesDir() = folder }
@@ -396,6 +401,7 @@ class AndroidGifVideoProjectRecoveryTest {
         val original = File(files, "original.gif")
         val replacement = File(files, "replacement.gif")
         val changed = File(files, "changed.gif")
+        val independent = File(files, "independent.gif")
         fun uri(file: File) = FileProvider.getUriForFile(activity, "${activity.packageName}.nativework", file)
         val mounted = mutableStateOf(false)
         val generation = mutableIntStateOf(0)
@@ -441,12 +447,26 @@ class AndroidGifVideoProjectRecoveryTest {
                 GifWorkspaceSession(route = GifWorkspaceRoute.VIDEO, identity = identity,
                     savedName = stored.project.name, identities = mapOf(identity.ownerId to identity))
             }
+            val separateDocument = if (independentHistoryOwner) {
+                independent.writeBytes(bytes)
+                initial.copy(video = requireNotNull(initial.video).copy(uri = uri(independent).toString(), reverse = true))
+            } else null
+            if (separateDocument != null) {
+                val historical = requireNotNull(namedSession?.identity)
+                val owner = GifDocumentIdentity(entryDocument = separateDocument)
+                val previous = GifProjectSnapshot(initial, historical.project?.name, GifWorkspaceRoute.VIDEO, historical)
+                val session = GifWorkspaceSession(route = GifWorkspaceRoute.VIDEO, identity = owner, videoPosition = 1,
+                    videoSeek = 1, identities = mapOf(owner.ownerId to owner, historical.ownerId to historical),
+                    history = GifUndoStack(undo = listOf(previous)), contentRevision = 1)
+                val capture = GifRootRecoveryStore.Capture(separateDocument, session, session.contentRevision)
+                recovery.publish(storage, recovery.read(storage), recovery.bind(storage, capture, null) {}) {}
+            }
             rule.setContent {
                 if (mounted.value) key(generation.intValue) {
-                    val work = remember { mutableStateOf(if (generation.intValue == 0) initial else GifDocument()) }
+                    val seedActive = generation.intValue == 0 && !independentHistoryOwner
+                    val work = remember { mutableStateOf(if (seedActive) initial else GifDocument()) }
                     val session = remember {
-                        mutableStateOf(if (generation.intValue == 0) namedSession ?: GifWorkspaceSession()
-                            else GifWorkspaceSession())
+                        mutableStateOf(if (seedActive) namedSession ?: GifWorkspaceSession() else GifWorkspaceSession())
                     }
                     CompositionLocalProvider(LocalContext provides storage, LocalActivityResultRegistryOwner provides picker) {
                         GifMakerScreenContent(work.value, {
@@ -457,20 +477,22 @@ class AndroidGifVideoProjectRecoveryTest {
                 }
             }
             rule.runOnIdle { mounted.value = true }
-            waitText("Frame 1 of 3")
-            tap("Reverse")
-            rule.onNodeWithContentDescription("Scrub GIF frames")
-                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
-            waitText("Frame 2 of 3")
-            rule.waitUntil(30_000) {
-                recovery.read(storage).draft?.capture?.let {
-                    it.document.video?.reverse == true && it.session.videoPosition == 1 &&
-                        it.session.history.undo.singleOrNull()?.document == initial
-                } == true
+            if (separateDocument == null) {
+                waitText("Frame 1 of 3")
+                tap("Reverse")
+                rule.onNodeWithContentDescription("Scrub GIF frames")
+                    .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+                waitText("Frame 2 of 3")
+                rule.waitUntil(30_000) {
+                    recovery.read(storage).draft?.capture?.let {
+                        it.document.video?.reverse == true && it.session.videoPosition == 1 &&
+                            it.session.history.undo.singleOrNull()?.document == initial
+                    } == true
+                }
             }
             val before = recovery.read(storage)
             val oldCapture = requireNotNull(before.draft).capture
-            assertEquals(named?.project, oldCapture.session.identity?.project)
+            assertEquals(named?.project.takeUnless { independentHistoryOwner }, oldCapture.session.identity?.project)
 
             fun remount() = rule.runOnIdle {
                 displayed.value = GifDocument()
@@ -504,9 +526,19 @@ class AndroidGifVideoProjectRecoveryTest {
             val readableUndo = originalUndo.copy(document = originalUndo.document.copy(
                 video = requireNotNull(originalUndo.document.video).copy(uri = replacementUri.toString())))
             assertEquals(history.copy(undo = listOf(readableUndo)), checkpoint.capture.session.history)
-            assertEquals(listOf(replacementUri.toString()), checkpoint.sources.keys.map { it.uri })
+            val reboundActiveUri = if (independentHistoryOwner) uri(independent) else replacementUri
+            val historicalOwner = requireNotNull(originalUndo.identity)
+            val activeOwner = requireNotNull(oldCapture.session.identity)
+            assertEquals(setOf(
+                GifRootRecoveryStore.SourceKey(historicalOwner.ownerId, replacementUri.toString()),
+                GifRootRecoveryStore.SourceKey(activeOwner.ownerId, reboundActiveUri.toString())
+            ), checkpoint.sources.keys)
+            if (separateDocument != null) {
+                assertEquals(separateDocument, checkpoint.capture.document)
+                assertEquals(activeOwner, checkpoint.capture.session.identity)
+            }
             if (named != null) {
-                val retained = requireNotNull(checkpoint.capture.session.identity)
+                val retained = checkpoint.capture.session.identities.getValue(requireNotNull(originalUndo.identity).ownerId)
                 assertEquals(named.project, retained.project)
                 assertEquals(initial, retained.entryDocument)
                 assertEquals(initial, retained.savedDocument)
@@ -520,17 +552,40 @@ class AndroidGifVideoProjectRecoveryTest {
             rule.runOnIdle {
                 assertEquals(3, pickerLaunches)
                 assertEquals(true, displayed.value.video?.reverse)
-                assertEquals(replacementUri.toString(), displayed.value.video?.uri)
+                assertEquals(reboundActiveUri.toString(), displayed.value.video?.uri)
             }
             rule.onNodeWithContentDescription("Undo").assertIsEnabled().performClick()
             rule.runOnIdle {
                 assertEquals(false, displayed.value.video?.reverse)
                 assertEquals(replacementUri.toString(), displayed.value.video?.uri)
             }
+            if (separateDocument != null) {
+                rule.waitUntil(24_000) {
+                    recovery.read(storage).draft?.capture?.session?.identity?.ownerId == historicalOwner.ownerId
+                }
+                val restored = requireNotNull(recovery.read(storage).draft).capture
+                assertEquals(named?.project?.name, restored.session.savedName)
+                assertEquals(readableUndo.document, restored.document)
+                val redo = restored.session.history.redo.single()
+                assertEquals(activeOwner.ownerId, redo.identity?.ownerId)
+                assertEquals(separateDocument, redo.document)
+            }
             rule.onNodeWithContentDescription("Redo").assertIsEnabled().performClick()
             rule.runOnIdle {
                 assertEquals(true, displayed.value.video?.reverse)
-                assertEquals(replacementUri.toString(), displayed.value.video?.uri)
+                assertEquals(reboundActiveUri.toString(), displayed.value.video?.uri)
+            }
+            if (separateDocument != null) {
+                rule.waitUntil(24_000) {
+                    recovery.read(storage).draft?.capture?.session?.identity?.ownerId == activeOwner.ownerId
+                }
+                val restored = requireNotNull(recovery.read(storage).draft).capture
+                assertNull(restored.session.savedName)
+                assertEquals(separateDocument, restored.document)
+                val undo = restored.session.history.undo.single()
+                assertEquals(historicalOwner.ownerId, undo.identity?.ownerId)
+                assertEquals(readableUndo.document, undo.document)
+                assertArrayEquals(bytes, independent.readBytes())
             }
             assertArrayEquals(bytes, replacement.readBytes())
             assertArrayEquals(bytes.copyOf().also { it[it.lastIndex] = 0 }, changed.readBytes())

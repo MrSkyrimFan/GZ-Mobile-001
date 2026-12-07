@@ -67,14 +67,14 @@ internal object GifRootRecoveryStore {
         val owner = capture.session.identities[key.ownerId] ?: return null
         val expected = draft.sources[key] ?: return null
         val current = capture.document.takeIf { owner.ownerId == active.ownerId }
-        val clip = current?.video
+        val clip = videoAtOriginal(capture, owner, current, key.uri, expected)?.video
         val photoFrame = current?.photoTrack?.frames?.indexOfFirst {
             it.matchesOriginal(key.uri, expected)
         }?.takeIf { it >= 0 }?.plus(1)
         val picker = when {
-            clip != null && clip.uri == key.uri && clip.fingerprint != null ->
+            clip != null ->
                 if (clip.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO
-            clip == null && (photoFrame != null || hasRetainedPhoto(capture, owner, key.uri, expected)) ->
+            current?.video == null && (photoFrame != null || hasRetainedPhoto(capture, owner, key.uri, expected)) ->
                 GifMediaPickKind.RELINK_PHOTO
             else -> return null
         }
@@ -92,14 +92,14 @@ internal object GifRootRecoveryStore {
         require(uri.scheme == "content")
         if (uri.toString() == missing.source.uri) return previous
         val retained = documents(capture).filter { it.first == owner.ownerId }.map { it.second }
+        val expected = checkNotNull(previous.sources[missing.source])
         val rebound = if (missing.picker == GifMediaPickKind.RELINK_PHOTO) {
-            rebuildPhotoLocators(owner, current, missing.source, checkNotNull(previous.sources[missing.source]),
-                uri.toString(), retained)
+            rebuildPhotoLocators(owner, current, missing.source, expected, uri.toString(), retained)
         } else {
-            val activeDocument = checkNotNull(current)
-            val video = checkNotNull(activeDocument.video)
-            check(missing.source.uri == video.uri)
-            owner.rebindingVideo(activeDocument, video.copy(uri = uri.toString()), retained)
+            val original = checkNotNull(videoAtOriginal(capture, owner, current, missing.source.uri, expected))
+            val video = checkNotNull(original.video)
+            require(missing.picker == if (video.isGif) GifMediaPickKind.RELINK_GIF else GifMediaPickKind.RELINK_VIDEO)
+            owner.rebindingVideo(original, video.copy(uri = uri.toString()), retained)
         }
         val document = if (current == null) capture.document else rebound.readable(current)
         val revision = Math.addExact(capture.revision, 1L)
@@ -139,6 +139,19 @@ internal object GifRootRecoveryStore {
                 it.matchesOriginal(uri, expected)
             }
         }
+    }
+
+    private fun videoAtOriginal(
+        capture: Capture, owner: GifDocumentIdentity, current: GifDocument?, uri: String, expected: Fingerprint
+    ): GifDocument? {
+        fun matches(document: GifDocument): Boolean {
+            val clip = document.video ?: return false
+            val fingerprint = clip.fingerprint ?: return false
+            return clip.uri == uri && Fingerprint(fingerprint.bytes, fingerprint.sha256) == expected
+        }
+        if (current?.video != null) return current.takeIf(::matches)
+        return documents(capture).asSequence().filter { it.first == owner.ownerId }
+            .map { owner.readable(it.second) }.firstOrNull(::matches)
     }
 
     private fun GifPhotoFrame.matchesOriginal(uri: String, expected: Fingerprint): Boolean =
