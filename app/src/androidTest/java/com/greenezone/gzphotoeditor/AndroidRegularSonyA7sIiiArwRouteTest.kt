@@ -139,6 +139,150 @@ class AndroidRegularSonyA7sIiiArwRouteTest {
         }
     }
 
+    @Test fun sonyA7sIiiLensCalibrationUsesTheDevelopedCropAndSurvivesNamedReopen() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val resolver = context.contentResolver
+        val sourceRoot = File(context.filesDir, "regular-hdr-v1")
+        check(sourceRoot.mkdirs() || sourceRoot.isDirectory)
+        val originals = Files.createTempDirectory(sourceRoot.toPath(), "sony-a7s-iii-optics-").toFile()
+        try {
+            val original = File(originals, "sony-a7s-iii-original.arw")
+            instrumentation.context.assets.open(FIXTURE).use { asset ->
+                original.outputStream().use { asset.copyTo(it) }
+            }
+            assertEquals(FILE_BYTES, original.length())
+            assertEquals(SHA256, original.inputStream().use(::sha256))
+            val source = FileProvider.getUriForFile(context, context.packageName + ".hdrmerge", original)
+            val identity = RegularPrecisionSource.Identity(SHA256, FILE_BYTES, WIDTH, HEIGHT)
+            val profileBytes = sonyCalibration(WIDTH, HEIGHT)
+            val uncroppedBytes = sonyCalibration(4288, 2848)
+            val sentinel = byteArrayOf(31, 49, 67, 85)
+            val project = "Sony A7S III lens fit"
+
+            RegularDngWorkspace(context).use { fixture ->
+                val profile = fixture.lensCalibration("sony-active-crop", profileBytes)
+                val uncropped = fixture.lensCalibration("sony-sensor-grid", uncroppedBytes)
+                val output = fixture.png("sony-calibrated-output", sentinel)
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                lateinit var saved: NativeRegularState
+                fixture.withRecreatedEditor(compose, beforeRecreate = { editor ->
+                    editor.openSonyA7sIiiArw(source)
+                    val opened = editor.awaitRegular {
+                        it.uri == source && it.precision == identity && it.precisionFormat == FORMAT
+                    }
+                    editor.exposureValue("+0.00")
+                    editor.setExposure(.5f, "+0.50")
+                    val before = editor.awaitRegular {
+                        it.ownerId == opened.ownerId && it.document.grade.exposure == .5f
+                    }
+
+                    val tools = compose.onNodeWithTag("regular-develop-tools")
+                    val lens = hasText("Lens calibration", substring = false)
+                    compose.waitUntil(15_000) { tools.isDisplayed() }
+                    tools.performScrollToNode(lens)
+                    val lensChip = compose.onNode(lens and isEnabled())
+                    compose.waitUntil(15_000) { lensChip.isDisplayed() }
+                    lensChip.performClick()
+                    editor.waitText("Pinhole OpenCV JSON · 4240 × 2832 photo grid")
+
+                    editor.chooseLensCalibration(uncropped)
+                    editor.waitText("Use a supported pinhole OpenCV JSON calibration", substring = true)
+                    compose.onNodeWithText("Apply calibration", substring = false).assertDoesNotExist()
+                    assertEquals(before, editor.awaitRegular { it.ownerId == opened.ownerId })
+
+                    editor.chooseLensCalibration(profile)
+                    editor.waitText("Apply lens calibration?")
+                    compose.onNodeWithText("Apply calibration", substring = false)
+                        .assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                    val edited = editor.awaitRegular {
+                        it.ownerId == opened.ownerId && it.document.precisionLens.calibrationProfile != null
+                    }
+                    editor.waitText("Calibration active · 4240 × 2832")
+                    val applied = requireNotNull(edited.document.precisionLens.calibrationProfile)
+                    assertEquals(sha256(profileBytes.inputStream()), applied.sha256)
+                    assertEquals(WIDTH, applied.width)
+                    assertEquals(HEIGHT, applied.height)
+                    assertEquals(identity, edited.precision)
+                    assertEquals(FORMAT, edited.precisionFormat)
+                    assertEquals(before.document, edited.document.copy(
+                        precisionLens = edited.document.precisionLens.copy(calibrationProfile = null)
+                    ))
+                    assertEquals(before.history.undo + before.document, edited.history.undo)
+
+                    editor.undo()
+                    editor.awaitRegular { it.ownerId == opened.ownerId && it.document == before.document }
+                    editor.redo()
+                    editor.awaitRegular { it.ownerId == opened.ownerId && it.document == edited.document }
+
+                    editor.saveProject(project, scrollToCommand = true)
+                    val named = requireNotNull(ProjectStore.loadNamed(fixture.storage, project))
+                    assertEquals(source, named.content.image)
+                    assertEquals(edited.document, named.content.document)
+                    saved = editor.awaitRegular {
+                        it.ownerId == opened.ownerId && it.savedRef == named.project && it.clean == edited.document
+                    }
+                }, afterRecreate = { editor ->
+                    assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                    editor.awaitRecreatedPrecisionPhoto()
+                    assertEquals(project, requireNotNull(saved.savedRef).name)
+                    editor.openProject(project, restoredPhoto = true)
+                    val reopened = editor.awaitRegular {
+                        it.ownerId != saved.ownerId && it.savedRef == saved.savedRef && it.document == saved.document
+                    }
+                    editor.exposureValue("+0.50")
+                    assertEquals(source, reopened.uri)
+                    assertEquals(identity, reopened.precision)
+                    assertEquals(FORMAT, reopened.precisionFormat)
+                    assertEquals(saved.history, reopened.history)
+
+                    editor.openMountedPhotoOption("Export image…")
+                    editor.deliverPngExport(output) {
+                        val pending = requireNotNull(journal.read(ExportWorkspace.PHOTO))
+                        val request = requireNotNull(PhotoExportRequest.decode(pending))
+                        assertEquals(PendingExportPhase.PICKING, pending.phase)
+                        assertEquals(reopened.ownerId, pending.nativeOwnerId)
+                        assertEquals(FORMAT, request.precisionFormat)
+                        assertEquals(identity, request.precision)
+                        assertEquals(reopened.document, request.edits)
+                        assertEquals(pending.recipe, request.encode())
+                        assertArrayEquals(sentinel, fixture.read(output))
+                    }
+                    waitForOutput("Saved 4240 × 2832 · 16-bit PNG", journal)
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                    // The independently calculated pinhole map fixes (988,992), maps
+                    // (4140,2770) to (4160,2792), and sends (4239,2831) outside the source.
+                    // The two in-frame RGB16 anchors come from the existing independent RAW oracle.
+                    val fixed = ANCHORS.single { it.x == 988 && it.y == 992 }
+                    val mapped = ANCHORS.single { it.x == 4160 && it.y == 2792 }.copy(x = 4140, y = 2770)
+                    val outside = CanonCr2Rgb16Point(4239, 2831, IntArray(3), IntArray(3))
+                    CanonCr2Rgb16Witness(WIDTH, HEIGHT).assertPng(
+                        resolver, output, fixture.storage.cacheDir, listOf(fixed, mapped, outside)
+                    )
+                    assertEquals(reopened, editor.awaitRegular { it.ownerId == reopened.ownerId })
+                })
+                assertArrayEquals(profileBytes, fixture.read(profile))
+                assertArrayEquals(uncroppedBytes, fixture.read(uncropped))
+            }
+            assertEquals(FILE_BYTES, original.length())
+            assertEquals(SHA256, requireNotNull(resolver.openInputStream(source)).use(::sha256))
+        } finally {
+            check(originals.deleteRecursively())
+        }
+    }
+
+    private fun sonyCalibration(width: Int, height: Int): ByteArray = """
+        {
+          "image_width": $width,
+          "image_height": $height,
+          "camera_model": "pinhole",
+          "camera_matrix": {"rows": 3, "cols": 3, "dt": "d",
+              "data": [2120, 0, 988, 0, 1416, 992, 0, 0, 1]},
+          "distortion_coefficients": {"rows": 1, "cols": 5, "dt": "d",
+              "data": [0, 0, 0.0021452107331745287, 0.00017350889628947526, 0]}
+        }
+    """.trimIndent().toByteArray(Charsets.UTF_8)
+
     private fun waitForOutput(label: String, journal: PendingExportJournal) {
         val failurePrefix = "Export failed:"
         val outcome = hasText(label, substring = true) or hasText(failurePrefix, substring = true)

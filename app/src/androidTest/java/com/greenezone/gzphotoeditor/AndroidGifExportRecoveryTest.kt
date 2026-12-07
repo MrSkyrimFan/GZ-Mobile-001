@@ -155,6 +155,65 @@ class AndroidGifExportRecoveryTest {
         }
     }
 
+    @Test fun acknowledgedEncodedPreviewReopensBeforeChoosingADestination() = isolated {
+        val project = "Encoded preview recovery"
+        val recipe = photoRecipe()
+        val originals = recipe.frames.map(Uri::parse)
+        val originalBytes = originals.map(::bytes)
+        assertTrue(GifStore.save(context, project, recipe))
+        try {
+            val named = requireNotNull(GifStore.loadNamed(context, project))
+            val output = destination("gz-enc-preview.gif")
+            val picker = DelayedPicker()
+            rule.setContent { Workspace(picker) }
+            openGifWorkspace()
+            gifOption("Open project…")
+            rule.onNodeWithText(project).performScrollTo().performClick()
+            waitForText("Photos")
+            rule.onNodeWithText("Output colors", substring = false).performScrollTo().performClick()
+            rule.onNodeWithText("Preview encoded GIF", substring = false).performScrollTo().performClick()
+            awaitEncodedPreview()
+
+            val pending = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertNotNull(pending.nativeOwnerId)
+            assertEquals(named.project, PendingGifRecipe.decode(pending.recipe)?.savedProject)
+            val stage = File(context.cacheDir, "gz-gif-export/${pending.stageKey}.gif")
+            val encoded = stage.readBytes()
+            assertTrue(encoded.isNotEmpty())
+            assertArrayEquals(SENTINEL, bytes(output))
+
+            recreate(picker, launches = 0)
+            awaitEncodedPreview()
+            assertEquals(pending, journal.read(ExportWorkspace.GIF))
+            assertArrayEquals(encoded, stage.readBytes())
+            assertArrayEquals(SENTINEL, bytes(output))
+            assertTrue(picker.exportCodes.isEmpty())
+            assertNull(journal.claim(pending, output))
+
+            rule.onNodeWithText("Save this GIF", substring = false).assertIsEnabled().performClick()
+            val saving = awaitPicker(picker)
+            assertEquals(pending.id, saving.id)
+            assertEquals(pending.stageKey, saving.stageKey)
+            assertEquals(pending.nativeOwnerId, saving.nativeOwnerId)
+            assertEquals(pending.restoreNativeDraft, saving.restoreNativeDraft)
+            assertEquals(pending.recipe, saving.recipe)
+            recreate(picker)
+            rule.onNodeWithTag("staged-gif-encoded-preview").assertDoesNotExist()
+            assertArrayEquals(SENTINEL, bytes(output))
+            rule.runOnIdle { picker.deliver(picker.exportCodes.single(), output) }
+
+            waitForText("GIF exported", substring = true)
+            assertArrayEquals(encoded, bytes(output))
+            assertFrames(output, Color.RED, Color.BLUE)
+            assertEquals(named, GifStore.loadNamed(context, project))
+            originals.forEachIndexed { index, uri -> assertArrayEquals(originalBytes[index], bytes(uri)) }
+            assertNull(journal.read(ExportWorkspace.GIF))
+            assertFalse(stage.exists())
+        } finally {
+            GifStore.deleteProject(context, project)
+        }
+    }
+
     @Test fun ambiguousPreviousCopyCanRetryOnlyToANewlyChosenDestination() = isolated {
         val oldDestination = destination("gz-gif-previous-copy.gif")
         val newDestination = destination("gz-gif-new-destination.gif")
@@ -295,6 +354,12 @@ class AndroidGifExportRecoveryTest {
         }
         rule.waitForIdle()
         rule.runOnIdle { assertEquals(launches, picker.exportCodes.size) }
+    }
+
+    private fun awaitEncodedPreview() {
+        rule.waitUntil(25_000) {
+            rule.onAllNodesWithTag("staged-gif-encoded-preview").fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     private fun awaitPicker(picker: DelayedPicker, launches: Int = 1) =
