@@ -107,8 +107,8 @@ internal object ProPsdNativeBridge {
             }
         }
         document.layerTree?.roots?.let(::verifyNodes)
-        val clipping = prepareClippingLeaves(context, document, clippingBases, checkActive)
         val editableMasks = ProPsdEditableMaskExport.prepare(context, document, checkActive)
+        val clipping = prepareClippingLeaves(context, document, clippingBases, editableMasks, checkActive)
         val isolatedSnapshots = try {
             ProOraInterop.prepareExport(context, document, name, selectedLayerId,
                 editableMasks.mapValues { it.value.sourceLayer } + clipping.mapValues { it.value.original },
@@ -354,7 +354,8 @@ internal object ProPsdNativeBridge {
     private data class ClippingLeaf(val original: ProOraSourceLeaf, val pixels: ProPsdPixels)
 
     private fun prepareClippingLeaves(
-        context: Context, document: ProDocument, clippingBases: Map<String, String>, checkActive: () -> Unit
+        context: Context, document: ProDocument, clippingBases: Map<String, String>,
+        editableMasks: Map<String, ProPsdEditableMaskLeaf>, checkActive: () -> Unit
     ): Map<String, ClippingLeaf> {
         if (clippingBases.isEmpty()) return emptyMap()
         for ((id, base) in clippingBases) {
@@ -369,13 +370,16 @@ internal object ProPsdNativeBridge {
         return (clippingBases.keys + bases).associateWith { id ->
             checkActive()
             val layer = document.layers[document.indexOfLayerId(id)]
-            val source = layer.originalIdentity
+            val editable = editableMasks[id]?.sourceLayer
+            requirePsd(id !in bases || layer.paintedMask == null,
+                "Layer ${layer.name} cannot keep a pixel mask on a raster clipping base.")
+            val source = editable?.source ?: layer.originalIdentity
                 ?: throw ProPsdRejected("Layer ${layer.name} needs a verified original PNG for editable PSD clipping.")
             val supported = layer.kind == ProLayerKind.IMAGE && layer.sourceSize == source.size &&
                 layer.nativePlacementId != null && layer.visible && layer.blend == ProBlend.NORMAL &&
                 layer.opacity in 0f..1f && layer.edits == EditDocument() && layer.rotationDegrees == 0f &&
                 layer.advancedPrecision == null &&
-                layer.mask == null && layer.paintedMask == null && layer.compoundMask == null &&
+                layer.mask == null && (layer.paintedMask == null || editable != null) && layer.compoundMask == null &&
                 layer.retouches.isEmpty() && layer.authoredClone == null && layer.authoredHeal == null &&
                 layer.liquify == null && layer.localTone == null && layer.effectStack == null &&
                 layer.effect == ProPixelEffect.NONE
@@ -385,7 +389,7 @@ internal object ProPsdNativeBridge {
                 "Layer ${layer.name} needs full opacity as a raster clipping base.")
             val size = source.size
             requirePsd(ProPsdLimits.supports(size), "Layer ${layer.name} exceeds the PSD clipping raster limit.")
-            reserved += size.pixelCount * 4
+            reserved += size.pixelCount * 4 + (editableMasks[id]?.mask?.plane?.size?.pixelCount ?: 0L)
             requirePsd(reserved <= ProPsdLimits.MAX_DECODED_BYTES, "The clipping layers exceed the PSD pixel budget.")
             val bounds = ProMath.bounds(layer, canvas.width, canvas.height)
             val x = bounds.left.roundToInt()
@@ -398,7 +402,7 @@ internal object ProPsdNativeBridge {
                 abs(bounds.right - (x + size.width)) <= .001f && abs(bounds.bottom - (y + size.height)) <= .001f &&
                 x >= 0 && y >= 0 && x + size.width <= canvas.width && y + size.height <= canvas.height,
                 "Layer ${layer.name} needs whole-pixel clipping placement inside the canvas at its original size.")
-            val png = try {
+            val png = editable?.png ?: try {
                 ProMaskSource.snapshot(context, Uri.parse(layer.uri), source, checkActive).use {
                     ProOraPngCodec.inspect(it.readEncoded(ProOraLimits.MAX_ENTRY_BYTES, checkActive), checkActive)
                 }

@@ -225,7 +225,7 @@ object CreativeRaster {
             }
             wrapped.add(line)
         }
-        return wrapped.take(36)
+        return wrapped
     }
 
     private fun drawSpaced(
