@@ -79,7 +79,7 @@ internal class RegularTiffSource private constructor(
         return PrecisionPng16.DisplayProxy(width, height, pixels)
     }
 
-    private fun writeWorkingRow(
+    internal fun writeWorkingRow(
         y: Int,
         row: FloatArray,
         space: PrecisionTiff16.ColorSpace,

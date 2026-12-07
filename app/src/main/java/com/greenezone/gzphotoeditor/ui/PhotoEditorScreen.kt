@@ -5054,6 +5054,7 @@ fun PhotoEditorScreen(
                         },
                         onSlide = ::slide,
                         onSlideFinished = ::finishSlide,
+                        ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
                         onSelectLook = ::applyLook,
                         onAutoTone = { isMounted ->
                             dockSource?.let { autoAdjust(EditTab.LIGHT, dockOwner, dockRevision, it, dockDocument, isMounted) }
