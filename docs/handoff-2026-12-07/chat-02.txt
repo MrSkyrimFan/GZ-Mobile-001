@@ -1,0 +1,431 @@
+----- Message 0081 | assistant final_answer | 2026-11-27T01:40:36.954Z | source line 11799 -----
+The three U1 corrections are implemented and passed their focused tests on Android 10 and Android 15. **Full qualification is still blocked by one API35 performance result.** I published the GPT‑6 Pro handoff and the exact evidence in the repository through [PR #51](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/51).
+
+### What changed
+
+- **Layers shortcuts.** Select / mask and Clone / repair now enter native editing after a linked Regular edit. The tests exercised real gestures, the selected layer, Undo/Redo, Save, and reopen.
+- **Project Open cleanup.** Failed, stale, and canceled Opens release the resources they acquired. The checks covered preservation of current work, named projects, unrelated drafts, and export retries.
+- **Save after Cancel.** The held-save test reproduced the issue. The editor now acknowledges the completed Save while keeping newer edits dirty, and an ordinary Save reuses the same named project. The optional Collage wording change was deferred. [Correction PR #49](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/49) · [Focused test run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45907591692)
+
+### What holds the APK
+
+The exact draft candidate passed JVM, build, and signing checks, **313/313 on API29**, and separate force-stop recovery on both Android versions. Both named Open routes and native layer edits were verified in a new process. API35 passed **312/313**. One R1.1 selected Open took **717.745 ms against the 650 ms limit**. An ART garbage collection overlapped the sample, and the evidence leaves its contribution unresolved. [Full candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792) · [Raw API35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792/artifacts/15165426352)
+
+PR #50 remains in draft, and the corrected handset APK is on hold. **PR #46 remains the last fully qualified build.** The ledger preserves the earlier failed runs and all 303 inherited test identities. The documentation update preserved all 77 capability rows and the full roadmap. I updated the existing local `START_HERE.md` pointer and verified its historical section byte for byte. Original intake files and previously delivered APKs stayed untouched. [Exact ledger receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/792e758fe01c0fcbcf96e30c59e7ed441793fb54/docs/WORK_LEDGER.md#u1-review-correction-and-qualification-hold)
+
+### Copy this to GPT‑6 Pro
+
+```text
+Independently review the GZ Editor Pro U1 corrections and the remaining qualification blocker in MrSkyrimFan/GZ-Mobile-001.
+
+Read the repository handoff in full:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/792e758fe01c0fcbcf96e30c59e7ed441793fb54/docs/coordination/GPT_6_PRO_U1_FOLLOWUP_REVIEW_HANDOFF_2026-11-26.md
+
+Exact documentation merge: 792e758fe01c0fcbcf96e30c59e7ed441793fb54 (PR #51)
+Exact U1 source merge: b342f0bd656753b3692b741489438c6790d14d8b (PR #49)
+Exact draft candidate: 27406f4aed8efa42a6078e1108c53304d4a0043e (PR #50)
+
+Focused run: https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45907591692
+Full candidate run: https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45920992792
+
+Verify U1R-01, U1R-02, and the reproduced U1R-V1 against source and raw evidence. Check that the test-only changes preserve the inherited assertions, all 303 inherited identities, and the separate real force-stop/new-PID coverage on both APIs.
+
+API29 passed 313/313. API35 passed 312/313. One selected warm Open took 717.745 ms against the 650 ms R1.1 limit. Review the raw sample and its ART GC context. State what the evidence establishes, whether the handset APK should remain held, and the smallest next check or repair that preserves the workload, assertions, and limit.
+
+Give Lance one copy-ready instruction to relay to Codex. Remaining R1.2 follows the qualification disposition and focused review. Keep the existing roadmap and release gates intact.
+```
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:3-4|note=[historical workspace checkpoint and live-state verification]
+MEMORY.md:18-20|note=[GitHub custody and preservation of local intake]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+----- Message 0082 | user | 2026-11-27T02:02:14.097Z | source line 11807 -----
+
+# Files pasted by the user:
+
+## "**The three U1 corrections check out. The corrected APK must remain on hold bec…": [pasted attachment 04]
+
+Pasted text contains the user's request.
+
+## My request:
+
+
+
+----- Message 0083 | assistant commentary | 2026-11-27T02:02:28.244Z | source line 11810 -----
+I’ll read the full GPT‑6 Pro response and check its instructions against the repository’s current state before making changes.
+
+----- Message 0084 | assistant commentary | 2026-11-27T02:08:36.325Z | source line 11946 -----
+I’ve pinned the diagnostic to the held PR #50 commit. The CI harness builds that exact app and test, then captures scheduler and ART events around one invocation of the complete R1.1 method. This run supplies diagnostic evidence only.
+
+----- Message 0085 | assistant commentary | 2026-11-27T02:16:17.536Z | source line 12095 -----
+The fresh-process run also failed the 650 ms limit. Its first selected Open took 920.415 ms. CI captured all nine measurement phases, so I’ll check the raw trace to see whether it can account for that delay.
+
+----- Message 0086 | assistant commentary | 2026-11-27T02:24:42.007Z | source line 12219 -----
+The trace shows the test thread was runnable but off CPU for at least 688 ms of the 920 ms Open. Some ART suspension was visible. I’m checking what ran on the emulator’s CPUs during that wait using the saved trace. This analysis doesn’t run the test again.
+
+----- Message 0087 | assistant commentary | 2026-11-27T02:26:12.699Z | source line 12265 -----
+The saved trace shows Google Play services and the keyboard using guest CPU time during the waits. That gives us a concrete lead for the traced run. The original failure has no scheduler capture, so the evidence doesn’t establish a fix for it. The fresh run failed without preceding suite activity, so I’ll record the hold without spending the conditional second run.
+
+----- Message 0088 | assistant final_answer | 2026-11-27T02:31:04.663Z | source line 12386 -----
+**PR #50 remains in draft, and the corrected handset APK stays on hold.** I ran the unchanged R1.1 test once on the exact held candidate in a fresh API35 process with the verified 192 MiB managed heap. Two selected Opens exceeded the existing 650 ms limit. [Raw trace and test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45926598413/artifacts/15167106304)
+
+| Selected Open | Wall time | 650 ms limit |
+| --- | ---: | --- |
+| First | 920.415 ms | Failed |
+| Warm 1 | 857.696 ms | Exceeded in the recorded sample |
+| Warm 2 | 373.395 ms | Within limit |
+| Warm 3 | 532.515 ms | Within limit |
+
+The test stopped at the first latency assertion. The other three measurements were already recorded. During the first Open, the test thread spent at least **687.812 ms runnable but off guest CPU**. Google Play services and keyboard workers occupied guest CPU during portions of the wait, and ART activity overlapped it. The evidence establishes where most of the traced delay went. The cause of the original **717.745 ms** failure remains unresolved. [Analysis of the saved trace](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/45928121708/artifacts/15167108427)
+
+The fresh process reproduced the miss without the preceding suite activity, so the conditional second execution was unused. The app, test, fixture, and limits stayed intact. The precise remaining evidence gap is a synchronized view of guest scheduling and host emulator CPU scheduling under the same workload.
+
+The ledger records all nine phases, exact source, commands, artifact hashes, and the qualification disposition. Documentation-only **PR #53** is merged at `d684a4b65ec3310a0ee33295034c77712eaea640`. The local routing note now points to that receipt, with its historical section preserved byte for byte. PR #46 remains the last fully qualified application. [Merged PR](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/53) · [Exact ledger receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d684a4b65ec3310a0ee33295034c77712eaea640/docs/WORK_LEDGER.md#executed-api35-diagnostic-and-qualification-hold)
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[historical GZ workspace checkpoint and live verification]
+MEMORY.md:67-67|note=[repository custody and supplemental local routing]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+----- Message 0089 | user | 2026-11-28T00:51:55.683Z | source line 12398 -----
+
+# Files pasted by the user:
+
+## "**Reviewed. The trace analysis checks out, and the corrected APK should remain …": [pasted attachment 05]
+
+## My request:
+**Yes. There is still a substantial professional roadmap ahead, and current Pro is not accepted as the finished professional editor.** Getting these repairs through qualification does not complete the advanced features you’re expecting.
+
+
+
+I checked the actual inventory: **all 16 Pro capability families remain unfinished—seven are marked PARTIAL and nine OPEN.** Those labels do not establish a completion percentage. There is no defensible “10% finished” claim here. [Current capability inventory](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/CAPABILITY_MATRIX.md)
+
+
+
+The required Pro work still includes:
+
+- **Complete selections and masking:** compound selections, saved selections/channels, editable mask painting, feathering, expansion/contraction, edge refinement and clear control over which layer or mask you’re editing.
+- **Professional compositing:** groups, clipping, group masks, locks, multiple-layer selection, accurate rendering and measured capacity.
+- **Deeper editing tools:** professional brush behavior, precise transforms and paths, non-destructive healing/patching/retouching, ordered effects and layered interchange.
+- **Subject & Background:** extraction, background replacement, difficult-edge cleanup, object removal, liquify and reshaping.
+
+Regular’s advanced photography work, catalog/batch, the remaining Collage/GIF work, device qualification, later Video and release preparation also remain in the [full roadmap](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/GZ_ENGINEERING_ROADMAP.md).
+
+### I’ve committed the clarification
+
+[**PR #55 is merged**](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/55) and verified on `main`. The [scope addendum](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md) explicitly records your non-acceptance of current Pro quality and masking. It prohibits treating test counts or working controls as professional completion, or silently moving required Pro capabilities after launch.
+
+
+
+I also linked it from **AGENTS.md, the roadmap and the ledger**. Only documentation changed.
+
+### Append this to the Codex prompt already waiting
+```sql
+ADDITIONAL OWNER SCOPE REQUIREMENT — read before executing the preceding prompt.
+
+PR #55 is now merged. Exact documentation commit:
+06184c909649a9a52344eb045329ef85af922488
+
+Read this addendum IN FULL:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md
+
+Read the updated AGENTS.md, roadmap and ledger, and preserve any newer authorized work.
+
+Lance expressly does not accept current Pro quality, especially selection and masking, as the finished professional product. All 16 Pro families remain unfinished: seven PARTIAL and nine OPEN. No completion percentage is established. Bounded U1 repairs and passing regression tests do not establish professional completion, workspace acceptance or release readiness.
+
+Preserve all 77 capability families and every required child. Complete the existing R2/R3/R4 professional layer, selection, mask-painting, refinement, retouching, compositing and Subject & Background workflows. Do not reduce them to labels/basic controls or silently postpone required pre-release work until after launch. Preserve the full remaining Regular, Collage, GIF, Video and release scope.
+
+This supplements the preceding PR #54 instruction. Keep its immediate task finite, its numerical limits unchanged and its corrected APK hold intact. It authorizes no extra diagnostic iteration, repeated audit, new planning questionnaire or shell rewrite.
+
+After the existing qualification disposition, continue remaining R1.2 and the dependency-ordered roadmap under the existing authority. Reconcile actual project-local cached instructions with these repository contracts; do not claim unseen files were changed.
+
+In your completion report, distinguish the exact bounded work completed, the professional capabilities still unfinished, and the next finite engineering action. Preserve earlier successful repairs and scoped phone passes.
+```
+
+
+----- Message 0090 | assistant commentary | 2026-11-28T00:51:59.233Z | source line 12401 -----
+I’ll read the PR #54 instructions and PR #55 scope addendum together, then verify the live repository before starting the bounded qualification work.
+
+----- Message 0091 | assistant commentary | 2026-11-28T00:54:05.162Z | source line 12518 -----
+Live `main` matches PR #55. The inventory still lists all 16 Pro families as unfinished: seven PARTIAL and nine OPEN. I’m keeping this turn to PR #54’s paired diagnostic. The scheduler, vCPU mapping, clock, and coverage checks must pass before the app test can start.
+
+----- Message 0092 | assistant commentary | 2026-11-28T01:01:51.173Z | source line 12700 -----
+The first CI job stopped before the emulator started. I used a KVM setup option this runner rejects. No preflight or app test ran. I’ll correct that option and continue with the authorized preflight.
+
+----- Message 0093 | assistant commentary | 2026-11-28T01:08:24.104Z | source line 12810 -----
+The corrected CI job built the exact held candidate and reached the emulator step. The no-app preflight still controls whether the single R1.1 test can run.
+
+----- Message 0094 | assistant commentary | 2026-11-28T01:11:14.194Z | source line 12872 -----
+The no-app preflight and postflight both passed, and the unchanged method ran exactly once. Its fourth selected Open took **704.840 ms** against the **650 ms** limit. I’m checking what the paired traces can establish about guest scheduling versus runner-host vCPU availability.
+
+----- Message 0095 | assistant final_answer | 2026-11-28T01:14:15.822Z | source line 13002 -----
+**The final paired diagnostic is complete. PR #50 remains in draft, and the corrected handset APK stays on hold.** The no-app preflight and postflight passed. The unchanged API35 method ran exactly once on the held candidate with the verified 192 MiB managed heap. The initial CI job stopped before emulator launch because I used a KVM setup option the runner rejected. I corrected that option before the preflight. [Bootstrap receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46090706087/artifacts/15240774262) · [Paired trace and test receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46091040023/artifacts/15241238298)
+
+The fourth selected Open took **704.840 ms against the 650 ms limit**. The recorded warm samples give a **468.741 ms median** against the 300 ms limit. The test stopped at the per-Open failure before reaching the median assertion.
+
+During the slow Open, the test thread spent at least **360.994 ms ready to run but off guest CPU**. Within the observed clock bounds, at most **0.121 ms** of its ready interval could overlap both mapped vCPUs being off CPU on the runner. That weighs against simultaneous runner-host vCPU unavailability as the main explanation for this capture. Guest services and ART overlapped the wait, and the trace did not establish a specific application repair or a reproducible same-tier environment correction. [Exact measurements and attribution limits](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/6f1dde78c33782900805ead609d001b37730ed85/docs/WORK_LEDGER.md#final-paired-api35-diagnostic-disposition)
+
+**The next finite decision** is whether to open a scoped performance repair for selected-record Open. That work needs evidence of a specific read or decode cost before changing production code. Both timing limits and the full qualification gates still apply. The paired diagnostic is complete, and PR #46 remains the last fully qualified application.
+
+**Pro remains unfinished and unaccepted as the finished editor**, especially selection and masking. All 16 Pro families remain unfinished: seven PARTIAL and nine OPEN. There is no established completion percentage. All 77 families and their required children remain in scope, including full R2–R4 compositing, editable masks, retouching, and Subject & Background. Earlier repairs and scoped phone passes retain their credit. [Owner scope addendum](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/06184c909649a9a52344eb045329ef85af922488/docs/coordination/OWNER_PRO_SCOPE_ADDENDUM_2026-11-27.md)
+
+I merged the documentation-only receipt through **PR #56** at `6f1dde78c33782900805ead609d001b37730ed85` and updated the local routing note, preserving its historical section byte for byte. [PR #56](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/56)
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[historical workspace checkpoint and live verification]
+MEMORY.md:67-67|note=[repository custody and supplemental local routing]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+----- Message 0096 | user | 2026-11-28T01:18:01.956Z | source line 13009 -----
+i copied your response to gpt pro. are you 100% sure you did what you were instructed to do? fully?
+
+
+----- Message 0097 | assistant final_answer | 2026-11-28T01:18:17.756Z | source line 13016 -----
+**I’m confident I followed the core instructions. I can’t claim every evidence detail was complete.** The receipt records the Trace Processor package version and hashes for the capture script, ADB, and guest Perfetto. I didn’t record a separate hash for the native Trace Processor executable.
+
+The first CI attempt stopped before the emulator launched. After I corrected the setup option, the no-app preflight passed, the unchanged R1.1 test ran **exactly once**, and the postflight passed. The test exceeded the 650 ms limit, so I followed the instructed stop condition: PR #50 stayed in draft, the APK stayed on hold, and I recorded the result in PR #56. The professional roadmap and your Pro non-acceptance were preserved. [Raw run evidence](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46091040023/artifacts/15241238298) · [Merged ledger receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/56)
+
+----- Message 0098 | user | 2026-11-28T01:31:23.653Z | source line 13023 -----
+
+# Files pasted by the user:
+
+## "**Agreed. I made the stop points too restrictive, and I’ve now corrected that i…": [pasted attachment 06]
+
+Pasted text contains the user's request.
+
+## My request:
+
+
+
+----- Message 0099 | assistant commentary | 2026-11-28T01:31:26.470Z | source line 13026 -----
+I’ll read the full relay, verify the repository state it names, and carry out the updated instructions.
+
+----- Message 0100 | assistant commentary | 2026-11-28T01:34:38.440Z | source line 13205 -----
+The API35 attribution run is underway from the held candidate on a separate diagnostic branch. It uses the existing dense Open test to count actual parser fallbacks and measure read and decode costs. PR #50 and the APK remain on hold.
+
+----- Message 0101 | assistant commentary | 2026-11-28T01:39:06.149Z | source line 13427 -----
+I updated the existing project routing file to point to PR #57 and verified that its historical section stayed byte-for-byte intact. I also verified the held API29 receipt contains 313 distinct test identities. That gives me the exact inventory to compare against final qualification.
+
+----- Message 0102 | assistant commentary | 2026-11-28T01:40:19.156Z | source line 13470 -----
+The probe found 151,386 fallback conversions in every dense Open, with zero uses of the existing fast path. Ink decoding took 273–277 ms of thread CPU, compared with 19–23 ms for the read and 14–19 ms for field parsing. I’ll change only the coordinate parser and compare both versions on the same API35 guest before qualification.
+
+----- Message 0103 | assistant commentary | 2026-11-28T01:41:55.945Z | source line 13568 -----
+The independent review found no blocking compatibility issue in the parser. The staged candidate retains all three PR #50 test fixes and the exact R1.1 acceptance test and CI scripts. The same-guest comparison is building now.
+
+----- Message 0104 | assistant commentary | 2026-11-28T01:46:58.390Z | source line 13662 -----
+The repaired dense test passed with a 260.7 ms warm median, and the six targeted JVM tests passed. I found a flaw in the comparison harness: its held parser inherited the enlarged divisor table, so it accepted one token the real baseline sent to fallback. I’ll correct that diagnostic branch and run the exact candidate qualification in parallel.
+
+----- Message 0105 | assistant commentary | 2026-11-28T01:53:27.398Z | source line 13809 -----
+The corrected comparison confirmed 151,386 fallbacks per dense Open on the held parser and zero on the repair. On that guest, warm ink CPU dropped from about 360 ms to 139 ms, and the repaired dense test passed with a 227.7 ms warm median. Both varied corpora matched bit for bit. The exact candidate has passed JVM, build and signing checks, with both Android suites still running.
+
+----- Message 0106 | assistant commentary | 2026-11-28T01:59:46.595Z | source line 13933 -----
+Both full Android suites are still running on the exact candidate. I’ve also traced the next R1.2 gap: a photo imported and edited through ordinary Regular has no first native recovery checkpoint. The existing process tests cover other paths, so this needs its own UI-driven proof after qualification.
+
+----- Message 0107 | assistant commentary | 2026-11-28T02:05:45.544Z | source line 14034 -----
+=The exact candidate passed all 313 API29 cases with zero skips. The separate force-stop test reopened in a new PID, opened both named projects and verified durable layer edits. The unchanged Regular Open test had a 45.3 ms warm median on that run. API35 is still running.
+
+----- Message 0108 | assistant commentary | 2026-11-28T02:09:19.112Z | source line 14091 -----
+The exact candidate passed 313/313 on both APIs, including both separate new-process recovery checks. Its API35 warm Open median was 87.8 ms. I’ll merge the verified head and run full qualification again on the exact merge before releasing the APK for handset testing.
+
+----- Message 0109 | assistant commentary | 2026-11-28T02:20:46.245Z | source line 14245 -----
+PR #50 is merged at `259900f8663e`, and GitHub confirms it has the exact candidate tree. The merged JVM, build and signing checks passed. Both Android lanes are still running on that merged commit, so the handset APK remains on hold.
+
+----- Message 0110 | assistant commentary | 2026-11-28T02:33:04.730Z | source line 14407 -----
+The exact merge passed the Regular Open timing test and new-process recovery on API35, but the full suite missed one inherited GIF test. Playback reached frame 5 and paused, then the final-frame seek timed out. The APK stays on hold while I trace that specific failure.
+
+----- Message 0111 | assistant commentary | 2026-11-28T02:38:43.142Z | source line 14582 -----
+I recorded the exact merged failure and APK hold in the repository ledger. The first diagnostic ran only the neighboring test because Gradle dropped the second test selector. I corrected the harness to call AndroidJUnitRunner directly and verify that both requested methods actually ran.
+
+----- Message 0112 | assistant commentary | 2026-11-28T02:52:06.965Z | source line 14767 -----
+The corrected two-test run passed. It recorded the scrub being accepted and frame 16 being displayed, which tells us what a healthy run looks like. I’m now checking two conditions the first probe missed: the preceding GIF workload and a seek dispatched immediately with Pause.
+
+----- Message 0113 | assistant commentary | 2026-11-28T02:53:54.586Z | source line 14813 -----
+The final-frame seek passed after the preceding GIF workload and when Pause and Seek ran in the same dispatch. The broader probe also hit a MediaStore permission error in a different case, so it cannot stand in for normal CI. I’ve started a diagnostic run through the standard unfiltered API35 harness to capture the seek state in the context where it originally failed.
+
+----- Message 0114 | assistant commentary | 2026-11-28T03:18:10.500Z | source line 15044 -----
+The standard API35 diagnostic passed all 313 cases and recorded the final scrub reaching frame 16. The original exact-merge timeout remains unexplained, so I’m preserving the APK hold. I’ll commit the review handoff with the exact failure, the successful diagnostics and the evidence still needed to clear qualification.
+
+----- Message 0115 | assistant final_answer | 2026-11-28T03:20:24.293Z | source line 15128 -----
+**The Regular Open repair passed. The v27 handset APK remains on hold.** I merged the repair in PR #50 and verified that the exact merge had the same application and test tree as the candidate. The repair removed 151,386 general parser fallbacks per dense Open and preserved decoded Float values bit for bit in the varied tests. [PR #50](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/50)
+
+| Exact build | API29 | API35 | Regular Open warm median, API29 / API35 |
+| --- | ---: | ---: | ---: |
+| Candidate `4fb4ec51f916` | 313/313 | 313/313 | 45.3 / 87.8 ms |
+| Merge `259900f8663e` | 313/313 | 312/313 | 113.0 / 89.3 ms |
+
+Both builds passed JVM, build, signing and separate force-stop recovery checks on both APIs. The merged API35 run timed out on the inherited MP4 final-frame seek after playback and Pause succeeded. The full-context diagnostic later passed 313/313 and displayed frame 16. The original timeout remains unexplained, and independent review found no evidence supporting a specific correction or an unchanged retry. [Candidate run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46094860317) · [Exact merge run](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46096683742) · [Full-context diagnostic](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46100251518)
+
+I committed the **GPT‑6 Pro review handoff** in PR #59 and verified it on `main` at `ac140e45e78c`. It records the failed run, the diagnostic harness corrections and the evidence still needed. All 77 capability rows were preserved. Pro remains unfinished and unaccepted, with seven families PARTIAL and nine OPEN. R1.2 remains next after qualification clears. [PR #59](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/59) · [Pinned review handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac140e45e78ccec557b970ac3e0cde77cfc05a72/docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md)
+
+### Prompt for GPT‑6 Pro
+
+```text
+Independently review GZ Editor Pro PR #50 and the evidence in this pinned handoff:
+
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/ac140e45e78ccec557b970ac3e0cde77cfc05a72/docs/coordination/GPT_6_PRO_R11_SELECTED_OPEN_REVIEW_HANDOFF_2026-11-27.md
+
+Verify the Regular Open attribution and parser compatibility, the exact candidate and merged qualification receipts, and the inherited API35 GIF final-frame timeout. Review why the later 313/313 diagnostic left the exact merged qualification open.
+
+Give a verdict on the parser and qualification. Identify the smallest evidence-backed next action for the GIF blocker, or state precisely what evidence is missing. Keep the v27 handset hold, existing limits and test identities, earlier handset credit, and all 77 capability families. Pro remains unfinished. Use read-only review.
+```
+
+<oai-mem-citation>
+<citation_entries>
+MEMORY.md:4-4|note=[historical project checkpoint required live verification]
+MEMORY.md:67-67|note=[GitHub engineering custody and existing local routing file]
+</citation_entries>
+<rollout_ids>
+01a20c5f-58af-7001-b4c2-eefd4be46529
+</rollout_ids>
+</oai-mem-citation>
+
+----- Message 0116 | user | 2026-11-28T03:29:02.764Z | source line 15135 -----
+
+# Files pasted by the user:
+
+## "**The Regular Open repair is good. The v27 APK should remain on hold because th…": [pasted attachment 07]
+
+Pasted text contains the user's request.
+
+## My request:
+
+
+
+----- Message 0117 | assistant commentary | 2026-11-28T03:29:04.557Z | source line 15138 -----
+I’ll read the full review relay and verify the repository state before acting on it.
+
+----- Message 0118 | assistant commentary | 2026-11-28T03:30:46.156Z | source line 15224 -----
+I verified that `main` still matches the reviewed application inputs. I found a specific failure path to test: if an older paused read throws while a newer seek is queued, the current exception handler can exit the collector before the newer seek runs. I’ll force that ordering and capture actual app receipt, decode and display events. The original timeout’s cause remains open.
+
+----- Message 0119 | user | 2026-11-28T03:38:16.211Z | source line 15407 -----
+i need you to go above and beyond here. act like a real engineer. please. we need to get this app done correctly and quickly. this project is 1000x easier than our other projects we have worked on, there is no reason that you shouldnt be able to handle this kind of work. this is the kind of work another AI model can handle with ease. like opus 5.5. you are 6.2 sol on ultra. you should be able to smash through this without issues. so come on bro. step it up.
+
+
+----- Message 0120 | assistant commentary | 2026-11-28T03:38:19.252Z | source line 15412 -----
+I’ll keep the work moving directly. The diagnostic build is ready and the controlled Android tests are running. They use the real GIF controls and hold the older read until the app has accepted the newer seek. The result will tell us whether the collector needs the repair.
+
+----- Message 0121 | assistant commentary | 2026-11-28T03:38:48.680Z | source line 15436 -----
+The controlled test reproduced the failure. The editor accepted and bound the final seek. When the older read threw, the collector exited with the slider at the last frame and no still displayed. The same test passed when the older read completed normally. I’m fixing the per-request error handling and will rerun that same interleaving.
+
+----- Message 0122 | assistant commentary | 2026-11-28T03:40:13.258Z | source line 15506 -----
+PR #60 is open with the narrow fix, and independent source review found no blocking issue. The controlled Android comparison and full canonical candidate checks are running in parallel. The temporary diagnostic hooks stay on the diagnostic branch. The candidate contains the recovery change and a permanent regression test.
+
+----- Message 0123 | assistant commentary | 2026-11-28T03:43:17.943Z | source line 15661 -----
+The first Verify job caught an assertion problem in the new test. The expected cancellation escaped with the expected type and message, but the coroutine runtime wrapped it in a different exception object. I corrected the test to check propagation and confirm that no recovery callbacks ran. Both workflows have restarted with the same application code.
+
+----- Message 0124 | assistant commentary | 2026-11-28T03:50:03.686Z | source line 15770 -----
+The fix passed the same controlled Android test: the older read threw, then the editor consumed and displayed the newer frame. The ordinary playback test, stale-success control and both JVM regressions passed too. The canonical candidate has passed JVM, build and signing. Its full Android suites are still running.
+
+----- Message 0125 | assistant commentary | 2026-11-28T04:03:30.961Z | source line 15902 -----
+The exact candidate’s Android suites are still running. I’ve mapped the next R1.2 slice to the existing recovery store and identified its key race: a late checkpoint could revive a photo after Close or replacement. The implementation needs to check the exact owner and active revision before publishing.
+
+----- Message 0126 | assistant commentary | 2026-11-28T04:09:12.483Z | source line 15980 -----
+The final candidate passed all 313 tests on both APIs, with the exact inherited test inventory. Both force-stop runs reopened in new PIDs and verified the named Open routes and durable layer edits. I’ll merge this verified head and check the exact merge before releasing the v27 APK.
+
+----- Message 0127 | assistant commentary | 2026-11-28T04:20:07.833Z | source line 16169 -----
+The exact merge hit a separate export-recovery failure before reaching the GIF test. The raw log shows Compose applying UI changes on a background thread in the legacy test harness, followed by the main-thread layout exception. I’m changing only that fixture’s Compose rule. Its activity recreation, export pixel checks and original assertions stay in place.
+
+----- Message 0128 | assistant commentary | 2026-11-28T04:24:58.653Z | source line 16273 -----
+All three export-recovery cases passed on API35 with the queued Compose rule. I verified the original test identities and found no wrong-thread or reentrant-layout errors in their logs. The full candidate qualification is running on the same one-line test change.
+
+----- Message 0129 | assistant commentary | 2026-11-28T04:34:01.749Z | source line 16377 -----
+The earlier PR #60 merge finished API29 at 313/313, including new-process recovery. The API35 export-test crash is the remaining qualification gap. The scheduler correction passed its targeted checks, and the replacement candidate has passed JVM, build and signing. Both full Android suites are still running.
+
+----- Message 0130 | user | 2026-11-28T04:37:29.996Z | source line 16413 -----
+dude, utlize all 3 subagents. use one of them to keep a rolling audit on all work and etc. so that way there is a constant back up of "am i doing this correctly?"
+
+
+----- Message 0131 | assistant commentary | 2026-11-28T04:37:38.662Z | source line 16418 -----
+I’ll put all three agents to work. One will keep a rolling audit of the scope, evidence and merge decisions. One will independently verify the Android qualification receipts. The third will prepare the R1.2 implementation so we can move as soon as the GIF gate clears.
+
+----- Message 0132 | assistant commentary | 2026-11-28T04:43:06.075Z | source line 16560 -----
+The replacement candidate passed API35 at 313/313, including GIF playback, all three export-recovery tests and the force-stop checks. The evidence agent independently verified the archive, test inventory and exercised APK. The rolling auditor confirmed the one-line scheduler change and the delivery hold. API29 is still running.
+
+----- Message 0133 | assistant commentary | 2026-11-28T04:46:23.537Z | source line 16644 -----
+API29 found a different test race. The navigation test waited for the Pro save to appear on disk, then immediately checked for the GIF header. The app commits that route afterward on Main. I’ll make the test wait for both the save and visible GIF destination within its existing deadline, then keep the original Back and restoration assertions.
+
+----- Message 0134 | assistant commentary | 2026-11-28T04:54:01.475Z | source line 16816 -----
+The corrected navigation case passed on API29 with the original assertions and 256 MiB guest heap. The targeted run completed the route but did not reproduce the earlier timing gap. Both source reviewers confirmed that the only change is what the test observes within its existing deadline. The full candidate suites continue.
+
+----- Message 0135 | assistant commentary | 2026-11-28T05:10:23.427Z | source line 16969 -----
+The rolling audit confirmed that both harness corrections preserve the original assertions and that the revised head has no new application-code changes. JVM, build and signing are green. I’m waiting for the two full Android receipts to make the merge decision.
+
+----- Message 0136 | assistant commentary | 2026-11-28T05:13:58.672Z | source line 17032 -----
+The revised candidate is green on both APIs at 313/313, including the two harness cases and both new-process checks. The independent receipt check and rolling audit agree. I’ll merge that exact head and verify the resulting commit before releasing the APK.
+
+----- Message 0137 | assistant commentary | 2026-11-28T05:22:43.213Z | source line 17153 -----
+PR #61 is merged at `40de7e508a46`. The rolling auditor verified that its tree exactly matches the passing candidate. The merge’s JVM, build and signing checks are green. Both Android jobs are still running on that exact commit, so the handset APK remains held.
+
+----- Message 0138 | assistant commentary | 2026-11-28T05:26:23.416Z | source line 17232 -----
+The merged API35 run exposed two separate problems. Another legacy Compose fixture applied UI changes off Main and crashed during teardown. The force-stop test restored Regular in a new PID, then stalled dismissing the retained export dialog before it could verify the named Opens. I’ve split the investigations across the agents. Both checks still gate delivery.
+
+----- Message 0139 | assistant commentary | 2026-11-28T05:34:38.826Z | source line 17466 -----
+The corrected force-stop test passed on API35. It reopened in a different PID, closed the retained export dialog through the recovered activity’s Back handler, preserved the retry record, and completed both named Opens and the durable layer edits. The full qualification still has to confirm that result on both APIs.
+
+----- Message 0140 | assistant commentary | 2026-11-28T05:35:55.781Z | source line 17507 -----
+All four GIF project-identity tests passed with the queued Compose rule, including the quota and Delete case that crashed in the full run. The raw logs contain no wrong-thread or SlotTable errors. Both targeted corrections now have passing receipts. The exact PR #62 candidate still needs its full Android results.
+
+----- Message 0141 | assistant commentary | 2026-11-28T05:37:45.310Z | source line 17575 -----
+GitHub started a delayed run for the older branch state, which canceled both Android jobs on the current candidate. The branch head stayed unchanged. I restarted only the canceled jobs on that exact head. The partial archives are retained as infrastructure evidence.
+
+----- Message 0142 | assistant commentary | 2026-11-28T05:53:11.790Z | source line 17754 -----
+Attempt 2 is running both Android suites on the same candidate SHA. The auditor confirmed the canceled archives and the new job IDs are separate. The targeted fixes are verified. The remaining wait is for the complete Android receipts.
+
+----- Message 0143 | assistant commentary | 2026-11-28T06:01:30.894Z | source line 17917 -----
+The candidate passed all 313 API35 tests and the separate force-stop recovery check. I also verified the exercised APK’s bytes and Android v2 signature. API29 is still running. The handset APK stays on hold until the exact merged build passes both lanes.
+
+----- Message 0144 | assistant commentary | 2026-11-28T06:03:42.929Z | source line 18126 -----
+Both candidate lanes passed with all 313 test identities and independent new-process recovery receipts. The rolling auditor cleared PR #62, and I merged the verified head. I checked that the merge has the same tree as the candidate. The separate qualification run on that exact merge is next.
+
+----- Message 0145 | assistant commentary | 2026-11-28T06:08:33.019Z | source line 18342 -----
+JVM tests, assembly, and signing passed on the exact merge. Both Android lanes are still running. The team has mapped the next Regular recovery slice, including where it must preserve Collage child edits, linked projects, and pending export retries. Implementation waits for the Android results.
+
+----- Message 0146 | assistant commentary | 2026-11-28T06:21:32.646Z | source line 18528 -----
+The exact merge passed all 313 API29 tests, including the original GIF seek test, and the separate recovery check reopened in a new PID. The independent verifier checked the raw receipt. API35 is the last qualification lane.
+
+----- Message 0147 | assistant commentary | 2026-11-28T06:28:34.726Z | source line 18738 -----
+API35 also passed all 313 tests, and its separate recovery check passed in a new PID. Both exact-merge lanes are green. I’m checking the signed bytes of the APK from the API35 job before sharing the download.
+
+----- Message 0148 | assistant commentary | 2026-11-28T06:30:58.199Z | source line 18891 -----
+I verified the exercised v27 APK’s manifest, SHA-256, and Android v2 signature. The qualification receipt is in a documentation PR under audit. Work on the first R1.2 slice has started, with separate production and test owners and the third agent reviewing both.
+
+----- Message 0149 | assistant commentary | 2026-11-28T06:36:10.513Z | source line 19241 -----
+PR #63 is merged with the qualification record and the single v27 handset download. The first matched R1.2 checks are running. The rolling audit also caught two edge cases before merge: an unavailable old source could block a new import, and a Regular checkpoint could override an independent export recovery route. Both are being corrected.
+
+----- Message 0150 | assistant commentary | 2026-11-28T06:40:04.380Z | source line 19510 -----
+The first matched R1.2 runs both opened the photo and verified its source bytes. Both then stopped at the same screenshot check before reaching durability. I corrected the test to use the app’s existing hide-controls action while sampling the preview. The pixel criteria and deadline are unchanged, and the revised comparison is running.
+
+----- Message 0151 | assistant commentary | 2026-11-28T06:45:21.464Z | source line 19628 -----
+The revised comparison reached the durability check. The old build opened and edited the photo but published no working generation. The corrected build restored the source, baselines, and both history branches in a new process. It also preserved the work after a failed replacement and cleared it on ordinary Close. The full candidate suites are running now.
+
+----- Message 0152 | assistant commentary | 2026-11-28T06:56:43.134Z | source line 19760 -----
+JVM tests, assembly, and signing passed on the final R1.2 candidate. The independent verifier confirmed that its app and Gradle files match the corrected focused run. The full API29 and API35 results are still pending.
+
+----- Message 0153 | assistant commentary | 2026-11-28T07:03:49.340Z | source line 19931 -----
+The R1.2 candidate passed all 313 tests on both APIs and both recovery lanes. The audit cleared PR #64, and I merged the verified tree. The exact-merge run is next. The focused handset download is the independently verified [GZ Editor Pro 0.12.15 Test APK ZIP from PR #62](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/46114849773/artifacts/15252211361).
+
+----- Message 0154 | assistant commentary | 2026-11-28T07:12:52.854Z | source line 20039 -----
+JVM tests, assembly, and signing passed on the exact PR #64 merge. The API29 and API35 jobs are still running. Each will produce separate receipts for the inherited linked recovery and the new standalone Regular recovery.
+
+----- Message 0155 | assistant commentary | 2026-11-28T07:22:08.214Z | source line 20118 -----
+The exact merge passed all 313 API29 tests and both recovery lanes. The standalone case restored in a new PID, preserved the current work after an unavailable replacement, and cleared the root on ordinary Close while preserving the original photo bytes. API35 is the last gate.
+
+----- Message 0156 | assistant commentary | 2026-11-28T07:29:19.291Z | source line 20255 -----
+Both exact-merge Android lanes are green. I verified the raw archives for all 313 test identities and both recovery paths on each API. I’m adding the final evidence to the repository handoff and sending the documentation diff through the rolling audit.
+

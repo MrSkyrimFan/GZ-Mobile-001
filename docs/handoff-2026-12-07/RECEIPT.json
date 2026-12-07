@@ -1,0 +1,381 @@
+{
+  "schema": 1,
+  "chatId": "01a21467-d6c4-73e0-8bbe-0ed1ac204b8d",
+  "sourceScope": "Existing visible chat through the exact owner instruction to use a subagent in the handoff",
+  "entries": 1388,
+  "start": 16,
+  "cutoff": 239118,
+  "counts": {
+    "assistant/final_answer": 28,
+    "assistant/commentary": 1226,
+    "user/default": 131,
+    "assistant/async_question": 3
+  },
+  "chunks": [
+    {
+      "name": "chat-01.txt",
+      "first": 1,
+      "last": 80,
+      "kind": "transcript",
+      "bytes": 43434,
+      "sha256": "4b75d945d1ac5231fb76a843ea2d263c66948cf48c892049aa6181459f89a785",
+      "gitBlob": "a1e3bf5c539b220346a8c31d1f60192943aad07d"
+    },
+    {
+      "name": "chat-02.txt",
+      "first": 81,
+      "last": 156,
+      "kind": "transcript",
+      "bytes": 44680,
+      "sha256": "8aeffbd323d5488cb342369d52804050c89d4fc5be20cc770dc2a140b24aea13",
+      "gitBlob": "d29a1c41fdb0e973c25e7ea2dfc539caaa30a472"
+    },
+    {
+      "name": "chat-03.txt",
+      "first": 157,
+      "last": 226,
+      "kind": "transcript",
+      "bytes": 44609,
+      "sha256": "8114c971c6a89394fa8381f7560722ec000b6cbb99583f6113d9e4211a7c5e7f",
+      "gitBlob": "d676941c7ed2a5e24893833235e6c36c36d3b351"
+    },
+    {
+      "name": "chat-04.txt",
+      "first": 227,
+      "last": 294,
+      "kind": "transcript",
+      "bytes": 44663,
+      "sha256": "4bca95c47d6c00942d08c8c54a505d14bb4f59f47b2ef2d55c3ae78f43d2df1d",
+      "gitBlob": "d92cf5ad27e0b847a16293ece713cbcbb5881659"
+    },
+    {
+      "name": "chat-05.txt",
+      "first": 295,
+      "last": 390,
+      "kind": "transcript",
+      "bytes": 44722,
+      "sha256": "412e80d32a5586a3150896f532c52548de983f4dab053400c1707ce5535b4c6d",
+      "gitBlob": "bb4a620796afa3d680c5f5c460dd6ee68d027a14"
+    },
+    {
+      "name": "chat-06.txt",
+      "first": 391,
+      "last": 484,
+      "kind": "transcript",
+      "bytes": 44978,
+      "sha256": "2e7a6fe6079a0e46d1bf474660d9d5011128e9e2fcf4028efbd4ceed1c50ddda",
+      "gitBlob": "1e6c739d6d61e6dc2752dd4ddbc241f7790b8a6b"
+    },
+    {
+      "name": "chat-07.txt",
+      "first": 485,
+      "last": 573,
+      "kind": "transcript",
+      "bytes": 44582,
+      "sha256": "292ec9887be9af7f82b3c3cd0bd202d09beb1eda945a9d07afeb00fcacc4f3ba",
+      "gitBlob": "bcb1755dd3ffc0d88eeb493137c4f59ba1412f92"
+    },
+    {
+      "name": "chat-08.txt",
+      "first": 574,
+      "last": 671,
+      "kind": "transcript",
+      "bytes": 44996,
+      "sha256": "c1dea832e3081a334834d827e4adb8cb1bb9be5009cc06c2e8fd7b05242d49f7",
+      "gitBlob": "f9d5c5a0bc10599dc874c3dc59f3cace3ac34931"
+    },
+    {
+      "name": "chat-09.txt",
+      "first": 672,
+      "last": 754,
+      "kind": "transcript",
+      "bytes": 43676,
+      "sha256": "eb81fee53aaf290601f80a436266ca552361a6d3ed37a5f79b519181b63a6971",
+      "gitBlob": "60047dde03a25286814319e857fc47fee5393ede"
+    },
+    {
+      "name": "chat-10.txt",
+      "first": 755,
+      "last": 841,
+      "kind": "transcript",
+      "bytes": 45026,
+      "sha256": "5b852b9771e0b3c723a040d7a53ede58550747105ecb497de8b81162d617c71f",
+      "gitBlob": "d310cb02a1524c7faabc3dd84578a1119f6a5dff"
+    },
+    {
+      "name": "chat-11.txt",
+      "first": 842,
+      "last": 926,
+      "kind": "transcript",
+      "bytes": 44776,
+      "sha256": "c33ee9c0d95cfba5cc8d13d334e1d0f26ee091c57998d5c567e906efb01a1ffd",
+      "gitBlob": "c65d95ecd84ba37bd617bb48c01a98c99245ca27"
+    },
+    {
+      "name": "chat-12.txt",
+      "first": 927,
+      "last": 1019,
+      "kind": "transcript",
+      "bytes": 44717,
+      "sha256": "7c1b6bb134f5ad313e724eacda48e819ceaf9cd8f7bbe72a5b173a832e42d0b2",
+      "gitBlob": "897eb8eaab664d2be21c3bc8e695384f2f2e2340"
+    },
+    {
+      "name": "chat-13.txt",
+      "first": 1020,
+      "last": 1121,
+      "kind": "transcript",
+      "bytes": 45040,
+      "sha256": "370a86362f650fcc3ef7edc40946b96d09e2cce3a2dadef9b9f4e150c2631d0c",
+      "gitBlob": "890fc65bb8c4f248f72af4d3cc2ae8e7976194b8"
+    },
+    {
+      "name": "chat-14.txt",
+      "first": 1122,
+      "last": 1211,
+      "kind": "transcript",
+      "bytes": 45012,
+      "sha256": "b464a17304f9cd908d2a11b1db3590a31deaff342521207bc67d32d188e2e432",
+      "gitBlob": "4fee44a098c396c6fa2d68604b36cfb5800d98b8"
+    },
+    {
+      "name": "chat-15.txt",
+      "first": 1212,
+      "last": 1319,
+      "kind": "transcript",
+      "bytes": 44899,
+      "sha256": "bcd0b2fc9722e6614afefeeaab965f8b552c3b545157b02d01587a737047ac4e",
+      "gitBlob": "70080201310ae24f74511408b618b9eac71b3839"
+    },
+    {
+      "name": "chat-16.txt",
+      "first": 1320,
+      "last": 1388,
+      "kind": "transcript",
+      "bytes": 29625,
+      "sha256": "1b27a64ea3e5d1b9752a8c55906fa0bc724521973eedb9058c8cbb248dafb397",
+      "gitBlob": "9ceaf9e3e8f53e8b82dd2e4ab64b6b275d32a965"
+    },
+    {
+      "name": "paste-01.txt",
+      "attachment": 1,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 40186,
+      "sha256": "9a87c77751b8d709cfe9a05e28fd92b4d6365015e844f8405c6888642c78e609",
+      "gitBlob": "2af02f9db256fc6d06d259a9b575e45694af583f"
+    },
+    {
+      "name": "paste-01-2.txt",
+      "attachment": 1,
+      "kind": "attachment",
+      "part": 2,
+      "bytes": 15231,
+      "sha256": "4645d69799d7ce6e5d2d20453c3ab3f9ca73214e438a798918f5f232b0def88d",
+      "gitBlob": "2c503d360c47a71ef1280a76fd2b840d421a0823"
+    },
+    {
+      "name": "paste-02.txt",
+      "attachment": 2,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 13190,
+      "sha256": "f23acaecfe25f267ffc785795529a9052da3c2ca928336785afb12477c12b3e2",
+      "gitBlob": "4b2b5bf4b47b6e6ae97ee88c3fcf63836b4c39cd"
+    },
+    {
+      "name": "paste-03.txt",
+      "attachment": 3,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 16142,
+      "sha256": "35d156c8241dc63b7b115ec1674af99012c5171562a182d2f80c9b234e4cec9b",
+      "gitBlob": "2c5104322c5f2d89fd499c30dce0735078f09a79"
+    },
+    {
+      "name": "paste-04.txt",
+      "attachment": 4,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 8059,
+      "sha256": "db8a8c26dcd66a72460b0689e70eff2b08c0ad1fe38d6cd63f5e82a640a309e5",
+      "gitBlob": "17ab93b558893e2bbcc8eb6e34f004b08e9596aa"
+    },
+    {
+      "name": "paste-05.txt",
+      "attachment": 5,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 6492,
+      "sha256": "2fb963d1c986aec6cb440300413337be06e5c309442d46b42f4dc4bda47fa457",
+      "gitBlob": "9f4c2dd8fabb3a087ed30af7a3d1da10d9393b22"
+    },
+    {
+      "name": "paste-06.txt",
+      "attachment": 6,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 5191,
+      "sha256": "bc4a273d8fe5e48b8bb953ab955efa24c7f15bfce6e5979a797c38f8e650817d",
+      "gitBlob": "a64a5d6339945ec49ee061498b2aa6627b9b74ac"
+    },
+    {
+      "name": "paste-07.txt",
+      "attachment": 7,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 12974,
+      "sha256": "931c5d211fbbffd31086ce4966500fe76df935520415bc2e1de55951d1abce39",
+      "gitBlob": "d4788d325ef4f6c59aa0c79aa72ebb1faf904d2b"
+    },
+    {
+      "name": "paste-08.txt",
+      "attachment": 8,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 12698,
+      "sha256": "a15bbf61b1ae5b5bf8417d1922e2a817a1e24d115e6b899d272095079c11dc44",
+      "gitBlob": "27d495174b63722727814a8d8ff0894f6f565566"
+    },
+    {
+      "name": "paste-09.txt",
+      "attachment": 9,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 15278,
+      "sha256": "fc995ea1e65e827e1d7c54551c26e27507eaadf0d9c83c5f80c36e207c268521",
+      "gitBlob": "ef85218cafb5a89deef14563d2bfcf3938941ce4"
+    },
+    {
+      "name": "paste-10.txt",
+      "attachment": 10,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 26014,
+      "sha256": "f56318a632388c88d62c1b6832a42d46623644a31ef5dafe68ed9138b26a31d0",
+      "gitBlob": "f5bde48f8856057b74a2efa1d4738586e712afb0"
+    },
+    {
+      "name": "paste-11.txt",
+      "attachment": 11,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 26432,
+      "sha256": "0fe2fa43962fcb88d303fdad953917ac685972e98a57ccc2bdba229808269939",
+      "gitBlob": "03eaa8f8e2ccf86dbd182c6171d969e0530627e6"
+    },
+    {
+      "name": "paste-12.txt",
+      "attachment": 12,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 8070,
+      "sha256": "b25fabb185c1e7b3c65803ef9c6fcc49133e22ca5a4b60a1e2fa505833bb0a97",
+      "gitBlob": "e541d2a2eb087fab7e5f6322b107ab5b885fd52d"
+    },
+    {
+      "name": "paste-13.txt",
+      "attachment": 13,
+      "kind": "attachment",
+      "part": 1,
+      "bytes": 8070,
+      "sha256": "352de5f29a498febab23712b986940aa385dc9ecc9deded0109ef2e98eeacf97",
+      "gitBlob": "a2a1bd263a288a2c40e984bcd958bed7a0fbd166"
+    }
+  ],
+  "attachments": [
+    {
+      "index": 1,
+      "sourceLine": 446,
+      "originalBytes": 55279,
+      "originalSha256": "0d4d437fe828272e0107d56ac7f2f1cd00cad63ef9bc081b5dd1c3c51daa7eef"
+    },
+    {
+      "index": 2,
+      "sourceLine": 3716,
+      "originalBytes": 13051,
+      "originalSha256": "c6827dd24e180649fc23e5328a56a68d5f34f1cba9cb79178c18d82852cccfb6"
+    },
+    {
+      "index": 3,
+      "sourceLine": 8523,
+      "originalBytes": 16003,
+      "originalSha256": "b98f24828cf096401ada9fd8efe8d3ebbd4ba1825482605cf93fb436945559ae"
+    },
+    {
+      "index": 4,
+      "sourceLine": 11807,
+      "originalBytes": 7919,
+      "originalSha256": "a8964aa9f46f7cfac2f6c23e88eb24c4e1d252e2c43a37e4425c1fd294104661"
+    },
+    {
+      "index": 5,
+      "sourceLine": 12398,
+      "originalBytes": 6352,
+      "originalSha256": "9528ab0b624059d7bcef31291c3e35b9d7bf44a25e07c55e80f6e85cdbbc1bf4"
+    },
+    {
+      "index": 6,
+      "sourceLine": 13023,
+      "originalBytes": 5051,
+      "originalSha256": "732c6d9a4e55efae46e9a65992f77fc35bec68e46e19c2084046be93b642c7f0"
+    },
+    {
+      "index": 7,
+      "sourceLine": 15135,
+      "originalBytes": 12834,
+      "originalSha256": "ba46dde7ac43271722e8600d117dbfdda73dc14b914921d311b73ea550b46a64"
+    },
+    {
+      "index": 8,
+      "sourceLine": 20394,
+      "originalBytes": 12558,
+      "originalSha256": "fe1e894e70318dd366a923c72001b0f328f08a5d42a013b6773dd0afc8374346"
+    },
+    {
+      "index": 9,
+      "sourceLine": 25271,
+      "originalBytes": 15138,
+      "originalSha256": "bd182ddfe561762006cc86c4eda542cbc6cc9637c457ca7e2e1c80d8e1e87699"
+    },
+    {
+      "index": 10,
+      "sourceLine": 131460,
+      "originalBytes": 25873,
+      "originalSha256": "394280bc2082a158befb9459b25704319d29832161c203d02890dc2daee83148"
+    },
+    {
+      "index": 11,
+      "sourceLine": 171330,
+      "originalBytes": 26291,
+      "originalSha256": "57261924a591c9d54ce1581223e5faeee44e73435b6dbc376738aa26b5d5b6bd"
+    },
+    {
+      "index": 12,
+      "sourceLine": 176832,
+      "originalBytes": 7929,
+      "originalSha256": "2ae4effedd4e314bf233b992e90c629615800f5db522cfa8244f954af31a571e"
+    },
+    {
+      "index": 13,
+      "sourceLine": 177068,
+      "originalBytes": 7929,
+      "originalSha256": "2ae4effedd4e314bf233b992e90c629615800f5db522cfa8244f954af31a571e"
+    }
+  ],
+  "redacted": {
+    "attachmentLink": 13,
+    "environment": 0,
+    "localPath": 2,
+    "email": 0,
+    "credential": 0,
+    "privateUrl": 0
+  },
+  "transcriptSha256": "16fa5b0ede405f20e4e0fe32853648b038605c9388f4bc5602297906031f1098",
+  "postRedactionCheck": {
+    "leftoverAbsolutePaths": 0,
+    "leftoverLocalLogReferences": 0,
+    "protectedKeyBlocks": 0,
+    "parts": 30
+  }
+}

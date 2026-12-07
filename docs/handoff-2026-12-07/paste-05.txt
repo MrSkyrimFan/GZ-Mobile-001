@@ -1,0 +1,67 @@
+Pasted attachment 05
+Attached to chat source line 12398
+Original SHA-256 9528ab0b624059d7bcef31291c3e35b9d7bf44a25e07c55e80f6e85cdbbc1bf4
+
+**Reviewed. The trace analysis checks out, and the corrected APK should remain on hold.** I’ve merged the independent review and the next bounded Codex instruction through **[PR #54](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/54)**.
+
+## What the evidence now establishes
+
+The first Open took **920.415 ms**, with at least **687.812 ms spent ready to run but waiting to be scheduled on a guest CPU**. An independent reconstruction from the raw trace reproduced all nine phase bounds and the selected-Open CPU occupancy calculations. The archive and trace checksums also matched. [Complete verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md#what-was-independently-verified)
+
+That supports investigating scheduling conditions before changing the application’s decoder. It does **not** yet establish which environment setting should change. The diagnostic also began shortly after a fresh emulator boot; that differs from the original failure’s position in the full test suite. [Reviewed context and limits](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md#what-this-evidence-does-and-does-not-establish)
+
+I made one important clarification: **we do not need to retroactively prove the exact cause of the old, untraced 717.745 ms result forever.** That uncertainty stays recorded. A supported correction or environment disposition, followed by the unchanged qualification gates, can move the project forward.
+
+## The next action is finite
+
+The committed instruction authorizes **one paired guest/runner-host scheduling capture**. Codex must first verify that the required tracing, process identification and clock correlation work. If essential evidence cannot be collected, it must run **zero additional app tests** and report the specific blocker.
+
+The capture must preserve the workload, heap, assertions and **650 ms / 300 ms limits**. It cannot qualify the APK by itself. Afterward, Codex must reach a supported correction or explicit disposition; another trace cycle is not automatically authorized. [Exact execution and completion criteria](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md#next-action-one-final-paired-diagnostic-batch)
+
+**Repository delivery:**
+
+- [Independent trace review and Codex instructions](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md)
+- [Updated work ledger](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/WORK_LEDGER.md#independent-trace-review-and-final-paired-check)
+
+**Verified merge:** `07578107c15e6df3f08ea30427ea55b9da5ba8e2`
+
+Only those two Markdown files changed. Three independent review scopes approved the final documentation. Application code, tests, CI, all 77 capability families and the remaining roadmap were preserved. I did not rebuild or execute the app. [PR #54](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/54)
+
+### Copy this to Codex
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001 from the independent PR #53 trace review.
+
+The review and next instruction are merged through PR #54:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/54
+
+Exact documentation merge:
+07578107c15e6df3f08ea30427ea55b9da5ba8e2
+
+Read AGENTS.md, the current WORK_LEDGER.md, and this COMPLETE instruction:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/07578107c15e6df3f08ea30427ea55b9da5ba8e2/docs/coordination/R11_PAIRED_SCHEDULING_CHECK_2026-11-26.md
+
+Compare live main with that commit and preserve newer authorized work.
+
+Held PR #50 candidate:
+27406f4aed8efa42a6078e1108c53304d4a0043e
+
+The independent review validated the diagnostic, raw scheduling bounds and preserved failure status. U1R-01/U1R-02/U1R-V1 remain credited. PR #50 stays draft and the corrected handset APK remains held.
+
+Execute the committed finite plan:
+1. Perform a no-app preflight of host/guest scheduler tracing, verified emulator/vCPU identities, explicit clock correlation, parsing and relevant coverage.
+2. If essential observability fails, execute zero new app tests and report the exact block.
+3. If preflight succeeds, execute the unchanged complete R1.1 method ONCE with paired guest and runner-host traces. Collect test-thread metadata during that execution, never through an extra app launch.
+4. Preserve the exact candidate, emulator tier, actual 192 MiB heap, twelve dense recipes, migration/list phases, selected order, stopwatch, GC placement and every assertion. Keep 650 ms per Open and 300 ms warm median unchanged.
+5. Apply the instruction’s conservative clock bounds and evidence branches. Do not subtract scheduling/GC time, disable ordinary services, select a favorable idle window or invent an application repair.
+
+This is the final authorized diagnostic batch, not another unused original-suite retry. Saved-trace analysis is allowed; additional app executions are not automatic.
+
+The original untraced 717.745435 ms cause remains unresolved. Retroactively proving it is NOT a permanent exit requirement. A supported prospective correction or justified environment disposition may proceed directly through the already authorized independent review and unprofiled qualification, without another planning relay.
+
+Final exact candidate and exact application merge must satisfy the existing JVM/build/signing, complete API29/API35 suites, all 303 inherited plus ten correction identities, unchanged limits, and separate real force-stop/new-PID checks. Retain applicable exact-head passes and every original failure.
+
+Publish exact source/configuration, measurements, clock uncertainty, trace hashes/coverage, findings and disposition in the repository ledger. If still blocked, state the precise limitation and finite engineering decision needed; do not automatically commission another trace cycle.
+
+Recommend a corrected APK only after the required exact-merge qualification and focused review. Remaining R1.2 follows under the existing roadmap. Preserve all 77 families, prior phone passes and release gates.
+```

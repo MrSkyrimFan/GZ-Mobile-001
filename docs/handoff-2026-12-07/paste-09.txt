@@ -1,0 +1,210 @@
+Pasted attachment 09
+Attached to chat source line 25271
+Original SHA-256 bd182ddfe561762006cc86c4eda542cbc6cc9637c457ca7e2e1c80d8e1e87699
+
+**Done. The full audit, completion blueprint and Codex handoff are merged into `main` through [PR #72](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/72).** I verified the merged files on GitHub.
+
+**Exact documentation commit:** `d70c5b827ed754f14f59f74070715051f0687e9f`
+
+Your latest phone results are recorded as successful at the scope you tested. **Pro’s confusing tool interface is explicitly recorded as unaccepted and authorized for replacement.**
+
+## What the audit found
+
+### 1. Pro really does use a different interaction system
+
+The source confirms the problem you described:
+
+- **Regular:** Tools opens an inline panel, with a persistent row of tool choices and one active set of controls.
+- **Pro:** Tools opens a modal chooser, Layers opens another dialog, and other actions live in separate scrolling rows and a different properties panel.
+
+The shared header work did not resolve that difference. The new requirement now specifies **the actual navigation and tool interaction**, so “the buttons are in roughly the same place” cannot count as completion. The audit includes exact source references for these findings. [Full implementation audit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md)
+
+### 2. There is substantial professional functionality left
+
+**Regular is not yet complete against your full photography requirements. Pro is also substantially unfinished.** The working controls deserve their credit, but they do not account for the remaining systems.
+
+| Workspace | What stays protected | Major remaining work |
+|---|---|---|
+| **Pro** | Working shape manipulation, layer blend/opacity, stable layer identities, existing history/save/transfer repairs | Familiar inline UI; editable masks and compound selections; groups, clipping and locks; larger-image composition; precision transforms and paths; professional brushes; real healing/patch tools; ordered effects; layered interchange; Subject & Background; warp and reshaping |
+| **Regular** | Its approved interface and working photographic, creative, privacy and export controls | Genuine RAW development; high-precision processing and managed color; complete optics and multi-image processing; catalog, virtual copies and durable batch operations; remaining typography/decoration/sticker scope |
+| **GIF** | Your successful functional checks and the qualified playback/seek repairs | Remaining photo-sequence entry and timeline features, timed overlays, encoded-output preview, broader recovery and the still-unmeasured performance workload |
+| **Collage** | Working layouts, independent tiles, child editing and existing Relink/Replace behavior | Inheritance of new Regular capabilities, broader recovery/source custody and complete device/output qualification |
+
+One concrete distinction: **Regular currently processes image samples through an 8-bit sRGB path.** It does not yet have the full RAW/high-bit/color-managed foundation in the roadmap. Similarly, Pro’s existing analytic masks and simple repair records do not amount to the complete masking and retouching system you requested. These findings are documented against the actual models and processing code. [Audit and all 77 family mappings](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md)
+
+All **77 capability families remain intact**, including every required child in the canonical roadmap. All sixteen Pro families remain unfinished: **seven PARTIAL and nine OPEN**. No completion percentage has been invented.
+
+## Exactly how Pro must change
+
+The blueprint makes **Regular’s existing interface the reference**:
+
+- **Tools opens the inline dock.** The existing trailing control expands or collapses it.
+- A persistent tool strip selects **one active panel** in the same place.
+- **Layers becomes an inline panel**, with an obvious selected layer.
+- Content, mask and effect targets are clearly identified.
+- Blend mode and layer opacity have **one editing location**.
+- Options, Undo/Redo, workspace selection and other common controls retain their shared positions.
+- Advanced settings use that same panel structure rather than introducing another navigation system.
+
+The planned Pro tool strip is:
+
+**Layers · Select · Mask · Transform · Paint · Repair · Shapes · Adjustments · Effects · Subject · Canvas**
+
+Those entries appear as their real functionality becomes available. Their responsibilities are defined to prevent duplicate controls: **Layers creates layers; Shapes edits vector geometry; Mask owns mask painting; Paint owns paint-layer content.** They can share processing code without presenting competing editors for the same property. [Detailed UI and implementation blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md)
+
+This preserves legitimate professional tools. Photoshop’s documented workflows include editable adjustment layers, masks, retained transforms and separate retouching work; those capabilities belong in Pro when their target and purpose are clear. [Photoshop](https://helpx.adobe.com/photoshop/desktop/create-manage-layers/create-layer-compositions/non-destructive-editing-techniques.html?utm_source=chatgpt.com)
+
+## What the research contributed
+
+The research register covers **19 primary references** from Adobe, GIMP, Google’s Snapseed documentation, Android, W3C and an original research publication.
+
+It translates those references into observable requirements. For example, professional mask editing requires an explicit content-versus-mask target, editable grayscale coverage and reversible visibility changes. Those are concrete behaviors to implement and verify through native Save/Open and exported alpha. Adobe’s mask documentation supports that distinction. [Photoshop](https://helpx.adobe.com/photoshop/desktop/create-masks/layer-masks/edit-and-refine-layer-masks.html?utm_source=chatgpt.com)
+
+Snapseed also demonstrates that revisiting and adjusting previous edits can be part of a mobile workflow. That informs the requirement for approachable, revisitable controls; it does not override your chosen Regular/Pro boundaries. [Snapseed Help](https://support.google.com/snapseed/answer/6155543/stacks?utm_source=chatgpt.com)
+
+The research stays within your existing product contract: **offline, no runtime AI, and no silent removal of difficult features.** It also records licensing and compatibility limits before Codex selects dependencies.
+
+## Codex now has a continuous engineering assignment
+
+The handoff directs Codex to work through this program:
+
+1. Replace Pro’s tool presentation with Regular’s interaction pattern.
+2. Implement useful editable image masks early.
+3. Complete the remaining professional Pro systems.
+4. Complete missing Regular capabilities in parallel where dependencies permit.
+5. Finish shared reliability and the specific remaining GIF/Collage requirements.
+6. Qualify one integrated package and prepare an additions-focused phone test.
+
+**Routine failures, algorithm choices and successful internal batches do not require another relay through you.** Codex is instructed to investigate, repair, review, qualify and continue.
+
+The work still needs internally reviewable batches because rendering, native formats, history and UI depend on one another. Those are engineering checkpoints. The requested owner delivery is one coherent integrated package, with an honest list of additions, any genuinely blocked external evidence, and clear phone tasks.
+
+Four explicit workspace locks still precede Video. Your statement that we can lock them afterward is recorded as that future sequence.
+
+## Repository documents
+
+| Document | Purpose |
+|---|---|
+| [Completion blueprint](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) | Exact UI, native-model, feature, dependency and verification contracts |
+| [Complete app audit](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md) | Actual implementation, exact source references and all 77 family mappings |
+| [Primary research](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md) | Professional workflow references and their engineering implications |
+| [Latest owner directive](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md) | Your requirements, protected phone passes and continuous-work authorization |
+| [Codex execution handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md) | Starting files, first implementation, full continuation and final delivery instructions |
+
+I also reconciled **AGENTS.md, the product specification, shared and Pro blueprints, roadmap, capability matrix, release gates, continuity and work ledger**.
+
+Three independent review scopes checked the package. Their findings were corrected and all three cleared the corrected commit. I verified that the complete roadmap child block, Pro child requirements, capability rows/statuses and historical qualification records remain intact.
+
+**This delivery changed documentation only.** The qualified application remains PR #70. No app code changed, no APK was rebuilt and no application suites were repeated. [Merged PR and verification record](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/72)
+
+## Copy this entire prompt to Codex
+
+```text
+Continue GZ Editor Pro development in MrSkyrimFan/GZ-Mobile-001.
+
+The owner-directed full audit and pre-Video completion package is merged
+through PR #72:
+
+https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/72
+
+Exact documentation merge:
+d70c5b827ed754f14f59f74070715051f0687e9f
+
+Start by reading this COMPLETE execution handoff:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/d70c5b827ed754f14f59f74070715051f0687e9f/docs/coordination/CODEX_PRE_VIDEO_COMPLETION_HANDOFF_2026-11-28.md
+
+Then read IN FULL, at that same commit:
+- AGENTS.md
+- docs/coordination/OWNER_PRE_VIDEO_COMPLETION_DIRECTIVE_2026-11-28.md
+- docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md
+- docs/coordination/PROFESSIONAL_APP_AUDIT_2026-11-28.md
+- docs/coordination/PROFESSIONAL_REFERENCE_RESEARCH_2026-11-28.md
+
+Read the reconciled PRODUCT_SPEC, WORKSPACE_UX_BLUEPRINT,
+PRO_WORKSPACE_BLUEPRINT, GZ_ENGINEERING_ROADMAP, CAPABILITY_MATRIX,
+RELEASE_GATE, CONTINUITY and active WORK_LEDGER sections.
+
+Compare live main with the supplied commit and preserve newer authorized
+work. The qualified application baseline is PR #70:
+a737086480f8f5188afb51492c28a1144ad3a3fc
+
+The owner's supplied v28 functional checks passed at their stated scope.
+That handset build was PR #68, not PR #70. Pro's tool-use presentation is
+explicitly rejected. Regular's completion is conditional on the full
+photographic scope actually being implemented.
+
+Begin engineering, not another planning/question cycle.
+
+FIRST: replace Pro's modal tool chooser, separate Stack dialog and
+different inspector navigation with Regular's actual inline tool-strip
+and one-active-deck interaction. Preserve Regular's approved presentation,
+shared controls, qualified native behavior and all existing safety contracts.
+
+Tools expands the dock; the existing trailing control toggles it.
+Layers owns new-layer creation and the single Blend/Layer opacity editor.
+Shapes edits selected vector geometry.
+Mask owns mask painting and its brush controls.
+Paint owns paint-layer content.
+Use the complete blueprint for the remaining tool homes and exact exits.
+
+THEN CONTINUE through the entire authorized pre-Video program:
+- Editable image masks early.
+- All remaining required P01–P16 professional composition capabilities.
+- Remaining R01–R18 photographic, RAW/color, organization, batch and
+  creative requirements.
+- Remaining shared custody/recovery/export work and precise GIF/Collage
+  requirements.
+- Integrated engineering qualification and owner acceptance preparation.
+
+Use internal dependency-aware, reviewable batches with one owner per
+shared file. Continue diagnosing, implementing, correcting, reviewing,
+qualifying and integrating without asking Lance to relay each routine
+failure or successful slice. Routine evidence-backed support-tier and
+algorithm decisions are engineering work. Do not stop after the first
+UI or mask slice.
+
+Reconcile actual applicable project-local instructions and routing notes
+to this committed package. Record what you actually inspected or changed.
+Do not claim to edit unavailable files, override higher-priority rules,
+create another master roadmap, or revive consumed historical dispatches.
+
+Preserve all 77 families and every required child. Keep all 326 inherited
+Android test identities and substantive assertions, existing numerical
+limits, old writer fixtures, native linked-parent custody and earlier
+phone credit. No unchanged retries until green, weakened gates, invented
+completion percentages or silent scope reductions.
+
+Use the three independent review scopes defined in the handoff.
+Run targeted checks during implementation and full candidate/exact-merge
+qualification for coherent integrations. Keep original failures and state
+what each further check resolves.
+
+Keep one active ledger. A genuine owner-only scope decision, essential
+unavailable input or higher-priority restriction blocks only its named
+action; continue independent authorized work. Preserve accurate execution
+checkpoints if practical limits require them.
+
+Deliver one coherent integrated, uniquely versioned, qualified handset
+package when the required engineering work is complete, with:
+- Exact source/run/APK identity, signature, size and checksum.
+- A plain-language list of added capabilities and where to find them.
+- Short task-based phone instructions for new or changed behavior.
+- Honest support limits and any genuinely unavailable external evidence.
+- Four separate workspace acceptance dossiers.
+
+Do not claim the pre-Video product complete while required capabilities
+or essential evidence are missing. Do not ask me to repeat the unchanged
+successful v28 or earlier GIF script.
+
+No runtime AI/ML, cloud/accounts, ads, subscriptions, IAP or watermark.
+Preserve the established Regular/Pro tool boundaries and legacy records.
+
+Video remains gated by four explicit owner workspace locks.
+Final bilingual onboarding follows all-five editing acceptance.
+Play Console remains last, after the finished app AND Greenezone website.
+Public publication still requires explicit owner approval.
+
+Read the package, align your actual working instructions, establish file
+ownership and begin the first implementation. Keep engineering moving
+through the full authorized program.
+```

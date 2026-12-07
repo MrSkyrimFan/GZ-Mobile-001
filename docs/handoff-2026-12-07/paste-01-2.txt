@@ -1,0 +1,128 @@
+**R9 — professional Video, only after those four locks.** Preserve rational source/sequence clocks, half-open intervals, source timestamps and reversible proxy mapping. Scope includes In/Out, append/insert/overwrite, lift/extract, split/join, ripple/roll/slip/slide/J-L, snapping/markers/frame nudging and track targeting/locks/sync. Audio includes user music/voice, waveforms, clip/track/master gain, mute/solo/range mute, fades/pan, channel/sample-rate policy, EQ/dynamics/limiter, conventional noise reduction, automation/ducking and buses/stems. Finish PiP/compositing/keyframes/captions/masks/keying, ramps/reverse/freezes/transitions/stabilization/nested/multicam, and photo-plus-music slideshows with per-photo duration, deterministic pan/zoom and optional beat-sync. Keep Looks/scopes/LUT/log/SDR/HDR, reviewed moving redaction with real re-encoding and all affected streams/thumbnails checked, bins/versions/conform/mastering/ranges/audio-only/subtitles/burn-in/sidecars/interchange/archive/relink and measured codec/resolution tiers. The first H.264/AAC SDR lane is a sequence step, not the finished Video scope.
+
+**R10 — all-five acceptance, then final bilingual onboarding.** Complete and accept all five editing workspaces before final English/Spanish UI/help/accessibility and welcome/language/privacy/terms/license/access flows. Use a shared glossary and versioned local acknowledgements. Decline/cancel preserves projects. Qualify fresh, returning, offline and same-ID-upgrade behavior in both languages. Final terms, reacceptance and access consequences remain owner decisions.
+
+**R11 — release last.** The functioning qualified app **and finished Greenezone website** precede Play Console setup. Then verify actual account-specific identity/testing and current policy requirements; exact shipped SBOM/assets/notices and packaging exclusions; production key custody, Play Signing, AAB/installed splits, release behavior, same-ID upgrades and applicable ABI/native page-size support. Finish truthful price/listing/privacy/Data safety/rating/ads/territories/support/store evidence, explicit publication approval and maintenance/forward-migration/recovery policies. Do not assume a schema downgrade is safe.
+
+The fixed business and product requirements remain **$2.99 once, fully offline, no runtime AI/ML, ads, subscriptions, IAP, watermark, telemetry or cloud-account dependence**. Shipping device/camera/interchange exclusions and specialized additions outside the canonical scope still require explicit owner decisions.
+
+---
+
+## E. Focused phone script and separate engineering plan
+
+### Phone setup
+
+Use **GZ Editor Pro 0.12.11 Test**, leaving older test installations and their projects intact. Choose ordinary photos and export to new filenames. These are the six focused checks; no dense stress fixtures or repeat of the entire historical script is needed.
+
+| Check | Actions | Expected result / what to report |
+|---|---|---|
+| **1. Common header and Options** | Visit Regular, Pro, Collage and both photo/video GIF routes. Open Options; check Undo/Redo. Use your normal text size, including large text if enabled. In Collage, inspect the top edge and briefly rotate. | Consistent arrows/header; major commands in one Options menu; no Regular More/Histogram/Create collage. Report clipping or unreachable Options. The Collage inset observation specifically checks RV2. |
+| **2. Collage tap and child cancellation** | Add two photos. Tap a tile once, then a margin once. Edit one tile, request a workspace change, choose Apply to tile, then Cancel the parent departure. Also try one canvas swipe and a two-finger touch. | Each ordinary tap toggles once; margin preserves selection; drag/two-finger input should not toggle. Parent cancellation preserves child work and parent state. The extra gesture observations target RV3; the nested flow targets EG1. |
+| **3. Dirty departures** | In Regular, Pro and Collage, make a small change and try Back/workspace switching. Check Cancel, then Save-before-leave, then Discard using a separate small change. In a tile, distinguish standalone photo Save from Done/Apply. | Cancel retains work; Save succeeds before leaving; Discard affects only the stated branch. Photo Save does not silently Apply to the parent. Record the workspace and choice if anything differs. |
+| **4. Named project identity** | Use Pro for this focused check: save A, change and Save again, Save as B, then reopen A and B. Start a conflicting-name save and cancel it. | A updates correctly; B is independent; canceled collision retains the current work. No need to damage a project or manufacture a storage failure. |
+| **5. Default-quality GIF timing** | Use the former slow source if still available; otherwise trim an ordinary video to roughly 2–3 seconds with other options at defaults. Time Export → destination picker, then destination confirmation → completion separately. Open the result. | Record both times, movement, crop/orientation and duration. Note whether the command visibly responds promptly. Optional device/source details are useful only if readily available. |
+| **6. GIF preparation cancellation** | Start another export and cancel while it is preparing, before destination copying. | Observe acknowledgement, a truthful stopping/canceled sequence, no late picker, and retained editable work. Report visible delays; instrumentation must establish actual worker/resource termination. |
+
+A pass supplies focused handset evidence. It does not grant the four workspace locks, prove process-death recovery or establish production upgrades/release readiness.
+
+**Simple result template**
+
+```text
+Build: GZ Editor Pro 0.12.11 Test
+Phone / Android, only if readily available:
+
+1. Options/header: PASS / FAIL — details:
+2. Collage taps + nested Cancel: PASS / FAIL — details:
+3. Dirty departures: PASS / FAIL — workspace and choice:
+4. Save A / update A / Save as B / collision Cancel: PASS / FAIL:
+5. GIF:
+   Export → picker:
+   Destination confirmed → completion:
+   Output movement/orientation/crop/duration:
+6. GIF Cancel:
+   Visible response:
+   Finished cancellation:
+   Edits retained / late picker:
+
+Screenshot or short recording of any failure, if convenient:
+```
+
+### Proposed engineering tests — not executed in this review
+
+1. **Bounded B1 follow-up:** Actual-activity inset tests for RV2; controlled busy-state layer actions for RV1; real pointer-stream tests for RV3; actual nested parent/child Cancel, failed Save and successful departure for EG1. Capture a failing reproduction before its corresponding correction; retain any disproving result honestly.
+
+2. **R1.1 baseline before migration:** Twelve independently identifiable near-budget projects, with corrupt/unavailable variants. Measure actual peak heap—including raw preference/XML/map costs—and list/open latency. Pin justified numerical exits before implementation. Steady-state listing should decode zero recipes; selected Open should decode only its selected payload.
+
+3. **R1.1 fault and identity acceptance:** Interrupt copy, validation, payload publication, index publication and cleanup; recover cold. Preserve IDs/order/versions/slots, healthy neighbors, dirty work and originals. Reject stale saves/deletes and prevent deletion resurrection. Include RV4’s unreadable Pro deletion through the real UI.
+
+4. **R1 recovery:** Exercise RV5 with source access unavailable and injected transfer failure. R1.2 later requires a verified PID change and restoration of acknowledged document/history/route/child state—not merely Activity recreation.
+
+5. **B2 measured performance:** Use pinned workloads/options and matched baseline/candidate cold/warm samples on recorded device/heap configurations. Separate queue/decode/render/palette/encode/stage/provider/UI intervals; overlapping counters must not be added. Preserve dimensions, schedule, quality, source hashes, decoded output, memory bounds and cancellation/failure behavior. Keep the existing absolute/relative targets and earlier misses.
+
+6. **Changed-candidate qualification:** Run required JVM, full API29/API35, build/signing and output checks on the final changed candidate and its merge; retain the 258 inherited identities and substantive assertions plus justified additions. Record exact source/run/artifact hashes. Documentation-only changes do not justify rebuilding the app. Broader device/provider/accessibility/upgrade and release checks remain at their named gates.
+
+---
+
+## F. Finite handoff to Codex
+
+The first action is a **small B1 follow-up for RV1–RV3 and EG1**, with the stale status paragraph corrected. **R1.1 remains the next independent package**, including RV4; RV5 belongs to the bounded export-recovery work. Missing owner-specific GIF information must not stop unrelated authorized engineering.
+
+No additional product questionnaire is needed for those actions. Formal workspace locks, material scope/support exclusions, final legal/access decisions, website/account/key decisions and public publication remain owner decisions at their established gates.
+
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001 from the completed independent read-only review.
+
+Exact reviewed checkpoints:
+- Current main / PR #39 brief: ac4e1ee2652db139d8862d91a660abe82450bc57
+- Canonical documentation checkpoint: 3cd1ed578d73610548465c29a27bae8e2cef1480
+- Qualified PR #37 application: 46ffc891d7a02fffc0b2a4e8f807de8fbefc2c30
+- Final candidate: 044e93321292a3678b92394b5efda50aae2e07b9
+- Identical candidate/merge tree: 57b3ff2510e059184bfaefee2e781d350bf0930f
+
+Read AGENTS.md, the current ledger, the complete review brief, PRODUCT_SPEC, roadmap, matrix, release gates and B1 verification receipt. The prior 25/50 alignment is complete and activated. Compare live main once and preserve any newer authorized work.
+
+First bounded action: reproduce and correct these B1 findings, using one writer per shared file and independent review.
+
+RV1 — ProWorkspaceScreen.kt:
+commit() at lines 330–343 rejects edits while busy/exporting/departing, but layer handlers at 1555–1588 can still change selection or clear drafts. Guard the whole action or tie selection to accepted transactions. Test Behind/Above/Duplicate/Delete during a controlled pending Save/export; document, selection, drafts and history must remain unchanged until the command is available.
+
+RV2 — CollageWorkspaceScreen.kt:
+The header at 1038–1047 lost status-bar/cutout protection in the edge-to-edge MainActivity hierarchy. Restore inset handling once at the correct boundary. Test actual MainActivity → empty/populated Collage, visible system insets, portrait/landscape, physical Options hit targets, narrow width and large fonts.
+
+RV3 — CollageWorkspaceScreen.kt:
+The canvas handler at 975–999 hit-tests release position and lacks explicit CQ05 down/slop/second-pointer ownership. Add actual-pointer regressions for down-in-one-tile/up-in-another below slop, movement beyond slop, multiple pointers, cancel and normal tile/margin taps in both chrome states. Correct demonstrated mismatches without changing the agreed single-tap behavior or accessible reveal action. Record evidence if a suspected stream behavior does not reproduce.
+
+EG1 — Add the missing real parent+child integration evidence:
+Dirty child → workspace departure → Apply to tile → parent Cancel;
+Apply → failed parent Save → Cancel;
+and successful Apply → parent Save → departure.
+Check exact child draft, parent document, route, stable tile, saved baseline and history. A standalone child callback test is insufficient.
+
+DOC1 — Correct PRODUCT_SPEC.md’s stale “current engineering result” paragraph at lines 84–92. PR #31 remains historical evidence; PR #37 is the qualified 0.12.11 application. Do not revive the old activation hold.
+
+Keep the first follow-up bounded. Capture the relevant red reproduction before each correction; preserve previous repairs and existing test assertions. Qualify one coherent changed candidate and its merge with JVM, full API29/API35, build/signing, independent output checks and exact APK/source/run/hash custody. Do not rebuild merely for documentation.
+
+Completion criteria:
+- Rejected Pro actions leave all related state unchanged.
+- Collage header controls remain reachable outside unsafe system areas.
+- Collage pointer grammar satisfies CQ05 without document/history changes.
+- Nested child/parent cancel and failed-save paths preserve both states.
+- Existing 258 identities and substantive assertions remain, with justified new cases.
+- Failures and limitations remain recorded; no claim that B2/F03 is fixed.
+
+Then continue the canonical next independent package, R1.1, without waiting for unrelated GIF information:
+- Measure the twelve-project/list/selected-open baseline and pin numerical heap/latency exits before migration.
+- Likely Regular files: ProjectStore.kt, PhotoEditorScreen.kt, EditorDialogs.kt, plus a bounded record/index helper.
+- Preserve stable IDs, versions, names/order, quota, URIs, healthy bytes and B1 ownership.
+- Use metadata-only steady-state listing and selected-only decoding; migrate legacy storage one entry at a time with verified publication and cold recovery.
+- Include RV4: ProStore.kt lines 302–394 and ProWorkspaceScreen.kt lines 2037–2046 make unreadable saves undeletable. Provide record identity/status independently of payload decoding and safely confirm deletion with stale-version protection. Treat this as a bounded Pro adapter, not a wholesale migration.
+- R1.2 follows with acknowledged completed-edit drafts and genuine new-process recovery.
+
+Retain RV5 in R1 export recovery:
+GifExportRecovery.kt lines 199–215 replaces the journal request before transfer; lines 508–511 ignore rename failure and delete the prior stage. Coordinate stage/journal custody so a failed transfer preserves usable prepared bytes. Test failed transfer with source permission revoked, followed by successful retry without source access. This is preexisting code, not a PR #37 regression.
+
+B2/F03 remain open:
+The representative merge takes 14,159/14,893 ms before the picker on API29/API35. Both miss the <=10,000 ms AND >=50% improvement targets. API29 also misses 50% reader reduction. Preserve the earlier 257 ms acknowledgement miss, the unchanged 6-second motion/15-second small-fixture gates, fidelity and quality. Obtain matched measurements before another optimization; the owner’s actual 120–300-second workload still needs relevant phone evidence.
+
+Return a finite receipt for the bounded follow-up: findings reproduced or disproved, exact corrections and tests, candidate/merge/artifact identities, remaining evidence gaps, and the next R1.1 measurement/action. Avoid serial partial APKs and another broad planning cycle.
+
+Preserve all 77 families and every roadmap child. Keep the paid-once/offline/no-AI/no-ads/no-subscription/no-IAP/no-watermark/no-telemetry constraints, original media, dark styling and workspace ownership. Video waits for four explicit owner locks; final bilingual onboarding follows all-five editing acceptance; Play Console follows the finished app AND website; public publication requires explicit owner approval.

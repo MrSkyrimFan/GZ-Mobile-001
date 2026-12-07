@@ -1,6 +1,6 @@
 # GZ Editor Pro engineering instructions
 
-> **Engineering active.** Lance directly resumed the pre-Video program on December 6. [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
+> **GPT-6 Pro handoff active.** Lance paused new Codex engineering for the temporary transfer. [Current checkpoint](docs/handoff-2026-12-07/README.md) · [Active batch](docs/WORK_LEDGER.md#active-batch) · [Completion blueprint](docs/PRE_VIDEO_COMPLETION_BLUEPRINT.md) · [Current qualification](docs/WORK_LEDGER.md#current-engineering-qualification).
 
 ## Current owner contract
 

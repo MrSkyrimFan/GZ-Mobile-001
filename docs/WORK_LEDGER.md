@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **Engineering active.** The active batch protects editable Regular and Collage work during portable bundled-font verification. [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
+> **GPT-6 Pro handoff active.** Lance paused new Codex engineering for the temporary transfer. [Handoff and exact checkpoint](handoff-2026-12-07/README.md) · [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -2120,6 +2120,8 @@ The current broad successful qualification remains PR #143. The final integrated
 
 ### Active batch
 
+**December 7 review transfer.** The latest qualified software is [PR #226](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/226), `39ecf396410a684f3bf0d92cbe03992357e419cf`. The unmerged Pro/Regular candidate `8f661cd0319bf6a8136106a2a4f106109f293ff3` stopped at `ProWorkspaceScreenContent` compilation in [run 47787679594](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47787679594). The [current checkpoint](handoff-2026-12-07/README.md) has the complete issue list, exact refs, affected Android methods and resume action. The rows below preserve the earlier engineering evidence.
+
 | Item | Current record |
 | --- | --- |
 | Pre-batch merged application | [PR #223](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/223), `e280d50b4bb10dd2ee6e3e505599d418e4bcdee7`. Its scoped Panorama and published GIF stage evidence remain below. |
@@ -2366,7 +2368,7 @@ The current broad successful qualification remains PR #143. The final integrated
 | Previous exact software integration | [PR #225](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/225), `f31da78ccce671d83c055002d0520eea916e8c87`, app/test tree `38b1ea4398d937f24a7311a1313e1322ced77d84`. [Standard verification](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47768677274). |
 | Checked portable font inputs | Combined app `2233fcd5bd89965ae7342e79cdb18d99cbd36be0`, tree `b34818296ef4bdc3846ac0a4b137e4718c4664e8`, wrapper `3260320d1c215dcbfba832eb94a28cd83ca9adbc`. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47771504390/artifacts/16039590551) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47771504390/artifacts/16039038116). The earlier Regular-only app `0bdd2d2a21036b98c17b03099f3c81a238cf9851` verified the four affected methods on both tiers. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47769815058/artifacts/16038466379) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47769815058/artifacts/16037559588). |
 | R13/S07 · portable font identity before adoption | Regular and Collage package readers now verify the checksummed Noto Naskh Arabic 2.021 face before adopting a document that requires it. Regular verifies the active document, Reset, Undo and Redo. Collage verifies all editable tile recipes. The mounted failures keep the receiving work and original package intact. The verified retry keeps exact edits, font choices and independent sources. The linked Collage intake continues through the same source and owner checks. [API 29](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47771504390/artifacts/16039590551) · [API 35](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47771504390/artifacts/16039038116). |
-| Next decision | Verify the exact candidate and merge tree, then continue the remaining pre-Video program. |
+| Portable-font disposition | [PR #226](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/226) merged at `39ecf396410a684f3bf0d92cbe03992357e419cf` with the verified app/test subtree `069a10afa3ff660a4908f130520fa8468d2fd0bb` and [standard CI](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47773089322). The current Pro and Regular checkpoint is in the [December 7 handoff](handoff-2026-12-07/README.md). |
 
 Continue the remaining Pro, Regular, Collage, GIF and shared workflows after the active batch has a disposition. The named GIF emulator timing goals passed on PR #128. Keep physical GIF B2/F03, representative capacity, provider behavior and usability explicit in the eventual integrated phone program. The integrated APK and final GPT-6 Pro handoff follow the remaining required engineering. Four explicit workspace locks precede Video. All-five acceptance precedes bilingual onboarding, and the finished app and website precede Play Console. Publication stays with Lance.
 

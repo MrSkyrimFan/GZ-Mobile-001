@@ -1,0 +1,50 @@
+Pasted attachment 06
+Attached to chat source line 13023
+Original SHA-256 732c6d9a4e55efae46e9a65992f77fc35bec68e46e19c2084046be93b642c7f0
+
+**Agreed. I made the stop points too restrictive, and I’ve now corrected that in the repository.** Codex should carry an authorized engineering task through diagnosis, repair, testing, independent review and qualified merge. You should not need to relay another message for every failed attempt or routine technical decision.
+
+**[PR #57 is merged](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/57)** and verified on `main`. It updates `AGENTS.md`, the ledger and the [complete engineering handoff](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md). Only documentation changed.
+
+### Review result
+
+**The paired diagnostic’s substantive conclusion checks out. The corrected APK should remain held while Codex completes the repair.**
+
+I checked the raw artifacts, and an independent reconstruction reproduced the scheduling measurements. The **704.840 ms Open** and **468.741 ms warm median** remain above their existing limits. The missing native Trace Processor hash is a documented provenance gap; it does **not** require repeating the app experiment. [Reviewed evidence and limitations](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md#2-reviewed-baselines-and-evidence)
+
+There is also a concrete engineering starting point: the selected-project reader repeatedly falls back to general numeric conversion for ink coordinates outside its narrow fast path, and creates large intermediate recipe strings. Those are specific costs to measure and improve—not yet proven explanations for the entire timing miss. The handoff gives Codex authority to investigate them, choose a supported repair, correct failed attempts and finish qualification without returning after each step. [Source findings and repair contract](https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md#3-specific-source-evidence-that-opens-the-repair)
+
+The quality gates stay intact. **The unnecessary relay gates are removed.** All 77 families and the unfinished professional Pro scope remain protected.
+
+### Give Codex this continuation
+
+```text
+Continue GZ Editor Pro in MrSkyrimFan/GZ-Mobile-001.
+
+PR #57 is merged and verified. Exact documentation commit:
+4548cdfee07359109c763defacbd220bf56eeaf5
+
+Read this handoff IN FULL:
+https://github.com/MrSkyrimFan/GZ-Mobile-001/blob/4548cdfee07359109c763defacbd220bf56eeaf5/docs/coordination/R11_SELECTED_OPEN_ENGINEERING_HANDOFF_2026-11-27.md
+
+Read updated AGENTS.md and WORK_LEDGER.md, compare live main, and preserve newer authorized work.
+
+OWNER WORKFLOW CORRECTION:
+You own this engineering package through diagnosis, targeted evidence, implementation, correction of failed attempts, necessary tests, independent technical review, qualified merge and exact merged verification. Do not stop for another owner/ChatGPT relay after routine measurements, implementation choices or failed tests. Give concise progress updates and keep solving the problem.
+
+The paired scheduling investigation is complete. Begin the scoped selected-record Open performance repair using held candidate
+27406f4aed8efa42a6078e1108c53304d4a0043e
+as the behavioral/test baseline, preserving PR #50’s instrumentation corrections and current documentation.
+
+Investigate the identified ink-coordinate fallback conversion and intermediate recipe-copy costs. Establish attributable cost, choose the smallest general and compatible improvement, and verify it. These are starting hypotheses, not a prescribed implementation or proof of historical causality.
+
+Useful evidence-driven profiling and repair/validation iterations are authorized without an arbitrary one-attempt cap. Do not blindly rerun unchanged failures, special-case the fixture, weaken assertions, change the workload/heap/tier, remove integrity checks or relax the 650 ms individual / 300 ms warm-median limits.
+
+Preserve all inherited cases, meaningful assertions, compatibility/source protections and separate actual force-stop/new-PID recovery. Complete unprofiled qualification at the final candidate and exact merged application. Keep the corrected APK held until those gates and independent review pass.
+
+Record the missing historical native TraceProcessor hash honestly. Do not rerun the app solely to obtain it.
+
+Return one consolidated completed engineering result with exact receipts and verified APK identity, or identify a genuine blocker that cannot responsibly be resolved within the authorized scope. Routine technical choices are yours to make.
+
+Then continue remaining R1.2 and the next unblocked authorized roadmap work under the same autonomy rule. Preserve all 77 families and required children. Pro remains unfinished and unaccepted as the finished professional editor. Formal workspace locks and public publication still require Lance.
+```
