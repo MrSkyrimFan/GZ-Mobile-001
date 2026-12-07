@@ -22,6 +22,7 @@ internal object RegularHdrAlignment {
 
     fun prepare(
         width: Int, height: Int, stops: Double, checkActive: () -> Unit = {},
+        colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,
         readRow: (y: Int, rgb: FloatArray) -> Unit
     ): Prepared {
         require(width in MIN_EDGE..RegularHdrSource.MAX_EDGE && height in MIN_EDGE..RegularHdrSource.MAX_EDGE &&
@@ -40,7 +41,7 @@ internal object RegularHdrAlignment {
                 val g = row[offset + 1]
                 val b = row[offset + 2]
                 require(r in 0f..1f && g in 0f..1f && b in 0f..1f) { "Invalid bracket RGB data." }
-                val signal = .2126f * r + .7152f * g + .0722f * b
+                val signal = hdrCaptureLuminance(r, g, b, colorSpace)
                 luma[y * width + x] = if (signal < .004f || maxOf(r, g, b) >= .975f) Float.NaN
                     else (signal * scale).toFloat()
             }
@@ -128,3 +129,9 @@ internal object RegularHdrAlignment {
         crop.width >= MIN_EDGE / 2 && crop.height >= MIN_EDGE / 2 &&
             crop.width.toLong() * crop.height >= width.toLong() * height * 3 / 4
 }
+
+internal fun hdrCaptureLuminance(r: Float, g: Float, b: Float, colorSpace: PrecisionTiff16.ColorSpace): Float =
+    when (colorSpace) {
+        PrecisionTiff16.ColorSpace.SRGB -> .2126f * r + .7152f * g + .0722f * b
+        PrecisionTiff16.ColorSpace.DISPLAY_P3 -> (35783f / 156275f) * r + (247089f / 357200f) * g + (198249f / 2500400f) * b
+    }

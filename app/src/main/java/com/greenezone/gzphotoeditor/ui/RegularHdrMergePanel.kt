@@ -299,13 +299,13 @@ internal fun RegularHdrMergePanel(
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Use two to five matching, opaque RGB 16-bit sRGB PNG photos from an exposure bracket.")
+                Text("Choose two to five same-size, opaque 16-bit PNG or TIFF bracket photos in sRGB or Display P3.")
                 Text("Enter exposure relative to your bracket. A brighter photo has a higher stop value. Choose the reference for motion fallback.")
                 Text("Small translations are aligned automatically. The merge crops to common coverage and rejects unreliable alignment.")
                 TextButton(enabled = !working && !pickPending, onClick = {
                     if (working || pickPending) return@TextButton
                     pickPending = true
-                    pick.launch(arrayOf("image/png"))
+                    pick.launch(arrayOf("image/png", "image/tiff", "image/x-tiff"))
                 }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Choose bracket photos…") }
 
                 bracket.forEachIndexed { index, photo ->
