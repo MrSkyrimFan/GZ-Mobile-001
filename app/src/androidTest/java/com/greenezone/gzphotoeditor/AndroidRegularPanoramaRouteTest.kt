@@ -67,6 +67,9 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkStore
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PrecisionPng16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16
+import com.greenezone.gzphotoeditor.editor.PrecisionTiff16Reader
+import com.greenezone.gzphotoeditor.editor.PrecisionWorkingProfiles
 import com.greenezone.gzphotoeditor.editor.ProjectStore
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaSource
 import com.greenezone.gzphotoeditor.editor.RegularPanoramaMerge
@@ -77,6 +80,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.UUID
@@ -420,18 +424,26 @@ class AndroidRegularPanoramaRouteTest {
 
     @Test fun linkedPanoramaRebindsSeparatelyNamedOriginalsAndKeepsTransparentOutput() = verifyPortablePanoramaPackage(linked = true)
 
-    private fun verifyPortablePanoramaPackage(linked: Boolean) {
-        val projectTitle = if (linked) "Linked panorama shots" else "Portable panorama shots"
+    @Test fun embeddedMixedPanoramaPackageReopensTheExactTiffOriginal() =
+        verifyPortablePanoramaPackage(linked = false, mixedTiff = true)
+
+    private fun verifyPortablePanoramaPackage(linked: Boolean, mixedTiff: Boolean = false) {
+        val projectTitle = when {
+            mixedTiff -> "Mixed panorama package"
+            linked -> "Linked panorama shots"
+            else -> "Portable panorama shots"
+        }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val leftBytes = source(0, 0)
-        val rightBytes = source(42, -3)
+        val rightBytes = source(42, -3, tiff = mixedTiff)
         val originals = mapOf(sha(leftBytes) to leftBytes, sha(rightBytes) to rightBytes)
         var native: Uri? = null
         var imported: Uri? = null
         try {
             RegularDngWorkspace(context).use { sender ->
                 val left = sender.png("portable-panorama-left", leftBytes)
-                val right = sender.png("portable-panorama-right", rightBytes)
+                val right = if (mixedTiff) sender.tiff("portable-panorama-right", rightBytes)
+                    else sender.png("portable-panorama-right", rightBytes)
                 val archive = sender.photoPackage("complete-native-panorama")
                 val before = sender.png("panorama-before-package", byteArrayOf(17, 12, 91))
                 lateinit var state: NativeRegularState
@@ -447,6 +459,10 @@ class AndroidRegularPanoramaRouteTest {
                     native = opened.uri
                     original = sender.read(opened.uri).inputStream().use { RegularPanoramaSource.open(it, opened.precision) }
                     assertEquals(RegularPanoramaMerge.Bounds(0, -3, 114, 63), original.recipe.bounds)
+                    if (mixedTiff) {
+                        assertEquals(listOf(RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16),
+                            original.recipe.inputs.map { it.format })
+                    }
                     editor.setExposure(-.5f, "-0.50")
                     state = editor.awaitRegular { it.ownerId == opened.ownerId && it.document.grade.exposure == -.5f }
                     editor.sendExport(before) {}
@@ -936,13 +952,20 @@ class AndroidRegularPanoramaRouteTest {
             requireNotNull(resolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
         }
         fun bytes(uri: Uri): ByteArray = requireNotNull(resolver.openInputStream(uri)).use { it.readBytes() }
-        fun fixture(payload: ByteArray): Uri = requireNotNull(resolver.insert(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-panorama-reblend-" + UUID.randomUUID() + ".png")
-                put(MediaStore.MediaColumns.MIME_TYPE, "image/png")
+        fun fixture(payload: ByteArray, tiff: Boolean = false): Uri {
+            val collection = if (tiff) MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+            val extension = if (tiff) ".tif" else ".png"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-panorama-reblend-" + UUID.randomUUID() + extension)
+                put(MediaStore.MediaColumns.MIME_TYPE, if (tiff) "image/tiff" else "image/png")
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
-        )).also { uri -> media += uri; replace(uri, payload) }
+            return requireNotNull(resolver.insert(collection, values)).also { uri ->
+                media += uri
+                replace(uri, payload)
+            }
+        }
 
         var beforePublish: (suspend () -> Unit)? = null
         fun withEditor(pickers: PanoramaPickers, action: () -> Unit) {
@@ -994,16 +1017,26 @@ class AndroidRegularPanoramaRouteTest {
         try {
             val firstBytes = source(0, 0)
             val offset = .045f
-            val secondBytes = source(42, -3, offset)
-            val alteredBytes = changePngIntent(secondBytes)
-            assertEquals(secondBytes.size, alteredBytes.size)
-            assertTrue(sha(secondBytes) != sha(alteredBytes))
+            val secondBytes = source(42, -3, offset, tiff = true)
+            val alteredBytes = changeTiffResolution(secondBytes)
+            val originalTiff = PrecisionTiff16Reader.read(secondBytes.inputStream())
+            val alteredTiff = PrecisionTiff16Reader.read(alteredBytes.inputStream())
+            assertEquals(originalTiff.info, alteredTiff.info)
+            assertEquals(originalTiff.identity.byteLength, alteredTiff.identity.byteLength)
+            assertNotEquals(originalTiff.identity.sha256, alteredTiff.identity.sha256)
+            val originalRow = FloatArray(originalTiff.info.width * 3)
+            val alteredRow = FloatArray(originalRow.size)
+            for (y in 0 until originalTiff.info.height) {
+                originalTiff.writeLinearRgbRow(y, originalRow)
+                alteredTiff.writeLinearRgbRow(y, alteredRow)
+                assertArrayEquals(originalRow, alteredRow, 0f)
+            }
             val first = fixture(firstBytes)
-            val second = fixture(secondBytes)
+            val second = fixture(secondBytes, tiff = true)
             val sentinel = byteArrayOf(23, 12, 9)
             val output = fixture(sentinel)
             val originalName = "Previous panorama working copy"
-            val revisedName = "Reblended panorama checkpoint"
+            val revisedName = "Reblended panorama copy"
             val exposure = -.5f
             val edits = EditDocument(grade = Grade(exposure = exposure))
             val pickers = PanoramaPickers()
@@ -1019,9 +1052,25 @@ class AndroidRegularPanoramaRouteTest {
                 }
                 touch("regular-panorama-stitch-submit")
                 val original = awaitRegular(store) { it.precisionFormat == RegularPrecisionFormat.PANORAMA_FLOAT }
+                assertNull(original.savedRef)
+                val originalBytes = bytes(original.uri)
+                DataInputStream(originalBytes.inputStream()).use {
+                    assertEquals(0x475A504E, it.readInt())
+                    assertEquals(4, it.readUnsignedShort())
+                }
+                val native = RegularPanoramaSource.open(originalBytes.inputStream(), original.precision)
+                assertEquals(listOf(RegularPrecisionFormat.PNG16, RegularPrecisionFormat.TIFF16),
+                    native.recipe.inputs.map { it.format })
+                assertEquals(listOf(first.toString(), second.toString()), native.recipe.inputs.map { it.uri })
+                assertEquals(listOf(sha(firstBytes), sha(secondBytes)), native.recipe.inputs.map { it.identity.sha256 })
+                assertEquals(listOf(firstBytes.size.toLong(), secondBytes.size.toLong()),
+                    native.recipe.inputs.map { it.identity.byteLength })
+                assertEquals(listOf(RegularPanoramaSource.Position(0, 0), RegularPanoramaSource.Position(42, -3)),
+                    native.recipe.inputs.map { it.position })
                 waitText("Panorama · Planar stitch")
                 save(originalName)
                 val named = requireNotNull(ProjectStore.loadNamed(storage, originalName))
+                assertEquals(originalName, named.project.name)
                 awaitRegular(store) { it.savedRef == named.project }
                 compose.onNodeWithContentDescription("Adjust Exposure")
                     .performSemanticsAction(SemanticsActions.SetProgress) { set -> assertTrue(set(exposure)) }
@@ -1157,12 +1206,24 @@ class AndroidRegularPanoramaRouteTest {
 
                 save(revisedName)
                 val named = requireNotNull(ProjectStore.loadNamed(storage, revisedName))
+                assertEquals(revisedName, named.project.name)
                 revised = awaitRegular(store) { it.ownerId == revised.ownerId && it.savedRef == named.project }
             }
 
             withEditor(PanoramaPickers()) {
                 waitText("Panorama · Planar stitch")
                 assertEquals(revised, awaitRegular(store) { it.ownerId == revised.ownerId })
+                openInspection()
+                compose.onNodeWithText("Seam feather · 0 px").assertIsDisplayed()
+                tap("Close")
+                option("Open project…")
+                waitText(revisedName)
+                compose.onNodeWithText(revisedName, substring = false).performScrollTo().performClick()
+                tap("Open project")
+                val reopened = awaitRegular(store) {
+                    it.ownerId != revised.ownerId && it.savedRef == revised.savedRef && it.precision == revised.precision
+                }
+                assertEquals(revised.uri, reopened.uri)
                 openInspection()
                 compose.onNodeWithText("Seam feather · 0 px").assertIsDisplayed()
                 tap("Close")
@@ -1642,6 +1703,17 @@ class AndroidRegularPanoramaRouteTest {
         }
     }
 
+    private fun changeTiffResolution(original: ByteArray): ByteArray = original.copyOf().also { altered ->
+        val tiff = ByteBuffer.wrap(altered).order(ByteOrder.LITTLE_ENDIAN)
+        val directory = tiff.getInt(4)
+        val xResolution = (0 until tiff.getShort(directory).toInt())
+            .map { directory + 2 + it * 12 }
+            .single { tiff.getShort(it).toInt() == 282 }
+        val rational = tiff.getInt(xResolution + 8)
+        assertEquals(1, tiff.getInt(rational))
+        tiff.putInt(rational, 2)
+    }
+
     private fun changePngIntent(original: ByteArray): ByteArray {
         val changed = original.copyOf()
         val input = ByteBuffer.wrap(changed)
@@ -1730,7 +1802,7 @@ class AndroidRegularPanoramaRouteTest {
         tap("Options")
         val available = hasTestTag("workspace-command-panorama_placement") and isEnabled()
         compose.waitUntil(15_000) { compose.onAllNodes(available).fetchSemanticsNodes().isNotEmpty() }
-        compose.onNode(available).assertIsDisplayed().performClick()
+        compose.onNode(available).performScrollTo().assertIsDisplayed().performClick()
         val dialog = hasTestTag("regular-panorama-placement") and hasAnyAncestor(isDialog())
         compose.waitUntil(15_000) { compose.onAllNodes(dialog).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(dialog).assertIsDisplayed()
@@ -1756,7 +1828,7 @@ class AndroidRegularPanoramaRouteTest {
             ) {
                 when (contract) {
                     is ActivityResultContracts.OpenMultipleDocuments -> {
-                        check((input as Array<*>).contentEquals(arrayOf("image/png")))
+                        assertEquals(listOf("image/png", "image/tiff", "image/x-tiff"), (input as Array<*>).toList())
                         check(request == null)
                         request = requestCode
                         launches++
@@ -1794,15 +1866,21 @@ class AndroidRegularPanoramaRouteTest {
             return .12f + (hash and 127) * .0055f
         }
 
-        fun source(originX: Int, originY: Int, redOffset: Float = 0f): ByteArray {
+        fun source(originX: Int, originY: Int, redOffset: Float = 0f, tiff: Boolean = false): ByteArray {
             val bytes = ByteArrayOutputStream()
-            PrecisionPng16.writeLinearSrgb(72, 60, bytes) { y, row ->
+            val fillRow: (Int, FloatArray) -> Unit = { y, row ->
                 for (x in 0 until 72) {
                     val value = scene(x + originX, y + originY)
                     row[x * 3] = value + redOffset
                     row[x * 3 + 1] = value * .8f
                     row[x * 3 + 2] = value * .65f
                 }
+            }
+            if (tiff) {
+                val space = PrecisionTiff16.ColorSpace.SRGB
+                PrecisionTiff16.writeLinearRgb(72, 60, bytes, space, PrecisionWorkingProfiles.bytes(space), fillRow = fillRow)
+            } else {
+                PrecisionPng16.writeLinearSrgb(72, 60, bytes, fillRow = fillRow)
             }
             return bytes.toByteArray()
         }
