@@ -21,7 +21,7 @@ internal data class ProPortableEffect(
         require((kind == ProPixelEffect.NONE) == groupStyles.isNotEmpty())
         require(shadowSoftness != null || shadowColor == ProGroupStrokeColor.BLACK)
         if (shadowSoftness != null) {
-            require(brightnessRange == null && shadowSoftness in ProGroupShadow.softnesses)
+            require(shadowSoftness in ProGroupShadow.softnesses)
             require(amount == ProGroupShadow.amount(ProGroupShadow.distance(amount)))
         }
         if (strokeColor != null) require(amount == ProGroupStroke.amount(ProGroupStroke.width(amount)))
@@ -62,6 +62,7 @@ internal class ProEffectActionPattern(
     val effects: List<ProPortableEffect> = Collections.unmodifiableList(ArrayList(effects))
     val hasBrightnessRanges: Boolean get() = effects.any { it.brightnessRange != null }
     val hasGroupShadow: Boolean get() = effects.any { it.shadowSoftness != null }
+    val hasRangedShadow: Boolean get() = effects.any { it.shadowSoftness != null && it.brightnessRange != null }
     val hasTintedShadow: Boolean get() = effects.any { it.shadowColor != ProGroupStrokeColor.BLACK }
     val hasGroupBevel: Boolean get() = effects.any { it.bevelLight != null }
     val hasGroupStroke: Boolean get() = effects.any { it.strokeColor != null }
@@ -486,7 +487,8 @@ internal object ProEffectActions {
                     !append && ((effect.groupShadow && !pattern.hasGroupShadow) ||
                         (effect.groupInsetBevel && !pattern.hasGroupBevel) ||
                         (effect.groupOuterStroke != null && !pattern.hasGroupStroke)) -> unsupportedGroupStack(group)
-                    !append && !pattern.hasBrightnessRanges && effect.brightnessRange != null ->
+                    !append && effect.brightnessRange != null && (!pattern.hasBrightnessRanges ||
+                        (effect.groupShadow && !pattern.hasRangedShadow)) ->
                         "${group.name} uses an effect range. Its stack was kept."
                     append && pattern.hasGroupShadow && effect.groupShadow ->
                         "${group.name} already has an offset shadow. Replace its stack to apply this shadow."
@@ -672,8 +674,6 @@ internal object ProEffectActions {
     }
 
     private fun groupEffectActionProblem(group: ProLayerNode.Group, instance: ProEffectInstance): String? = when {
-        instance.groupShadow && instance.brightnessRange != null ->
-            "Clear the Offset shadow range before saving or replacing this effect action."
         hasOwnedMask(instance) -> unsupportedGroupStack(group)
         instance.groupShadow || instance.groupInsetBevel || instance.groupOuterStroke != null ||
             (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial) -> null

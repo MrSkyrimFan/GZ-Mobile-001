@@ -1456,9 +1456,11 @@ class AndroidProPassThroughGroupGestureTest {
         assertEquals(before.session.history.undo.size + 1, ranged.session.history.undo.size)
         assertEquals(before.session.sourceRevision, ranged.session.sourceRevision)
         assertEquals(before.document.layers, ranged.document.layers)
-        val action = ProEffectActions.capture(ranged.document, groupId) as ProActionCapture.Declined
-        assertEquals(ProActionStep(group.name, 2, "Offset shadow"), action.issues.single().step)
-        assertEquals("Clear the Offset shadow range before saving or replacing this effect action.", action.message)
+        val action = ProEffectActions.capture(ranged.document, groupId) as ProActionCapture.Ready
+        assertEquals(ProEffectScope.GROUP_OUTPUT, action.pattern.scope)
+        assertEquals(2, action.pattern.effects.size)
+        assertEquals(invert, action.pattern.effects[0].instantiate(invert.id))
+        assertEquals(rangedShadow, action.pattern.effects[1].instantiate(rangedShadow.id))
 
         val soft = exportPng(work, outputFolder, chooseFormat = false)
         // Invert made the original red cyan and the original cyan red before either could cast a shadow.

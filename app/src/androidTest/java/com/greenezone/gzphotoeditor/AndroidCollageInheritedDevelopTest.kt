@@ -39,6 +39,8 @@ import com.greenezone.gzphotoeditor.editor.CollageQuality
 import com.greenezone.gzphotoeditor.editor.CollageStore
 import com.greenezone.gzphotoeditor.editor.CollageTemplate
 import com.greenezone.gzphotoeditor.editor.CollageTileRecoveryStore
+import com.greenezone.gzphotoeditor.editor.ColorBand
+import com.greenezone.gzphotoeditor.editor.ColorMix
 import com.greenezone.gzphotoeditor.editor.CurvePoints
 import com.greenezone.gzphotoeditor.editor.EditDocument
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
@@ -675,6 +677,7 @@ class AndroidCollageInheritedDevelopTest {
         check(providerRoot.mkdirs() || providerRoot.isDirectory)
         val folder = Files.createTempDirectory(providerRoot.toPath(), "rst-").toFile()
         val mounted = mutableStateOf(true)
+        val mountEpoch = mutableIntStateOf(0)
         try {
             val files = File(folder, "work").apply { check(mkdir()) }
             val cache = File(folder, "cache").apply { check(mkdir()) }
@@ -687,9 +690,11 @@ class AndroidCollageInheritedDevelopTest {
             val sourceFile = File(folder, "original.png")
             val output = File(folder, "done.png")
             val inputColor = Color.rgb(128, 90, 128)
+            val orange = Color.rgb(255, 128, 0)
             val image = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
             try {
                 image.eraseColor(inputColor)
+                Canvas(image).drawRect(0f, 0f, 128f, 32f, Paint().apply { color = orange })
                 sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { image.recycle() }
             val original = sourceFile.readBytes()
@@ -716,10 +721,12 @@ class AndroidCollageInheritedDevelopTest {
                 }
             }
             rule.setContent {
-                if (mounted.value) CompositionLocalProvider(
-                    LocalContext provides storage, LocalActivityResultRegistryOwner provides picker
-                ) {
-                    CollageWorkspaceScreen(document.value, { document.value = it }, {})
+                if (mounted.value) key(mountEpoch.intValue) {
+                    CompositionLocalProvider(
+                        LocalContext provides storage, LocalActivityResultRegistryOwner provides picker
+                    ) {
+                        CollageWorkspaceScreen(document.value, { document.value = it }, {})
+                    }
                 }
             }
 
@@ -782,7 +789,66 @@ class AndroidCollageInheritedDevelopTest {
             displayedExposure("+1.00")
 
             resetButton().performTouchInput { click(center) }
-            val edited = seededEdit.copy(grade = retainedGrade)
+            val lightReset = seededEdit.copy(grade = retainedGrade)
+            childCheckpoint(storage, lightReset)
+
+            fun displayedMix(control: String, value: String): SemanticsNodeInteraction {
+                rule.onNodeWithText(value, substring = false).assertIsDisplayed()
+                return rule.onNodeWithContentDescription("Adjust $control", substring = false)
+                    .assertIsDisplayed().assertIsEnabled()
+            }
+            fun mixedEdit(redHue: Float) = lightReset.copy(grade = retainedGrade.copy(
+                colorMix = ColorBand.entries.map { band ->
+                    when (band) {
+                        ColorBand.RED -> ColorMix(hue = redHue)
+                        ColorBand.ORANGE -> ColorMix(saturation = -1f)
+                        else -> ColorMix()
+                    }
+                }
+            ))
+
+            choose("photo-tools", "Mix")
+            tap("Orange")
+            tap("Saturation")
+            displayedMix("Orange saturation", "+0.00")
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(-1f)) }
+            childCheckpoint(storage, mixedEdit(0f))
+            tap("Red")
+            tap("Hue")
+            displayedMix("Red hue", "+0.00")
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.5f)) }
+            childCheckpoint(storage, mixedEdit(.5f))
+
+            val beforeBandChange = retainReset()
+            tap("Orange")
+            rule.runOnIdle { beforeBandChange() }
+            tap("Red")
+            displayedMix("Red hue", "+0.50")
+            rule.runOnIdle { beforeBandChange() }
+            displayedMix("Red hue", "+0.50")
+
+            val beforeAxisChange = retainReset()
+            tap("Saturation")
+            rule.runOnIdle { beforeAxisChange() }
+            tap("Hue")
+            displayedMix("Red hue", "+0.50")
+            rule.runOnIdle { beforeAxisChange() }
+            displayedMix("Red hue", "+0.50")
+
+            val beforeCollapse = retainReset()
+            rule.onNodeWithContentDescription("Collapse tools", substring = false).assertIsDisplayed().performClick()
+            rule.onNodeWithContentDescription("Expand tools", substring = false).assertIsDisplayed().performClick()
+            rule.runOnIdle { beforeCollapse() }
+            val slider = displayedMix("Red hue", "+0.50")
+            val beforeMixerEdit = retainReset()
+            slider.performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.75f)) }
+            childCheckpoint(storage, mixedEdit(.75f))
+            rule.runOnIdle { beforeMixerEdit() }
+            displayedMix("Red hue", "+0.75")
+
+            resetButton().performTouchInput { click(center) }
+            displayedMix("Red hue", "+0.00")
+            val edited = mixedEdit(0f)
             val checkpoint = childCheckpoint(storage, edited)
             assertEquals(selected.id, checkpoint.draft?.anchor?.tileId)
             rule.runOnIdle { assertEquals(originalParent, document.value) }
@@ -800,6 +866,17 @@ class AndroidCollageInheritedDevelopTest {
             saveProject("Save project", projectName)
             waitText("Collage project saved")
             assertEquals(applied, CollageStore.loadNamed(storage, projectName)?.content)
+            rule.runOnIdle {
+                document.value = CollageDocument()
+                mountEpoch.intValue++
+            }
+            waitText("Use Options to add photos or open a saved project.")
+            option("Open project…")
+            waitText(projectName)
+            tap(projectName)
+            dialogAction("Open")
+            waitText("Saved collage opened")
+            rule.runOnIdle { assertEquals(applied, document.value) }
 
             val journal = PendingExportJournal(storage.filesDir)
             option("Export image…")
@@ -814,6 +891,9 @@ class AndroidCollageInheritedDevelopTest {
             try {
                 assertEquals(CollageQuality.STANDARD.maxEdge, decoded.width)
                 assertEquals(inputColor, decoded.getPixel(decoded.width / 4, decoded.height / 2))
+                assertEquals(orange, decoded.getPixel(decoded.width / 4, decoded.height / 8))
+                // Full Orange desaturation turns its near-center hue at full value white.
+                assertEquals(Color.WHITE, decoded.getPixel(decoded.width * 3 / 4, decoded.height / 8))
                 // The retained blue midpoint maps input 128 to 77 when Light is neutral.
                 assertEquals(Color.rgb(128, 90, 77), decoded.getPixel(decoded.width * 3 / 4, decoded.height / 2))
             } finally { decoded.recycle() }
