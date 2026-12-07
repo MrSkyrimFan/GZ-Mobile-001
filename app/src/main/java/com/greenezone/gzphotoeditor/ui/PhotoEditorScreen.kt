@@ -164,6 +164,7 @@ import com.greenezone.gzphotoeditor.editor.NativeWorkPrepared
 import com.greenezone.gzphotoeditor.editor.NativeWorkRef
 import com.greenezone.gzphotoeditor.editor.NativeManifestRef
 import com.greenezone.gzphotoeditor.editor.NativeDerivativeRef
+import com.greenezone.gzphotoeditor.editor.NativeRevisionRef
 import com.greenezone.gzphotoeditor.editor.ProLinkedFinishRef
 import com.greenezone.gzphotoeditor.editor.ProLinkGrantLeases
 import com.greenezone.gzphotoeditor.editor.ProWorkBaseline
@@ -1811,6 +1812,13 @@ fun PhotoEditorScreen(
         } == true &&
             standaloneRegularRoot()?.state?.regular?.sourceId?.startsWith(CATALOG_SOURCE_PREFIX) == true
 
+    fun currentLayeredExportParent(): NativeRevisionRef? {
+        val work = nativeActive?.state ?: return null
+        if (work.regular?.ownerId != photoOwnerId) return null
+        return work.link?.takeIf { it.isLayeredPrecision }?.derivative
+            ?.takeIf { it.uri == sourceUri }?.parent
+    }
+
     suspend fun readNativeCatalogForTransition(): NativeWorkResult<NativeWorkCatalog> {
         // A standalone checkpoint already publishing can complete before this
         // action takes its catalog revision. Busy/switch ownership blocks later checkpoints.
@@ -2751,8 +2759,12 @@ fun PhotoEditorScreen(
         if (switchBusy || switchBecameStale(request)) return
         if (bring && request.source.mode == NativeWorkMode.REGULAR &&
             !request.source.supportsPrecisionBring()) {
-            switchError = "Bring supports exposure, color profiles, white balance, tone, curves and color adjustments " +
-                "on supported 16-bit PNG and TIFF photos."
+            switchError = if (request.source.link?.isLayeredPrecision == true) {
+                "Bring supports Exposure for this layered 16-bit composition."
+            } else {
+                "Bring supports exposure, color profiles, white balance, tone, curves and color adjustments " +
+                    "on supported 16-bit PNG and TIFF photos."
+            }
             return
         }
         switchBusy = true
@@ -4354,9 +4366,9 @@ fun PhotoEditorScreen(
                     catalogSnapshot?.identity != selection.snapshot.identity) return@selectMetadata
                 val previous = catalogXmpSelection
                 // An idle XMP review can retarget after the selected row changes.
-                if (previous != null && (previous.isWorking || previous.fromOriginalIptc ||
-                        selection.fromOriginalIptc || previous.item.id == selection.item.id)) return@selectMetadata
-                if (selection.fromOriginalIptc &&
+                if (previous != null && (previous.isWorking || previous.fromOriginal ||
+                        selection.fromOriginal || previous.item.id == selection.item.id)) return@selectMetadata
+                if (selection.fromOriginal &&
                     (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
                         pendingDeparture != null || showRegularBatch || regularCatalogBackup != null ||
                         catalogPickerRequest != null || catalogDuplicateJob != null ||
@@ -4372,11 +4384,20 @@ fun PhotoEditorScreen(
                 if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp
                 catalogXmpSelection = null
                 if (catalogSnapshot?.identity != selection.snapshot.identity) {
-                    catalogStatus = if (selection.fromOriginalIptc) {
-                        "The catalog item changed. Reopen its IPTC metadata review."
-                    } else "The catalog item changed. Reopen its XMP sidecar actions."
+                    catalogStatus = when (selection.origin) {
+                        CatalogMetadataOrigin.ORIGINAL_IPTC ->
+                            "The catalog item changed. Reopen its IPTC metadata review."
+                        CatalogMetadataOrigin.ORIGINAL_XMP ->
+                            "The catalog item changed. Reopen its original XMP metadata review."
+                        CatalogMetadataOrigin.SIDECAR ->
+                            "The catalog item changed. Reopen its XMP sidecar actions."
+                    }
                 } else {
-                    val success = if (selection.fromOriginalIptc) "IPTC metadata imported." else "XMP metadata imported."
+                    val success = when (selection.origin) {
+                        CatalogMetadataOrigin.ORIGINAL_IPTC -> "IPTC metadata imported."
+                        CatalogMetadataOrigin.ORIGINAL_XMP -> "Original XMP metadata imported."
+                        CatalogMetadataOrigin.SIDECAR -> "XMP metadata imported."
+                    }
                     mutateRegularCatalog(success, selectedTarget = target) { current ->
                         val item = current.item(target.itemId)
                         if (item == null || item != selection.item)
@@ -4752,7 +4773,8 @@ fun PhotoEditorScreen(
                             if (precision == null) photoExport.openDialog()
                             else if (precision !is RegularHdrLinearSource) photoExport.requestPrecision(
                                 sourceUri, precision.identity, document, photoOwnerId, precision.format,
-                                protectCatalogOriginal = protectCurrentCatalogPrecision()
+                                protectCatalogOriginal = protectCurrentCatalogPrecision(),
+                                layeredPrecisionParent = currentLayeredExportParent()
                             )
                         }))
                     if (hasPhoto && !child && isHdrSource) {
@@ -4788,7 +4810,8 @@ fun PhotoEditorScreen(
                                 !cancelDraft()) {
                                 photoExport.requestPrecision(sourceUri, precision.identity, document, photoOwnerId,
                                     precision.format, sharpenPngOutput = true,
-                                    protectCatalogOriginal = protectCurrentCatalogPrecision())
+                                    protectCatalogOriginal = protectCurrentCatalogPrecision(),
+                                    layeredPrecisionParent = currentLayeredExportParent())
                             }
                         })
                     }
@@ -4816,7 +4839,8 @@ fun PhotoEditorScreen(
                                 gestureStart == null && precision != null && (!sharpenOutput || sharpenablePng) &&
                                 !cancelDraft()) {
                                 photoExport.requestDisplayP3Png(
-                                    sourceUri, precision.identity, document, photoOwnerId, precision.format, sharpenOutput
+                                    sourceUri, precision.identity, document, photoOwnerId, precision.format, sharpenOutput,
+                                    layeredPrecisionParent = currentLayeredExportParent()
                                 )
                             }
                         }
@@ -5421,7 +5445,8 @@ fun PhotoEditorScreen(
                                 precisionSource?.identity == precision.identity) {
                                 photoExport.requestSizedPrecision(uri, precision.identity, document,
                                     photoOwnerId, precision.format, settings, colorSpace,
-                                    protectCatalogOriginal = protectCurrentCatalogPrecision())
+                                    protectCatalogOriginal = protectCurrentCatalogPrecision(),
+                                    layeredPrecisionParent = currentLayeredExportParent())
                             }
                         }
                     }
@@ -5439,7 +5464,8 @@ fun PhotoEditorScreen(
                             precision != null && precision !is RegularHdrLinearSource && sourceUri != null && !cancelDraft()) {
                             photoExport.requestPrecision(sourceUri, precision.identity, document,
                                 photoOwnerId, precision.format, colorSpace, sharpenTiffOutput = sharpenOutput,
-                                protectCatalogOriginal = protectCurrentCatalogPrecision())
+                                protectCatalogOriginal = protectCurrentCatalogPrecision(),
+                                layeredPrecisionParent = currentLayeredExportParent())
                         }
                     }
                 })
