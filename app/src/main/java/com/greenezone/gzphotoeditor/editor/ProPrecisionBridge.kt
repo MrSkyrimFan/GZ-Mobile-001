@@ -258,7 +258,22 @@ internal object ProPrecisionBridge {
     fun isLayeredPrecision(document: ProDocument): Boolean =
         document.layers.size in 2..ProMath.MAX_LAYERS && document.layers.all { it.precisionPng16 != null }
 
-    /** Both photos occupy the original artboard on the same pixel grid in paint order. */
+    fun hasLayeredGroups(document: ProDocument): Boolean =
+        isLayeredPrecision(document) && document.layerTree?.roots?.any { it is ProLayerNode.Group } == true
+
+    fun hasLayeredGroupMasks(document: ProDocument): Boolean =
+        hasLayeredGroups(document) && document.layerTree?.groupMasks?.isNotEmpty() == true
+
+    private fun supportedCompositeNode(node: ProLayerNode, size: ProPixelSize): Boolean = when (node) {
+        is ProLayerNode.Layer -> node.clippingBase == null
+        is ProLayerNode.Group -> node.compositing == ProGroupCompositing.ISOLATED && node.visible &&
+            node.effectStack == null && node.mask?.let { mask ->
+                mask.artboard == size && mask.pixelBase == null && mask.placement.canvasExtent == null
+            } != false &&
+            node.children.all { it is ProLayerNode.Layer && it.clippingBase == null }
+    }
+
+    /** Photos occupy the original artboard on the same pixel grid in paint order. */
     fun layeredBridgeSize(document: ProDocument, profile: RegularWorkingProfile): ProPixelSize {
         val message = "Use full-frame 16-bit photos in the same working profile for this linked finish."
         require(isLayeredPrecision(document) && document.background == ProBackground.TRANSPARENT) { message }
@@ -267,8 +282,9 @@ internal object ProPrecisionBridge {
         val layerIds = document.layers.map { requireNotNull(it.layerId) { message } }
         require(layerIds.distinct().size == layerIds.size) { message }
         val tree = document.layerTree
-        require(tree == null || (tree.roots.all { it is ProLayerNode.Layer && it.clippingBase == null } &&
-            tree.paintOrder == layerIds)) { message }
+        require(tree == null || (tree.roots.all { supportedCompositeNode(it, size) } && tree.paintOrder == layerIds)) {
+            "Use isolated groups with compatible masks and without clipping or effects for this 16-bit linked finish."
+        }
         val placements = document.layers.map { requireNotNull(it.nativePlacementId) { message } }
         require(placements.distinct().size == placements.size) { message }
         for ((index, layer) in document.layers.withIndex()) {
@@ -284,6 +300,41 @@ internal object ProPrecisionBridge {
             require(layer.copy(mask = null, compoundMask = null, paintedMask = null) == neutral) { message }
         }
         return size
+    }
+
+    private class GroupAperture(size: ProPixelSize, sampler: ProGroupMaskSampler, checkActive: () -> Unit) {
+        private val rows = byteMaskRows(size, checkActive, sampler::fill)
+        private val row = IntArray(size.width)
+
+        fun read(y: Int) = rows.readRow(y, row)
+
+        fun coverage(x: Int): Double = row[x] / 255.0
+    }
+
+    private data class CompositeUnit(
+        val layersTopFirst: IntArray, val opacity: Double, val aperture: GroupAperture? = null
+    )
+
+    private fun compositeUnits(
+        document: ProDocument, size: ProPixelSize, checkActive: () -> Unit
+    ): List<CompositeUnit>? {
+        if (!hasLayeredGroups(document)) return null
+        val indexById = document.layers.indices.associateBy { document.layers[it].layerId }
+        return requireNotNull(document.layerTree).roots.asReversed().map { node ->
+            when (node) {
+                is ProLayerNode.Layer -> CompositeUnit(intArrayOf(indexById.getValue(node.id)), 1.0)
+                is ProLayerNode.Group -> {
+                    val aperture = node.mask?.let { mask ->
+                        val sampler = requireNotNull(mask.samplerFor(node.id, size, checkActive)) {
+                            "The Group mask could not be rendered at this image size."
+                        }
+                        GroupAperture(size, sampler, checkActive)
+                    }
+                    CompositeUnit(node.children.asReversed().map { indexById.getValue(it.id) }.toIntArray(),
+                        node.opacity.toDouble(), aperture)
+                }
+            }
+        }
     }
 
     private fun <T> renderLayeredRows(
@@ -318,6 +369,12 @@ internal object ProPrecisionBridge {
         val sourceRows = List(sources.size) { FloatArray(size.width * 4) }
         val weights = DoubleArray(sources.size)
         val topToBottom = sourceRows.indices.reversed()
+        val units = compositeUnits(document, size, checkActive)
+        fun leafAlpha(index: Int, x: Int, y: Int, start: Int): Double {
+            val coverage = sampled[index]?.coverage(x)
+                ?: if (apertures[index]?.contains(x, y) == false) 0.0 else 1.0
+            return sourceRows[index][start + 3].toDouble() * opacities[index] * coverage
+        }
         val usesColorFinishes = finishes.any { !supportsExposure(it) }
         val gains = if (usesColorFinishes) emptyList()
             else finishes.map { it.grade.exposure }.filter { it != 0f }.map { 2.0.pow(it.toDouble()) }
@@ -328,18 +385,29 @@ internal object ProPrecisionBridge {
                 source.read(y, sourceRows[index])
                 sampled[index]?.read(y)
             }
+            units?.forEach { unit -> unit.aperture?.read(y) }
             for (x in 0 until size.width) {
                 if (x % 64 == 0) checkActive()
                 val start = x * 4
                 var alpha = 0.0
-                // Work from the uppermost photo so each contribution sees the remaining aperture.
-                for (index in topToBottom) {
-                    val coverage = sampled[index]?.coverage(x)
-                        ?: if (apertures[index]?.contains(x, y) == false) 0.0 else 1.0
-                    val visible = sourceRows[index][start + 3].toDouble() *
-                        opacities[index] * coverage * (1.0 - alpha)
-                    weights[index] = visible
-                    alpha += visible
+                // Every contribution sees the aperture left by the higher stack entries.
+                if (units == null) {
+                    for (index in topToBottom) {
+                        val visible = leafAlpha(index, x, y, start) * (1.0 - alpha)
+                        weights[index] = visible
+                        alpha += visible
+                    }
+                } else {
+                    for (unit in units) {
+                        val groupAperture = (1.0 - alpha) * unit.opacity * (unit.aperture?.coverage(x) ?: 1.0)
+                        var isolatedAlpha = 0.0
+                        for (index in unit.layersTopFirst) {
+                            val visible = leafAlpha(index, x, y, start) * (1.0 - isolatedAlpha)
+                            weights[index] = visible * groupAperture
+                            isolatedAlpha += visible
+                        }
+                        alpha += isolatedAlpha * groupAperture
+                    }
                 }
                 for (channel in 0..2) {
                     val index = start + channel
@@ -512,12 +580,7 @@ internal object ProPrecisionBridge {
             val projection = requireNotNull(compound.projectionFor(layer, size.width, size.height)) {
                 "The linked selection no longer matches its photo."
             }
-            val fill = compound.selection.coverageSampler(projection)
-            val coverage = ByteArray(MASK_TILE_WIDTH * MASK_BAND_ROWS)
-            return EditableMaskRows(size, checkActive) { left, top, width, height, values ->
-                fill(ProSelectionTile(width, height, left, top), coverage, checkActive)
-                for (index in 0 until width * height) values[index] = coverage[index].toInt() and 255
-            }
+            return byteMaskRows(size, checkActive, compound.selection.coverageSampler(projection))
         }
 
         val painted = layer.paintedMask?.takeIf { it.enabled && it.density != 0 && it.hasRasterCoverage }
@@ -531,6 +594,17 @@ internal object ProPrecisionBridge {
         )
         return EditableMaskRows(size, checkActive) { left, top, width, height, values ->
             write(projection.region(left, top, width, height), values)
+        }
+    }
+
+    private fun byteMaskRows(
+        size: ProPixelSize, checkActive: () -> Unit,
+        fill: (ProSelectionTile, ByteArray, () -> Unit) -> Unit
+    ): EditableMaskRows {
+        val coverage = ByteArray(MASK_TILE_WIDTH * MASK_BAND_ROWS)
+        return EditableMaskRows(size, checkActive) { left, top, width, height, values ->
+            fill(ProSelectionTile(width, height, left, top), coverage, checkActive)
+            for (index in 0 until width * height) values[index] = coverage[index].toInt() and 255
         }
     }
 
