@@ -1035,6 +1035,33 @@ class DngSensorTest {
         }
     }
 
+    @Test fun linearRawRestoresPointTransformedSamplesInStripsAndTiles() {
+        for ((order, tiled) in listOf(ByteOrder.LITTLE_ENDIAN to false, ByteOrder.BIG_ENDIAN to true)) {
+            val fixture = linearRawFixture(order, tiled, preview = false, lossless = true,
+                losslessPredictor = 5, losslessPointTransform = 2)
+            val standard = fixture.edit {
+                position(fixture.payload(50_706))
+                put(byteArrayOf(1, 1, 0, 0))
+            }
+            val frame = DngSensor.decode(standard)
+            assertEquals("1.1.0.0", frame.metadata.version)
+            assertEquals(DngSensor.DefaultCrop(1, 1, 3, 4), frame.metadata.defaultCrop)
+            assertArrayEquals(intArrayOf(21_000, 14_500, 10_500), IntArray(3) { frame.rawSample(1, 1, it) })
+            assertArrayEquals(intArrayOf(11_000, 27_000, 18_000), IntArray(3) { frame.rawSample(2, 1, it) })
+            // The JPEG stores multiples of four with Pt=2, including unsigned codes above 32767.
+            assertArrayEquals(intArrayOf(500, 52_000, 63_000), IntArray(3) { frame.rawSample(3, 1, it) })
+
+            val legacy = fixture.edit {
+                position(fixture.payload(50_706))
+                put(byteArrayOf(1, 0, 0, 0))
+                position(fixture.payload(50_707))
+                put(byteArrayOf(1, 0, 0, 0))
+            }
+            val failure = assertThrows(DngSensor.Unsupported::class.java) { DngSensor.decode(legacy) }
+            assertEquals("DNG versions before 1.1 require a different lossless JPEG decoder.", failure.message)
+        }
+    }
+
     @Test fun linearRawRejectsExcludedLayoutRangesOpcodesAndColorRecords() {
         val image = linearRawFixture(ByteOrder.LITTLE_ENDIAN, tiled = false, preview = false)
         assertThrows(DngSensor.Unsupported::class.java) {
@@ -1178,7 +1205,8 @@ class DngSensorTest {
         extraRaw: List<Entry> = emptyList(),
         extraCalibration: List<Entry> = emptyList(),
         lossless: Boolean = false,
-        losslessPredictor: Int = 1
+        losslessPredictor: Int = 1,
+        losslessPointTransform: Int = 0
     ): Fixture {
         val width = 18
         val height = 7
@@ -1201,8 +1229,9 @@ class DngSensorTest {
             }
         }
         val stored = if (!lossless) blocks else blocks.mapIndexed { index, block ->
-            if (tiled) losslessLinearBlock(block, order, 16, 16, losslessPredictor)
-            else losslessLinearBlock(block, order, width, minOf(3, height - index * 3), losslessPredictor)
+            val blockWidth = if (tiled) 16 else width
+            val blockRows = if (tiled) 16 else minOf(3, height - index * 3)
+            losslessLinearBlock(block, order, blockWidth, blockRows, losslessPredictor, losslessPointTransform)
         }
         val lengths = stored.map { it.size }.toIntArray()
         val storage = if (tiled) listOf(longs(322, 16), longs(323, 16), longs(325, *lengths))
@@ -1275,10 +1304,10 @@ class DngSensorTest {
         }
 
     private fun losslessLinearBlock(
-        bytes: ByteArray, order: ByteOrder, width: Int, rows: Int, predictor: Int
+        bytes: ByteArray, order: ByteOrder, width: Int, rows: Int, predictor: Int, pointTransform: Int
     ): ByteArray {
         val samples = ByteBuffer.wrap(bytes).order(order)
-        fun sample(index: Int): Int = samples.getShort(index * 2).toInt() and 65_535
+        fun sample(index: Int): Int = (samples.getShort(index * 2).toInt() and 65_535) ushr pointTransform
         val buffer = ByteArrayOutputStream()
         val jpeg = DataOutputStream(buffer)
         jpeg.writeShort(0xffd8)
@@ -1296,7 +1325,7 @@ class DngSensorTest {
         jpeg.write(byteArrayOf(3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0))
         jpeg.writeShort(0xffda)
         jpeg.writeShort(12)
-        jpeg.write(byteArrayOf(3, 1, 0, 2, 0, 3, 0, predictor.toByte(), 0, 0))
+        jpeg.write(byteArrayOf(3, 1, 0, 2, 0, 3, 0, predictor.toByte(), 0, pointTransform.toByte()))
 
         var packed = 0
         var used = 0
@@ -1314,7 +1343,7 @@ class DngSensorTest {
         for (y in 0 until rows) for (x in 0 until width) for (plane in 0 until 3) {
             val index = (y * width + x) * 3 + plane
             val prediction = when {
-                x == 0 && y == 0 -> 32_768
+                x == 0 && y == 0 -> 32_768 ushr pointTransform
                 y == 0 -> sample(index - 3)
                 x == 0 -> sample(index - width * 3)
                 else -> {
