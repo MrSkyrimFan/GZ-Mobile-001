@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -25,7 +26,9 @@ import com.greenezone.gzphotoeditor.editor.CropHandle
 import com.greenezone.gzphotoeditor.editor.CropMath
 import com.greenezone.gzphotoeditor.editor.InkStroke
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
 
 internal data class ImageSpace(val left: Float, val top: Float, val w: Float, val h: Float) {
     fun point(p: Offset): BrushPoint? {
@@ -159,29 +162,35 @@ fun EditableObjectOverlay(
     onFinished: () -> Unit,
     onTap: () -> Unit,
     onCanceled: () -> Unit = {},
-    targetKey: Any? = null
+    targetKey: Any? = null,
+    rotation: Float = 0f
 ) {
-    val latest by rememberUpdatedState(floatArrayOf(centerX, centerY, width, height))
+    val latest by rememberUpdatedState(CreativePlacement(centerX, centerY, width, height, rotation))
     val change by rememberUpdatedState(onChanged)
     val finish by rememberUpdatedState(onFinished)
     val tap by rememberUpdatedState(onTap)
     val cancel by rememberUpdatedState(onCanceled)
     Canvas(
         Modifier.fillMaxSize().testTag("editable-object")
-            .pointerInput(imageWidth, imageHeight, targetKey) {
+            .pointerInput(imageWidth, imageHeight, targetKey, rotation) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     val startSize = size
                     val img = imageSpace(startSize.width.toFloat(), startSize.height.toFloat(), imageWidth, imageHeight)
-                    val initial = latest.copyOf()
-                    val p = img.point(down.position)
+                    val initial = latest
+                    val origin = Offset(img.left + initial.x * img.w, img.top + initial.y * img.h)
+                    val halfWidth = initial.width * img.w / 2f
+                    val halfHeight = initial.height * img.h / 2f
+                    val angle = Math.toRadians(-initial.rotation.toDouble())
+                    val cosine = cos(angle).toFloat()
+                    val sine = sin(angle).toFloat()
+                    fun Offset.inObjectAxes() = Offset(x * cosine - y * sine, x * sine + y * cosine)
+
+                    val localDown = (down.position - origin).inObjectAxes()
                     val radius = 24.dp.toPx()
-                    val corner = p != null &&
-                        abs(p.x - (initial[0] + initial[2] / 2f)) * img.w <= radius &&
-                        abs(p.y - (initial[1] + initial[3] / 2f)) * img.h <= radius
-                    val ownsObject = p != null && (corner ||
-                        (p.x in initial[0] - initial[2] / 2f..initial[0] + initial[2] / 2f &&
-                         p.y in initial[1] - initial[3] / 2f..initial[1] + initial[3] / 2f))
+                    val corner = abs(localDown.x - halfWidth) <= radius && abs(localDown.y - halfHeight) <= radius
+                    val ownsObject = img.point(down.position) != null && (corner ||
+                        (abs(localDown.x) <= halfWidth && abs(localDown.y) <= halfHeight))
                     down.consume()
                     var moved = false
                     var changed = false
@@ -195,16 +204,15 @@ fun EditableObjectOverlay(
                             val delta = pointer.position - down.position
                             moved = moved || delta.getDistance() > viewConfiguration.touchSlop
                             if (moved && ownsObject) {
-                                val dx = delta.x / img.w
-                                val dy = delta.y / img.h
                                 changed = true
                                 if (corner) {
-                                    change(initial[0], initial[1],
-                                        (initial[2] + 2f * dx).coerceIn(.05f, 1f),
-                                        (initial[3] + 2f * dy).coerceIn(.04f, 1f))
+                                    val resize = delta.inObjectAxes()
+                                    change(initial.x, initial.y,
+                                        (initial.width + 2f * resize.x / img.w).coerceIn(.05f, 1f),
+                                        (initial.height + 2f * resize.y / img.h).coerceIn(.04f, 1f))
                                 } else {
-                                    change((initial[0] + dx).coerceIn(0f, 1f),
-                                        (initial[1] + dy).coerceIn(0f, 1f), initial[2], initial[3])
+                                    change((initial.x + delta.x / img.w).coerceIn(0f, 1f),
+                                        (initial.y + delta.y / img.h).coerceIn(0f, 1f), initial.width, initial.height)
                                 }
                             }
                             pointer.consume()
@@ -223,9 +231,11 @@ fun EditableObjectOverlay(
         val h = height * img.h
         val left = img.left + centerX * img.w - w / 2f
         val top = img.top + centerY * img.h - h / 2f
-        drawRect(Color(0xFF9CE9CB), Offset(left, top), Size(w, h), style = Stroke(2f))
-        drawCircle(Color(0xFF9CE9CB), 10f, Offset(left + w, top + h))
-        drawCircle(Color.Black, 4f, Offset(left + w, top + h))
+        rotate(rotation, pivot = Offset(left + w / 2f, top + h / 2f)) {
+            drawRect(Color(0xFF9CE9CB), Offset(left, top), Size(w, h), style = Stroke(2f))
+            drawCircle(Color(0xFF9CE9CB), 10f, Offset(left + w, top + h))
+            drawCircle(Color.Black, 4f, Offset(left + w, top + h))
+        }
     }
 }
 

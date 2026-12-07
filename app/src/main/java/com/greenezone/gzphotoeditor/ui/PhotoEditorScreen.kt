@@ -4590,7 +4590,8 @@ fun PhotoEditorScreen(
                             onFinished = ::finishSlide,
                             onTap = { chromeVisible = !chromeVisible },
                             onCanceled = { cancelDraft() },
-                            targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch)
+                            targetKey = listOf(photoOwnerId, selectedTab, if (textEditing) creativeTools.textIndex else creativeTools.shapeIndex, gestureEpoch),
+                            rotation = layer.rotation
                         )
                     }
                     if (drawingActive) {

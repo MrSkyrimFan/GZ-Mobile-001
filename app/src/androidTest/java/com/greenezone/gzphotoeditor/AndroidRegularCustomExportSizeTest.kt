@@ -31,6 +31,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.ExportBackground
 import com.greenezone.gzphotoeditor.editor.ExportPixelSize
+import com.greenezone.gzphotoeditor.editor.SocialPreset
 import com.greenezone.gzphotoeditor.editor.ExportPlacement
 import com.greenezone.gzphotoeditor.editor.ExportWorkspace
 import com.greenezone.gzphotoeditor.editor.ImageExportFormat
@@ -202,6 +203,66 @@ class AndroidRegularCustomExportSizeTest {
                         } finally {
                             preview.recycle()
                         }
+                    }
+                }
+                assertArrayEquals(original, fixture.read(source))
+            } finally {
+                resolver.delete(destination, null, null)
+            }
+        }
+    }
+
+    @Test fun originalPdfReportsTheDeliveredPageSize() {
+        val target = InstrumentationRegistry.getInstrumentation().targetContext
+        val resolver = target.contentResolver
+        val image = Bitmap.createBitmap(1600, 1000, Bitmap.Config.ARGB_8888)
+        val original = try {
+            image.eraseColor(Color.rgb(34, 119, 157))
+            ByteArrayOutputStream().use { output ->
+                assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, output))
+                output.toByteArray()
+            }
+        } finally { image.recycle() }
+        val sentinel = byteArrayOf(19, 33, 67)
+        RegularDngWorkspace(target).use { fixture ->
+            val source = fixture.png("orig-pdf-photo", original)
+            val destination = requireNotNull(resolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, "gz-orig-" + System.nanoTime().toString(36) + ".pdf")
+                    put(MediaStore.MediaColumns.MIME_TYPE, ImageExportFormat.PDF.mime)
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+            ))
+            try {
+                requireNotNull(resolver.openOutputStream(destination, "wt")).use { it.write(sentinel) }
+                val pickers = ExportPickers().apply { expectedFormat = ImageExportFormat.PDF }
+                val journal = PendingExportJournal(fixture.storage.filesDir)
+                withPhotoEditor(fixture, source, pickers) {
+                    tap("Options")
+                    tap("Export image…")
+                    tap("JPEG · JPG  ▾")
+                    tap(ImageExportFormat.PDF.label)
+                    tap("Save PDF")
+                    compose.waitUntil(15_000) { pickers.waitingForDestination }
+                    val request = requireNotNull(PhotoExportRequest.decode(requireNotNull(journal.read(ExportWorkspace.PHOTO))))
+                    assertEquals(source, request.source)
+                    assertEquals(ImageExportFormat.PDF, request.settings.format)
+                    assertEquals(SocialPreset.ORIGINAL, request.settings.preset)
+                    assertNull(request.settings.customSize)
+                    assertArrayEquals(sentinel, fixture.read(destination))
+                    compose.runOnIdle { pickers.deliver(destination) }
+                    compose.waitUntil(15_000) {
+                        compose.onAllNodesWithText("Saved 1440 × 900 • Original unchanged", substring = false)
+                            .fetchSemanticsNodes().isNotEmpty()
+                    }
+                    assertNull(journal.read(ExportWorkspace.PHOTO))
+                }
+                PdfRenderer(requireNotNull(resolver.openFileDescriptor(destination, "r"))).use { pdf ->
+                    assertEquals(1, pdf.pageCount)
+                    pdf.openPage(0).use { page ->
+                        assertEquals(1440, page.width)
+                        assertEquals(900, page.height)
                     }
                 }
                 assertArrayEquals(original, fixture.read(source))

@@ -267,9 +267,11 @@ internal suspend fun prepareBring(
             savedRef = null,
             precision = derivative.precisionPng16?.let(ProPrecisionBridge::typedIdentity)
         )
-        val link = (from.link ?: NativeWorkLink()).copy(
+        // A standalone typed Pro project establishes its linked placement on this Bring.
+        val typedOriginal = pro.document.layers.singleOrNull()?.takeIf { it.precisionPng16 != null }
+        val link = (from.link ?: NativeWorkLink(ownedPlacementId = typedOriginal?.nativePlacementId)).copy(
             derivative = derivative, regularInput = derivative.size,
-            precisionProfile = precisionProfile ?: pro.document.layers.singleOrNull()?.precisionPng16?.profile
+            precisionProfile = precisionProfile ?: typedOriginal?.precisionPng16?.profile
         )
         return NativeWorkResult.Ok(from.copy(mode = NativeWorkMode.REGULAR, regular = regular, link = link))
     }
