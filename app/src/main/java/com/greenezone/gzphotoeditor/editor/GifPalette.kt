@@ -23,7 +23,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
     private val populated = IntArray(countAndRed.size)
     private val partition = IntArray(countAndRed.size)
     private val bands = IntArray(32)
-    private val diffusion = if (options.diffusionDither) StableGifDiffusion(width) else null
+    private val diffusion = if (options.diffusionDither) GifDiffusion(width) else null
     private var sharedExactCount = 0
     private var sharedDense = false
     private var sharedEntries = 0
@@ -82,7 +82,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
             eachPixel(bitmap, argb, height) { position, pixel ->
                 val opaque = pixel ushr 24 >= 128
                 if (!opaque) transparent = true
-                val index = diffusion?.index(pixel, position % width, opaque)
+                val index = diffusion?.indexStable(pixel, position % width, opaque)
                     ?: if (opaque) GifFixedColors.index(pixel, position, width, options) else 0
                 pixels[position] = index.toByte()
             }
@@ -90,12 +90,14 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         }
         if (options.sharedAdaptive) {
             check(sharedEntries > 0)
+            diffusion?.reset()
             eachPixel(bitmap, argb, height) { position, pixel ->
-                if (pixel ushr 24 < 128) {
-                    transparent = true
-                    pixels[position] = 0
-                } else {
-                    pixels[position] = sharedIndex(pixel and 0xffffff)
+                val opaque = pixel ushr 24 >= 128
+                if (!opaque) transparent = true
+                pixels[position] = when {
+                    diffusion != null -> ditherShared(pixel, position % width, opaque, diffusion)
+                    opaque -> sharedIndex(pixel and 0xffffff)
+                    else -> 0
                 }
             }
             return
@@ -143,6 +145,25 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
         eachPixel(bitmap, argb, height) { position, pixel ->
             pixels[position] = if (pixel ushr 24 < 128) 0 else mapping[bin(pixel)]
         }
+    }
+
+    private fun ditherShared(pixel: Int, x: Int, opaque: Boolean, errors: GifDiffusion): Byte {
+        if (!opaque) {
+            errors.advance(x)
+            return 0
+        }
+        val offset = (x + 1) * 3
+        val red = errors.sample(offset, pixel ushr 16 and 255)
+        val green = errors.sample(offset + 1, pixel ushr 8 and 255)
+        val blue = errors.sample(offset + 2, pixel and 255)
+        val corrected = ((red + 8) / 16 shl 16) or ((green + 8) / 16 shl 8) or ((blue + 8) / 16)
+        val index = sharedIndex(corrected)
+        val chosen = colors[index.toInt() and 255]
+        errors.spread(offset, red - (chosen ushr 16) * 16)
+        errors.spread(offset + 1, green - (chosen ushr 8 and 255) * 16)
+        errors.spread(offset + 2, blue - (chosen and 255) * 16)
+        errors.advance(x)
+        return index
     }
 
     fun sample(bitmap: Bitmap) {
@@ -309,7 +330,7 @@ internal class GifPalette(private val width: Int, private val cancel: (() -> Uni
 }
 
 /** Floyd–Steinberg errors in sixteenths of an RGB sample. Transparent pixels absorb error. */
-private class StableGifDiffusion(private val width: Int) {
+private class GifDiffusion(private val width: Int) {
     private var current = IntArray((width + 2) * 3)
     private var next = IntArray(current.size)
 
@@ -318,28 +339,37 @@ private class StableGifDiffusion(private val width: Int) {
         next.fill(0)
     }
 
-    fun index(pixel: Int, x: Int, opaque: Boolean): Int {
-        var cubeIndex = 0
-        if (opaque) {
-            for (channel in 0..2) {
-                val offset = (x + 1) * 3 + channel
-                val value = (pixel ushr (16 - channel * 8)) and 255
-                val sample = (value * 16 + current[offset]).coerceIn(0, 255 * 16)
-                val level = (sample + STEP / 2) / STEP
-                val error = sample - level * STEP
-                current[offset + 3] += error * 7 / 16
-                next[offset - 3] += error * 3 / 16
-                next[offset] += error * 5 / 16
-                next[offset + 3] += error / 16
-                cubeIndex = cubeIndex * 6 + level
-            }
-        }
+    fun sample(offset: Int, color: Int): Int = (color * 16 + current[offset]).coerceIn(0, 255 * 16)
+
+    fun spread(offset: Int, error: Int) {
+        current[offset + 3] += error * 7 / 16
+        next[offset - 3] += error * 3 / 16
+        next[offset] += error * 5 / 16
+        next[offset + 3] += error / 16
+    }
+
+    fun advance(x: Int) {
         if (x == width - 1) {
             val spent = current
             current = next
             next = spent
             next.fill(0)
         }
+    }
+
+    fun indexStable(pixel: Int, x: Int, opaque: Boolean): Int {
+        var cubeIndex = 0
+        if (opaque) {
+            for (channel in 0..2) {
+                val offset = (x + 1) * 3 + channel
+                val value = (pixel ushr (16 - channel * 8)) and 255
+                val corrected = sample(offset, value)
+                val level = (corrected + STEP / 2) / STEP
+                spread(offset, corrected - level * STEP)
+                cubeIndex = cubeIndex * 6 + level
+            }
+        }
+        advance(x)
         return if (opaque) cubeIndex + 1 else 0
     }
 
