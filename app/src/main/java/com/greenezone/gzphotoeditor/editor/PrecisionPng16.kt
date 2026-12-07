@@ -31,6 +31,8 @@ internal object PrecisionPng16 {
     private const val RGB = 2
     private const val RGBA = 6
     private const val IHDR = 0x49484452
+    private const val ITXT = 0x69545874
+    private val xmpHeader = "XML:com.adobe.xmp\u0000\u0000\u0000\u0000\u0000".toByteArray(Charsets.US_ASCII)
     private const val PLTE = 0x504C5445
     private const val SRGB = 0x73524742
     private const val CICP = 0x63494350
@@ -556,6 +558,8 @@ internal object PrecisionPng16 {
         var rec2020Pq = false
         var sawMasteringDisplay = false
         var sawContentLight = false
+        var sawXmp = false
+        var imageDataEnded = false
         var image: ImageData? = null
         val scratch = ByteArray(BUFFER_BYTES)
         try {
@@ -619,7 +623,14 @@ internal object PrecisionPng16 {
                         if (!allowWorkingIcc) checked(colorants.contentEquals(srgbChromaticities),
                             "PNG chromaticities are incompatible with sRGB.")
                     }
+                    ITXT -> {
+                        checked(!requireRec2020Pq && !sawXmp, "Unsupported or repeated PNG XMP text.")
+                        input.readXmpChunk(chunk)
+                        sawXmp = true
+                        imageDataEnded = image != null
+                    }
                     IDAT -> {
+                        checked(!imageDataEnded, "PNG IDAT chunks must be consecutive.")
                         val data = image ?: run {
                             val untagged = intent == null && profile == null && gamma == null && colorants == null
                             val renderingIntent = when {
@@ -668,6 +679,41 @@ internal object PrecisionPng16 {
         } finally {
             image?.close()
         }
+    }
+
+    /** Read one uncompressed Adobe XMP packet from a verified PNG16 stage without decoding pixels. */
+    internal fun readEmbeddedXmp(source: InputStream, checkActive: () -> Unit = {}): ByteArray? {
+        val input = PngInput(DataInputStream(source))
+        input.readSignature()
+        val header = input.nextChunk()
+        checked(header.type == IHDR, "PNG must start with IHDR.")
+        input.readSmall(header, 13)
+        val scratch = ByteArray(BUFFER_BYTES)
+        var packet: ByteArray? = null
+        while (true) {
+            checkActive()
+            val chunk = input.nextChunk()
+            when (chunk.type) {
+                ITXT -> {
+                    checked(packet == null, "PNG XMP text is repeated.")
+                    packet = input.readXmpChunk(chunk)
+                }
+                IEND -> {
+                    input.readSmall(chunk, 0)
+                    checked(input.atEnd(), "Data follows PNG IEND.")
+                    return packet
+                }
+                else -> input.readData(chunk, scratch) { _, _ -> checkActive() }
+            }
+        }
+    }
+
+    private fun PngInput.readXmpChunk(chunk: Chunk): ByteArray {
+        val maximum = xmpHeader.size + RegularCatalogXmp.MAX_BYTES
+        checked(chunk.length in (xmpHeader.size + 1)..maximum, "PNG XMP exceeds the supported packet size.")
+        val payload = readSmall(chunk, chunk.length)
+        checked(xmpHeader.indices.all { payload[it] == xmpHeader[it] }, "Unsupported PNG iTXt XMP header.")
+        return payload.copyOfRange(xmpHeader.size, payload.size)
     }
 
     private data class EmbeddedProfile(val space: PrecisionTiff16.ColorSpace, val intent: Int)
