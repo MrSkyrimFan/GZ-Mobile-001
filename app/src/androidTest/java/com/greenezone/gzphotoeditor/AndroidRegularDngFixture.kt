@@ -952,6 +952,11 @@ internal class RegularDngEditor(
 
     fun expectHdrSdrPngDestination() = compose.runOnIdle { pickers.expectHdrSdrDestination = true }
 
+    fun expectHdrSdrTiffDestination() = compose.runOnIdle {
+        pickers.expectHdrSdrDestination = true
+        pickers.expectTiffDestination = true
+    }
+
     fun openSizedPrecisionExport() = option("Export resized 16-bit…", scrollToCommand = true)
 
     fun expectTiffDestination() = compose.runOnIdle { pickers.expectTiffDestination = true }

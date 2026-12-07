@@ -413,11 +413,7 @@ internal object ProPsdNativeBridge {
             }
             requirePsd(png.size == size && png.bitDepth == 8 && !png.hasEncodedOrientation && !png.hasExternalColor,
                 "The original PNG for clipping layer ${layer.name} has an unsupported source format.")
-            val pixels = ProPsdPng.decode(png, checkActive = checkActive)
-            if (id in bases) {
-                requirePsd(pixels.hasBinaryAlpha(checkActive), "Layer ${layer.name} has partial alpha as a clipping base.")
-            }
-            ClippingLeaf(ProOraSourceLeaf(x, y, png, source), pixels)
+            ClippingLeaf(ProOraSourceLeaf(x, y, png, source), ProPsdPng.decode(png, checkActive = checkActive))
         }
     }
 
