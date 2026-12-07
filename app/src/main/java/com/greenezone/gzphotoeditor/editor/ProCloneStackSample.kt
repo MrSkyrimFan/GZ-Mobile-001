@@ -131,17 +131,22 @@ internal class ProCloneStackSample private constructor(
             if (targetIndex < 0 || participants.sumOf { it.sourceSize?.pixelCount ?: 0L } > MAX_PARTICIPANT_PIXELS) {
                 return null
             }
-            val (left, top) = nativeSampleOrigin(layer, size, target.size) ?: return null
+            if (layer.rotationDegrees != 0f) return null
+            val (left, top) = integralPlacementOrigin(layer, size, target.size) ?: return null
             for (participant in participants) {
                 val source = ProAuthoredClone.basisFor(participant)?.size ?: return null
                 if (participant.advancedPrecision != null &&
                     (participant === layer || scopedTree != null || !ProLayerPrecision.supports(participant))) return null
                 if (participant.blend != ProBlend.NORMAL || participant.edits.creative != CreativeDocument() ||
                     participant.paintedMask?.attachment != null || participant.paintedMask?.subject != null) return null
-                if (scopedTree != null && (participant.mask != null || participant.paintedMask != null ||
-                        participant.compoundMask != null || participant.effect != ProPixelEffect.NONE ||
-                        participant.effectStack != null || participant.localTone != null ||
-                        nativeSampleOrigin(participant, size, source) == null)) return null
+                if (scopedTree != null) {
+                    if (participant.mask != null || participant.paintedMask != null || participant.compoundMask != null ||
+                        participant.effect != ProPixelEffect.NONE || participant.effectStack != null ||
+                        participant.localTone != null) return null
+                    if (participant.rotationDegrees != 0f &&
+                        (healing || scopedTree.roots.any { it.id == participant.layerId })) return null
+                    if (integralPlacementOrigin(participant, size, source) == null) return null
+                }
                 val (edge, pixels) = ProRaster.imageDecodeBudget(participant, size.width, size.height, preview = false)
                 if (source.edge > edge || source.pixelCount > pixels) return null
             }
@@ -152,9 +157,10 @@ internal class ProCloneStackSample private constructor(
             return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
         }
 
-        // Repair patches use the selected photo's native pixel grid.
-        private fun nativeSampleOrigin(layer: ProLayer, artboard: ProPixelSize, source: ProPixelSize): Pair<Int, Int>? {
-            if (layer.rotationDegrees != 0f) return null
+        // The target uses this native grid. An admitted rotated donor is rendered from this placement.
+        private fun integralPlacementOrigin(
+            layer: ProLayer, artboard: ProPixelSize, source: ProPixelSize
+        ): Pair<Int, Int>? {
             val rect = ProMath.bounds(layer, artboard.width, artboard.height, source.width, source.height)
             val left = rect.left.toInt()
             val top = rect.top.toInt()

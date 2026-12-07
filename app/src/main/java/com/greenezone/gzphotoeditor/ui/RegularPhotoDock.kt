@@ -55,7 +55,8 @@ internal class RegularDockActions(
     val onCommitAndSelect: (EditDocument, CreativeToolState) -> Unit,
     val onAddSticker: () -> Unit = {},
     val onSavedLooksChanged: () -> Unit = {},
-    val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null
+    val onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
+    val ownsDevelopReset: (() -> Boolean)? = null
 )
 
 @Composable
@@ -105,6 +106,7 @@ internal fun RegularPhotoDock(state: RegularDockState, actions: RegularDockActio
         onCommitAndSelect = actions.onCommitAndSelect,
         onAddSticker = actions.onAddSticker,
         onParagraphAlignment = actions.onParagraphAlignment,
-        onSavedLookFiles = { showLookFiles = true }
+        onSavedLookFiles = { showLookFiles = true },
+        ownsDevelopReset = actions.ownsDevelopReset
     )
 }

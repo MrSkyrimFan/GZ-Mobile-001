@@ -64,7 +64,7 @@ data class ProEffectInstance(
     internal val spatialSource: ProMaskSourceRef? get() = insetBevel?.source ?: displacement?.source
     internal val expandsGroupAlpha: Boolean get() = groupShadow || groupOuterStroke != null
     internal val isSpatial: Boolean get() = spatialSource != null || groupInsetBevel || expandsGroupAlpha
-    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || groupInsetBevel || groupOuterStroke != null
+    internal val acceptsBrightnessRange: Boolean get() = !isSpatial || groupInsetBevel || expandsGroupAlpha
     internal val acceptsRefinedMaskRange: Boolean get() = !isSpatial || insetBevel != null
 
     val label: String get() = when {

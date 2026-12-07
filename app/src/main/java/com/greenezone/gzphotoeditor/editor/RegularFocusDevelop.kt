@@ -1,11 +1,14 @@
 package com.greenezone.gzphotoeditor.editor
 
+import java.io.BufferedInputStream
+import java.io.DataInputStream
+import java.io.IOException
 import java.io.InputStream
 
 /** Exact opaque sRGB16 sources with a fixed reference exposure and bounded translation alignment. */
 internal object RegularFocusDevelop {
     data class Slice(
-        val uri: String, val source: RegularPrecisionSource, val exposure: VerifiedExposure? = null
+        val uri: String, val source: RegularDevelopSource, val exposure: VerifiedExposure? = null
     ) {
         val exposureQuarterStops: Int get() = exposure?.quarterStops ?: 0
     }
@@ -31,7 +34,23 @@ internal object RegularFocusDevelop {
 
     data class VerifiedManualSelection(val selection: ManualSelection, val expected: RegularPrecisionSource.Identity)
 
-    fun openSlice(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource =
+    private const val FORMAT_ERROR = "Use opaque 16-bit RGB PNG or TIFF focus photos with a verified sRGB profile."
+
+    fun openSlice(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularDevelopSource {
+        require(remainingBytes in 24..RegularFocusSource.MAX_TOTAL_INPUT_BYTES) {
+            "The focus stack exceeds the total source-byte budget."
+        }
+        val opened = openOpaqueMergePhoto(source, remainingBytes, "The focus photo", FORMAT_ERROR, checkActive)
+        val identity = opened.identity
+        require(identity.width in RegularHdrAlignment.MIN_EDGE..RegularFocusSource.MAX_EDGE &&
+            identity.height in RegularHdrAlignment.MIN_EDGE..RegularFocusSource.MAX_EDGE &&
+            identity.width.toLong() * identity.height <= RegularFocusSource.MAX_PIXELS) {
+            "These photos exceed the supported focus stack dimensions."
+        }
+        return opened
+    }
+
+    internal fun openPngSlice(source: InputStream, remainingBytes: Long, checkActive: () -> Unit): RegularPrecisionSource =
         try {
             RegularHdrDevelop.openBracket(source, remainingBytes, checkActive)
         } catch (invalid: IllegalArgumentException) {
@@ -78,8 +97,8 @@ internal object RegularFocusDevelop {
             "These photos exceed the supported focus stack dimensions."
         }
         require(slices.all {
-            it.source.identity.width == width && it.source.identity.height == height && !it.source.frame.info.hasAlpha
-        }) { "Use same-size, opaque RGB 16-bit sRGB PNG source photos." }
+            it.source.identity.width == width && it.source.identity.height == height
+        }) { "Use focus photos with the same width and height." }
         require(slices.sumOf { it.source.identity.byteLength } <= RegularFocusSource.MAX_TOTAL_INPUT_BYTES) {
             "The focus stack exceeds the total source-byte budget."
         }
@@ -97,7 +116,7 @@ internal object RegularFocusDevelop {
         }
         val crop = RegularHdrAlignment.commonCrop(width, height, offsets)
         val inputs = slices.zip(offsets).map { (slice, offset) ->
-            RegularFocusSource.Input(slice.uri, slice.source.identity, offset, slice.exposureQuarterStops)
+            RegularFocusSource.Input(slice.uri, slice.source.identity, offset, slice.exposureQuarterStops, slice.source.format)
         }.sortedBy { it.identity.sha256 }
         val regions = manualSelections.zip(manualSlices).mapIndexed { index, (selected, slice) ->
             RegularFocusStack.ManualRegion(slice.source.identity.sha256, selected.selection.pixels(crop), id = index + 1)
@@ -189,7 +208,8 @@ internal object RegularFocusDevelop {
         val images = recipe.inputs.map { input ->
             checkActive()
             val slice = byHash[input.identity.sha256]
-            require(slice != null && slice.uri == input.uri && slice.source.identity == input.identity) {
+            require(slice != null && slice.uri == input.uri && slice.source.identity == input.identity &&
+                slice.source.format == input.format) {
                 "A retained focus photo changed or is unavailable."
             }
             val xStart = crop.left + input.offset.dx
@@ -197,9 +217,18 @@ internal object RegularFocusDevelop {
             val source = RegularFocusStack.Source(input.identity.focusIdentity(),
                 RegularFocusStack.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble()),
                 input.exposureQuarterStops)
+            val precision = slice.source
+            precision.opaqueSrgbMergeRows(FORMAT_ERROR, checkActive)
+            val readRow: (Int, FloatArray, () -> Unit) -> Unit = when (precision) {
+                is RegularPrecisionSource -> precision.frame::writeLinearSrgbRow
+                is RegularTiffSource -> { y, row, active ->
+                    precision.writeWorkingRow(y, row, PrecisionTiff16.ColorSpace.SRGB, active)
+                }
+                else -> throw IllegalArgumentException(FORMAT_ERROR)
+            }
             val row = FloatArray(input.identity.width * 3)
             RegularFocusStack.Image(source, grid) { y, out, active ->
-                slice.source.frame.writeLinearSrgbRow(y + yStart, row, active)
+                readRow(y + yStart, row, active)
                 for (x in 0 until crop.width) {
                     if (x % 256 == 0) active()
                     val from = (xStart + x) * 3
@@ -218,17 +247,18 @@ internal object RegularFocusDevelop {
      * focus breathing beyond the small integer-translation fit and moving scenes can fail.
      */
     private fun alignPlane(
-        source: RegularPrecisionSource, exposure: Float, checkActive: () -> Unit
+        source: RegularDevelopSource, exposure: Float, checkActive: () -> Unit
     ): RegularHdrAlignment.Prepared {
         val width = source.identity.width
         val height = source.identity.height
         val luma = FloatArray(width * height)
         val rgb = FloatArray(width * 3)
         val weights = intArrayOf(1, 2, 3, 2, 1)
+        val sourceRows = source.opaqueSrgbMergeRows(FORMAT_ERROR, checkActive)
         fun signal(x: Int) = .2126f * rgb[x * 3] + .7152f * rgb[x * 3 + 1] + .0722f * rgb[x * 3 + 2]
         for (y in 0 until height) {
             checkActive()
-            source.frame.writeLinearSrgbRow(y, rgb, checkActive)
+            sourceRows.read(y, rgb)
             for (x in 0 until width) {
                 var sum = 0f
                 for (i in weights.indices) sum += weights[i] * signal((x + i - 2).coerceIn(0, width - 1))
@@ -249,6 +279,38 @@ internal object RegularFocusDevelop {
         }
         return RegularHdrAlignment.Prepared(width, height, blurred)
     }
+}
+
+/** Both native merge workflows admit only bounded, tagged, opaque sRGB16 photos. */
+internal fun openOpaqueMergePhoto(
+    source: InputStream, remainingBytes: Long, label: String, invalidPhoto: String, checkActive: () -> Unit
+): RegularDevelopSource {
+    checkActive()
+    val input = BufferedInputStream(source, Int.SIZE_BYTES)
+    input.mark(Int.SIZE_BYTES)
+    val signature = DataInputStream(input).readInt()
+    input.reset()
+    val opened = when (signature) {
+        0x89504e47.toInt() -> RegularFocusDevelop.openPngSlice(input, remainingBytes, checkActive)
+        0x49492a00, 0x4d4d002a -> RegularTiffSource.open(
+            RegularPanoramaSource.BoundedInput(input, remainingBytes, label), cancelCheck = checkActive
+        )
+        else -> throw IOException(invalidPhoto)
+    }
+    opened.opaqueSrgbMergeRows(invalidPhoto, checkActive)
+    return opened
+}
+
+internal fun RegularDevelopSource.opaqueSrgbMergeRows(
+    invalidPhoto: String, checkActive: () -> Unit
+): RegularLinearRows {
+    val colorSpace = when (this) {
+        is RegularPrecisionSource -> this.colorSpace
+        is RegularTiffSource -> this.colorSpace
+        else -> throw IllegalArgumentException(invalidPhoto)
+    }
+    require(colorSpace == PrecisionTiff16.ColorSpace.SRGB && identity.assignedSourceProfile == null) { invalidPhoto }
+    return linearRows(colorSpace, checkActive).also { rows -> require(!rows.hasAlpha) { invalidPhoto } }
 }
 
 internal fun RegularPrecisionSource.Identity.focusIdentity() =

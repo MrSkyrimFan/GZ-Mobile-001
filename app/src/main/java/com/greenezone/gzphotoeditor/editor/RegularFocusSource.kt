@@ -29,7 +29,8 @@ internal class RegularFocusSource private constructor(
         val uri: String,
         val identity: RegularPrecisionSource.Identity,
         val offset: RegularHdrAlignment.Offset,
-        val exposureQuarterStops: Int = 0
+        val exposureQuarterStops: Int = 0,
+        val format: RegularPrecisionFormat = RegularPrecisionFormat.PNG16
     )
 
     class Recipe(
@@ -179,6 +180,9 @@ internal class RegularFocusSource private constructor(
         private const val EXPOSURE_CORRECTION_VERSION = 3
         private const val ORDERED_REGIONS_VERSION = 4
         private const val RETAINED_CROP_VERSION = 5
+        private const val TYPED_INPUTS_VERSION = 6
+        private const val INPUT_PNG16 = 0
+        private const val INPUT_TIFF16 = 1
         private const val PIXEL_BYTES = 3 * Float.SIZE_BYTES + 1
         private val FOCUS_COLORS = intArrayOf(0xEE7766, 0x66CDEE, 0xE8C266, 0xA988EA, 0x65CF8C)
 
@@ -231,6 +235,7 @@ internal class RegularFocusSource private constructor(
             val crop = recipe.crop
             val regions = recipe.manualRegions
             val version = when {
+                recipe.inputs.any { it.format == RegularPrecisionFormat.TIFF16 } -> TYPED_INPUTS_VERSION
                 layout.retainedCrop -> RETAINED_CROP_VERSION
                 needsOrderedRegions(regions) -> ORDERED_REGIONS_VERSION
                 recipe.inputs.any { it.exposureQuarterStops != 0 } -> EXPOSURE_CORRECTION_VERSION
@@ -255,6 +260,9 @@ internal class RegularFocusSource private constructor(
                 out.writeByte(input.offset.dx)
                 out.writeByte(input.offset.dy)
                 if (version >= EXPOSURE_CORRECTION_VERSION) out.writeByte(input.exposureQuarterStops)
+                if (version == TYPED_INPUTS_VERSION) {
+                    out.writeByte(if (input.format == RegularPrecisionFormat.TIFF16) INPUT_TIFF16 else INPUT_PNG16)
+                }
             }
             if (version >= EXPOSURE_CORRECTION_VERSION) out.writeByte(regions.size)
             regions.forEachIndexed { index, manual ->
@@ -280,7 +288,7 @@ internal class RegularFocusSource private constructor(
             val input = DataInputStream(DigestInputStream(measured, digest))
             require(input.readInt() == MAGIC) { "Unsupported native focus result." }
             val version = input.readUnsignedShort()
-            require(version in AUTOMATIC_VERSION..RETAINED_CROP_VERSION) { "Unsupported native focus result." }
+            require(version in AUTOMATIC_VERSION..TYPED_INPUTS_VERSION) { "Unsupported native focus result." }
             val crop = RegularHdrAlignment.Crop(input.readInt(), input.readInt(), input.readInt(), input.readInt())
             val reference = input.readUnsignedByte()
             val size = input.readUnsignedByte()
@@ -293,7 +301,15 @@ internal class RegularFocusSource private constructor(
                 )
                 val offset = RegularHdrAlignment.Offset(input.readByte().toInt(), input.readByte().toInt())
                 val correction = if (version >= EXPOSURE_CORRECTION_VERSION) input.readByte().toInt() else 0
-                Input(uri, identity, offset, correction)
+                val format = if (version != TYPED_INPUTS_VERSION) RegularPrecisionFormat.PNG16 else when (input.readUnsignedByte()) {
+                    INPUT_PNG16 -> RegularPrecisionFormat.PNG16
+                    INPUT_TIFF16 -> RegularPrecisionFormat.TIFF16
+                    else -> throw IOException("Unknown native focus photo format.")
+                }
+                Input(uri, identity, offset, correction, format)
+            }
+            require(version != TYPED_INPUTS_VERSION || inputs.any { it.format == RegularPrecisionFormat.TIFF16 }) {
+                "A typed focus stack must retain a TIFF original."
             }
             val regionCount = when (version) {
                 MANUAL_REGION_VERSION -> 1
@@ -304,7 +320,7 @@ internal class RegularFocusSource private constructor(
                 ORDERED_REGIONS_VERSION -> input.readUnsignedByte().also {
                     require(it in 1..RegularFocusStack.MAX_MANUAL_REGIONS) { "Invalid native focus region count." }
                 }
-                RETAINED_CROP_VERSION -> input.readUnsignedByte().also {
+                RETAINED_CROP_VERSION, TYPED_INPUTS_VERSION -> input.readUnsignedByte().also {
                     require(it in 0..RegularFocusStack.MAX_MANUAL_REGIONS) { "Invalid native focus region count." }
                 }
                 else -> 0
@@ -323,7 +339,7 @@ internal class RegularFocusSource private constructor(
             }
             val recipe = Recipe(crop, inputs[reference].identity.sha256, inputs, regions)
             val layout = validate(recipe)
-            require(layout.retainedCrop == (version == RETAINED_CROP_VERSION)) { "Invalid native focus crop record." }
+            require(version == TYPED_INPUTS_VERSION || layout.retainedCrop == (version == RETAINED_CROP_VERSION)) { "Invalid native focus crop record." }
             require(layout.reference == reference)
             val maxSamples = inputs.map { focusExposureGain(it.exposureQuarterStops) }
             if (expected != null && (expected.width != crop.width || expected.height != crop.height)) {
@@ -399,6 +415,8 @@ internal class RegularFocusSource private constructor(
                     uri.scheme == "content" && !uri.isOpaque && !uri.rawAuthority.isNullOrEmpty() &&
                     uri.rawFragment == null)
                 require(input.identity.width == first.width && input.identity.height == first.height)
+                require(input.identity.assignedSourceProfile == null &&
+                    (input.format == RegularPrecisionFormat.PNG16 || input.format == RegularPrecisionFormat.TIFF16))
                 require(input.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS) {
                     "Invalid native focus exposure correction."
                 }
