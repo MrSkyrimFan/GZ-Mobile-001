@@ -145,7 +145,8 @@ fun EditorDock(
     },
     onAddSticker: () -> Unit = {},
     onParagraphAlignment: ((Int, TextVerticalAlignment) -> Unit)? = null,
-    onSavedLookFiles: (() -> Unit)? = null
+    onSavedLookFiles: (() -> Unit)? = null,
+    ownsDevelopReset: (() -> Boolean)? = null
 ) {
     Column(
         modifier = Modifier
@@ -162,7 +163,7 @@ fun EditorDock(
             EditTab.LIGHT, EditTab.COLOR, EditTab.DETAIL, EditTab.EFFECTS, EditTab.GRADE -> {
                 if (tab == EditTab.LIGHT) AutoAdjustmentButton("Auto tone", !busy, onAutoTone)
                 if (tab == EditTab.COLOR) AutoAdjustmentButton("Auto white balance", !busy, onAutoWB)
-                GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished)
+                GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset)
             }
             EditTab.MIXER -> MixerDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished
@@ -405,7 +406,8 @@ private fun GlobalDeck(
     enabled: Boolean,
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    ownsReset: (() -> Boolean)? = null
 ) {
     val panel = when (tab) {
         EditTab.LIGHT -> Panel.LIGHT
@@ -416,6 +418,13 @@ private fun GlobalDeck(
     }
     val controls = ControlCatalog.groups.getValue(panel)
     var selected by remember(tab) { mutableIntStateOf(0) }
+    var resetGeneration by remember(tab) { mutableIntStateOf(0) }
+    val resetTarget = resetGeneration
+    val resetMount = if (ownsReset != null) {
+        val mounted = remember(tab) { mutableStateOf(true) }
+        DisposableEffect(mounted) { onDispose { mounted.value = false } }
+        mounted
+    } else null
     val index = selected.coerceIn(0, controls.lastIndex)
     val control = controls[index]
     LazyRow(
@@ -428,7 +437,10 @@ private fun GlobalDeck(
                 title = item.name,
                 selected = index == i,
                 enabled = enabled,
-                onClick = { selected = i }
+                onClick = {
+                    if (i != selected && resetMount != null) resetGeneration += 1
+                    selected = i
+                }
             )
         }
     }
@@ -438,8 +450,11 @@ private fun GlobalDeck(
         low = control.min,
         high = control.max,
         enabled = enabled,
+        resetControlKey = resetMount?.let { Triple(it, resetTarget, document) },
         onReset = {
-            onCommit(document.copy(grade = control.write(document.grade, 0f)))
+            if (ownsReset == null || (resetMount?.value == true && resetTarget == resetGeneration && ownsReset())) {
+                onCommit(document.copy(grade = control.write(document.grade, 0f)))
+            }
         },
         onChange = {
             onSlide(document.copy(grade = control.write(document.grade, it)))
@@ -665,6 +680,7 @@ internal fun SingleAdjustment(
     onFinished: () -> Unit,
     valueSuffix: String = "",
     horizontalPadding: Int = 14,
+    resetControlKey: Any? = null,
     inlineAction: (@Composable () -> Unit)? = null
 ) {
     Column(modifier = Modifier.fillMaxWidth().padding(horizontal = horizontalPadding.dp)) {
@@ -688,13 +704,16 @@ internal fun SingleAdjustment(
                 modifier = Modifier.padding(horizontal = 5.dp)
             )
             inlineAction?.invoke()
-            TextButton(
-                onClick = onReset,
-                enabled = enabled,
-                modifier = Modifier.width(70.dp).height(44.dp),
-                contentPadding = PaddingValues(0.dp)
-            ) {
-                Text("Reset", color = EditorMint, fontSize = 12.sp, maxLines = 1)
+            // A retained accessibility action must belong to the same mounted Reset control.
+            key(resetControlKey) {
+                TextButton(
+                    onClick = onReset,
+                    enabled = enabled,
+                    modifier = Modifier.width(70.dp).height(44.dp),
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text("Reset", color = EditorMint, fontSize = 12.sp, maxLines = 1)
+                }
             }
         }
         Slider(

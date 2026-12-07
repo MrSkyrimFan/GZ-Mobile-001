@@ -669,6 +669,162 @@ class AndroidCollageInheritedDevelopTest {
         }
     }
 
+    @Test fun tileLightResetStaysWithItsMountedControlAndRevision() {
+        val activity = rule.activity
+        val providerRoot = File(activity.filesDir, "collage-package-sources-v1")
+        check(providerRoot.mkdirs() || providerRoot.isDirectory)
+        val folder = Files.createTempDirectory(providerRoot.toPath(), "rst-").toFile()
+        val mounted = mutableStateOf(true)
+        try {
+            val files = File(folder, "work").apply { check(mkdir()) }
+            val cache = File(folder, "cache").apply { check(mkdir()) }
+            val storage = object : ContextWrapper(activity) {
+                override fun getDataDir(): File = folder
+                override fun getFilesDir(): File = files
+                override fun getCacheDir(): File = cache
+            }
+            fun uri(file: File) = FileProvider.getUriForFile(activity, activity.packageName + ".nativework", file)
+            val sourceFile = File(folder, "original.png")
+            val output = File(folder, "done.png")
+            val inputColor = Color.rgb(128, 90, 128)
+            val image = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+            try {
+                image.eraseColor(inputColor)
+                sourceFile.outputStream().use { assertTrue(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            } finally { image.recycle() }
+            val original = sourceFile.readBytes()
+            val identity = ProMaskSourceRef(NamedProjectIdentity.version(original), original.size.toLong(),
+                ProPixelSize(128, 128))
+            val source = uri(sourceFile).toString()
+            val retainedGrade = Grade(blueCurve = CurvePoints().change(2, .3f))
+            val seededEdit = EditDocument(grade = retainedGrade.copy(exposure = .75f, contrast = .5f))
+            val sibling = CollagePhoto(source, sourceIdentity = identity)
+            val selected = CollagePhoto(source, edits = seededEdit, sourceIdentity = identity)
+            val originalParent = CollageDocument(photos = listOf(sibling, selected),
+                layout = CollageLayout(template = CollageTemplate.SIDE_BY_SIDE, gap = 0f, margin = 0f,
+                    cornerRadius = 0f, quality = CollageQuality.STANDARD))
+            val document = mutableStateOf(originalParent)
+            val picker = object : ActivityResultRegistryOwner {
+                override val activityResultRegistry = object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(code: Int, contract: ActivityResultContract<I, O>,
+                        input: I, options: ActivityOptionsCompat?) {
+                        check(contract is ActivityResultContracts.StartActivityForResult && input is Intent)
+                        assertEquals(Intent.ACTION_CREATE_DOCUMENT, input.action)
+                        assertEquals("image/png", input.type)
+                        dispatchResult(code, Activity.RESULT_OK, Intent().setData(uri(output)))
+                    }
+                }
+            }
+            rule.setContent {
+                if (mounted.value) CompositionLocalProvider(
+                    LocalContext provides storage, LocalActivityResultRegistryOwner provides picker
+                ) {
+                    CollageWorkspaceScreen(document.value, { document.value = it }, {})
+                }
+            }
+
+            fun resetButton() = rule.onNode(hasText("Reset", substring = false) and hasClickAction())
+                .assertIsDisplayed().assertIsEnabled()
+            fun retainReset() = requireNotNull(resetButton().fetchSemanticsNode().config[SemanticsActions.OnClick].action)
+            fun displayedExposure(value: String) {
+                rule.onNodeWithContentDescription("Adjust Exposure", substring = false).assertIsDisplayed()
+                rule.onNodeWithText(value, substring = false).assertIsDisplayed()
+            }
+            fun editLight() {
+                editSecondTile()
+                choose("photo-tools", "Light")
+                displayedExposure("+0.75")
+            }
+
+            editLight()
+            resetButton().performTouchInput { click(center) }
+            val canceledEdit = seededEdit.copy(grade = seededEdit.grade.copy(exposure = 0f))
+            assertEquals(selected.id, childCheckpoint(storage, canceledEdit).draft?.anchor?.tileId)
+            cancelMountedTile("Cancel Light Reset")
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsNotEnabled()
+
+            editLight()
+            tap("Contrast")
+            rule.onNodeWithContentDescription("Adjust Contrast", substring = false)
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.25f)) }
+            val activeEdit = seededEdit.copy(grade = seededEdit.grade.copy(contrast = .25f))
+            childCheckpoint(storage, activeEdit)
+            tap("Exposure")
+            val switchedReset = retainReset()
+            tap("Contrast")
+            rule.runOnIdle { switchedReset() }
+            rule.onNodeWithText("+0.25", substring = false).assertIsDisplayed()
+            childCheckpoint(storage, activeEdit)
+            tap("Exposure")
+            displayedExposure("+0.75")
+            rule.runOnIdle { switchedReset() }
+            displayedExposure("+0.75")
+            childCheckpoint(storage, activeEdit)
+
+            val collapsedReset = retainReset()
+            rule.onNodeWithContentDescription("Collapse tools", substring = false).assertIsDisplayed().performClick()
+            rule.onNodeWithContentDescription("Expand tools", substring = false).assertIsDisplayed().performClick()
+            displayedExposure("+0.75")
+            rule.runOnIdle { collapsedReset() }
+            displayedExposure("+0.75")
+
+            tap("Contrast")
+            resetButton().performTouchInput { click(center) }
+            val contrastReset = activeEdit.copy(grade = activeEdit.grade.copy(contrast = 0f))
+            childCheckpoint(storage, contrastReset)
+            tap("Exposure")
+            val previousRevisionReset = retainReset()
+            rule.onNodeWithContentDescription("Adjust Exposure", substring = false)
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+            childCheckpoint(storage, contrastReset.copy(grade = contrastReset.grade.copy(exposure = 1f)))
+            rule.runOnIdle { previousRevisionReset() }
+            displayedExposure("+1.00")
+
+            resetButton().performTouchInput { click(center) }
+            val edited = seededEdit.copy(grade = retainedGrade)
+            val checkpoint = childCheckpoint(storage, edited)
+            assertEquals(selected.id, checkpoint.draft?.anchor?.tileId)
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
+            tap("Done")
+            awaitParent("Apply Light Reset")
+            val applied = originalParent.copy(photos = listOf(sibling, selected.copy(edits = edited)))
+            rule.runOnIdle { assertEquals(applied, document.value) }
+            assertNull(CollageChildRecoveryStore.read(storage).draft)
+            rule.onNodeWithContentDescription("Undo", substring = false).assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(originalParent, document.value) }
+            rule.onNodeWithContentDescription("Redo", substring = false).assertIsEnabled().performClick()
+            rule.runOnIdle { assertEquals(applied, document.value) }
+
+            val projectName = "Tile Light Reset"
+            saveProject("Save project", projectName)
+            waitText("Collage project saved")
+            assertEquals(applied, CollageStore.loadNamed(storage, projectName)?.content)
+
+            val journal = PendingExportJournal(storage.filesDir)
+            option("Export image…")
+            tap("JPEG · JPG  ▾")
+            tap("PNG · Lossless")
+            tap("Save PNG")
+            rule.waitUntil(45_000) {
+                output.length() > 32 && journal.read(ExportWorkspace.COLLAGE) == null &&
+                    rule.onAllNodesWithText("Collage saved", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            val decoded = requireNotNull(BitmapFactory.decodeFile(output.path))
+            try {
+                assertEquals(CollageQuality.STANDARD.maxEdge, decoded.width)
+                assertEquals(inputColor, decoded.getPixel(decoded.width / 4, decoded.height / 2))
+                // The retained blue midpoint maps input 128 to 77 when Light is neutral.
+                assertEquals(Color.rgb(128, 90, 77), decoded.getPixel(decoded.width * 3 / 4, decoded.height / 2))
+            } finally { decoded.recycle() }
+            assertArrayEquals(original, sourceFile.readBytes())
+        } finally {
+            rule.runOnIdle { mounted.value = false }
+            rule.waitForIdle()
+            check(folder.deleteRecursively())
+        }
+    }
+
     private fun editSecondTile() {
         choose("collage-sections", "Photos")
         tap("Photo 2")

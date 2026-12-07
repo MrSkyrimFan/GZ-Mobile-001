@@ -41,6 +41,7 @@ import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinement
 import com.greenezone.gzphotoeditor.editor.ProColorRangeRefinementOperation
 import com.greenezone.gzphotoeditor.editor.ProColorRangeSettings
 import com.greenezone.gzphotoeditor.editor.EditDocument
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionRefinement
 import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
@@ -51,6 +52,7 @@ import com.greenezone.gzphotoeditor.editor.ProSelectionOperation
 import com.greenezone.gzphotoeditor.editor.ProSelectionShape
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPhotoRange
+import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
 import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
@@ -1220,6 +1222,143 @@ class AndroidProHierarchyGestureTest {
         rule.onNodeWithTag(applyFeather).assertIsEnabled().performClick()
         rule.waitUntil(15_000) { work.document.value == applied.document }
         assertArrayEquals(clipped, exportPng(work, owned, chooseFormat = false))
+        assertArrayEquals(redBytes, bytes(work.red))
+        assertArrayEquals(blueBytes, bytes(work.blue))
+    }
+
+    @Test fun refinesAndPaintsAnOwnedSavedGroupMask() = withWork { work, owned ->
+        val redBytes = bytes(work.red)
+        val blueBytes = bytes(work.blue)
+        fun id(index: Int) = "21000000-0000-4000-8000-00000000000$index"
+        val size = ProPixelSize(64, 64)
+        val sibling = ProImageGeometry.recordImport(
+            ProLayer(work.red.toString(), name = "Sibling", x = .1f, y = .1f, scale = .15f, layerId = id(1)), size
+        )
+        val photo = ProImageGeometry.recordImport(
+            ProLayer(work.blue.toString(), name = "Group photo", layerId = id(2)), size
+        )
+        val mask = ProGroupMask(id(3), id(4), size, placement = ProGroupMaskPlacement(x = .0625),
+            coverage = ProMaskCoverage(listOf(ProMaskStroke(listOf(ProMaskPoint(.375f, .5f)), .05f, 0))))
+        val group = ProLayerNode.Group(id(4), "Refined group", listOf(ProLayerNode.Layer(id(2))), mask = mask)
+        val hard = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(.25, .125, .5, .875))))
+        val soft = ProCompoundSelection(listOf(ProSelectionOperation(ProSelectionCombine.REPLACE,
+            ProSelectionShape.Rectangle(.625, .125, .875, .875))),
+            ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.FEATHER, 1))
+        val selection = requireNotNull(hard.combineSaved(soft, ProSelectionCombine.ADD))
+        val channel = ProSavedSelectionChannel(id(5), "Two apertures", selection)
+        val source = ProDocument(listOf(sibling, photo), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(ProLayerNode.Layer(id(1)), group)),
+            savedSelections = ProSavedSelections(listOf(channel)))
+        assertTrue(ProStore.save(work.context, work.name, source))
+
+        fun currentMask(document: ProDocument): ProGroupMask? =
+            (document.layerTree?.node(group.id) as? ProLayerNode.Group)?.mask
+
+        fun openNamed(expected: ProDocument) {
+            option("Open project…")
+            tapText(work.name, scroll = true)
+            rule.waitUntil(15_000) {
+                work.document.value == expected && work.session.value.saveTarget.savedRef?.name == work.name
+            }
+            waitForEditableCanvas()
+        }
+
+        fun applyRadius(action: String, radius: Int) {
+            tapTag("pro-group-mask-$action")
+            rule.onNodeWithTag("pro-group-mask-$action-radius").performTextReplacement(radius.toString())
+            rule.onNodeWithTag("pro-group-mask-$action-apply").assertIsEnabled().performClick()
+        }
+
+        fun history(label: String, expected: ProDocument) {
+            rule.onNodeWithContentDescription(label, substring = false)
+                .assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value == expected }
+        }
+
+        openNamed(source)
+        rule.openProTool("Layers")
+        tapTag("pro-group-${group.id}")
+        rule.openProTool("Mask")
+        tapTag("pro-group-mask-channels")
+        tapTag("pro-group-mask-channel-${channel.id}")
+        val attached = mask.copy(selection = selection)
+        rule.waitUntil(15_000) { currentMask(work.document.value) == attached }
+        val before = snapshot(work)
+        val original = exportPng(work, owned, chooseFormat = true)
+        assertEquals(Color.BLUE, original[32 * 64 + 35])
+        assertEquals(0, Color.alpha(original[32 * 64 + 36]))
+        assertEquals(0, Color.alpha(original[32 * 64 + 28]))
+        assertEquals(Color.BLUE, original[32 * 64 + 52])
+
+        applyRadius("grow", 2)
+        val grownSelection = requireNotNull(selection.refineCoverage(
+            ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.GROW, 2)))
+        val grownMask = attached.copy(selection = grownSelection)
+        rule.waitUntil(15_000) { currentMask(work.document.value) == grownMask }
+        val grown = snapshot(work)
+        assertCheckpoint(before, grown)
+        assertEquals(source.savedSelections, grown.document.savedSelections)
+        val expanded = exportPng(work, owned, chooseFormat = false)
+        assertEquals(Color.BLUE, expanded[32 * 64 + 37])
+        assertEquals(0, Color.alpha(expanded[32 * 64 + 38]))
+        assertEquals(0, Color.alpha(expanded[32 * 64 + 28]))
+        assertEquals(Color.BLUE, expanded[32 * 64 + 52])
+
+        applyRadius("grow", 0)
+        rule.waitUntil(15_000) { work.document.value == before.document }
+        tapTag("pro-group-mask-link")
+        val linkedMask = attached.copy(placement = attached.placement.copy(linked = true))
+        rule.waitUntil(15_000) { currentMask(work.document.value) == linkedMask }
+        val linked = snapshot(work)
+        applyRadius("shrink", 2)
+        val shrunkSelection = requireNotNull(selection.refineCoverage(
+            ProAuthoredSelectionRefinement(size, ProAuthoredSelectionStep.SHRINK, 2)))
+        val shrunkMask = linkedMask.copy(selection = shrunkSelection)
+        rule.waitUntil(15_000) { currentMask(work.document.value) == shrunkMask }
+        val shrunk = snapshot(work)
+        assertCheckpoint(linked, shrunk)
+
+        tapTag("pro-group-mask-paint")
+        tapTag("pro-group-mask-paint-conceal")
+        rule.onNodeWithTag("pro-canvas").performTouchInput {
+            val side = minOf(width, height)
+            val x = center.x + side * .0125f
+            swipe(center.copy(x = x, y = center.y - side * .25f),
+                center.copy(x = x, y = center.y - side * .125f), 350)
+        }
+        rule.waitUntil(15_000) { currentMask(work.document.value)?.coverage?.strokes?.size == 2 }
+        tapTag("pro-group-mask-paint")
+        val painted = snapshot(work)
+        assertCheckpoint(shrunk, painted)
+        val paintedMask = requireNotNull(currentMask(painted.document))
+        assertEquals(shrunkMask, paintedMask.copy(coverage = shrunkMask.coverage))
+        assertEquals(mask.coverage.strokes, paintedMask.coverage.strokes.take(1))
+        assertEquals(source.layers, painted.document.layers)
+        assertEquals(source.layerTree?.roots?.first(), painted.document.layerTree?.roots?.first())
+        assertEquals(source.savedSelections, painted.document.savedSelections)
+        history("Undo", shrunk.document)
+        history("Redo", painted.document)
+        val output = exportPng(work, owned, chooseFormat = false)
+        assertEquals(0, Color.alpha(output[32 * 64 + 34]))
+        assertEquals(Color.BLUE, output[32 * 64 + 32])
+        assertEquals(Color.BLUE, original[20 * 64 + 32])
+        assertEquals(0, Color.alpha(output[20 * 64 + 32]))
+        assertEquals(Color.BLUE, output[32 * 64 + 52])
+        val siblingPixels = original.indices.filter { original[it] == Color.RED }
+        assertTrue(siblingPixels.isNotEmpty())
+        assertTrue(siblingPixels.all { output[it] == Color.RED })
+
+        option("Save project")
+        waitText("Editable Pro project saved")
+        assertEquals(painted.document, ProStore.loadNamed(work.context, work.name)?.content?.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        openNamed(painted.document)
+        assertArrayEquals(output, exportPng(work, owned, chooseFormat = true))
         assertArrayEquals(redBytes, bytes(work.red))
         assertArrayEquals(blueBytes, bytes(work.blue))
     }

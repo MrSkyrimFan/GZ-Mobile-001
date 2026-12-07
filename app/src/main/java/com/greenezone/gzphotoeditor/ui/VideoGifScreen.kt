@@ -35,7 +35,6 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -108,7 +107,7 @@ internal fun VideoGifScreenContent(
             kind = GifDiagnosticKind.OPERATION_STARTED)
     }
     // Preview and export share decoder ownership. Export first unmounts preview.
-    val videoReaderOwner = remember { Mutex() }
+    val videoReaderOwner = LocalGifPreviewPreparation.current.videoReaderOwner
     val editedCodecFailed = remember(diagnosticOperation, clip?.uri) { AtomicBoolean() }
     val latestDiagnosticOperation by rememberUpdatedState(diagnosticOperation)
     DisposableEffect(Unit) {
@@ -132,7 +131,9 @@ internal fun VideoGifScreenContent(
     var notice by remember { mutableStateOf("") }
     var lastExport by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
-    val gifExport = rememberGifExport(video = true, videoReaderOwner = videoReaderOwner,
+    val custody = remember { GifDocumentCustody(document, session) }
+    val gifExport = rememberGifExport(video = true, nativeOwnerId = custody.identity.ownerId,
+        videoReaderOwner = videoReaderOwner,
         onNotice = { notice = it }, onSaved = { uri, _ ->
             lastExport = uri
             notice = "GIF saved"
@@ -186,7 +187,6 @@ internal fun VideoGifScreenContent(
             if (owned != null) withContext(NonCancellable + Dispatchers.IO) { owned?.close() }
         }
     }
-    val custody = remember { GifDocumentCustody(document, session) }
     val departure = remember { GifDepartureGate(custody) }
     val deletion = remember(custody, gifExport, rootRecovery) { GifWorkDeletion(custody, gifExport, rootRecovery) }
     var saveCapture by remember { mutableStateOf<GifSaveCapture?>(null) }
@@ -344,10 +344,10 @@ internal fun VideoGifScreenContent(
         history = entry.second
         applySnapshot(entry.first, 0)
     }
-    fun discardWorking(keepRecoveryCopy: Boolean = false): Boolean {
+    fun discardWorking(keepRecoveryCopy: Boolean = false, privatePreviewId: String? = null): Boolean {
         val owner = custody.identity.ownerId
-        val allowed = if (keepRecoveryCopy || rootRecovery == null) gifExport.suppressNativeRestore(owner)
-            else rootRecovery.discard(owner) { gifExport.suppressNativeRestore(owner) }
+        val allowed = if (keepRecoveryCopy || rootRecovery == null) gifExport.suppressNativeRestore(owner, privatePreviewId)
+            else rootRecovery.discard(owner) { gifExport.suppressNativeRestore(owner, privatePreviewId) }
         if (!allowed) {
             notice = "Could not update local GIF recovery. Your edits are still open."
             return false
@@ -359,7 +359,9 @@ internal fun VideoGifScreenContent(
         return true
     }
     fun beginSave(saveAs: Boolean = false) {
-        if (!GifMath.valid(custody.current) || busy || exporting || saveCapture != null) return
+        val previewId = departure.privatePreviewId
+        if (exporting && (previewId == null || !gifExport.canLeavePrivatePreview(custody.identity.ownerId, previewId))) return
+        if (!GifMath.valid(custody.current) || busy || saveCapture != null) return
         pauseAt(position)
         finishSlide()
         saveCapture = GifSaveCapture(departure.saveToken(), custody.current, custody.identity.project, saveAs)
@@ -425,7 +427,7 @@ internal fun VideoGifScreenContent(
         if (!enabled) return
         finishSlide()
         pauseAt(position)
-        departure.request(action)
+        departure.request(action = action)
     }
 
     fun recoverRoot() = requestCommand {
@@ -893,6 +895,23 @@ internal fun VideoGifScreenContent(
             action()
         }
     }
+    fun leaveWhilePreparingPreview() {
+        if (!editingAvailable()) return
+        val owner = custody.identity.ownerId
+        val previewId = gifExport.preparingPreviewForDeparture(owner) ?: return
+        departure.request(privatePreviewId = previewId) {
+            if (!gifExport.canLeavePrivatePreview(owner, previewId) && gifExport.active) {
+                departure.cancel()
+                notice = "The GIF export changed. Try leaving again."
+            } else {
+                departure.complete({ discardWorking(privatePreviewId = previewId) }) {
+                    finishVideoRouteExit()
+                    persistVideoSession()
+                    onBack()
+                }
+            }
+        }
+    }
     fun requestBack() {
         if (showMenu) { showMenu = false; return }
         if (toolsMenuOpen) { toolsMenuOpen = false; return }
@@ -1297,6 +1316,11 @@ internal fun VideoGifScreenContent(
                 TextButton(enabled = gifExport.canCancel, onClick = gifExport::cancel) {
                     Text("Cancel export", color = if (gifExport.canCancel) EditorMint else EditorMuted)
                 }
+                if (gifExport.preparingPreviewForDeparture(custody.identity.ownerId) != null && editingAvailable()) {
+                    TextButton(onClick = ::leaveWhilePreparingPreview) {
+                        Text("Continue in background", color = EditorMint)
+                    }
+                }
             }
         }
     }
@@ -1358,7 +1382,7 @@ internal fun VideoGifScreenContent(
             })
         }
     }
-    GifExportRecovery(gifExport)
+    GifExportRecovery(gifExport, showReview = departure.privatePreviewId == null)
     outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }
     deletion.target?.let { expected ->
         WorkspaceDeleteDialog(
@@ -1371,7 +1395,9 @@ internal fun VideoGifScreenContent(
     }
     if (showHelp) GifHelpDialog { showHelp = false }
     if (departure.dialogOpen) WorkspaceDepartureDialog(
-        message = "Save the current GIF project before leaving these edits?",
+        message = if (departure.privatePreviewId != null) {
+            "Save your project edits before leaving? The captured GIF preview will keep preparing."
+        } else "Save the current GIF project before leaving these edits?",
         saveEnabled = GifMath.valid(custody.current),
         saveDisabledReason = if (GifMath.valid(custody.current)) null else "Open a supported source before saving",
         onSave = { beginSave() }, onDiscard = departure::discard, onCancel = departure::cancel)
