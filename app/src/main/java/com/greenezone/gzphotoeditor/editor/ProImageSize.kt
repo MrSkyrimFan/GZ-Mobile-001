@@ -1,5 +1,7 @@
 package com.greenezone.gzphotoeditor.editor
 
+import android.graphics.RectF
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /** Resample the whole editable photo composition on its existing normalized poses. */
@@ -37,13 +39,22 @@ internal object ProImageSize {
             document.layers.all { layer ->
                 layer.cubicPath != null || (
                     layer.sourceSize?.aspect == layer.aspect && layer.edits == neutral &&
-                    (layer.mask == null || enlarge) && layer.compoundMask == null &&
+                    (enlarge || supportsAnalyticReduction(document, layer)) && layer.compoundMask == null &&
                     (layer.paintedMask == null || ProLayerPrecision.supportsPerspectivePaintedMask(document, layer)) &&
                     layer.effectStack == null && layer.retouches.isEmpty() &&
                     layer.authoredClone == null && layer.authoredHeal == null &&
                     layer.liquify == null && layer.localTone == null
                 )
             }
+    }
+
+    private fun supportsAnalyticReduction(document: ProDocument, layer: ProLayer): Boolean {
+        val mask = layer.mask ?: return true
+        val anchor = mask.anchor ?: return false
+        return mask.kind == ProSelectionKind.RECTANGLE && !mask.inverted && mask.feather == 0f &&
+            layer.rotationDegrees == 0f && layer.advancedPrecision == null &&
+            anchor.rotation == 0f && anchor.precision == null &&
+            document.layerTree?.groupMasks?.isNotEmpty() != true
     }
 
     private fun supportsSamplingGroups(nodes: List<ProLayerNode>): Boolean = nodes.all { node ->
@@ -128,6 +139,10 @@ internal object ProImageSize {
         fun reducedAlpha(layer: ProLayer): Int {
             val previousSample = sampleBeforeReduction(layer, next, previous) ?: return 0
             val alpha = opacityByte(layer.opacity)
+            val analytic = layer.mask
+            if (analytic != null) {
+                return if (hasAnalyticSample(layer, analytic, previous, previousSample)) alpha else 0
+            }
             if (layer.paintedMask == null) return alpha
             val visible = hasVisibleSample(layer, previous, previousSample) { _, _, coverage ->
                 scaleAlpha(coverage, alpha) > 0
@@ -220,6 +235,23 @@ internal object ProImageSize {
             }
         }
         return visit(roots) { _, _, alpha -> alpha > 0 }
+    }
+
+    private fun hasAnalyticSample(
+        layer: ProLayer, mask: ProSelection, output: ProPixelSize, decoded: ProPixelSize
+    ): Boolean {
+        val photo = ProPaintedMaskProjection(layer, output.width, output.height, decoded)
+        val canvas = photo.canvasBounds()
+        val rectangle = RectF()
+        ProToolMath.projectedPath(mask, layer, output.width, output.height).computeBounds(rectangle, true)
+        fun firstCenter(edge: Float): Int = ceil(edge - .5f).toInt()
+        val left = maxOf(canvas.left, firstCenter(rectangle.left))
+        val top = maxOf(canvas.top, firstCenter(rectangle.top))
+        val right = minOf(canvas.right, firstCenter(rectangle.right))
+        val bottom = minOf(canvas.bottom, firstCenter(rectangle.bottom))
+        if (left >= right || top >= bottom) return false
+        val sample = photo.pointAt((left + right - 1) / 2 + .5f, (top + bottom - 1) / 2 + .5f) ?: return false
+        return sample.x < 1f && sample.y < 1f
     }
 
     private fun hasVisibleSample(

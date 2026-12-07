@@ -2943,6 +2943,9 @@ class AndroidProAdvancedTransformTest {
     @Test fun imageSizeEnlargesAnEditableAnalyticPhotoMask() =
         verifyImageSizeResampling(grouped = false, enlarge = true, analyticMask = true)
 
+    @Test fun imageSizeDownsamplesAnEditableAnalyticPhotoMask() =
+        verifyImageSizeResampling(grouped = false, analyticMask = true)
+
     private fun verifyImageSizeResampling(
         grouped: Boolean, perspective: Boolean = false, includeVector: Boolean = false,
         groupMasks: Boolean = false, enlarge: Boolean = false, analyticMask: Boolean = false
@@ -3018,6 +3021,20 @@ class AndroidProAdvancedTransformTest {
             val testExportBudget = 1_000_000L
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(64, 64)), testExportBudget))
             assertFalse(ProImageSize.canDownsample(nativePhotoAt(ProPixelSize(257, 256)), testExportBudget))
+            if (analyticMask && !enlarge) {
+                fun narrow(x: Float, y: Float): ProDocument {
+                    val aperture = ProSelection(ProSelectionKind.RECTANGLE, centerX = x, centerY = y,
+                        width = 2f / artboard.width, height = 2f / artboard.height)
+                    val ownedMask = ProToolMath.applySelection(aperture, main, artboard.aspect)
+                    return initial.copy(layers = listOf(main.copy(mask = ownedMask), neighbor))
+                }
+                val corner = narrow(10.5f / artboard.width, 41.5f / artboard.height)
+                val cornerResize = ProImageSize.downsample(corner, targetSize, testExportBudget)
+                assertTrue(cornerResize is ProCanvasExtentChange.Changed)
+                assertEquals(corner.copy(canvasSize = targetSize), (cornerResize as ProCanvasExtentChange.Changed).document)
+                val outsidePhoto = narrow(.95f, .95f)
+                assertTrue(ProImageSize.downsample(outsidePhoto, targetSize, testExportBudget) is ProCanvasExtentChange.Declined)
+            }
             if (groupMasks) {
                 val tree = requireNotNull(roots)
                 val outer = tree.roots.first() as ProLayerNode.Group
