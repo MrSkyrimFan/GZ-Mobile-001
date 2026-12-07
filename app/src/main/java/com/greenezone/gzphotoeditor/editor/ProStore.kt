@@ -152,6 +152,7 @@ object ProStore {
     private const val GROUP_STROKE_RANGE_VERSION = 130
     private const val LIQUIFY_MATERIAL_PHASE_VERSION = 131
     private const val FROZEN_PAINTED_PERSPECTIVE_VERSION = 132
+    private const val GROUP_SHADOW_RANGE_VERSION = 133
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -548,6 +549,8 @@ object ProStore {
     private val ProEffectStack.hasSoftGroupShadow: Boolean get() = effects.any { it.groupShadowSoftness > 0 }
     private val ProEffectStack.hasColoredGroupShadow: Boolean
         get() = effects.any { it.groupShadowColor != ProGroupStrokeColor.BLACK }
+    private val ProEffectStack.hasGroupShadowRange: Boolean
+        get() = effects.any { it.groupShadow && it.brightnessRange != null }
     private val ProEffectStack.hasGroupOuterStroke: Boolean get() = effects.any { it.groupOuterStroke != null }
     private val ProEffectStack.hasGroupStrokeRange: Boolean
         get() = effects.any { it.groupOuterStroke != null && it.brightnessRange != null }
@@ -1122,7 +1125,7 @@ object ProStore {
                     ProPixelEffect.NONE
                 }
                 shadow -> {
-                    require(version >= GROUP_SHADOW_VERSION && !hasRange)
+                    require(version >= GROUP_SHADOW_VERSION && (!hasRange || version >= GROUP_SHADOW_RANGE_VERSION))
                     ProPixelEffect.NONE
                 }
                 stroke -> {
@@ -1361,6 +1364,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layerTree?.groupEffectStacks?.any { it.hasGroupShadowRange } == true -> GROUP_SHADOW_RANGE_VERSION
                 document.hasFrozenPaintedPerspective() -> FROZEN_PAINTED_PERSPECTIVE_VERSION
                 document.layers.any { it.liquify?.material?.followsWarp == true } -> LIQUIFY_MATERIAL_PHASE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupStrokeRange } == true -> GROUP_STROKE_RANGE_VERSION
@@ -1716,7 +1720,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..FROZEN_PAINTED_PERSPECTIVE_VERSION) return null
+            if (version !in 1..GROUP_SHADOW_RANGE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -1783,6 +1787,8 @@ object ProStore {
             if (version == GROUP_OUTER_STROKE_VERSION && tree?.groupEffectStacks?.any { it.hasGroupOuterStroke } != true) return null
             if (version == GROUP_STROKE_RANGE_VERSION &&
                 tree?.groupEffectStacks?.any { it.hasGroupStrokeRange } != true) return null
+            if (version == GROUP_SHADOW_RANGE_VERSION &&
+                tree?.groupEffectStacks?.any { it.hasGroupShadowRange } != true) return null
             if (version == GROUP_MASK_VERSION && tree?.groupMasks.isNullOrEmpty()) return null
             if (version == GROUP_MASK_PLACEMENT_VERSION && tree?.groupMasks?.any { !it.placement.isDefault } != true) return null
             if (version == GROUP_MASK_SCALE_VERSION && tree?.groupMasks?.any { it.placement.isScaled } != true) return null
@@ -2417,7 +2423,7 @@ object ProStore {
             NESTED_GROUP_PHOTO_PERSPECTIVE_VERSION, PAINTED_PHOTO_PERSPECTIVE_VERSION,
             FIXED_PAINTED_PHOTO_PERSPECTIVE_VERSION, GROUP_BEVEL_RANGE_VERSION,
             GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION, EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION,
-            GROUP_STROKE_RANGE_VERSION)
+            GROUP_STROKE_RANGE_VERSION, GROUP_SHADOW_RANGE_VERSION)
 
     private fun JSONObject.usesSizedCanvasWire(): Boolean = optInt("version", -1) == SIZED_CANVAS_VERSION
 

@@ -53,6 +53,7 @@ import com.greenezone.gzphotoeditor.editor.ProBackground
 import com.greenezone.gzphotoeditor.editor.ProCompoundSelection
 import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProGroupBevelLight
+import com.greenezone.gzphotoeditor.editor.ProGroupShadow
 import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProImageGeometry
@@ -60,6 +61,9 @@ import com.greenezone.gzphotoeditor.editor.ProLayer
 import com.greenezone.gzphotoeditor.editor.ProLayerKind
 import com.greenezone.gzphotoeditor.editor.ProLayerNode
 import com.greenezone.gzphotoeditor.editor.ProLayerTree
+import com.greenezone.gzphotoeditor.editor.ProActionCapture
+import com.greenezone.gzphotoeditor.editor.ProActionStep
+import com.greenezone.gzphotoeditor.editor.ProEffectActions
 import com.greenezone.gzphotoeditor.editor.ProEffectBrightnessRange
 import com.greenezone.gzphotoeditor.editor.ProEffectInstance
 import com.greenezone.gzphotoeditor.editor.ProEffectOwner
@@ -1360,6 +1364,145 @@ class AndroidProPassThroughGroupGestureTest {
         }
         waitForEditableCanvas()
         assertArrayEquals(finalPixels, exportPng(work, outputFolder, chooseFormat = true))
+        assertArrayEquals(original, bytes(work.photo))
+    }
+
+    @Test fun groupShadowRangeUsesIncomingDonorsAndReopens() = withWork(
+        projectName = "Group Shadow Range",
+        sourcePixel = { index ->
+            val x = index % EDGE
+            val y = index / EDGE
+            when {
+                x in 12..19 && y in 12..19 -> Color.RED
+                x in 32..39 && y in 12..19 -> Color.CYAN
+                x in 32..39 && y in 36..43 -> Color.argb(128, 0, 255, 255)
+                else -> Color.TRANSPARENT
+            }
+        }
+    ) { work, outputFolder ->
+        val original = bytes(work.photo)
+        val size = ProPixelSize(EDGE, EDGE)
+        val child = ProImageGeometry.recordImport(
+            ProLayer(work.photo.toString(), name = "Shadow donor").withNewLayerId(), size)
+        val groupId = UUID.randomUUID().toString()
+        val owner = ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId)
+        val invert = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)
+        val shadow = ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.NONE,
+            amount = ProGroupShadow.amount(12), groupShadow = true, groupShadowSoftness = 2,
+            groupShadowColor = ProGroupStrokeColor.GOLD)
+        val group = ProLayerNode.Group(groupId, "Shadow range group",
+            listOf(ProLayerNode.Layer(requireNotNull(child.layerId))),
+            effectStack = ProEffectStack(owner, listOf(invert, shadow)))
+        val baseline = ProDocument(listOf(child), background = ProBackground.TRANSPARENT,
+            canvasSize = size, layerTree = ProLayerTree(listOf(group)))
+        val legacy = ProStore.encode(baseline)
+        assertEquals(120, JSONObject(legacy).getInt("version"))
+        assertEquals(legacy, ProStore.encode(requireNotNull(ProStore.decode(legacy))))
+        assertTrue(ProEffectActions.capture(baseline, groupId) is ProActionCapture.Ready)
+        assertTrue(ProStore.save(work.context, work.name, baseline))
+
+        fun effects() = (work.document.value.layerTree?.node(groupId) as? ProLayerNode.Group)
+            ?.effectStack?.effects.orEmpty()
+        fun openEffects() {
+            rule.openProTool("Layers")
+            tag("pro-group-$groupId")
+            rule.openProTool("Effects")
+            waitText("Shadow range group · Effects")
+            tag("pro-effect-instance-${shadow.id}")
+        }
+
+        fun setProgress(tag: String, value: Float) {
+            rule.onNodeWithTag(tag).performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+
+        fun pixel(pixels: IntArray, x: Int, y: Int) = pixels[y * EDGE + x]
+        fun assertGold(pixel: Int, alpha: Int) {
+            assertEquals(alpha, Color.alpha(pixel))
+            assertEquals(248.0, Color.red(pixel).toDouble(), 3.0)
+            assertEquals(203.0, Color.green(pixel).toDouble(), 3.0)
+            assertEquals(96.0, Color.blue(pixel).toDouble(), 3.0)
+        }
+
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) { work.document.value == baseline }
+        waitForEditableCanvas()
+        openEffects()
+        tag("pro-effects-brightness-open")
+        setProgress("pro-effects-brightness-min", 48f)
+        setProgress("pro-effects-brightness-max", 64f)
+        tag("pro-effects-brightness-apply")
+        val brightnessShadow = shadow.copy(brightnessRange = ProEffectBrightnessRange(48, 64))
+        rule.waitUntil(15_000) { effects() == listOf(invert, brightnessShadow) }
+        val brightness = exportPng(work, outputFolder, chooseFormat = true)
+        assertEquals(Color.TRANSPARENT, pixel(brightness, 27, 27))
+        assertGold(pixel(brightness, 47, 27), 255)
+
+        openEffects()
+        val before = snapshot(work)
+        tag("pro-effects-brightness-open")
+        tag("pro-effects-range-channel-red")
+        setProgress("pro-effects-brightness-max", 255f)
+        setProgress("pro-effects-brightness-min", 224f)
+        tag("pro-effects-brightness-apply")
+        val rangedShadow = shadow.copy(brightnessRange =
+            ProEffectBrightnessRange(224, 255, channel = ProEffectRangeChannel.RED))
+        rule.waitUntil(15_000) {
+            effects() == listOf(invert, rangedShadow) &&
+                work.session.value.history.undo.lastOrNull()?.document == before.document
+        }
+        val ranged = snapshot(work)
+        assertEquals(before.session.history.undo.size + 1, ranged.session.history.undo.size)
+        assertEquals(before.session.sourceRevision, ranged.session.sourceRevision)
+        assertEquals(before.document.layers, ranged.document.layers)
+        val action = ProEffectActions.capture(ranged.document, groupId) as ProActionCapture.Declined
+        assertEquals(ProActionStep(group.name, 2, "Offset shadow"), action.issues.single().step)
+        assertEquals("Clear the Offset shadow range before saving or replacing this effect action.", action.message)
+
+        val soft = exportPng(work, outputFolder, chooseFormat = false)
+        // Invert made the original red cyan and the original cyan red before either could cast a shadow.
+        assertEquals(Color.CYAN, pixel(soft, 15, 15))
+        assertEquals(Color.RED, pixel(soft, 35, 15))
+        assertEquals(Color.TRANSPARENT, pixel(soft, 27, 27))
+        assertGold(pixel(soft, 47, 27), 255)
+        assertGold(pixel(soft, 43, 27), 102)
+        assertGold(pixel(soft, 47, 51), 128)
+
+        openEffects()
+        setProgress("pro-effects-shadow-softness", 0f)
+        tag("pro-effects-apply-setting")
+        rule.waitUntil(15_000) { effects() == listOf(invert, rangedShadow.copy(groupShadowSoftness = 0)) }
+        val hard = exportPng(work, outputFolder, chooseFormat = false)
+        assertEquals(Color.TRANSPARENT, pixel(hard, 27, 27))
+        assertEquals(Color.TRANSPARENT, pixel(hard, 43, 27))
+        assertGold(pixel(hard, 47, 27), 255)
+        assertGold(pixel(hard, 47, 51), 128)
+        history("Undo")
+        rule.waitUntil(15_000) { work.document.value == ranged.document }
+
+        val wire = ProStore.encode(ranged.document)
+        assertEquals(133, JSONObject(wire).getInt("version"))
+        assertEquals(wire, ProStore.encode(requireNotNull(ProStore.decode(wire))))
+        assertNull(ProStore.decode(JSONObject(wire).put("version", 132).toString()))
+        assertNull(ProStore.decode(JSONObject(legacy).put("version", 133).toString()))
+        option("Save project")
+        waitText("Editable Pro project saved")
+        val named = requireNotNull(ProStore.loadNamed(work.context, work.name))
+        assertEquals(ranged.document, named.content.document)
+        rule.runOnIdle {
+            work.document.value = ProDocument()
+            work.session.value = ProWorkspaceSession()
+            work.generation.intValue++
+        }
+        waitText("Open a photo or create a canvas from Options.")
+        option("Open project…")
+        tapText(work.name, scroll = true)
+        rule.waitUntil(15_000) {
+            work.document.value == ranged.document && work.session.value.saveTarget.savedRef == named.project
+        }
+        waitForEditableCanvas()
+        assertArrayEquals(soft, exportPng(work, outputFolder, chooseFormat = true))
         assertArrayEquals(original, bytes(work.photo))
     }
 

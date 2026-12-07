@@ -992,13 +992,18 @@ class AndroidProContinuousCloneGestureTest {
         verifyFlatCloneStack(lockDonor = false)
 
     @Test fun visibleCloneSamplesAnOrdinaryRotatedDonorInArtboardCoordinates() =
-        verifyPlacedVisibleDonor(projected = false)
+        verifyPlacedCloneDonor(projected = false)
 
     @Test fun visibleCloneSamplesAPerspectiveDonorInArtboardCoordinates() =
-        verifyPlacedVisibleDonor(projected = true)
+        verifyPlacedCloneDonor(projected = true)
 
-    private fun verifyPlacedVisibleDonor(projected: Boolean) =
-        withWork(sourcePixels = { IntArray(EDGE * EDGE) { Color.GREEN } }, useOwnedPngs = true) { work, owned ->
+    @Test fun cloneSamplesARotatedDonorInsideAnIsolatedGroup() =
+        verifyPlacedCloneDonor(projected = false, groupedBelow = true)
+
+    private fun verifyPlacedCloneDonor(projected: Boolean, groupedBelow: Boolean = false) =
+        withWork(sourcePixels = { IntArray(EDGE * EDGE) { index ->
+            if (groupedBelow && index % EDGE < EDGE / 2) Color.TRANSPARENT else Color.GREEN
+        } }, useOwnedPngs = true) { work, owned ->
             val donorSize = ProPixelSize(if (projected) 32 else 16, 32)
             val donor = fixturePng(work.ownedPngDir, "placed-visible-donor", owned) { output ->
                 val bitmap = Bitmap.createBitmap(donorSize.width, donorSize.height, Bitmap.Config.ARGB_8888)
@@ -1016,11 +1021,20 @@ class AndroidProContinuousCloneGestureTest {
             val target = ProImageGeometry.recordImport(
                 ProLayer(work.photo.toString(), name = "Native Clone target").withNewLayerId(), artboard
             )
-            val upper = ProImageGeometry.recordImport(
+            val donorLayer = ProImageGeometry.recordImport(
                 ProLayer(donor.toString(), name = "Placed donor", x = .25f, scale = .5f,
                     rotationDegrees = if (projected) 0f else 90f).withNewLayerId(), donorSize
             ).copy(advancedPrecision = if (projected) ProPrecisionTransform(perspectiveY = .25) else null)
-            val initial = ProDocument(listOf(target, upper), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+            val initial = if (groupedBelow) {
+                val donorNode = ProLayerNode.Layer(requireNotNull(donorLayer.layerId))
+                val group = ProLayerNode.Group(UUID.randomUUID().toString(), "Rotated donor group", listOf(donorNode))
+                val targetNode = ProLayerNode.Layer(requireNotNull(target.layerId))
+                ProDocument(listOf(donorLayer, target), background = ProBackground.WHITE, canvasSize = artboard,
+                    layerTree = ProLayerTree(listOf(group, targetNode)))
+            } else ProDocument(listOf(target, donorLayer), background = ProBackground.TRANSPARENT, canvasSize = artboard)
+            val targetIndex = if (groupedBelow) 1 else 0
+            val donorIndex = 1 - targetIndex
+            val sampling = if (groupedBelow) ProCloneSampling.CURRENT_AND_BELOW else ProCloneSampling.VISIBLE
             assertTrue(ProStore.save(work.context, work.name, initial))
             fun openNamed(expected: ProDocument) {
                 option("Open project…")
@@ -1036,14 +1050,16 @@ class AndroidProContinuousCloneGestureTest {
             val donorX = if (projected) 12 else 5
             val donorY = if (projected) 38 else 32
             assertEquals(Color.CYAN, at(baseline, donorX, donorY))
-            assertEquals(Color.GREEN, at(baseline, 5, if (projected) 12 else 20))
+            if (groupedBelow) assertEquals(Color.BLUE, at(baseline, 27, donorY))
+            val outsideDonor = if (groupedBelow) Color.WHITE else Color.GREEN
+            assertEquals(outsideDonor, at(baseline, 5, if (projected) 12 else 20))
             assertEquals(Color.GREEN, at(baseline, 49, 32))
 
             rule.openProTool("Layers")
-            tag("pro-layer-0")
+            tag("pro-layer-$targetIndex")
             rule.openProTool("Repair")
             tag("pro-continuous-clone")
-            tag("pro-clone-sample-visible")
+            tag(if (groupedBelow) "pro-clone-sample-current_and_below" else "pro-clone-sample-visible")
             pickDonor((donorX + .5f) / EDGE, (donorY + .5f) / EDGE)
             val before = snapshot(work)
             try {
@@ -1059,15 +1075,19 @@ class AndroidProContinuousCloneGestureTest {
             drawStroke(43.5f / EDGE, 32.5f / EDGE, 52.5f / EDGE, 32.5f / EDGE)
             waitText("1 clone stroke")
             val authored = snapshot(work).document
-            val stroke = requireNotNull(authored.layers[0].authoredClone).recipe.operations.single()
-            assertEquals(ProCloneSampling.VISIBLE, stroke.sampling)
+            val stroke = requireNotNull(authored.layers[targetIndex].authoredClone).recipe.operations.single()
+            assertEquals(sampling, stroke.sampling)
+            if (groupedBelow) {
+                assertEquals(ProAuthoredClone.basisFor(target), stroke.donor.ref.target)
+                assertEquals(initial.layerTree, authored.layerTree)
+            }
             val region = stroke.donor.ref.region
             val expectedDonor = IntArray(region.width * region.height) { index ->
                 at(baseline, region.left + index % region.width, region.top + index / region.width)
             }
             assertTrue(expectedDonor.any { it == Color.CYAN })
             assertArrayEquals(expectedDonor, stroke.donor.copyPixels())
-            assertEquals(upper, authored.layers[1])
+            assertEquals(donorLayer, authored.layers[donorIndex])
             val output = exportPng(work, owned, chooseFormat = false)
             assertEquals(Color.CYAN, at(output, 49, 32))
             assertEquals(Color.CYAN, at(output, donorX, donorY))

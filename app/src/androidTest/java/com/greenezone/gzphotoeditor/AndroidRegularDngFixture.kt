@@ -875,14 +875,14 @@ internal class RegularDngEditor(
         option("Focus stack…")
         compose.onNodeWithText("Choose focus photos…", substring = false).performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { pickers.bracketReady }
-        compose.runOnIdle { pickers.deliverBracket(photos) }
+        compose.runOnIdle { pickers.deliverBracket(photos, includeTiff = true) }
     }
 
     fun choosePanoramaShots(photos: List<Uri>) {
         option("Stitch panorama…")
         compose.onNodeWithText("Choose panorama shots…", substring = false).performScrollTo().assertIsEnabled().performClick()
         compose.waitUntil(15_000) { pickers.bracketReady }
-        compose.runOnIdle { pickers.deliverBracket(photos, panorama = true) }
+        compose.runOnIdle { pickers.deliverBracket(photos, includeTiff = true) }
     }
 
     private fun openInput(
@@ -1310,9 +1310,9 @@ internal class RegularDngPickers : ActivityResultRegistryOwner {
         })
     }
 
-    fun deliverBracket(photos: List<Uri>, panorama: Boolean = false) {
+    fun deliverBracket(photos: List<Uri>, includeTiff: Boolean = false) {
         val launch = requireNotNull(bracket)
-        val expected = if (panorama) listOf("image/png", "image/tiff", "image/x-tiff") else listOf("image/png")
+        val expected = if (includeTiff) listOf("image/png", "image/tiff", "image/x-tiff") else listOf("image/png")
         assertEquals(expected, launch.mimeTypes)
         bracket = null
         val clip = ClipData.newRawUri("Exposure bracket", photos.first())

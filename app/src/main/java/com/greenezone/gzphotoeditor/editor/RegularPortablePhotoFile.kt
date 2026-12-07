@@ -665,7 +665,7 @@ internal object RegularPortablePhotoFile {
 
     private fun managedOriginals(master: RegularDevelopSource): List<ManagedOriginal> = when (master) {
         is RegularHdrSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
-        is RegularFocusSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
+        is RegularFocusSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity, it.format) }
         is RegularPanoramaSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity, it.format) }
         else -> throw NativeWorkUnavailable()
     }
