@@ -117,6 +117,7 @@ internal object ProActionCodec {
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
         val version = when (pattern) {
+            is ProPhotoAppearanceActionPattern -> 10
             is ProPhotoBlendActionPattern -> 9
             is ProPhotoOpacityActionPattern -> 5
             is ProGroupOpacityActionPattern -> 4
@@ -129,42 +130,61 @@ internal object ProActionCodec {
                 else -> 1
             }
         }
-        val step = when (pattern) {
-            is ProPhotoBlendActionPattern -> JSONObject().put("type", "setPhotoBlendMode")
-                .put("blend", pattern.blend.name)
-            is ProPhotoOpacityActionPattern -> JSONObject().put("type", "setPhotoOpacity")
-                .put("opacityBits", pattern.opacity.toRawBits())
-            is ProGroupOpacityActionPattern -> JSONObject().put("type", "setIsolatedGroupOpacity")
-                .put("opacityBits", pattern.opacity.toRawBits())
-            is ProEffectActionPattern -> JSONObject().put("type", "replaceOrderedEffects")
-                .put("scope", pattern.scope.name)
-                .put("effects", JSONArray(pattern.effects.map { effect ->
-                    JSONObject().put("kind", effect.kind.name).put("amountBits", effect.amount.toRawBits())
-                        .put("strength", effect.strength).put("enabled", effect.enabled)
-                        .apply {
-                            effect.shadowSoftness?.let { put("shadowSoftness", it) }
-                            effect.bevelLight?.let { put("bevelLight", it.name) }
-                            if (effect.shadowColor != ProGroupStrokeColor.BLACK) put("shadowColor", effect.shadowColor.name)
-                            effect.brightnessRange?.let { range ->
-                                put("range", JSONObject().put("channel", range.channel.name)
-                                    .put("minimum", range.minimum).put("maximum", range.maximum)
-                                    .put("softness", range.softness))
-                            }
-                        }
-                }))
+        val steps = JSONArray()
+        when (pattern) {
+            is ProPhotoAppearanceActionPattern -> steps.put(blendStep(pattern.blend)).put(photoOpacityStep(pattern.opacity))
+                .put(effectsStep(pattern.effects))
+            is ProPhotoBlendActionPattern -> steps.put(blendStep(pattern.blend))
+            is ProPhotoOpacityActionPattern -> steps.put(photoOpacityStep(pattern.opacity))
+            is ProGroupOpacityActionPattern -> steps.put(JSONObject().put("type", "setIsolatedGroupOpacity")
+                .put("opacityBits", pattern.opacity.toRawBits()))
+            is ProEffectActionPattern -> steps.put(effectsStep(pattern))
         }
-        return JSONObject().put("version", version).put("id", action.id).put("name", action.name)
-            .put("steps", JSONArray().put(step))
+        return JSONObject().put("version", version).put("id", action.id).put("name", action.name).put("steps", steps)
     }
+
+    private fun blendStep(blend: ProBlend): JSONObject = JSONObject().put("type", "setPhotoBlendMode").put("blend", blend.name)
+
+    private fun photoOpacityStep(opacity: Float): JSONObject =
+        JSONObject().put("type", "setPhotoOpacity").put("opacityBits", opacity.toRawBits())
+
+    private fun effectsStep(pattern: ProEffectActionPattern): JSONObject = JSONObject().put("type", "replaceOrderedEffects")
+        .put("scope", pattern.scope.name)
+        .put("effects", JSONArray(pattern.effects.map { effect ->
+            JSONObject().put("kind", effect.kind.name).put("amountBits", effect.amount.toRawBits())
+                .put("strength", effect.strength).put("enabled", effect.enabled)
+                .apply {
+                    effect.shadowSoftness?.let { put("shadowSoftness", it) }
+                    effect.bevelLight?.let { put("bevelLight", it.name) }
+                    if (effect.shadowColor != ProGroupStrokeColor.BLACK) put("shadowColor", effect.shadowColor.name)
+                    effect.brightnessRange?.let { range ->
+                        put("range", JSONObject().put("channel", range.channel.name)
+                            .put("minimum", range.minimum).put("maximum", range.maximum)
+                            .put("softness", range.softness))
+                    }
+                }
+        }))
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..9) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..10) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
         if (id != expectedId) throw IOException("The saved action identity does not match its record.")
         val steps = record.getJSONArray("steps")
+        if (version == 10) {
+            if (steps.length() != 3) throw UnsupportedProAction("This appearance action needs three ordered steps.")
+            fun component(index: Int, wireVersion: Int): ProActionPattern = decode(
+                JSONObject().put("version", wireVersion).put("id", id).put("name", name)
+                    .put("steps", JSONArray().put(steps.getJSONObject(index))), id).pattern
+            val blend = component(0, 9) as ProPhotoBlendActionPattern
+            val opacity = component(1, 5) as ProPhotoOpacityActionPattern
+            val effectList = steps.getJSONObject(2).getJSONArray("effects")
+            val hasRanges = (0 until effectList.length()).any { effectList.getJSONObject(it).has("range") }
+            val effects = component(2, if (hasRanges) 2 else 1) as ProEffectActionPattern
+            return ProEffectAction(id, name, ProPhotoAppearanceActionPattern(blend.blend, opacity.opacity, effects))
+        }
         if (steps.length() != 1) throw UnsupportedProAction("This saved action contains an unsupported step sequence.")
         val step = steps.getJSONObject(0)
         if (version == 9) {

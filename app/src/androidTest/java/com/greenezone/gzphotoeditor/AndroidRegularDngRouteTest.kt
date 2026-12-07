@@ -34,6 +34,27 @@ class AndroidRegularDngRouteTest {
     @Test fun actualLosslessJpegDngOpensExportsExactPng16AndReopensWithItsCompressedIdentity() =
         verifyCalibratedDngRoute(RegularDngTestBytes.losslessJpeg(), RegularDngTestBytes.losslessJpegIdentity)
 
+    @Test fun losslessDngWithRenderedPreviewSiblingsUsesTheRawIfdAndRefusesAnAliasedStrip() {
+        val source = losslessDngWithRenderedPreviews()
+        val rawChild = DngSensor.decode(source)
+        val rawRoot = DngSensor.decode(losslessDngWithRenderedPreviews(rawAtRoot = true))
+        assertEquals(rawChild.metadata.defaultCrop, rawRoot.metadata.defaultCrop)
+        assertEquals(rawChild.rawSample(0, 0), rawRoot.rawSample(0, 0))
+        val aliased = losslessDngWithRenderedPreviews(aliasRawStrip = true)
+        val failure = assertThrows(DngSensor.Malformed::class.java) { DngSensor.decode(aliased) }
+        assertTrue(failure.message.orEmpty().contains("overlap in raw strip"))
+
+        // The two 8-bit previews have different gray values and a different size.
+        // Only the original SOF3 Bayer samples yield these RGB16 values at -1 EV.
+        verifyCalibratedDngRoute(
+            source,
+            RegularPrecisionSource.Identity("24f3654226681a32bf799066e8b9cf46455dd3fa5fff0e05e1c4749fabf0def8", 916L, 3, 4),
+            minusOneEv = intArrayOf(25_939, 35_834, 49_786),
+            malformedReplacement = aliased,
+            reexportNamed = true
+        )
+    }
+
     @Test fun actualSubTileBlockDngReopensByItsOriginalIdentityAndExportsExactPng16() =
         verifyCalibratedDngRoute(
             RegularDngTestBytes.subTileBlocks(),
@@ -254,6 +275,64 @@ class AndroidRegularDngRouteTest {
             malformedReplacement = RegularDngTestBytes.unsupportedLinearRawPointTransform(),
             reexportNamed = true
         )
+
+    private fun losslessDngWithRenderedPreviews(
+        rawAtRoot: Boolean = false,
+        aliasRawStrip: Boolean = false
+    ): ByteArray {
+        val original = RegularDngTestBytes.losslessJpeg()
+        val input = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
+        val rawIfd = input.getInt(4)
+        val entries = (0 until input.getShort(rawIfd).toInt()).associate { index ->
+            val offset = rawIfd + 2 + index * 12
+            (input.getShort(offset).toInt() and 65_535) to original.copyOfRange(offset, offset + 12)
+        }
+        val rootTags = setOf(274, 50_706, 50_707, 50_708, 50_721, 50_727, 50_728, 50_778)
+        val rawStripOffset = ByteBuffer.wrap(entries.getValue(273)).order(ByteOrder.LITTLE_ENDIAN).getInt(8)
+
+        fun scalar(tag: Int, type: Int, value: Int, count: Int = 1): Pair<Int, ByteArray> =
+            tag to ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+                .putShort(tag.toShort()).putShort(type.toShort()).putInt(count).putInt(value).array()
+
+        fun preview(role: Int, offset: Int) = mapOf(
+            scalar(254, 4, role), scalar(256, 4, 2), scalar(257, 4, 2), scalar(258, 3, 8),
+            scalar(259, 3, 1), scalar(262, 3, 1), scalar(273, 4, offset),
+            scalar(277, 3, 1), scalar(278, 4, 2), scalar(279, 4, 4)
+        )
+
+        // Keep the compressed sensor, calibration payloads and their offsets. When IFD0
+        // is a thumbnail, the rendered preview child deliberately precedes the raw child.
+        val subIfds = original.size
+        val thumbnailPixels = subIfds + 8
+        val alternatePixels = if (rawAtRoot) subIfds else thumbnailPixels + 4
+        val alternateIfd = alternatePixels + 4
+        val alternateFields = preview(0x10001, if (aliasRawStrip) rawStripOffset else alternatePixels)
+        val rootIfd = alternateIfd + 6 + alternateFields.size * 12
+        val rootFields = if (rawAtRoot) {
+            entries + scalar(330, 4, alternateIfd)
+        } else {
+            preview(1, thumbnailPixels) + entries.filterKeys { it in rootTags } + scalar(330, 4, subIfds, count = 2)
+        }
+        val result = original.copyOf(rootIfd + 6 + rootFields.size * 12)
+        val output = ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN)
+        fun writeIfd(offset: Int, fields: Map<Int, ByteArray>) {
+            output.position(offset)
+            output.putShort(fields.size.toShort())
+            fields.toSortedMap().values.forEach { output.put(it) }
+            output.putInt(0)
+        }
+
+        output.putInt(4, rootIfd)
+        if (!rawAtRoot) {
+            output.putInt(subIfds, alternateIfd).putInt(subIfds + 4, rawIfd)
+            result.fill(23, thumbnailPixels, alternatePixels)
+            writeIfd(rawIfd, entries.filterKeys { it !in rootTags })
+        }
+        result.fill(117, alternatePixels, alternateIfd)
+        writeIfd(alternateIfd, alternateFields)
+        writeIfd(rootIfd, rootFields)
+        return result
+    }
 
     private fun whiteChromaticityDng(xn: Int, xd: Int, yn: Int, yd: Int): ByteArray =
         RegularDngTestBytes.supported().apply {
