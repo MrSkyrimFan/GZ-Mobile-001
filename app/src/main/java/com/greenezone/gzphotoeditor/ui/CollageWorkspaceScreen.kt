@@ -2286,7 +2286,10 @@ internal fun CollageWorkspaceScreenContent(
                         canRedo = history.redo.isNotEmpty() && !busy(),
                         onUndo = ::undoCollage, onRedo = ::redoCollage,
                         onChooseWorkspace = ::requestSwitch,
-                        menuExpanded = menuExpanded, onMenuExpandedChange = { menuExpanded = it },
+                        menuExpanded = menuExpanded, onMenuExpandedChange = {
+                            android.util.Log.i("GZCollageOptions", "menuExpanded=$it")
+                            menuExpanded = it
+                        },
                         enabled = !busy(), onBack = ::requestBack
                     )
                     if (notice.isNotBlank()) Text(notice, color = EditorMuted, fontSize = 11.sp,
@@ -2294,6 +2297,7 @@ internal fun CollageWorkspaceScreenContent(
                 }
                 val hasPhotos = document.photos.isNotEmpty()
                 Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(EditorSurface)
+                    .testTag("collage-control-dock")
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(
                         WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
