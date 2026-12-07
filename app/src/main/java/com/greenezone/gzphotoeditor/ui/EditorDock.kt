@@ -166,7 +166,7 @@ fun EditorDock(
                 GlobalDeck(tab, document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset)
             }
             EditTab.MIXER -> MixerDeck(
-                document, !busy, onCommit, onSlide, onSlideFinished
+                document, !busy, onCommit, onSlide, onSlideFinished, ownsDevelopReset
             )
             EditTab.CURVES -> CurveDeck(
                 document, !busy, onCommit, onSlide, onSlideFinished
@@ -469,10 +469,18 @@ private fun MixerDeck(
     enabled: Boolean,
     onCommit: (EditDocument) -> Unit,
     onSlide: (EditDocument) -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    ownsReset: (() -> Boolean)? = null
 ) {
     var band by remember { mutableStateOf(ColorBand.RED) }
     var index by remember { mutableIntStateOf(0) }
+    var resetGeneration by remember { mutableIntStateOf(0) }
+    val resetTarget = resetGeneration
+    val resetMount = if (ownsReset != null) {
+        val mounted = remember { mutableStateOf(true) }
+        DisposableEffect(mounted) { onDispose { mounted.value = false } }
+        mounted
+    } else null
     val controls = ControlCatalog.mixer.getValue(band)
     val control = controls[index.coerceIn(0, 2)]
     Row(
@@ -480,7 +488,10 @@ private fun MixerDeck(
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         ColorBand.entries.forEach { item ->
-            DockChip(item.label, band == item, enabled) { band = item }
+            DockChip(item.label, band == item, enabled) {
+                if (item != band && resetMount != null) resetGeneration += 1
+                band = item
+            }
         }
     }
     Row(
@@ -488,12 +499,20 @@ private fun MixerDeck(
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
         listOf("Hue", "Saturation", "Luminance").forEachIndexed { i, name ->
-            DockChip(name, index == i, enabled) { index = i }
+            DockChip(name, index == i, enabled) {
+                if (i != index && resetMount != null) resetGeneration += 1
+                index = i
+            }
         }
     }
     SingleAdjustment(
         control.name, control.read(document.grade), control.min, control.max, enabled,
-        onReset = { onCommit(document.copy(grade = control.write(document.grade, 0f))) },
+        resetControlKey = resetMount?.let { Triple(it, resetTarget, document) },
+        onReset = {
+            if (ownsReset == null || (resetMount?.value == true && resetTarget == resetGeneration && ownsReset())) {
+                onCommit(document.copy(grade = control.write(document.grade, 0f)))
+            }
+        },
         onChange = { onSlide(document.copy(grade = control.write(document.grade, it))) },
         onFinished = onFinished
     )

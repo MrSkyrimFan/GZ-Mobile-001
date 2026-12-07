@@ -26,6 +26,7 @@ internal class NativeWorkCodec(
         val profiled = layered || tiff || linkedProfileEdit
         val version = if (layered) {
             when {
+                usesLayeredDetail(state) -> LAYERED_DETAIL_LINK_VERSION
                 usesLargerLayeredGraph(state) -> LAYERED_EXTENDED_LINK_VERSION
                 linkedProfileEdit -> LAYERED_CONVERTED_LINK_VERSION
                 else -> LAYERED_PRECISION_LINK_VERSION
@@ -142,7 +143,8 @@ internal class NativeWorkCodec(
                             decodeRegularPrecisionSource(precision)
                         }
                     }
-                    LAYERED_PRECISION_LINK_VERSION, LAYERED_CONVERTED_LINK_VERSION, LAYERED_EXTENDED_LINK_VERSION -> {
+                    LAYERED_PRECISION_LINK_VERSION, LAYERED_CONVERTED_LINK_VERSION,
+                    LAYERED_EXTENDED_LINK_VERSION, LAYERED_DETAIL_LINK_VERSION -> {
                         require(precision != null && state.has("pro") && state.has("link"))
                         require(precision.keys().asSequence().toSet() == setOf("sha256", "bytes", "width", "height"))
                         decodeRegularPrecisionSource(precision)
@@ -255,13 +257,16 @@ internal class NativeWorkCodec(
         require(state.activeExists())
         if (tiff) require(usesTiffSource(state))
         if (isLayeredLinkVersion(version)) {
-            if (version == LAYERED_EXTENDED_LINK_VERSION) {
-                require(usesLargerLayeredGraph(state))
-            } else {
-                // A two-photo link from an older writer could retain a wider, independent Undo document.
-                val parent = pro(requireNotNull(state.link?.derivative).parent)
-                require(parent.layers.size == 2)
-                require(usesLinkedProfileEdit(state) == (version == LAYERED_CONVERTED_LINK_VERSION))
+            require(usesLayeredDetail(state) == (version == LAYERED_DETAIL_LINK_VERSION))
+            when (version) {
+                LAYERED_DETAIL_LINK_VERSION -> Unit
+                LAYERED_EXTENDED_LINK_VERSION -> require(usesLargerLayeredGraph(state))
+                else -> {
+                    // A two-photo link could retain a wider, independent Undo document.
+                    val parent = pro(requireNotNull(state.link?.derivative).parent)
+                    require(parent.layers.size == 2)
+                    require(usesLinkedProfileEdit(state) == (version == LAYERED_CONVERTED_LINK_VERSION))
+                }
             }
             verifyLayeredPrecisionLink(state, requireNotNull(precisionProfile))
         } else if (precisionProfile != null) {
@@ -284,6 +289,20 @@ internal class NativeWorkCodec(
         val parent = state.link?.derivative?.parent?.let(::pro)
         if (parent != null && parent.layers.size > 2) return true
         return retainedProDocuments(state.pro).any { it.layers.size > 2 && ProPrecisionBridge.isLayeredPrecision(it) }
+    }
+
+    private fun usesLayeredDetail(state: NativeWorkState): Boolean {
+        val parent = state.link?.derivative?.parent?.let(::pro)
+        return (sequenceOf(parent).filterNotNull() + retainedProDocuments(state.pro))
+            .filter(ProPrecisionBridge::isLayeredPrecision).flatMap { it.linkedFinishes.asSequence() }
+            .distinctBy { it.sha to it.proParentSha }.any { finish ->
+                if (finishRecipe(finish).precisionDetail.isNeutral) return@any false
+                // A stored single-photo Detail finish can still occur in independent history.
+                val record = files.record(finish.proParentSha)
+                if (!NativeWorkFiles.regular(record)) throw NativeWorkUnavailable()
+                val finishParent = pro(NativeRevisionRef(NativeWorkMode.PRO, finish.proParentSha, record.length()))
+                ProPrecisionBridge.isLayeredPrecision(finishParent)
+            }
     }
 
     private fun usesLinkedProfileEdit(state: NativeWorkState): Boolean {
@@ -680,7 +699,7 @@ internal class NativeWorkCodec(
 
     private fun isLayeredLinkVersion(version: Any): Boolean =
         version == LAYERED_PRECISION_LINK_VERSION || version == LAYERED_CONVERTED_LINK_VERSION ||
-            version == LAYERED_EXTENDED_LINK_VERSION
+            version == LAYERED_EXTENDED_LINK_VERSION || version == LAYERED_DETAIL_LINK_VERSION
 
     private fun separatesSourceProfile(version: Any): Boolean =
         version == PROFILED_PNG_LINK_VERSION || version == TIFF_LINK_VERSION || isLayeredLinkVersion(version)
@@ -885,6 +904,7 @@ internal class NativeWorkCodec(
         private const val LAYERED_PRECISION_LINK_VERSION = 27
         private const val LAYERED_CONVERTED_LINK_VERSION = 28
         private const val LAYERED_EXTENDED_LINK_VERSION = 29
+        private const val LAYERED_DETAIL_LINK_VERSION = 30
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"
