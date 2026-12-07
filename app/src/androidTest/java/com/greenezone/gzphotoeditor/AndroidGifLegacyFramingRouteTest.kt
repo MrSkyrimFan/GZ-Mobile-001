@@ -347,7 +347,13 @@ class AndroidGifLegacyFramingRouteTest {
         }
     }
 
-    @Test fun restoredExactLocatorCanAdoptAuthoredLegacyFraming() {
+    @Test fun restoredExactLocatorCanAdoptAuthoredLegacyFraming() =
+        verifyLegacyFramingRelink(moved = false)
+
+    @Test fun movedExactOriginalCanAdoptAuthoredLegacyFraming() =
+        verifyLegacyFramingRelink(moved = true)
+
+    private fun verifyLegacyFramingRelink(moved: Boolean) {
         val sample = instrument.context.assets.open("gif_aspect_anamorphic.mp4").use { it.readBytes() }
         val region = Files.createTempDirectory(target.cacheDir.toPath(), "gz-framing-relink-").toFile()
         val sourceRoot = File(target.filesDir, "collage-package-sources-v1")
@@ -359,6 +365,8 @@ class AndroidGifLegacyFramingRouteTest {
         }
         val original = File(media, "original.mp4")
         val source = FileProvider.getUriForFile(target, "${target.packageName}.nativework", original)
+        val suppliedFile = if (moved) File(media, "relocated.mp4") else original
+        val supplied = FileProvider.getUriForFile(target, "${target.packageName}.nativework", suppliedFile)
         val legacyName = "Legacy viewport"
         val rememberedName = "Remembered viewport"
         val copyName = "Corrected viewport"
@@ -371,7 +379,7 @@ class AndroidGifLegacyFramingRouteTest {
                 override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
                     input: I, options: ActivityOptionsCompat?) {
                     check(contract is ActivityResultContracts.OpenDocument)
-                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(source))
+                    dispatchResult(requestCode, Activity.RESULT_OK, Intent().setData(supplied))
                 }
             }
         }
@@ -398,7 +406,8 @@ class AndroidGifLegacyFramingRouteTest {
             assertTrue(GifStore.save(storage, rememberedName, remembered))
             val rememberedBytes = projectFile(rememberedName).readBytes()
             val rememberedProject = requireNotNull(GifStore.loadNamed(storage, rememberedName))
-            val upgraded = requireNotNull(correctedLegacyGifFraming(remembered, inspected))
+            val rebound = remembered.copy(video = requireNotNull(remembered.video).copy(uri = supplied.toString()))
+            val upgraded = requireNotNull(correctedLegacyGifFraming(rebound, inspected.copy(uri = supplied.toString())))
             assertEquals(180 to 180, GifMath.dimensions(remembered))
             assertEquals(256 to 256, GifMath.dimensions(upgraded))
             assertTrue(original.delete())
@@ -426,7 +435,7 @@ class AndroidGifLegacyFramingRouteTest {
             waitText("This source has no verified display correction for the saved timeline.")
             compose.onNodeWithText("Compare GIF framing").assertDoesNotExist()
 
-            original.writeBytes(widerSampleAspect(sample))
+            suppliedFile.writeBytes(widerSampleAspect(sample))
             command("workspace-command-verify_gif_source")
             waitText("This file differs from the remembered source. Your edits are unchanged.")
             compose.runOnIdle {
@@ -435,13 +444,19 @@ class AndroidGifLegacyFramingRouteTest {
             }
             compose.onNodeWithTag("gif-frame").assertDoesNotExist()
 
-            original.writeBytes(sample)
+            suppliedFile.writeBytes(sample)
             command("workspace-command-verify_gif_source")
             waitText("Original source relinked. Timing and edits are kept.")
             compose.waitUntil(20_000) { compose.onNodeWithTag("gif-frame").isDisplayed() }
-            compose.runOnIdle {
-                assertEquals(opened, session.value)
-                assertEquals(remembered, current.value)
+            val relocated = compose.runOnIdle {
+                assertEquals(rebound, current.value)
+                assertEquals(opened.identity, session.value.identity)
+                if (!moved) assertEquals(opened, session.value)
+                session.value
+            }
+            if (moved) {
+                assertNotEquals(source, supplied)
+                assertFalse(original.exists())
             }
 
             command("workspace-command-review_framing")
@@ -478,13 +493,14 @@ class AndroidGifLegacyFramingRouteTest {
             GifRootRecoveryStore.verify(storage, checkpoint) {}
             assertEquals(saved.content, checkpoint.capture.document)
             assertEquals(adopted.contentRevision, checkpoint.capture.revision)
-            assertEquals(opened.identity, checkpoint.capture.session.history.undo.last().identity)
-            assertEquals(remembered, checkpoint.capture.session.history.undo.last().document)
+            assertEquals(relocated.identity, checkpoint.capture.session.history.undo.last().identity)
+            assertEquals(rebound, checkpoint.capture.session.history.undo.last().document)
             assertEquals(old, GifStore.loadNamed(storage, legacyName))
             assertEquals(legacyPayload, projectFile(legacyName).readText())
             assertEquals(rememberedProject, GifStore.loadNamed(storage, rememberedName))
             assertArrayEquals(rememberedBytes, projectFile(rememberedName).readBytes())
-            assertArrayEquals(sample, original.readBytes())
+            assertArrayEquals(sample, suppliedFile.readBytes())
+            if (moved) assertFalse(original.exists())
         } finally {
             if (mounted.value) {
                 compose.runOnIdle { mounted.value = false }
