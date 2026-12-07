@@ -420,14 +420,20 @@ internal class GifWorkDeletion(
 
 /** A replacement's discard stays provisional until its target is usable. */
 internal class GifDepartureGate(private val custody: GifDocumentCustody) {
-    private data class Request(val token: WorkspaceOperationToken, val action: () -> Unit, val discard: Boolean = false)
+    private data class Request(
+        val token: WorkspaceOperationToken,
+        val action: () -> Unit,
+        val privatePreviewId: String?,
+        val discard: Boolean = false
+    )
     private var request by mutableStateOf<Request?>(null)
     var dialogOpen by mutableStateOf(false)
         private set
     val pending get() = request != null
-    fun request(action: () -> Unit) {
+    val privatePreviewId get() = request?.privatePreviewId
+    fun request(privatePreviewId: String? = null, action: () -> Unit) {
         if (request != null) return
-        request = Request(custody.token(), action)
+        request = Request(custody.token(), action, privatePreviewId)
         if (custody.dirty) dialogOpen = true else action()
     }
     fun discard() {
@@ -650,7 +656,8 @@ private fun GifMakerRouteContent(
     var notice by remember { mutableStateOf("") }
     var lastSavedGif by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
-    val gifExport = rememberGifExport(video = false, onNotice = { notice = it },
+    val gifExport = rememberGifExport(video = false, nativeOwnerId = custody.identity.ownerId,
+        onNotice = { notice = it },
         onSaved = { destination, doc ->
             lastSavedGif = destination
             notice = "GIF exported · " + GifMath.outputFrameCount(doc) + " frames · no watermark"
@@ -987,10 +994,10 @@ private fun GifMakerRouteContent(
         }
     }
 
-    fun discardWorking(keepRecoveryCopy: Boolean = false): Boolean {
+    fun discardWorking(keepRecoveryCopy: Boolean = false, privatePreviewId: String? = null): Boolean {
         val owner = custody.identity.ownerId
-        val allowed = if (keepRecoveryCopy) gifExport.suppressNativeRestore(owner)
-            else rootRecovery.discard(owner) { gifExport.suppressNativeRestore(owner) }
+        val allowed = if (keepRecoveryCopy) gifExport.suppressNativeRestore(owner, privatePreviewId)
+            else rootRecovery.discard(owner) { gifExport.suppressNativeRestore(owner, privatePreviewId) }
         if (!allowed) {
             notice = "Could not update local GIF recovery. Your edits are still open."
             return false
@@ -1001,7 +1008,9 @@ private fun GifMakerRouteContent(
         return true
     }
     fun beginSave(saveAs: Boolean = false) {
-        if (!GifMath.valid(custody.current) || exporting || openingProject || saveCapture != null) return
+        val previewId = departure.privatePreviewId
+        if (exporting && (previewId == null || !gifExport.canLeavePrivatePreview(custody.identity.ownerId, previewId))) return
+        if (!GifMath.valid(custody.current) || openingProject || saveCapture != null) return
         playing = false
         finishPhotoTiming()
         saveCapture = GifSaveCapture(departure.saveToken(), custody.current, custody.identity.project, saveAs)
@@ -1011,7 +1020,7 @@ private fun GifMakerRouteContent(
         if (!enabled) return
         playing = false
         finishPhotoTiming()
-        departure.request(action)
+        departure.request(action = action)
     }
     fun recoverRoot() = requestCommand {
         openingProject = true
@@ -1084,6 +1093,23 @@ private fun GifMakerRouteContent(
             playing = false
             persistPhotoSession()
             action()
+        }
+    }
+    fun leaveWhilePreparingPreview() {
+        if (!editingAvailable()) return
+        val owner = custody.identity.ownerId
+        val previewId = gifExport.preparingPreviewForDeparture(owner) ?: return
+        departure.request(privatePreviewId = previewId) {
+            if (!gifExport.canLeavePrivatePreview(owner, previewId) && gifExport.active) {
+                departure.cancel()
+                notice = "The GIF export changed. Try leaving again."
+            } else {
+                departure.complete({ discardWorking(privatePreviewId = previewId) }) {
+                    playing = false
+                    persistPhotoSession()
+                    onBack()
+                }
+            }
         }
     }
     fun requestPhotoBack() {
@@ -1677,6 +1703,11 @@ private fun GifMakerRouteContent(
                     TextButton(onClick = gifExport::cancel, enabled = gifExport.canCancel) {
                         Text("Cancel export", color = EditorMint)
                     }
+                    if (gifExport.preparingPreviewForDeparture(custody.identity.ownerId) != null && editingAvailable()) {
+                        TextButton(onClick = ::leaveWhilePreparingPreview) {
+                            Text("Continue in background", color = EditorMint)
+                        }
+                    }
                 }
             }
         }
@@ -1739,7 +1770,7 @@ private fun GifMakerRouteContent(
             })
         }
     }
-    GifExportRecovery(gifExport)
+    GifExportRecovery(gifExport, showReview = departure.privatePreviewId == null)
     outputPreview?.let { SavedGifPreviewDialog(it) { outputPreview = null } }
     deletion.target?.let { expected ->
         WorkspaceDeleteDialog(
@@ -1752,7 +1783,9 @@ private fun GifMakerRouteContent(
     }
     if (helpOpen) GifHelpDialog { helpOpen = false }
     if (departure.dialogOpen) WorkspaceDepartureDialog(
-        message = "Save the current photo GIF project before leaving these edits?",
+        message = if (departure.privatePreviewId != null) {
+            "Save your project edits before leaving? The captured GIF preview will keep preparing."
+        } else "Save the current photo GIF project before leaving these edits?",
         saveEnabled = GifMath.valid(custody.current),
         saveDisabledReason = if (GifMath.valid(custody.current)) null else "Choose at least two photos before saving",
         onSave = { beginSave() }, onDiscard = departure::discard, onCancel = departure::cancel)

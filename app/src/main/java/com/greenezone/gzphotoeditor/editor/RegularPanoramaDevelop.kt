@@ -1,8 +1,5 @@
 package com.greenezone.gzphotoeditor.editor
 
-import java.io.BufferedInputStream
-import java.io.DataInputStream
-import java.io.IOException
 import java.io.InputStream
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -27,20 +24,7 @@ internal object RegularPanoramaDevelop {
         require(remainingBytes in 24..RegularPanoramaSource.MAX_INPUT_BYTES) {
             "These shots exceed the panorama source-byte budget."
         }
-        checkActive()
-        val input = BufferedInputStream(source, Int.SIZE_BYTES)
-        input.mark(Int.SIZE_BYTES)
-        val signature = DataInputStream(input).readInt()
-        input.reset()
-        val opened: RegularDevelopSource = when (signature) {
-            0x89504e47.toInt() -> RegularFocusDevelop.openSlice(input, remainingBytes, checkActive)
-            0x49492a00, 0x4d4d002a -> RegularTiffSource.open(
-                RegularPanoramaSource.BoundedInput(input, remainingBytes, "The panorama shot"),
-                cancelCheck = checkActive
-            )
-            else -> throw IOException(SHOT_FORMAT_ERROR)
-        }
-        opaqueSrgbRows(opened, checkActive)
+        val opened = openOpaqueMergePhoto(source, remainingBytes, "The panorama shot", SHOT_FORMAT_ERROR, checkActive)
         val identity = opened.identity
         require(identity.width in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
             identity.height in MIN_EDGE..RegularPanoramaSource.MAX_INPUT_EDGE &&
@@ -194,24 +178,10 @@ internal object RegularPanoramaDevelop {
         return Prepared(recipe, plan)
     }
 
-    private fun opaqueSrgbRows(source: RegularDevelopSource, checkActive: () -> Unit): RegularLinearRows {
-        val colorSpace = when (source) {
-            is RegularPrecisionSource -> source.colorSpace
-            is RegularTiffSource -> source.colorSpace
-            else -> throw IllegalArgumentException(SHOT_FORMAT_ERROR)
-        }
-        require(colorSpace == PrecisionTiff16.ColorSpace.SRGB && source.identity.assignedSourceProfile == null) {
-            SHOT_FORMAT_ERROR
-        }
-        return source.linearRows(colorSpace, checkActive).also { rows ->
-            require(!rows.hasAlpha) { SHOT_FORMAT_ERROR }
-        }
-    }
-
     private fun unpack(
         source: RegularDevelopSource, checkActive: () -> Unit, estimateAlignment: Boolean = true
     ): Raster {
-        val rows = opaqueSrgbRows(source, checkActive)
+        val rows = source.opaqueSrgbMergeRows(SHOT_FORMAT_ERROR, checkActive)
         val width = source.identity.width
         val height = source.identity.height
         val rgb = FloatArray(width * height * 3)

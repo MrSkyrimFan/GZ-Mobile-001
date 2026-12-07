@@ -211,7 +211,7 @@ internal object ProEffectActions {
             val stack = group.effectStack?.takeIf { it.effects.isNotEmpty() }
                 ?: return ProActionCapture.Declined("Add an effect to ${group.name} before saving its action.")
             val issues = stepIssues(group.name, stack.effects) { effect ->
-                if (portableGroupEffect(effect)) null else unsupportedGroupStack(group)
+                groupEffectActionProblem(group, effect)
             }
             if (issues.isNotEmpty()) return ProActionCapture.Declined(issues.first().message, issues)
             return ProActionCapture.Ready(ProEffectActionPattern(stack.owner.scope, stack.effects.map(ProPortableEffect::from)))
@@ -471,9 +471,10 @@ internal object ProEffectActions {
             }
             val effects = group.effectStack?.effects.orEmpty()
             issues += stepIssues(group.name, effects) { effect ->
+                val effectProblem = if (append) null else groupEffectActionProblem(group, effect)
                 when {
-                    !append && (!portableGroupEffect(effect) ||
-                        (effect.groupShadow && !pattern.hasGroupShadow) ||
+                    effectProblem != null -> effectProblem
+                    !append && ((effect.groupShadow && !pattern.hasGroupShadow) ||
                         (effect.groupInsetBevel && !pattern.hasGroupBevel)) -> unsupportedGroupStack(group)
                     !append && !pattern.hasBrightnessRanges && effect.brightnessRange != null ->
                         "${group.name} uses an effect range. Its stack was kept."
@@ -650,10 +651,14 @@ internal object ProEffectActions {
         problem(effect)?.let { ProActionIssue(it, ProActionStep(name, index + 1, effect.label)) }
     }
 
-    private fun portableGroupEffect(instance: ProEffectInstance): Boolean =
-        !hasOwnedMask(instance) &&
-            (instance.groupShadow || instance.groupInsetBevel ||
-                (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial))
+    private fun groupEffectActionProblem(group: ProLayerNode.Group, instance: ProEffectInstance): String? = when {
+        instance.groupShadow && instance.brightnessRange != null ->
+            "Clear the Offset shadow range before saving or replacing this effect action."
+        hasOwnedMask(instance) -> unsupportedGroupStack(group)
+        instance.groupShadow || instance.groupInsetBevel ||
+            (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial) -> null
+        else -> unsupportedGroupStack(group)
+    }
 
     private fun unsupportedGroupStack(group: ProLayerNode.Group): String =
         "${group.name} has a spatial or masked effect that cannot be replaced by a saved action."

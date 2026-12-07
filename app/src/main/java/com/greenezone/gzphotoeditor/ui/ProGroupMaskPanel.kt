@@ -41,6 +41,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.greenezone.gzphotoeditor.editor.ProAuthoredSelectionStep
 import com.greenezone.gzphotoeditor.editor.ProGroupMask
 import com.greenezone.gzphotoeditor.editor.ProGroupMaskPlacement
 import com.greenezone.gzphotoeditor.editor.ProLayer
@@ -50,7 +51,13 @@ import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-private enum class GroupMaskEdit { POSITION, BASE_POSITION, FEATHER }
+private enum class GroupMaskEdit(val step: ProAuthoredSelectionStep? = null) {
+    POSITION, BASE_POSITION, FEATHER(ProAuthoredSelectionStep.FEATHER),
+    GROW(ProAuthoredSelectionStep.GROW), SHRINK(ProAuthoredSelectionStep.SHRINK);
+
+    val action = name.lowercase()
+    val label = action.replaceFirstChar { it.uppercase() }
+}
 
 private class GroupMaskEditRequest(
     val mask: ProGroupMask, val edit: GroupMaskEdit, val ownsForeground: () -> Boolean
@@ -74,7 +81,7 @@ internal fun ProGroupMaskPanel(
     onSetBasePosition: (ProGroupMask, Int, Int) -> Unit,
     onSetPosition: (ProGroupMask, Double, Double, Int, Int) -> Unit,
     onToggleLink: (ProGroupMask) -> Unit,
-    onFeather: (ProGroupMask, Int) -> Unit,
+    onRefine: (ProGroupMask, ProAuthoredSelectionStep, Int) -> Unit,
     onSetEnabled: (Boolean) -> Unit,
     onInvert: () -> Unit,
     onDensityChange: (Int) -> Unit,
@@ -294,10 +301,15 @@ internal fun ProGroupMaskPanel(
                 }, enabled = canEditMask, modifier = maskAction("link")) {
                     Text(if (current.placement.linked) "Unlink group mask" else "Link group mask")
                 }
-                if (current.editableFeatherRadius != null) {
-                    TextButton(onClick = {
-                        if (ownsMaskEdit()) editRequest = GroupMaskEditRequest(current, GroupMaskEdit.FEATHER, ownsBasePosition)
-                    }, enabled = canEditMask, modifier = maskAction("feather")) { Text("Feather group mask…") }
+                for (edit in GroupMaskEdit.entries) {
+                    val step = edit.step ?: continue
+                    if (current.editableEdgeRadius(step) != null) {
+                        TextButton(onClick = {
+                            if (ownsMaskEdit()) editRequest = GroupMaskEditRequest(current, edit, ownsBasePosition)
+                        }, enabled = canEditMask, modifier = maskAction(edit.action)) {
+                            Text("${edit.label} group mask…")
+                        }
+                    }
                 }
             }
             val density = (densityDraft ?: current.density).coerceIn(0, 255)
@@ -332,11 +344,14 @@ internal fun ProGroupMaskPanel(
                 canEditMask && request.ownsForeground()
             DisposableEffect(request) { onDispose { dismiss() } }
             when (request.edit) {
-                GroupMaskEdit.FEATHER -> GroupMaskFeatherDialog(requireNotNull(request.mask.editableFeatherRadius),
-                    onDismiss = ::dismiss) { radius ->
-                    if (canApply()) {
-                        dismiss()
-                        onFeather(request.mask, radius)
+                GroupMaskEdit.FEATHER, GroupMaskEdit.GROW, GroupMaskEdit.SHRINK -> {
+                    val step = requireNotNull(request.edit.step)
+                    val originalRadius = requireNotNull(request.mask.editableEdgeRadius(step))
+                    GroupMaskRefinementDialog(request.edit, originalRadius, onDismiss = ::dismiss) { radius ->
+                        if (canApply()) {
+                            dismiss()
+                            onRefine(request.mask, step, radius)
+                        }
                     }
                 }
                 GroupMaskEdit.POSITION, GroupMaskEdit.BASE_POSITION -> GroupMaskPositionDialog(request.mask,
@@ -355,29 +370,31 @@ internal fun ProGroupMaskPanel(
 }
 
 @Composable
-private fun GroupMaskFeatherDialog(originalRadius: Int, onDismiss: () -> Unit, onApply: (Int) -> Unit) {
+private fun GroupMaskRefinementDialog(
+    edit: GroupMaskEdit, originalRadius: Int, onDismiss: () -> Unit, onApply: (Int) -> Unit
+) {
     val maximum = ProSelectionRefinement.MAX_RADIUS
     var input by remember { mutableStateOf(originalRadius.toString()) }
     val displayed = input
     val radius = displayed.toIntOrNull()?.takeIf { it in 0..maximum && it != originalRadius }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Feather group mask") },
+        title = { Text("${edit.label} group mask") },
         text = {
             OutlinedTextField(
                 value = input,
                 onValueChange = { if (it.length <= maximum.toString().length && it.all(Char::isDigit)) input = it },
                 label = { Text("Radius (px)") },
-                supportingText = { Text("0–$maximum px · 0 removes feathering") },
+                supportingText = { Text("0–$maximum px · 0 clears the adjustment") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().then(maskAction("feather-radius"))
+                modifier = Modifier.fillMaxWidth().then(maskAction("${edit.action}-radius"))
             )
         },
         confirmButton = {
             TextButton(enabled = radius != null, onClick = {
                 if (input == displayed && radius != null) onApply(radius)
-            }, modifier = maskAction("feather-apply")) { Text("Apply feather") }
+            }, modifier = maskAction("${edit.action}-apply")) { Text("Apply ${edit.action}") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
