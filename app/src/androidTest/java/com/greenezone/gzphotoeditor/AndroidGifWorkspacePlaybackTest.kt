@@ -44,6 +44,7 @@ import com.greenezone.gzphotoeditor.editor.*
 import com.greenezone.gzphotoeditor.ui.LocalGifPausedFramePresentationGate
 import com.greenezone.gzphotoeditor.ui.PendingGifRecipe
 import com.greenezone.gzphotoeditor.ui.VideoGifScreen
+import java.io.DataInputStream
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
@@ -2119,43 +2120,82 @@ class AndroidGifWorkspacePlaybackTest {
         val journal = PendingExportJournal(context.filesDir)
         fun tap(label: String) = rule.onNode(hasText(label, substring = false) and hasClickAction())
             .performScrollTo().assertIsEnabled().performClick()
+        fun stage(expected: GifDocument): Pair<File, ByteArray> {
+            tap("Preview encoded GIF")
+            rule.waitUntil(25_000) {
+                visibleDialogBounds("Encoded GIF animation") != null &&
+                    visibleDialogBounds("File repeats 4 times") != null
+            }
+            assertArrayEquals(sentinel, destination.readBytes())
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+            val file = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif")
+            return file to file.readBytes()
+        }
+        fun closeStage(file: File) {
+            tapDialogAction("Close preview")
+            rule.waitUntil(15_000) { !file.exists() && journal.read(ExportWorkspace.GIF) == null }
+            assertArrayEquals(sentinel, destination.readBytes())
+        }
 
         try {
-            val sourceRecipe = GifDocument(
-                video = GifVideoClip(uri = "content://fixture/gif-diffusion", durationMs = 400L,
-                    width = 64, height = 32, isGif = true),
-                size = GifSize.SOURCE, aspect = GifAspect.SOURCE, forever = false
-            )
-            sourceFile.outputStream().use { out ->
-                GifEncoder.writeFrames(out, sourceRecipe, 2, 200, loader = { index ->
-                    Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888).apply {
-                        val left = if (index == 0) 6 else 38
-                        val value = if (index == 0) 120 else 180
-                        for (y in 8 until 24) for (x in left until left + 16) {
-                            val shade = value + (x - left) / 4
-                            setPixel(x, y, Color.rgb(shade, shade, shade))
-                        }
-                    }
-                })
+            // Fixed source with background disposal, retained partial frames and restore-previous.
+            // Its four nonuniform delays and two repeats were authored independently of GifEncoder.
+            sourceFile.outputStream().use { output ->
+                instrument.context.assets.open("gif_stable_disposal.gif").use { it.copyTo(output) }
             }
             val sourceBytes = sourceFile.readBytes()
             val initial = VideoGifSource.document(context, source)
                 .copy(size = GifSize.SOURCE, aspect = GifAspect.SOURCE)
+            val clip = requireNotNull(initial.video)
+            assertEquals(2, initial.loopCount)
+            assertEquals(listOf(0L, 70L, 200L, 510L), clip.sourceTimesMs)
+            assertEquals(600L, clip.durationMs)
             var latest = initial
             var publications = 0
             show(initial, uri(destination)) { latest = it; publications++ }
             waitFrame(1)
+
+            tap("Timeline")
+            rule.onNodeWithContentDescription("Scrub GIF frames").performScrollTo().assertIsEnabled()
+                .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(1f)) }
+            waitFrame(2)
+            val hold = hasText("Hold frame +250 ms", substring = false) and isEnabled() and hasClickAction()
+            rule.waitUntil(15_000) { rule.onAllNodes(hold).fetchSemanticsNodes().size == 1 }
+            tap("Hold frame +250 ms")
+            val held = initial.copy(video = clip.copy(frameHolds = GifVideoFrameHolds(listOf(GifVideoFrameHold(70L, 25)))))
+            assertEquals(held, rule.runOnIdle { latest })
+
+            tap("Playback")
+            tap("Repeat…")
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement("4")
+            rule.onNodeWithText("Apply repeats", substring = false).assertIsEnabled().performClick()
+            val authored = held.copy(repeatCount = 4)
+            assertEquals(authored, rule.runOnIdle { latest })
+
             tap("Output colors")
             tap("Stable colors")
+            val local = authored.copy(encodingPalette = GifEncodingPalette(GifPaletteStyle.STABLE_RGB))
+            assertEquals(local, rule.runOnIdle { latest })
+            val (localFile, localBytes) = stage(local)
+            assertStableDitherBlocks(localBytes, sharedTable = false)
+            assertStableDitherFrames(localBytes, setOf(102), setOf(204), leftWitness = 102, rightWitness = 204)
+            closeStage(localFile)
+
             tap("Shared · 256 entries")
-            val off = rule.runOnIdle { latest }
-            assertEquals(GifEncodingPalette(GifPaletteStyle.STABLE_RGB, sharedTable = true), off.encodingPalette)
+            val off = local.copy(encodingPalette = local.encodingPalette.copy(sharedTable = true))
+            assertEquals(off, rule.runOnIdle { latest })
             val legacy = GifStore.encode(off)
             assertEquals(15, JSONObject(legacy).getInt("version"))
             tap("Ordered")
-            val ordered = rule.runOnIdle { latest }
-            assertEquals(off.encodingPalette.copy(orderedDither = true), ordered.encodingPalette)
+            val ordered = off.copy(encodingPalette = off.encodingPalette.copy(orderedDither = true))
+            assertEquals(ordered, rule.runOnIdle { latest })
             assertEquals(ordered, GifStore.decode(GifStore.encode(ordered)))
+            val (orderedFile, orderedBytes) = stage(ordered)
+            assertStableDitherBlocks(orderedBytes, sharedTable = true)
+            assertStableDitherFrames(orderedBytes, setOf(102, 153), setOf(153, 204), leftWitness = 102, rightWitness = 153)
+            closeStage(orderedFile)
+
             tap("Off")
             assertEquals(off, rule.runOnIdle { latest })
             tap("Diffusion")
@@ -2187,52 +2227,273 @@ class AndroidGifWorkspacePlaybackTest {
 
             waitFrame(1)
             tap("Output colors")
-            tap("Preview encoded GIF")
-            rule.waitUntil(25_000) { visibleDialogBounds("Encoded GIF animation") != null }
-            assertArrayEquals(sentinel, destination.readBytes())
-            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
-            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
-            val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
-            val timing = GifSourceMetadata.read(staged.inputStream(), "content://fixture/diffusion-output")
-            assertEquals(listOf(200, 200), GifVideoMath.frameDelaysMs(timing))
-            assertEquals(64 to 32, timing.width to timing.height)
-            val movie = requireNotNull(Movie.decodeByteArray(staged, 0, staged.size))
-            val frame = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
-            try {
-                val canvas = android.graphics.Canvas(frame)
-                fun verify(at: Int, left: Int, clearAt: Int, levels: Set<Int>) {
-                    frame.eraseColor(Color.TRANSPARENT)
-                    movie.setTime(at)
-                    movie.draw(canvas, 0f, 0f)
-                    assertEquals(0, Color.alpha(frame.getPixel(clearAt, 16)))
-                    val observed = mutableSetOf<Int>()
-                    for (y in 9 until 23) for (x in left + 1 until left + 15) {
-                        val pixel = frame.getPixel(x, y)
-                        assertEquals(255, Color.alpha(pixel))
-                        assertEquals(Color.red(pixel), Color.green(pixel))
-                        assertEquals(Color.red(pixel), Color.blue(pixel))
-                        observed += Color.red(pixel)
-                    }
-                    assertEquals(levels, observed)
-                }
-                verify(100, 6, 46, setOf(102, 153))
-                // These pixels round down with the existing Ordered dither.
-                assertEquals(Color.rgb(153, 153, 153), frame.getPixel(8, 9))
-                verify(300, 38, 14, setOf(153, 204))
-                assertEquals(Color.rgb(204, 204, 204), frame.getPixel(46, 9))
-            } finally {
-                frame.recycle()
-            }
+            val (_, staged) = stage(expected)
+            assertStableDitherBlocks(staged, sharedTable = true)
+            assertStableDitherFrames(staged, setOf(102, 153), setOf(153, 204), leftWitness = 153, rightWitness = 204)
             tapDialogAction("Save this GIF")
             rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
             assertArrayEquals(staged, destination.readBytes())
             assertArrayEquals(sourceBytes, sourceFile.readBytes())
+            assertEquals(expected, GifStore.loadNamed(context, name)?.content)
         } finally {
             journal.read(ExportWorkspace.GIF)?.takeIf {
                 PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
             }?.let { journal.discard(it) }
             GifStore.deleteProject(context, name)
             fixture.deleteRecursively()
+        }
+    }
+
+    @Test fun adaptiveSharedPaletteSurvivesReopenAndSavesTheStagedGif() {
+        val root = File(context.filesDir, "collage-package-sources-v1")
+        check(root.mkdirs() || root.isDirectory)
+        val fixture = Files.createTempDirectory(root.toPath(), "gif-adp-").toFile()
+        fun uri(file: File) = FileProvider.getUriForFile(context, context.packageName + ".nativework", file)
+        val sourceFile = File(fixture, "source.gif")
+        val source = uri(sourceFile)
+        val sentinel = byteArrayOf(17, 35, 59)
+        val destination = File(fixture, "destination.gif").apply { writeBytes(sentinel) }
+        val name = "GIF adaptive " + UUID.randomUUID().toString().take(10)
+        val journal = PendingExportJournal(context.filesDir)
+        fun tap(label: String) = rule.onNode(hasText(label, substring = false) and hasClickAction())
+            .performScrollTo().assertIsEnabled().performClick()
+
+        try {
+            sourceFile.outputStream().use { output ->
+                instrument.context.assets.open("gif_stable_disposal.gif").use { it.copyTo(output) }
+            }
+            val original = sourceFile.readBytes()
+            val imported = VideoGifSource.document(context, source)
+            val clip = requireNotNull(imported.video)
+            assertEquals(listOf(0L, 70L, 200L, 510L), clip.sourceTimesMs)
+            // Keep the bar edges on integral rows and columns for the exact color check.
+            val caption = GifTimedCaption(UUID.randomUUID().toString(), "", 20L, 25L,
+                placement = GifCaptionPlacement.CENTER, kind = GifTimedOverlayKind.COLOR_BAR,
+                colorBarSize = GifColorBarSize(25, 25), initialTone = GifCaptionTone.GOLD)
+            val initial = imported.copy(size = GifSize.SOURCE, aspect = GifAspect.SOURCE, repeatCount = 4,
+                video = clip.copy(frameHolds = GifVideoFrameHolds(listOf(GifVideoFrameHold(70L, 25)))),
+                timedCaptions = GifTimedCaptions(listOf(caption)))
+            val legacy = GifStore.encode(initial)
+            assertEquals(25, JSONObject(legacy).getInt("version"))
+            var latest = initial
+            var publications = 0
+            show(initial, uri(destination)) { latest = it; publications++ }
+            waitFrame(1)
+            tap("Output colors")
+            tap("Shared · 256 entries")
+            val expected = initial.copy(encodingPalette = GifEncodingPalette(sharedTable = true))
+            assertEquals(expected, rule.runOnIdle { latest })
+            val wire = GifStore.encode(expected)
+            assertEquals(27, JSONObject(wire).getInt("version"))
+            assertEquals(expected, GifStore.decode(wire))
+            assertEquals(expected, GifStore.decodeRecovery(GifStore.encodeRecovery(expected)))
+            assertNull(GifStore.decode(JSONObject(wire).put("version", 26).toString()))
+            assertNull(GifStore.decode(JSONObject(legacy).put("version", 27).toString()))
+            assertEquals(legacy, GifStore.encode(requireNotNull(GifStore.decode(legacy))))
+
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, name)?.content == expected &&
+                    rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+            val beforeOpen = rule.runOnIdle { publications }
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Open project…", substring = false).performClick()
+            rule.onNode(hasText(name, substring = false) and hasAnyAncestor(isDialog()))
+                .performScrollTo().assertIsEnabled().performClick()
+            rule.waitUntil(15_000) { rule.runOnIdle { publications > beforeOpen && latest == expected } }
+
+            waitFrame(1)
+            tap("Output colors")
+            tap("Preview encoded GIF")
+            rule.waitUntil(25_000) {
+                visibleDialogBounds("Encoded GIF animation") != null &&
+                    visibleDialogBounds("File repeats 4 times") != null
+            }
+            assertArrayEquals(sentinel, destination.readBytes())
+            val request = requireNotNull(journal.read(ExportWorkspace.GIF))
+            assertEquals(expected, PendingGifRecipe.decode(request.recipe)?.document)
+            val staged = File(context.cacheDir, "gz-gif-export/${request.stageKey}.gif").readBytes()
+            assertAdaptiveSharedOutput(staged)
+            tapDialogAction("Save this GIF")
+            rule.waitUntil(25_000) { rule.onAllNodesWithText("Edit saved GIF").fetchSemanticsNodes().isNotEmpty() }
+            assertArrayEquals(staged, destination.readBytes())
+            val reopened = VideoGifSource.document(context, uri(destination))
+            assertEquals(4, reopened.loopCount)
+            assertEquals(listOf(70, 130, 50, 200, 310, 90),
+                GifVideoMath.frameDelaysMs(requireNotNull(reopened.video)))
+            assertArrayEquals(original, sourceFile.readBytes())
+        } finally {
+            journal.read(ExportWorkspace.GIF)?.takeIf {
+                PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
+            }?.let { journal.discard(it) }
+            GifStore.deleteProject(context, name)
+            fixture.deleteRecursively()
+        }
+    }
+
+    private fun assertAdaptiveSharedOutput(bytes: ByteArray) {
+        val pink = Color.rgb(204, 51, 153)
+        val blue = Color.rgb(51, 153, 204)
+        val gold = Color.rgb(255, 211, 106)
+        fun gray(value: Int) = Color.rgb(value, value, value)
+        DataInputStream(bytes.inputStream()).use { input ->
+            fun byte() = input.readUnsignedByte()
+            fun word() = byte() or (byte() shl 8)
+            fun ascii(size: Int) = ByteArray(size).also { input.readFully(it) }.toString(Charsets.US_ASCII)
+            fun expect(vararg values: Int) = assertEquals(values.toList(), List(values.size) { byte() })
+
+            assertEquals("GIF89a", ascii(6))
+            assertEquals(64, word())
+            assertEquals(32, word())
+            expect(0xf7, 0, 0)
+            val table = List(256) { Color.rgb(byte(), byte(), byte()) }
+            assertEquals(Color.BLACK, table.first())
+            val expected = ((120..123).map(::gray) + (180..183).map(::gray) + listOf(pink, blue, gold)).toSet()
+            assertEquals(expected, table.drop(1).filter { it != Color.BLACK }.toSet())
+            expect(0x21, 0xff, 11)
+            assertEquals("NETSCAPE2.0", ascii(11))
+            expect(3, 1, 4, 0, 0)
+            for (ticks in listOf(7, 13, 5, 20, 31, 9)) {
+                expect(0x21, 0xf9, 4, 0x09)
+                assertEquals(ticks, word())
+                expect(0, 0, 0x2c)
+                assertEquals(listOf(0, 0, 64, 32), List(4) { word() })
+                expect(0, 8) // No local color table, with an eight-bit LZW minimum.
+                while (true) {
+                    val size = byte()
+                    if (size == 0) break
+                    assertEquals(size, input.skipBytes(size))
+                }
+            }
+            expect(0x3b)
+            assertEquals(-1, input.read())
+        }
+
+        val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+        assertEquals(850, movie.duration())
+        val frame = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(frame)
+            fun at(ms: Int, vararg pixels: Triple<Int, Int, Int>) {
+                frame.eraseColor(Color.TRANSPARENT)
+                movie.setTime(ms)
+                movie.draw(canvas, 0f, 0f)
+                for ((x, y, color) in pixels) {
+                    assertEquals("GIF pixel ($x,$y) at $ms ms", color, frame.getPixel(x, y))
+                }
+            }
+            at(65, Triple(8, 9, gray(120)), Triple(46, 9, Color.TRANSPARENT))
+            at(75, Triple(8, 9, Color.TRANSPARENT), Triple(46, 9, gray(182)))
+            at(220, Triple(46, 9, gray(182)), Triple(32, 16, gold))
+            at(255, Triple(46, 9, gray(182)), Triple(32, 16, Color.TRANSPARENT))
+            at(455, Triple(22, 12, pink), Triple(46, 9, gray(182)))
+            at(765, Triple(22, 12, Color.TRANSPARENT), Triple(4, 4, blue), Triple(46, 9, gray(182)))
+        } finally {
+            frame.recycle()
+        }
+    }
+
+    private fun assertStableDitherBlocks(bytes: ByteArray, sharedTable: Boolean) {
+        DataInputStream(bytes.inputStream()).use { input ->
+            fun byte() = input.readUnsignedByte()
+            fun word() = byte() or (byte() shl 8)
+            fun ascii(size: Int) = ByteArray(size).also { input.readFully(it) }.toString(Charsets.US_ASCII)
+            fun expect(vararg values: Int) = assertEquals(values.toList(), List(values.size) { byte() })
+            fun skip(size: Int) = assertEquals(size, input.skipBytes(size))
+            fun tableEntries(flags: Int) = if (flags and 0x80 == 0) 0 else 2 shl (flags and 7)
+
+            assertEquals("GIF89a", ascii(6))
+            assertEquals(64, word())
+            assertEquals(32, word())
+            val globalEntries = tableEntries(byte())
+            assertEquals(if (sharedTable) 256 else 2, globalEntries)
+            expect(0, 0)
+            skip(globalEntries * 3)
+            expect(0x21, 0xff, 11)
+            assertEquals("NETSCAPE2.0", ascii(11))
+            expect(3, 1, 4, 0, 0)
+            for (ticks in listOf(7, 38, 31, 9)) {
+                expect(0x21, 0xf9, 4, 0x09) // Restore background with transparent index zero.
+                assertEquals(ticks, word())
+                expect(0, 0, 0x2c)
+                skip(8)
+                val localEntries = tableEntries(byte())
+                assertEquals(if (sharedTable) 0 else 256, localEntries)
+                skip(localEntries * 3)
+                expect(8)
+                while (true) {
+                    val size = byte()
+                    if (size == 0) break
+                    skip(size)
+                }
+            }
+            expect(0x3b)
+            assertEquals(-1, input.read())
+        }
+    }
+
+    private fun assertStableDitherFrames(
+        bytes: ByteArray, leftLevels: Set<Int>, rightLevels: Set<Int>, leftWitness: Int, rightWitness: Int
+    ) {
+        val movie = requireNotNull(Movie.decodeByteArray(bytes, 0, bytes.size))
+        assertEquals(850, movie.duration())
+        assertEquals(64, movie.width())
+        assertEquals(32, movie.height())
+        val frame = Bitmap.createBitmap(64, 32, Bitmap.Config.ARGB_8888)
+        try {
+            val canvas = android.graphics.Canvas(frame)
+            fun decode(at: Int): IntArray {
+                frame.eraseColor(Color.TRANSPARENT)
+                movie.setTime(at)
+                movie.draw(canvas, 0f, 0f)
+                return IntArray(64 * 32).also { frame.getPixels(it, 0, 64, 0, 0, 64, 32) }
+            }
+            fun verify(
+                at: Int, left: Int, levels: Set<Int>, witnessX: Int, witnessShade: Int,
+                accent: Rect? = null, accentColor: Int = Color.TRANSPARENT
+            ): IntArray {
+                val pixels = decode(at)
+                val strip = Rect(left, 8, left + 16, 24)
+                val observed = mutableSetOf<Int>()
+                for (y in 0 until 32) for (x in 0 until 64) {
+                    val pixel = pixels[y * 64 + x]
+                    val label = "GIF pixel ($x,$y) at $at ms"
+                    when {
+                        strip.contains(x, y) -> {
+                            val gray = Color.red(pixel)
+                            assertEquals(label, Color.rgb(gray, gray, gray), pixel)
+                            observed += gray
+                        }
+                        accent?.contains(x, y) == true -> assertEquals(label, accentColor, pixel)
+                        else -> assertEquals(label, 0, Color.alpha(pixel))
+                    }
+                }
+                assertEquals(levels, observed)
+                assertEquals(Color.rgb(witnessShade, witnessShade, witnessShade), pixels[9 * 64 + witnessX])
+                return pixels
+            }
+            verify(65, 6, leftLevels, 8, leftWitness)
+            val held = verify(75, 38, rightLevels, 46, rightWitness)
+            assertArrayEquals(held, decode(205))
+            assertArrayEquals(held, decode(445))
+            val overlay = verify(455, 38, rightLevels, 46, rightWitness,
+                Rect(20, 11, 28, 19), Color.rgb(204, 51, 153))
+            assertArrayEquals(overlay, decode(755))
+            val restored = verify(765, 38, rightLevels, 46, rightWitness,
+                Rect(3, 3, 11, 7), Color.rgb(51, 153, 204))
+            assertArrayEquals(restored, decode(845))
+            for (y in 8 until 24) for (x in 38 until 54) {
+                val index = y * 64 + x
+                assertEquals(held[index], overlay[index])
+                assertEquals(held[index], restored[index])
+            }
+        } finally {
+            frame.recycle()
         }
     }
 

@@ -36,6 +36,7 @@ import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.NamedProjectRef
 import com.greenezone.gzphotoeditor.editor.ProjectKind
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
+import com.greenezone.gzphotoeditor.editor.ProMaskSourceRef
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.ExportDocumentIdentity
@@ -1034,17 +1035,18 @@ private suspend fun encodeGifStage(
     return stages.prepare(pending, timing) { file ->
         val video = document.video
         if (video != null) {
-            val source = video.fingerprint?.let { fingerprint ->
+            // Both passes of automatic shared color read the same immutable encoded source.
+            val source = if (video.fingerprint != null || document.encodingPalette.sharedAdaptive) {
                 val measurement = timing?.takeIf { it.id == pending.id }
                 val verifyingAt = System.nanoTime()
                 try {
-                    GifVerifiedVideo.snapshot(context, Uri.parse(video.uri), video.isGif, fingerprint) {
+                    GifVerifiedVideo.snapshot(context, Uri.parse(video.uri), video.isGif, video.fingerprint) {
                         encode.ensureActive()
                     }
                 } finally {
                     measurement?.add("sourceVerification", System.nanoTime() - verifyingAt)
                 }
-            }
+            } else null
             try {
                 val resolved = source?.let {
                     document.copy(video = video.copy(uri = it.uri.toString(), fingerprint = null))
@@ -1076,10 +1078,12 @@ private suspend fun encodeGifStage(
             val fileStream = file.outputStream()
             val measured = timing?.wrap(fileStream, "stage") ?: fileStream
             val writingAt = System.nanoTime()
+            val sourcePins = if (document.encodingPalette.sharedAdaptive) mutableMapOf<String, ProMaskSourceRef>()
+                else null
             measured.buffered(65_536).use { stream ->
                 GifEncoder.write(stream, document, cancel = { encode.ensureActive() }) { index ->
                     GifPhotoSource.decode(context, document, index,
-                        document.size.maxEdge * 2, 1_100_000L) { encode.ensureActive() }
+                        document.size.maxEdge * 2, 1_100_000L, sourcePins) { encode.ensureActive() }
                 }
             }
             timing?.add("pipelineTotal", System.nanoTime() - writingAt)

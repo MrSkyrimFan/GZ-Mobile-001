@@ -15,9 +15,9 @@ data class GifEncodingPalette(
     init {
         require(!(orderedDither && diffusionDither))
         require(!(orderedDither || diffusionDither) || style == GifPaletteStyle.STABLE_RGB)
-        require(!sharedTable || style != GifPaletteStyle.ADAPTIVE)
     }
 
+    internal val sharedAdaptive get() = sharedTable && style == GifPaletteStyle.ADAPTIVE
     internal val sharedGrayscale get() = sharedTable && style == GifPaletteStyle.GRAYSCALE
 
     companion object {

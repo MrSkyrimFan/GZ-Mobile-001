@@ -1,57 +1,36 @@
 package com.greenezone.gzphotoeditor.editor
 
-import java.io.BufferedInputStream
-import java.io.DataInputStream
-import java.io.FilterInputStream
-import java.io.IOException
 import java.io.InputStream
 
-/** A protected bracket adapter from the existing exact PNG16 decoder into native HDR rows. */
+/** Verified RGB16 bracket originals adapted into native scene-linear HDR rows. */
 internal object RegularHdrDevelop {
-    data class Bracket(val uri: String, val stops: Double, val source: RegularPrecisionSource)
+    data class Bracket(val uri: String, val stops: Double, val source: RegularDevelopSource)
 
     data class Prepared(val recipe: RegularHdrSource.Recipe, val plan: RegularHdrMerge.Plan)
 
-    /**
-     * Inspect the same encoded stream before the general precision decoder allocates.
-     * The full decoder still verifies PNG structure and hashes exact bytes through EOF.
-     */
-    fun openBracket(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularPrecisionSource {
-        require(remainingBytes in 24..RegularHdrSource.MAX_TOTAL_INPUT_BYTES)
-        val bounded = object : FilterInputStream(source) {
-            private var remaining = remainingBytes
-            override fun read(): Int {
-                val next = super.read()
-                if (next != -1 && remaining-- <= 0) throw IOException("The bracket is too large.")
-                return next
-            }
-            override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
-                if (length == 0) return 0
-                if (remaining == 0L) return read()
-                val count = super.read(bytes, offset, minOf(length.toLong(), remaining).toInt())
-                if (count > 0) remaining -= count
-                return count
-            }
+    fun openBracket(source: InputStream, remainingBytes: Long, checkActive: () -> Unit = {}): RegularDevelopSource {
+        require(remainingBytes in 24..RegularHdrSource.MAX_TOTAL_INPUT_BYTES) {
+            "The bracket exceeds the total source-byte budget."
         }
-        val buffered = BufferedInputStream(bounded)
-        val header = DataInputStream(buffered)
-        buffered.mark(24)
-        checkActive()
-        require(header.readLong() == 0x89504E470D0A1A0AuL.toLong() &&
-            header.readInt() == 13 && header.readInt() == 0x49484452) {
-            "Select an opaque RGB 16-bit sRGB PNG bracket."
-        }
-        val width = header.readInt()
-        val height = header.readInt()
+        val opened = openManagedMergePhoto(source, remainingBytes, "The HDR bracket", FORMAT_ERROR,
+            checkActive, ::requireBracketDimensions)
+        requireBracketDimensions(opened.identity.width, opened.identity.height)
+        opened.captureRows(checkActive)
+        return opened
+    }
+
+    private fun requireBracketDimensions(width: Int, height: Int) {
         require(width in RegularHdrAlignment.MIN_EDGE..RegularHdrSource.MAX_EDGE &&
             height in RegularHdrAlignment.MIN_EDGE..RegularHdrSource.MAX_EDGE &&
             width.toLong() * height <= RegularHdrSource.MAX_PIXELS) {
             "These photos exceed the supported HDR bracket dimensions."
         }
-        buffered.reset()
-        val opened = RegularPrecisionSource.open(buffered, cancelCheck = checkActive)
-        require(!opened.frame.info.hasAlpha) { "Select an opaque RGB bracket, without an alpha channel." }
-        return opened
+    }
+
+    private fun RegularDevelopSource.captureRows(checkActive: () -> Unit): RegularLinearRows {
+        val profile = requireNotNull(focusSourceColorSpace()) { FORMAT_ERROR }
+        require(identity.assignedSourceProfile == null) { FORMAT_ERROR }
+        return linearRows(profile, checkActive).also { require(!it.hasAlpha) { FORMAT_ERROR } }
     }
 
     fun prepare(brackets: List<Bracket>, reference: Int, checkActive: () -> Unit = {}): Prepared =
@@ -63,15 +42,10 @@ internal object RegularHdrDevelop {
     ): Prepared {
         require(brackets.size in 2..RegularHdrSource.MAX_INPUTS && reference in brackets.indices)
         val first = brackets.first().source.identity
-        require(first.width in RegularHdrAlignment.MIN_EDGE..RegularHdrSource.MAX_EDGE &&
-            first.height in RegularHdrAlignment.MIN_EDGE..RegularHdrSource.MAX_EDGE &&
-            first.width.toLong() * first.height <= RegularHdrSource.MAX_PIXELS) {
-            "These photos exceed the supported HDR bracket dimensions."
+        requireBracketDimensions(first.width, first.height)
+        require(brackets.all { it.source.identity.width == first.width && it.source.identity.height == first.height }) {
+            "Use same-size RGB 16-bit bracket photos."
         }
-        require(brackets.all {
-            val source = it.source
-            source.identity.width == first.width && source.identity.height == first.height && !source.frame.info.hasAlpha
-        }) { "Use same-size, opaque RGB 16-bit sRGB PNG source photos." }
         require(brackets.sumOf { it.source.identity.byteLength } <= RegularHdrSource.MAX_TOTAL_INPUT_BYTES) {
             "The bracket exceeds the total source-byte budget."
         }
@@ -83,8 +57,11 @@ internal object RegularHdrDevelop {
             "Enter a bracket with at least two exposures and a spread of at most 12 stops."
         }
 
-        fun alignmentPlane(entry: Bracket) = RegularHdrAlignment.prepare(first.width, first.height, entry.stops,
-            checkActive) { y, row -> entry.source.frame.writeLinearSrgbRow(y, row, checkActive) }
+        fun alignmentPlane(entry: Bracket): RegularHdrAlignment.Prepared {
+            val rows = entry.source.captureRows(checkActive)
+            return RegularHdrAlignment.prepare(first.width, first.height, entry.stops, checkActive,
+                colorSpace = requireNotNull(entry.source.focusSourceColorSpace()), readRow = { y, row -> rows.read(y, row) })
+        }
         val anchor = alignmentPlane(brackets[reference])
         val offsets = brackets.mapIndexed { index, entry ->
             checkActive()
@@ -93,7 +70,8 @@ internal object RegularHdrDevelop {
         }
         val crop = RegularHdrAlignment.commonCrop(first.width, first.height, offsets)
         val inputs = brackets.zip(offsets).map { (bracket, offset) ->
-            RegularHdrSource.Input(bracket.uri, bracket.source.identity, bracket.stops, offset)
+            RegularHdrSource.Input(bracket.uri, bracket.source.identity, bracket.stops, offset, bracket.source.format,
+                requireNotNull(bracket.source.focusSourceColorSpace()))
         }.sortedWith(compareBy<RegularHdrSource.Input> { it.stops }.thenBy { it.identity.sha256 })
         val recipe = RegularHdrSource.Recipe(crop, brackets[reference].source.identity.sha256, inputs, motionProtection)
         val sources = brackets.associate { it.source.identity.sha256 to it.source }
@@ -126,7 +104,7 @@ internal object RegularHdrDevelop {
         checkActive: () -> Unit
     ): Prepared {
         require(brackets.size == retained.inputs.size && brackets.zip(retained.inputs).all { (bracket, input) ->
-            bracket.uri == input.uri && bracket.source.identity == input.identity && !bracket.source.frame.info.hasAlpha
+            bracket.uri == input.uri && input.matches(bracket.source)
         }) { "A retained HDR bracket changed." }
         require(coversRetainedCrop(retained, offsets)) { "The HDR brackets do not cover the saved crop." }
         val inputs = retained.inputs.mapIndexed { index, input ->
@@ -163,7 +141,7 @@ internal object RegularHdrDevelop {
     }
 
     private fun render(
-        recipe: RegularHdrSource.Recipe, sources: List<RegularPrecisionSource>, checkActive: () -> Unit
+        recipe: RegularHdrSource.Recipe, sources: List<RegularDevelopSource>, checkActive: () -> Unit
     ): Prepared {
         val crop = recipe.crop
         val grid = RegularHdrMerge.Grid(crop.width, crop.height, RegularHdrMerge.Space.LINEAR_SRGB)
@@ -173,9 +151,10 @@ internal object RegularHdrDevelop {
             val yStart = crop.top + input.offset.dy
             val transform = RegularHdrMerge.Alignment(1.0, 0.0, (-xStart).toDouble(), 0.0, 1.0, (-yStart).toDouble())
             val sourceRow = FloatArray(input.identity.width * 3)
+            val rows = source.captureRows(checkActive)
             RegularHdrMerge.Bracket(RegularHdrMerge.Source(input.identity, input.stops, transform), grid) {
                     y, rgb, shadow, peak, active ->
-                source.frame.writeLinearSrgbRow(y + yStart, sourceRow, active)
+                rows.read(y + yStart, sourceRow)
                 for (x in 0 until crop.width) {
                     if (x % 256 == 0) active()
                     val from = (xStart + x) * 3
@@ -186,11 +165,16 @@ internal object RegularHdrDevelop {
                     rgb[x * 3 + 1] = g
                     rgb[x * 3 + 2] = b
                     peak[x] = maxOf(r, g, b)
-                    shadow[x] = minOf(peak[x], .2126f * r + .7152f * g + .0722f * b)
+                    shadow[x] = minOf(peak[x], hdrCaptureLuminance(r, g, b, input.colorSpace))
                 }
+                // Exposure weights refer to the original profile's capture signal.
+                // The merged scene color keeps signed working-space values.
+                convertLinearWorkingRgbRow(rgb, 3, input.colorSpace, PrecisionTiff16.ColorSpace.SRGB, active)
             }
         }
         return Prepared(recipe, RegularHdrMerge.plan(planned, recipe.referenceSha256, recipe.motionProtection,
             recipe.motionRegion, recipe.secondaryMotionRegion))
     }
+
+    private const val FORMAT_ERROR = "Select opaque tagged RGB 16-bit PNG or TIFF bracket photos in sRGB or Display P3."
 }

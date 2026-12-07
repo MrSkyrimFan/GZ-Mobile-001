@@ -5,7 +5,8 @@ import java.util.UUID
 /** Copies compatible adjustment groups between saved Catalog revisions. */
 internal object RegularCatalogAdjustments {
     enum class Scope(val label: String) {
-        LIGHT("Light"), COLOR("Color"), CURVES("Curves"), DETAIL("Detail"), WHITE_BALANCE("White balance")
+        LIGHT("Light"), COLOR("Color"), CURVES("Curves"), DETAIL("Detail"), WHITE_BALANCE("White balance"),
+        RAW_TONE("Tone")
     }
 
     val lookScopes = listOf(Scope.LIGHT, Scope.COLOR, Scope.CURVES)
@@ -21,8 +22,8 @@ internal object RegularCatalogAdjustments {
     data class Candidate(val item: RegularCatalog.Item, val compatible: Boolean)
 
     fun availableScopes(source: RegularCatalog.SourceAsset): List<Scope> = when {
-        source.isRaw -> listOf(Scope.LIGHT)
-        source.managedProfile != null -> Scope.entries
+        source.isRaw -> listOf(Scope.LIGHT, Scope.RAW_TONE)
+        source.managedProfile != null -> Scope.entries.filterNot { it == Scope.RAW_TONE }
         else -> lookScopes
     }
 
@@ -92,8 +93,13 @@ internal object RegularCatalogAdjustments {
             }
             val next = when {
                 sourceAsset.managedProfile != null -> projectDevelop(sourceDocument, target, scopes)
-                sourceAsset.isRaw ->
-                    target.copy(grade = target.grade.copy(exposure = sourceDocument.grade.exposure))
+                sourceAsset.isRaw -> target.copy(
+                    grade = if (Scope.LIGHT in scopes) target.grade.copy(exposure = sourceDocument.grade.exposure)
+                        else target.grade,
+                    precisionTone = if (Scope.RAW_TONE in scopes) {
+                        sourceDocument.precisionTone.copy(colorGrade = target.precisionTone.colorGrade)
+                    } else target.precisionTone
+                )
                 else -> target.copy(grade = project(sourceDocument.grade, target.grade, scopes))
             }
             when (val result = updated.edit(item.id, item.version, newRevision, next)) {

@@ -87,8 +87,8 @@ internal object ProImageSize {
             return ProCanvasExtentChange.Declined("These dimensions exceed the full-size export limit on this device.")
         }
         if (enlarge) {
-            if (!supportsEnlargement(document, before)) {
-                return ProCanvasExtentChange.Declined("Enlarging needs one full-frame native photo with no masks or effects.")
+            if (!supportsEnlargement(document)) {
+                return ProCanvasExtentChange.Declined("Enlarging needs a visible native photo layer and supported Normal photo rendering.")
             }
         } else {
             val previousOutput = before.within(maxEdge, exportPixelBudget)
@@ -109,17 +109,13 @@ internal object ProImageSize {
         return ProCanvasExtentChange.Changed(resized)
     }
 
-    private fun supportsEnlargement(document: ProDocument, before: ProPixelSize): Boolean {
-        val layer = document.layers.singleOrNull() ?: return false
-        val source = layer.sourceSize ?: return false
-        if (layer.kind != ProLayerKind.IMAGE || !layer.visible || opacityByte(layer.opacity) == 0 ||
-            layer.mask != null || layer.compoundMask != null || layer.paintedMask != null ||
-            layer.advancedPrecision != null || layer.precisionPng16 != null || layer.rotationDegrees != 0f ||
-            layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL ||
-            document.layerTree?.roots?.let { it.singleOrNull() !is ProLayerNode.Layer } == true) return false
-        val bounds = ProMath.bounds(layer, before.width, before.height, source.width, source.height)
-        return bounds.left == 0f && bounds.top == 0f &&
-            bounds.right == before.width.toFloat() && bounds.bottom == before.height.toFloat()
+    private fun supportsEnlargement(document: ProDocument): Boolean {
+        val photos = document.layers.filter { it.kind == ProLayerKind.IMAGE }
+        return photos.any { it.visible && opacityByte(it.opacity) > 0 } &&
+            photos.none { layer ->
+                layer.advancedPrecision != null || layer.precisionPng16 != null ||
+                    layer.effect != ProPixelEffect.NONE || layer.blend != ProBlend.NORMAL
+            }
     }
 
     private fun opacityByte(opacity: Float): Int = (opacity * 255).roundToInt()

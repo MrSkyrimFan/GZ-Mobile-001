@@ -50,7 +50,8 @@ internal object PrecisionTiff16Reader {
         val identity: RegularPrecisionSource.Identity,
         private val input: ByteBuffer,
         private val rowsPerStrip: Int,
-        private val stripOffsets: IntArray
+        private val stripOffsets: IntArray,
+        private val orientation: TiffOrientation
     ) {
         private val channels = if (info.hasAlpha) 4 else 3
         private val samplesPerRow = info.width * channels
@@ -59,7 +60,9 @@ internal object PrecisionTiff16Reader {
             require(x in 0 until info.width && y in 0 until info.height && channel in 0 until channels) {
                 "Invalid TIFF sample position."
             }
-            return input.u16(rowOffset(y) + (x * channels + channel) * 2)
+            val storedX = orientation.firstX(y) + x * orientation.stepX
+            val storedY = orientation.firstY(y) + x * orientation.stepY
+            return input.u16(pixelOffset(storedX, storedY) + channel * 2)
         }
 
         /** Emits a complete row in the embedded linear working gamut, preserving straight alpha. */
@@ -69,28 +72,31 @@ internal object PrecisionTiff16Reader {
             }
             cancelCheck()
             val row = FloatArray(samplesPerRow)
-            var sourceOffset = rowOffset(y)
+            val firstX = orientation.firstX(y)
+            val firstY = orientation.firstY(y)
+            val firstOffset = pixelOffset(firstX, firstY)
+            val byteStep = orientation.stepX * channels * 2
             for (x in 0 until info.width) {
                 if (x % 64 == 0) cancelCheck()
                 val outputOffset = x * channels
+                val sourceOffset = if (orientation.stepY == 0) firstOffset + x * byteStep
+                    else pixelOffset(firstX, firstY + x * orientation.stepY)
                 for (channel in 0..2) {
-                    val encoded = input.u16(sourceOffset) / MAX_SAMPLE.toDouble()
+                    val encoded = input.u16(sourceOffset + channel * 2) / MAX_SAMPLE.toDouble()
                     val linear = if (encoded <= .04045) encoded / 12.92
                         else ((encoded + .055) / 1.055).pow(2.4)
                     row[outputOffset + channel] = linear.toFloat()
-                    sourceOffset += 2
                 }
                 if (info.hasAlpha) {
-                    row[outputOffset + 3] = input.u16(sourceOffset) / MAX_SAMPLE.toFloat()
-                    sourceOffset += 2
+                    row[outputOffset + 3] = input.u16(sourceOffset + 6) / MAX_SAMPLE.toFloat()
                 }
             }
             cancelCheck()
             row.copyInto(destination)
         }
 
-        private fun rowOffset(y: Int): Int =
-            stripOffsets[y / rowsPerStrip] + (y % rowsPerStrip) * samplesPerRow * 2
+        private fun pixelOffset(x: Int, y: Int): Int =
+            stripOffsets[y / rowsPerStrip] + ((y % rowsPerStrip) * orientation.storedWidth + x) * channels * 2
 
         companion object {
             internal fun read(
@@ -118,13 +124,14 @@ internal object PrecisionTiff16Reader {
                         append(hex[value and 15])
                     }
                 }
+                val orientation = layout.orientation
                 val identity = RegularPrecisionSource.Identity(
-                    sha256, bytes.size.toLong(), layout.width, layout.height, assignment
+                    sha256, bytes.size.toLong(), orientation.width, orientation.height, assignment
                 )
                 val color = embedded ?: assignment?.space ?: throw AssignmentRequired(identity)
-                val info = Info(layout.width, layout.height, layout.hasAlpha, color)
+                val info = Info(orientation.width, orientation.height, layout.hasAlpha, color)
                 val input = ByteBuffer.wrap(bytes).order(file.order)
-                return Frame(info, identity, input, layout.rowsPerStrip, layout.stripOffsets)
+                return Frame(info, identity, input, layout.rowsPerStrip, layout.stripOffsets, orientation)
             }
         }
     }
@@ -178,7 +185,7 @@ internal object PrecisionTiff16Reader {
     }
 
     private data class Layout(
-        val width: Int, val height: Int, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
+        val orientation: TiffOrientation, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
         val rowsPerStrip: Int, val stripOffsets: IntArray, val xmp: Field?
     )
 
@@ -234,9 +241,11 @@ internal object PrecisionTiff16Reader {
             }
             supported(number(directory, 259, default = 1) == 1L && number(directory, 262) == 2L,
                 "Only uncompressed TIFF RGB images are supported.")
-            supported(number(directory, 266, default = 1) == 1L && number(directory, 274, default = 1) == 1L &&
+            val orientation = number(directory, 274, default = 1)
+            supported(orientation in 1L..8L, "TIFF orientation is unsupported.")
+            supported(number(directory, 266, default = 1) == 1L &&
                 number(directory, 284, default = 1) == 1L && number(directory, 317, default = 1) == 1L,
-                "TIFF orientation, fill order, sample layout or predictor is unsupported.")
+                "TIFF fill order, sample layout or predictor is unsupported.")
             directory[254]?.let { valid(it.type == LONG, "TIFF NewSubfileType must use LONG.") }
             supported(number(directory, 254, default = 0, shortOrLong = true) == 0L &&
                 number(directory, 255, default = 1) == 1L, "Only a full-resolution TIFF image is supported.")
@@ -259,7 +268,8 @@ internal object PrecisionTiff16Reader {
                 valid(lengths[index] == actualRows * width * channels * 2, "Incorrect uncompressed TIFF strip byte count.")
                 reserve(offsets[index], lengths[index], "image strip")
             }
-            return Layout(width.toInt(), height.toInt(), hasAlpha, readProfile(directory), rows, strips, directory[XMP_PACKET])
+            return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
+                hasAlpha, readProfile(directory), rows, strips, directory[XMP_PACKET])
         }
 
         private fun readDirectory(cancelCheck: () -> Unit): Map<Int, Field> {

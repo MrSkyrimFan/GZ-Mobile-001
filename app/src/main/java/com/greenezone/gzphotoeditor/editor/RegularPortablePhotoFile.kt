@@ -577,6 +577,7 @@ internal object RegularPortablePhotoFile {
                 }
                 val recorded = refs[index]
                 val matches = when (master) {
+                    is RegularHdrSource -> master.recipe.inputs[index].matches(source)
                     is RegularFocusSource -> master.recipe.inputs[index].matches(source)
                     is RegularPanoramaSource -> master.recipe.inputs[index].matches(source)
                     else -> source.identity == recorded.identity && source.format == recorded.format
@@ -673,7 +674,7 @@ internal object RegularPortablePhotoFile {
     }
 
     private fun managedOriginals(master: RegularDevelopSource): List<ManagedOriginal> = when (master) {
-        is RegularHdrSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity) }
+        is RegularHdrSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity, it.format) }
         is RegularFocusSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity, it.format) }
         is RegularPanoramaSource -> master.recipe.inputs.map { ManagedOriginal(it.uri, it.identity, it.format) }
         else -> throw NativeWorkUnavailable()
