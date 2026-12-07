@@ -1723,13 +1723,17 @@ class AndroidRegularTiffSharpeningRouteTest {
         verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3,
             isolatedGroup = true, maskedGroup = true, nestedGroup = true)
 
+    @Test fun precisionPhotoClippingKeepsBaseAlphaAndEditableSourcesThroughBring() =
+        verifyThreeLayerPrecisionReopens(RegularWorkingProfile.DISPLAY_P3, clipped = true)
+
     private enum class LayerAperture(val sampled: Boolean) {
         NONE(false), HARD(false), FEATHERED(true), COMPOUND(true), PAINTED(true)
     }
 
     private fun verifyThreeLayerPrecisionReopens(
         topProfile: RegularWorkingProfile, aperture: LayerAperture = LayerAperture.NONE,
-        isolatedGroup: Boolean = false, maskedGroup: Boolean = false, nestedGroup: Boolean = false
+        isolatedGroup: Boolean = false, maskedGroup: Boolean = false, nestedGroup: Boolean = false,
+        clipped: Boolean = false
     ) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = RegularWorkingProfile.DISPLAY_P3
@@ -1773,7 +1777,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             row[at + 2] = .32f + x * .0002f
             row[at + 3] = when {
                 y == 32 && x == 128 -> .35f
-                y == 32 && x == 129 -> 0f
+                y == 32 && x == 129 && !clipped -> 0f
                 else -> .68f
             }
         }
@@ -1820,15 +1824,16 @@ class AndroidRegularTiffSharpeningRouteTest {
                 LayerAperture.FEATHERED, LayerAperture.COMPOUND, LayerAperture.PAINTED ->
                     (sampledCoverage.getValue(x to y) + coverageDelta).coerceIn(0, 255) / 255.0
             }
-            val topWeight = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity * coverage
+            val topAlpha = (top.channel(x, y, 3) / 65_535f).toDouble() * topOpacity * coverage
             val middleAlpha = (middle.channel(x, y, 3) / 65_535f).toDouble() * middleOpacity * nestedOpacity
+            val topWeight = if (clipped) topAlpha * middleAlpha else topAlpha
             val groupErased = applyGroupPaint && x == 127 && y == 32
             val groupCoverage = if (maskedGroup && (x < WIDTH / 4 || x >= WIDTH * 3 / 4 || groupErased))
                 0.0 else 1.0
             val visibleGroup = groupOpacity * groupCoverage
-            val middleWeight = middleAlpha * (1 - topWeight) * visibleGroup
+            val middleWeight = middleAlpha * (1 - topAlpha) * visibleGroup
             val lowerAlpha = (lower.channel(x, y, 3) / 65_535f).toDouble() * lowerOpacity
-            val lowerWeight = lowerAlpha * (1 - middleAlpha) * (1 - topWeight) * visibleGroup
+            val lowerWeight = lowerAlpha * (1 - middleAlpha) * if (clipped) 1.0 else (1 - topAlpha) * visibleGroup
             val alpha = topWeight + middleWeight + lowerWeight
             val upper = topLinear(x, y)
             val rgb = IntArray(3) { channel ->
@@ -2036,6 +2041,20 @@ class AndroidRegularTiffSharpeningRouteTest {
                         assertEquals(originalGroup.copy(opacity = groupOpacity), grouped.document.layerTree?.node(groupId))
                         assertEquals(edited.document.layers, grouped.document.layers)
                         grouped.document
+                    } else if (clipped) {
+                        compose.openProTool("Layers")
+                        tap("Clip to layer below")
+                        val base = requireNotNull(edited.document.layers[1].layerId)
+                        val clippedId = requireNotNull(edited.document.layers[2].layerId)
+                        val clippedState = editor.awaitPro {
+                            (it.document.layerTree?.node(clippedId) as? ProLayerNode.Layer)?.clippingBase == base
+                        }
+                        assertEquals(edited.history.undo.size + 1, clippedState.history.undo.size)
+                        assertEquals(edited.document, clippedState.history.undo.last().document)
+                        assertEquals(edited.document.layers, clippedState.document.layers)
+                        assertEquals(0, middle.channel(129, 32, 3))
+                        assertTrue(top.channel(129, 32, 3) > 0)
+                        clippedState.document
                     } else edited.document
                     val layers = stack.layers
                     assertEquals(layers.map { it.layerId }, stack.layerTree?.paintOrder)
@@ -2152,6 +2171,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     val saved = requireNotNull(ProStore.loadNamed(fixture.storage, finishName))
                     val manifest = requireNotNull(saved.content.linkedWork)
                     val format = when {
+                        clipped -> 37
                         nestedGroup -> 36
                         maskedGroup -> 35
                         isolatedGroup -> 34
@@ -2173,6 +2193,7 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertEquals(finish.derivativeSha, derivative.sha)
 
                     val olderVersion = when {
+                        clipped -> 36
                         nestedGroup -> 35
                         maskedGroup -> 34
                         isolatedGroup -> 29
