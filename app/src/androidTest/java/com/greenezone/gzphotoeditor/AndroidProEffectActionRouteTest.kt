@@ -1142,6 +1142,10 @@ class AndroidProEffectActionRouteTest {
             for (candidate in listOf(action, hard)) {
                 val refused = ProEffectActions.preflight(large, setOf(targetGroup.id), candidate)
                 assertEquals(ProActionPreflight.Declined("The resulting shadows exceed the group rendering budget."), refused)
+                val oversizedExport = ProEffectActions.preflight(destination, setOf(targetGroup.id), candidate,
+                    exportSize = ProPixelSize(4096, 4096))
+                assertEquals(ProActionPreflight.Declined("The resulting shadows exceed the group rendering budget."),
+                    oversizedExport)
             }
             touch("Close")
 
@@ -1339,6 +1343,10 @@ class AndroidProEffectActionRouteTest {
             invalidDirection.getJSONArray("steps").getJSONObject(0).getJSONArray("effects").getJSONObject(0)
                 .put("bevelLight", "SIDEWAYS")
             assertTrue(runCatching { ProActionCodec.decode(invalidDirection, action.id) }.isFailure)
+            val oversizedExport = ProEffectActions.preflight(destination, setOf(targetGroup.id), action,
+                exportSize = ProPixelSize(4096, 4096))
+            assertEquals(ProActionPreflight.Declined("The resulting bevels exceed the group rendering budget."),
+                oversizedExport)
             touch("Close")
 
             option("Open project…")

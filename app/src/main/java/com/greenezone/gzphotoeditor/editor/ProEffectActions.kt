@@ -576,11 +576,11 @@ internal object ProEffectActions {
         if (softness != null) {
             val canvas = ProMath.intendedCanvasSize(next)
             if (!ProRaster.supportsGroupShadow(canvas, softness) ||
-                !ProRaster.supportsGroupComposition(next, canvas)) {
+                !supportsActionComposition(next, plan.exportSize)) {
                 return ProActionApplication.Declined("The resulting shadows exceed the group rendering budget.")
             }
         }
-        if (pattern.hasGroupBevel && !ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
+        if (pattern.hasGroupBevel && !supportsActionComposition(next, plan.exportSize)) {
             return ProActionApplication.Declined("The resulting bevels exceed the group rendering budget.")
         }
         if (pattern.hasGroupStroke) {
