@@ -3477,7 +3477,8 @@ internal fun ProWorkspaceScreenContent(
 
     fun openEffectMaskRangeRefinement(editor: ProEffectMaskEditor, layer: ProLayer, effect: ProEffectInstance) {
         if (!filterRefinementDeckAvailable() || !ownsEffectMaskDeck(editor, layer) ||
-            selectedEffectOn(layer) !== effect || effect.isSpatial || !layer.visible || layer.opacity <= 0f || effectMaskStroke != null ||
+            selectedEffectOn(layer) !== effect || !effect.acceptsRefinedMaskRange ||
+            !layer.visible || layer.opacity <= 0f || effectMaskStroke != null ||
             effectMaskRangeCopy != null || layerEditDraft != null) return
         val mask = effect.paintedMask?.takeIf { it.belongsTo(layer, effect) } ?: return
         val range = mask.refinedRange?.takeIf { ProColorRangeRefinement.supports(it.selection.size) } ?: return
@@ -3754,7 +3755,7 @@ internal fun ProWorkspaceScreenContent(
     }
 
     fun effectMaskRangeToCopy(layer: ProLayer, effect: ProEffectInstance): ProEffectMaskRange? {
-        if (effect.isSpatial) return null
+        if (!effect.acceptsRefinedMaskRange) return null
         val mask = effect.paintedMask?.takeIf { it.belongsTo(layer, effect) } ?: return null
         val photoMask = layer.paintedMask?.takeIf {
             it.layerId == mask.layerId && it.placementId == mask.placementId && it.source == mask.source
