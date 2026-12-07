@@ -1229,7 +1229,8 @@ class AndroidRegularHdrRouteTest {
                 editor.waitText("SDR proof · 4× white · sRGB projection of Display P3")
                 val stalePng = requireNotNull(export.assertIsEnabled().fetchSemanticsNode()
                     .config[SemanticsActions.OnClick].action)
-                val tiff = compose.onNodeWithTag("regular-hdr-sdr-format-tif").performScrollTo()
+                val tiff = compose.onNodeWithText("TIFF", substring = false)
+                if (!tiff.isDisplayed()) tiff.performScrollTo()
                 tiff.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
                 tiff.assertIsSelected()
                 compose.runOnIdle { stalePng() }
