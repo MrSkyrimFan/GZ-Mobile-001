@@ -75,6 +75,7 @@ import com.greenezone.gzphotoeditor.editor.NativeManifestRef
 import com.greenezone.gzphotoeditor.editor.NativeRegularState
 import com.greenezone.gzphotoeditor.editor.NativeWorkCodec
 import com.greenezone.gzphotoeditor.editor.NativeWorkFiles
+import com.greenezone.gzphotoeditor.editor.NativeWorkResult
 import com.greenezone.gzphotoeditor.editor.PendingExport
 import com.greenezone.gzphotoeditor.editor.PendingExportJournal
 import com.greenezone.gzphotoeditor.editor.PendingExportPhase
@@ -1166,6 +1167,252 @@ class AndroidRegularTiffSharpeningRouteTest {
                     assertArrayEquals(lowerBytes, fixture.read(lowSource))
                     assertArrayEquals(upperBytes, fixture.read(highSource))
                     assertEquals(standalone, ProStore.loadNamed(fixture.storage, baseName))
+                }
+            }
+        }
+    }
+
+    @Test fun layeredP3PrecisionCarriesPointwiseColorThroughNamedReopen() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val profile = RegularWorkingProfile.DISPLAY_P3
+        val profileBytes = PrecisionWorkingProfiles.bytes(profile.space)
+        val size = ProPixelSize(WIDTH, HEIGHT)
+        val suffix = java.util.UUID.randomUUID().toString().take(8)
+        val masterName = "Color master $suffix"
+        val finishName = "Color finish $suffix"
+        val lowerOpacity = .75f
+        val upperOpacity = .625f
+        val warmth = .25f
+        val saturation = .30f
+        val recipe = EditDocument(
+            precisionWhiteBalance = RegularWhiteBalanceEdits(warmth = warmth),
+            precisionSaturation = RegularPrecisionSaturationEdits(saturation)
+        )
+        val lowerBytes = ByteArrayOutputStream().also { output ->
+            PrecisionTiff16.writeLinearRgb(WIDTH, HEIGHT, output, profile.space, profileBytes, hasAlpha = true) { y, row ->
+                for (x in 0 until WIDTH) {
+                    val start = x * 4
+                    row[start] = .10f + x * .0004f
+                    row[start + 1] = .42f - y * .0005f
+                    row[start + 2] = .13f
+                    row[start + 3] = if (y != 32) .8f else when (x) {
+                        128 -> .4f
+                        129, 130 -> 0f
+                        else -> .8f
+                    }
+                }
+            }
+        }.toByteArray()
+        val upperBytes = fixturePng(28_000, profileBytes, patchRed = 47_000)
+        val lower = Tiff(lowerBytes)
+        val upper = DeliveryPng(upperBytes, profileBytes)
+        val samples = listOf(10 to 0, 128 to 32, 129 to 32, 130 to 32)
+
+        fun linear(code: Int): Double {
+            val value = code / 65_535.0
+            return (if (value <= .04045) value / 12.92 else Math.pow((value + .055) / 1.055, 2.4))
+                .toFloat().toDouble()
+        }
+
+        fun encoded(linear: Double): Int {
+            val value = linear.coerceIn(0.0, 1.0)
+            val rgb = if (value <= .0031308) 12.92 * value else 1.055 * Math.pow(value, 1.0 / 2.4) - .055
+            return (rgb * 65_535).roundToInt()
+        }
+
+        fun expectedBase(x: Int, y: Int): IntArray {
+            val top = (upper.channel(x, y, 3) / 65_535f).toDouble() * upperOpacity
+            val bottom = (lower.channel(x, y, 3) / 65_535f).toDouble() * lowerOpacity * (1 - top)
+            val alpha = top + bottom
+            val rgb = IntArray(3) { channel ->
+                if (alpha == 0.0) 0 else encoded(((linear(upper.channel(x, y, channel)) * top +
+                    linear(lower.channel(x, y, channel)) * bottom) / alpha).toFloat().toDouble())
+            }
+            return rgb + (alpha.toFloat().toDouble() * 65_535).roundToInt()
+        }
+
+        fun expectedColor(base: IntArray): IntArray {
+            if (base[3] == 0) return base
+            val red = linear(base[0])
+            val green = linear(base[1])
+            val blue = linear(base[2])
+            // Bradford adaptation from D65 to xy (.3192, .3330), expressed in linear Display P3.
+            val warmed = floatArrayOf(
+                (1.0158986493581 * red + .0194854837976 * green + .0027860130685 * blue).toFloat(),
+                (-.0006406408760 * red + .9920540694796 * green + .0008115525910 * blue).toFloat(),
+                (-.0001683040109 * red - .0003546107705 * green + .9581235779568 * blue).toFloat()
+            )
+            val luminance = .2289745640697488 * warmed[0] + .6917385218365064 * warmed[1] +
+                .079286914093745 * warmed[2]
+            val rgb = IntArray(3) { channel ->
+                encoded((luminance + (warmed[channel] - luminance) * (1 + saturation.toDouble()))
+                    .toFloat().toDouble())
+            }
+            return rgb + base[3]
+        }
+
+        fun tap(label: String) {
+            val node = compose.onNodeWithText(label, substring = false)
+            if (!node.isDisplayed()) node.performScrollTo()
+            node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+        }
+
+        fun chooseWorkspace(label: String) {
+            val picker = compose.onNode(hasContentDescription("Choose editing workspace", substring = false) and isEnabled())
+            compose.waitUntil(15_000) { picker.isDisplayed() }
+            picker.performTouchInput { click(center) }
+            tap(label)
+        }
+
+        fun requestBring(editor: RegularDngEditor, workspace: String) {
+            chooseWorkspace(workspace)
+            editor.waitText("Bring current work")
+            tap("Bring current work")
+        }
+
+        fun openPro(editor: RegularDngEditor, name: String) {
+            compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+            tap("Open project…")
+            editor.waitText(name)
+            tap(name)
+        }
+
+        fun adjust(label: String, value: Float) {
+            compose.onNodeWithTag("regular-develop-tools").performScrollToNode(hasText(label, substring = false))
+            tap(label)
+            compose.onNodeWithContentDescription("Adjust " + label)
+                .assertIsEnabled().performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(value)) }
+        }
+
+        fun imageLayer(uri: Uri, name: String, bytes: ByteArray, format: RegularPrecisionFormat, opacity: Float): ProLayer {
+            val identity = RegularPrecisionSource.Identity(NativeWorkFiles.digest(bytes), bytes.size.toLong(), WIDTH, HEIGHT)
+            return ProImageGeometry.recordImport(
+                ProLayer(uri.toString(), name = name, opacity = opacity, layerId = java.util.UUID.randomUUID().toString(),
+                    precisionPng16 = ProPrecisionBridge.photoRef(identity, profile, sourceFormat = format)),
+                size
+            )
+        }
+
+        RegularDngWorkspace.providerBacked(context).use { fixture ->
+            val lowSource = fixture.tiff("color-lower", lowerBytes)
+            val highSource = fixture.png("color-upper", upperBytes)
+            val delivery = fixture.png("color-before-reopen", SENTINEL)
+            val layers = listOf(
+                imageLayer(lowSource, "Lower TIFF", lowerBytes, RegularPrecisionFormat.TIFF16, lowerOpacity),
+                imageLayer(highSource, "Upper PNG", upperBytes, RegularPrecisionFormat.PNG16, upperOpacity)
+            )
+            val canvas = ProDocument(layers = layers, background = ProBackground.TRANSPARENT,
+                sourceAspectRatio = size.aspect, canvasSize = size,
+                layerTree = ProLayerTree(layers.map { ProLayerNode.Layer(requireNotNull(it.layerId)) }))
+            val master = canvas.copy(sourceCanvasSetup = ProCanvasSetup.from(canvas))
+            assertEquals(size, ProPrecisionBridge.layeredBridgeSize(master, profile))
+            val native = NativeWorkCodec(NativeWorkFiles(fixture.storage))
+
+            fun activeWork() = runBlocking {
+                val catalog = fixture.store.recover()
+                check(catalog is NativeWorkResult.Ok)
+                val loaded = fixture.store.load(requireNotNull(catalog.value.active).ref)
+                check(loaded is NativeWorkResult.Ok)
+                loaded.value.state
+            }
+
+            Closeable {
+                for (name in listOf(finishName, masterName)) ProStore.deletionTarget(fixture.storage, name)?.let {
+                    assertTrue(ProStore.deleteNamed(fixture.storage, it))
+                }
+            }.use {
+                assertTrue(ProStore.save(fixture.storage, masterName, master, master))
+                val standalone = requireNotNull(ProStore.loadNamed(fixture.storage, masterName))
+                assertNull(standalone.content.linkedWork)
+                fixture.withProviderEditor(compose, lowSource, aliases = setOf(highSource)) { editor ->
+                    chooseWorkspace("Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    openPro(editor, masterName)
+                    assertEquals(master, editor.awaitPro { it.saveTarget.savedRef == standalone.project }.document)
+
+                    requestBring(editor, "Photo editing")
+                    editor.waitText("Photo ▾")
+                    val first = editor.awaitRegular { it.precision != null && it.uri !in setOf(lowSource, highSource) }
+                    assertEquals(RegularPrecisionFormat.PNG16, first.precisionFormat)
+                    assertEquals(EditDocument(), first.document)
+                    val firstLink = requireNotNull(activeWork().link)
+                    val firstRender = requireNotNull(firstLink.derivative)
+                    assertTrue(firstLink.isLayeredPrecision)
+                    assertEquals(master, native.pro(firstRender.parent))
+                    val base = DeliveryPng(fixture.read(first.uri), profileBytes)
+                    for ((x, y) in samples) {
+                        val expected = expectedBase(x, y)
+                        base.expect(x, y, expected[0], expected[1], expected[2], expected[3])
+                    }
+
+                    adjust("Warmth", warmth)
+                    adjust("Saturation", saturation)
+                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == recipe }
+                    adjust("Sharpen", .5f)
+                    val sharpened = recipe.copy(precisionDetail = RegularDetailEdits(sharpen = .5f))
+                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == sharpened }
+                    val beforeRefusal = activeWork()
+                    assertEquals(master, beforeRefusal.pro?.document)
+                    requestBring(editor, "Photo editing Pro")
+                    editor.waitText("Bring supports Exposure, White Balance, Tone, Curves and Color for this layered 16-bit composition.")
+                    compose.onNode(hasText("Cancel", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    assertEquals(beforeRefusal, activeWork())
+                    compose.onNode(hasContentDescription("Undo", substring = false) and isEnabled())
+                        .assertIsDisplayed().performTouchInput { click(center) }
+                    editor.awaitRegular { it.ownerId == first.ownerId && it.document == recipe }
+
+                    editor.openMountedPhotoOption("Export Display P3 16-bit PNG…")
+                    editor.deliverPngExport(delivery) { assertArrayEquals(SENTINEL, fixture.read(delivery)) }
+                    editor.waitText("Saved 256 × 35 · 16-bit PNG · Display P3", substring = true)
+                    val graded = DeliveryPng(fixture.read(delivery), profileBytes)
+                    for ((x, y) in samples) {
+                        val expected = expectedColor(expectedBase(x, y))
+                        graded.expect(x, y, expected[0], expected[1], expected[2], expected[3])
+                    }
+                    assertNotEquals(base.channel(128, 32, 0), graded.channel(128, 32, 0))
+
+                    requestBring(editor, "Photo editing Pro")
+                    editor.waitText("Photo Pro ▾")
+                    val finished = editor.awaitPro { it.document.linkedFinishes.size == 1 }.document
+                    assertEquals(master, finished.copy(linkedFinishes = emptyList()))
+                    val finish = finished.linkedFinishes.single()
+                    assertEquals(recipe, native.finishRecipe(finish))
+                    assertEquals(firstRender.parent.sha, finish.proParentSha)
+                    assertEquals(firstRender.sha, finish.derivativeSha)
+
+                    compose.onNodeWithTag("workspace-options").assertIsEnabled().performTouchInput { click(center) }
+                    tap("Save project as…")
+                    editor.waitText("Save Pro project")
+                    compose.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(finishName)
+                    compose.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                        .assertIsEnabled().performTouchInput { click(center) }
+                    editor.waitText("Editable Pro project saved", substring = true)
+                    val saved = requireNotNull(ProStore.loadNamed(fixture.storage, finishName))
+                    val manifest = requireNotNull(saved.content.linkedWork)
+                    assertEquals(27, native.open(manifest).getInt("version"))
+                    val savedWork = native.decode(manifest)
+                    assertEquals(firstLink, savedWork.link)
+                    assertEquals(finished, savedWork.pro?.document)
+                    assertEquals(master, native.pro(requireNotNull(savedWork.link?.derivative).parent))
+
+                    openPro(editor, masterName)
+                    assertEquals(master, editor.awaitPro { it.saveTarget.savedRef == standalone.project }.document)
+                    openPro(editor, finishName)
+                    assertEquals(finished, editor.awaitPro { it.saveTarget.savedRef == saved.project }.document)
+                    requestBring(editor, "Photo editing")
+                    editor.waitText("Photo ▾")
+                    val returned = editor.awaitRegular {
+                        it.uri != first.uri && it.precision != null && it.document == EditDocument()
+                    }
+                    assertEquals(RegularPrecisionFormat.PNG16, returned.precisionFormat)
+                    val returnedRender = requireNotNull(activeWork().link?.derivative)
+                    assertEquals(finished, native.pro(returnedRender.parent))
+                    assertEquals(returned.precision?.sha256, returnedRender.sha)
+                    graded.assertSameSamples(DeliveryPng(fixture.read(returned.uri), profileBytes))
+                    assertArrayEquals(lowerBytes, fixture.read(lowSource))
+                    assertArrayEquals(upperBytes, fixture.read(highSource))
+                    assertEquals(standalone, ProStore.loadNamed(fixture.storage, masterName))
                 }
             }
         }

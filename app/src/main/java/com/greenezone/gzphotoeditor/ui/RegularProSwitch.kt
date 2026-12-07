@@ -190,7 +190,7 @@ internal fun NativeWorkState.supportsPrecisionBring(): Boolean {
     if (active.precision == null) return true
     if (!active.precisionFormat.supportsWorkingProfile()) return false
     return if (pro != null && link?.derivative?.uri == active.uri) {
-        if (link?.isLayeredPrecision == true) ProPrecisionBridge.supportsExposure(active.document)
+        if (link?.isLayeredPrecision == true) ProPrecisionBridge.supportsLayeredFinish(active.document)
         else ProPrecisionBridge.supportsLinkedFinish(active.document)
     } else {
         ProPrecisionBridge.supportsLinkedFinish(active.document.copy(precisionProfile = RegularProfileEdits()))

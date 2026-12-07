@@ -1,6 +1,6 @@
 # GZ Editor Pro — single active work ledger
 
-> **GPT-6 Pro return checkpoint.** The temporary repair pass is complete. [Exact return and Sol continuation](handoff-2026-12-07/RETURN.md) · [Active batch](#active-batch) · [Current qualification](#current-engineering-qualification). Codex resumes when Lance relays the return prompt. The integrated handset APK remains held.
+> **Engineering active.** Lance relayed the GPT-6 Pro return and resumed the full pre-Video program. [Active batch](#active-batch) · [Exact return checkpoint](handoff-2026-12-07/RETURN.md) · [Current qualification](#current-engineering-qualification). The integrated handset APK remains held.
 
 <a id="current-engineering-qualification"></a>
 
@@ -2131,6 +2131,8 @@ Lance requested safe halt after the current work reached its boundary. The runni
 The current broad successful qualification remains PR #143. The final integrated signed APK, GPT-6 Pro review handoff and phone script remain pending. Preserve the full Regular, Pro, Collage, GIF and shared pre-Video scope, all 77 families, B2/F03 handset goals, provider grants, capacity, usability and four explicit workspace locks.
 
 ### Active batch
+
+**S06 · two-layer pointwise Regular finish.** The admitted matching-profile, full-frame two-layer PNG16/TIFF16 graph can carry pointwise White Balance, Tone, Curves and Color alongside Exposure. Each finish uses the composited RGB16 sample boundary while the Pro graph retains both editable photos and original references. The real Display P3 route verifies Warmth and Saturation, independent RGB16 and straight-alpha samples before Bring, rejection of Sharpen, Cancel and Undo, exact native v27 parent ownership, named Pro reopen and a sample-identical Regular return. Both originals and the standalone master remain intact. The signed group also exercises inherited two-layer Exposure and single-photo mixed color. Wider profiles, masks, stacks, spatial edits and Detail remain separately required. Scoped app `ccaf13c4b22bb2ccc8749d0908dcb9a77d100be1`, source tree `3123ebb0343675a403e1ae16b5cd774be9061c3e`, wrapper `2ab9e0f93a0f7a28728cc902283979413744f98a`. [API 29 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47802909927/artifacts/16053475443) · [API 35 receipt](https://github.com/MrSkyrimFan/GZ-Mobile-001/actions/runs/47802909927/artifacts/16052098347).
 
 **December 7 GPT-6 Pro return.** [PR #228](https://github.com/MrSkyrimFan/GZ-Mobile-001/pull/228) at `c4a8767362f7fc77363b73798418af8810ad327d` integrates the compiler repair and scoped S06/R10 batch. Candidate `de51f0e0595ab4938fcddfb93dfb218a167952f0` passed the nine affected mounted methods per API plus JVM/build/signing and standard CI; tested and merged application, test and build inputs match. [Exact return checkpoint](handoff-2026-12-07/RETURN.md). **Next finite action:** extend the existing two-layer precision bridge to the already-supported pointwise Regular color finishes while retaining editable layers and original bytes. Reuse existing renderer/codec predicates and grouped affected checks; continue the remaining pre-Video program without routine relays. The full integrated ordinary/recovery union and handset package remain pending. The rows below preserve earlier engineering evidence.
 

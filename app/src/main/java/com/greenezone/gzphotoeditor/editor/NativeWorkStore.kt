@@ -368,6 +368,11 @@ internal class NativeWorkStore(context: Context) {
         if (parent.linkedFinishes.size >= ProMath.MAX_LINKED_FINISHES) throw NativeWorkLimit()
         val codec = NativeWorkCodec(files)
         if (codec.pro(parent) != derivative.parent) throw StaleWork()
+        if (ProPrecisionBridge.isLayeredPrecision(parent)) {
+            require(ProPrecisionBridge.supportsLayeredFinish(recipe)) {
+                "A layered 16-bit finish supports pointwise color and Exposure."
+            }
+        }
         codec.verifyDerivative(derivative)
         val shape = PhotoGeometryPlan(derivative.size.width, derivative.size.height, PhotoGeometry.from(recipe))
         val output = ProPixelSize(shape.width, shape.height)
