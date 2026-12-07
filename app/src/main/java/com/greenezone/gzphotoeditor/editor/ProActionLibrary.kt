@@ -122,6 +122,7 @@ internal object ProActionCodec {
             is ProPhotoOpacityActionPattern -> 5
             is ProGroupOpacityActionPattern -> 4
             is ProEffectActionPattern -> when {
+                pattern.hasGroupStroke -> 11
                 pattern.hasGroupBevel -> 8
                 pattern.hasTintedShadow -> 7
                 pattern.hasGroupShadow -> 6
@@ -156,6 +157,7 @@ internal object ProActionCodec {
                 .apply {
                     effect.shadowSoftness?.let { put("shadowSoftness", it) }
                     effect.bevelLight?.let { put("bevelLight", it.name) }
+                    effect.strokeColor?.let { put("strokeColor", it.name) }
                     if (effect.shadowColor != ProGroupStrokeColor.BLACK) put("shadowColor", effect.shadowColor.name)
                     effect.brightnessRange?.let { range ->
                         put("range", JSONObject().put("channel", range.channel.name)
@@ -167,7 +169,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..10) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
+        if (version !in 1..11) throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         record.exactFields("version", "id", "name", "steps")
         val id = record.get("id") as? String ?: throw IOException("Invalid saved action ID.")
         val name = record.get("name") as? String ?: throw IOException("Invalid saved action name.")
@@ -236,13 +238,19 @@ internal object ProActionCodec {
                 ProGroupBevelLight.entries.firstOrNull { it.name == row.opt("bevelLight") }
                     ?: throw IOException("Invalid saved bevel light.")
             } else null
+            val stroke = if (version >= 11 && row.has("strokeColor")) {
+                ProGroupStrokeColor.entries.firstOrNull { it.name == row.opt("strokeColor") }
+                    ?: throw IOException("Invalid saved stroke color.")
+            } else null
             row.exactFields(*fields, *listOfNotNull("range".takeIf { range != null },
                 "shadowSoftness".takeIf { shadow != null }, "bevelLight".takeIf { bevel != null },
-                "shadowColor".takeIf { color != ProGroupStrokeColor.BLACK }).toTypedArray())
+                "shadowColor".takeIf { color != ProGroupStrokeColor.BLACK },
+                "strokeColor".takeIf { stroke != null }).toTypedArray())
             val kind = ProPixelEffect.entries.firstOrNull {
-                it.name == row.opt("kind") && ((it == ProPixelEffect.NONE) == (shadow != null || bevel != null))
+                it.name == row.opt("kind") &&
+                    ((it == ProPixelEffect.NONE) == (shadow != null || bevel != null || stroke != null))
             } ?: throw UnsupportedProAction("This saved action references an unsupported effect.")
-            if (scope == ProEffectScope.GROUP_OUTPUT && shadow == null && bevel == null &&
+            if (scope == ProEffectScope.GROUP_OUTPUT && shadow == null && bevel == null && stroke == null &&
                 !kind.supportsIsolatedGroupOutput()) {
                 throw UnsupportedProAction("This saved group action references an unsupported point effect.")
             }
@@ -251,12 +259,13 @@ internal object ProActionCodec {
             val strength = row.exactInt("strength")
             val enabled = row.get("enabled") as? Boolean ?: throw IOException("Invalid action enable state.")
             if (bits < 0 || amount !in 0f..1f || strength !in 0..255) throw IOException("Invalid action effect settings.")
-            ProPortableEffect(kind, amount, strength, enabled, range, shadow, color, bevel)
+            ProPortableEffect(kind, amount, strength, enabled, range, shadow, color, bevel, stroke)
         })
         if (version == 2 && !pattern.hasBrightnessRanges) throw IOException("This action version requires an effect range.")
         if (version == 6 && !pattern.hasGroupShadow) throw IOException("This action version requires a group shadow.")
         if (version == 7 && !pattern.hasTintedShadow) throw IOException("This action version requires a tinted group shadow.")
         if (version == 8 && !pattern.hasGroupBevel) throw IOException("This action version requires a group bevel.")
+        if (version == 11 && !pattern.hasGroupStroke) throw IOException("This action version requires a group stroke.")
         return ProEffectAction(id, name, pattern)
     }
 

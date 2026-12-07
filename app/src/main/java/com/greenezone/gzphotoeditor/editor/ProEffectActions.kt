@@ -11,38 +11,43 @@ internal data class ProPortableEffect(
     val brightnessRange: ProEffectBrightnessRange? = null,
     val shadowSoftness: Int? = null,
     val shadowColor: ProGroupStrokeColor = ProGroupStrokeColor.BLACK,
-    val bevelLight: ProGroupBevelLight? = null
+    val bevelLight: ProGroupBevelLight? = null,
+    val strokeColor: ProGroupStrokeColor? = null
 ) {
     init {
         require(amount in 0f..1f && amount.toRawBits() >= 0 && strength in 0..255)
-        require(shadowSoftness == null || bevelLight == null)
-        require((kind == ProPixelEffect.NONE) == (shadowSoftness != null || bevelLight != null))
+        val groupStyles = listOfNotNull(shadowSoftness, bevelLight, strokeColor)
+        require(groupStyles.size <= 1)
+        require((kind == ProPixelEffect.NONE) == groupStyles.isNotEmpty())
         require(shadowSoftness != null || shadowColor == ProGroupStrokeColor.BLACK)
         if (shadowSoftness != null) {
             require(brightnessRange == null && shadowSoftness in ProGroupShadow.softnesses)
             require(amount == ProGroupShadow.amount(ProGroupShadow.distance(amount)))
         }
+        if (strokeColor != null) require(amount == ProGroupStroke.amount(ProGroupStroke.width(amount)))
     }
 
     val label: String get() = when {
         bevelLight != null -> "Inset bevel"
         shadowSoftness != null -> "Offset shadow"
+        strokeColor != null -> "Outer stroke"
         else -> kind.label
     }
     val shadowDistance: Int? get() = shadowSoftness?.let { ProGroupShadow.distance(amount) }
+    val strokeWidth: Int? get() = strokeColor?.let { ProGroupStroke.width(amount) }
 
     fun instantiate(id: String): ProEffectInstance =
         ProEffectInstance(id, kind, amount, strength, enabled, brightnessRange = brightnessRange,
             groupShadow = shadowSoftness != null, groupShadowSoftness = shadowSoftness ?: 0,
             groupShadowColor = shadowColor, groupInsetBevel = bevelLight != null,
-            groupBevelLight = bevelLight ?: ProGroupBevelLight.UPPER_LEFT)
+            groupBevelLight = bevelLight ?: ProGroupBevelLight.UPPER_LEFT, groupOuterStroke = strokeColor)
 
     companion object {
         fun from(instance: ProEffectInstance): ProPortableEffect = ProPortableEffect(
             instance.kind, if (instance.amount == 0f) 0f else instance.amount,
             instance.strength, instance.enabled, instance.brightnessRange,
             instance.groupShadowSoftness.takeIf { instance.groupShadow }, instance.groupShadowColor,
-            instance.groupBevelLight.takeIf { instance.groupInsetBevel }
+            instance.groupBevelLight.takeIf { instance.groupInsetBevel }, instance.groupOuterStroke
         )
     }
 }
@@ -59,13 +64,17 @@ internal class ProEffectActionPattern(
     val hasGroupShadow: Boolean get() = effects.any { it.shadowSoftness != null }
     val hasTintedShadow: Boolean get() = effects.any { it.shadowColor != ProGroupStrokeColor.BLACK }
     val hasGroupBevel: Boolean get() = effects.any { it.bevelLight != null }
+    val hasGroupStroke: Boolean get() = effects.any { it.strokeColor != null }
 
     init {
         require(this.effects.size in 1..ProEffectStack.MAX_EFFECTS)
-        require(!(hasGroupShadow || hasGroupBevel) || scope == ProEffectScope.GROUP_OUTPUT)
+        require(!(hasGroupShadow || hasGroupBevel || hasGroupStroke) || scope == ProEffectScope.GROUP_OUTPUT)
         require(this.effects.count { it.shadowSoftness != null } <= 1)
-        require(scope != ProEffectScope.GROUP_OUTPUT ||
-            this.effects.all { it.shadowSoftness != null || it.bevelLight != null || it.kind.supportsIsolatedGroupOutput() })
+        require(this.effects.count { it.strokeColor != null } <= 1)
+        require(scope != ProEffectScope.GROUP_OUTPUT || this.effects.all {
+            it.shadowSoftness != null || it.bevelLight != null || it.strokeColor != null ||
+                it.kind.supportsIsolatedGroupOutput()
+        })
     }
 
     override fun equals(other: Any?): Boolean =
@@ -475,11 +484,14 @@ internal object ProEffectActions {
                 when {
                     effectProblem != null -> effectProblem
                     !append && ((effect.groupShadow && !pattern.hasGroupShadow) ||
-                        (effect.groupInsetBevel && !pattern.hasGroupBevel)) -> unsupportedGroupStack(group)
+                        (effect.groupInsetBevel && !pattern.hasGroupBevel) ||
+                        (effect.groupOuterStroke != null && !pattern.hasGroupStroke)) -> unsupportedGroupStack(group)
                     !append && !pattern.hasBrightnessRanges && effect.brightnessRange != null ->
                         "${group.name} uses an effect range. Its stack was kept."
                     append && pattern.hasGroupShadow && effect.groupShadow ->
                         "${group.name} already has an offset shadow. Replace its stack to apply this shadow."
+                    append && pattern.hasGroupStroke && effect.groupOuterStroke != null ->
+                        "${group.name} already has an outer stroke. Replace its stack to apply this stroke."
                     else -> null
                 }
             }
@@ -498,7 +510,7 @@ internal object ProEffectActions {
             return ProActionPreflight.Declined("These groups would exceed the project's ordered effects limit.")
         }
         val plan = ProEffectActionPlan(document, action, mode, targets)
-        if (pattern.hasGroupShadow || pattern.hasGroupBevel) {
+        if (pattern.hasGroupShadow || pattern.hasGroupBevel || pattern.hasGroupStroke) {
             // Evaluate the same resulting graph before offering an action that cannot render.
             val draft = apply(plan, document)
             if (draft is ProActionApplication.Declined) return ProActionPreflight.Declined(draft.message)
@@ -570,6 +582,12 @@ internal object ProEffectActions {
         }
         if (pattern.hasGroupBevel && !ProRaster.supportsGroupComposition(next, ProMath.intendedCanvasSize(next))) {
             return ProActionApplication.Declined("The resulting bevels exceed the group rendering budget.")
+        }
+        if (pattern.hasGroupStroke) {
+            val canvas = ProMath.intendedCanvasSize(next)
+            if (!ProRaster.supportsGroupStroke(canvas) || !ProRaster.supportsGroupComposition(next, canvas)) {
+                return ProActionApplication.Declined("The resulting strokes exceed the group rendering budget.")
+            }
         }
         if (!ProMath.valid(next)) return ProActionApplication.Declined("The resulting effect stacks do not fit this Pro project.")
         return ProActionApplication.Applied(next)
@@ -655,7 +673,7 @@ internal object ProEffectActions {
         instance.groupShadow && instance.brightnessRange != null ->
             "Clear the Offset shadow range before saving or replacing this effect action."
         hasOwnedMask(instance) -> unsupportedGroupStack(group)
-        instance.groupShadow || instance.groupInsetBevel ||
+        instance.groupShadow || instance.groupInsetBevel || instance.groupOuterStroke != null ||
             (instance.kind.supportsIsolatedGroupOutput() && !instance.isSpatial) -> null
         else -> unsupportedGroupStack(group)
     }
