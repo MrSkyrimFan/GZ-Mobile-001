@@ -16,6 +16,16 @@ internal fun RegularHdrLinearSource.writeToneMappedSdrPng(
     }
 }
 
+internal fun RegularHdrLinearSource.writeToneMappedSdrTiff(
+    destination: OutputStream, document: EditDocument, white: RegularHdrWhitePoint,
+    scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace, checkActive: () -> Unit = {}
+): PrecisionTiff16.Info = withToneMappedSdrRows(document, white, colorSpace, scratchDirectory, checkActive) { rows, width, height ->
+    PrecisionTiff16.writeLinearRgb(width, height, destination, colorSpace, PrecisionWorkingProfiles.bytes(colorSpace),
+        hasAlpha = rows.hasAlpha, exposureEv = 0f, cancelCheck = checkActive) { y, row ->
+        rows.read(y, row)
+    }
+}
+
 internal fun RegularHdrLinearSource.toneMappedSdrProxy(
     maxEdge: Int, document: EditDocument, white: RegularHdrWhitePoint,
     scratchDirectory: File, colorSpace: PrecisionTiff16.ColorSpace = PrecisionTiff16.ColorSpace.SRGB,

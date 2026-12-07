@@ -51,6 +51,7 @@ import java.io.DataInputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Base64
@@ -1186,6 +1187,109 @@ class AndroidRegularHdrRouteTest {
                 }
                 assertArrayEquals(originalBytes, workspace.read(original))
                 assertArrayEquals(originalBytes, workspace.read(alias))
+            }
+        }
+    }
+
+    @Test fun toneMappedTiffUsesSelectedProfileAndRecoversTheFrozenOriginal() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val originalBytes = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACEAYAAADN5LpZAAAABGNJQ1AJEAABTSMj/gAAAD1JREFUeAEBMgDN/wCD+EldNdJaTYP4" +
+                "SV010gAAlKeUp5Sn//8Ag/hJXTXSWk2D+EldNdIAAJSnlKeUp///YAgZTaJ8BQUAAAAASUVORK5CYII="
+        )
+        val identity = RegularPrecisionSource.Identity(sha(originalBytes), originalBytes.size.toLong(), 3, 2)
+        val sentinel = byteArrayOf(8, 18, 28, 38)
+        val name = "HDR to P3 TIFF"
+        RegularDngWorkspace(context).use { workspace ->
+            val original = workspace.pngInDownloads("hdr-tiff-original", originalBytes)
+            val output = workspace.tiff("hdr-tiff-output", sentinel)
+            val journal = PendingExportJournal(workspace.storage.filesDir)
+            lateinit var saved: NativeRegularState
+            lateinit var frozen: String
+            fun pending() = requireNotNull(journal.read(ExportWorkspace.PHOTO)).also { record ->
+                val request = requireNotNull(PhotoExportRequest.decode(record))
+                assertEquals("image/tiff", record.mime)
+                assertEquals(record.recipe, request.encode())
+                assertEquals(saved.ownerId, record.nativeOwnerId)
+                assertEquals(original, request.source)
+                assertEquals(identity, request.precision)
+                assertEquals(saved.document, request.edits)
+                assertEquals(RegularHdrWhitePoint.FOUR, request.hdrWhitePoint)
+                assertEquals(PrecisionTiff16.ColorSpace.DISPLAY_P3, request.tiffColorSpace)
+            }
+            workspace.withEditor(compose) { editor ->
+                editor.openHdrPq(original)
+                val opened = editor.awaitRegular { it.precision == identity }
+                editor.saveProject(name, scrollToCommand = true)
+                saved = editor.awaitRegular { it.ownerId == opened.ownerId && it.savedRef?.name == name }
+                openToneDialog(editor)
+                val export = compose.onNodeWithTag("regular-hdr-sdr-export")
+                val p3 = compose.onNodeWithTag("regular-hdr-sdr-profile-displayP3").performScrollTo()
+                p3.assertIsEnabled().performTouchInput { click(center) }
+                editor.waitText("SDR proof · 4× white · sRGB projection of Display P3")
+                val stalePng = requireNotNull(export.assertIsEnabled().fetchSemanticsNode()
+                    .config[SemanticsActions.OnClick].action)
+                val tiff = compose.onNodeWithText("TIFF", substring = false)
+                if (!tiff.isDisplayed()) tiff.performScrollTo()
+                tiff.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+                tiff.assertIsSelected()
+                compose.runOnIdle { stalePng() }
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                compose.onNodeWithText("Export 16-bit TIFF", substring = false).assertIsDisplayed()
+                editor.expectHdrSdrTiffDestination()
+                export.assertIsEnabled().performTouchInput { click(center) }
+                editor.deliverPngExport(original) { frozen = pending().recipe }
+                editor.waitText("Export destination cannot overwrite the original.", substring = true)
+                assertEquals(PendingExportPhase.RETRY, pending().phase)
+                assertArrayEquals(originalBytes, workspace.read(original))
+                assertArrayEquals(sentinel, workspace.read(output))
+            }
+            workspace.withEditor(compose) { editor ->
+                editor.waitText("Resume export")
+                assertEquals(frozen, pending().recipe)
+                editor.expectHdrSdrTiffDestination()
+                compose.onNodeWithText("Retry export").assertIsEnabled().performClick()
+                editor.deliverPngExport(output) {
+                    assertEquals(frozen, pending().recipe)
+                    assertArrayEquals(sentinel, workspace.read(output))
+                }
+                editor.waitText("Saved 3 × 2 · Tone-mapped SDR · 16-bit TIFF · Display P3", substring = true)
+                assertNull(journal.read(ExportWorkspace.PHOTO))
+                val bytes = workspace.read(output)
+                val tiff = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                assertEquals(0x4949, tiff.getShort(0).toInt())
+                assertEquals(42, tiff.getShort(2).toInt())
+                val directory = tiff.getInt(4)
+                val tags = (0 until tiff.getShort(directory).toInt()).associate { index ->
+                    val offset = directory + 2 + index * 12
+                    (tiff.getShort(offset).toInt() and 65_535) to offset
+                }
+                fun value(tag: Int) = tiff.getInt(tags.getValue(tag) + 8)
+                assertEquals(3, value(256))
+                assertEquals(2, value(257))
+                assertEquals(2, value(338))
+                val profileStart = value(34_675)
+                val profileLength = tiff.getInt(tags.getValue(34_675) + 4)
+                assertEquals("f8ca23ac787e3ea2da1a82b85d2c08c1da3999cb7a6a6eb57ef85116f631c436",
+                    sha(bytes.copyOfRange(profileStart, profileStart + profileLength)))
+                val strip = value(273)
+                assertEquals(48, value(279))
+                // Known PQ input, independently calculated P3 D65 conversion and Reinhard tone-map.
+                val expected = intArrayOf(52_489, 5_948, 7_707, 23_117, 52_489, 5_948, 7_707, 0,
+                    49_516, 49_516, 49_516, 65_535)
+                for (sample in 0 until 24) {
+                    val actual = tiff.getShort(strip + sample * 2).toInt() and 65_535
+                    val offset = sample % expected.size
+                    if (offset % 4 == 3) assertEquals(expected[offset], actual)
+                    else assertEquals(expected[offset].toDouble(), actual.toDouble(), 1.0)
+                }
+                assertEquals(saved, editor.awaitRegular { it.ownerId == saved.ownerId })
+                editor.openProject(name, restoredPhoto = true)
+                val reopened = editor.awaitRegular { it.ownerId != saved.ownerId && it.savedRef == saved.savedRef }
+                assertEquals(saved.document, reopened.document)
+                assertEquals(identity, reopened.precision)
+                assertEquals(original, reopened.uri)
+                assertArrayEquals(originalBytes, workspace.read(original))
             }
         }
     }

@@ -17,8 +17,10 @@ internal object RegularJpegIptc {
     private const val KEYWORD = 0x0219
     private const val MAX_KEYWORD_BYTES = 64
     const val MAX_PACKET_BYTES = 65_533
+    private const val BY_LINE = 0x0250
     private const val HEADLINE = 0x0269
     private const val CREDIT = 0x026e
+    private const val COPYRIGHT = 0x0274
     private const val CAPTION = 0x0278
     private val photoshop = "Photoshop 3.0\u0000".toByteArray(Charsets.US_ASCII)
     private val utf8Designation = byteArrayOf(0x1b, 0x25, 0x47)
@@ -67,6 +69,7 @@ internal object RegularJpegIptc {
         if (packet.size > MAX_PACKET_BYTES) throw Malformed("The IPTC packet exceeds the supported size.")
         val fields = mutableMapOf<Int, ByteArray>()
         val keywords = mutableListOf<ByteArray>()
+        val byLines = mutableListOf<ByteArray>()
         var keywordsUnavailable = false
         val input = ByteBuffer.wrap(packet)
         while (input.hasRemaining()) {
@@ -84,8 +87,14 @@ internal object RegularJpegIptc {
                 }
                 continue
             }
+            if (dataset == BY_LINE) {
+                if (length !in 1..32 || byLines.size >= RegularCatalog.MAX_CREATORS_PER_ITEM) invalidDataset()
+                byLines += ByteArray(length).also { input.get(it) }
+                continue
+            }
             val maximum = when (dataset) {
                 CHARACTER_SET, CREDIT -> 32
+                COPYRIGHT -> 128
                 HEADLINE -> RegularCatalog.MAX_HEADLINE_BYTES
                 CAPTION -> 2_000
                 else -> null
@@ -123,6 +132,14 @@ internal object RegularJpegIptc {
         val headline = fields[HEADLINE]?.let {
             RegularCatalog.normalizeHeadline(decode(it)) ?: throw Malformed("The IPTC headline is invalid.")
         }
+        val copyright = fields[COPYRIGHT]?.let {
+            val notice = decode(it)
+            if (notice.any { it.isISOControl() }) throw Malformed("The IPTC copyright notice is invalid.")
+            RegularCatalog.normalizeCopyrightNotice(notice) ?: throw Malformed("The IPTC copyright notice is invalid.")
+        }
+        val creators = byLines.takeIf { it.isNotEmpty() }?.let {
+            RegularCatalog.normalizeCreators(it.map(::decode)) ?: throw Malformed("The IPTC by-line is invalid.")
+        }
         val tags = if (keywordsUnavailable || keywords.isEmpty()) null else try {
             val decoded = keywords.mapTo(LinkedHashSet(), ::decode)
             if (decoded.any { text -> text.any { it.isISOControl() || it == '\uFFFE' || it == '\uFFFF' } }) null
@@ -130,9 +147,10 @@ internal object RegularJpegIptc {
         } catch (_: Malformed) {
             null
         }
-        val patch = if (caption == null && credit == null && headline == null && tags == null) null
+        val patch = if (caption == null && credit == null && headline == null && tags == null && copyright == null && creators == null) null
         else RegularCatalogXmp.Patch(name = null, rating = null, tags = tags,
-            description = caption, creditLine = credit, headline = headline)
+            description = caption, creditLine = credit, copyrightNotice = copyright, creators = creators,
+            headline = headline)
         return Inspection(patch, keywordsUnavailable || (keywords.isNotEmpty() && tags == null))
     }
 

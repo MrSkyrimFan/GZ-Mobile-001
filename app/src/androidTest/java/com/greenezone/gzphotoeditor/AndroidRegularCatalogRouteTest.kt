@@ -4406,6 +4406,22 @@ class AndroidRegularCatalogRouteTest {
                     .map { it.encodeToByteArray() }
                 val importedKeywords = setOf("cafe\u0301 pier", "rail bridge", "港 朝")
                 val keywordText = "cafe\u0301 pier, rail bridge, 港 朝"
+                val byLines = listOf("Zélie 山", "Ana Finch")
+                val copyright = "© Pier Collective"
+                val rightsOnly = RegularJpegIptc.read(classicIptcJpeg(byLines = byLines,
+                    copyrights = listOf(copyright)).inputStream())
+                assertEquals(RegularJpegIptc.Inspection(RegularCatalogXmp.Patch(name = null, rating = null,
+                    tags = null, copyrightNotice = copyright, creators = byLines)), rightsOnly)
+                for (malformed in listOf(
+                    classicIptcJpeg(byLines = listOf("x".repeat(33))),
+                    classicIptcJpeg(byLines = listOf("Ana Finch", "Ana Finch")),
+                    classicIptcJpeg(copyrights = listOf("x".repeat(129))),
+                    classicIptcJpeg(copyrights = listOf(copyright, "Other copyright"))
+                )) {
+                    assertThrows(RegularJpegIptc.Malformed::class.java) {
+                        RegularJpegIptc.read(malformed.inputStream())
+                    }
+                }
                 val keywordsOnly = RegularJpegIptc.read(classicIptcJpeg(keywords = keywords).inputStream())
                 assertEquals(RegularJpegIptc.Inspection(
                     RegularCatalogXmp.Patch(name = null, rating = null, tags = importedKeywords)), keywordsOnly)
@@ -4727,10 +4743,14 @@ class AndroidRegularCatalogRouteTest {
         val label = if (tiff) "TIFF" else "PNG"
         val metadataKind = if (iptc) "IPTC" else "XMP"
         val project = "Named $label $metadataKind"
+        val byLines = listOf("Zoe Frost", "Adrian Rivera")
+        val copyright = "Bay Archive rights"
         val packet = if (iptc) {
             ByteArrayOutputStream().also { buffer ->
                 DataOutputStream(buffer).use { output ->
-                    for ((dataset, text) in listOf(105 to "Embedded TIFF headline", 110 to "Embedded TIFF credit")) {
+                    val fields = byLines.map { 80 to it } + listOf(
+                        105 to "Embedded TIFF headline", 110 to "Embedded TIFF credit", 116 to copyright)
+                    for ((dataset, text) in fields) {
                         val bytes = text.toByteArray(Charsets.US_ASCII)
                         output.writeByte(0x1c)
                         output.writeByte(2)
@@ -4786,6 +4806,10 @@ class AndroidRegularCatalogRouteTest {
                     awaitText("$metadataKind from original $label")
                     awaitText(if (iptc) "Headline · Embedded TIFF headline" else "Title · Embedded $label title")
                     awaitText("Credit · Embedded $label credit")
+                    if (iptc) {
+                        awaitText("Creators\n" + byLines.joinToString("\n"))
+                        awaitText("Copyright notice · $copyright")
+                    }
                     assertEquals(item, fixture.catalog().item(item.id))
                 }
                 review()
@@ -4812,7 +4836,8 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.APPLY)
                 awaitText(if (iptc) "IPTC metadata imported." else "Original XMP metadata imported.")
                 val updated = item.copy(version = item.version + 1,
-                    metadata = item.metadata.copy(creditLine = "Embedded $label credit"))
+                    metadata = item.metadata.copy(creditLine = "Embedded $label credit",
+                        copyrightNotice = copyright.takeIf { iptc }, creators = byLines.takeIf { iptc }))
                 assertEquals(updated, fixture.catalog().item(item.id))
                 assertEquals(sibling, fixture.catalog().item(siblingId))
 
@@ -5833,7 +5858,9 @@ class AndroidRegularCatalogRouteTest {
         credit: String? = null,
         headline: String? = null,
         repeatedCredit: Boolean = false,
-        keywords: List<ByteArray> = emptyList()
+        keywords: List<ByteArray> = emptyList(),
+        byLines: List<String> = emptyList(),
+        copyrights: List<String> = emptyList()
     ): ByteArray {
         fun data(write: DataOutputStream.() -> Unit): ByteArray =
             ByteArrayOutputStream().also { output -> DataOutputStream(output).use(write) }.toByteArray()
@@ -5859,9 +5886,11 @@ class AndroidRegularCatalogRouteTest {
             dataset(1, 90, byteArrayOf(0x1b, 0x25, 0x47))
             dataset(2, 5, "Unselected IPTC title".encodeToByteArray())
             for (keyword in keywords) dataset(2, 25, keyword)
+            for (byLine in byLines) dataset(2, 80, byLine.encodeToByteArray())
             headline?.let { dataset(2, 105, it.encodeToByteArray()) }
             credit?.let { dataset(2, 110, it.encodeToByteArray()) }
             if (repeatedCredit) dataset(2, 110, "Other credit".encodeToByteArray())
+            for (copyright in copyrights) dataset(2, 116, copyright.encodeToByteArray())
             caption?.let { dataset(2, 120, it.encodeToByteArray()) }
         }
         val photoshop = data {
