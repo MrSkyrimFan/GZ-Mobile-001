@@ -32,14 +32,18 @@ internal object GifSourceMetadata {
                 yield(bytes)
             }
         }
-        private suspend fun SequenceScope<Int>.subBlocks(loop: Boolean = false) {
-            do {
-                val n = stream.readUnsignedByte()
-                chunk[0] = n.toByte()
-                stream.readFully(chunk, 1, n)
-                if (loop && n == 3 && unsigned(1) == 1) repeat = word(2)
-                yield(n + 1)
-            } while (n != 0)
+        private suspend fun SequenceScope<Int>.subBlocks(loop: Boolean = false, imageData: Boolean = false) {
+            var length = stream.readUnsignedByte()
+            require(!imageData || length > 0) { "A GIF frame has no image data." }
+            while (length > 0) {
+                chunk[0] = length.toByte()
+                stream.readFully(chunk, 1, length)
+                if (loop && length == 3 && unsigned(1) == 1) repeat = word(2)
+                yield(length + 1)
+                length = stream.readUnsignedByte()
+            }
+            chunk[0] = 0
+            yield(1)
         }
 
         val parts = sequence {
@@ -104,7 +108,7 @@ internal object GifSourceMetadata {
                         colorTable(local)
                         stream.readFully(chunk, 0, 1)
                         yield(1)
-                        subBlocks()
+                        subBlocks(imageData = true)
                         if (inspect) times.add(duration)
                         duration += holdMs
                         frames++

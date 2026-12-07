@@ -818,13 +818,18 @@ object ProRaster {
                 }
                 return
             }
-            val prepared = images?.get(index)
+            // Defringe uses the moving draft coverage to decide which RGB samples can donate.
+            val sourceCache = images?.takeUnless {
+                index == draftLayer && draftImage != null &&
+                    layer.paintedMask?.takeIf { it.enabled }?.subject?.defringe != null
+            }
+            val prepared = sourceCache?.get(index)
             val image = prepared ?: prepareImage(index, layer, width, height, preview,
                 images?.pixelsPerSource, regularStickers, cancel, loader, sharpenComparison?.sourceFor(layer)?.size)
             val outputImage = image.bitmap
             var retained = prepared != null
             try {
-                if (!retained) retained = images?.keep(index, image) == true
+                if (!retained) retained = sourceCache?.keep(index, image) == true
                 val mask = layer.paintedMask
                 val refinedColorRange = mask?.takeIf { it.density != 0 && (it.enabled || inspectThis) }?.let {
                     ProPaintedMaskRaster.resolveColorRange(it, cancel)

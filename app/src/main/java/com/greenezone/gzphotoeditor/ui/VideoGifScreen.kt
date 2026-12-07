@@ -128,6 +128,7 @@ internal fun VideoGifScreenContent(
         mutableStateOf<GifVerifiedVideo.Snapshot?>(null)
     }
     var verificationVisible by remember(clip?.uri, clip?.fingerprint) { mutableStateOf(false) }
+    var previewVerificationRetry by remember { mutableIntStateOf(0) }
     var notice by remember { mutableStateOf("") }
     var lastExport by remember { mutableStateOf<Uri?>(null) }
     var outputPreview by remember { mutableStateOf<Uri?>(null) }
@@ -156,7 +157,7 @@ internal fun VideoGifScreenContent(
     val exporting = gifExport.active
     val committingExport = gifExport.committing
     val sourceFingerprint = clip?.fingerprint
-    LaunchedEffect(clip?.uri, sourceFingerprint, exporting) {
+    LaunchedEffect(clip?.uri, sourceFingerprint, exporting, previewVerificationRetry) {
         val source = clip ?: return@LaunchedEffect
         val fingerprint = sourceFingerprint ?: return@LaunchedEffect
         if (exporting) return@LaunchedEffect
@@ -626,6 +627,9 @@ internal fun VideoGifScreenContent(
                     if (relink) custody.rebindVideo(next, history)
                     commit(captured.copy(video = next), position)
                     persistVideoSession()
+                } else if (relink && verifiedPreview == null) {
+                    // A restored locator can pass verification without changing the saved clip.
+                    previewVerificationRetry++
                 }
                 notice = if (relink) "Original source relinked. Timing and edits are kept."
                     else "Current source remembered. Save the project to keep its fingerprint."

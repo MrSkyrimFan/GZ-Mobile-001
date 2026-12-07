@@ -3,6 +3,7 @@ package com.greenezone.gzphotoeditor
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.greenezone.gzphotoeditor.editor.*
@@ -110,6 +111,89 @@ class AndroidProPsdNativeBridgeTest {
         val profileFailure = runCatching { ProPsdNativeBridge.prepareImport(profiled, "Profiled") }.exceptionOrNull()
         assertTrue(profileFailure is ProPsdRejected && profileFailure.message.orEmpty().contains("color profile"))
     }
+
+    @Test
+    fun psdClippingKeepsMemberPixelMaskSeparateThroughNativeReopen() {
+        val samples = List(16 * 16) { index ->
+            when (index % 16) {
+                6 -> 0
+                7 -> 128
+                else -> 255
+            }
+        }
+        // The independent fixture writes the same standard -2 channel on a raster record.
+        val memberMask = AndroidProPsdGroupFixture.FolderMask(4, 8, 20, 24, samples = samples)
+        val base = AndroidProPsdGroupFixture.Entry(12, "Red base", 0, left = 6, color = Color.RED,
+            transparentLeftColumns = 3)
+        val member = AndroidProPsdGroupFixture.Entry(13, "Blue clip", 0, left = 4, color = Color.BLUE,
+            clipping = 1, folderMask = memberMask)
+        val input = AndroidProPsdGroupFixture.bytes(listOf(base, member),
+            resources = mapOf(1069 to byteArrayOf(0, 1, 0, 0, 0, 13)))
+        val originalBytes = input.copyOf()
+        val inputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(input, includeRasterSamples = true)
+        assertEquals(listOf(0, 1), inputHeaders.map { it.clipping })
+        assertEquals(samples, inputHeaders.last().maskSamples)
+
+        val maskedBase = AndroidProPsdGroupFixture.bytes(
+            listOf(base.copy(folderMask = memberMask.copy(left = 6, right = 22)), member.copy(folderMask = null)))
+        val refused = assertThrows(ProPsdRejected::class.java) { ProPsdCodec.read(ByteArrayInputStream(maskedBase)) }
+        assertEquals(12, refused.layerId)
+        assertTrue(refused.message.orEmpty().contains("Red base cannot keep a pixel mask on a raster clipping base"))
+
+        val opened = ProLayeredFormat.PSD.open(context, Uri.EMPTY, ByteArrayInputStream(input)) {}
+        try {
+            val current = opened.document
+            val clipId = requireNotNull(current.layers.last().layerId)
+            assertEquals(clipId, opened.selectedLayerId)
+            assertTrue(opened.notes.any { it.recordId == clipId && it.detail.contains("remains editable") })
+            val sourceCopies = current.layers.associate { it.uri to sourceBytes(Uri.parse(it.uri)) }
+            val reopened = requireNotNull(ProStore.decode(ProStore.encode(current)))
+            assertEquals(current, reopened)
+            assertEquals(listOf("Red base", "Blue clip"), reopened.layers.map { it.name })
+            val tree = requireNotNull(reopened.layerTree)
+            val clip = tree.roots.last() as ProLayerNode.Layer
+            assertEquals(reopened.layers.first().layerId, clip.clippingBase)
+            assertNull(reopened.layers.first().paintedMask)
+            val mask = requireNotNull(reopened.layers.last().paintedMask)
+            assertEquals(clipId, mask.layerId)
+            assertTrue(mask.enabled)
+            assertEquals(samples, requireNotNull(mask.importedPixelMask).copySamples().map { it.toInt() and 255 })
+
+            val output = ByteArrayOutputStream()
+            val review = ProLayeredFormat.PSD.writeStage(context, reopened, opened.reset, "PSD clip mask", clipId, output) {}
+            assertTrue(review.any { it.recordId == clipId && it.detail.contains("independent editable pixel mask") })
+            val transferred = output.toByteArray()
+            val headers = AndroidProPsdGroupFixture.rawLayerHeaders(transferred, includeRasterSamples = true)
+            assertEquals(inputHeaders.map { it.clipping }, headers.map { it.clipping })
+            assertNull(headers.first().maskHeader)
+            assertEquals(inputHeaders.last().maskHeader, headers.last().maskHeader)
+            assertEquals(inputHeaders.last().maskChannelSize, headers.last().maskChannelSize)
+            assertEquals(samples, headers.last().maskSamples)
+            fun mergedAt(x: Int) = AndroidProPsdGroupFixture.rawCompositePixel(transferred, x, 16)
+            assertEquals(0x00ffffff, mergedAt(7))
+            assertEquals(Color.RED, mergedAt(10))
+            val half = mergedAt(11)
+            assertEquals(255, Color.alpha(half))
+            assertTrue(Color.red(half) in 126..128)
+            assertEquals(0, Color.green(half))
+            assertTrue(Color.blue(half) in 127..129)
+            assertEquals(Color.BLUE, mergedAt(12))
+            assertEquals(Color.RED, mergedAt(20))
+
+            val archived = ProPsdCodec.read(ByteArrayInputStream(transferred))
+            assertEquals(archived.layers.first().id, archived.layers.last().clippingBase)
+            assertEquals(archived.layers.last().id, archived.selectedIds.single())
+            assertEquals(clipId, archived.layers.last().nativeId)
+            assertEquals(Color.BLUE, row(archived.layers.last().pixels, 8)[6])
+            assertArrayEquals(originalBytes, input)
+            sourceCopies.forEach { (uri, bytes) -> assertArrayEquals(bytes, sourceBytes(Uri.parse(uri))) }
+        } finally {
+            opened.discardUnadopted()
+        }
+    }
+
+    private fun sourceBytes(uri: Uri): ByteArray =
+        requireNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() }
 
     private fun assertKnownPixels(document: ProDocument) {
         val bitmap: Bitmap = ProRaster.renderBoundSources(context, document, artboard.width, artboard.height, preview = false)
