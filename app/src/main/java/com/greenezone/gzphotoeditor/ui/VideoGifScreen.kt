@@ -1134,7 +1134,7 @@ internal fun VideoGifScreenContent(
                                                 onTrim = { requested, end -> trimTimeline(timelineOwner, requested, end) },
                                                 onFinish = { if (custody.identity.ownerId == timelineOwner) finishSlide() },
                                                 onSegmentAction = { action, frame, segment ->
-                                                    if (!action.trimsSegment || canEditSettledTimelineFrame(frame)) {
+                                                    if (!action.requiresSettledFrame || canEditSettledTimelineFrame(frame)) {
                                                         editSegment(action, document, segmentOwner, frame, segment)
                                                     }
                                                 })
@@ -1466,6 +1466,7 @@ private enum class GifSegmentAction {
     SPLIT, DUPLICATE, EARLIER, LATER, REMOVE, TOGGLE_FRAME_HOLD, TRIM_START, TRIM_END;
 
     val trimsSegment: Boolean get() = this == TRIM_START || this == TRIM_END
+    val requiresSettledFrame: Boolean get() = trimsSegment || this == TOGGLE_FRAME_HOLD
     val changesSegmentVisits: Boolean get() =
         this == DUPLICATE || this == EARLIER || this == LATER || this == REMOVE
 }
@@ -1525,7 +1526,7 @@ private fun GifTimeline(clip: GifVideoClip, index: Int, count: Int, enabled: Boo
     val holds = (track?.items?.firstOrNull { it.id == selected }?.frameHolds ?: clip.frameHolds)?.items.orEmpty()
     val hold = holds.firstOrNull { it.sourceTimeMs == sourceTime }
     if (sourceTime != null && (hold != null || clip.endMs - clip.startMs >= GifVideoSegments.MIN_SPAN_MS)) {
-        TextButton(enabled = enabled && canEditSegments && (hold != null || holds.size < GifVideoFrameHolds.LIMIT),
+        TextButton(enabled = enabled && canEditSettledFrame && (hold != null || holds.size < GifVideoFrameHolds.LIMIT),
             onClick = { onSegmentAction(GifSegmentAction.TOGGLE_FRAME_HOLD, index, selected) }) {
             Text(if (hold == null) "Hold frame +${GifVideoFrameHolds.DEFAULT_TICKS * 10} ms" else "Clear frame hold")
         }
