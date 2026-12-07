@@ -370,7 +370,7 @@ object ProRaster {
                 val stroke = effect.groupOuterStroke
                 if (stroke != null) {
                     ProGroupStroke.render(bitmap, nativeSize, ProGroupStroke.width(effect.amount),
-                        effect.strength, stroke, checkActive)
+                        effect.strength, stroke, effect.brightnessRange, checkActive)
                 } else {
                     renderGroupShadow(bitmap, ProGroupShadow.distance(effect.amount), effect.groupShadowSoftness,
                         effect.strength, effect.groupShadowColor.rgb, nativeSize, checkActive)

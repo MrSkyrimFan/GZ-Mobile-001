@@ -120,7 +120,7 @@ private sealed interface FocusRevision {
     ) : FocusRevision
 
     data class Alignment(
-        override val retained: RegularFocusSource.Recipe, val sourceSha256: String, val offset: RegularHdrAlignment.Offset
+        override val retained: RegularFocusSource.Recipe, val offsets: Map<String, RegularHdrAlignment.Offset>
     ) : FocusRevision
 }
 
@@ -182,7 +182,7 @@ private suspend fun prepareFocus(
                         revision.retained, sources, revision.sourceSha256, revision.quarterStops, ::ensureActive
                     )
                     is FocusRevision.Alignment -> RegularFocusDevelop.reviseAlignment(
-                        revision.retained, sources, revision.sourceSha256, revision.offset, ::ensureActive
+                        revision.retained, sources, revision.offsets, ::ensureActive
                     )
                 }
                 val stage = File.createTempFile("stage-", ".part", directory)
@@ -716,38 +716,60 @@ private fun FocusExposureRevisionDialog(
         onAdopt, onDismiss)
 }
 
-private class FocusAlignmentDraft(val offset: RegularHdrAlignment.Offset)
+private class FocusAlignmentDraft(
+    val index: Int, val offsets: Map<String, RegularHdrAlignment.Offset> = emptyMap()
+)
 
 @Composable
 private fun FocusAlignmentRevisionDialog(
     source: RegularFocusSource, index: Int, onAdopt: (PreparedFocusStack) -> Boolean, onDismiss: () -> Unit
 ) {
-    val input = source.recipe.inputs[index]
-    val photoName = "Focus photo ${index + 1} · ${input.identity.sha256.take(8)}"
+    val recipe = source.recipe
+    val donors = remember(recipe) { recipe.inputs.withIndex().filter { it.value.identity.sha256 != recipe.referenceSha256 } }
     val scope = rememberCoroutineScope()
-    var draft by remember { mutableStateOf(FocusAlignmentDraft(input.offset)) }
-    var requested by remember { mutableStateOf<RegularHdrAlignment.Offset?>(null) }
-    val offset = requested
-    if (offset != null) {
-        FocusInputRevisionPreview(FocusRevision.Alignment(source.recipe, input.identity.sha256, offset),
-            "Revised focus alignment", "regular-focus-alignment-revision", "$photoName · X ${offset.dx}, Y ${offset.dy} px",
-            onAdopt, onDismiss)
+    var draft by remember { mutableStateOf(FocusAlignmentDraft(index)) }
+    var requested by remember { mutableStateOf<Map<String, RegularHdrAlignment.Offset>?>(null) }
+
+    val offsets = requested
+    if (offsets != null) {
+        val summary = donors.mapNotNull { (donorIndex, donor) ->
+            offsets[donor.identity.sha256]?.let { offset ->
+                "Focus photo ${donorIndex + 1} · ${donor.identity.sha256.take(8)} · X ${offset.dx}, Y ${offset.dy} px"
+            }
+        }.joinToString("\n")
+        FocusInputRevisionPreview(FocusRevision.Alignment(recipe, offsets),
+            "Revised focus alignment", "regular-focus-alignment-revision", summary, onAdopt, onDismiss)
         return
     }
 
     val displayed = draft
-    val proposed = displayed.offset
-    val changed = proposed != input.offset
-    val canPreview = changed && RegularFocusDevelop.canReviseAlignment(source.recipe, input.identity.sha256, proposed)
+    val input = recipe.inputs[displayed.index]
+    val hash = input.identity.sha256
+    val proposed = displayed.offsets[hash] ?: input.offset
+    val changed = displayed.offsets.isNotEmpty()
+    val canPreview = changed && RegularFocusDevelop.canReviseAlignment(recipe, displayed.offsets)
     fun isCurrentDraft() = scope.isActive && requested == null && draft === displayed
     fun update(offset: RegularHdrAlignment.Offset) {
-        if (isCurrentDraft()) draft = FocusAlignmentDraft(offset)
+        if (!isCurrentDraft()) return
+        val next = if (offset == input.offset) displayed.offsets - hash else displayed.offsets + (hash to offset)
+        draft = FocusAlignmentDraft(displayed.index, next)
     }
 
     RegularCompositeInspectionDialog("Revise focus alignment", "regular-focus-alignment",
         { if (requested == null) onDismiss() }) {
-        Text(photoName)
+        Text("Focus photo ${displayed.index + 1} · ${hash.take(8)}")
         Text("Offsets change where the selected photo is sampled. The reference and saved crop stay fixed.")
+        if (donors.size > 1) {
+            donors.forEach { (donorIndex, donor) ->
+                val suffix = if (donor.identity.sha256 in displayed.offsets) " · adjusted" else ""
+                FilterChip(selected = donorIndex == displayed.index, onClick = {
+                    if (isCurrentDraft() && donorIndex != displayed.index) {
+                        draft = FocusAlignmentDraft(donorIndex, displayed.offsets)
+                    }
+                }, label = { Text("Focus photo ${donorIndex + 1}$suffix") },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("regular-focus-alignment-source-$donorIndex"))
+            }
+        }
         key(displayed) {
             FocusAlignmentAxis("x", proposed.dx) { update(proposed.copy(dx = it)) }
             FocusAlignmentAxis("y", proposed.dy) { update(proposed.copy(dy = it)) }
@@ -755,7 +777,7 @@ private fun FocusAlignmentRevisionDialog(
                 Text("This alignment would leave part of the saved crop uncovered.")
             }
             Button(onClick = {
-                if (isCurrentDraft() && canPreview) requested = proposed
+                if (isCurrentDraft() && canPreview) requested = displayed.offsets
             }, enabled = canPreview, modifier = Modifier.testTag("regular-focus-alignment-preview")) {
                 Text("Preview revised alignment")
             }

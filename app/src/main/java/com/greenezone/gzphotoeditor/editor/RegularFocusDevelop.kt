@@ -137,39 +137,44 @@ internal object RegularFocusDevelop {
     }
 
     fun canReviseAlignment(
-        retained: RegularFocusSource.Recipe, sourceSha256: String, offset: RegularHdrAlignment.Offset
-    ): Boolean = canAdoptRevision(retained, withAlignment(retained, sourceSha256, offset))
+        retained: RegularFocusSource.Recipe, offsets: Map<String, RegularHdrAlignment.Offset>
+    ): Boolean = alignmentRevision(retained, offsets) != null
 
     fun reviseAlignment(
-        retained: RegularFocusSource.Recipe, slices: List<Slice>, sourceSha256: String,
-        offset: RegularHdrAlignment.Offset, checkActive: () -> Unit
+        retained: RegularFocusSource.Recipe, slices: List<Slice>,
+        offsets: Map<String, RegularHdrAlignment.Offset>, checkActive: () -> Unit
     ): Prepared {
-        val revised = withAlignment(retained, sourceSha256, offset)
-        require(canAdoptRevision(retained, revised)) {
-            "Move a retained non-reference focus photo within the saved crop."
+        val revised = requireNotNull(alignmentRevision(retained, offsets)) {
+            "Move retained non-reference focus photos within the saved crop."
         }
         return plan(revised, slices, checkActive)
     }
 
-    private fun withAlignment(
-        retained: RegularFocusSource.Recipe, sourceSha256: String, offset: RegularHdrAlignment.Offset
-    ): RegularFocusSource.Recipe = RegularFocusSource.Recipe(retained.crop, retained.referenceSha256,
-        retained.inputs.map { if (it.identity.sha256 == sourceSha256) it.copy(offset = offset) else it },
-        retained.manualRegions)
+    private fun alignmentRevision(
+        retained: RegularFocusSource.Recipe, offsets: Map<String, RegularHdrAlignment.Offset>
+    ): RegularFocusSource.Recipe? {
+        val donorHashes = retained.inputs.map { it.identity.sha256 } - retained.referenceSha256
+        if (!donorHashes.containsAll(offsets.keys)) return null
+        val inputs = retained.inputs.map { input ->
+            offsets[input.identity.sha256]?.let { input.copy(offset = it) } ?: input
+        }
+        val revised = RegularFocusSource.Recipe(retained.crop, retained.referenceSha256, inputs, retained.manualRegions)
+        return revised.takeIf { canAdoptRevision(retained, it) }
+    }
 
     fun canAdoptRevision(retained: RegularFocusSource.Recipe, revised: RegularFocusSource.Recipe): Boolean {
         if (!canReviseRegion(retained) || revised.crop != retained.crop ||
             revised.referenceSha256 != retained.referenceSha256) return false
         if (revised.manualRegions != retained.manualRegions) return revised.inputs == retained.inputs
         if (revised.inputs.size != retained.inputs.size) return false
-        val (before, after) = retained.inputs.zip(revised.inputs).singleOrNull { (before, after) -> before != after }
-            ?: return false
-        if (before.identity.sha256 == retained.referenceSha256) return false
-        if (before.offset != after.offset) {
+        val changes = retained.inputs.zip(revised.inputs).filter { (before, after) -> before != after }
+        if (changes.any { (before, _) -> before.identity.sha256 == retained.referenceSha256 }) return false
+        if (changes.any { (before, after) -> before.offset != after.offset }) {
             val first = retained.inputs.first().identity
-            return before.copy(offset = after.offset) == after &&
+            return changes.all { (before, after) -> before.copy(offset = after.offset) == after } &&
                 RegularHdrAlignment.coversCrop(first.width, first.height, retained.crop, revised.inputs.map { it.offset })
         }
+        val (before, after) = changes.singleOrNull() ?: return false
         return after.exposureQuarterStops in -MAX_FOCUS_EXPOSURE_QUARTERS..MAX_FOCUS_EXPOSURE_QUARTERS &&
             before.copy(exposureQuarterStops = after.exposureQuarterStops) == after
     }
