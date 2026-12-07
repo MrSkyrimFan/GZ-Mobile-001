@@ -147,7 +147,7 @@ internal class NativeWorkCodec(
                     LAYERED_EXTENDED_LINK_VERSION, LAYERED_DETAIL_LINK_VERSION,
                     LAYERED_MASK_LINK_VERSION, LAYERED_FEATHER_LINK_VERSION, LAYERED_OWNED_MASK_LINK_VERSION,
                     LAYERED_ISOLATED_GROUP_LINK_VERSION, LAYERED_GROUP_MASK_LINK_VERSION,
-                    LAYERED_NESTED_GROUP_LINK_VERSION, LAYERED_CLIP_LINK_VERSION -> {
+                    LAYERED_NESTED_GROUP_LINK_VERSION, LAYERED_CLIP_LINK_VERSION, LAYERED_GROUP_CLIP_LINK_VERSION -> {
                         require(precision != null && state.has("pro") && state.has("link"))
                         require(precision.keys().asSequence().toSet() == setOf("sha256", "bytes", "width", "height"))
                         decodeRegularPrecisionSource(precision)
@@ -262,7 +262,8 @@ internal class NativeWorkCodec(
         if (isLayeredLinkVersion(version)) {
             val topology = layeredTopologyVersion(state)
             val usesTopology = version == LAYERED_ISOLATED_GROUP_LINK_VERSION || version == LAYERED_GROUP_MASK_LINK_VERSION ||
-                version == LAYERED_NESTED_GROUP_LINK_VERSION || version == LAYERED_CLIP_LINK_VERSION
+                version == LAYERED_NESTED_GROUP_LINK_VERSION || version == LAYERED_CLIP_LINK_VERSION ||
+                version == LAYERED_GROUP_CLIP_LINK_VERSION
             require(if (usesTopology) version == topology else topology == null)
             if (!usesTopology) {
                 val apertureVersion = layeredApertureVersion(state)
@@ -274,7 +275,8 @@ internal class NativeWorkCodec(
             when (version) {
                 LAYERED_DETAIL_LINK_VERSION, LAYERED_MASK_LINK_VERSION, LAYERED_FEATHER_LINK_VERSION,
                 LAYERED_OWNED_MASK_LINK_VERSION, LAYERED_ISOLATED_GROUP_LINK_VERSION,
-                LAYERED_GROUP_MASK_LINK_VERSION, LAYERED_NESTED_GROUP_LINK_VERSION, LAYERED_CLIP_LINK_VERSION -> Unit
+                LAYERED_GROUP_MASK_LINK_VERSION, LAYERED_NESTED_GROUP_LINK_VERSION, LAYERED_CLIP_LINK_VERSION,
+                LAYERED_GROUP_CLIP_LINK_VERSION -> Unit
                 LAYERED_EXTENDED_LINK_VERSION -> require(usesLargerLayeredGraph(state))
                 else -> {
                     // A two-photo link could retain a wider, independent Undo document.
@@ -309,6 +311,7 @@ internal class NativeWorkCodec(
     private fun layeredTopologyVersion(state: NativeWorkState): Int? {
         val parent = state.link?.derivative?.parent?.let(::pro) ?: return null
         return when {
+            ProPrecisionBridge.hasLayeredGroupClipping(parent) -> LAYERED_GROUP_CLIP_LINK_VERSION
             ProPrecisionBridge.hasLayeredClipping(parent) -> LAYERED_CLIP_LINK_VERSION
             ProPrecisionBridge.hasNestedLayeredGroups(parent) -> LAYERED_NESTED_GROUP_LINK_VERSION
             ProPrecisionBridge.hasLayeredGroupMasks(parent) -> LAYERED_GROUP_MASK_LINK_VERSION
@@ -740,7 +743,7 @@ internal class NativeWorkCodec(
             version == LAYERED_MASK_LINK_VERSION || version == LAYERED_FEATHER_LINK_VERSION ||
             version == LAYERED_OWNED_MASK_LINK_VERSION || version == LAYERED_ISOLATED_GROUP_LINK_VERSION ||
             version == LAYERED_GROUP_MASK_LINK_VERSION || version == LAYERED_NESTED_GROUP_LINK_VERSION ||
-            version == LAYERED_CLIP_LINK_VERSION
+            version == LAYERED_CLIP_LINK_VERSION || version == LAYERED_GROUP_CLIP_LINK_VERSION
 
     private fun separatesSourceProfile(version: Any): Boolean =
         version == PROFILED_PNG_LINK_VERSION || version == TIFF_LINK_VERSION || isLayeredLinkVersion(version)
@@ -953,6 +956,7 @@ internal class NativeWorkCodec(
         private const val LAYERED_GROUP_MASK_LINK_VERSION = 35
         private const val LAYERED_NESTED_GROUP_LINK_VERSION = 36
         private const val LAYERED_CLIP_LINK_VERSION = 37
+        private const val LAYERED_GROUP_CLIP_LINK_VERSION = 38
         private const val LINK_SOURCE_PROFILE = "sourceProfile"
         private const val PRECISION_SOURCE = "precisionSource"
         private const val PRECISION_FORMAT = "format"

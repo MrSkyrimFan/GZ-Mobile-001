@@ -279,20 +279,30 @@ internal object ProPrecisionBridge {
         return isLayeredPrecision(document) && document.layerTree?.roots?.let(::contains) == true
     }
 
+    fun hasLayeredGroupClipping(document: ProDocument): Boolean {
+        fun contains(nodes: List<ProLayerNode>): Boolean = nodes.withIndex().any { (index, node) ->
+            node is ProLayerNode.Group && (
+                (nodes.getOrNull(index + 1) as? ProLayerNode.Layer)?.clippingBase == node.id ||
+                    contains(node.children)
+                )
+        }
+        return isLayeredPrecision(document) && document.layerTree?.roots?.let(::contains) == true
+    }
+
     private fun supportedCompositeNodes(nodes: List<ProLayerNode>, size: ProPixelSize): Boolean {
-        var photoBase: String? = null
+        var clippingBase: String? = null
         for (node in nodes) {
             when (node) {
                 is ProLayerNode.Layer -> {
-                    if (node.clippingBase == null) photoBase = node.id
-                    else if (node.clippingBase != photoBase) return false
+                    if (node.clippingBase == null) clippingBase = node.id
+                    else if (node.clippingBase != clippingBase) return false
                 }
                 is ProLayerNode.Group -> {
-                    photoBase = null
                     if (node.compositing != ProGroupCompositing.ISOLATED || !node.visible ||
                         node.effectStack != null || node.mask?.let { mask ->
                             mask.artboard == size && mask.pixelBase == null && mask.placement.canvasExtent == null
                         } == false || !supportedCompositeNodes(node.children, size)) return false
+                    clippingBase = node.id
                 }
             }
         }
@@ -309,7 +319,7 @@ internal object ProPrecisionBridge {
         require(layerIds.distinct().size == layerIds.size) { message }
         val tree = document.layerTree
         require(tree == null || (supportedCompositeNodes(tree.roots, size) && tree.paintOrder == layerIds)) {
-            "Use isolated groups with compatible masks and photo-based clipping for this 16-bit linked finish."
+            "Use isolated groups with compatible masks and Normal clipping for this 16-bit linked finish."
         }
         val placements = document.layers.map { requireNotNull(it.nativePlacementId) { message } }
         require(placements.distinct().size == placements.size) { message }
@@ -341,7 +351,8 @@ internal object ProPrecisionBridge {
         data class Photo(val index: Int) : CompositeUnit
         data class ClipRun(val baseIndex: Int, val topFirst: IntArray) : CompositeUnit
         data class Group(
-            val topFirst: List<CompositeUnit>, val opacity: Double, val aperture: GroupAperture?
+            val topFirst: List<CompositeUnit>, val opacity: Double, val aperture: GroupAperture?,
+            val clipsTopFirst: IntArray
         ) : CompositeUnit
     }
 
@@ -357,19 +368,23 @@ internal object ProPrecisionBridge {
         fun units(nodes: List<ProLayerNode>): List<CompositeUnit> {
             val bottomFirst = mutableListOf<CompositeUnit>()
             var index = 0
+            fun clippingRun(baseId: String): IntArray {
+                val clips = mutableListOf<Int>()
+                while (true) {
+                    val clip = nodes.getOrNull(index) as? ProLayerNode.Layer ?: break
+                    if (clip.clippingBase != baseId) break
+                    clips += indexById.getValue(clip.id)
+                    index++
+                }
+                return clips.asReversed().toIntArray()
+            }
             while (index < nodes.size) {
                 when (val node = nodes[index++]) {
                     is ProLayerNode.Layer -> {
                         val baseIndex = indexById.getValue(node.id)
-                        val clips = mutableListOf<Int>()
-                        while (true) {
-                            val clip = nodes.getOrNull(index) as? ProLayerNode.Layer ?: break
-                            if (clip.clippingBase != node.id) break
-                            clips += indexById.getValue(clip.id)
-                            index++
-                        }
+                        val clips = clippingRun(node.id)
                         bottomFirst += if (clips.isEmpty()) CompositeUnit.Photo(baseIndex)
-                            else CompositeUnit.ClipRun(baseIndex, clips.asReversed().toIntArray())
+                            else CompositeUnit.ClipRun(baseIndex, clips)
                     }
                     is ProLayerNode.Group -> {
                         val aperture = node.mask?.let { mask ->
@@ -378,7 +393,9 @@ internal object ProPrecisionBridge {
                             }
                             GroupAperture(size, sampler, checkActive).also { apertures += it }
                         }
-                        bottomFirst += CompositeUnit.Group(units(node.children), node.opacity.toDouble(), aperture)
+                        bottomFirst += CompositeUnit.Group(
+                            units(node.children), node.opacity.toDouble(), aperture, clippingRun(node.id)
+                        )
                     }
                 }
             }
@@ -425,6 +442,18 @@ internal object ProPrecisionBridge {
                 ?: if (apertures[index]?.contains(x, y) == false) 0.0 else 1.0
             return sourceRows[index][start + 3].toDouble() * opacities[index] * coverage
         }
+        fun retainBaseColor(clipsTopFirst: IntArray, x: Int, y: Int, start: Int): Double {
+            var covered = 0.0
+            for (index in clipsTopFirst) {
+                val clip = leafAlpha(index, x, y, start) * (1.0 - covered)
+                weights[index] = clip
+                covered += clip
+            }
+            return 1.0 - covered
+        }
+        fun scaleClips(clipsTopFirst: IntArray, visible: Double, parentAperture: Double) {
+            for (index in clipsTopFirst) weights[index] = weights[index] * visible * parentAperture
+        }
         fun compositeAlpha(nodes: List<CompositeUnit>, x: Int, y: Int, start: Int, parentAperture: Double): Double {
             var alpha = 0.0
             for (node in nodes) {
@@ -437,19 +466,20 @@ internal object ProPrecisionBridge {
                     is CompositeUnit.ClipRun -> {
                         // Source-atop clipping changes the base color without adding coverage.
                         val visible = leafAlpha(node.baseIndex, x, y, start) * (1.0 - alpha)
-                        var covered = 0.0
-                        for (index in node.topFirst) {
-                            val clip = leafAlpha(index, x, y, start) * (1.0 - covered)
-                            weights[index] = clip * visible * parentAperture
-                            covered += clip
-                        }
-                        weights[node.baseIndex] = (1.0 - covered) * visible * parentAperture
+                        val retainedColor = retainBaseColor(node.topFirst, x, y, start)
+                        scaleClips(node.topFirst, visible, parentAperture)
+                        weights[node.baseIndex] = retainedColor * visible * parentAperture
                         alpha += visible
                     }
                     is CompositeUnit.Group -> {
                         val groupAperture = (1.0 - alpha) * node.opacity * (node.aperture?.coverage(x) ?: 1.0)
-                        val innerAlpha = compositeAlpha(node.topFirst, x, y, start, parentAperture * groupAperture)
-                        alpha += innerAlpha * groupAperture
+                        val retainedColor = retainBaseColor(node.clipsTopFirst, x, y, start)
+                        val innerAlpha = compositeAlpha(
+                            node.topFirst, x, y, start, parentAperture * groupAperture * retainedColor
+                        )
+                        val visible = innerAlpha * groupAperture
+                        scaleClips(node.clipsTopFirst, visible, parentAperture)
+                        alpha += visible
                     }
                 }
             }
