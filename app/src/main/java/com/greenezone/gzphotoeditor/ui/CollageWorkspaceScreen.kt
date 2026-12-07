@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
@@ -2665,6 +2666,12 @@ internal fun CollageWorkspaceScreenContent(
 }
 
 @Composable
+private fun CollageDockChip(title: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    DockChip(title, selected, enabled, bindAccessibilityAction = false,
+        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), onClick = onClick)
+}
+
+@Composable
 private fun CollageTileActionChip(
     label: String,
     target: CollageTileSelection?,
@@ -2674,7 +2681,7 @@ private fun CollageTileActionChip(
     val action = remember(target) { target?.let(::MountedCollageTileAction) }
     DisposableEffect(action) { onDispose { action?.mounted = false } }
     key(action) {
-        DockChip(label, false, enabled && action != null) {
+        CollageDockChip(label, false, enabled && action != null) {
             action?.let(onAction)
         }
     }
@@ -2704,11 +2711,11 @@ private fun CollageControls(
     val layout = document.layout
     when (section) {
         CollageSection.TEMPLATES -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-layouts"),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-layouts"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageTemplate.entries) { kind ->
-                    DockChip(kind.label, kind == layout.template, enabled) {
+                    CollageDockChip(kind.label, kind == layout.template, enabled) {
                         onLayout(layout.copy(template = kind))
                     }
                 }
@@ -2718,11 +2725,11 @@ private fun CollageControls(
                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp))
         }
         CollageSection.ASPECT -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-aspects"),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-aspects"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageAspect.entries) { aspect ->
-                    DockChip(aspect.label, aspect == layout.aspect, enabled) {
+                    CollageDockChip(aspect.label, aspect == layout.aspect, enabled) {
                         onLayout(layout.copy(aspect = aspect))
                     }
                 }
@@ -2732,11 +2739,11 @@ private fun CollageControls(
                 modifier = Modifier.padding(horizontal = 13.dp, vertical = 5.dp))
         }
         CollageSection.FRAME -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-frame-controls"),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-frame-controls"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(FrameControl.entries) { item ->
-                    DockChip(item.title, control == item, enabled) { onControl(item) }
+                    CollageDockChip(item.title, control == item, enabled) { onControl(item) }
                 }
             }
             val value = when (control) {
@@ -2763,11 +2770,11 @@ private fun CollageControls(
             )
         }
         CollageSection.BACKGROUND -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-backgrounds"),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-backgrounds"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageBackground.entries) { bg ->
-                    DockChip(bg.label, bg == layout.background, enabled) {
+                    CollageDockChip(bg.label, bg == layout.background, enabled) {
                         onLayout(layout.copy(background = bg))
                     }
                 }
@@ -2775,30 +2782,30 @@ private fun CollageControls(
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CollageCellMode.entries.forEach { mode ->
-                    DockChip(mode.label, mode == layout.cellMode, enabled) {
+                    CollageDockChip(mode.label, mode == layout.cellMode, enabled) {
                         onLayout(layout.copy(cellMode = mode))
                     }
                 }
             }
         }
         CollageSection.TILES -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(document.photos, key = { _, photo -> photo.id }) { index, photo ->
-                    DockChip("Photo " + (index + 1), selected == index, enabled) {
+                    CollageDockChip("Photo " + (index + 1), selected == index, enabled) {
                         onSelect(photo.id)
                     }
                 }
             }
-            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-tile-actions"),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-tile-actions"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item { CollageTileActionChip("Edit selected", tileTarget, enabled, onEdit) }
                 if (onRelink != null && relinkMissing) {
                     item {
                         key(document.photos.getOrNull(selected)) {
-                            DockChip("Relink source", false, enabled, onRelink)
+                            CollageDockChip("Relink source", false, enabled, onRelink)
                         }
                     }
                 }
@@ -2821,18 +2828,18 @@ private fun CollageControls(
                 if (onRelink != null && !relinkMissing) {
                     item {
                         key(document.photos.getOrNull(selected)) {
-                            DockChip("Relink source", false, enabled, onRelink)
+                            CollageDockChip("Relink source", false, enabled, onRelink)
                         }
                     }
                 }
             }
         }
         CollageSection.QUALITY -> {
-            LazyRow(Modifier.fillMaxWidth().height(46.dp).testTag("collage-quality-presets"),
+            LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-quality-presets"),
                 contentPadding = PaddingValues(horizontal = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(CollageQuality.entries) { q ->
-                    DockChip(q.label, q == layout.quality, enabled) {
+                    CollageDockChip(q.label, q == layout.quality, enabled) {
                         onLayout(layout.copy(quality = q))
                     }
                 }
@@ -2843,11 +2850,11 @@ private fun CollageControls(
         }
     }
 
-    LazyRow(Modifier.fillMaxWidth().height(47.dp).testTag("collage-sections"),
+    LazyRow(Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("collage-sections"),
         contentPadding = PaddingValues(horizontal = 9.dp),
         horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items(CollageSection.entries) { item ->
-            DockChip(item.label, item == section, enabled) { onSection(item) }
+            CollageDockChip(item.label, item == section, enabled) { onSection(item) }
         }
     }
 }
