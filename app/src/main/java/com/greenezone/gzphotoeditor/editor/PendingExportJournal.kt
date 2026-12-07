@@ -27,7 +27,8 @@ internal data class PendingExport(
     val nativeOwnerId: String? = null,
     val restoreNativeDraft: Boolean = true,
     val stageId: String? = null,
-    val uncertainDestinations: List<String> = emptyList()
+    val uncertainDestinations: List<String> = emptyList(),
+    val reviewGifBeforeSaving: Boolean = false
 ) {
     val stageKey: String get() = stageId ?: id
 }
@@ -47,7 +48,7 @@ internal class PendingExportJournal(
         ExportWorkspace.entries.mapNotNull { workspace ->
             val atomic = file(workspace)
             val base = atomic.baseFile
-            if (!recoverRetainedRetryPublication(workspace, base)) return@mapNotNull null
+            if (!recoverRetainedPublication(workspace, base)) return@mapNotNull null
             val backup = File(base.path + ".bak")
             val authoritative = if (backup.isFile) backup else base
             if (!authoritative.isFile || authoritative.length() !in 1L..MAX_RECORD_BYTES) {
@@ -76,7 +77,7 @@ internal class PendingExportJournal(
 
     fun read(workspace: ExportWorkspace): PendingExport? = synchronized(lock) {
         val file = file(workspace)
-        if (!recoverRetainedRetryPublication(workspace, file.baseFile)) return@synchronized null
+        if (!recoverRetainedPublication(workspace, file.baseFile)) return@synchronized null
         val source = try {
             file.openRead()
         } catch (_: IOException) { return@synchronized null }
@@ -106,6 +107,8 @@ internal class PendingExportJournal(
                     }
                 }.distinct()
             } else emptyList()
+            val reviewGifBeforeSaving = json.optBoolean("reviewGifBeforeSaving")
+            if (reviewGifBeforeSaving && workspace != ExportWorkspace.GIF) return@synchronized null
             PendingExport(
                 workspace, id, PendingExportPhase.valueOf(json.getString("phase")),
                 json.getString("mime"), json.getString("filename"), json.getString("recipe"),
@@ -113,16 +116,20 @@ internal class PendingExportJournal(
                 json.optString("nativeOwnerId").takeIf { it.isNotEmpty() },
                 json.optBoolean("restoreNativeDraft", true) && !nativeIsResolved(workspace, id),
                 stageId,
-                uncertainDestinations
+                uncertainDestinations,
+                reviewGifBeforeSaving
             )
         } catch (_: Exception) { null }
     }
 
     fun begin(workspace: ExportWorkspace, mime: String, filename: String, recipe: String,
-        nativeOwnerId: String? = null): PendingExport =
+        nativeOwnerId: String? = null, reviewGifBeforeSaving: Boolean = false): PendingExport =
         synchronized(lock) {
+            require(!reviewGifBeforeSaving || workspace == ExportWorkspace.GIF)
             check(read(workspace) == null) { "Finish or discard the previous export request first" }
-            write(newRecord(workspace, mime, filename, recipe).copy(nativeOwnerId = nativeOwnerId))
+            write(newRecord(workspace, mime, filename, recipe).copy(
+                nativeOwnerId = nativeOwnerId, reviewGifBeforeSaving = reviewGifBeforeSaving
+            ))
         }
 
     fun retry(prior: PendingExport): PendingExport = synchronized(lock) {
@@ -138,8 +145,9 @@ internal class PendingExportJournal(
             stageId = current.stageKey.takeIf { retainsStage },
             uncertainDestinations = if (retainsStage) {
                 (current.uncertainDestinations + listOfNotNull(priorDestination)).distinct()
-            } else emptyList()
-        ), verifiedRetainedRetry = retainsStage)
+            } else emptyList(),
+            reviewGifBeforeSaving = current.reviewGifBeforeSaving
+        ), verifyRetainedPublication = retainsStage)
         clearNativeResolution(current.workspace, current.id)
         next
     }
@@ -176,7 +184,7 @@ internal class PendingExportJournal(
         publish()
     }
 
-    private fun recoverRetainedRetryPublication(workspace: ExportWorkspace, base: File): Boolean {
+    private fun recoverRetainedPublication(workspace: ExportWorkspace, base: File): Boolean {
         if (!workspace.retainsStageAcrossPickerAttempts || !NamedProjectIdentity.hasPendingPublication(base)) return true
         return try {
             NamedProjectIdentity.recoverPublication(base, MAX_RECORD_BYTES)
@@ -186,8 +194,19 @@ internal class PendingExportJournal(
         }
     }
 
+    fun confirmGifPreview(expected: PendingExport): PendingExport? = synchronized(lock) {
+        val current = matching(expected)?.takeIf {
+            it.workspace == ExportWorkspace.GIF && it.phase == PendingExportPhase.PICKING &&
+                it.reviewGifBeforeSaving && it.stageKey == expected.stageKey &&
+                it.nativeOwnerId == expected.nativeOwnerId
+        } ?: return@synchronized null
+        write(current.copy(reviewGifBeforeSaving = false), verifyRetainedPublication = true)
+    }
+
     fun claim(expected: PendingExport, destination: Uri): PendingExport? = synchronized(lock) {
-        val current = matching(expected)?.takeIf { it.phase == PendingExportPhase.PICKING }
+        val current = matching(expected)?.takeIf {
+            it.phase == PendingExportPhase.PICKING && !it.reviewGifBeforeSaving
+        }
             ?: return@synchronized null
         require(isProviderDestination(destination)) { "The picker returned an invalid export destination" }
         write(current.copy(phase = PendingExportPhase.PREPARING, destination = destination.toString()))
@@ -306,7 +325,7 @@ internal class PendingExportJournal(
     private fun newRecord(workspace: ExportWorkspace, mime: String, filename: String, recipe: String) =
         PendingExport(workspace, UUID.randomUUID().toString(), PendingExportPhase.PICKING, mime, filename, recipe)
 
-    private fun write(record: PendingExport, verifiedRetainedRetry: Boolean = false): PendingExport {
+    private fun write(record: PendingExport, verifyRetainedPublication: Boolean = false): PendingExport {
         val bytes = JSONObject().apply {
             put("version", 1)
             put("workspace", record.workspace.name)
@@ -319,13 +338,14 @@ internal class PendingExportJournal(
             if (record.nativeOwnerId != null) put("nativeOwnerId", record.nativeOwnerId)
             put("restoreNativeDraft", record.restoreNativeDraft)
             if (record.stageId != null) put("stageId", record.stageId)
+            if (record.reviewGifBeforeSaving) put("reviewGifBeforeSaving", true)
             if (record.uncertainDestinations.isNotEmpty()) {
                 put("uncertainDestinations", JSONArray(record.uncertainDestinations))
             }
         }.toString().toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_RECORD_BYTES) throw IOException("Export recipe is too large to keep for recovery")
         val file = file(record.workspace)
-        if (verifiedRetainedRetry) {
+        if (verifyRetainedPublication) {
             NamedProjectIdentity.publish(file.baseFile, bytes, MAX_RECORD_BYTES)
             return record
         }

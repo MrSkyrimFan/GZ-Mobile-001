@@ -34,6 +34,8 @@ internal object PrecisionPng16 {
     private const val PLTE = 0x504C5445
     private const val SRGB = 0x73524742
     private const val CICP = 0x63494350
+    private const val MDCV = 0x6D444356
+    private const val CLLI = 0x634C4C49
     private const val ICCP = 0x69434350
     private const val MAX_ICCP_BYTES = PrecisionTiff16.MAX_PROFILE_BYTES + 1024
     private const val GAMA = 0x67414D41
@@ -552,6 +554,8 @@ internal object PrecisionPng16 {
         var colorants: IntArray? = null
         var profile: EmbeddedProfile? = null
         var rec2020Pq = false
+        var sawMasteringDisplay = false
+        var sawContentLight = false
         var image: ImageData? = null
         val scratch = ByteArray(BUFFER_BYTES)
         try {
@@ -579,6 +583,20 @@ internal object PrecisionPng16 {
                             }
                             throw IOException("Unsupported PNG chunk: cICP.")
                         }
+                    }
+                    MDCV, CLLI -> {
+                        val name = chunkName(chunk.type)
+                        checked(requireRec2020Pq, "Unsupported PNG chunk: $name.")
+                        val masteringDisplay = chunk.type == MDCV
+                        val seen = if (masteringDisplay) sawMasteringDisplay else sawContentLight
+                        checked(!seen && image == null, "Duplicate or misplaced $name chunk.")
+                        val length = if (masteringDisplay) 24 else 8
+                        val metadata = ByteBuffer.wrap(input.readSmall(chunk, length))
+                        // PNG four-byte unsigned integers are limited to 2^31 - 1.
+                        checked(metadata.getInt(length - 8) >= 0 && metadata.getInt(length - 4) >= 0,
+                            "Invalid luminance value in PNG $name.")
+                        // These fields describe mastering and content light. cICP still defines the samples.
+                        if (masteringDisplay) sawMasteringDisplay = true else sawContentLight = true
                     }
                     ICCP -> {
                         checked(allowWorkingIcc, "Unsupported PNG chunk: iCCP.")
