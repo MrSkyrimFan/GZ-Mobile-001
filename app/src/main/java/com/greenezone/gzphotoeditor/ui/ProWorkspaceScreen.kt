@@ -9072,6 +9072,9 @@ internal fun ProWorkspaceScreenContent(
                                         working = liquifyState.retextureApplying != null,
                                         editable = available && liquifyState.retextureGesture == null,
                                         areaAvailable = liquifyState.liquifyArea?.first === renderedRetexture.binding,
+                                        warpAvailable = renderedRetexture.owner.layer.liquify?.strokes?.any {
+                                            !it.mode.paintsProtection
+                                        } == true,
                                         message = liquifyState.retextureMessage,
                                         onAction = { onRetextureAction(renderedRetexture, it) },
                                         onBrush = { paints, radius ->
@@ -9089,6 +9092,7 @@ internal fun ProWorkspaceScreenContent(
                                                 val material = when (setting) {
                                                     ProRetextureSetting.SCALE -> latest.material.copy(period = value)
                                                     ProRetextureSetting.RELIEF -> latest.material.copy(relief = value)
+                                                    ProRetextureSetting.FOLLOW_WARP -> latest.material.copy(followsWarp = value != 0)
                                                 }
                                                 stageRetexture(latest, latest.copy(material = material))
                                             }

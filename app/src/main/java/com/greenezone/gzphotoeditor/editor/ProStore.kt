@@ -150,6 +150,7 @@ object ProStore {
     private const val EXTENDED_GROUP_PAINTED_PHOTO_PERSPECTIVE_VERSION = 128
     private const val BEVEL_REFINED_MASK_RANGE_VERSION = 129
     private const val GROUP_STROKE_RANGE_VERSION = 130
+    private const val LIQUIFY_MATERIAL_PHASE_VERSION = 131
     private const val TIFF_LAYER = "verifiedTiff16Source"
     private const val FIXED_FILTER_RANGE_ATTACHMENT = "fixedRangeAttachment"
     private const val FIXED_FILTER_RANGE_MIRRORED = "fixedRangeMirrored"
@@ -851,7 +852,8 @@ object ProStore {
                 allowMaterial = version >= MATERIAL_RETEXTURE_VERSION, remainingMaterialPoints = remainingMaterial,
                 allowPull = version >= LIQUIFY_PULL_VERSION,
                 allowRegion = version >= LIQUIFY_REGION_VERSION,
-                allowMaterialRegion = version >= MATERIAL_REGION_VERSION)
+                allowMaterialRegion = version >= MATERIAL_REGION_VERSION,
+                allowWarpedMaterialPhase = version >= LIQUIFY_MATERIAL_PHASE_VERSION)
             remainingMaterial -= record.material?.pointCount ?: 0
             require(!record.usesShapeModes || version >= LIQUIFY_MODES_VERSION)
             require(record.layerId == layer.get(LAYER_ID) &&
@@ -867,6 +869,7 @@ object ProStore {
         if (version == LIQUIFY_PULL_VERSION) require(records.values.any { it.usesPull })
         if (version == LIQUIFY_REGION_VERSION) require(records.values.any { it.usesRegions })
         if (version == MATERIAL_REGION_VERSION) require(records.values.any { it.material?.baseRegion != null })
+        if (version == LIQUIFY_MATERIAL_PHASE_VERSION) require(records.values.any { it.material?.followsWarp == true })
         return records
     }
 
@@ -1348,6 +1351,7 @@ object ProStore {
         val colorRangePixels = document.layers.sumOf(ProLayer::colorRangeMaskPixels)
         return JSONObject().apply {
             put("version", when {
+                document.layers.any { it.liquify?.material?.followsWarp == true } -> LIQUIFY_MATERIAL_PHASE_VERSION
                 document.layerTree?.groupEffectStacks?.any { it.hasGroupStrokeRange } == true -> GROUP_STROKE_RANGE_VERSION
                 document.layers.any { layer ->
                     layer.effectStack?.effects?.any { it.insetBevel != null && it.paintedMask?.refinedRange != null } == true
@@ -1698,7 +1702,7 @@ object ProStore {
     private fun decode(obj: JSONObject, recoverLegacyRecipe: Boolean): ProDocument? {
         return try {
             val version = obj.optInt("version", -1)
-            if (version !in 1..GROUP_STROKE_RANGE_VERSION) return null
+            if (version !in 1..LIQUIFY_MATERIAL_PHASE_VERSION) return null
             if (version >= SELECTION_INVERSION_VERSION) {
                 exactInteger(obj.get("version"), version.toLong()..version.toLong())
             }
@@ -2532,7 +2536,7 @@ object ProStore {
     private fun JSONObject.usesLiquifyWire(): Boolean {
         if (optInt("version", -1) in setOf(
                 LIQUIFY_VERSION, LIQUIFY_MODES_VERSION, MATERIAL_RETEXTURE_VERSION, LIQUIFY_PULL_VERSION,
-                LIQUIFY_REGION_VERSION, MATERIAL_REGION_VERSION
+                LIQUIFY_REGION_VERSION, MATERIAL_REGION_VERSION, LIQUIFY_MATERIAL_PHASE_VERSION
             )) return true
         val layers = optJSONArray("layers") ?: return false
         return (0 until layers.length()).any { index -> layers.optJSONObject(index)?.has(ProLiquifyCodec.FIELD) == true }

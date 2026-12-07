@@ -2314,6 +2314,9 @@ class AndroidGifWorkspacePlaybackTest {
             waitFrame(4)
             assertEquals(Color.GREEN, centerColor())
             fun editReturnHold(label: String) {
+                rule.waitUntil(15_000) {
+                    rule.onAllNodes(hasText(label, substring = false) and isEnabled()).fetchSemanticsNodes().size == 1
+                }
                 val beforeEdit = GifPreviewDiagnostics.snapshot().last().sequence
                 touch(label, scroll = true)
                 rule.runOnIdle {

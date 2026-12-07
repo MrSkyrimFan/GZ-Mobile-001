@@ -29,6 +29,7 @@ internal object ProLiquifyRaster {
         val bandRows = minOf(32, (TILE_PIXELS / width).coerceAtLeast(1), height)
         val band = IntArray(width * bandRows)
         val sample = DoubleArray(2)
+        val textureSourcePoint = sample.takeIf { warp != null && material?.followsWarp == true }
         val coverage = material?.let { IntArray(band.size) }
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             setHasAlpha(source.hasAlpha())
@@ -61,7 +62,7 @@ internal object ProLiquifyRaster {
                         }
                         val index = start + column
                         band[index] = if (weave == null || coverage == null) argb
-                            else weave.shade(argb, coverage[index], column, top + row)
+                            else weave.shade(argb, coverage[index], column, top + row, textureSourcePoint)
                     }
                 }
                 output.setPixels(band, 0, width, 0, top, width, rows)
