@@ -17,6 +17,7 @@ internal object PrecisionTiff16 {
     const val MAX_PROFILE_BYTES = 64 * 1024
 
     private const val TARGET_STRIP_BYTES = 64 * 1024
+    private const val TIFF_BYTE = 1
     private const val TIFF_SHORT = 3
     private const val TIFF_LONG = 4
     private const val TIFF_RATIONAL = 5
@@ -58,6 +59,13 @@ internal object PrecisionTiff16 {
         width: Int, height: Int, destination: OutputStream, colorSpace: ColorSpace, iccProfile: ByteArray,
         hasAlpha: Boolean, exposureEv: Float, cancelCheck: () -> Unit,
         sourceFormat: RegularPrecisionFormat, fillRow: (Int, FloatArray) -> Unit
+    ): Info = writeLinearRgb(width, height, destination, colorSpace, iccProfile, hasAlpha, exposureEv,
+        cancelCheck, sourceFormat, null, fillRow)
+
+    internal fun writeLinearRgb(
+        width: Int, height: Int, destination: OutputStream, colorSpace: ColorSpace, iccProfile: ByteArray,
+        hasAlpha: Boolean, exposureEv: Float, cancelCheck: () -> Unit,
+        sourceFormat: RegularPrecisionFormat, xmpPacket: ByteArray?, fillRow: (Int, FloatArray) -> Unit
     ): Info {
         require(PrecisionPng16.supportsOutputDimensions(width, height, sourceFormat)) {
             "TIFF dimensions exceed the supported range."
@@ -73,7 +81,7 @@ internal object PrecisionTiff16 {
         val rowBytes = Math.multiplyExact(width, channels * 2)
         val rowsPerStrip = minOf(height, TARGET_STRIP_BYTES / rowBytes).coerceAtLeast(1)
         val stripCount = (height + rowsPerStrip - 1) / rowsPerStrip
-        val header = makeHeader(width, height, channels, rowBytes, rowsPerStrip, stripCount, profile)
+        val header = makeHeader(width, height, channels, rowBytes, rowsPerStrip, stripCount, profile, xmpPacket)
         val byteCount = Math.addExact(header.size, Math.multiplyExact(rowBytes, height)).toLong()
         val factor = 2.0.pow(exposureEv.toDouble())
         val linear = FloatArray(width * channels)
@@ -118,9 +126,11 @@ internal object PrecisionTiff16 {
         rowBytes: Int,
         rowsPerStrip: Int,
         stripCount: Int,
-        profile: ByteArray
+        profile: ByteArray,
+        xmpPacket: ByteArray?
     ): ByteArray {
-        val entryCount = if (channels == 4) 17 else 16
+        require(xmpPacket == null || xmpPacket.size in 5..RegularCatalogXmp.MAX_BYTES)
+        val entryCount = (if (channels == 4) 17 else 16) + if (xmpPacket == null) 0 else 1
         var next = 8 + 2 + entryCount * 12 + 4
         fun reserve(count: Int): Int = next.also { next = Math.addExact(next, count) }
         val bits = reserve(channels * 2)
@@ -129,6 +139,7 @@ internal object PrecisionTiff16 {
         val offsets = if (stripCount == 1) null else reserve(Math.multiplyExact(stripCount, 4))
         val lengths = if (stripCount == 1) null else reserve(Math.multiplyExact(stripCount, 4))
         val profileOffset = reserve(profile.size)
+        val xmpOffset = xmpPacket?.let { reserve((it.size + 1) and -2) }
         val pixels = next
         val header = ByteBuffer.allocate(pixels).order(ByteOrder.LITTLE_ENDIAN)
 
@@ -154,6 +165,7 @@ internal object PrecisionTiff16 {
         entry(296, TIFF_SHORT, 1, 1) // No absolute physical resolution.
         if (channels == 4) entry(338, TIFF_SHORT, 1, 2) // Unassociated alpha.
         entry(339, TIFF_SHORT, channels, formats) // Unsigned integer.
+        if (xmpPacket != null) entry(700, TIFF_BYTE, xmpPacket.size, requireNotNull(xmpOffset))
         entry(34_675, TIFF_UNDEFINED, profile.size, profileOffset)
         header.putInt(0) // No next IFD.
 
@@ -173,6 +185,7 @@ internal object PrecisionTiff16 {
         }
         header.position(profileOffset)
         header.put(profile)
+        if (xmpPacket != null) header.put(xmpPacket)
         return header.array()
     }
 

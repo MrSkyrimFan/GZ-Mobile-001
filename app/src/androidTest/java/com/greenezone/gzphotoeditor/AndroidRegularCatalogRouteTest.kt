@@ -4718,12 +4718,29 @@ class AndroidRegularCatalogRouteTest {
     @Test fun originalPngXmpAppliesOnlySelectedMetadataAndKeepsTheNamedSource() =
         verifyOriginalTypedXmp(RegularPrecisionFormat.PNG16)
 
-    private fun verifyOriginalTypedXmp(format: RegularPrecisionFormat) {
+    @Test fun originalTiffIptcAppliesOnlySelectedFieldsAndKeepsTheNamedSource() =
+        verifyOriginalTypedXmp(RegularPrecisionFormat.TIFF16, iptc = true)
+
+    private fun verifyOriginalTypedXmp(format: RegularPrecisionFormat, iptc: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val tiff = format == RegularPrecisionFormat.TIFF16
         val label = if (tiff) "TIFF" else "PNG"
-        val project = "Named $label XMP"
-        val packet = """
+        val metadataKind = if (iptc) "IPTC" else "XMP"
+        val project = "Named $label $metadataKind"
+        val packet = if (iptc) {
+            ByteArrayOutputStream().also { buffer ->
+                DataOutputStream(buffer).use { output ->
+                    for ((dataset, text) in listOf(105 to "Embedded TIFF headline", 110 to "Embedded TIFF credit")) {
+                        val bytes = text.toByteArray(Charsets.US_ASCII)
+                        output.writeByte(0x1c)
+                        output.writeByte(2)
+                        output.writeByte(dataset)
+                        output.writeShort(bytes.size)
+                        output.write(bytes)
+                    }
+                }
+            }.toByteArray()
+        } else """
             <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
                 xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:p="http://ns.adobe.com/photoshop/1.0/">
                 <rdf:Description rdf:about="" p:Credit="Embedded $label credit">
@@ -4731,7 +4748,8 @@ class AndroidRegularCatalogRouteTest {
                 </rdf:Description>
             </rdf:RDF>
         """.trimIndent().encodeToByteArray()
-        val original = if (tiff) catalogTiffWithXmp(packet) else catalogSrgbPng16(32_766, xmp = packet)
+        val original = if (tiff) catalogTiffWithMetadata(packet, if (iptc) 33_723 else 700)
+            else catalogSrgbPng16(32_766, xmp = packet)
         Fixture(context).use { fixture ->
             val uri = if (tiff) fixture.createCatalogDownload("catalog-xmp", original, extension = "tiff", mime = "image/tiff")
                 else fixture.createCatalogDownload("catalog-xmp", original)
@@ -4762,11 +4780,11 @@ class AndroidRegularCatalogRouteTest {
                 assertNull(item.metadata.creditLine)
 
                 select(item.id)
-                compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
+                if (!tiff) compose.onNodeWithTag(Tags.IPTC_ORIGINAL).assertDoesNotExist()
                 fun review() {
-                    panelAction(Tags.XMP_ORIGINAL)
-                    awaitText("XMP from original $label")
-                    awaitText("Title · Embedded $label title")
+                    panelAction(if (iptc) Tags.IPTC_ORIGINAL else Tags.XMP_ORIGINAL)
+                    awaitText("$metadataKind from original $label")
+                    awaitText(if (iptc) "Headline · Embedded TIFF headline" else "Title · Embedded $label title")
                     awaitText("Credit · Embedded $label credit")
                     assertEquals(item, fixture.catalog().item(item.id))
                 }
@@ -4788,10 +4806,11 @@ class AndroidRegularCatalogRouteTest {
                 panelAction(CatalogXmpTags.CANCEL)
 
                 review()
-                val title = compose.onNodeWithTag("regular-catalog-xmp-field-title")
-                title.assertIsOn().performClick().assertIsOff()
+                val excludedField = if (iptc) "headline" else "title"
+                compose.onNodeWithTag("regular-catalog-xmp-field-$excludedField")
+                    .assertIsOn().performClick().assertIsOff()
                 panelAction(CatalogXmpTags.APPLY)
-                awaitText("Original XMP metadata imported.")
+                awaitText(if (iptc) "IPTC metadata imported." else "Original XMP metadata imported.")
                 val updated = item.copy(version = item.version + 1,
                     metadata = item.metadata.copy(creditLine = "Embedded $label credit"))
                 assertEquals(updated, fixture.catalog().item(item.id))
@@ -4834,13 +4853,13 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
-    private fun catalogTiffWithXmp(packet: ByteArray): ByteArray {
+    private fun catalogTiffWithMetadata(packet: ByteArray, tag: Int): ByteArray {
         val original = catalogSrgbTiff16(.5f)
         val header = ByteBuffer.wrap(original).order(ByteOrder.LITTLE_ENDIAN)
         val oldIfd = header.getInt(4)
         val count = header.getShort(oldIfd).toInt()
         val firstEntry = oldIfd + 2
-        val insertion = (0 until count).first { header.getShort(firstEntry + it * 12).toInt() and 65_535 > 700 }
+        val insertion = (0 until count).first { header.getShort(firstEntry + it * 12).toInt() and 65_535 > tag }
         val newIfd = (original.size + 1) and -2
         val packetOffset = newIfd + 2 + (count + 1) * 12 + 4
         return original.copyOf(packetOffset + packet.size).also { bytes ->
@@ -4849,7 +4868,7 @@ class AndroidRegularCatalogRouteTest {
             tiff.position(newIfd)
             tiff.putShort((count + 1).toShort())
             tiff.put(original, firstEntry, insertion * 12)
-            tiff.putShort(700).putShort(1).putInt(packet.size).putInt(packetOffset)
+            tiff.putShort(tag.toShort()).putShort(1).putInt(packet.size).putInt(packetOffset)
             tiff.put(original, firstEntry + insertion * 12, (count - insertion) * 12).putInt(0)
             tiff.put(packet)
         }

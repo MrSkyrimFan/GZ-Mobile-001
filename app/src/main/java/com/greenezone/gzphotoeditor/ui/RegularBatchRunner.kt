@@ -43,6 +43,8 @@ import com.greenezone.gzphotoeditor.editor.writeDevelopedDisplayP3Png
 import com.greenezone.gzphotoeditor.editor.writeDevelopedPng
 import com.greenezone.gzphotoeditor.editor.writeDevelopedTiff
 import com.greenezone.gzphotoeditor.editor.nativeDeliverySize
+import com.greenezone.gzphotoeditor.editor.RegularCatalogXmp
+import com.greenezone.gzphotoeditor.editor.writeDevelopedNativeWithXmp
 import com.greenezone.gzphotoeditor.editor.writeSizedNativeDelivery
 import com.greenezone.gzphotoeditor.editor.RegularJpegMetadata
 import com.greenezone.gzphotoeditor.editor.RegularJpegRights
@@ -122,8 +124,7 @@ internal class RegularBatchRunner(
         if (nativeTiff16Profile != null) {
             val expected = if (nativePng16) listOf(ImageExportFormat.PNG, ImageExportFormat.TIFF)
                 else listOf(ImageExportFormat.TIFF)
-            require(selectedFormats == expected && !embedCatalogCredit &&
-                selectedSettings.all { RegularBatchExport.validNativeDelivery(it, it.format) }) {
+            require(selectedFormats == expected && selectedSettings.all { RegularBatchExport.validNativeDelivery(it, it.format) }) {
                 "Choose 16-bit TIFF or paired PNG and TIFF for compatible native Catalog photos."
             }
         } else {
@@ -132,8 +133,9 @@ internal class RegularBatchRunner(
                 "Choose a supported PNG, JPEG, or WebP batch format."
             }
         }
-        require(!embedCatalogCopyright || ImageExportFormat.JPEG in selectedFormats) {
-            "Catalog copyright can be embedded in JPEG outputs."
+        val nativePrecision = nativePng16 || nativeTiff16Profile != null
+        require(!embedCatalogCopyright || nativePrecision || ImageExportFormat.JPEG in selectedFormats) {
+            "Catalog copyright can be embedded in JPEG and 16-bit outputs."
         }
         require(!displayP3Png || ImageExportFormat.PNG in selectedFormats) { "Display P3 batch output requires PNG." }
         require(selectedSettings.all { settings ->
@@ -145,8 +147,9 @@ internal class RegularBatchRunner(
         }
         if (nativePng16 && nativeTiff16Profile == null) {
             require(selectedSettings.size == 1 &&
-                RegularBatchExport.validNativeDelivery(selectedSettings.single(), ImageExportFormat.PNG) &&
-                !embedCatalogCredit) { "Choose 16-bit PNG for native photos." }
+                RegularBatchExport.validNativeDelivery(selectedSettings.single(), ImageExportFormat.PNG)) {
+                "Choose 16-bit PNG for native photos."
+            }
         }
         val selectedItems = items.toList()
         return serialized {
@@ -168,11 +171,12 @@ internal class RegularBatchRunner(
                     val requests = selectedSettings.map { options ->
                         RegularBatchExport.Request(
                             UUID.randomUUID(), stem, tree.toString(), options,
-                            embedCatalogCredit = embedCatalogCredit && options.format == ImageExportFormat.JPEG,
+                            embedCatalogCredit = embedCatalogCredit && (nativePrecision || options.format == ImageExportFormat.JPEG),
                             displayP3Png = displayP3Png && options.format == ImageExportFormat.PNG,
                             nativePng16 = nativePng16 && options.format == ImageExportFormat.PNG,
                             nativeTiff16Profile = nativeTiff16Profile.takeIf { options.format == ImageExportFormat.TIFF },
-                            embedCatalogCopyright = embedCatalogCopyright && options.format == ImageExportFormat.JPEG
+                            embedCatalogCopyright = embedCatalogCopyright &&
+                                (nativePrecision || options.format == ImageExportFormat.JPEG)
                         )
                     }
                     RegularBatchExport.Selection(item.id, item.version, item.head.id, requests)
@@ -423,11 +427,16 @@ internal class RegularBatchRunner(
             files.createStage(output.plan, { requireNotNull(writtenSize) }, { active.ensureActive() }) { destination ->
                 val recipe = item.document()
                 val tiffProfile = output.plan.nativeTiff16Profile
+                val colorSpace = tiffProfile ?: if (output.plan.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
+                    else PrecisionTiff16.ColorSpace.SRGB
+                val xmpPacket = output.plan.nativeRights?.let(RegularCatalogXmp::writeJpegRights)
                 writtenSize = if (output.plan.settings.nativeDeliverySize() != null) {
-                    val colorSpace = tiffProfile ?: if (output.plan.displayP3Png) PrecisionTiff16.ColorSpace.DISPLAY_P3
-                        else PrecisionTiff16.ColorSpace.SRGB
                     val size = source.writeSizedNativeDelivery(destination, output.plan.settings, colorSpace,
-                        recipe, context.cacheDir) { active.ensureActive() }
+                        recipe, context.cacheDir, xmpPacket) { active.ensureActive() }
+                    StagePixelSize(size.width, size.height)
+                } else if (xmpPacket != null) {
+                    val size = source.writeDevelopedNativeWithXmp(destination, output.plan.settings.format,
+                        colorSpace, recipe, context.cacheDir, xmpPacket) { active.ensureActive() }
                     StagePixelSize(size.width, size.height)
                 } else if (tiffProfile != null) {
                     val info = source.writeDevelopedTiff(destination, tiffProfile, recipe, context.cacheDir) {
