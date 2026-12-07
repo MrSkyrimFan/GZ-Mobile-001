@@ -4354,9 +4354,9 @@ fun PhotoEditorScreen(
                     catalogSnapshot?.identity != selection.snapshot.identity) return@selectMetadata
                 val previous = catalogXmpSelection
                 // An idle XMP review can retarget after the selected row changes.
-                if (previous != null && (previous.isWorking || previous.fromOriginalIptc ||
-                        selection.fromOriginalIptc || previous.item.id == selection.item.id)) return@selectMetadata
-                if (selection.fromOriginalIptc &&
+                if (previous != null && (previous.isWorking || previous.fromOriginal ||
+                        selection.fromOriginal || previous.item.id == selection.item.id)) return@selectMetadata
+                if (selection.fromOriginal &&
                     (!showCatalog || workspaceNavigation.current != WorkspaceMode.PHOTO ||
                         pendingDeparture != null || showRegularBatch || regularCatalogBackup != null ||
                         catalogPickerRequest != null || catalogDuplicateJob != null ||
@@ -4372,11 +4372,20 @@ fun PhotoEditorScreen(
                 if (catalogXmpSelection !== selection || catalogSelectedItem != target.itemId) return@applyXmp
                 catalogXmpSelection = null
                 if (catalogSnapshot?.identity != selection.snapshot.identity) {
-                    catalogStatus = if (selection.fromOriginalIptc) {
-                        "The catalog item changed. Reopen its IPTC metadata review."
-                    } else "The catalog item changed. Reopen its XMP sidecar actions."
+                    catalogStatus = when (selection.origin) {
+                        CatalogMetadataOrigin.ORIGINAL_IPTC ->
+                            "The catalog item changed. Reopen its IPTC metadata review."
+                        CatalogMetadataOrigin.ORIGINAL_XMP ->
+                            "The catalog item changed. Reopen its original XMP metadata review."
+                        CatalogMetadataOrigin.SIDECAR ->
+                            "The catalog item changed. Reopen its XMP sidecar actions."
+                    }
                 } else {
-                    val success = if (selection.fromOriginalIptc) "IPTC metadata imported." else "XMP metadata imported."
+                    val success = when (selection.origin) {
+                        CatalogMetadataOrigin.ORIGINAL_IPTC -> "IPTC metadata imported."
+                        CatalogMetadataOrigin.ORIGINAL_XMP -> "Original XMP metadata imported."
+                        CatalogMetadataOrigin.SIDECAR -> "XMP metadata imported."
+                    }
                     mutateRegularCatalog(success, selectedTarget = target) { current ->
                         val item = current.item(target.itemId)
                         if (item == null || item != selection.item)
