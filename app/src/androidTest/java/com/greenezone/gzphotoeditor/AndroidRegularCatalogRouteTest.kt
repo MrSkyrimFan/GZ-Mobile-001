@@ -4494,7 +4494,7 @@ class AndroidRegularCatalogRouteTest {
             val original = classicIptcJpeg(caption = "Original IPTC caption", credit = "Original IPTC credit")
             val jpeg = fixture.createPrivateCatalogDocument("catalog-xmp.jpg", original)
             val siblingBytes = png(8, 61)
-            val siblingUri = fixture.createPrivateCatalogDocument("catalog-sibling.png", siblingBytes)
+            val siblingUri = fixture.createCatalogDownload("xmp-sibling", siblingBytes)
             val siblingSource = RegularCatalog.SourceAsset(UUID.randomUUID(), siblingUri.toString(),
                 sha256(siblingBytes), siblingBytes.size.toLong())
             val siblingId = UUID.randomUUID()
