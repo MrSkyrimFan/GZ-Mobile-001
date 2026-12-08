@@ -152,11 +152,8 @@ internal fun RegularBatchCatalogPanel(
     val compatibleManaged = managedCount == selectedShown &&
         selectedSources.map { it.precisionFormat }.distinct().size <= 1
     val nativePrecision = format.nativePng16 || format.nativeTiff16Profile != null
-    val compatible = when {
-        format == BatchFormatChoice.PNG16 -> compatibleManaged || rawCount == selectedShown
-        nativePrecision -> compatibleManaged
-        else -> managedCount == 0 && rawCount == 0
-    }
+    val compatible = if (nativePrecision) compatibleManaged || rawCount == selectedShown
+        else managedCount == 0 && rawCount == 0
     var loading by remember { mutableStateOf(true) }
     var current by remember { mutableStateOf<RegularBatchRunner.State?>(null) }
     var work by remember { mutableStateOf<Job?>(null) }
@@ -362,7 +359,7 @@ internal fun RegularBatchCatalogPanel(
                     for (choice in BatchFormatChoice.entries) {
                         if (choice == BatchFormatChoice.PNG16 && managedCount + rawCount == 0 && !format.nativePng16) continue
                         if ((choice == BatchFormatChoice.PNG16_P3 || choice.nativeTiff16Profile != null) &&
-                            managedCount == 0 && format != choice) continue
+                            managedCount + rawCount == 0 && format != choice) continue
                         FilterChip(
                             selected = format == choice,
                             onClick = {
@@ -522,8 +519,8 @@ internal fun RegularBatchCatalogPanel(
                 if (!compatible) {
                     Text(when {
                         rawCount > 0 && rawCount != selectedShown -> "Select $rawLabel photos separately for Batch export."
-                        rawCount > 0 -> "Choose 16-bit sRGB PNG for $rawLabel photos."
-                        nativePrecision -> "Select only 16-bit Catalog photos for this format."
+                        rawCount > 0 -> "Choose 16-bit PNG or TIFF for $rawLabel photos."
+                        nativePrecision -> "Select compatible 16-bit Catalog photos or only RAW originals."
                         else -> "Choose a 16-bit output profile for native Catalog photos."
                     })
                 }
