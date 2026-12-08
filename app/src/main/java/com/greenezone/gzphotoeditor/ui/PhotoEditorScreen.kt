@@ -3855,14 +3855,22 @@ fun PhotoEditorScreen(
     }
 
     switchRequest?.takeIf { it.hasWork || switchError != null }?.let { request ->
-        val proCanSave = request.source.pro?.document?.layers?.isNotEmpty() == true
-        val proUnavailable = if (request.source.mode == NativeWorkMode.PRO && !proCanSave)
+        val proDocument = request.source.pro?.document.takeIf { request.source.mode == NativeWorkMode.PRO }
+        val proUnavailable = if (request.source.mode == NativeWorkMode.PRO && proDocument?.layers.isNullOrEmpty())
             "An empty Pro canvas cannot be saved or brought to Regular." else null
+        val bringUnavailable = when {
+            !request.hasWork -> "No working media to bring."
+            proUnavailable != null -> proUnavailable
+            proDocument != null && ProPrecisionBridge.isLayeredPrecision(proDocument) &&
+                proDocument.layerTree?.groupEffectStacks?.isNotEmpty() == true ->
+                "Bring to Regular is unavailable for layered 16-bit projects with group effects. You can keep editing in Pro."
+            else -> null
+        }
         WorkspaceTransferDialog(
             state = WorkspaceTransferPresentation(
                 destination = request.destination.workspace(),
                 saveUnavailable = if (request.hasWork) proUnavailable else "No working media to save.",
-                bringUnavailable = if (request.hasWork) proUnavailable else "No working media to bring.",
+                bringUnavailable = bringUnavailable,
                 name = switchName, collisionName = switchCollision?.name, error = switchError,
                 working = switchBusy, cancelEnabled = !switchCommitting
             ),
