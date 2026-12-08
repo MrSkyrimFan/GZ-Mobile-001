@@ -350,10 +350,14 @@ object ProRaster {
     }
 
     private fun renderGroupEffects(
-        bitmap: Bitmap, stack: ProEffectStack, document: ProDocument, checkActive: () -> Unit
+        bitmap: Bitmap, stack: ProEffectStack, document: ProDocument, checkActive: () -> Unit,
+        outputSize: ProPixelSize, originX: Int, originY: Int
     ) {
+        val masks = if (stack.effects.any { it.groupMask != null }) {
+            ProGroupEffectMaskTiles(stack, outputSize, originX, originY, checkActive)
+        } else null
         if (stack.effects.none { it.expandsGroupAlpha }) {
-            renderOrderedImage(bitmap, stack, canReuse = true, checkActive = checkActive)
+            renderOrderedImage(bitmap, stack, canReuse = true, checkActive = checkActive, masks = masks)
             return
         }
         val effects = stack.effects.filter { !it.expandsGroupAlpha || it.enabled && it.strength > 0 }
@@ -362,7 +366,7 @@ object ProRaster {
         fun renderSegment(end: Int) {
             if (segmentStart == end) return
             val segment = ProEffectStack(stack.owner, effects.subList(segmentStart, end))
-            renderOrderedImage(bitmap, segment, canReuse = true, checkActive = checkActive)
+            renderOrderedImage(bitmap, segment, canReuse = true, checkActive = checkActive, masks = masks)
         }
         effects.forEachIndexed { index, effect ->
             if (effect.expandsGroupAlpha) {
@@ -985,7 +989,8 @@ object ProRaster {
                     if (node is ProLayerNode.Group) {
                         renderGroups(node.children, base, scratchCanvas())
                         node.effectStack?.takeIf { stack -> stack.effects.any { it.enabled } }?.let { stack ->
-                            renderGroupEffects(base, stack, document, cancel ?: {})
+                            renderGroupEffects(base, stack, document, cancel ?: {},
+                                ProPixelSize(width, height), region?.left ?: 0, region?.top ?: 0)
                         }
                         node.mask?.let { ProCompoundMaskRaster.applyGroup(scratchCanvas(), width, height, it, cancel) }
                     } else renderLayer(baseIndex, requireNotNull(baseLayer), base, scratchCanvas(), isolate = true)

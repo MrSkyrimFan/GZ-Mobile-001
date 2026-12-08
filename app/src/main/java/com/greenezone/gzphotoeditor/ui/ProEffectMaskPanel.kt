@@ -68,11 +68,13 @@ internal fun ProEffectMaskPanel(
     onBrush: (ProEditableMaskBrush) -> Unit,
     onClose: () -> Unit,
     onSetMaskEnabled: (Boolean) -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    groupOutput: Boolean = false
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("pro-effect-mask-panel")) {
         Text("Effect mask · $effectName", color = EditorWhite, fontSize = 15.sp)
         Text(layerName, color = EditorMuted, fontSize = 13.sp)
+        if (groupOutput) Text("Effect coverage · Fixed to canvas", color = EditorMuted, fontSize = 13.sp)
         FlowRow(Modifier.fillMaxWidth()) {
             TextButton(onClick = onClose, enabled = enabled,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-mask-back")) { Text("Effect stack") }
@@ -129,8 +131,9 @@ internal fun ProEffectMaskPanel(
             Text("Preparing effect mask view…", color = EditorMuted, fontSize = 13.sp)
         }
         Text(
-            if (maskEnabled) "Paint on the selected photo. Each stroke updates the effect and adds one Undo step."
-            else "Restore the effect mask to paint.",
+            if (!maskEnabled) "Restore the effect mask to paint."
+            else if (groupOutput) "Paint on the canvas to reveal or conceal only this effect. Each stroke adds one Undo step."
+            else "Paint on the selected photo. Each stroke updates the effect and adds one Undo step.",
             color = EditorMuted,
             fontSize = 13.sp
         )
@@ -143,11 +146,13 @@ internal fun ProEffectMaskPanel(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     .testTag("pro-effect-mask-coverage").semantics { contentDescription = "Effect mask coverage" })
         }
-        Text("Brush opacity · ${brush.opacityPercent}%", color = EditorWhite, fontSize = 13.sp)
-        Slider(brush.opacityPercent.toFloat(), { onBrush(brush.copy(opacityPercent = it.roundToInt())) },
-            enabled = enabled, valueRange = 1f..100f,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .testTag("pro-effect-mask-opacity").semantics { contentDescription = "Effect mask brush opacity" })
+        if (!groupOutput) {
+            Text("Brush opacity · ${brush.opacityPercent}%", color = EditorWhite, fontSize = 13.sp)
+            Slider(brush.opacityPercent.toFloat(), { onBrush(brush.copy(opacityPercent = it.roundToInt())) },
+                enabled = enabled, valueRange = 1f..100f,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .testTag("pro-effect-mask-opacity").semantics { contentDescription = "Effect mask brush opacity" })
+        }
         Text("Brush radius · ${(brush.radius * 100).roundToInt()}%", color = EditorWhite, fontSize = 13.sp)
         Slider(brush.radius, { onBrush(brush.copy(radius = it)) }, enabled = enabled,
             valueRange = .01f..0.5f, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
