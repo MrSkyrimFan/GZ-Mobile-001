@@ -135,11 +135,13 @@ import org.junit.runner.RunWith
 class AndroidRegularTiffSharpeningRouteTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Test fun clockwiseTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(deflated = false)
+    @Test fun clockwiseTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff()
 
-    @Test fun deflatedTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(deflated = true)
+    @Test fun deflatedTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::deflateTiffFixtureStrip)
 
-    private fun verifyOrientedTiff(deflated: Boolean) {
+    @Test fun tiledTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::deflateTiffFixtureTile)
+
+    private fun verifyOrientedTiff(encode: (ByteArray) -> ByteArray = { it }) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = PrecisionTiff16.ColorSpace.SRGB
         val colors = listOf(
@@ -160,7 +162,7 @@ class AndroidRegularTiffSharpeningRouteTest {
             val header = ByteBuffer.wrap(media).order(ByteOrder.LITTLE_ENDIAN)
             header.putShort(tiffFieldOffset(header, 274), 6)
         }
-        val original = if (deflated) deflateTiffFixtureStrip(uncompressed) else uncompressed
+        val original = encode(uncompressed)
         val project = "Oriented TIFF"
         RegularDngWorkspace(context).use { fixture ->
             val source = fixture.tiff("clockwise", original)
@@ -219,6 +221,50 @@ class AndroidRegularTiffSharpeningRouteTest {
             result.putInt(offsetField, uncompressed.size)
             result.putInt(lengthField, payload.size)
         }
+    }
+
+    private fun deflateTiffFixtureTile(uncompressed: ByteArray): ByteArray {
+        val source = ByteBuffer.wrap(uncompressed).order(ByteOrder.LITTLE_ENDIAN)
+        val stripStart = source.getInt(tiffFieldOffset(source, 273))
+        val tile = ByteArray(16 * 16 * 8)
+        for (row in 0..1) {
+            val first = stripStart + row * 3 * 8
+            uncompressed.copyInto(tile, row * 16 * 8, first, first + 3 * 8)
+        }
+        val stored = ByteArrayOutputStream()
+        DeflaterOutputStream(stored).use { it.write(tile) }
+        val payload = stored.toByteArray()
+        val tileOffset = uncompressed.size
+        val directoryOffset = (tileOffset + payload.size + 1) and 1.inv()
+
+        val oldDirectory = source.getInt(4)
+        val entries = sortedMapOf<Int, ByteArray>()
+        for (index in 0 until source.getShort(oldDirectory).toInt()) {
+            val start = oldDirectory + 2 + index * 12
+            val tag = source.getShort(start).toInt() and 65_535
+            if (tag != 273 && tag != 278 && tag != 279) {
+                entries[tag] = uncompressed.copyOfRange(start, start + 12)
+            }
+        }
+        fun value(tag: Int, type: Int, value: Int) {
+            entries[tag] = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+                .putShort(tag.toShort()).putShort(type.toShort()).putInt(1).putInt(value).array()
+        }
+        value(259, 3, 8)
+        value(322, 3, 16)
+        value(323, 3, 16)
+        value(324, 4, tileOffset)
+        value(325, 4, payload.size)
+
+        val result = uncompressed.copyOf(directoryOffset + 2 + entries.size * 12 + 4)
+        payload.copyInto(result, tileOffset)
+        val out = ByteBuffer.wrap(result).order(ByteOrder.LITTLE_ENDIAN)
+        out.putInt(4, directoryOffset)
+        out.position(directoryOffset)
+        out.putShort(entries.size.toShort())
+        entries.values.forEach { out.put(it) }
+        out.putInt(0)
+        return result
     }
 
     private fun tiffFieldOffset(header: ByteBuffer, tag: Int): Int {
