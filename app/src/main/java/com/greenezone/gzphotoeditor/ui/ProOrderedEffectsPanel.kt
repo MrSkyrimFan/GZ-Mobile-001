@@ -98,7 +98,8 @@ internal fun ProOrderedEffectsPanel(
     onAddDisplacement: ((ProOrderedEffectsTarget, ProDisplacementAxis) -> Unit)? = null,
     onApplyGroupSettings: ((ProOrderedEffectTarget, ProEffectInstance) -> Boolean)? = null,
     onAddGroupShadow: ((ProOrderedEffectsTarget) -> Unit)? = null,
-    onAddGroupOuterStroke: ((ProOrderedEffectsTarget) -> Unit)? = null
+    onAddGroupOuterStroke: ((ProOrderedEffectsTarget) -> Unit)? = null,
+    onGroupMask: ((ProOrderedEffectTarget) -> Unit)? = null
 ) {
     Column(
         Modifier.fillMaxWidth().testTag("pro-ordered-effects-panel").padding(horizontal = 12.dp, vertical = 6.dp),
@@ -353,6 +354,14 @@ internal fun ProOrderedEffectsPanel(
             }
             EffectAction("Remove $subject", "remove", stackAvailable, Modifier.weight(1f), groupTag = groupOutput) {
                 if (canChangeStack()) onRemove(effect)
+            }
+        }
+        if (groupOutput && onGroupMask != null && !current.isSpatial &&
+            current.kind.supportsIsolatedGroupOutput()) {
+            TextButton(enabled = stackAvailable,
+                onClick = { if (canChangeStack() && ownsGroupSelection()) onGroupMask(effect) },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("pro-group-effect-mask-open")) {
+                Text(if (current.groupMask == null) "Add effect mask" else "Edit effect mask")
             }
         }
         if (current.acceptsBrightnessRange && onBrightnessRange != null) {
