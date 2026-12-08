@@ -114,6 +114,7 @@ class ProPreviewOwnerTest {
         val release = CountDownLatch(1)
         val claimed = AtomicBoolean()
         val receipt = AtomicReference<HeldRead?>()
+        val setupFailure = AtomicReference<Throwable?>()
         val activeStreams = AtomicInteger()
 
         fun stream(pfd: ParcelFileDescriptor): FileInputStream {
@@ -127,10 +128,12 @@ class ProPreviewOwnerTest {
                 override fun read(buffer: ByteArray, offset: Int, count: Int): Int {
                     if (!claimed.get()) {
                         val frames = Thread.currentThread().stackTrace
-                        // Metadata and thumbnail reads must never satisfy the held-preview precondition.
+                        // Internal Kotlin functions have a JVM module suffix (renderBoundSources$app).
+                        // Keep the exact declaring class and base method; metadata and thumbnail
+                        // reads must still never satisfy the held-preview precondition.
                         val actualPreview = frames.any {
                             it.className == "com.greenezone.gzphotoeditor.editor.ProRaster" &&
-                                it.methodName == "renderBoundSources"
+                                it.methodName.substringBefore('$') == "renderBoundSources"
                         } && frames.any {
                             it.className == "com.greenezone.gzphotoeditor.editor.ProMaskSource" &&
                                 it.methodName == "snapshot"
@@ -139,20 +142,26 @@ class ProPreviewOwnerTest {
                                 it.methodName == "invokeSuspend"
                         }
                         if (actualPreview && claimed.compareAndSet(false, true)) {
-                            val job = requireNotNull(probe.current.get())
-                            val owner = probe.ownerOf(job)
-                            val stage = cache.listFiles().orEmpty().single {
-                                it.name.startsWith("pro-mask-source-") && it.extension == "img"
+                            try {
+                                val job = requireNotNull(probe.current.get())
+                                val owner = probe.ownerOf(job)
+                                val stage = cache.listFiles().orEmpty().single {
+                                    it.name.startsWith("pro-mask-source-") && it.extension == "img"
+                                }
+                                held = HeldRead(job, owner, stage, pfd.fileDescriptor, frames.joinToString("\n"))
+                                val read = requireNotNull(held)
+                                owner.invokeOnCompletion {
+                                    read.terminalCause.set(it)
+                                    read.completed.countDown()
+                                }
+                                receipt.set(read)
+                                Log.i(LOG, "entered real ProRaster preview read\n" + read.stack)
+                                entered.countDown()
+                            } catch (failure: Throwable) {
+                                setupFailure.set(failure)
+                                Log.e(LOG, "Could not establish the actual preview owner", failure)
+                                throw failure
                             }
-                            held = HeldRead(job, owner, stage, pfd.fileDescriptor, frames.joinToString("\n"))
-                            val read = requireNotNull(held)
-                            owner.invokeOnCompletion {
-                                read.terminalCause.set(it)
-                                read.completed.countDown()
-                            }
-                            receipt.set(read)
-                            Log.i(LOG, "entered real ProRaster preview read\n" + read.stack)
-                            entered.countDown()
                             if (!release.await(45, TimeUnit.SECONDS)) {
                                 throw IOException("The test did not release its held preview read.")
                             }
@@ -277,7 +286,8 @@ class ProPreviewOwnerTest {
                     }
                 }
             }
-            rule.waitUntil(15_000) { hold.entered.count == 0L }
+            rule.waitUntil(15_000) { hold.entered.count == 0L || hold.setupFailure.get() != null }
+            hold.setupFailure.get()?.let { throw AssertionError("Actual preview owner setup failed", it) }
             val held = requireNotNull(hold.receipt.get())
             assertTrue(held.renderJob.isActive)
             assertTrue(held.ownerJob.isActive)
