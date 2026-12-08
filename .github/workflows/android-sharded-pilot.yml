@@ -1,0 +1,230 @@
+name: Recover exact point donor workflows on Android 15
+
+on:
+  push:
+    branches: ["gpt/check-donor-a35"]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  PILOT_APP_COMMIT: fa87904b0860b7c1847aacb7d651dd791d745422
+  EXPECTED_APPLICATION_TREE: 9ae9534b3533f2d32d9bc2f00d614640745bf16b
+  PILOT_INPUT_CHECKOUT: f33990e8069c55fb5ed2c91a84d5995a3ab92ed6
+  PILOT_INPUT_RUN: "48040716993"
+  PILOT_INPUT_ARTIFACT: "16159166001"
+  PILOT_APP_APK_SHA256: 4d8e5352130c5545de99334aa217d645dfc954df75ab3fdee60c902165614619
+  PILOT_TEST_APK_SHA256: cd7ffa34394b6d82d0c99c45fc040a60d8ebb90c138e489bfb973ac81877b1bd
+  PILOT_SIGNER_SHA256: 9d29075a8dfeec7d7e95e7870fac225b5d737c3db071abaaae87e1f749b87e24
+  PILOT_METHODS: com.greenezone.gzphotoeditor.ProMaskedDonorTest#pointGroupCloneFreezesMaskedRangeOrderUntilResampleAndReopens,com.greenezone.gzphotoeditor.AndroidProSampledHealGestureTest#pointGroupHealKeepsFrozenPixelsAfterFilterChangeAndReopens
+  ORG_GRADLE_PROJECT_gzPhoneTestInstall: "true"
+  GZ_SHARD_API: "35"
+  GZ_CI_HEAP_MIB: ""
+
+jobs:
+  exact-repair-precheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Verify the recovery checkout and six frozen runner blobs
+        run: |
+          bash -n .github/scripts/android-shard-runner.sh
+          bash -n .github/scripts/android-test-with-receipts.sh
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          from pathlib import Path
+
+          def git(*args):
+              return subprocess.check_output(["git", *args], text=True).strip()
+
+          checkout = git("rev-parse", "HEAD")
+          app = os.environ["PILOT_APP_COMMIT"]
+          expected_tree = os.environ["EXPECTED_APPLICATION_TREE"]
+          if checkout != os.environ["GITHUB_SHA"] or checkout == os.environ["PILOT_INPUT_CHECKOUT"]:
+              raise SystemExit("The execution checkout must be this new recovery commit.")
+          if git("show", "-s", "--format=%P", "HEAD") != app:
+              raise SystemExit("The recovery check must have the exact application as its sole parent.")
+          application_tree = git("rev-parse", app + "^{tree}")
+          if application_tree != expected_tree:
+              raise SystemExit("The recovery application tree differs from the signed input source.")
+          frozen = {
+              ".github/scripts/android-attach-logcat-timings.py": "4c61a3a018585071499b0a30f162772f9c641718",
+              ".github/scripts/android-instrumentation-receipt.py": "788062131dd6045f37009023d2ed5c8186ca0cbe",
+              ".github/scripts/android-process-recovery.sh": "8d7b5e76032f5d31a766f56292c4c0852071aa4f",
+              ".github/scripts/android-shard-inventory.py": "365acb5086c6730d7b5df2dbccc54d69798b9e7f",
+              ".github/scripts/android-shard-runner.sh": "d15967071a593016100c3bf5ad075a13ecbf3f0c",
+              ".github/scripts/android-test-with-receipts.sh": "325d691689f5bf4c3367c6c0ea676cf18537b1fd",
+          }
+          allowed = set(frozen) | {".github/workflows/android-sharded-pilot.yml"}
+          if set(git("diff", "--name-only", app, "HEAD").splitlines()) != allowed:
+              raise SystemExit("The recovery check must change exactly its seven .github paths.")
+          actual = {path: git("rev-parse", "HEAD:" + path) for path in frozen}
+          if actual != frozen:
+              raise SystemExit("A runner blob differs from the original qualified check.")
+          receipts = Path("pilot-receipts")
+          receipts.mkdir()
+          (receipts / "checkout.txt").write_text(checkout + "\n")
+          (receipts / "application-tree.txt").write_text(application_tree + "\n")
+          (receipts / "runner-blobs.json").write_text(json.dumps(actual, sort_keys=True, indent=2) + "\n")
+          PY
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: "16159166001"
+          path: pilot-input
+          merge-multiple: true
+          run-id: 48040716993
+          repository: MrSkyrimFan/GZ-Mobile-001
+          github-token: ${{ github.token }}
+      - name: Verify immutable input provenance, APK bytes, signatures and exact methods
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import shutil
+          from pathlib import Path
+
+          inputs = Path("pilot-input")
+          receipts = Path("pilot-receipts")
+          expected = {
+              "app.apk": os.environ["PILOT_APP_APK_SHA256"],
+              "test.apk": os.environ["PILOT_TEST_APK_SHA256"],
+          }
+          expected_manifest = "".join(digest + "  " + name + "\n" for name, digest in expected.items())
+          if (inputs / "apks.sha256").read_text() != expected_manifest:
+              raise SystemExit("The producer APK manifest differs from the pinned signed inputs.")
+          for name, digest in expected.items():
+              with (inputs / name).open("rb") as stream:
+                  if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                      raise SystemExit("The downloaded APK bytes differ: " + name)
+          if (inputs / "pilot-checkout.txt").read_text() != os.environ["PILOT_INPUT_CHECKOUT"] + "\n":
+              raise SystemExit("The input checkout differs from the original producer check.")
+          if (inputs / "application-tree.txt").read_text() != os.environ["EXPECTED_APPLICATION_TREE"] + "\n":
+              raise SystemExit("The input application tree differs from its pinned source.")
+          if (inputs / "application-tree.txt").read_text() != (receipts / "application-tree.txt").read_text():
+              raise SystemExit("The execution and input application trees differ.")
+          methods = os.environ["PILOT_METHODS"] + "\n"
+          if (inputs / "precheck-methods.csv").read_text() != methods:
+              raise SystemExit("The producer selector file differs from the exact two affected methods.")
+          signer = "Signer #1 certificate SHA-256 digest: " + os.environ["PILOT_SIGNER_SHA256"]
+          for name in ("app-signature.txt", "test-signature.txt"):
+              lines = (inputs / name).read_text().splitlines()
+              if signer not in lines or "Number of signers: 1" not in lines or \
+                      "Verified using v2 scheme (APK Signature Scheme v2): true" not in lines:
+                  raise SystemExit("The producer signature identity differs: " + name)
+              shutil.copyfile(inputs / name, receipts / ("input-" + name))
+          shutil.copyfile(inputs / "pilot-checkout.txt", receipts / "input-checkout.txt")
+          shutil.copyfile(inputs / "application-tree.txt", receipts / "input-application-tree.txt")
+          shutil.copyfile(inputs / "apks.sha256", receipts / "input-apks.sha256")
+          (receipts / "input-run-id.txt").write_text(os.environ["PILOT_INPUT_RUN"] + "\n")
+          (receipts / "input-artifact-id.txt").write_text(os.environ["PILOT_INPUT_ARTIFACT"] + "\n")
+          PY
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+      - run: sdkmanager "build-tools;36.0.0"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run only the two affected mounted workflows on Android 15
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          ram-size: 2048M
+          pre-emulator-launch-script: |
+            sed -i '/^vm\.heapSize=/d;/^hw\.heapSize=/d' "$ANDROID_AVD_HOME/test.avd/config.ini"
+            printf 'vm.heapSize=192\n' >> "$ANDROID_AVD_HOME/test.avd/config.ini"
+          disable-animations: true
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: >-
+            bash .github/scripts/android-shard-runner.sh
+            --methods pilot-input/precheck-methods.csv
+            --receipts pilot-receipts
+            --with-recovery false
+            --durable-guest true
+            --apk pilot-input/app.apk
+            --test-apk pilot-input/test.apk
+      - name: Convert AndroidJUnitRunner messages into a JUnit receipt
+        if: always()
+        run: |
+          python3 .github/scripts/android-instrumentation-receipt.py \
+            --raw pilot-receipts/ordinary.instrumentation.txt \
+            --output pilot-receipts/ordinary/TEST-android-shard.xml
+      - name: Verify exact recovery identities and both method results
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import runpy
+          from pathlib import Path
+
+          inputs = Path("pilot-input")
+          receipts = Path("pilot-receipts")
+          expected = os.environ["PILOT_METHODS"].split(",")
+          inventory = runpy.run_path(".github/scripts/android-shard-inventory.py")
+          if (receipts / "api-level.txt").read_text().strip() != "35" or \
+                  (receipts / "heap.txt").read_text().strip() != "192m":
+              raise SystemExit("The recovery guest must remain API35 with the original 192m heap.")
+          for witness in ("ordinary.exit-code.txt", "ordinary.capture-exit-code.txt", "ordinary.guest-exit-proof.txt"):
+              if (receipts / witness).read_text().strip() != "0":
+                  raise SystemExit("Recovery launcher or capture failed: " + witness)
+          if (receipts / "guest-terminal.txt").read_text() != "0\n":
+              raise SystemExit("Android 15 recovery lacks a successful guest terminal receipt.")
+          if (receipts / "checkout.txt").read_text() != os.environ["GITHUB_SHA"] + "\n":
+              raise SystemExit("The execution receipt must identify the actual new recovery checkout.")
+          producer = os.environ["PILOT_INPUT_CHECKOUT"] + "\n"
+          if (receipts / "input-checkout.txt").read_text() != producer or \
+                  (inputs / "pilot-checkout.txt").read_text() != producer:
+              raise SystemExit("The input receipt must retain the original producer checkout.")
+          if (receipts / "checkout.txt").read_text() == producer:
+              raise SystemExit("The producer checkout must not replace the recovery checkout.")
+          tree = os.environ["EXPECTED_APPLICATION_TREE"] + "\n"
+          for path in (receipts / "application-tree.txt", receipts / "input-application-tree.txt", inputs / "application-tree.txt"):
+              if path.read_text() != tree:
+                  raise SystemExit("Recovery exact application tree differs: " + str(path))
+          for name, key in (("input-run-id.txt", "PILOT_INPUT_RUN"), ("input-artifact-id.txt", "PILOT_INPUT_ARTIFACT")):
+              if (receipts / name).read_text() != os.environ[key] + "\n":
+                  raise SystemExit("Recovery input provenance differs: " + name)
+          expected_hashes = [os.environ["PILOT_APP_APK_SHA256"], os.environ["PILOT_TEST_APK_SHA256"]]
+          for path in (receipts / "apks.sha256", receipts / "input-apks.sha256", inputs / "apks.sha256"):
+              if [line.split()[0] for line in path.read_text().splitlines()] != expected_hashes:
+                  raise SystemExit("Recovery signed APK identities differ: " + str(path))
+          for name, digest in zip(("app.apk", "test.apk"), expected_hashes):
+              with (inputs / name).open("rb") as stream:
+                  if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
+                      raise SystemExit("Recovery actual APK bytes differ: " + name)
+          signer = "Signer #1 certificate SHA-256 digest: " + os.environ["PILOT_SIGNER_SHA256"]
+          for name in ("app-signature.txt", "test-signature.txt"):
+              for path in (inputs / name, receipts / ("input-" + name), receipts / name):
+                  lines = path.read_text().splitlines()
+                  if signer not in lines or "Number of signers: 1" not in lines or \
+                          "Verified using v2 scheme (APK Signature Scheme v2): true" not in lines:
+                      raise SystemExit("Recovery signature identity differs: " + str(path))
+          methods = os.environ["PILOT_METHODS"] + "\n"
+          if (inputs / "precheck-methods.csv").read_text() != methods or \
+                  (receipts / "methods.csv").read_text() != methods:
+              raise SystemExit("Recovery selectors differ from the exact two affected methods.")
+          observed = inventory["read_reports"](receipts / "ordinary", require_passed=True)
+          if not expected or len(set(expected)) != len(expected) or set(observed) != set(expected):
+              raise SystemExit("Expected both exact affected methods, with zero skips or failures.")
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-precheck-api-35
+          path: pilot-receipts/
+          if-no-files-found: error
+          overwrite: false
