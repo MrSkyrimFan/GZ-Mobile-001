@@ -115,6 +115,7 @@ private class UnsupportedProAction(message: String) : IOException(message)
 
 internal object ProActionCodec {
     private const val RANGED_SHADOW_VERSION = 12
+    private const val PASS_THROUGH_OPACITY_VERSION = 13
 
     fun encode(action: ProEffectAction): JSONObject {
         val pattern = action.pattern
@@ -122,7 +123,8 @@ internal object ProActionCodec {
             is ProPhotoAppearanceActionPattern -> 10
             is ProPhotoBlendActionPattern -> 9
             is ProPhotoOpacityActionPattern -> 5
-            is ProGroupOpacityActionPattern -> 4
+            is ProGroupOpacityActionPattern ->
+                if (pattern.compositing == ProGroupCompositing.ISOLATED) 4 else PASS_THROUGH_OPACITY_VERSION
             is ProEffectActionPattern -> when {
                 pattern.hasRangedShadow -> RANGED_SHADOW_VERSION
                 pattern.hasGroupStroke -> 11
@@ -140,7 +142,8 @@ internal object ProActionCodec {
                 .put(effectsStep(pattern.effects))
             is ProPhotoBlendActionPattern -> steps.put(blendStep(pattern.blend))
             is ProPhotoOpacityActionPattern -> steps.put(photoOpacityStep(pattern.opacity))
-            is ProGroupOpacityActionPattern -> steps.put(JSONObject().put("type", "setIsolatedGroupOpacity")
+            is ProGroupOpacityActionPattern -> steps.put(JSONObject().put("type",
+                if (pattern.compositing == ProGroupCompositing.ISOLATED) "setIsolatedGroupOpacity" else "setPassThroughGroupOpacity")
                 .put("opacityBits", pattern.opacity.toRawBits()))
             is ProEffectActionPattern -> steps.put(effectsStep(pattern))
         }
@@ -172,7 +175,7 @@ internal object ProActionCodec {
 
     fun decode(record: JSONObject, expectedId: String): ProEffectAction {
         val version = record.exactInt("version")
-        if (version !in 1..RANGED_SHADOW_VERSION) {
+        if (version !in 1..PASS_THROUGH_OPACITY_VERSION) {
             throw UnsupportedProAction("This saved action uses a newer or unsupported version.")
         }
         record.exactFields("version", "id", "name", "steps")
@@ -203,14 +206,22 @@ internal object ProActionCodec {
                 ?: throw UnsupportedProAction("This saved action uses an unsupported blend mode.")
             return ProEffectAction(id, name, ProPhotoBlendActionPattern(blend))
         }
-        if (version == 4 || version == 5) {
-            val expectedType = if (version == 4) "setIsolatedGroupOpacity" else "setPhotoOpacity"
+        if (version == 4 || version == 5 || version == PASS_THROUGH_OPACITY_VERSION) {
+            val expectedType = when (version) {
+                4 -> "setIsolatedGroupOpacity"
+                5 -> "setPhotoOpacity"
+                else -> "setPassThroughGroupOpacity"
+            }
             if (step.opt("type") != expectedType) {
                 throw UnsupportedProAction("This saved action contains an unsupported step.")
             }
             step.exactFields("type", "opacityBits")
             val opacity = Float.fromBits(step.exactInt("opacityBits"))
-            val pattern = if (version == 4) ProGroupOpacityActionPattern(opacity) else ProPhotoOpacityActionPattern(opacity)
+            val pattern = when (version) {
+                4 -> ProGroupOpacityActionPattern(opacity)
+                5 -> ProPhotoOpacityActionPattern(opacity)
+                else -> ProGroupOpacityActionPattern(opacity, ProGroupCompositing.PASS_THROUGH)
+            }
             return ProEffectAction(id, name, pattern)
         }
         if (step.opt("type") != "replaceOrderedEffects") {
