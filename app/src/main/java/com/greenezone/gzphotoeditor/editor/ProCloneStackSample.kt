@@ -117,7 +117,7 @@ internal class ProCloneStackSample private constructor(
                     // Edit locks leave a flat sibling stack with the same pixel composition.
                     if (!tree.canEdit(target.layerId) || tree.paintOrder != document.layers.map { it.layerId }) return null
                     null
-                } else sampledGroupTree(document, tree, target.layerId, sampling) ?: return null
+                } else sampledGroupTree(document, tree, target.layerId, sampling, allowMaskedDonors = !healing) ?: return null
             }
             val participants = if (scopedTree != null) {
                 scopedTree.paintOrder.map { id ->
@@ -153,7 +153,10 @@ internal class ProCloneStackSample private constructor(
             val scoped = ProDocument(participants, background = document.background, canvasSize = size,
                 layerTree = scopedTree)
             if (scopedTree != null && !ProRaster.supportsGroupComposition(scoped, size)) return null
-            if (participants.any { it.advancedPrecision != null } && !ProMath.valid(scoped)) return null
+            // Group masks share the document's paint/vector/sample budgets, not just the scratch cap.
+            if ((scopedTree != null || participants.any { it.advancedPrecision != null }) && !ProMath.valid(scoped)) {
+                return null
+            }
             return ProCloneStackSample(scoped, sourceTree, target, left, top, sampling, healing)
         }
 
@@ -172,7 +175,8 @@ internal class ProCloneStackSample private constructor(
 
         /** Each isolated ancestor composites its retained children before applying its own opacity. */
         private fun sampledGroupTree(
-            document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
+            document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling,
+            allowMaskedDonors: Boolean
         ): ProLayerTree? {
             if (!tree.canEdit(targetId)) return null
             val ancestors = mutableSetOf<String>()
@@ -208,7 +212,10 @@ internal class ProCloneStackSample private constructor(
                         }
                         is ProLayerNode.Group -> {
                             if ((insideGroup && node.id !in ancestors) || node.compositing != ProGroupCompositing.ISOLATED ||
-                                node.mask != null || node.effectStack != null) return null
+                                node.effectStack != null) return null
+                            // A donor's composition mask is rendered into its immutable sampled pixels.
+                            // Target-ancestor masks and sampled Heal remain outside this native-grid contract.
+                            if (node.mask != null && (!allowMaskedDonors || node.id in ancestors)) return null
                             val children = visibleNodes(node.children, insideGroup = true) ?: return null
                             if (node.visible && node.opacity > 0f && children.isNotEmpty()) {
                                 participating += node.copy(children = children)
