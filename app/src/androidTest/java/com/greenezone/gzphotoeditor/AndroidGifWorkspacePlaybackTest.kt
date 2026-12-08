@@ -652,7 +652,19 @@ class AndroidGifWorkspacePlaybackTest {
             } else {
                 assertEquals(fullColor, requireNotNull(band.appearanceKeys).items.single())
             }
-            assertTrue(GifStore.save(context, name, authored))
+            if (editOpacity) {
+                rule.onNodeWithText("Options", substring = false).performClick()
+                rule.onNodeWithText("Save project as…", substring = false).performClick()
+                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
+                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                    .assertIsEnabled().performClick()
+                rule.waitUntil(15_000) {
+                    GifStore.loadNamed(context, name)?.content == authored &&
+                        rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+                }
+            } else {
+                assertTrue(GifStore.save(context, name, authored))
+            }
             val named = requireNotNull(GifStore.loadNamed(context, name)).content
             assertEquals(authored, named)
             val shared = authored.copy(encodingPalette = if (editOpacity) {
