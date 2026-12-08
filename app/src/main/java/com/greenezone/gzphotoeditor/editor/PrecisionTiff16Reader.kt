@@ -28,6 +28,8 @@ internal object PrecisionTiff16Reader {
     private const val RATIONAL = 5
     private const val UNDEFINED = 7
     private const val MAX_SAMPLE = 65_535
+    private const val ASSOCIATED_ALPHA = 1L
+    private const val UNASSOCIATED_ALPHA = 2L
     private const val UNCOMPRESSED = 1L
     private const val ADOBE_DEFLATE = 8L
     private const val LEGACY_DEFLATE = 32_946L
@@ -64,11 +66,13 @@ internal object PrecisionTiff16Reader {
         private val input: ByteBuffer,
         private val blocks: ImageBlocks,
         private val blockOffsets: IntArray,
-        private val orientation: TiffOrientation
+        private val orientation: TiffOrientation,
+        private val associatedAlpha: Boolean
     ) {
         private val channels = if (info.hasAlpha) 4 else 3
         private val samplesPerRow = info.width * channels
 
+        /** Returns the oriented encoded sample in the original TIFF storage convention. */
         fun sample(x: Int, y: Int, channel: Int): Int {
             require(x in 0 until info.width && y in 0 until info.height && channel in 0 until channels) {
                 "Invalid TIFF sample position."
@@ -94,14 +98,18 @@ internal object PrecisionTiff16Reader {
                 val outputOffset = x * channels
                 val sourceOffset = if (orientation.stepY == 0 && blocks.across == 1) firstOffset + x * byteStep
                     else pixelOffset(firstX + x * orientation.stepX, firstY + x * orientation.stepY)
+                val alpha = if (info.hasAlpha) input.u16(sourceOffset + 6) else MAX_SAMPLE
+                // TIFF associated alpha multiplies encoded color components before storage.
+                val denominator = if (associatedAlpha) alpha else MAX_SAMPLE
                 for (channel in 0..2) {
-                    val encoded = input.u16(sourceOffset + channel * 2) / MAX_SAMPLE.toDouble()
+                    val encoded = if (denominator == 0) 0.0
+                        else input.u16(sourceOffset + channel * 2) / denominator.toDouble()
                     val linear = if (encoded <= .04045) encoded / 12.92
                         else ((encoded + .055) / 1.055).pow(2.4)
                     row[outputOffset + channel] = linear.toFloat()
                 }
                 if (info.hasAlpha) {
-                    row[outputOffset + 3] = input.u16(sourceOffset + 6) / MAX_SAMPLE.toFloat()
+                    row[outputOffset + 3] = alpha / MAX_SAMPLE.toFloat()
                 }
             }
             cancelCheck()
@@ -147,7 +155,8 @@ internal object PrecisionTiff16Reader {
                 val pixels = decodeBlocks(bytes, file.order, layout, cancelCheck)
                 val color = embedded ?: assignment?.space ?: throw AssignmentRequired(identity)
                 val info = Info(orientation.width, orientation.height, layout.hasAlpha, color)
-                return Frame(info, identity, pixels.buffer, layout.blocks, pixels.offsets, orientation)
+                return Frame(info, identity, pixels.buffer, layout.blocks, pixels.offsets, orientation,
+                    layout.associatedAlpha)
             }
         }
     }
@@ -220,7 +229,7 @@ internal object PrecisionTiff16Reader {
     private data class Layout(
         val orientation: TiffOrientation, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
         val blocks: ImageBlocks, val deflated: Boolean, val horizontalPredictor: Boolean,
-        val xmp: Field?, val iptc: Field?
+        val associatedAlpha: Boolean, val xmp: Field?, val iptc: Field?
     )
 
     private data class DecodedBlocks(val buffer: ByteBuffer, val offsets: IntArray)
@@ -323,7 +332,7 @@ internal object PrecisionTiff16Reader {
                 height in 1L..PrecisionTiff16.MAX_EDGE.toLong() && width * height <= PrecisionTiff16.MAX_PIXELS,
                 "TIFF dimensions exceed the supported range.")
             val channels = number(directory, 277)
-            supported(channels == 3L || channels == 4L, "Only TIFF RGB and straight RGBA are supported.")
+            supported(channels == 3L || channels == 4L, "Only TIFF RGB and RGBA are supported.")
             val hasAlpha = channels == 4L
             val bits = unsigned(directory, 258, channels.toInt())
             supported(bits.all { it == 16L }, "Only unsigned 16-bit TIFF samples are supported.")
@@ -345,10 +354,14 @@ internal object PrecisionTiff16Reader {
             directory[254]?.let { valid(it.type == LONG, "TIFF NewSubfileType must use LONG.") }
             supported(number(directory, 254, default = 0, shortOrLong = true) == 0L &&
                 number(directory, 255, default = 1) == 1L, "Only a full-resolution TIFF image is supported.")
-            if (hasAlpha) {
-                supported(number(directory, 338, default = 0) == 2L, "TIFF alpha must be explicitly unassociated.")
+            val associatedAlpha = if (hasAlpha) {
+                val alphaMode = number(directory, 338, default = 0)
+                supported(alphaMode == ASSOCIATED_ALPHA || alphaMode == UNASSOCIATED_ALPHA,
+                    "TIFF alpha must be explicitly associated or unassociated.")
+                alphaMode == ASSOCIATED_ALPHA
             } else {
                 supported(338 !in directory, "RGB TIFF must not declare extra samples.")
+                false
             }
             verifyMetadata(directory)
 
@@ -356,7 +369,7 @@ internal object PrecisionTiff16Reader {
                 deflated, cancelCheck)
             return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
                 hasAlpha, readProfile(directory), blocks, deflated, predictor == PREDICTOR_HORIZONTAL,
-                directory[XMP_PACKET], directory[IPTC_PACKET])
+                associatedAlpha, directory[XMP_PACKET], directory[IPTC_PACKET])
         }
 
         private fun readImageBlocks(

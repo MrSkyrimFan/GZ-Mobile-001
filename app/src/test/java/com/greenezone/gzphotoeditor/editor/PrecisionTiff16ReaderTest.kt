@@ -119,6 +119,31 @@ class PrecisionTiff16ReaderTest {
         }
     }
 
+    @Test fun associatedAlphaUnmultipliesEncodedRgbBeforeWorkingTransfer() {
+        for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
+            val wire = fixture(order, alpha = true)
+            val media = wire.mutate {
+                putShort(wire.data(338), 1)
+                position(84) // Second pixel of the first stored row.
+                intArrayOf(8_192, 16_384, 32_768, 32_768).forEach { putShort(it.toShort()) }
+                position(92) // First pixel of the second stored row.
+                intArrayOf(32_768, 0, 16_384, 16_384).forEach { putShort(it.toShort()) }
+            }
+            val frame = PrecisionTiff16Reader.read(media.inputStream())
+            assertEquals(RegularPrecisionSource.Identity(sha256(media), media.size.toLong(), 2, 5),
+                frame.identity)
+            assertEquals(32_768, frame.sample(0, 0, 0))
+            val row = FloatArray(8)
+            frame.writeLinearRgbRow(0, row)
+            // Alpha zero has no recoverable color. The second pixel stores one-quarter,
+            // one-half and full encoded color at 32768/65535 alpha.
+            assertArrayEquals(floatArrayOf(0f, 0f, 0f, 0f, .05087609f, .21404114f, 1f, .5000076f), row, 1e-7f)
+            frame.writeLinearRgbRow(1, row)
+            // The TIFF representation also allows an encoded component above one.
+            assertArrayEquals(floatArrayOf(4.953846f, 0f, 1f, .2500038f), row.copyOfRange(0, 4), 1e-6f)
+        }
+    }
+
     @Test fun tiledTiffKeepsRowsAndOrientationAcrossThePaddedEdgeTiles() {
         for ((order, useDeflate) in listOf(ByteOrder.LITTLE_ENDIAN to false, ByteOrder.BIG_ENDIAN to true)) {
             val wire = tiledFixture(order, useDeflate)
@@ -286,7 +311,6 @@ class PrecisionTiff16ReaderTest {
             wire.mutate { putShort(wire.entry(274) + 8, 9) },
             wire.mutate { putShort(wire.entry(284) + 8, 2) }, // Separate planes.
             wire.mutate { putShort(wire.data(339), 3) }, // Float.
-            wire.mutate { putShort(wire.entry(338) + 8, 1) }, // Associated alpha.
             wire.mutate { putShort(wire.entry(338) + 8, 0) }, // Unspecified alpha.
             rgb.mutate { putShort(rgb.entry(339), 338) }, // Extra samples on RGB.
             wire.mutate { putShort(wire.entry(305), 301) }, // Conflicting TIFF transfer function.

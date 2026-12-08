@@ -141,7 +141,10 @@ class AndroidRegularTiffSharpeningRouteTest {
 
     @Test fun tiledTiffKeepsOrientedRgbaAndNamedOriginal() = verifyOrientedTiff(::deflateTiffFixtureTile)
 
-    private fun verifyOrientedTiff(encode: (ByteArray) -> ByteArray = { it }) {
+    @Test fun associatedTiledTiffRestoresStraightRgbaAndKeepsTheNamedOriginal() =
+        verifyOrientedTiff(encode = ::deflateTiffFixtureTile, associatedAlpha = true)
+
+    private fun verifyOrientedTiff(encode: (ByteArray) -> ByteArray = { it }, associatedAlpha: Boolean = false) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val profile = PrecisionTiff16.ColorSpace.SRGB
         val colors = listOf(
@@ -161,6 +164,18 @@ class AndroidRegularTiffSharpeningRouteTest {
         val uncompressed = bytes.toByteArray().also { media ->
             val header = ByteBuffer.wrap(media).order(ByteOrder.LITTLE_ENDIAN)
             header.putShort(tiffFieldOffset(header, 274), 6)
+        }
+        if (associatedAlpha) {
+            val header = ByteBuffer.wrap(uncompressed).order(ByteOrder.LITTLE_ENDIAN)
+            header.putShort(tiffFieldOffset(header, 338), 1)
+            val stripStart = header.getInt(tiffFieldOffset(header, 273))
+            for (index in alpha.indices) {
+                // Each fixture channel is zero or full intensity before multiplication.
+                for (channel in 0..2) {
+                    val premultiplied = if (colors[index][channel] == 0) 0 else alpha[index]
+                    header.putShort(stripStart + index * 8 + channel * 2, premultiplied.toShort())
+                }
+            }
         }
         val original = encode(uncompressed)
         val project = "Oriented TIFF"
@@ -190,13 +205,17 @@ class AndroidRegularTiffSharpeningRouteTest {
                 val output = fixture.read(destination)
                 val header = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
                 assertEquals(1, header.getShort(tiffFieldOffset(header, 274)).toInt())
+                assertEquals(2, header.getShort(tiffFieldOffset(header, 338)).toInt())
                 val frame = PrecisionTiff16Reader.read(output.inputStream())
                 assertEquals(2 to 3, frame.info.width to frame.info.height)
                 assertTrue(frame.info.hasAlpha)
                 val expected = intArrayOf(3, 0, 4, 1, 5, 2)
                 for (y in 0..2) for (x in 0..1) {
                     val stored = expected[y * 2 + x]
-                    for (channel in 0..2) assertEquals(colors[stored][channel], frame.sample(x, y, channel))
+                    for (channel in 0..2) {
+                        val value = if (associatedAlpha && alpha[stored] == 0) 0 else colors[stored][channel]
+                        assertEquals(value, frame.sample(x, y, channel))
+                    }
                     assertEquals(alpha[stored], frame.sample(x, y, 3))
                 }
                 assertArrayEquals(original, fixture.read(source))
