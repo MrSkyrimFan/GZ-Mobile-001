@@ -7657,7 +7657,8 @@ internal fun ProWorkspaceScreenContent(
                 }?.bitmap
                 val (canvasW, canvasH) = artboardSize
                 val canEditTarget = if (activeGroup == null) canEditLayer(selected)
-                    else section == ProSection.MASK && document.layerTree?.canEdit(activeGroup.id) == true
+                    else (section == ProSection.MASK || section == ProSection.PIXEL && shownGroupFilter != null) &&
+                        document.layerTree?.canEdit(activeGroup.id) == true
                 val canEdit = available && grouping == null && !showingFinishedOutput &&
                     composedCubicBoolean == null &&
                     (section == ProSection.LAYERS || canEditTarget || ProMath.sizedBlankCanvas(document)) &&

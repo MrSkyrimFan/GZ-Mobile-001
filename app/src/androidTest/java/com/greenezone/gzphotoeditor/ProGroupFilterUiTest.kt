@@ -167,6 +167,7 @@ class ProGroupFilterUiTest {
         openEffects()
         tag("pro-effect-instance-" + second.id)
         tag("pro-group-effect-mask-open")
+        waitForEditableCanvas()
         waitText("Effect coverage · Fixed to canvas")
         rule.waitUntil(15_000) { mask(second.id) != null }
         hardBrush()
@@ -188,6 +189,7 @@ class ProGroupFilterUiTest {
         openEffects()
         tag("pro-effect-instance-" + second.id)
         tag("pro-group-effect-mask-open")
+        waitForEditableCanvas()
         val staleRemove = requireNotNull(rule.onNodeWithTag("pro-effect-mask-remove").performScrollTo()
             .fetchSemanticsNode().config[SemanticsActions.OnClick].action)
         tag("pro-effect-mask-back")
@@ -198,6 +200,7 @@ class ProGroupFilterUiTest {
             assertEquals(paintedSecond.session.history, work.session.value.history)
         }
         tag("pro-group-effect-mask-open")
+        waitForEditableCanvas()
         rule.waitUntil(15_000) { mask(first.id) != null }
         assertNotEquals(mask(first.id)!!.id, mask(second.id)!!.id)
         hardBrush()
