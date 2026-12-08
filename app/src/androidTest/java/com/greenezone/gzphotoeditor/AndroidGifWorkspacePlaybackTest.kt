@@ -607,7 +607,19 @@ class AndroidGifWorkspacePlaybackTest {
         val destination = publish(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
             "gz-band-output-$suffix.gif", "image/gif") {}
         val name = "Band " + suffix.take(12)
+        val alternateName = "Alternate " + suffix.take(12)
         val journal = PendingExportJournal(context.filesDir)
+        fun saveMounted(projectName: String, expected: GifDocument) {
+            rule.onNodeWithText("Options", substring = false).performClick()
+            rule.onNodeWithText("Save project as…", substring = false).performClick()
+            rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(projectName)
+            rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
+                .assertIsEnabled().performClick()
+            rule.waitUntil(15_000) {
+                GifStore.loadNamed(context, projectName)?.content == expected &&
+                    rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
         try {
             val originalBytes = requireNotNull(resolver.openInputStream(source)).use { it.readBytes() }
             val original = VideoGifSource.document(context, source)
@@ -653,15 +665,7 @@ class AndroidGifWorkspacePlaybackTest {
                 assertEquals(fullColor, requireNotNull(band.appearanceKeys).items.single())
             }
             if (editOpacity) {
-                rule.onNodeWithText("Options", substring = false).performClick()
-                rule.onNodeWithText("Save project as…", substring = false).performClick()
-                rule.onNode(hasSetTextAction() and hasAnyAncestor(isDialog())).performTextReplacement(name)
-                rule.onNode(hasText("Save", substring = false) and hasAnyAncestor(isDialog()))
-                    .assertIsEnabled().performClick()
-                rule.waitUntil(15_000) {
-                    GifStore.loadNamed(context, name)?.content == authored &&
-                        rule.onAllNodesWithText("Project saved", substring = false).fetchSemanticsNodes().isNotEmpty()
-                }
+                saveMounted(name, authored)
             } else {
                 assertTrue(GifStore.save(context, name, authored))
             }
@@ -679,6 +683,15 @@ class AndroidGifWorkspacePlaybackTest {
                 val malformed = org.json.JSONObject(GifStore.encode(named))
                 malformed.getJSONArray("timedCaptions").getJSONObject(0).put("barOpacity", 101)
                 assertNull(GifStore.decode(malformed.toString()))
+                rule.onNodeWithTag("gif-edit-timed-overlay-${band.id}").performScrollTo()
+                    .assertIsEnabled().performClick()
+                rule.onNodeWithTag("gif-bar-start-opacity").performScrollTo().performTextReplacement("75")
+                rule.onNodeWithTag("gif-timed-caption-apply").assertIsEnabled().performClick()
+                val alternate = named.copy(timedCaptions = GifTimedCaptions(listOf(band.copy(barOpacityPercent = 75))))
+                assertEquals(alternate, rule.runOnIdle { latest })
+                saveMounted(alternateName, alternate)
+                assertEquals(named, requireNotNull(GifStore.loadNamed(context, name)).content)
+
                 val beforeOpen = rule.runOnIdle { publications }
                 rule.onNodeWithText("Options", substring = false).performClick()
                 rule.onNodeWithText("Open project…", substring = false).performClick()
@@ -743,6 +756,7 @@ class AndroidGifWorkspacePlaybackTest {
             journal.read(ExportWorkspace.GIF)?.takeIf {
                 PendingGifRecipe.decode(it.recipe)?.document?.video?.uri == source.toString()
             }?.let { journal.discard(it) }
+            if (editOpacity) GifStore.deleteProject(context, alternateName)
             GifStore.deleteProject(context, name)
             resolver.delete(destination, null, null)
             resolver.delete(source, null, null)
