@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -666,13 +667,22 @@ class AndroidProArrangementGestureTest {
         fun groupMask(document: ProDocument): ProGroupMask =
             requireNotNull((document.layerTree?.node(groupId) as? ProLayerNode.Group)?.mask)
 
+        fun setTransformInput(fieldTag: String, value: String) {
+            val field = rule.onNodeWithTag(fieldTag).performScrollTo().assertIsEnabled()
+            field.performSemanticsAction(SemanticsActions.SetText) { setText ->
+                assertTrue("The mounted $fieldTag field refused $value", setText(AnnotatedString(value)))
+            }
+            field.assert(hasText(value, substring = false))
+        }
+
         fun openTransform(scaleAndRotate: Boolean = true) {
             rule.openProTool("Layers")
             tag("pro-group-$groupId")
             tag("pro-group-offset")
             if (scaleAndRotate) {
-                rule.onNodeWithTag("pro-group-transform-scale").performScrollTo().performTextReplacement("200")
-                rule.onNodeWithTag("pro-group-transform-angle").performScrollTo().performTextReplacement("90")
+                setTransformInput("pro-group-transform-scale", "200")
+                setTransformInput("pro-group-transform-angle", "90")
+                rule.onNodeWithTag("pro-group-transform-scale").assert(hasText("200", substring = false))
             }
         }
 
@@ -695,7 +705,7 @@ class AndroidProArrangementGestureTest {
         if (nested) {
             val beforeOffset = snapshot(work)
             openTransform(scaleAndRotate = false)
-            rule.onNodeWithTag("pro-group-offset-x").performScrollTo().performTextReplacement("8")
+            setTransformInput("pro-group-offset-x", "8")
             rule.onNodeWithTag("pro-group-offset-apply").assertIsEnabled().performTouchInput { click(center) }
             rule.waitUntil(15_000) { work.document.value.layers[1].x == .6875f }
             val offset = snapshot(work)
