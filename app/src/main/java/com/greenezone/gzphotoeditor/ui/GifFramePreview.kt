@@ -25,6 +25,7 @@ import com.greenezone.gzphotoeditor.editor.GifDiagnosticKind
 import com.greenezone.gzphotoeditor.editor.GifDiagnosticStage
 import com.greenezone.gzphotoeditor.editor.GifPreviewRoute
 import com.greenezone.gzphotoeditor.editor.GifVideoMath
+import com.greenezone.gzphotoeditor.editor.ImagePipeline
 import com.greenezone.gzphotoeditor.editor.VideoGifSource
 import com.greenezone.gzphotoeditor.editor.afterBitmapCodecFailure
 import com.greenezone.gzphotoeditor.editor.collectPausedGifFrameRequests
@@ -175,6 +176,8 @@ internal fun GifFramePreview(
                     val times = GifVideoMath.frameTimesMs(clip)
                     val (width, height) = GifMath.dimensions(document, maxEdge = 480)
                     val neutral = document.edits == EditDocument()
+                    // Keep the export's exact grade cache within this owned preview effect.
+                    val colors = ImagePipeline.GifColors.forGrade(document.edits.grade)
                     var reader: GifFrameReader? = null
                     // Reread after taking ownership in case the previous reader failed
                     // while this effect was queued behind it.
@@ -269,7 +272,7 @@ internal fun GifFramePreview(
                             val result = if (neutral && cue == null && source.width == width && source.height == height) source
                                 else try {
                                     GifEncoder.renderCaptionFrame(source, document, maxEdge = 480,
-                                        cancel = ::checkCurrent, appearance = cue)
+                                        cancel = ::checkCurrent, appearance = cue, colors = colors)
                                 } finally {
                                     if (!reusable) source.recycle()
                                 }
