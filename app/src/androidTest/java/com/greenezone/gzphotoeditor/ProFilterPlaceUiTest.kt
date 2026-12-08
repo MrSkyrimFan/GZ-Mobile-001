@@ -216,6 +216,11 @@ class ProFilterPlaceUiTest {
         rule.waitUntil(15_000) { mask().placement.linked }
         waitText("Effect coverage · Linked to group")
         val linked = snapshot(work)
+        // A still-mounted Compose semantics action dispatches the live toggle. Retire the
+        // owning panel and select another effect before testing this captured stale action.
+        tag("pro-effect-mask-back")
+        rule.onNodeWithTag("pro-effect-mask-link").assertDoesNotExist()
+        tag("pro-effect-instance-" + second.id)
         rule.runOnIdle {
             oldLink()
             assertEquals(linked.document, work.document.value)
