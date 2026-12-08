@@ -8436,11 +8436,15 @@ internal fun ProWorkspaceScreenContent(
                                         effects.any { it.id == id }
                                     } ?: effects.firstOrNull()?.id
 
-                                    fun ownsGroupEffects(request: ProOrderedEffectsTarget): Boolean =
-                                        target == request && unavailable == null && section == ProSection.PIXEL &&
+                                    fun ownsGroupActions(request: ProOrderedEffectsTarget): Boolean =
+                                        target == request && section == ProSection.PIXEL &&
                                             composedOrderedEffectsEpoch == orderedEffectsEpoch &&
                                             ownsDocumentDeck() && ownsGroupEdit(groupTarget) &&
+                                            latestDocument.layerTree?.canEdit(group.id) == true &&
                                             latestDocument.layerTree?.node(group.id) === group
+
+                                    fun ownsGroupEffects(request: ProOrderedEffectsTarget): Boolean =
+                                        unavailable == null && ownsGroupActions(request)
 
                                     fun changeGroupStack(
                                         request: ProOrderedEffectsTarget,
@@ -8509,8 +8513,8 @@ internal fun ProWorkspaceScreenContent(
                                                 commit = { commit(it) }, close = { closeEffectMask() },
                                                 failed = { notice = "This project cannot store another effect mask edit." })
                                         } else {
-                                        TextButton(enabled = available && unavailable == null,
-                                            onClick = { if (ownsGroupEffects(target)) openEffectActions(setOf(group.id), group = group) },
+                                        TextButton(enabled = available && document.layerTree?.canEdit(group.id) == true,
+                                            onClick = { if (ownsGroupActions(target)) openEffectActions(setOf(group.id), group = group) },
                                             modifier = Modifier.heightIn(min = 48.dp).testTag("pro-effect-actions-open")) {
                                             Text("Saved actions")
                                         }

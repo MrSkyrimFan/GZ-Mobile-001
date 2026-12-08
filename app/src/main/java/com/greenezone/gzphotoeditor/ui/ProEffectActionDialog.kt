@@ -34,6 +34,7 @@ import com.greenezone.gzphotoeditor.editor.ProEffectActionPlan
 import com.greenezone.gzphotoeditor.editor.ProEffectActionTarget
 import com.greenezone.gzphotoeditor.editor.ProGroupStrokeColor
 import com.greenezone.gzphotoeditor.editor.ProEffectScope
+import com.greenezone.gzphotoeditor.editor.ProGroupCompositing
 import com.greenezone.gzphotoeditor.editor.ProGroupOpacityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProOpacityActionPattern
 import com.greenezone.gzphotoeditor.editor.ProOpacityActionTarget
@@ -117,7 +118,9 @@ internal fun ProEffectActionDialog(
                 when {
                     draft != null -> {
                         Text(when (val pattern = draft.pattern) {
-                            is ProGroupOpacityActionPattern -> "Group opacity · ${opacityLabel(pattern.opacity)}"
+                            is ProGroupOpacityActionPattern -> if (pattern.compositing == ProGroupCompositing.ISOLATED)
+                                "Group opacity · ${opacityLabel(pattern.opacity)}"
+                                else "Pass through group opacity · ${opacityLabel(pattern.opacity)}"
                             is ProPhotoOpacityActionPattern -> "Photo opacity · ${opacityLabel(pattern.opacity)}"
                             is ProPhotoBlendActionPattern -> "Photo blend mode · ${pattern.blend.label}"
                             is ProPhotoAppearanceActionPattern -> "Save the ordered effects, blend mode and opacity together."
@@ -160,7 +163,9 @@ internal fun ProEffectActionDialog(
                                 onClick = { onEvent(ProEffectActionEvent.StartSave(pattern)) },
                                 enabled = !model.busy && model.entries.size < ProActionLibrary.MAX_ACTIONS,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("pro-$target-opacity-action-save-open")
-                            ) { Text("Save $target opacity…") }
+                            ) { Text(if (pattern is ProGroupOpacityActionPattern &&
+                                pattern.compositing == ProGroupCompositing.PASS_THROUGH)
+                                "Save Pass through group opacity…" else "Save $target opacity…") }
                         }
                         model.blendCapture?.let { pattern ->
                             TextButton(
@@ -181,7 +186,7 @@ internal fun ProEffectActionDialog(
                                 Text(selection.name)
                                 when (val pattern = selection.action.pattern) {
                                     is ProGroupOpacityActionPattern ->
-                                        Text("Isolated group opacity · ${opacityLabel(pattern.opacity)}")
+                                        Text("${pattern.compositingLabel} group opacity · ${opacityLabel(pattern.opacity)}")
                                     is ProPhotoOpacityActionPattern ->
                                         Text("Photo opacity · ${opacityLabel(pattern.opacity)}")
                                     is ProPhotoBlendActionPattern ->
@@ -295,7 +300,7 @@ private fun ProEffectActionReview(
         is ProActionPreflight.Ready -> {
             val plan = preflight.plan
             when (pattern) {
-                is ProOpacityActionPattern -> OpacityActionReview(plan, pattern is ProGroupOpacityActionPattern)
+                is ProOpacityActionPattern -> OpacityActionReview(plan, pattern)
                 is ProPhotoBlendActionPattern -> {
                     Text(if (plan.changedCount == 0) "The selected photos already use this blend mode."
                         else "Set blend mode on ${plan.changedCount} of ${plan.targets.size} selected photos.")
@@ -345,9 +350,14 @@ private fun ProActionIssues(message: String, issues: List<ProActionIssue>) {
 }
 
 @Composable
-private fun OpacityActionReview(plan: ProEffectActionPlan, group: Boolean) {
+private fun OpacityActionReview(plan: ProEffectActionPlan, pattern: ProOpacityActionPattern) {
     val single = plan.targets.size == 1
-    val targetName = if (group) "group" else "photo"
+    val group = pattern as? ProGroupOpacityActionPattern
+    val targetName = when {
+        group == null -> "photo"
+        group.compositing == ProGroupCompositing.PASS_THROUGH -> "Pass through group"
+        else -> "group"
+    }
     Text(when {
         plan.changedCount == 0 && single -> "This $targetName already uses this opacity."
         plan.changedCount == 0 -> "These ${targetName}s already use this opacity."
