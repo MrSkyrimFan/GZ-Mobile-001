@@ -578,6 +578,75 @@ class RegularBatchExportTest {
         }
     }
 
+    @Test fun rawNativePngAndTiffModesRetainLegacyJournalsAndExactOutputProfiles() {
+        val bayer = asset(10, "batch-bayer").copy(bayerDng = RegularCatalog.BayerDng(3, 2))
+        val linear = asset(20, "batch-linear").copy(sha256 = "c".repeat(64),
+            linearDng = RegularCatalog.LinearDng(4, 5))
+        val capability = RegularRawCameraCapability.NIKON_D1H_UNCOMPRESSED_12
+        val camera = asset(30, "batch-camera").copy(
+            sha256 = capability.sampleSha256, byteLength = 4_082_468L, rawCamera = capability)
+        val imported = imported(imported(imported(RegularCatalog.empty(),
+            bayer, 11, 12, EditDocument()), linear, 21, 22, EditDocument()), camera, 31, 32, EditDocument())
+        val item = requireNotNull(imported.item(id(11)))
+        val metadata = item.metadata.copy(creditLine = "RAW credit", copyrightNotice = "RAW copyright")
+        val catalog = (imported.updateItem(item.id, item.version, metadata) as RegularCatalog.Update.Accepted).catalog
+        val srgb = PrecisionTiff16.ColorSpace.SRGB
+        val p3 = PrecisionTiff16.ColorSpace.DISPLAY_P3
+        fun png(base: Int, p3Output: Boolean) = request(100 + base).copy(nativePng16 = true, displayP3Png = p3Output)
+        fun tiff(base: Int, profile: PrecisionTiff16.ColorSpace) =
+            request(200 + base, format = ImageExportFormat.TIFF).copy(nativeTiff16Profile = profile)
+        fun freeze(bases: List<Int>, outputs: (Int) -> List<Request>): RegularBatchExport {
+            val selection = bases.map { base ->
+                val current = requireNotNull(catalog.item(id(base + 1)))
+                Selection(current.id, current.version, current.head.id, outputs(base))
+            }
+            return RegularBatchExport.freeze(id(100), catalog, selection)
+        }
+        fun roundTrip(job: RegularBatchExport, header: List<Int>): Encoded {
+            val encoded = wire(job)
+            assertEquals(header, encoded.bytes.drop(5).take(header.size).map { it.toInt() and 255 })
+            val decoded = RegularBatchExportCodec.read(encoded.bytes.inputStream(), encoded.identity).job
+            assertEquals(job.snapshot, decoded.snapshot)
+            assertArrayEquals(encoded.bytes, wire(decoded).bytes)
+            return encoded
+        }
+
+        roundTrip(freeze(listOf(10)) { listOf(png(it, false)) }, listOf(8))
+        roundTrip(freeze(listOf(20)) { listOf(png(it, false)) }, listOf(17, 0))
+        val all = listOf(10, 20, 30)
+        roundTrip(freeze(all) { listOf(png(it, false)) }, listOf(18, 0))
+
+        val p3Png = freeze(all) { listOf(png(it, true)) }
+        val pngWire = roundTrip(p3Png, listOf(21, 0, 0))
+        for ((offset, invalid) in listOf(5 to 18, 6 to 1, 6 to 2, 7 to 3)) {
+            val body = pngWire.bytes.copyOf(pngWire.bytes.size - 32)
+            body[offset] = invalid.toByte()
+            val resealed = body + MessageDigest.getInstance("SHA-256").digest(body)
+            assertThrows(RegularBatchExportCodec.Malformed::class.java) {
+                RegularBatchExportCodec.read(resealed.inputStream())
+            }
+        }
+        assertEquals(listOf(bayer, linear, camera), p3Png.items.map { it.source })
+
+        for (profile in PrecisionTiff16.ColorSpace.entries) {
+            roundTrip(freeze(all) { listOf(tiff(it, profile)) }, listOf(21, 0, 1))
+            for (p3Output in listOf(false, true)) {
+                val pair = freeze(all) { listOf(png(it, p3Output), tiff(it, profile)) }
+                val staged = accepted(pair.stage(pair.revision, id(210),
+                    stage(400).copy(pixelSize = RegularBatchExport.StagePixelSize(3, 2))))
+                roundTrip(staged, listOf(21, 0, 2))
+            }
+        }
+        val rightsAndSize = freeze(all) { base ->
+            val resized = tiff(base, p3)
+            listOf(png(base, false), resized.copy(
+                settings = resized.settings.copy(customSize = ExportPixelSize(9, 12)),
+                embedCatalogCredit = true, embedCatalogCopyright = true
+            ))
+        }
+        roundTrip(rightsAndSize, listOf(20, 19, 21, 1, 2))
+    }
+
     @Test fun nativeBatchTiff16JournalRetainsIndependentInputAndOutputProfiles() {
         val srgb = asset(10, "tiff-srgb").copy(png16Srgb = RegularCatalog.Png16Srgb(3, 2))
         val p3 = asset(20, "tiff-p3").copy(sha256 = "d".repeat(64), byteLength = 590,
@@ -614,7 +683,7 @@ class RegularBatchExportTest {
             RegularBatchExport.freeze(id(100), catalog, listOf(select(10, srgbTarget), select(20, p3Target)))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            RegularBatchExport.freeze(id(100), catalog, listOf(select(30, srgbTarget)))
+            RegularBatchExport.freeze(id(100), catalog, listOf(select(30, srgbTarget), select(10, srgbTarget)))
         }
     }
 
@@ -675,7 +744,7 @@ class RegularBatchExportTest {
             RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair.copy(outputs = p3Pair.outputs.take(1))))
         }
         assertThrows(IllegalArgumentException::class.java) {
-            RegularBatchExport.freeze(id(100), catalog, listOf(pair(30, srgbProfile, srgbProfile)))
+            RegularBatchExport.freeze(id(100), catalog, listOf(pair(30, srgbProfile, srgbProfile), srgbPair))
         }
         assertThrows(IllegalArgumentException::class.java) {
             RegularBatchExport.freeze(id(100), catalog, listOf(srgbPair, p3Pair))

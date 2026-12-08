@@ -356,8 +356,8 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
             val pairedNative = nativePrecision && firstOutputs.size == 2
             val firstPlan = firstOutputs.firstOrNull()?.plan
             val nativeTiff16Profile = (if (pairedNative) firstOutputs[1].plan else firstPlan)?.nativeTiff16Profile
-            require(nativeTiff16Profile == null || precisionFormat?.supportsWorkingProfile() == true) {
-                "Choose compatible native PNG16 or TIFF16 Catalog originals for 16-bit TIFF."
+            require(nativeTiff16Profile == null || firstSource.isRaw || precisionFormat?.supportsWorkingProfile() == true) {
+                "Choose compatible native 16-bit or RAW Catalog originals for 16-bit TIFF."
             }
             val nativeDisplayP3 = nativePrecision && firstPlan?.displayP3Png == true
             require(!pairedNative || nativeTiff16Profile != null) {
@@ -440,8 +440,7 @@ internal class RegularBatchExport private constructor(val snapshot: Snapshot) {
                     require(plan.nativePng16 == (nativePrecision && tiffProfile == null) &&
                         plan.nativeTiff16Profile == tiffProfile && (!nativePrecision ||
                         (validNativeDelivery(plan.settings, nativeFormat) &&
-                            plan.displayP3Png == (tiffProfile == null && nativeDisplayP3) && credit == null &&
-                            (!firstSource.isRaw || !plan.displayP3Png)))) {
+                            plan.displayP3Png == (tiffProfile == null && nativeDisplayP3) && credit == null))) {
                         "Choose compatible PNG16 or TIFF16 output for typed Catalog photos."
                     }
                     require(plan.numbered == (numberedStem != null)) { "Mixed batch naming modes." }
