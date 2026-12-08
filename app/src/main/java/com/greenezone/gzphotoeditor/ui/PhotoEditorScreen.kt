@@ -2305,8 +2305,13 @@ fun PhotoEditorScreen(
         catalogStatus = null
         fun showSnapshot(snapshot: RegularCatalogStore.Snapshot?, adopted: Boolean) {
             catalogSnapshot = snapshot
+            if (catalogFilters.folderId?.let { snapshot?.catalog?.folder(it) == null } == true)
+                catalogFilters = catalogFilters.copy(folderId = null)
             if (catalogSelectedCollection?.let { snapshot?.catalog?.collection(it) == null } == true)
                 selectRegularCatalogCollection(null)
+            if (catalogFilters.folderId != null &&
+                catalogSelectedItem?.let { snapshot?.catalog?.item(it)?.folderId != catalogFilters.folderId } == true)
+                catalogSelectedItem = null
             val maySelect = adopted && ownsSelection()
             if (maySelect && selectAfter != null) {
                 catalogSelectedItem = selectAfter
@@ -2326,6 +2331,8 @@ fun PhotoEditorScreen(
                             if (selectedCollectionTarget != null) "This collection changed. Reopen the catalog and try again."
                             else "This catalog item changed. Reopen the catalog and try again."
                         RegularCatalog.Rejection.INVALID_METADATA -> "Enter a valid catalog name."
+                        RegularCatalog.Rejection.FOLDER_CONFLICT -> "Choose a different name or parent folder."
+                        RegularCatalog.Rejection.FOLDER_NOT_EMPTY -> "Move its photos and folders before removing this folder."
                         else -> "The catalog could not apply this change."
                     }
                     is RegularCatalog.Update.Accepted -> {

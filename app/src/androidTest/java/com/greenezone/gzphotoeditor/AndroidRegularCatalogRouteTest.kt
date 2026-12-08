@@ -965,6 +965,115 @@ class AndroidRegularCatalogRouteTest {
         }
     }
 
+    @Test fun catalogFoldersKeepNamedOrganizationSeparateFromCollectionsAndOriginals() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        Fixture(context).use { fixture ->
+            val firstBytes = png(8, 27)
+            val otherBytes = png(8, 54)
+            val firstUri = fixture.createMedia(firstBytes)
+            val otherUri = fixture.createMedia(otherBytes)
+            val firstId = UUID.randomUUID()
+            val otherId = UUID.randomUUID()
+            val collectionId = UUID.randomUUID()
+            fun asset(uri: Uri, bytes: ByteArray) =
+                RegularCatalog.SourceAsset(UUID.randomUUID(), uri.toString(), sha256(bytes), bytes.size.toLong())
+            fun accept(update: RegularCatalog.Update) = (update as RegularCatalog.Update.Accepted).catalog
+            fixture.changeCatalog { initial ->
+                val first = accept(initial.importOriginal(asset(firstUri, firstBytes), firstId, UUID.randomUUID(),
+                    "First folder photo", EditDocument(grade = Grade(exposure = .5f))))
+                val both = accept(first.importOriginal(asset(otherUri, otherBytes), otherId,
+                    UUID.randomUUID(), "Outside photo"))
+                val collection = accept(both.createCollection(collectionId, "Portfolio"))
+                collection.setMembership(collectionId, 1, firstId, present = true)
+            }
+            val before = fixture.catalog()
+            val folderEntry = "regular-catalog-folders"
+
+            fun enterFolders() {
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey("catalog-folders")
+                panelAction(folderEntry)
+                awaitText("Catalog folders")
+            }
+
+            fun dialogAction(label: String) {
+                val node = compose.onNode(hasText(label, substring = false) and hasAnyAncestor(isDialog()))
+                if (!node.isDisplayed()) node.performScrollTo()
+                node.assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
+            }
+
+            fun createFolder(name: String) {
+                dialogAction("New folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement(name)
+                dialogAction("Create folder")
+                awaitText("Folder created.")
+            }
+
+            lateinit var folder: RegularCatalog.Folder
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                enterFolders()
+                dialogAction("New folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement("Canceled")
+                val canceled = requireNotNull(compose.onNodeWithText("Create folder", substring = false)
+                    .fetchSemanticsNode().config.getOrNull(SemanticsActions.OnClick)?.action)
+                dialogAction("Cancel")
+                dialogAction("New folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement("Library")
+                compose.runOnIdle { canceled() }
+                assertEquals(before.dehydrate(), fixture.catalog().dehydrate())
+                dialogAction("Create folder")
+                awaitText("Folder created.")
+                val root = fixture.catalog().folders().single()
+                assertEquals("Library", root.name)
+
+                enterFolders()
+                dialogAction("Library")
+                createFolder("Trips")
+                folder = fixture.catalog().folders().single { it.parentId == root.id }
+                select(firstId)
+                enterFolders()
+                dialogAction("Library")
+                dialogAction("Trips")
+                dialogAction("Move selected photo here")
+                awaitText("Photo location updated.")
+                assertEquals(folder.id, fixture.catalog().item(firstId)?.folderId)
+                assertEquals(before.collection(collectionId), fixture.catalog().collection(collectionId))
+
+                enterFolders()
+                dialogAction("Library")
+                dialogAction("Trips")
+                compose.onNodeWithText("Remove empty folder…", substring = false).assertDoesNotExist()
+                dialogAction("Rename folder…")
+                compose.onNodeWithTag("catalog-folder-name").performTextReplacement("Road trips")
+                dialogAction("Save name")
+                awaitText("Folder renamed.")
+                folder = requireNotNull(fixture.catalog().folder(folder.id))
+                assertEquals("Road trips", folder.name)
+            }
+
+            ActivityScenario.launch(MainActivity::class.java).use { host ->
+                mount(host, fixture, PickerResults())
+                openCatalog()
+                enterFolders()
+                dialogAction("Library")
+                dialogAction("Road trips")
+                dialogAction("Show folder photos")
+                compose.onNodeWithTag(Tags.LIST).performScrollToKey(Tags.item(firstId))
+                compose.onNodeWithTag(Tags.item(firstId)).assertIsDisplayed()
+                compose.onNodeWithTag(Tags.item(otherId)).assertDoesNotExist()
+                val reopened = fixture.catalog()
+                assertEquals(folder, reopened.folder(folder.id))
+                assertEquals(before.item(firstId)?.head, reopened.item(firstId)?.head)
+                assertEquals(before.item(firstId)?.sourceAssetId, reopened.item(firstId)?.sourceAssetId)
+                assertEquals(before.item(otherId), reopened.item(otherId))
+                assertEquals(before.collection(collectionId), reopened.collection(collectionId))
+                assertArrayEquals(firstBytes, fixture.read(firstUri))
+                assertArrayEquals(otherBytes, fixture.read(otherUri))
+            }
+        }
+    }
+
     @Test fun manualCollectionMembershipIsEditableFromCatalogAndSurvivesColdReopen() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         Fixture(context).use { fixture ->
