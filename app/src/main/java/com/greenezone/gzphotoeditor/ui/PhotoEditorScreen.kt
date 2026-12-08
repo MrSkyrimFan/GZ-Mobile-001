@@ -5056,8 +5056,8 @@ fun PhotoEditorScreen(
                 val dockGesture = gestureEpoch
                 val drawTool = drawToolGeneration
                 val dockSource = original
-                fun ownsDockTarget(): Boolean =
-                    photoOwnerId == dockOwner && contentRevision == dockRevision && document === dockDocument &&
+                fun ownsDockWorkspace(): Boolean =
+                    photoOwnerId == dockOwner && contentRevision == dockRevision &&
                         original === dockSource && precisionSource == null && selectedTab == dockTab &&
                         gestureEpoch == dockGesture && photoToolsExpanded && chromeVisible &&
                         workspaceNavigation.current == WorkspaceMode.PHOTO && !busy && !exporting &&
@@ -5066,6 +5066,7 @@ fun PhotoEditorScreen(
                         !showCatalog && !showTextDialog && !showSaveProject && !showSaveLook && !showProjects &&
                         !showPhotoReset && !showPhotoDelete && !showPhotoHelp && photoCollision == null &&
                         photoRetryIntent == null && !photoExport.dialogVisible && !photoExport.recoveryVisible
+                fun ownsDockTarget(): Boolean = document === dockDocument && ownsDockWorkspace()
                 fun ownsPrivacyTarget(): Boolean =
                     dockTab == EditTab.PRIVACY && ownsDockTarget() &&
                         privacyToolGeneration == privacyTool && selectedPrivacy == privacySelection
@@ -5121,13 +5122,23 @@ fun PhotoEditorScreen(
                         onClearPrivacy = { if (ownsPrivacyTarget()) privacyStrokeEdit(true) },
                         onCommit = commitDock@{ next ->
                             if (dockTab == EditTab.PRIVACY && !ownsPrivacyTarget()) return@commitDock
+                            if (dockTab == EditTab.CURVES && !ownsDockTarget()) return@commitDock
                             if (dockTab == EditTab.DRAW &&
                                 (!ownsDockTarget() || gestureStart != null || liveGesture || painting ||
                                     drawToolGeneration != drawTool)) return@commitDock
                             if (commit(next)) activeLook = "custom"
                         },
-                        onSlide = ::slide,
-                        onSlideFinished = ::finishSlide,
+                        onSlide = { next ->
+                            if (dockTab != EditTab.CURVES || ownsDockWorkspace()) slide(next)
+                        },
+                        onSlideFinished = {
+                            if (dockTab != EditTab.CURVES || ownsDockWorkspace()) finishSlide()
+                        },
+                        onCurveControlTargetChange = {
+                            val current = dockTab == EditTab.CURVES && ownsDockWorkspace()
+                            if (current) cancelDraft()
+                            current
+                        },
                         ownsDevelopReset = if (onDoneCollagePhoto != null) ::ownsDockTarget else null,
                         onSelectLook = ::applyLook,
                         onAutoTone = { isMounted ->
