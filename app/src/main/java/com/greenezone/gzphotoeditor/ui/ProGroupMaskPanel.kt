@@ -51,7 +51,7 @@ import java.math.BigDecimal
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
-private enum class GroupMaskEdit(val step: ProAuthoredSelectionStep? = null) {
+internal enum class GroupMaskEdit(val step: ProAuthoredSelectionStep? = null) {
     POSITION, BASE_POSITION, FEATHER(ProAuthoredSelectionStep.FEATHER),
     GROW(ProAuthoredSelectionStep.GROW), SHRINK(ProAuthoredSelectionStep.SHRINK);
 
@@ -370,16 +370,18 @@ internal fun ProGroupMaskPanel(
 }
 
 @Composable
-private fun GroupMaskRefinementDialog(
-    edit: GroupMaskEdit, originalRadius: Int, onDismiss: () -> Unit, onApply: (Int) -> Unit
+internal fun GroupMaskRefinementDialog(
+    edit: GroupMaskEdit, originalRadius: Int, onDismiss: () -> Unit,
+    title: String? = null, tagPrefix: String = "pro-group-mask-", onApply: (Int) -> Unit
 ) {
+    fun action(name: String) = Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).testTag(tagPrefix + name)
     val maximum = ProSelectionRefinement.MAX_RADIUS
     var input by remember { mutableStateOf(originalRadius.toString()) }
     val displayed = input
     val radius = displayed.toIntOrNull()?.takeIf { it in 0..maximum && it != originalRadius }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("${edit.label} group mask") },
+        title = { Text(title ?: "${edit.label} group mask") },
         text = {
             OutlinedTextField(
                 value = input,
@@ -388,13 +390,13 @@ private fun GroupMaskRefinementDialog(
                 supportingText = { Text("0–$maximum px · 0 clears the adjustment") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth().then(maskAction("${edit.action}-radius"))
+                modifier = Modifier.fillMaxWidth().then(action("${edit.action}-radius"))
             )
         },
         confirmButton = {
             TextButton(enabled = radius != null, onClick = {
                 if (input == displayed && radius != null) onApply(radius)
-            }, modifier = maskAction("${edit.action}-apply")) { Text("Apply ${edit.action}") }
+            }, modifier = action("${edit.action}-apply")) { Text("Apply ${edit.action}") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
     )
