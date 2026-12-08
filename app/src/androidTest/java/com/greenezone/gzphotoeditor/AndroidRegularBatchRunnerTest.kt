@@ -220,6 +220,86 @@ class AndroidRegularBatchRunnerTest {
         }
     }
 
+    @Test fun rawCatalogBatchReopensAndWritesP3PngAndSizedSrgbTiff() = runBlocking {
+        Fixture().use { fixture ->
+            val bayerIdentity = RegularDngTestBytes.blackDeltasIdentity
+            val linearIdentity = RegularDngTestBytes.linearRawIdentity
+            val bayerBytes = RegularDngTestBytes.blackDeltas()
+            val linearBytes = RegularDngTestBytes.linearRaw()
+            val bayerUri = fixture.media("batch-bayer.dng", bayerBytes, "image/x-adobe-dng")
+            val linearUri = fixture.media("batch-linear.dng", linearBytes, "image/x-adobe-dng")
+            val bayer = RegularCatalog.SourceAsset(UUID.randomUUID(), bayerUri.toString(),
+                digest(bayerBytes), bayerBytes.size.toLong(),
+                bayerDng = RegularCatalog.BayerDng(bayerIdentity.width, bayerIdentity.height))
+            val linear = RegularCatalog.SourceAsset(UUID.randomUUID(), linearUri.toString(),
+                digest(linearBytes), linearBytes.size.toLong(),
+                linearDng = RegularCatalog.LinearDng(linearIdentity.width, linearIdentity.height))
+            val recipe = EditDocument(grade = Grade(exposure = -1f))
+            var catalog = RegularCatalog.empty()
+            val targets = listOf(bayer, linear).mapIndexed { index, source ->
+                val itemId = UUID.randomUUID()
+                val revisionId = UUID.randomUUID()
+                catalog = (catalog.importOriginal(source, itemId, revisionId, "Raw ${index + 1}", recipe)
+                    as RegularCatalog.Update.Accepted).catalog
+                val item = requireNotNull(catalog.item(itemId))
+                RegularCatalogItemTarget(itemId, item.version, source.id, revisionId)
+            }
+            assertTrue(fixture.catalogStore.commit(null, catalog) is RegularCatalogStore.Result.Ok)
+            val docs = MediaDocuments(fixture)
+            val destinations = object : RegularBatchDocuments by docs {
+                override fun writeNativePng16(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): OutputStream = openEmptyNativePng16BatchDestination(fixture.resolver, Uri.parse(target.uri), originals)
+
+                override fun readNativeDelivery(
+                    target: RegularBatchExport.Destination, originals: Set<NativeBatchFileIdentity>
+                ): InputStream = openDistinctNativeBatchReadback(fixture.resolver, Uri.parse(target.uri), originals)
+            }
+            val runner = RegularBatchRunner(fixture.storage, destinations)
+            val intent = PrecisionTiff16.ColorSpace.DISPLAY_P3
+            val started = runner.startWithSettings(fixture.catalogStore, targets, tree,
+                listOf(ExportSettings(format = ImageExportFormat.PNG),
+                    ExportSettings(format = ImageExportFormat.TIFF, placement = ExportPlacement.FILL,
+                        customSize = ExportPixelSize(9, 12))),
+                displayP3Png = true, nativePng16 = true,
+                nativeTiff16Profile = PrecisionTiff16.ColorSpace.SRGB)
+            assertEquals(0, docs.createCalls)
+            val reopened = RegularBatchRunner(fixture.storage, destinations)
+            assertEquals(started.job.snapshot, requireNotNull(reopened.active()).job.snapshot)
+            val result = reopened.run(started.job.jobId) {}
+            assertTrue(result.warning.orEmpty(), RegularBatchRunner.complete(result.job))
+            assertEquals(listOf(bayer, linear), result.job.items.map { it.source })
+            for ((index, item) in result.job.items.withIndex()) {
+                assertEquals(recipe, item.document())
+                val (png, tiff) = item.outputs
+                val pngBytes = fixture.read(Uri.parse(requireNotNull(png.publication).destination.uri))
+                val pngFrame = PrecisionPng16.readManaged(pngBytes.inputStream(), cancelCheck = {})
+                assertEquals(intent, pngFrame.info.colorSpace)
+                assertEquals(item.source.precisionIdentity()?.width, pngFrame.info.width)
+                assertEquals(item.source.precisionIdentity()?.height, pngFrame.info.height)
+                val channels = if (pngFrame.info.hasAlpha) 4 else 3
+                val row = FloatArray(pngFrame.info.width * channels)
+                pngFrame.writeLinearRow(0, row, intent) {}
+                // Both sensor fixtures calibrate to D65 neutral. One EV decreases their linear values by half.
+                val expectedLinear = if (index == 0) 386.0 / 894 / 2 else .125
+                for (channel in 0..2) assertEquals(expectedLinear, row[channel].toDouble(), 0.00002)
+
+                val tiffBytes = fixture.read(Uri.parse(requireNotNull(tiff.publication).destination.uri))
+                val tiffFrame = PrecisionTiff16Reader.Frame.read(tiffBytes.inputStream(), cancelCheck = {})
+                assertEquals(PrecisionTiff16.ColorSpace.SRGB, tiffFrame.info.colorSpace)
+                assertEquals(9, tiffFrame.info.width)
+                assertEquals(12, tiffFrame.info.height)
+                val expectedTiff = if (index == 0) 32_898 else 25_465
+                for (channel in 0..2) assertEquals(expectedTiff.toDouble(), tiffFrame.sample(4, 6, channel).toDouble(), 2.0)
+            }
+            assertEquals(4, docs.createCalls)
+            assertEquals(result.job.snapshot, reopened.run(result.job.jobId) {}.job.snapshot)
+            assertEquals(4, docs.createCalls)
+            assertArrayEquals(bayerBytes, fixture.read(bayerUri))
+            assertArrayEquals(linearBytes, fixture.read(linearUri))
+        }
+    }
+
     @Test fun nativePngCatalogCreditKeepsExactSamplesAndNondefaultRenderingIntent() = runBlocking {
         Fixture().use { fixture ->
             val inputBytes = ByteArrayOutputStream().also { output ->
