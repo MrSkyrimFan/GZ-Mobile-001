@@ -957,6 +957,24 @@ class AndroidProPsdRouteTest {
         assertEquals(listOf(null, 12), accepted.layers.map { it.clippingBase })
         assertEquals(2, ProPsdNativeBridge.prepareImport(accepted, "Direct clipping at budget").assets.size)
 
+        val baseMask = AndroidProPsdGroupFixture.FolderMask(6, 8, 6 + leafWidth, 8 + leafHeight, sample = 128)
+        val maskedDirect = direct.map { if (it.id == 12) it.copy(folderMask = baseMask) else it }
+        val masked = ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(
+            maskedDirect, canvasEdge, canvasEdge, zipComposite = true)))
+        assertNotNull(masked.layers.first().userMask)
+        assertEquals(2, ProPsdNativeBridge.prepareImport(masked, "Masked clip at budget").assets.size)
+        // A member mask coexists with both base and member surfaces and still
+        // requires the refused third plane, even when the base is also masked.
+        val maskedMember = maskedDirect.map {
+            if (it.id == 13) it.copy(folderMask = baseMask.copy(left = 4, right = 4 + leafWidth)) else it
+        }
+        val maskedFailure = assertThrows(ProPsdRejected::class.java) {
+            ProPsdCodec.read(ByteArrayInputStream(AndroidProPsdGroupFixture.bytes(
+                maskedMember, canvasEdge, canvasEdge, zipComposite = true)))
+        }
+        assertEquals(13, maskedFailure.layerId)
+        assertTrue(maskedFailure.message.orEmpty().contains("native clipping scratch budget"))
+
         val rejected = assertThrows(ProPsdRejected::class.java) {
             ProPsdCodec.read(ByteArrayInputStream(folderWire))
         }
@@ -984,9 +1002,14 @@ class AndroidProPsdRouteTest {
         verifyMountedClipping(clippedAlpha = 128, baseAlpha = 192)
     }
 
+    @Test
+    fun actualPsdBaseMaskKeepsIndependentCoverageAndEditableNamedClipping() {
+        verifyMountedClipping(clippedAlpha = 128, baseAlpha = 192, baseMask = true)
+    }
+
     private fun verifyMountedClipping(
-        clippedAlpha: Int, clippedOpacity: Int = 255, baseAlpha: Int = 255
-    ) = withOwnedPsdDocuments("clipping-") { seed ->
+        clippedAlpha: Int, clippedOpacity: Int = 255, baseAlpha: Int = 255, baseMask: Boolean = false
+    ) = withOwnedPsdDocuments(if (baseMask) "pcb-" else "clipping-") { seed ->
         val clipCoverage = scalePsdByte(clippedAlpha, clippedOpacity)
         val work = Work(ProDocument(), ProDocument())
         val named = "PSD clipping " + System.nanoTime().toString().takeLast(10)
@@ -996,8 +1019,16 @@ class AndroidProPsdRouteTest {
         var mounted = false
         try {
             assertNull(journal.read(ExportWorkspace.PRO))
-            val fixture = AndroidProPsdGroupFixture.bytes(clippedFolderEntries(clippedAlpha, clippedOpacity, baseAlpha))
-            val inputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(fixture)
+            val maskSamples = List(16 * 16) { index ->
+                when (index % 16) { 3, 14 -> 0; 4 -> 128; else -> 255 }
+            }
+            val entries = clippedFolderEntries(clippedAlpha, clippedOpacity, baseAlpha).map { entry ->
+                if (baseMask && entry.id == 12) entry.copy(folderMask =
+                    AndroidProPsdGroupFixture.FolderMask(6, 8, 22, 24, samples = maskSamples))
+                else entry
+            }
+            val fixture = AndroidProPsdGroupFixture.bytes(entries)
+            val inputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(fixture, includeRasterSamples = true)
             assertEquals(listOf(255, 255, clippedOpacity, 96), inputHeaders.map { it.opacity })
             val wireLayers = ProPsdCodec.read(ByteArrayInputStream(fixture)).layers
             assertEquals(Color.argb(baseAlpha, 255, 0, 0), psdPixel(wireLayers[0].pixels, 6, 6))
@@ -1026,6 +1057,31 @@ class AndroidProPsdRouteTest {
                 assertEquals(listOf(1f, clippedOpacity / 255f), document.layers.map { it.opacity })
                 val rendered = ProRaster.renderOutput(context, document, size, preview = false)
                 try {
+                    if (baseMask) {
+                        val mask = requireNotNull(document.layers.first().paintedMask)
+                        assertEquals(maskSamples, requireNotNull(mask.importedPixelMask).copySamples()
+                            .map { it.toInt() and 255 })
+                        assertEquals(base.id, mask.layerId)
+                        assertNull(document.layers.last().paintedMask)
+                        for (y in 0 until 32) for (x in 0 until 32) {
+                            val inBase = y in 8 until 24 && x in 9 until 22
+                            val coverage = if (!inBase) 0 else if (!mask.enabled) 255
+                                else maskSamples[(y - 8) * 16 + x - 6]
+                            val coveredAlpha = scalePsdByte(baseAlpha, coverage)
+                            val finalAlpha = scalePsdByte(coveredAlpha, folderOpacity)
+                            val blue = if (x in 5 until 20) clipCoverage else 0
+                            val actual = rendered.getPixel(x, y)
+                            assertEquals("base mask alpha at ($x,$y)", finalAlpha, Color.alpha(actual))
+                            // Compare premultiplied channels so low-alpha unpremultiply
+                            // rounding cannot conceal a coverage or color-contribution error.
+                            assertTrue(kotlin.math.abs(scalePsdByte(Color.red(actual), finalAlpha) -
+                                scalePsdByte(255 - blue, finalAlpha)) <= 1)
+                            assertEquals(0, Color.green(actual))
+                            assertTrue(kotlin.math.abs(scalePsdByte(Color.blue(actual), finalAlpha) -
+                                scalePsdByte(blue, finalAlpha)) <= 1)
+                        }
+                        return
+                    }
                     // The clip cannot paint outside the base rectangle or its
                     // alpha hole. The surviving run gets folder opacity once.
                     assertEquals(Color.TRANSPARENT, rendered.getPixel(5, 16))
@@ -1047,8 +1103,60 @@ class AndroidProPsdRouteTest {
                 sourceFolders += uri.pathSegments[1]
                 bytes(uri)
             }
-            assertTrue(imported.first.layers.all { it.originalIdentity != null })
+            imported.first.layers.forEachIndexed { index, layer ->
+                if (baseMask && index == 0) {
+                    val owned = requireNotNull(layer.paintedMask)
+                    assertEquals(NativeWorkFiles.digest(sourceCopies[index]), owned.source.sha256)
+                } else assertNotNull(layer.originalIdentity)
+            }
             assertClipping(imported.first, 96)
+            if (baseMask) {
+                rule.openProTool("Layers")
+                touch("Red base", scroll = true)
+                rule.waitUntil(18_000) { work.session.value.selectedLayer == 0 }
+                rule.openProTool("Mask")
+                waitText("Imported PSD pixel mask")
+                val beforeMask = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(imported.first, beforeMask.first)
+                assertEquals(imported.second.history, beforeMask.second.history)
+                rule.onNodeWithTag("pro-mask-toggle").performScrollTo().assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                rule.waitUntil(18_000) {
+                    work.document.value.layers.first().paintedMask?.enabled == false &&
+                        work.session.value.history.undo.size == beforeMask.second.history.undo.size + 1
+                }
+                val disabledState = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(beforeMask.first, disabledState.second.history.undo.last().document)
+                assertClipping(disabledState.first, 96)
+                val disabled = ProPsdNativeBridge.prepareExport(context, work.document.value, "Disabled base mask").document
+                val disabledMask = requireNotNull(disabled.layers.first().userMask)
+                assertFalse(disabledMask.enabled)
+                assertEquals(maskSamples, disabledMask.plane.copySamples().map { it.toInt() and 255 })
+                assertEquals(wireLayers.map { it.pixels }, disabled.layers.map { it.pixels })
+                val disabledWire = ByteArrayOutputStream().also { ProPsdCodec.write(disabled, it) }.toByteArray()
+                val disabledRaw = AndroidProPsdGroupFixture.rawLayerHeaders(disabledWire, includeRasterSamples = true)[1]
+                assertEquals(2, requireNotNull(disabledRaw.maskHeader).last())
+                assertEquals(maskSamples, disabledRaw.maskSamples)
+                val disabledReopen = ProPsdCodec.read(ByteArrayInputStream(disabledWire))
+                assertFalse(requireNotNull(disabledReopen.layers.first().userMask).enabled)
+                rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
+                    .performTouchInput { click(center) }
+                // The document callback runs in restoreHistory; the externally
+                // retained session is published by the following Compose SideEffect.
+                // Observe both before asserting the exact undo/redo checkpoint.
+                rule.waitUntil(18_000) {
+                    work.document.value == imported.first &&
+                        work.session.value.history.undo == beforeMask.second.history.undo &&
+                        work.session.value.history.redo.lastOrNull()?.document == disabledState.first
+                }
+                val restored = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(imported.second.history.undo.size, restored.second.history.undo.size)
+                assertEquals(beforeMask.second.history.undo, restored.second.history.undo)
+                assertEquals(1, restored.second.history.redo.size)
+                assertEquals(disabledState.first, restored.second.history.redo.single().document)
+                assertEquals(beforeMask.second.selectedLayer, restored.second.selectedLayer)
+                assertClipping(restored.first, 96)
+            }
             val oraError = assertThrows(ProOraRejected::class.java) {
                 ProOraInterop.prepareExport(context, imported.first, "Unsupported ORA clipping")
             }
@@ -1104,8 +1212,16 @@ class AndroidProPsdRouteTest {
             touch("Choose destination…")
             waitText("PSD document exported.", substring = true)
             val transferred = bytes(destination)
-            val outputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(transferred)
+            val outputHeaders = AndroidProPsdGroupFixture.rawLayerHeaders(transferred, includeRasterSamples = true)
             assertEquals(listOf(0, 0, 1, 0), outputHeaders.map { it.clipping })
+            if (baseMask) {
+                assertEquals(inputHeaders[1].maskHeader, outputHeaders[1].maskHeader)
+                assertEquals(inputHeaders[1].maskChannelSize, outputHeaders[1].maskChannelSize)
+                assertEquals(maskSamples, outputHeaders[1].maskSamples)
+                assertNull(outputHeaders[2].maskHeader)
+                assertEquals(0x00ffffff, AndroidProPsdGroupFixture.rawCompositePixel(transferred, 9, 16))
+                assertEquals(0x00ffffff, AndroidProPsdGroupFixture.rawCompositePixel(transferred, 20, 16))
+            }
             assertEquals(listOf(255, 255, clippedOpacity, 128), outputHeaders.map { it.opacity })
             val exported = ProPsdCodec.read(ByteArrayInputStream(transferred))
             val exportedFolder = exported.roots.single() as ProPsdFolder
@@ -1120,7 +1236,8 @@ class AndroidProPsdRouteTest {
             assertEquals(Color.argb(0, 255, 255, 255), baseHole)
             assertEquals(baseHole, psdPixel(exported.composite, 7, 16))
             val overlap = AndroidProPsdGroupFixture.rawCompositePixel(transferred, 10, 16)
-            val compositeAlpha = scalePsdByte(baseAlpha, 128)
+            val baseCoverage = if (baseMask) scalePsdByte(baseAlpha, 128) else baseAlpha
+            val compositeAlpha = scalePsdByte(baseCoverage, 128)
             val matte = 255 - compositeAlpha
             val expectedMatte = Color.argb(compositeAlpha, matte + scalePsdByte(255 - clipCoverage, compositeAlpha), matte,
                 matte + scalePsdByte(clipCoverage, compositeAlpha))
@@ -1128,7 +1245,8 @@ class AndroidProPsdRouteTest {
             assertEquals(compositeAlpha, Color.alpha(overlap))
             if (clipCoverage == 255) assertEquals(expectedMatte, overlap)
             else assertPsdColor(expectedMatte, overlap)
-            assertEquals(Color.argb(compositeAlpha, 255, matte, matte), psdPixel(exported.composite, 20, 16))
+            assertEquals(if (baseMask) 0x00ffffff else Color.argb(compositeAlpha, 255, matte, matte),
+                psdPixel(exported.composite, 20, 16))
             assertEquals(saved, ProStore.loadNamed(context, named))
             assertArrayEquals(fixture, bytes(source))
             sourceUris.forEachIndexed { index, uri -> assertArrayEquals(sourceCopies[index], bytes(uri)) }
