@@ -249,8 +249,20 @@ class ProFilterSelectUiTest {
             click(center + Offset(16f * scale, -12f * scale))
         }
         rule.waitUntil(15_000) { mask().coverage.strokes.size == 2 }
-        assertEquals(beforePaint.session.history.undo.size + 1, work.session.value.history.undo.size)
-        assertEquals(beforePaint.document, work.session.value.history.undo.last().document)
+        // The document callback precedes the SideEffect that publishes retained history.
+        // Await that exact checkpoint, not just the newly painted document.
+        rule.waitUntil(15_000) {
+            val retained = work.session.value.history
+            retained.undo.size == beforePaint.session.history.undo.size + 1 &&
+                retained.undo.lastOrNull()?.document == beforePaint.document &&
+                retained.undo.dropLast(1) == beforePaint.session.history.undo &&
+                retained.redo.isEmpty()
+        }
+        val afterPaint = snapshot(work)
+        assertEquals(beforePaint.session.history.undo.size + 1, afterPaint.session.history.undo.size)
+        assertEquals(beforePaint.document, afterPaint.session.history.undo.last().document)
+        assertEquals(beforePaint.session.history.undo, afterPaint.session.history.undo.dropLast(1))
+        assertTrue(afterPaint.session.history.redo.isEmpty())
         assertEquals(channel.selection.operations, mask().selection!!.operations)
         val painted = mask()
         tag("pro-effect-mask-clear-selection")
