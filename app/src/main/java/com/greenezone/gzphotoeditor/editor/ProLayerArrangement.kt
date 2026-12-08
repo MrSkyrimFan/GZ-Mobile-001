@@ -33,27 +33,37 @@ internal object ProLayerArrangement {
     private data class Offset(val target: Target, val x: Double, val y: Double)
 
     private fun groupTarget(document: ProDocument, id: String): Target? {
-        val group = document.layerTree?.roots?.firstOrNull { it.id == id } as? ProLayerNode.Group ?: return null
-        if (!group.visible) return null
-        return targets(document, setOf(id))?.singleOrNull()
+        val tree = document.layerTree ?: return null
+        val group = tree.node(id) as? ProLayerNode.Group ?: return null
+        if (!group.visible || !tree.hasTransformableGroupAncestors(id)) return null
+        return targets(document, setOf(id), allowNestedGroupMasks = true)?.singleOrNull()
     }
 
     fun canOffsetGroup(document: ProDocument, id: String): Boolean = groupTarget(document, id) != null
 
-    fun offsetGroup(document: ProDocument, id: String, x: Int, y: Int): ProArrangementResult {
+    fun offsetGroup(
+        document: ProDocument, id: String, x: Int, y: Int, exportSize: ProPixelSize? = null
+    ): ProArrangementResult {
         val target = groupTarget(document, id)
             ?: return ProArrangementResult.Declined("Choose a visible unlocked isolated group with movable layers.")
         if (x == 0 && y == 0) return ProArrangementResult.Unchanged
         val size = ProMath.intendedCanvasSize(document)
         val moved = translate(document, listOf(Offset(target, x.toDouble() / size.width, y.toDouble() / size.height)))
-        if (moved is ProArrangementResult.Applied && !ProMath.valid(moved.document)) return cannotPlace()
+        if (moved is ProArrangementResult.Applied) {
+            if (!ProMath.valid(moved.document)) return cannotPlace()
+            val tree = requireNotNull(document.layerTree)
+            if (tree.roots.none { it.id == id } && !fitsGroupRenderBudget(moved.document, size, exportSize)) {
+                return groupRenderLimit()
+            }
+        }
         return moved
     }
+
     fun transformGroup(
         document: ProDocument, id: String, x: Int, y: Int, scalePercent: Int, turnDegrees: Int,
         exportSize: ProPixelSize? = null
     ): ProArrangementResult {
-        if (scalePercent == 100 && turnDegrees == 0) return offsetGroup(document, id, x, y)
+        if (scalePercent == 100 && turnDegrees == 0) return offsetGroup(document, id, x, y, exportSize)
         val target = groupTarget(document, id)
             ?: return ProArrangementResult.Declined("Choose a visible unlocked isolated group with movable layers.")
         if (scalePercent !in 25..400 || turnDegrees !in -180..180) return cannotPlace()
@@ -82,11 +92,16 @@ internal object ProLayerArrangement {
         }
         val result = document.copy(layers = nextLayers, layerTree = nextTree)
         if (!ProMath.valid(result)) return cannotPlace()
-        if (!ProRaster.supportsGroupComposition(result, size) ||
-            (exportSize != null && exportSize != size && !ProRaster.supportsGroupComposition(result, exportSize))
-        ) return ProArrangementResult.Declined("This group transform exceeds the current rendering budget.")
+        if (!fitsGroupRenderBudget(result, size, exportSize)) return groupRenderLimit()
         return ProArrangementResult.Applied(result)
     }
+
+    private fun fitsGroupRenderBudget(document: ProDocument, size: ProPixelSize, exportSize: ProPixelSize?): Boolean =
+        ProRaster.supportsGroupComposition(document, size) &&
+            (exportSize == null || exportSize == size || ProRaster.supportsGroupComposition(document, exportSize))
+
+    private fun groupRenderLimit() =
+        ProArrangementResult.Declined("This group transform exceeds the current rendering budget.")
 
     private class GroupCanvasTransform(
         private val size: ProPixelSize,
@@ -172,7 +187,9 @@ internal object ProLayerArrangement {
         return null
     }
 
-    private fun targets(document: ProDocument, selected: Set<String>): List<Target>? {
+    private fun targets(
+        document: ProDocument, selected: Set<String>, allowNestedGroupMasks: Boolean = false
+    ): List<Target>? {
         val tree = document.layerTree ?: return null
         val siblings = tree.owningSiblings(selected) ?: return null
         val topLevel = siblings === tree.roots
@@ -190,8 +207,8 @@ internal object ProLayerArrangement {
                     true
                 }
                 is ProLayerNode.Group -> {
-                    node.compositing == ProGroupCompositing.ISOLATED && (node.mask == null || topLevel) &&
-                        node.opacity > 0f && node.children.isNotEmpty() && node.children.all { getLeaves(it, leaves) }
+                    node.compositing == ProGroupCompositing.ISOLATED &&
+                        (node.mask == null || topLevel || allowNestedGroupMasks) && node.opacity > 0f && node.children.isNotEmpty() && node.children.all { getLeaves(it, leaves) }
                 }
             }
         }
