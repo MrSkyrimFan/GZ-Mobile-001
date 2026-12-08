@@ -119,6 +119,58 @@ class PrecisionTiff16ReaderTest {
         }
     }
 
+    @Test fun tiledTiffKeepsRowsAndOrientationAcrossThePaddedEdgeTiles() {
+        for ((order, useDeflate) in listOf(ByteOrder.LITTLE_ENDIAN to false, ByteOrder.BIG_ENDIAN to true)) {
+            val wire = tiledFixture(order, useDeflate)
+            for (orientation in listOf(1, 2, 6)) {
+                val bytes = wire.mutate { putShort(wire.data(274), orientation.toShort()) }
+                val frame = PrecisionTiff16Reader.read(bytes.inputStream())
+                val width = if (orientation == 6) 17 else 19
+                val height = if (orientation == 6) 19 else 17
+                assertEquals(PrecisionTiff16Reader.Info(width, height, true, PrecisionTiff16.ColorSpace.SRGB),
+                    frame.info)
+                assertEquals(RegularPrecisionSource.Identity(sha256(bytes), bytes.size.toLong(), width, height),
+                    frame.identity)
+                val row = FloatArray(width * 4)
+                for (y in 0 until height) {
+                    frame.writeLinearRgbRow(y, row)
+                    for (x in 0 until width) {
+                        val stored = when (orientation) {
+                            2 -> y * 19 + (18 - x)
+                            6 -> (16 - x) * 19 + y
+                            else -> y * 19 + x
+                        } * 4
+                        for (channel in 0..3) {
+                            assertEquals(wire.samples[stored + channel], frame.sample(x, y, channel))
+                        }
+                        assertEquals(wire.samples[stored + 3] / 65_535f, row[x * 4 + 3], 0f)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun malformedTileGridsAndPayloadsAreRejectedBeforePublishingAFrame() {
+        val wire = tiledFixture(ByteOrder.LITTLE_ENDIAN, useDeflate = false)
+        val malformed = listOf(
+            wire.mutate { putShort(wire.data(322), 15) },
+            wire.mutate { putShort(wire.entry(322), 278) },
+            wire.mutate { putInt(wire.entry(324) + 4, 3) },
+            wire.mutate { putInt(wire.data(324) + 4, getInt(wire.data(324))) },
+            wire.mutate { putInt(wire.data(325) + 4, getInt(wire.data(325) + 4) - 8) },
+            wire.bytes.copyOf(wire.bytes.size - 1)
+        )
+        for (bytes in malformed) {
+            assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+                PrecisionTiff16Reader.read(bytes.inputStream())
+            }
+        }
+        val trailing = tiledFixture(ByteOrder.BIG_ENDIAN, useDeflate = true, trailing = true)
+        assertThrows(PrecisionTiff16Reader.Malformed::class.java) {
+            PrecisionTiff16Reader.read(trailing.bytes.inputStream())
+        }
+    }
+
     @Test fun allEightOrientationsMapExactRgbaAcrossReversedStrips() {
         val wire = fixture(ByteOrder.BIG_ENDIAN, alpha = true)
         val expected = listOf(
@@ -347,6 +399,76 @@ class PrecisionTiff16ReaderTest {
             cursor += data.size
         }
         return raw.copy(bytes = encoded)
+    }
+
+    private fun tiledFixture(order: ByteOrder, useDeflate: Boolean, trailing: Boolean = false): Fixture {
+        val width = 19
+        val height = 17
+        val samples = IntArray(width * height * 4) { (it * 9973) and 65_535 }
+        val tiles = List(4) { tile ->
+            val payload = ByteBuffer.allocate(16 * 16 * 8).order(order)
+            for (row in 0 until 16) {
+                val y = tile / 2 * 16 + row
+                val previous = IntArray(4)
+                for (column in 0 until 16) {
+                    val x = tile % 2 * 16 + column
+                    for (channel in 0..3) {
+                        val sample = if (x < width && y < height) samples[(y * width + x) * 4 + channel] else 0x7abc
+                        val encoded = if (useDeflate) sample - previous[channel] else sample
+                        payload.putShort(encoded.toShort())
+                        previous[channel] = sample
+                    }
+                }
+            }
+            if (useDeflate) {
+                val bytes = ByteArrayOutputStream()
+                DeflaterOutputStream(bytes).use { it.write(payload.array()) }
+                if (trailing && tile == 3) bytes.write(42)
+                bytes.toByteArray()
+            } else payload.array()
+        }
+        val tileOffsets = IntArray(tiles.size)
+        val directoryOffset = 8
+        val output = ByteBuffer.allocate(tiles.sumOf { it.size } + 2048).order(order)
+        val marker = if (order == ByteOrder.LITTLE_ENDIAN) 0x49.toByte() else 0x4d.toByte()
+        output.put(marker).put(marker).putShort(42).putInt(directoryOffset)
+        var cursor = 1024
+        for (index in tiles.indices.reversed()) {
+            tileOffsets[index] = cursor
+            output.position(cursor)
+            output.put(tiles[index])
+            cursor += tiles[index].size
+        }
+        fun shorts(vararg values: Int) =
+            ByteBuffer.allocate(values.size * 2).order(order).apply { values.forEach { putShort(it.toShort()) } }.array()
+        fun longs(vararg values: Int) =
+            ByteBuffer.allocate(values.size * 4).order(order).apply { values.forEach { putInt(it) } }.array()
+        fun short(tag: Int, value: Int) = Tag(tag, 3, 1, shorts(value))
+        val profile = PrecisionWorkingProfiles.bytes(PrecisionTiff16.ColorSpace.SRGB)
+        val fields = listOf(
+            short(256, width), short(257, height), Tag(258, 3, 4, shorts(16, 16, 16, 16)),
+            short(259, if (useDeflate) 8 else 1), short(262, 2), short(274, 1), short(277, 4),
+            short(284, 1), short(317, if (useDeflate) 2 else 1), short(322, 16), short(323, 16),
+            Tag(324, 4, 4, longs(*tileOffsets)), Tag(325, 4, 4, longs(*tiles.map { it.size }.toIntArray())),
+            short(338, 2), Tag(34_675, 7, profile.size, profile)
+        )
+        output.putShort(directoryOffset, fields.size.toShort())
+        val nextIfd = directoryOffset + 2 + fields.size * 12
+        var valueOffset = nextIfd + 4
+        val positions = fields.mapIndexed { index, field ->
+            val entry = directoryOffset + 2 + index * 12
+            output.position(entry)
+            output.putShort(field.id.toShort()).putShort(field.type.toShort()).putInt(field.count)
+            val data = if (field.bytes.size <= 4) entry + 8 else {
+                output.putInt(valueOffset)
+                valueOffset.also { valueOffset += (field.bytes.size + 1) / 2 * 2 }
+            }
+            output.position(data)
+            output.put(field.bytes)
+            field.id to Position(entry, data)
+        }.toMap()
+        check(valueOffset < tileOffsets.last())
+        return Fixture(output.array().copyOf(cursor), order, positions, samples, nextIfd, valueOffset)
     }
 
     // Hand-encoded TIFF with IFD after image, physical strip order 1, 0, 2 and odd last strip offset.

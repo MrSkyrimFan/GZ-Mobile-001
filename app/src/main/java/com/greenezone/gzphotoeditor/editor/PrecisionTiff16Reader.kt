@@ -33,12 +33,17 @@ internal object PrecisionTiff16Reader {
     private const val LEGACY_DEFLATE = 32_946L
     private const val PREDICTOR_NONE = 1L
     private const val PREDICTOR_HORIZONTAL = 2L
+    private const val TILE_WIDTH = 322
+    private const val TILE_HEIGHT = 323
+    private const val TILE_OFFSETS = 324
+    private const val TILE_BYTE_COUNTS = 325
+    private val tileFields = setOf(TILE_WIDTH, TILE_HEIGHT, TILE_OFFSETS, TILE_BYTE_COUNTS)
 
     private val textFields = setOf(269, 270, 271, 272, 305, 306, 315, 33_432)
     private val fields = setOf(
         254, 255, 256, 257, 258, 259, 262, 266, 273, 274, 277, 278, 279, 282, 283, 284, 296,
         317, 338, 339, XMP_PACKET, IPTC_PACKET, ICC_PROFILE
-    ) + textFields
+    ) + textFields + tileFields
 
     class Malformed(message: String) : IOException(message)
     class Unsupported(message: String) : IOException(message)
@@ -57,8 +62,8 @@ internal object PrecisionTiff16Reader {
         val info: Info,
         val identity: RegularPrecisionSource.Identity,
         private val input: ByteBuffer,
-        private val rowsPerStrip: Int,
-        private val stripOffsets: IntArray,
+        private val blocks: ImageBlocks,
+        private val blockOffsets: IntArray,
         private val orientation: TiffOrientation
     ) {
         private val channels = if (info.hasAlpha) 4 else 3
@@ -87,8 +92,8 @@ internal object PrecisionTiff16Reader {
             for (x in 0 until info.width) {
                 if (x % 64 == 0) cancelCheck()
                 val outputOffset = x * channels
-                val sourceOffset = if (orientation.stepY == 0) firstOffset + x * byteStep
-                    else pixelOffset(firstX, firstY + x * orientation.stepY)
+                val sourceOffset = if (orientation.stepY == 0 && blocks.across == 1) firstOffset + x * byteStep
+                    else pixelOffset(firstX + x * orientation.stepX, firstY + x * orientation.stepY)
                 for (channel in 0..2) {
                     val encoded = input.u16(sourceOffset + channel * 2) / MAX_SAMPLE.toDouble()
                     val linear = if (encoded <= .04045) encoded / 12.92
@@ -103,8 +108,11 @@ internal object PrecisionTiff16Reader {
             row.copyInto(destination)
         }
 
-        private fun pixelOffset(x: Int, y: Int): Int =
-            stripOffsets[y / rowsPerStrip] + ((y % rowsPerStrip) * orientation.storedWidth + x) * channels * 2
+        private fun pixelOffset(x: Int, y: Int): Int {
+            val block = (y / blocks.height) * blocks.across + x / blocks.width
+            val pixel = (y % blocks.height) * blocks.width + x % blocks.width
+            return blockOffsets[block] + pixel * channels * 2
+        }
 
         companion object {
             internal fun read(
@@ -136,17 +144,17 @@ internal object PrecisionTiff16Reader {
                 val identity = RegularPrecisionSource.Identity(
                     sha256, bytes.size.toLong(), orientation.width, orientation.height, assignment
                 )
-                val pixels = decodeStrips(bytes, file.order, layout, cancelCheck)
+                val pixels = decodeBlocks(bytes, file.order, layout, cancelCheck)
                 val color = embedded ?: assignment?.space ?: throw AssignmentRequired(identity)
                 val info = Info(orientation.width, orientation.height, layout.hasAlpha, color)
-                return Frame(info, identity, pixels.buffer, layout.rowsPerStrip, pixels.stripOffsets, orientation)
+                return Frame(info, identity, pixels.buffer, layout.blocks, pixels.offsets, orientation)
             }
         }
     }
 
     /**
      * Reads one borrowed stream through EOF. TIFF gaps and unreferenced bytes are part of the
-     * identity. Referenced metadata and strip ranges must be valid and cannot overlap.
+     * identity. Referenced metadata and image block ranges must be valid and cannot overlap.
      */
     fun read(source: InputStream, cancelCheck: () -> Unit = {}): Frame = Frame.read(source, cancelCheck)
 
@@ -199,63 +207,68 @@ internal object PrecisionTiff16Reader {
         return if (length == buffer.size) buffer else buffer.copyOf(length)
     }
 
-    private data class Strip(val offset: Int, val length: Int)
+    private data class ImageBlock(val offset: Int, val length: Int, val rows: Int)
+
+    private data class ImageBlocks(
+        val width: Int,
+        val height: Int,
+        val across: Int,
+        val entries: List<ImageBlock>,
+        val label: String
+    )
 
     private data class Layout(
         val orientation: TiffOrientation, val hasAlpha: Boolean, val embeddedProfile: PrecisionTiff16.ColorSpace?,
-        val rowsPerStrip: Int, val strips: List<Strip>, val deflated: Boolean,
-        val horizontalPredictor: Boolean, val xmp: Field?, val iptc: Field?
+        val blocks: ImageBlocks, val deflated: Boolean, val horizontalPredictor: Boolean,
+        val xmp: Field?, val iptc: Field?
     )
 
-    private data class DecodedStrips(val buffer: ByteBuffer, val stripOffsets: IntArray)
+    private data class DecodedBlocks(val buffer: ByteBuffer, val offsets: IntArray)
 
-    private fun decodeStrips(
+    private fun decodeBlocks(
         source: ByteArray, order: ByteOrder, layout: Layout, checkActive: () -> Unit
-    ): DecodedStrips {
+    ): DecodedBlocks {
+        val blocks = layout.blocks
         if (!layout.deflated) {
-            return DecodedStrips(ByteBuffer.wrap(source).order(order),
-                IntArray(layout.strips.size) { layout.strips[it].offset })
+            return DecodedBlocks(ByteBuffer.wrap(source).order(order),
+                IntArray(blocks.entries.size) { blocks.entries[it].offset })
         }
-        val channels = if (layout.hasAlpha) 4 else 3
-        val rowBytes = layout.orientation.storedWidth * channels * 2
-        val height = layout.orientation.storedHeight
-        val expanded = ByteArray(rowBytes * height)
+        val pixelBytes = if (layout.hasAlpha) 8 else 6
+        val rowBytes = blocks.width * pixelBytes
+        val expanded = ByteArray(blocks.entries.sumOf { it.rows * rowBytes })
         val buffer = ByteBuffer.wrap(expanded).order(order)
-        val offsets = IntArray(layout.strips.size)
+        val offsets = IntArray(blocks.entries.size)
         val trailer = ByteArray(1)
         val inflater = Inflater()
+        var offset = 0
         try {
-            for ((index, strip) in layout.strips.withIndex()) {
-                val firstRow = index * layout.rowsPerStrip
-                val endRow = minOf(firstRow + layout.rowsPerStrip, height)
-                val offset = firstRow * rowBytes
-                val end = endRow * rowBytes
+            for ((index, block) in blocks.entries.withIndex()) {
+                val end = offset + block.rows * rowBytes
                 offsets[index] = offset
                 inflater.reset()
-                inflater.setInput(source, strip.offset, strip.length)
+                inflater.setInput(source, block.offset, block.length)
                 var cursor = offset
                 while (cursor < end) {
                     checkActive()
                     val count = inflater.inflate(expanded, cursor, minOf(READ_BLOCK_BYTES, end - cursor))
-                    valid(count > 0, "Incomplete TIFF Deflate strip.")
+                    valid(count > 0, "Incomplete TIFF Deflate ${blocks.label}.")
                     cursor += count
                 }
                 if (!inflater.finished()) {
                     valid(inflater.inflate(trailer) == 0 && inflater.finished(),
-                        "TIFF Deflate strip did not end at the declared sample count.")
+                        "TIFF Deflate ${blocks.label} did not end at the declared sample count.")
                 }
-                valid(inflater.remaining == 0, "Unexpected bytes after a TIFF Deflate strip.")
+                valid(inflater.remaining == 0, "Unexpected bytes after a TIFF Deflate ${blocks.label}.")
                 if (layout.horizontalPredictor) {
-                    val pixelBytes = channels * 2
-                    for (row in firstRow until endRow) {
+                    for (start in offset until end step rowBytes) {
                         checkActive()
-                        val start = row * rowBytes
                         for (sample in start + pixelBytes until start + rowBytes step 2) {
                             val restored = buffer.u16(sample) + buffer.u16(sample - pixelBytes)
                             buffer.putShort(sample, restored.toShort())
                         }
                     }
                 }
+                offset = end
             }
         } catch (error: DataFormatException) {
             throw Malformed("Invalid TIFF Deflate data.").also { it.initCause(error) }
@@ -263,7 +276,7 @@ internal object PrecisionTiff16Reader {
             inflater.end()
         }
         checkActive()
-        return DecodedStrips(buffer, offsets)
+        return DecodedBlocks(buffer, offsets)
     }
 
     private data class Field(val type: Int, val count: Int, val offset: Int)
@@ -339,24 +352,58 @@ internal object PrecisionTiff16Reader {
             }
             verifyMetadata(directory)
 
-            val declaredRows = number(directory, 278, default = 0xffff_ffffL, shortOrLong = true)
-            valid(declaredRows > 0, "TIFF RowsPerStrip must be positive.")
-            val rows = minOf(declaredRows, height).toInt()
-            val count = (height.toInt() + rows - 1) / rows
-            val offsets = unsigned(directory, 273, count, shortOrLong = true)
-            val lengths = unsigned(directory, 279, count, shortOrLong = true)
-            val strips = List(count) { index ->
+            val blocks = readImageBlocks(directory, width.toInt(), height.toInt(), channels.toInt(),
+                deflated, cancelCheck)
+            return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
+                hasAlpha, readProfile(directory), blocks, deflated, predictor == PREDICTOR_HORIZONTAL,
+                directory[XMP_PACKET], directory[IPTC_PACKET])
+        }
+
+        private fun readImageBlocks(
+            directory: Map<Int, Field>, width: Int, height: Int, channels: Int,
+            deflated: Boolean, cancelCheck: () -> Unit
+        ): ImageBlocks {
+            val tiled = tileFields.any { it in directory }
+            val blockWidth: Int
+            val blockHeight: Int
+            if (tiled) {
+                valid(273 !in directory && 278 !in directory && 279 !in directory,
+                    "TIFF must use either tiles or strips.")
+                val tileWidth = number(directory, TILE_WIDTH, shortOrLong = true)
+                val tileHeight = number(directory, TILE_HEIGHT, shortOrLong = true)
+                valid(tileWidth > 0 && tileHeight > 0 && tileWidth % 16 == 0L && tileHeight % 16 == 0L,
+                    "TIFF tile dimensions must be positive multiples of 16.")
+                supported(tileWidth <= PrecisionTiff16.MAX_EDGE && tileHeight <= PrecisionTiff16.MAX_EDGE,
+                    "TIFF tile dimensions exceed the supported range.")
+                valid(directory[TILE_OFFSETS]?.type == LONG, "TIFF TileOffsets must use LONG.")
+                blockWidth = tileWidth.toInt()
+                blockHeight = tileHeight.toInt()
+            } else {
+                val declaredRows = number(directory, 278, default = 0xffff_ffffL, shortOrLong = true)
+                valid(declaredRows > 0, "TIFF RowsPerStrip must be positive.")
+                blockWidth = width
+                blockHeight = minOf(declaredRows, height.toLong()).toInt()
+            }
+            val across = (width + blockWidth - 1) / blockWidth
+            val count = across * ((height + blockHeight - 1) / blockHeight)
+            if (tiled) {
+                supported(blockWidth.toLong() * blockHeight * count <= PrecisionTiff16.MAX_PIXELS,
+                    "TIFF padded tiles exceed the supported sample limit.")
+            }
+            val offsets = unsigned(directory, if (tiled) TILE_OFFSETS else 273, count, shortOrLong = true)
+            val lengths = unsigned(directory, if (tiled) TILE_BYTE_COUNTS else 279, count, shortOrLong = true)
+            val label = if (tiled) "tile" else "strip"
+            val blocks = List(count) { index ->
                 cancelCheck()
-                val actualRows = minOf(rows, height.toInt() - index * rows)
+                val rows = if (tiled) blockHeight else minOf(blockHeight, height - index * blockHeight)
                 val length = lengths[index]
                 if (!deflated) {
-                    valid(length == actualRows * width * channels * 2, "Incorrect uncompressed TIFF strip byte count.")
+                    valid(length == rows.toLong() * blockWidth * channels * 2,
+                        "Incorrect uncompressed TIFF $label byte count.")
                 }
-                Strip(reserve(offsets[index], length, "image strip"), length.toInt())
+                ImageBlock(reserve(offsets[index], length, "image $label"), length.toInt(), rows)
             }
-            return Layout(TiffOrientation(width.toInt(), height.toInt(), orientation.toInt()),
-                hasAlpha, readProfile(directory), rows, strips, deflated, predictor == PREDICTOR_HORIZONTAL,
-                directory[XMP_PACKET], directory[IPTC_PACKET])
+            return ImageBlocks(blockWidth, blockHeight, across, blocks, label)
         }
 
         private fun readDirectory(cancelCheck: () -> Unit): Map<Int, Field> {
