@@ -1116,10 +1116,18 @@ class AndroidProPsdRouteTest {
                 rule.waitUntil(18_000) { work.session.value.selectedLayer == 0 }
                 rule.openProTool("Mask")
                 waitText("Imported PSD pixel mask")
+                val beforeMask = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(imported.first, beforeMask.first)
+                assertEquals(imported.second.history, beforeMask.second.history)
                 rule.onNodeWithTag("pro-mask-toggle").performScrollTo().assertIsDisplayed().assertIsEnabled()
                     .performTouchInput { click(center) }
-                rule.waitUntil(18_000) { work.document.value.layers.first().paintedMask?.enabled == false }
-                assertClipping(work.document.value, 96)
+                rule.waitUntil(18_000) {
+                    work.document.value.layers.first().paintedMask?.enabled == false &&
+                        work.session.value.history.undo.size == beforeMask.second.history.undo.size + 1
+                }
+                val disabledState = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(beforeMask.first, disabledState.second.history.undo.last().document)
+                assertClipping(disabledState.first, 96)
                 val disabled = ProPsdNativeBridge.prepareExport(context, work.document.value, "Disabled base mask").document
                 val disabledMask = requireNotNull(disabled.layers.first().userMask)
                 assertFalse(disabledMask.enabled)
@@ -1133,9 +1141,21 @@ class AndroidProPsdRouteTest {
                 assertFalse(requireNotNull(disabledReopen.layers.first().userMask).enabled)
                 rule.onNodeWithContentDescription("Undo", substring = false).assertIsDisplayed().assertIsEnabled()
                     .performTouchInput { click(center) }
-                rule.waitUntil(18_000) { work.document.value == imported.first }
-                assertEquals(imported.second.history.undo.size, work.session.value.history.undo.size)
-                assertClipping(work.document.value, 96)
+                // The document callback runs in restoreHistory; the externally
+                // retained session is published by the following Compose SideEffect.
+                // Observe both before asserting the exact undo/redo checkpoint.
+                rule.waitUntil(18_000) {
+                    work.document.value == imported.first &&
+                        work.session.value.history.undo == beforeMask.second.history.undo &&
+                        work.session.value.history.redo.lastOrNull()?.document == disabledState.first
+                }
+                val restored = rule.runOnIdle { work.document.value to work.session.value }
+                assertEquals(imported.second.history.undo.size, restored.second.history.undo.size)
+                assertEquals(beforeMask.second.history.undo, restored.second.history.undo)
+                assertEquals(1, restored.second.history.redo.size)
+                assertEquals(disabledState.first, restored.second.history.redo.single().document)
+                assertEquals(beforeMask.second.selectedLayer, restored.second.selectedLayer)
+                assertClipping(restored.first, 96)
             }
             val oraError = assertThrows(ProOraRejected::class.java) {
                 ProOraInterop.prepareExport(context, imported.first, "Unsupported ORA clipping")
