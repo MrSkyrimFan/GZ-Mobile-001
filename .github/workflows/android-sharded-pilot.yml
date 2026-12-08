@@ -64,7 +64,9 @@ jobs:
                   continue
               raise AssertionError("Accepted incomplete or duplicate six-shard results")
           PY
-          test "$(git rev-parse HEAD^)" = "$PILOT_APP_COMMIT"
+          test "$(git rev-parse HEAD^)" = "7e94c280b4ecaf88223424b7944027f0026775cc"
+          test "$(git rev-parse HEAD~2)" = "c30e6b9b910a5a7367e54eea941a572bd100c437"
+          test "$(git rev-parse HEAD~3)" = "$PILOT_APP_COMMIT"
           test "$(git rev-parse "$PILOT_APP_COMMIT^{tree}")" = "$EXPECTED_APPLICATION_TREE"
           git diff --exit-code "$PILOT_APP_COMMIT" HEAD -- . ':(exclude).github/**'
       - name: Check the two runner selector modes before provisioning an emulator
