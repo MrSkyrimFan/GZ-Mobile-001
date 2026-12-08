@@ -229,8 +229,10 @@ class AndroidCollageInheritedDevelopTest {
             assertEquals(initial, document.value)
             rule.onNode(edit).assertIsDisplayed().assertIsEnabled().performTouchInput { click(center) }
             rule.waitUntil(20_000) { rule.onAllNodesWithTag("photo-tools").fetchSemanticsNodes().size == 1 }
+            val baselineEdit = EditDocument(grade = Grade(redCurve = CurvePoints().change(2, .6f)))
+            selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.6f)) }
+            val untouchedChild = requireNotNull(childCheckpoint(storage, baselineEdit).draft).child
             val green = selectCurve("Green")
-            val untouchedChild = requireNotNull(childCheckpoint(storage, initial.photos[1].edits).draft).child
             green.performTouchInput {
                 down(0, center)
                 moveTo(0, Offset(width * .32f, center.y), delayMillis = 60)
@@ -256,11 +258,13 @@ class AndroidCollageInheritedDevelopTest {
             assertEquals(initial, document.value)
 
             selectCurve("Red").performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.7f)) }
+            val fresh = requireNotNull(childCheckpoint(storage, separateEdit).draft).child
+            assertEquals(afterSwitch.revision + 1, fresh.revision)
+            assertEquals(afterSwitch.history.undo + afterSwitch.edits, fresh.history.undo)
+            rule.runOnIdle { retiredGreenReset() }
             val editingCheckpoint = childCheckpoint(storage, separateEdit)
             assertEquals(initial.photos[1].id, editingCheckpoint.draft?.anchor?.tileId)
-            val redChild = requireNotNull(editingCheckpoint.draft).child
-            rule.runOnIdle { retiredGreenReset() }
-            assertEquals(redChild, childCheckpoint(storage, separateEdit).draft?.child)
+            assertEquals(fresh, requireNotNull(editingCheckpoint.draft).child)
             saveProject("Save photo project", childName)
             waitText("Project saved on your phone")
             val separate = requireNotNull(ProjectStore.loadNamed(storage, childName))
