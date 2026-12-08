@@ -120,18 +120,20 @@ class ProMaskedDonorTest {
                 .joinToString("") { "%02x".format(it) }, identity.sha256)
         }
 
-        // These remain refusals; only an independent donor's composition mask is admitted.
-        assertNull(ProCloneStackSample.prepare(baseline, target, ProCloneSampling.VISIBLE, healing = true))
+        // Both repair kinds admit an independent donor mask, while target-ancestor masks stay refused.
+        assertNotNull(ProCloneStackSample.prepare(baseline, target, ProCloneSampling.VISIBLE, healing = true))
         val inside = baseline.copy(layers = listOf(target),
             layerTree = ProLayerTree(listOf(group.copy(children = listOf(node(target))))))
-        assertNull(ProCloneStackSample.prepare(inside, target, ProCloneSampling.VISIBLE))
         val effect = ProEffectStack(ProEffectOwner(ProEffectScope.GROUP_OUTPUT, groupId),
             listOf(ProEffectInstance(UUID.randomUUID().toString(), ProPixelEffect.INVERT)))
-        for (unsupported in listOf(group.copy(compositing = ProGroupCompositing.PASS_THROUGH),
-                group.copy(effectStack = effect),
-                group.copy(children = listOf(node(lower), node(upper).copy(clippingBase = lower.layerId))))) {
-            assertNull(ProCloneStackSample.prepare(baseline.copy(layerTree = tree(unsupported)),
-                target, ProCloneSampling.VISIBLE))
+        for (healing in listOf(false, true)) {
+            assertNull(ProCloneStackSample.prepare(inside, target, ProCloneSampling.VISIBLE, healing))
+            for (unsupported in listOf(group.copy(compositing = ProGroupCompositing.PASS_THROUGH),
+                    group.copy(effectStack = effect),
+                    group.copy(children = listOf(node(lower), node(upper).copy(clippingBase = lower.layerId))))) {
+                assertNull(ProCloneStackSample.prepare(baseline.copy(layerTree = tree(unsupported)),
+                    target, ProCloneSampling.VISIBLE, healing))
+            }
         }
         // Three individually legal 4096-point masks exceed the existing shared 8192-point cap.
         val dense = ProMaskCoverage(List(8) {
@@ -150,10 +152,12 @@ class ProMaskedDonorTest {
         }
         val atLimit = budgetDocument(2)
         assertTrue(ProMath.valid(atLimit))
-        assertNotNull(ProCloneStackSample.prepare(atLimit, target, ProCloneSampling.VISIBLE))
         val overLimit = budgetDocument(3)
         assertFalse(ProMath.valid(overLimit))
-        assertNull(ProCloneStackSample.prepare(overLimit, target, ProCloneSampling.VISIBLE))
+        for (healing in listOf(false, true)) {
+            assertNotNull(ProCloneStackSample.prepare(atLimit, target, ProCloneSampling.VISIBLE, healing))
+            assertNull(ProCloneStackSample.prepare(overLimit, target, ProCloneSampling.VISIBLE, healing))
+        }
 
         assertTrue(work.name.length <= 28)
         assertTrue(ProStore.save(work.context, work.name, baseline))

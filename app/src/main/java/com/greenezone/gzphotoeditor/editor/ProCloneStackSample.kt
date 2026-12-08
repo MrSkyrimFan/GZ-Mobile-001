@@ -117,7 +117,7 @@ internal class ProCloneStackSample private constructor(
                     // Edit locks leave a flat sibling stack with the same pixel composition.
                     if (!tree.canEdit(target.layerId) || tree.paintOrder != document.layers.map { it.layerId }) return null
                     null
-                } else sampledGroupTree(document, tree, target.layerId, sampling, allowMaskedDonors = !healing) ?: return null
+                } else sampledGroupTree(document, tree, target.layerId, sampling) ?: return null
             }
             val participants = if (scopedTree != null) {
                 scopedTree.paintOrder.map { id ->
@@ -175,8 +175,7 @@ internal class ProCloneStackSample private constructor(
 
         /** Each isolated ancestor composites its retained children before applying its own opacity. */
         private fun sampledGroupTree(
-            document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling,
-            allowMaskedDonors: Boolean
+            document: ProDocument, tree: ProLayerTree, targetId: String, sampling: ProCloneSampling
         ): ProLayerTree? {
             if (!tree.canEdit(targetId)) return null
             val ancestors = mutableSetOf<String>()
@@ -214,8 +213,8 @@ internal class ProCloneStackSample private constructor(
                             if ((insideGroup && node.id !in ancestors) || node.compositing != ProGroupCompositing.ISOLATED ||
                                 node.effectStack != null) return null
                             // A donor's composition mask is rendered into its immutable sampled pixels.
-                            // Target-ancestor masks and sampled Heal remain outside this native-grid contract.
-                            if (node.mask != null && (!allowMaskedDonors || node.id in ancestors)) return null
+                            // A masked target ancestor remains outside this native-grid contract.
+                            if (node.mask != null && node.id in ancestors) return null
                             val children = visibleNodes(node.children, insideGroup = true) ?: return null
                             if (node.visible && node.opacity > 0f && children.isNotEmpty()) {
                                 participating += node.copy(children = children)
