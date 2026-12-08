@@ -603,7 +603,13 @@ class AndroidProArrangementGestureTest {
         verifyNonsquareRotation(rotationOnly, imported)
     }
 
-    @Test fun groupCanvasTransformKeepsLinkedMaskWithContentAndLeavesFixedMaskInPlace() = withWork { work, owned ->
+    @Test fun groupCanvasTransformKeepsLinkedMaskWithContentAndLeavesFixedMaskInPlace() =
+        verifyGroupCanvasTransform(nested = false)
+
+    @Test fun nestedGroupTransformsLinkedAndFixedMasksWithoutChangingTheParentOrSibling() =
+        verifyGroupCanvasTransform(nested = true)
+
+    private fun verifyGroupCanvasTransform(nested: Boolean) = withWork { work, owned ->
         val sourceBytes = bytes(work.photo)
         val size = ProPixelSize(EDGE, EDGE)
         val reference = rectangle("Outside group", .18f, .18f, Color.RED).withNewLayerId()
@@ -618,8 +624,17 @@ class AndroidProArrangementGestureTest {
         ))), placement = ProGroupMaskPlacement(linked = true))
         fun node(layer: ProLayer) = ProLayerNode.Layer(requireNotNull(layer.layerId))
         val group = ProLayerNode.Group(groupId, "Transform these layers", listOf(node(photo), node(child)), mask = mask)
+        val parent = if (nested) {
+            val parentId = id()
+            val parentMask = ProGroupMask(id(), parentId, size, selection = ProCompoundSelection(listOf(
+                ProSelectionOperation(ProSelectionCombine.REPLACE,
+                    ProSelectionShape.Rectangle(0.0, 0.0, 1.0, 96.0 / EDGE))
+            )), placement = ProGroupMaskPlacement(linked = true))
+            ProLayerNode.Group(parentId, "Parent with its own mask", listOf(node(reference), group), mask = parentMask)
+        } else null
+        val roots = if (parent != null) listOf(parent) else listOf(node(reference), group)
         val original = ProDocument(listOf(reference, photo, child), canvasSize = size,
-            background = ProBackground.TRANSPARENT, layerTree = ProLayerTree(listOf(node(reference), group)))
+            background = ProBackground.TRANSPARENT, layerTree = ProLayerTree(roots))
 
         fun openNamed(expected: ProDocument) {
             rule.runOnIdle {
@@ -639,12 +654,21 @@ class AndroidProArrangementGestureTest {
         fun groupMask(document: ProDocument): ProGroupMask =
             requireNotNull((document.layerTree?.node(groupId) as? ProLayerNode.Group)?.mask)
 
-        fun openTransform() {
+        fun openTransform(scaleAndRotate: Boolean = true) {
             rule.openProTool("Layers")
             tag("pro-group-$groupId")
             tag("pro-group-offset")
-            rule.onNodeWithTag("pro-group-transform-scale").performScrollTo().performTextReplacement("200")
-            rule.onNodeWithTag("pro-group-transform-angle").performScrollTo().performTextReplacement("90")
+            if (scaleAndRotate) {
+                rule.onNodeWithTag("pro-group-transform-scale").performScrollTo().performTextReplacement("200")
+                rule.onNodeWithTag("pro-group-transform-angle").performScrollTo().performTextReplacement("90")
+            }
+        }
+
+        fun assertParentUnchanged(document: ProDocument, innerMask: ProGroupMask) {
+            if (parent != null) {
+                val expected = parent.copy(children = listOf(node(reference), group.copy(mask = innerMask)))
+                assertEquals(expected, document.layerTree?.roots?.single())
+            }
         }
 
         fun applyTransform() {
@@ -655,6 +679,25 @@ class AndroidProArrangementGestureTest {
         assertTrue(ProStore.save(work.context, work.name, original))
         openNamed(original)
         val originalPixels = exportPng(work, owned, chooseFormat = true)
+        val outside = originalPixels.map { if (it == Color.GREEN) 0 else it }.toIntArray()
+        if (nested) {
+            val beforeOffset = snapshot(work)
+            openTransform(scaleAndRotate = false)
+            rule.onNodeWithTag("pro-group-offset-x").performScrollTo().performTextReplacement("8")
+            rule.onNodeWithTag("pro-group-offset-apply").assertIsEnabled().performTouchInput { click(center) }
+            rule.waitUntil(15_000) { work.document.value.layers[1].x == .6875f }
+            val offset = snapshot(work)
+            assertCheckpoint(beforeOffset, offset)
+            assertEquals(listOf(reference, photo.copy(x = .6875f), child.copy(x = .75f)), offset.document.layers)
+            val shifted = mask.copy(placement = mask.placement.copy(x = .0625))
+            assertEquals(shifted, groupMask(offset.document))
+            assertParentUnchanged(offset.document, shifted)
+            val expectedOffset = outside.copyOf()
+            for (row in 60 until 68) for (column in 84 until 92) expectedOffset[row * EDGE + column] = Color.GREEN
+            assertArrayEquals(expectedOffset, exportPng(work, owned, chooseFormat = false))
+            history("Undo")
+            rule.waitUntil(15_000) { work.document.value == original }
+        }
         val before = snapshot(work)
         openTransform()
         tapText("Cancel")
@@ -673,10 +716,11 @@ class AndroidProArrangementGestureTest {
         assertEquals(transformedLayers, linked.document.layers)
         val expectedMask = mask.copy(placement = mask.placement.copy(scalePercent = 200, rotationHundredths = 9_000))
         assertEquals(expectedMask, groupMask(linked.document))
+        assertParentUnchanged(linked.document, expectedMask)
         val linkedPixels = exportPng(work, owned, chooseFormat = false)
-        val outside = originalPixels.map { if (it == Color.GREEN) 0 else it }.toIntArray()
         val expectedLinked = outside.copyOf()
-        for (row in 88 until 104) for (column in 56 until 72) expectedLinked[row * EDGE + column] = Color.GREEN
+        val lastLinkedRow = if (nested) 96 else 104
+        for (row in 88 until lastLinkedRow) for (column in 56 until 72) expectedLinked[row * EDGE + column] = Color.GREEN
         assertArrayEquals(expectedLinked, linkedPixels)
 
         history("Undo")
@@ -700,6 +744,7 @@ class AndroidProArrangementGestureTest {
         val fixed = snapshot(work).document
         assertEquals(transformedLayers, fixed.layers)
         assertEquals(fixedMask, groupMask(fixed))
+        assertParentUnchanged(fixed, fixedMask)
         // The rotated photo starts at row 64. The fixed mask still spans rows 60–67.
         val expectedFixed = outside.copyOf()
         for (row in 64 until 68) for (column in 76 until 84) expectedFixed[row * EDGE + column] = Color.GREEN
@@ -707,6 +752,7 @@ class AndroidProArrangementGestureTest {
 
         openNamed(linked.document)
         assertArrayEquals(linkedPixels, exportPng(work, owned, chooseFormat = true))
+        assertParentUnchanged(work.document.value, expectedMask)
         assertArrayEquals(sourceBytes, bytes(work.photo))
     }
 

@@ -143,6 +143,17 @@ class ProLayerTree(nodes: List<ProLayerNode>) {
         return null
     }
 
+    internal fun hasVisibleIsolatedAncestors(id: String): Boolean {
+        var ancestor = parentGroup(id)
+        while (ancestor != null) {
+            if (!ancestor.visible || ancestor.opacity <= 0f || ancestor.compositing != ProGroupCompositing.ISOLATED) {
+                return false
+            }
+            ancestor = parentGroup(ancestor.id)
+        }
+        return true
+    }
+
     internal fun owningSiblings(ids: Set<String>): List<ProLayerNode>? {
         val first = ids.firstOrNull() ?: return null
         val siblings = findInSiblings(first)?.first ?: return null
